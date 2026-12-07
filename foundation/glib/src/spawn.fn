@@ -1,5 +1,7 @@
 package sit.glib
 
+import std.collections
+
 extern c fn nativeSpawnAsync(
     directory *const u8,
     arguments **u8,
@@ -21,31 +23,43 @@ extern c fn nativeChildWatch(
 
 extern c fn nativeSpawnClose(pid i32) void as g_spawn_close_pid
 
-// Starts a program found on PATH with arguments, without waiting for it.
+// Starts a command, a program found on PATH followed by its arguments,
+// without waiting for it.
 //
 // Exited gets the wait status once the program ends. Returns the process
 // id, or the error message.
 fn SpawnWatched(
-    program String,
-    arguments [String],
+    $command own collections.Queue<String>,
     $exited fn(i32) void
 ) Result<i32, String> {
-    var count usize = 2
-    for argument in arguments {
-        count += 1
+    var words = $command
+    if words.Len() == 0 return .Err("no program to start")
+    var program = ""
+    const slotsWanted = usize.From(words.Len() + 1) else {
+        return .Err("too many arguments")
     }
-    const size = count * 8
+    const size = slotsWanted * 8
     // SAFETY: argv holds GLib copies and a null end, all released here.
     unsafe {
         const slots = pointerCast<**u8>(nativeMalloc0(size))
-        const first = NewCText(program)
-        *slots = DuplicateText(first.Pointer())
         var index usize = 0
-        for argument in arguments {
-            const copied = NewCText(argument)
-            index += 1
-            *(slots + index) = DuplicateText(copied.Pointer())
+        var count usize = 0
+        while true {
+            match words.Dequeue() {
+                Some(word): {
+                    const copied = NewCText(word)
+                    if count == 0 {
+                        program = $word
+                    }
+                    *(slots + count) = DuplicateText(copied.Pointer())
+                    count += 1
+                }
+                None: {
+                    break
+                }
+            }
         }
+        index = count - 1
         const pid = pointerCast<*i32>(nativeMalloc0(8))
         const error = pointerCast<**void>(nativeMalloc0(8))
         const started = nativeSpawnAsync(
