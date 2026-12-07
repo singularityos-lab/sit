@@ -1,0 +1,11 @@
+package sit.glib
+
+extern c fn nativeRandomInt() u32 as g_random_int
+
+// Returns a random number from the shared GLib generator.
+fn RandomInt() u32 {
+    // SAFETY: the call takes no arguments and only reads GLib state.
+    unsafe {
+        return nativeRandomInt()
+    }
+}
