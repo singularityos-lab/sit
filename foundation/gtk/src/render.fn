@@ -124,14 +124,13 @@ fn stackPageText(stack *void, index u32, title bool) String {
     }
 }
 
-// Returns the page model of a stack, owned by the stack.
+// Returns a new reference on the page model of a stack; the caller
+// releases it. GTK keeps the model only while someone holds it.
 //
-// SAFETY: stack must be a live GtkStack; the model lives as long.
-fn StackPagesModel(stack *void) *void {
-    // SAFETY: the stack keeps the model alive after this reference goes.
+// SAFETY: stack must be a live GtkStack.
+fn StackPages(stack *void) *void {
+    // SAFETY: the caller owns the returned reference.
     unsafe {
-        const pages = nativeStackPages(stack)
-        nativeUnrefObject(pages)
-        return pages
+        return nativeStackPages(stack)
     }
 }
