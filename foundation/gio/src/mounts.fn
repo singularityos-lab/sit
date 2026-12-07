@@ -15,7 +15,7 @@ extern c fn nativeSystemMountPath(
 
 extern c fn nativeQueryFilesystem(
     file *void,
-    attributes *const u8,
+    query *const u8,
     cancellable *void,
     error **void
 ) *void as g_file_query_filesystem_info
@@ -51,7 +51,7 @@ struct FilesystemUsage {
 // it cannot be read. It blocks while the file system answers.
 fn ReadFilesystemUsage(path String) Option<FilesystemUsage> {
     const pathText = glib.NewCText(path)
-    const attributes = glib.NewCText("filesystem::size,filesystem::used")
+    const wanted = glib.NewCText("filesystem::size,filesystem::used")
     const sizeName = glib.NewCText("filesystem::size")
     const usedName = glib.NewCText("filesystem::used")
     // SAFETY: file, info and error are owned here and released once.
@@ -60,7 +60,7 @@ fn ReadFilesystemUsage(path String) Option<FilesystemUsage> {
         const error = pointerCast<**void>(glib.ZeroedMemory(8))
         const info = nativeQueryFilesystem(
             file,
-            attributes.Pointer(),
+            wanted.Pointer(),
             null<*void>(),
             error
         )
