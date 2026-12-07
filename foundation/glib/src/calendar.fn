@@ -1,0 +1,35 @@
+package sit.glib
+
+extern c fn nativeDateYear(moment *void) i32 as g_date_time_get_year
+
+extern c fn nativeDateMonth(moment *void) i32 as g_date_time_get_month
+
+extern c fn nativeDateDay(
+    moment *void
+) i32 as g_date_time_get_day_of_month
+
+// Holds a local calendar date.
+struct CalendarDate {
+    // Holds the year.
+    Year i32
+    // Holds the month, 1 to 12.
+    Month i32
+    // Holds the day of the month, 1 to 31.
+    Day i32
+}
+
+// Returns today's date in the local time zone.
+fn LocalDate() CalendarDate {
+    // SAFETY: the GDateTime is created here and released once.
+    unsafe {
+        const now = nativeNowLocal()
+        if isNull(now) return CalendarDate { Year = 1970 Month = 1 Day = 1 }
+        const date = CalendarDate {
+            Year = nativeDateYear(now)
+            Month = nativeDateMonth(now)
+            Day = nativeDateDay(now)
+        }
+        nativeDateUnref(now)
+        return date
+    }
+}
