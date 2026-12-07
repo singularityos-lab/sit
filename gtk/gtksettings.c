@@ -406,7 +406,7 @@ gtk_settings_class_init (GtkSettingsClass *class)
    * GTK finds the CSS stylesheet for a theme.
    */
   pspecs[PROP_THEME_NAME] = g_param_spec_string ("gtk-theme-name", NULL, NULL,
-                                                 DEFAULT_THEME_NAME,
+                                                 SIT_THEME_NAME,
                                                  GTK_PARAM_READWRITE);
 
   /**
@@ -1716,7 +1716,7 @@ get_theme_name (GtkSettings  *settings,
     return;
 
   g_free (*theme_name);
-  *theme_name = g_strdup (DEFAULT_THEME_NAME);
+  *theme_name = g_strdup (SIT_THEME_NAME);
 }
 
 static void
@@ -1732,6 +1732,21 @@ settings_update_theme (GtkSettings *settings)
   gtk_css_provider_load_named (settings->theme_provider,
                                theme_name,
                                theme_variant);
+
+  if (theme_variant == NULL || *theme_variant == '\0')
+    {
+      GtkInterfaceColorScheme color_scheme;
+      GtkInterfaceContrast contrast;
+
+      g_object_get (settings,
+                    "gtk-interface-color-scheme", &color_scheme,
+                    "gtk-interface-contrast", &contrast,
+                    NULL);
+      g_object_set (settings->theme_provider,
+                    "prefers-color-scheme", color_scheme,
+                    "prefers-contrast", contrast,
+                    NULL);
+    }
 
   /* reload per-theme settings */
   theme_dir = _gtk_css_provider_get_theme_dir (settings->theme_provider);

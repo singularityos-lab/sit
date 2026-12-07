@@ -1,29 +1,26 @@
-default_theme_build = find_program('build-theme.py')
+default_scss_files = files([
+  '_colors-public.scss',
+  '_colors.scss',
+  '_common.scss',
+  '_drawing.scss',
+])
 
-default_theme_sources = files(
-  'build-theme.py',
-  'gtk3-compat.css',
-  'singularity/defaults.json',
-  'singularity/style.css',
-  'singularity/style.dark.css',
-  'singularity/style.light.css',
-  'singularity/button-defaults.css',
-  'singularity/singularity-button.css',
-  'singularity/high-contrast.css',
-  'singularity/accent.css',
-  'singularity/accent-switch.css',
-)
+default_theme_variants = [
+  'light',
+  'dark',
+  'hc',
+  'hc-dark',
+]
 
 default_theme_deps = []
 
-foreach variant: ['light', 'dark', 'hc', 'hc-dark']
+foreach variant: default_theme_variants
   default_theme_deps += custom_target('Default theme variant ' + variant,
+    input: 'Default-@0@.scss'.format(variant),
     output: 'Default-@0@.css'.format(variant),
-    command: [default_theme_build, variant, '@OUTPUT@'],
-    depend_files: default_theme_sources,
+    command: [
+      sassc, sassc_opts, '@INPUT@', '@OUTPUT@',
+    ],
+    depend_files: default_scss_files,
   )
 endforeach
-
-if get_option('singularity-gtk3-theme')
-  subdir('gtk3')
-endif

@@ -1990,9 +1990,6 @@ gtk_css_provider_load_named (GtkCssProvider *provider,
 
   gtk_css_provider_reset (provider);
 
-  if (strcmp (name, "Singularity") == 0)
-    name = DEFAULT_THEME_NAME;
-
   if (variant != NULL)
     {
       if (strstr (variant, "dark") != NULL)

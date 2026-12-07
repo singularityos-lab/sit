@@ -40,6 +40,14 @@ for f in {'light', 'dark', 'hc', 'hc-dark'}:
   xml += '    <file alias=\'theme/Default/gtk-{0}.css\'>theme/Default/gtk.css</file>'.format(f)
   xml += '    <file>theme/Default/Default-{0}.css</file>'.format(f)
 
+for f in get_files('theme/Default/assets', '.png'):
+  xml += '    <file>theme/Default/assets/{0}</file>\n'.format(f)
+
+xml += '\n'
+
+for f in get_files('theme/Default/assets', '.svg'):
+  xml += '    <file preprocess=\'xml-stripblanks\'>theme/Default/assets/{0}</file>\n'.format(f)
+
 
 xml += '\n'
 

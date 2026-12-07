@@ -23,6 +23,7 @@
 G_BEGIN_DECLS
 
 #define DEFAULT_THEME_NAME      "Default"
+#define SIT_THEME_NAME          "Singularity"
 #define DEFAULT_ICON_THEME      "Adwaita"
 
 const cairo_font_options_t *

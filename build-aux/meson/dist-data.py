@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import subprocess
 
 from pathlib import PurePath
 
@@ -26,7 +27,10 @@ buildroot = os.environ.get('MESON_BUILD_ROOT')
 distroot = os.environ.get('MESON_DIST_ROOT')
 
 for stylesheet in stylesheets:
-    shutil.copyfile(PurePath(buildroot, stylesheet), PurePath(distroot, stylesheet))
+    stylesheet_path = PurePath(stylesheet)
+    src = PurePath(sourceroot, stylesheet_path.with_suffix('.scss'))
+    dst = PurePath(distroot, stylesheet_path)
+    subprocess.call(['sassc', '-a', '-M', '-t', 'compact', src, dst])
 
 for reference in references:
     src_path = os.path.join(buildroot, reference)
