@@ -102,6 +102,15 @@ fn GetHomeDir() String {
     }
 }
 
+// Return a name for the machine.
+fn GetHostName() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetHostName()
+        return TextFromPointer(raw)
+    }
+}
+
 // Queries the system monotonic time in microseconds.
 fn GetMonotonicTime() i64 {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -222,6 +231,21 @@ fn SetPrgname(prgname String) void {
     }
 }
 
+// Sets an environment variable.
+fn Setenv(variable String, valueValue String, overwrite bool) bool {
+    const variableText = NewCText(variable)
+    const valueValueText = NewCText(valueValue)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSetenv(
+            variableText.Pointer(),
+            valueValueText.Pointer(),
+            FromBool(overwrite)
+        )
+        return raw != 0
+    }
+}
+
 // Quotes a string so that the shell (/bin/sh) will interpret the quoted string
 // to mean @unquoted_string.
 fn ShellQuote(unquotedString String) String {
@@ -230,6 +254,15 @@ fn ShellQuote(unquotedString String) String {
     unsafe {
         const raw = nativeGShellQuote(unquotedStringText.Pointer())
         return TextFromFull(raw)
+    }
+}
+
+// Returns a string corresponding to the given error code, e.g.
+fn Strerror(errnum i32) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrerror(errnum)
+        return TextFromPointer(raw)
     }
 }
 
@@ -259,6 +292,23 @@ fn TimeoutAddFull(priority i32, interval u32, $function fn() bool) u32 {
     }
 }
 
+// Converts a character to lower case.
+fn UnicharTolower(c u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharTolower(c)
+        return raw
+    }
+}
+
+// Pauses the current thread for the given number of microseconds.
+fn Usleep(microseconds u64) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGUsleep(microseconds)
+    }
+}
+
 // Converts a string into a form that is independent of case.
 fn Utf8Casefold(str String, len isize) String {
     const strText = NewCText(str)
@@ -266,6 +316,18 @@ fn Utf8Casefold(str String, len isize) String {
     unsafe {
         const raw = nativeGUtf8Casefold(strText.Pointer(), len)
         return TextFromFull(raw)
+    }
+}
+
+// Compares two strings for ordering using the linguistically correct rules for
+// the [current locale](running.html#locale).
+fn Utf8Collate(str1 String, str2 String) i32 {
+    const str1Text = NewCText(str1)
+    const str2Text = NewCText(str2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Collate(str1Text.Pointer(), str2Text.Pointer())
+        return raw
     }
 }
 
@@ -330,6 +392,8 @@ extern c fn nativeGFilenameToUri(
 
 extern c fn nativeGGetHomeDir() *const u8 as g_get_home_dir
 
+extern c fn nativeGGetHostName() *const u8 as g_get_host_name
+
 extern c fn nativeGGetMonotonicTime() i64 as g_get_monotonic_time
 
 extern c fn nativeGGetRealTime() i64 as g_get_real_time
@@ -362,7 +426,11 @@ extern c fn nativeGSetApplicationName(
 
 extern c fn nativeGSetPrgname(p0 *const u8) void as g_set_prgname
 
+extern c fn nativeGSetenv(p0 *const u8, p1 *const u8, p2 i32) i32 as g_setenv
+
 extern c fn nativeGShellQuote(p0 *const u8) *u8 as g_shell_quote
+
+extern c fn nativeGStrerror(p0 i32) *const u8 as g_strerror
 
 extern c fn nativeGTimeoutAddFull(
     p0 i32,
@@ -372,7 +440,13 @@ extern c fn nativeGTimeoutAddFull(
     p4 extern c fn(*void) void
 ) u32 as g_timeout_add_full
 
+extern c fn nativeGUnicharTolower(p0 u32) u32 as g_unichar_tolower
+
+extern c fn nativeGUsleep(p0 u64) void as g_usleep
+
 extern c fn nativeGUtf8Casefold(p0 *const u8, p1 isize) *u8 as g_utf8_casefold
+
+extern c fn nativeGUtf8Collate(p0 *const u8, p1 *const u8) i32 as g_utf8_collate
 
 extern c fn nativeGUtf8Normalize(
     p0 *const u8,
