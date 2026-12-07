@@ -26,8 +26,8 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 
 static gboolean
@@ -44,18 +44,18 @@ static void
 draw_paintable (GdkPaintable *paintable,
                 gpointer      out_texture)
 {
-  GtkSnapshot *snapshot;
+  SitSnapshot *snapshot;
   GskRenderNode *node;
   GdkTexture *texture;
   GskRenderer *renderer;
   graphene_rect_t bounds;
 
-  snapshot = gtk_snapshot_new ();
+  snapshot = sit_snapshot_new ();
   gdk_paintable_snapshot (paintable,
                           snapshot,
                           gdk_paintable_get_intrinsic_width (paintable),
                           gdk_paintable_get_intrinsic_height (paintable));
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
 
   /* If the window literally draws nothing, we assume it hasn't been mapped yet and as such
    * the invalidations were only side effects of resizes.
@@ -72,9 +72,9 @@ draw_paintable (GdkPaintable *paintable,
       node = child;
     }
 
-  renderer = gtk_native_get_renderer (
-                 gtk_widget_get_native (
-                     gtk_widget_paintable_get_widget (GTK_WIDGET_PAINTABLE (paintable))));
+  renderer = sit_native_get_renderer (
+                 sit_widget_get_native (
+                     sit_widget_paintable_get_widget (SIT_WIDGET_PAINTABLE (paintable))));
 
   gsk_render_node_get_bounds (node, &bounds);
   graphene_rect_union (&bounds,
@@ -99,12 +99,12 @@ draw_paintable (GdkPaintable *paintable,
 }
 
 static GdkTexture *
-snapshot_widget (GtkWidget *widget)
+snapshot_widget (SitWidget *widget)
 {
   GdkPaintable *paintable;
   GdkTexture *texture = NULL;
 
-  g_assert_true (gtk_widget_get_realized (widget));
+  g_assert_true (sit_widget_get_realized (widget));
 
   loop = g_main_loop_new (NULL, FALSE);
 
@@ -113,7 +113,7 @@ snapshot_widget (GtkWidget *widget)
    * We also use an inhibit mechanism, to give module functions a chance
    * to delay the snapshot.
    */
-  paintable = gtk_widget_paintable_new (widget);
+  paintable = sit_widget_paintable_new (widget);
   g_signal_connect (paintable, "invalidate-contents", G_CALLBACK (draw_paintable), &texture);
   g_main_loop_run (loop);
 
@@ -124,7 +124,7 @@ snapshot_widget (GtkWidget *widget)
 }
 
 static void
-set_window_title (GtkWindow  *window,
+set_window_title (SitWindow  *window,
                   const char *filename,
                   const char *id)
 {
@@ -138,7 +138,7 @@ set_window_title (GtkWindow  *window,
   else
     title = g_strdup (name);
 
-  gtk_window_set_title (window, title);
+  sit_window_set_title (window, title);
 
   g_free (title);
   g_free (name);
@@ -172,30 +172,30 @@ screenshot_file (const char *filename,
                  gboolean    as_node,
                  gboolean    force)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   GObject *object;
-  GtkWidget *window;
-  GtkWidget *menu_button = NULL;
-  GtkWidget *target = NULL;
+  SitWidget *window;
+  SitWidget *menu_button = NULL;
+  SitWidget *target = NULL;
   GdkTexture *texture;
   char *save_to;
   GBytes *bytes;
 
   if (cssfile)
     {
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_path (provider, cssfile);
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_path (provider, cssfile);
 
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
-                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
+                                                  SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
 
-  builder = gtk_builder_new ();
-  if (!gtk_builder_add_from_file (builder, filename, &error))
+  builder = sit_builder_new ();
+  if (!sit_builder_add_from_file (builder, filename, &error))
     {
       g_printerr ("%s\n", error->message);
       exit (1);
@@ -205,23 +205,23 @@ screenshot_file (const char *filename,
 
   if (id)
     {
-      object = gtk_builder_get_object (builder, id);
+      object = sit_builder_get_object (builder, id);
     }
   else
     {
       GSList *objects, *l;
 
-      objects = gtk_builder_get_objects (builder);
+      objects = sit_builder_get_objects (builder);
       for (l = objects; l; l = l->next)
         {
           GObject *obj = l->data;
 
-          if (GTK_IS_WINDOW (obj))
+          if (SIT_IS_WINDOW (obj))
             {
               object = obj;
               break;
             }
-          else if (GTK_IS_WIDGET (obj))
+          else if (SIT_IS_WIDGET (obj))
             {
               if (object == NULL)
                 object = obj;
@@ -239,55 +239,55 @@ screenshot_file (const char *filename,
       exit (1);
     }
 
-  if (!GTK_IS_WIDGET (object))
+  if (!SIT_IS_WIDGET (object))
     {
       g_printerr (_("Objects of type %s can't be screenshot\n"), G_OBJECT_TYPE_NAME (object));
       exit (1);
     }
 
-  if (GTK_IS_WINDOW (object))
+  if (SIT_IS_WINDOW (object))
     {
-      window = GTK_WIDGET (object);
+      window = SIT_WIDGET (object);
       target = window;
     }
-  else if (GTK_IS_POPOVER (object))
+  else if (SIT_IS_POPOVER (object))
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      if (GTK_IS_BUILDABLE (object))
-        id = gtk_buildable_get_buildable_id (GTK_BUILDABLE (object));
+      if (SIT_IS_BUILDABLE (object))
+        id = sit_buildable_get_buildable_id (SIT_BUILDABLE (object));
 
-      set_window_title (GTK_WINDOW (window), filename, id);
+      set_window_title (SIT_WINDOW (window), filename, id);
 
-      menu_button = gtk_menu_button_new ();
-      gtk_menu_button_set_popover (GTK_MENU_BUTTON (menu_button), GTK_WIDGET (object));
-      gtk_window_set_child (GTK_WINDOW (window), menu_button);
+      menu_button = sit_menu_button_new ();
+      sit_menu_button_set_popover (SIT_MENU_BUTTON (menu_button), SIT_WIDGET (object));
+      sit_window_set_child (SIT_WINDOW (window), menu_button);
 
-      target = GTK_WIDGET (object);
+      target = SIT_WIDGET (object);
     }
   else
     {
-      GtkWidget *widget = GTK_WIDGET (object);
+      SitWidget *widget = SIT_WIDGET (object);
 
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      if (GTK_IS_BUILDABLE (object))
-        id = gtk_buildable_get_buildable_id (GTK_BUILDABLE (object));
+      if (SIT_IS_BUILDABLE (object))
+        id = sit_buildable_get_buildable_id (SIT_BUILDABLE (object));
 
-      set_window_title (GTK_WINDOW (window), filename, id);
+      set_window_title (SIT_WINDOW (window), filename, id);
 
       g_object_ref (widget);
-      if (gtk_widget_get_parent (widget) != NULL)
-        gtk_box_remove (GTK_BOX (gtk_widget_get_parent (widget)), widget);
-      gtk_window_set_child (GTK_WINDOW (window), widget);
+      if (sit_widget_get_parent (widget) != NULL)
+        sit_box_remove (SIT_BOX (sit_widget_get_parent (widget)), widget);
+      sit_window_set_child (SIT_WINDOW (window), widget);
       g_object_unref (widget);
 
       target = widget;
     }
 
-  gtk_widget_set_visible (window, TRUE);
+  sit_widget_set_visible (window, TRUE);
   if (menu_button)
-    gtk_menu_button_popup (GTK_MENU_BUTTON (menu_button));
+    sit_menu_button_popup (SIT_MENU_BUTTON (menu_button));
 
   texture = snapshot_widget (target);
 

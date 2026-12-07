@@ -20,7 +20,7 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "gtk-reftest.h"
 
@@ -32,17 +32,17 @@ unblock (gpointer data)
 }
 
 G_MODULE_EXPORT void
-strip_attributes_if_no_animation (GtkWidget *widget)
+strip_attributes_if_no_animation (SitWidget *widget)
 {
   gboolean enabled;
 
-  g_object_get (gtk_widget_get_settings (widget), "gtk-enable-animations", &enabled, NULL);
+  g_object_get (sit_widget_get_settings (widget), "gtk-enable-animations", &enabled, NULL);
   if (enabled)
     return;
 
   g_message ("Unsetting text attributes because animation is disabled.");
 
   reftest_inhibit_snapshot ();
-  gtk_label_set_attributes (GTK_LABEL (widget), NULL);
+  sit_label_set_attributes (SIT_LABEL (widget), NULL);
   g_timeout_add (500, unblock, NULL);
 }

@@ -1,4 +1,4 @@
-gtk_tests = [
+sit_tests = [
   # testname, optional extra sources
   ['svg-view'],
   ['imagednd'],
@@ -130,7 +130,7 @@ gtk_tests = [
 ]
 
 if os_unix
-  gtk_tests += [
+  sit_tests += [
     ['testfontchooserdialog'],
     ['parallel', [], [ libgtk_static_dep, libm ] ],
     ['testsymbolic', [], [ libgtk_static_dep ] ],
@@ -141,21 +141,21 @@ if os_linux
   rsvg_dep = dependency('librsvg-2.0', required: false)
 
   if rsvg_dep.found()
-    gtk_tests += [
+    sit_tests += [
       ['svg-compare', ['svgpaintable.c' ],[ libgtk_dep, rsvg_dep ]],
     ]
   endif
 endif
 
 if x11_enabled
-  gtk_tests += [['testerrors']]
+  sit_tests += [['testerrors']]
 endif
 
 # Pass the source dir here so programs can change into the source directory
 # and find .ui files and .png files and such that they load at runtime
-test_args = ['-DGTK_SRCDIR="@0@"'.format(meson.current_source_dir())]
+test_args = ['-DSIT_SRCDIR="@0@"'.format(meson.current_source_dir())]
 
-foreach t: gtk_tests
+foreach t: sit_tests
   test_name = t.get(0)
   test_srcs = ['@0@.c'.format(test_name), t.get(1, [])]
   test_libs = t.get(2,[])

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow">
+  <object class="SitWindow">
     <property name="decorated">0</property>
     <property name="resizable">0</property>
     <style>
        <class name="nobackground"/>
     </style>
     <child>
-      <object class="GtkBox">
+      <object class="SitBox">
         <style>
           <class name="frame"/>
           <class name="shadow"/>
@@ -17,20 +17,20 @@
         <property name="hexpand">1</property>
         <property name="vexpand">1</property>
         <child>
-          <object class="GtkStackSidebar">
+          <object class="SitStackSidebar">
             <property name="stack">stack</property>
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="SitStack" id="stack">
             <property name="width-request">120</property>
             <property name="height-request">120</property>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">page1</property>
                 <property name="title">Page 1</property>
                 <property name="child">
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="halign">center</property>
                     <property name="valign">center</property>
                     <property name="label">Sidebar</property>
@@ -39,11 +39,11 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">page2</property>
                 <property name="title">Page 2</property>
                 <property name="child">
-                  <object class="GtkTextView">
+                  <object class="SitTextView">
                     <property name="cursor-visible">0</property>
                   </object>
                 </property>

@@ -1,7 +1,7 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-G_DECLARE_FINAL_TYPE (PathExplorer, path_explorer, PATH, EXPLORER, GtkWidget)
+G_DECLARE_FINAL_TYPE (PathExplorer, path_explorer, PATH, EXPLORER, SitWidget)
 
-GtkWidget * path_explorer_new (void);
+SitWidget * path_explorer_new (void);

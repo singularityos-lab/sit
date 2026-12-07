@@ -1,24 +1,24 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *
+static SitWidget *
 create_level_bar (void)
 {
-  GtkWidget *bar;
+  SitWidget *bar;
 
-  bar = gtk_level_bar_new ();
-  gtk_level_bar_set_min_value (GTK_LEVEL_BAR (bar), 0.0);
-  gtk_level_bar_set_max_value (GTK_LEVEL_BAR (bar), 10.0);
+  bar = sit_level_bar_new ();
+  sit_level_bar_set_min_value (SIT_LEVEL_BAR (bar), 0.0);
+  sit_level_bar_set_max_value (SIT_LEVEL_BAR (bar), 10.0);
 
-  gtk_level_bar_add_offset_value (GTK_LEVEL_BAR (bar),
-                                  GTK_LEVEL_BAR_OFFSET_LOW, 1.0);
+  sit_level_bar_add_offset_value (SIT_LEVEL_BAR (bar),
+                                  SIT_LEVEL_BAR_OFFSET_LOW, 1.0);
 
-  gtk_level_bar_add_offset_value (GTK_LEVEL_BAR (bar),
-                                  GTK_LEVEL_BAR_OFFSET_HIGH, 9.0);
+  sit_level_bar_add_offset_value (SIT_LEVEL_BAR (bar),
+                                  SIT_LEVEL_BAR_OFFSET_HIGH, 9.0);
 
-  gtk_level_bar_add_offset_value (GTK_LEVEL_BAR (bar),
+  sit_level_bar_add_offset_value (SIT_LEVEL_BAR (bar),
                                   "full", 10.0);
 
-  gtk_level_bar_add_offset_value (GTK_LEVEL_BAR (bar),
+  sit_level_bar_add_offset_value (SIT_LEVEL_BAR (bar),
                                   "my-offset", 5.0);
 
   return bar;
@@ -27,45 +27,45 @@ create_level_bar (void)
 static void
 add_custom_css (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   const char data[] =
   "levelbar block.my-offset {"
   "   background: magenta;"
   "}";
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (provider, data);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_string (provider, data);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
 static gboolean
 increase_level (gpointer data)
 {
-  GtkLevelBar *bar = data;
+  SitLevelBar *bar = data;
   double value;
 
-  value = gtk_level_bar_get_value (bar);
+  value = sit_level_bar_get_value (bar);
   value += 0.1;
-  if (value >= gtk_level_bar_get_max_value (bar))
-    value = gtk_level_bar_get_min_value (bar);
-  gtk_level_bar_set_value (bar, value);
+  if (value >= sit_level_bar_get_max_value (bar))
+    value = sit_level_bar_get_min_value (bar);
+  sit_level_bar_set_value (bar, value);
 
   return G_SOURCE_CONTINUE;
 }
 
 static void
-toggle (GtkSwitch *sw, GParamSpec *pspec, GtkLevelBar *bar)
+toggle (SitSwitch *sw, GParamSpec *pspec, SitLevelBar *bar)
 {
-  if (gtk_switch_get_active (sw))
-    gtk_level_bar_set_mode (bar, GTK_LEVEL_BAR_MODE_DISCRETE);
+  if (sit_switch_get_active (sw))
+    sit_level_bar_set_mode (bar, SIT_LEVEL_BAR_MODE_DISCRETE);
   else
-    gtk_level_bar_set_mode (bar, GTK_LEVEL_BAR_MODE_CONTINUOUS);
+    sit_level_bar_set_mode (bar, SIT_LEVEL_BAR_MODE_CONTINUOUS);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -78,35 +78,35 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *bar;
-  GtkWidget *box2;
-  GtkWidget *sw;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *bar;
+  SitWidget *box2;
+  SitWidget *sw;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
   add_custom_css ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 500, 100);
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  gtk_widget_set_margin_start (box, 20);
-  gtk_widget_set_margin_end (box, 20);
-  gtk_widget_set_margin_top (box, 20);
-  gtk_widget_set_margin_bottom (box, 20);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 500, 100);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  sit_widget_set_margin_start (box, 20);
+  sit_widget_set_margin_end (box, 20);
+  sit_widget_set_margin_top (box, 20);
+  sit_widget_set_margin_bottom (box, 20);
   bar = create_level_bar ();
-  gtk_window_set_child (GTK_WINDOW (window), box);
-  gtk_box_append (GTK_BOX (box), bar);
-  box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-  gtk_box_append (GTK_BOX (box), box2);
-  gtk_box_append (GTK_BOX (box2), gtk_label_new ("Discrete"));
-  sw = gtk_switch_new ();
-  gtk_box_append (GTK_BOX (box2), sw);
+  sit_window_set_child (SIT_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), bar);
+  box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+  sit_box_append (SIT_BOX (box), box2);
+  sit_box_append (SIT_BOX (box2), sit_label_new ("Discrete"));
+  sw = sit_switch_new ();
+  sit_box_append (SIT_BOX (box2), sw);
   g_signal_connect (sw, "notify::active", G_CALLBACK (toggle), bar);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 

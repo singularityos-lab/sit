@@ -1,19 +1,19 @@
 #include <stdlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 typedef struct
 {
-  GtkApplication parent_instance;
+  SitApplication parent_instance;
 
   guint quit_inhibit;
   GMenu *time;
   guint timeout;
 } BloatPad;
 
-typedef GtkApplicationClass BloatPadClass;
+typedef SitApplicationClass BloatPadClass;
 
 GType bloat_pad_get_type (void);
-G_DEFINE_TYPE (BloatPad, bloat_pad, GTK_TYPE_APPLICATION)
+G_DEFINE_TYPE (BloatPad, bloat_pad, SIT_TYPE_APPLICATION)
 
 static void
 activate_toggle (GSimpleAction *action,
@@ -41,9 +41,9 @@ change_fullscreen_state (GSimpleAction *action,
                          gpointer       user_data)
 {
   if (g_variant_get_boolean (state))
-    gtk_window_fullscreen (user_data);
+    sit_window_fullscreen (user_data);
   else
-    gtk_window_unfullscreen (user_data);
+    sit_window_unfullscreen (user_data);
 
   g_simple_action_set_state (action, state);
 }
@@ -53,8 +53,8 @@ change_busy_state (GSimpleAction *action,
                    GVariant      *state,
                    gpointer       user_data)
 {
-  GtkWindow *window = user_data;
-  GApplication *application = G_APPLICATION (gtk_window_get_application (window));
+  SitWindow *window = user_data;
+  GApplication *application = G_APPLICATION (sit_window_get_application (window));
 
   /* do this twice to test multiple busy counter increases */
   if (g_variant_get_boolean (state))
@@ -76,17 +76,17 @@ change_justify_state (GSimpleAction *action,
                       GVariant      *state,
                       gpointer       user_data)
 {
-  GtkTextView *text = g_object_get_data (user_data, "bloatpad-text");
+  SitTextView *text = g_object_get_data (user_data, "bloatpad-text");
   const char *str;
 
   str = g_variant_get_string (state, NULL);
 
   if (g_str_equal (str, "left"))
-    gtk_text_view_set_justification (text, GTK_JUSTIFY_LEFT);
+    sit_text_view_set_justification (text, SIT_JUSTIFY_LEFT);
   else if (g_str_equal (str, "center"))
-    gtk_text_view_set_justification (text, GTK_JUSTIFY_CENTER);
+    sit_text_view_set_justification (text, SIT_JUSTIFY_CENTER);
   else if (g_str_equal (str, "right"))
-    gtk_text_view_set_justification (text, GTK_JUSTIFY_RIGHT);
+    sit_text_view_set_justification (text, SIT_JUSTIFY_RIGHT);
   else
     /* ignore this attempted change */
     return;
@@ -99,11 +99,11 @@ window_copy (GSimpleAction *action,
              GVariant      *parameter,
              gpointer       user_data)
 {
-  GtkWindow *window = GTK_WINDOW (user_data);
-  GtkTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
+  SitWindow *window = SIT_WINDOW (user_data);
+  SitTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
 
-  gtk_text_buffer_copy_clipboard (gtk_text_view_get_buffer (text),
-                                  gtk_widget_get_clipboard (GTK_WIDGET (text)));
+  sit_text_buffer_copy_clipboard (sit_text_view_get_buffer (text),
+                                  sit_widget_get_clipboard (SIT_WIDGET (text)));
 }
 
 static void
@@ -111,11 +111,11 @@ window_paste (GSimpleAction *action,
               GVariant      *parameter,
               gpointer       user_data)
 {
-  GtkWindow *window = GTK_WINDOW (user_data);
-  GtkTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
+  SitWindow *window = SIT_WINDOW (user_data);
+  SitTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
   
-  gtk_text_buffer_paste_clipboard (gtk_text_view_get_buffer (text),
-                                   gtk_widget_get_clipboard (GTK_WIDGET (text)),
+  sit_text_buffer_paste_clipboard (sit_text_view_get_buffer (text),
+                                   sit_widget_get_clipboard (SIT_WIDGET (text)),
                                    NULL,
                                    TRUE);
 
@@ -126,10 +126,10 @@ activate_clear (GSimpleAction *action,
                 GVariant      *parameter,
                 gpointer       user_data)
 {
-  GtkWindow *window = GTK_WINDOW (user_data);
-  GtkTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
+  SitWindow *window = SIT_WINDOW (user_data);
+  SitTextView *text = g_object_get_data ((GObject*)window, "bloatpad-text");
 
-  gtk_text_buffer_set_text (gtk_text_view_get_buffer (text), "", -1);
+  sit_text_buffer_set_text (sit_text_view_get_buffer (text), "", -1);
 }
 
 static void
@@ -137,37 +137,37 @@ activate_clear_all (GSimpleAction *action,
                     GVariant      *parameter,
                     gpointer       user_data)
 {
-  GtkApplication *app = GTK_APPLICATION (user_data);
+  SitApplication *app = SIT_APPLICATION (user_data);
   GList *iter;
 
-  for (iter = gtk_application_get_windows (app); iter; iter = iter->next)
+  for (iter = sit_application_get_windows (app); iter; iter = iter->next)
     g_action_group_activate_action (iter->data, "clear", NULL);
 }
 
 static void
-text_buffer_changed_cb (GtkTextBuffer *buffer,
+text_buffer_changed_cb (SitTextBuffer *buffer,
                         gpointer       user_data)
 {
-  GtkWindow *window = user_data;
+  SitWindow *window = user_data;
   BloatPad *app;
   int old_n, n;
 
-  app = (BloatPad *) gtk_window_get_application (window);
+  app = (BloatPad *) sit_window_get_application (window);
 
-  n = gtk_text_buffer_get_char_count (buffer);
+  n = sit_text_buffer_get_char_count (buffer);
   if (n > 0)
     {
       if (!app->quit_inhibit)
-        app->quit_inhibit = gtk_application_inhibit (GTK_APPLICATION (app),
-                                                     gtk_application_get_active_window (GTK_APPLICATION (app)),
-                                                     GTK_APPLICATION_INHIBIT_LOGOUT,
+        app->quit_inhibit = sit_application_inhibit (SIT_APPLICATION (app),
+                                                     sit_application_get_active_window (SIT_APPLICATION (app)),
+                                                     SIT_APPLICATION_INHIBIT_LOGOUT,
                                                      "bloatpad can't save, so you can't logout; erase your text");
     }
   else
     {
       if (app->quit_inhibit)
         {
-          gtk_application_uninhibit (GTK_APPLICATION (app), app->quit_inhibit);
+          sit_application_uninhibit (SIT_APPLICATION (app), app->quit_inhibit);
           app->quit_inhibit = 0;
         }
     }
@@ -184,7 +184,7 @@ text_buffer_changed_cb (GtkTextBuffer *buffer,
     g_action_map_remove_action (G_ACTION_MAP (window), "spell-check");
 
   old_n = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (buffer), "line-count"));
-  n = gtk_text_buffer_get_line_count (buffer);
+  n = sit_text_buffer_get_line_count (buffer);
   g_object_set_data (G_OBJECT (buffer), "line-count", GINT_TO_POINTER (n));
 
   if (old_n < 3 && n == 3)
@@ -202,10 +202,10 @@ fullscreen_changed (GObject    *object,
                     GParamSpec *pspec,
                     gpointer    user_data)
 {
-  if (gtk_window_is_fullscreen (GTK_WINDOW (object)))
-    gtk_button_set_icon_name (GTK_BUTTON (user_data), "view-restore-symbolic");
+  if (sit_window_is_fullscreen (SIT_WINDOW (object)))
+    sit_button_set_icon_name (SIT_BUTTON (user_data), "view-restore-symbolic");
   else
-    gtk_button_set_icon_name (GTK_BUTTON (user_data), "view-fullscreen-symbolic");
+    sit_button_set_icon_name (SIT_BUTTON (user_data), "view-fullscreen-symbolic");
 }
 
 static GActionEntry win_entries[] = {
@@ -222,55 +222,55 @@ static void
 new_window (GApplication *app,
             GFile        *file)
 {
-  GtkWidget *window, *grid, *scrolled, *view;
-  GtkWidget *toolbar;
-  GtkWidget *button;
+  SitWidget *window, *grid, *scrolled, *view;
+  SitWidget *toolbar;
+  SitWidget *button;
 
-  window = gtk_application_window_new (GTK_APPLICATION (app));
-  gtk_window_set_default_size ((GtkWindow*)window, 640, 480);
+  window = sit_application_window_new (SIT_APPLICATION (app));
+  sit_window_set_default_size ((SitWindow*)window, 640, 480);
   g_action_map_add_action_entries (G_ACTION_MAP (window), win_entries, G_N_ELEMENTS (win_entries), window);
-  gtk_window_set_title (GTK_WINDOW (window), "Bloatpad");
-  gtk_application_window_set_show_menubar (GTK_APPLICATION_WINDOW (window), TRUE);
+  sit_window_set_title (SIT_WINDOW (window), "Bloatpad");
+  sit_application_window_set_show_menubar (SIT_APPLICATION_WINDOW (window), TRUE);
 
-  grid = gtk_grid_new ();
-  gtk_window_set_child (GTK_WINDOW (window), grid);
+  grid = sit_grid_new ();
+  sit_window_set_child (SIT_WINDOW (window), grid);
 
-  toolbar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_add_css_class (toolbar, "toolbar");
-  button = gtk_toggle_button_new ();
-  gtk_button_set_icon_name (GTK_BUTTON (button), "format-justify-left");
-  gtk_actionable_set_detailed_action_name (GTK_ACTIONABLE (button), "win.justify::left");
-  gtk_box_append (GTK_BOX (toolbar), button);
+  toolbar = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_add_css_class (toolbar, "toolbar");
+  button = sit_toggle_button_new ();
+  sit_button_set_icon_name (SIT_BUTTON (button), "format-justify-left");
+  sit_actionable_set_detailed_action_name (SIT_ACTIONABLE (button), "win.justify::left");
+  sit_box_append (SIT_BOX (toolbar), button);
 
-  button = gtk_toggle_button_new ();
-  gtk_button_set_icon_name (GTK_BUTTON (button), "format-justify-center");
-  gtk_actionable_set_detailed_action_name (GTK_ACTIONABLE (button), "win.justify::center");
-  gtk_box_append (GTK_BOX (toolbar), button);
+  button = sit_toggle_button_new ();
+  sit_button_set_icon_name (SIT_BUTTON (button), "format-justify-center");
+  sit_actionable_set_detailed_action_name (SIT_ACTIONABLE (button), "win.justify::center");
+  sit_box_append (SIT_BOX (toolbar), button);
 
-  button = gtk_toggle_button_new ();
-  gtk_button_set_icon_name (GTK_BUTTON (button), "format-justify-right");
-  gtk_actionable_set_detailed_action_name (GTK_ACTIONABLE (button), "win.justify::right");
-  gtk_box_append (GTK_BOX (toolbar), button);
+  button = sit_toggle_button_new ();
+  sit_button_set_icon_name (SIT_BUTTON (button), "format-justify-right");
+  sit_actionable_set_detailed_action_name (SIT_ACTIONABLE (button), "win.justify::right");
+  sit_box_append (SIT_BOX (toolbar), button);
 
-  button = gtk_toggle_button_new ();
-  gtk_button_set_icon_name (GTK_BUTTON (button), "view-fullscreen-symbolic");
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (button), "win.fullscreen");
-  gtk_box_append (GTK_BOX (toolbar), button);
+  button = sit_toggle_button_new ();
+  sit_button_set_icon_name (SIT_BUTTON (button), "view-fullscreen-symbolic");
+  sit_actionable_set_action_name (SIT_ACTIONABLE (button), "win.fullscreen");
+  sit_box_append (SIT_BOX (toolbar), button);
   g_signal_connect (window, "notify::fullscreened", G_CALLBACK (fullscreen_changed), button);
 
-  gtk_grid_attach (GTK_GRID (grid), toolbar, 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), toolbar, 0, 0, 1, 1);
 
-  scrolled = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (scrolled, TRUE);
-  gtk_widget_set_vexpand (scrolled, TRUE);
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (scrolled), TRUE);
-  view = gtk_text_view_new ();
+  scrolled = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (scrolled, TRUE);
+  sit_widget_set_vexpand (scrolled, TRUE);
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (scrolled), TRUE);
+  view = sit_text_view_new ();
 
   g_object_set_data ((GObject*)window, "bloatpad-text", view);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), view);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), view);
 
-  gtk_grid_attach (GTK_GRID (grid), scrolled, 0, 1, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), scrolled, 0, 1, 1, 1);
 
   if (file != NULL)
     {
@@ -279,18 +279,18 @@ new_window (GApplication *app,
 
       if (g_file_load_contents (file, NULL, &contents, &length, NULL, NULL))
         {
-          GtkTextBuffer *buffer;
+          SitTextBuffer *buffer;
 
-          buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (view));
-          gtk_text_buffer_set_text (buffer, contents, length);
+          buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (view));
+          sit_text_buffer_set_text (buffer, contents, length);
           g_free (contents);
         }
     }
-  g_signal_connect (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view)), "changed",
+  g_signal_connect (sit_text_view_get_buffer (SIT_TEXT_VIEW (view)), "changed",
                     G_CALLBACK (text_buffer_changed_cb), window);
-  text_buffer_changed_cb (gtk_text_view_get_buffer (GTK_TEXT_VIEW (view)), window);
+  text_buffer_changed_cb (sit_text_view_get_buffer (SIT_TEXT_VIEW (view)), window);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
@@ -332,7 +332,7 @@ about_activated (GSimpleAction *action,
                  GVariant      *parameter,
                  gpointer       user_data)
 {
-  gtk_show_about_dialog (NULL,
+  sit_show_about_dialog (NULL,
                          "program-name", "Bloatpad",
                          "title", "About Bloatpad",
                          "comments", "Not much to say, really.",
@@ -350,68 +350,68 @@ quit_activated (GSimpleAction *action,
 }
 
 static void
-combo_changed (GtkDropDown *combo,
+combo_changed (SitDropDown *combo,
                GParamSpec  *pspec,
                gpointer     user_data)
 {
-  GtkEntry *entry = g_object_get_data (user_data, "entry");
-  GtkWidget *set_button = g_object_get_data (user_data, "set-button");
+  SitEntry *entry = g_object_get_data (user_data, "entry");
+  SitWidget *set_button = g_object_get_data (user_data, "set-button");
   const char *action;
   char **accels;
   char *str;
 
-  action = gtk_string_object_get_string (GTK_STRING_OBJECT (gtk_drop_down_get_selected_item (combo)));
+  action = sit_string_object_get_string (SIT_STRING_OBJECT (sit_drop_down_get_selected_item (combo)));
 
   if (!action)
     return;
 
-  accels = gtk_application_get_accels_for_action (gtk_window_get_application (user_data), action);
+  accels = sit_application_get_accels_for_action (sit_window_get_application (user_data), action);
   str = g_strjoinv (",", accels);
   g_strfreev (accels);
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), str);
-  gtk_widget_set_sensitive (set_button, FALSE);
+  sit_editable_set_text (SIT_EDITABLE (entry), str);
+  sit_widget_set_sensitive (set_button, FALSE);
 }
 
 static void
-entry_changed (GtkEntry   *entry,
+entry_changed (SitEntry   *entry,
                GParamSpec *pspec,
                gpointer    user_data)
 {
-  GtkWidget *set_button = g_object_get_data (user_data, "set-button");
+  SitWidget *set_button = g_object_get_data (user_data, "set-button");
 
-  gtk_widget_set_sensitive (set_button, TRUE);
+  sit_widget_set_sensitive (set_button, TRUE);
 }
 
 static void
-close_clicked (GtkButton *button,
+close_clicked (SitButton *button,
                gpointer   user_data)
 {
-  gtk_window_destroy (GTK_WINDOW (user_data));
+  sit_window_destroy (SIT_WINDOW (user_data));
 }
 
 static void
-set_clicked (GtkButton *button,
+set_clicked (SitButton *button,
              gpointer   user_data)
 {
-  GtkEntry *entry = g_object_get_data (user_data, "entry");
-  GtkDropDown *combo = g_object_get_data (user_data, "combo");
+  SitEntry *entry = g_object_get_data (user_data, "entry");
+  SitDropDown *combo = g_object_get_data (user_data, "combo");
   const char *action;
   const char *str;
   char **accels;
 
-  action = gtk_string_object_get_string (GTK_STRING_OBJECT (gtk_drop_down_get_selected_item (combo)));
+  action = sit_string_object_get_string (SIT_STRING_OBJECT (sit_drop_down_get_selected_item (combo)));
 
   if (!action)
     return;
 
-  str = gtk_editable_get_text (GTK_EDITABLE (entry));
+  str = sit_editable_get_text (SIT_EDITABLE (entry));
   accels = g_strsplit (str, ",", 0);
 
-  gtk_application_set_accels_for_action (gtk_window_get_application (user_data), action, (const char **) accels);
+  sit_application_set_accels_for_action (sit_window_get_application (user_data), action, (const char **) accels);
   g_strfreev (accels);
 
-  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
+  sit_widget_set_sensitive (SIT_WIDGET (button), FALSE);
 }
 
 static void
@@ -419,64 +419,64 @@ edit_accels (GSimpleAction *action,
              GVariant      *parameter,
              gpointer       user_data)
 {
-  GtkApplication *app = user_data;
-  GtkWidget *combo;
-  GtkWidget *entry;
-  GtkWidget *header;
-  GtkWidget *close_button;
-  GtkWidget *set_button;
-  GtkWidget *box;
+  SitApplication *app = user_data;
+  SitWidget *combo;
+  SitWidget *entry;
+  SitWidget *header;
+  SitWidget *close_button;
+  SitWidget *set_button;
+  SitWidget *box;
   char **actions;
-  GtkWidget *dialog;
+  SitWidget *dialog;
   int i;
-  GtkStringList *strings;
+  SitStringList *strings;
 
-  dialog = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (dialog), "Accelerators");
-  gtk_window_set_application (GTK_WINDOW (dialog), app);
-  actions = gtk_application_list_action_descriptions (app);
+  dialog = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (dialog), "Accelerators");
+  sit_window_set_application (SIT_WINDOW (dialog), app);
+  actions = sit_application_list_action_descriptions (app);
 
-  header = gtk_header_bar_new ();
-  gtk_header_bar_set_show_title_buttons (GTK_HEADER_BAR (header), FALSE);
-  close_button = gtk_button_new_with_label ("Close");
+  header = sit_header_bar_new ();
+  sit_header_bar_set_show_title_buttons (SIT_HEADER_BAR (header), FALSE);
+  close_button = sit_button_new_with_label ("Close");
   g_signal_connect (close_button, "clicked", G_CALLBACK (close_clicked), dialog);
-  gtk_header_bar_pack_start (GTK_HEADER_BAR (header), close_button);
-  set_button = gtk_button_new_with_label ("Set");
+  sit_header_bar_pack_start (SIT_HEADER_BAR (header), close_button);
+  set_button = sit_button_new_with_label ("Set");
   g_signal_connect (set_button, "clicked", G_CALLBACK (set_clicked), dialog);
-  gtk_header_bar_pack_end (GTK_HEADER_BAR (header), set_button);
+  sit_header_bar_pack_end (SIT_HEADER_BAR (header), set_button);
 
-  gtk_window_set_titlebar (GTK_WINDOW (dialog), header);
+  sit_window_set_titlebar (SIT_WINDOW (dialog), header);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
   g_object_set (box,
                 "margin-top", 10,
                 "margin-bottom", 10,
                 "margin-start", 10,
                 "margin-end", 10,
                 NULL);
-  gtk_window_set_child (GTK_WINDOW (dialog), box);
+  sit_window_set_child (SIT_WINDOW (dialog), box);
 
-  strings = gtk_string_list_new (NULL);
-  combo = gtk_drop_down_new (G_LIST_MODEL (strings), NULL);
+  strings = sit_string_list_new (NULL);
+  combo = sit_drop_down_new (G_LIST_MODEL (strings), NULL);
 
-  gtk_box_append (GTK_BOX (box), combo);
+  sit_box_append (SIT_BOX (box), combo);
 
   for (i = 0; actions[i]; i++)
-    gtk_string_list_append (strings, actions[i]);
+    sit_string_list_append (strings, actions[i]);
   g_signal_connect (combo, "notify::selected", G_CALLBACK (combo_changed), dialog);
 
-  entry = gtk_entry_new ();
-  gtk_widget_set_hexpand (entry, TRUE);
+  entry = sit_entry_new ();
+  sit_widget_set_hexpand (entry, TRUE);
   g_signal_connect (entry, "notify::text", G_CALLBACK (entry_changed), dialog);
 
-  gtk_box_append (GTK_BOX (box), entry);
+  sit_box_append (SIT_BOX (box), entry);
   g_object_set_data (G_OBJECT (dialog), "combo", combo);
   g_object_set_data (G_OBJECT (dialog), "entry", entry);
   g_object_set_data (G_OBJECT (dialog), "set-button", set_button);
 
-  gtk_drop_down_set_selected (GTK_DROP_DOWN (combo), 0);
+  sit_drop_down_set_selected (SIT_DROP_DOWN (combo), 0);
 
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 }
 
 static gboolean
@@ -537,18 +537,18 @@ static GActionEntry app_entries[] = {
 };
 
 static void
-dump_accels (GtkApplication *app)
+dump_accels (SitApplication *app)
 {
   char **actions;
   int i;
 
-  actions = gtk_application_list_action_descriptions (app);
+  actions = sit_application_list_action_descriptions (app);
   for (i = 0; actions[i]; i++)
     {
       char **accels;
       char *str;
 
-      accels = gtk_application_get_accels_for_action (app, actions[i]);
+      accels = sit_application_get_accels_for_action (app, actions[i]);
 
       str = g_strjoinv (",", accels);
       g_print ("%s -> %s\n", actions[i], str);
@@ -562,7 +562,7 @@ static void
 bloat_pad_startup (GApplication *application)
 {
   BloatPad *bloatpad = (BloatPad*) application;
-  GtkApplication *app = GTK_APPLICATION (application);
+  SitApplication *app = SIT_APPLICATION (application);
   GMenu *menu;
   GMenuItem *item;
   GBytes *bytes;
@@ -590,9 +590,9 @@ bloat_pad_startup (GApplication *application)
   g_action_map_add_action_entries (G_ACTION_MAP (application), app_entries, G_N_ELEMENTS (app_entries), application);
 
   for (i = 0; i < G_N_ELEMENTS (accels); i++)
-    gtk_application_set_accels_for_action (app, accels[i].action_and_target, accels[i].accelerators);
+    sit_application_set_accels_for_action (app, accels[i].action_and_target, accels[i].accelerators);
 
-  menu = gtk_application_get_menu_by_id (GTK_APPLICATION (application), "icon-menu");
+  menu = sit_application_get_menu_by_id (SIT_APPLICATION (application), "icon-menu");
 
   file = g_file_new_for_uri ("resource:///org/gtk/libgtk/icons/16x16/actions/insert-image.png");
   icon = g_file_icon_new (file);
@@ -651,11 +651,11 @@ bloat_pad_startup (GApplication *application)
   g_object_unref (icon);
 
   const char *new_accels[] = { "<Control>n", "<Control>t", NULL };
-  gtk_application_set_accels_for_action (GTK_APPLICATION (application), "app.new", new_accels);
+  sit_application_set_accels_for_action (SIT_APPLICATION (application), "app.new", new_accels);
 
-  dump_accels (GTK_APPLICATION (application));
-  //gtk_application_set_menubar (GTK_APPLICATION (application), G_MENU_MODEL (gtk_builder_get_object (builder, "app-menu")));
-  bloatpad->time = gtk_application_get_menu_by_id (GTK_APPLICATION (application), "time-menu");
+  dump_accels (SIT_APPLICATION (application));
+  //sit_application_set_menubar (SIT_APPLICATION (application), G_MENU_MODEL (sit_builder_get_object (builder, "app-menu")));
+  bloatpad->time = sit_application_get_menu_by_id (SIT_APPLICATION (application), "time-menu");
 }
 
 static void
@@ -717,11 +717,11 @@ main (int argc, char **argv)
   int status;
   const char *accels[] = { "F11", NULL };
 
-  gtk_init ();
+  sit_init ();
 
   bloat_pad = bloat_pad_new ();
 
-  gtk_application_set_accels_for_action (GTK_APPLICATION (bloat_pad),
+  sit_application_set_accels_for_action (SIT_APPLICATION (bloat_pad),
                                          "win.fullscreen", accels);
 
   status = g_application_run (G_APPLICATION (bloat_pad), argc, argv);

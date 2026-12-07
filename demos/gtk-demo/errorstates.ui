@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkDialog" id="dialog">
+  <object class="SitDialog" id="dialog">
     <property name="transient-for">toplevel</property>
     <property name="modal">1</property>
     <property name="resizable">0</property>
@@ -8,9 +8,9 @@
     <property name="title" translatable="yes">Error States</property>
     <property name="hide-on-close">1</property>
     <child internal-child="content_area">
-      <object class="GtkBox">
+      <object class="SitBox">
         <child>
-          <object class="GtkGrid">
+          <object class="SitGrid">
             <property name="row-spacing">10</property>
             <property name="column-spacing">10</property>
             <property name="margin-start">20</property>
@@ -18,7 +18,7 @@
             <property name="margin-top">20</property>
             <property name="margin-bottom">20</property>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="halign">end</property>
                 <property name="valign">baseline</property>
                 <property name="label">_Details</property>
@@ -34,7 +34,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="details_entry">
+              <object class="SitEntry" id="details_entry">
                 <property name="valign">baseline</property>
                 <signal name="notify::text" handler="validate_more_details" object="more_details_entry" swapped="yes"/>
                 <layout>
@@ -45,7 +45,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="halign">end</property>
                 <property name="valign">baseline</property>
                 <property name="label">More D_etails</property>
@@ -61,7 +61,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="more_details_entry">
+              <object class="SitEntry" id="more_details_entry">
                 <property name="valign">baseline</property>
                 <signal name="notify::text" handler="validate_more_details" object="details_entry" swapped="no"/>
                 <layout>
@@ -72,7 +72,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="halign">end</property>
                 <property name="valign">baseline</property>
                 <property name="label">_Level</property>
@@ -88,11 +88,11 @@
               </object>
             </child>
             <child>
-              <object class="GtkScale" id="level_scale">
+              <object class="SitScale" id="level_scale">
                 <property name="valign">baseline</property>
                 <property name="draw-value">0</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="upper">100</property>
                     <property name="lower">0</property>
                     <property name="value">50</property>
@@ -109,7 +109,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="halign">end</property>
                 <property name="valign">baseline</property>
                 <property name="label">_Mode</property>
@@ -125,7 +125,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkSwitch" id="mode_switch">
+              <object class="SitSwitch" id="mode_switch">
                 <property name="halign">start</property>
                 <property name="valign">baseline</property>
                 <signal name="state-set" handler="mode_switch_state_set" object="level_scale" swapped="no"/>
@@ -133,10 +133,10 @@
                   <property name="key-shortcuts">Control+M</property>
                 </accessibility>
                 <child>
-                  <object class="GtkShortcutController">
+                  <object class="SitShortcutController">
                     <property name="scope">managed</property>
                     <child>
-                      <object class="GtkShortcut">
+                      <object class="SitShortcut">
                         <property name="trigger">&lt;Control&gt;M</property>
                         <property name="action">activate</property>
                       </object>
@@ -150,7 +150,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel" id="error_label">
+              <object class="SitLabel" id="error_label">
                 <property name="visible">0</property>
                 <property name="halign">start</property>
                 <property name="valign">baseline</property>

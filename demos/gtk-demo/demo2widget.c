@@ -3,7 +3,7 @@
 
 struct _Demo2Widget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   gint64 start_time;
   gint64 end_time;
@@ -16,24 +16,24 @@ struct _Demo2Widget
 
 struct _Demo2WidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (Demo2Widget, demo2_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (Demo2Widget, demo2_widget, SIT_TYPE_WIDGET)
 
 static void
 demo2_widget_init (Demo2Widget *self)
 {
-  gtk_widget_set_focusable (GTK_WIDGET (self), TRUE);
+  sit_widget_set_focusable (SIT_WIDGET (self), TRUE);
 }
 
 static void
 demo2_widget_dispose (GObject *object)
 {
-  GtkWidget *child;
+  SitWidget *child;
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (object))))
-    gtk_widget_unparent (child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (object))))
+    sit_widget_unparent (child);
 
   G_OBJECT_CLASS (demo2_widget_parent_class)->dispose (object);
 }
@@ -50,12 +50,12 @@ ease_out_cubic (double t)
 }
 
 static gboolean
-update_position (GtkWidget     *widget,
+update_position (SitWidget     *widget,
                  GdkFrameClock *clock,
                  gpointer       data)
 {
   Demo2Widget *self = DEMO2_WIDGET (widget);
-  Demo2Layout *layout = DEMO2_LAYOUT (gtk_widget_get_layout_manager (widget));
+  Demo2Layout *layout = DEMO2_LAYOUT (sit_widget_get_layout_manager (widget));
   gint64 now;
   double t;
 
@@ -74,26 +74,26 @@ update_position (GtkWidget     *widget,
 
   demo2_layout_set_position (layout, self->start_position + t * (self->end_position - self->start_position));
   demo2_layout_set_offset (layout, self->start_offset + t * (self->end_offset - self->start_offset));
-  gtk_widget_queue_allocate (widget);
+  sit_widget_queue_allocate (widget);
 
   return G_SOURCE_CONTINUE;
 }
 
 static void
-rotate_sphere (GtkWidget  *widget,
+rotate_sphere (SitWidget  *widget,
                const char *action,
                GVariant   *parameters)
 {
   Demo2Widget *self = DEMO2_WIDGET (widget);
-  Demo2Layout *layout = DEMO2_LAYOUT (gtk_widget_get_layout_manager (widget));
-  GtkOrientation orientation;
+  Demo2Layout *layout = DEMO2_LAYOUT (sit_widget_get_layout_manager (widget));
+  SitOrientation orientation;
   int direction;
 
   g_variant_get (parameters, "(ii)", &orientation, &direction);
 
   self->end_position = self->start_position = demo2_layout_get_position (layout);
   self->end_offset = self->start_offset = demo2_layout_get_offset (layout);
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     self->end_position += 10 * direction;
   else
     self->end_offset += 10 * direction;
@@ -102,26 +102,26 @@ rotate_sphere (GtkWidget  *widget,
 
   if (!self->animating)
     {
-      gtk_widget_add_tick_callback (widget, update_position, NULL, NULL);
+      sit_widget_add_tick_callback (widget, update_position, NULL, NULL);
       self->animating = TRUE;
     }
 }
 
 static void
-demo2_widget_snapshot (GtkWidget   *widget,
-                       GtkSnapshot *snapshot)
+demo2_widget_snapshot (SitWidget   *widget,
+                       SitSnapshot *snapshot)
 {
-  GtkWidget *child;
+  SitWidget *child;
 
-  for (child = gtk_widget_get_first_child (widget);
+  for (child = sit_widget_get_first_child (widget);
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
       /* our layout manager sets this for children that are out of view */
-      if (!gtk_widget_get_child_visible (child))
+      if (!sit_widget_get_child_visible (child))
         continue;
 
-      gtk_widget_snapshot_child (widget, child, snapshot);
+      sit_widget_snapshot_child (widget, child, snapshot);
     }
 }
 
@@ -129,36 +129,36 @@ static void
 demo2_widget_class_init (Demo2WidgetClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = demo2_widget_dispose;
 
   widget_class->snapshot = demo2_widget_snapshot;
 
-  gtk_widget_class_install_action (widget_class, "rotate", "(ii)", rotate_sphere);
+  sit_widget_class_install_action (widget_class, "rotate", "(ii)", rotate_sphere);
 
-  gtk_widget_class_add_binding_action (widget_class,
+  sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Left, 0,
                                        "rotate",
-                                       "(ii)", GTK_ORIENTATION_HORIZONTAL, -1);
-  gtk_widget_class_add_binding_action (widget_class,
+                                       "(ii)", SIT_ORIENTATION_HORIZONTAL, -1);
+  sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Right, 0,
                                        "rotate",
-                                       "(ii)", GTK_ORIENTATION_HORIZONTAL, 1);
-  gtk_widget_class_add_binding_action (widget_class,
+                                       "(ii)", SIT_ORIENTATION_HORIZONTAL, 1);
+  sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Up, 0,
                                        "rotate",
-                                       "(ii)", GTK_ORIENTATION_VERTICAL, 1);
-  gtk_widget_class_add_binding_action (widget_class,
+                                       "(ii)", SIT_ORIENTATION_VERTICAL, 1);
+  sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Down, 0,
                                        "rotate",
-                                       "(ii)", GTK_ORIENTATION_VERTICAL, -1);
+                                       "(ii)", SIT_ORIENTATION_VERTICAL, -1);
 
   /* here is where we use our custom layout manager */
-  gtk_widget_class_set_layout_manager_type (widget_class, DEMO2_TYPE_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, DEMO2_TYPE_LAYOUT);
 }
 
-GtkWidget *
+SitWidget *
 demo2_widget_new (void)
 {
   return g_object_new (DEMO2_TYPE_WIDGET, NULL);
@@ -166,7 +166,7 @@ demo2_widget_new (void)
 
 void
 demo2_widget_add_child (Demo2Widget *self,
-                        GtkWidget   *child)
+                        SitWidget   *child)
 {
-  gtk_widget_set_parent (child, GTK_WIDGET (self));
+  sit_widget_set_parent (child, SIT_WIDGET (self));
 }

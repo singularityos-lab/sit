@@ -1,21 +1,21 @@
-#include <gtk/sit.h>
+#include <sit/sitextras.h>
 #include "gdk/gdksurfaceprivate.h"
 #include <math.h>
 
 typedef struct
 {
-  GtkWidget parent;
+  SitWidget parent;
   unsigned measures;
   unsigned allocations;
   unsigned snapshots;
 } CounterWidget;
 
-typedef GtkWidgetClass CounterWidgetClass;
-G_DEFINE_TYPE (CounterWidget, counter_widget, GTK_TYPE_WIDGET)
+typedef SitWidgetClass CounterWidgetClass;
+G_DEFINE_TYPE (CounterWidget, counter_widget, SIT_TYPE_WIDGET)
 
 static void
-counter_measure (GtkWidget      *widget,
-                 GtkOrientation orientation,
+counter_measure (SitWidget      *widget,
+                 SitOrientation orientation,
                  int            for_size,
                  int           *minimum,
                  int           *natural,
@@ -25,12 +25,12 @@ counter_measure (GtkWidget      *widget,
   CounterWidget *self = (CounterWidget *) widget;
 
   self->measures++;
-  *minimum = *natural = orientation == GTK_ORIENTATION_HORIZONTAL ? 120 : 60;
+  *minimum = *natural = orientation == SIT_ORIENTATION_HORIZONTAL ? 120 : 60;
   *minimum_baseline = *natural_baseline = -1;
 }
 
 static void
-counter_allocate (GtkWidget *widget,
+counter_allocate (SitWidget *widget,
                   int        width,
                   int        height,
                   int        baseline)
@@ -39,14 +39,14 @@ counter_allocate (GtkWidget *widget,
 }
 
 static void
-counter_snapshot (GtkWidget   *widget,
-                  GtkSnapshot *snapshot)
+counter_snapshot (SitWidget   *widget,
+                  SitSnapshot *snapshot)
 {
   GdkRGBA color = { .red = 1, .green = 0, .blue = 0, .alpha = 1 };
-  graphene_rect_t rect = GRAPHENE_RECT_INIT (0, 0, gtk_widget_get_width (widget), gtk_widget_get_height (widget));
+  graphene_rect_t rect = GRAPHENE_RECT_INIT (0, 0, sit_widget_get_width (widget), sit_widget_get_height (widget));
 
   ((CounterWidget *) widget)->snapshots++;
-  gtk_snapshot_append_color (snapshot, &color, &rect);
+  sit_snapshot_append_color (snapshot, &color, &rect);
 }
 
 static void
@@ -65,17 +65,17 @@ counter_widget_init (CounterWidget *self)
 static void
 retained_transform (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *fixed = gtk_fixed_new ();
-  GtkWidget *widget = g_object_new (counter_widget_get_type (), NULL);
+  SitWidget *window = sit_window_new ();
+  SitWidget *fixed = sit_fixed_new ();
+  SitWidget *widget = g_object_new (counter_widget_get_type (), NULL);
   CounterWidget *counter = (CounterWidget *) widget;
   unsigned measures, allocations, snapshots;
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 440, 260);
-  gtk_window_set_child (GTK_WINDOW (window), fixed);
-  gtk_fixed_put (GTK_FIXED (fixed), widget, 40, 50);
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
+  sit_window_set_default_size (SIT_WINDOW (window), 440, 260);
+  sit_window_set_child (SIT_WINDOW (window), fixed);
+  sit_fixed_put (SIT_FIXED (fixed), widget, 40, 50);
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
   measures = counter->measures;
   allocations = counter->allocations;
   snapshots = counter->snapshots;
@@ -91,32 +91,32 @@ retained_transform (void)
       g_assert_true (sit_widget_set_visual_transform (widget, transform));
       g_assert_true (gsk_transform_equal (sit_widget_get_visual_transform (widget), transform));
       gsk_transform_unref (transform);
-      gtk_test_widget_wait_for_draw (window);
-      g_assert_true (gtk_widget_compute_point (widget, window, &center, &actual));
+      sit_test_widget_wait_for_draw (window);
+      g_assert_true (sit_widget_compute_point (widget, window, &center, &actual));
       g_assert_cmpfloat_with_epsilon (actual.x, 200 + i, .001);
       g_assert_cmpfloat_with_epsilon (actual.y, 100, .001);
-      g_assert_true (gtk_widget_pick (window, actual.x, actual.y, GTK_PICK_DEFAULT) == widget);
+      g_assert_true (sit_widget_pick (window, actual.x, actual.y, SIT_PICK_DEFAULT) == widget);
     }
 
   g_assert_cmpuint (counter->measures, ==, measures);
   g_assert_cmpuint (counter->allocations, ==, allocations);
   g_assert_cmpuint (counter->snapshots, ==, snapshots);
   g_assert_true (sit_widget_set_visual_transform (widget, NULL));
-  gtk_test_widget_wait_for_draw (window);
+  sit_test_widget_wait_for_draw (window);
   g_assert_null (sit_widget_get_visual_transform (widget));
-  g_assert_true (gtk_widget_pick (window, 100, 80, GTK_PICK_DEFAULT) == widget);
-  g_assert_true (gtk_widget_pick (window, 250, 100, GTK_PICK_DEFAULT) != widget);
+  g_assert_true (sit_widget_pick (window, 100, 80, SIT_PICK_DEFAULT) == widget);
+  g_assert_true (sit_widget_pick (window, 250, 100, SIT_PICK_DEFAULT) != widget);
   g_assert_false (sit_widget_set_visual_transform (window, NULL));
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static unsigned
 capture_alpha (GdkPaintable *paintable,
-               GtkWidget    *window,
+               SitWidget    *window,
                int           x,
                int           y)
 {
-  GtkSnapshot *snapshot = gtk_snapshot_new ();
+  SitSnapshot *snapshot = sit_snapshot_new ();
   graphene_rect_t viewport = GRAPHENE_RECT_INIT (0, 0, 120, 60);
   GskRenderNode *node;
   GdkTexture *texture;
@@ -126,10 +126,10 @@ capture_alpha (GdkPaintable *paintable,
   while (g_main_context_pending (NULL))
     g_main_context_iteration (NULL, FALSE);
   gdk_paintable_snapshot (paintable, GDK_SNAPSHOT (snapshot), 120, 60);
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
   if (node == NULL)
     return 0;
-  texture = gsk_renderer_render_texture (gtk_native_get_renderer (GTK_NATIVE (window)), node, &viewport);
+  texture = gsk_renderer_render_texture (sit_native_get_renderer (SIT_NATIVE (window)), node, &viewport);
   g_assert_nonnull (texture);
   gdk_texture_download (texture, pixels, 120 * 4);
   alpha = pixels[(y * 120 + x) * 4 + 3];
@@ -141,24 +141,24 @@ capture_alpha (GdkPaintable *paintable,
 static void
 retained_opacity_clip (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *fixed = gtk_fixed_new ();
-  GtkWidget *widget = g_object_new (counter_widget_get_type (), NULL);
+  SitWidget *window = sit_window_new ();
+  SitWidget *fixed = sit_fixed_new ();
+  SitWidget *widget = g_object_new (counter_widget_get_type (), NULL);
   CounterWidget *counter = (CounterWidget *) widget;
   GdkPaintable *paintable;
   GskRoundedRect clip;
   graphene_rect_t bounds = GRAPHENE_RECT_INIT (20, 10, 60, 40);
   unsigned snapshots, allocations, measures;
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 440, 260);
-  gtk_window_set_child (GTK_WINDOW (window), fixed);
-  gtk_fixed_put (GTK_FIXED (fixed), widget, 40, 50);
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
-  paintable = gtk_widget_paintable_new (widget);
+  sit_window_set_default_size (SIT_WINDOW (window), 440, 260);
+  sit_window_set_child (SIT_WINDOW (window), fixed);
+  sit_fixed_put (SIT_FIXED (fixed), widget, 40, 50);
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
+  paintable = sit_widget_paintable_new (widget);
   g_assert_cmpuint (capture_alpha (paintable, window, 40, 30), ==, 255);
   g_assert_true (sit_widget_set_visual_opacity (widget, .5));
-  gtk_test_widget_wait_for_draw (window);
+  sit_test_widget_wait_for_draw (window);
   snapshots = counter->snapshots;
   allocations = counter->allocations;
   measures = counter->measures;
@@ -168,31 +168,31 @@ retained_opacity_clip (void)
       double opacity = i == 10 ? 0 : i == 11 ? 1 : i % 2 ? .25 : .75;
       unsigned expected = (unsigned) round (opacity * 255);
 
-      gtk_widget_set_opacity (widget, opacity);
+      sit_widget_set_opacity (widget, opacity);
       gsk_rounded_rect_init_from_rect (&clip, &bounds, i % 2 ? 15 : 0);
       g_assert_true (sit_widget_set_visual_clip (widget, &clip));
-      gtk_test_widget_wait_for_draw (window);
+      sit_test_widget_wait_for_draw (window);
       g_assert_cmpuint (capture_alpha (paintable, window, 40, 30), ==, expected);
       g_assert_cmpuint (capture_alpha (paintable, window, 5, 5), ==, 0);
       g_assert_cmpuint (capture_alpha (paintable, window, 20, 10), ==, i % 2 ? 0 : expected);
-      g_assert_true (gtk_widget_pick (window, 100, 80, GTK_PICK_DEFAULT) == widget);
-      g_assert_true (gtk_widget_pick (window, 45, 55, GTK_PICK_DEFAULT) != widget);
-      g_assert_cmpint (gtk_widget_contains (widget, 22, 12), ==, i % 2 == 0);
+      g_assert_true (sit_widget_pick (window, 100, 80, SIT_PICK_DEFAULT) == widget);
+      g_assert_true (sit_widget_pick (window, 45, 55, SIT_PICK_DEFAULT) != widget);
+      g_assert_cmpint (sit_widget_contains (widget, 22, 12), ==, i % 2 == 0);
     }
 
   g_assert_cmpuint (counter->snapshots, ==, snapshots);
   g_assert_cmpuint (counter->allocations, ==, allocations);
   g_assert_cmpuint (counter->measures, ==, measures);
   g_assert_true (sit_widget_set_visual_clip (widget, NULL));
-  gtk_widget_set_opacity (widget, 1);
-  gtk_test_widget_wait_for_draw (window);
+  sit_widget_set_opacity (widget, 1);
+  sit_test_widget_wait_for_draw (window);
   g_assert_cmpuint (capture_alpha (paintable, window, 5, 5), ==, 255);
   g_assert_false (sit_widget_set_visual_opacity (widget, NAN));
   g_assert_false (sit_widget_set_visual_clip (window, &clip));
   clip.corner[0].width = NAN;
   g_assert_false (sit_widget_set_visual_clip (widget, &clip));
   g_object_unref (paintable);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
@@ -200,30 +200,30 @@ visual_lifecycle (void)
 {
   for (int i = 0; i < 16; i++)
     {
-      GtkWidget *window = gtk_window_new ();
-      GtkWidget *fixed = gtk_fixed_new ();
-      GtkWidget *widget = g_object_new (counter_widget_get_type (), NULL);
+      SitWidget *window = sit_window_new ();
+      SitWidget *fixed = sit_fixed_new ();
+      SitWidget *widget = g_object_new (counter_widget_get_type (), NULL);
       graphene_point_t offset = GRAPHENE_POINT_INIT (60, 10);
       GskTransform *transform = gsk_transform_translate (NULL, &offset);
       gpointer weak = widget;
 
-      gtk_window_set_child (GTK_WINDOW (window), fixed);
-      gtk_fixed_put (GTK_FIXED (fixed), widget, 40, 50);
+      sit_window_set_child (SIT_WINDOW (window), fixed);
+      sit_fixed_put (SIT_FIXED (fixed), widget, 40, 50);
       g_object_add_weak_pointer (G_OBJECT (widget), &weak);
       g_object_ref (widget);
       g_assert_true (sit_widget_set_visual_transform (widget, transform));
       g_assert_true (sit_widget_set_visual_opacity (widget, .5));
       gsk_transform_unref (transform);
-      gtk_window_present (GTK_WINDOW (window));
-      gtk_test_widget_wait_for_draw (window);
-      gtk_widget_set_visible (widget, FALSE);
-      gtk_widget_set_visible (widget, TRUE);
-      gtk_test_widget_wait_for_draw (window);
-      gtk_fixed_remove (GTK_FIXED (fixed), widget);
-      gtk_fixed_put (GTK_FIXED (fixed), widget, 80, 50);
-      gtk_test_widget_wait_for_draw (window);
-      g_assert_true (gtk_widget_pick (window, 200, 90, GTK_PICK_DEFAULT) == widget);
-      gtk_window_destroy (GTK_WINDOW (window));
+      sit_window_present (SIT_WINDOW (window));
+      sit_test_widget_wait_for_draw (window);
+      sit_widget_set_visible (widget, FALSE);
+      sit_widget_set_visible (widget, TRUE);
+      sit_test_widget_wait_for_draw (window);
+      sit_fixed_remove (SIT_FIXED (fixed), widget);
+      sit_fixed_put (SIT_FIXED (fixed), widget, 80, 50);
+      sit_test_widget_wait_for_draw (window);
+      g_assert_true (sit_widget_pick (window, 200, 90, SIT_PICK_DEFAULT) == widget);
+      sit_window_destroy (SIT_WINDOW (window));
       g_object_unref (widget);
       g_assert_null (weak);
     }
@@ -232,9 +232,9 @@ visual_lifecycle (void)
 static void
 visual_region (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *fixed = gtk_fixed_new ();
-  GtkWidget *widget = g_object_new (counter_widget_get_type (), NULL);
+  SitWidget *window = sit_window_new ();
+  SitWidget *fixed = sit_fixed_new ();
+  SitWidget *widget = g_object_new (counter_widget_get_type (), NULL);
   graphene_rect_t bounds = GRAPHENE_RECT_INIT (20, 10, 60, 40);
   graphene_rect_t parent_bounds = GRAPHENE_RECT_INIT (55, 65, 45, 20);
   GskRoundedRect clip, parent_clip;
@@ -242,12 +242,12 @@ visual_region (void)
   double offset_x, offset_y;
   unsigned mismatch = 0;
 
-  gtk_window_set_decorated (GTK_WINDOW (window), FALSE);
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 180);
-  gtk_window_set_child (GTK_WINDOW (window), fixed);
-  gtk_fixed_put (GTK_FIXED (fixed), widget, 40, 50);
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
+  sit_window_set_decorated (SIT_WINDOW (window), FALSE);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 180);
+  sit_window_set_child (SIT_WINDOW (window), fixed);
+  sit_fixed_put (SIT_FIXED (fixed), widget, 40, 50);
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
   gsk_rounded_rect_init_from_rect (&clip, &bounds, 12);
   gsk_rounded_rect_init_from_rect (&parent_clip, &parent_bounds, 8);
   g_assert_true (sit_widget_set_visual_clip (widget, &clip));
@@ -280,10 +280,10 @@ visual_region (void)
         g_assert_true (sit_widget_set_visual_clip (fixed, NULL));
       if (stage == 4)
         g_assert_true (sit_widget_set_visual_clip (widget, NULL));
-      gtk_test_widget_wait_for_draw (window);
+      sit_test_widget_wait_for_draw (window);
       region = sit_widget_create_border_region (widget, NULL, NULL);
       g_assert_nonnull (region);
-      gtk_native_get_surface_transform (GTK_NATIVE (window), &offset_x, &offset_y);
+      sit_native_get_surface_transform (SIT_NATIVE (window), &offset_x, &offset_y);
 
       for (int y = 0; y < 180; y++)
         for (int x = 0; x < 240; x++)
@@ -292,8 +292,8 @@ visual_region (void)
             graphene_point_t local, parent;
             gboolean expected;
 
-            g_assert_true (gtk_widget_compute_point (window, widget, &surface, &local));
-            g_assert_true (gtk_widget_compute_point (window, fixed, &surface, &parent));
+            g_assert_true (sit_widget_compute_point (window, widget, &surface, &local));
+            g_assert_true (sit_widget_compute_point (window, fixed, &surface, &parent));
             expected = local.x >= 0 && local.x < 120 && local.y >= 0 && local.y < 60 &&
                        (stage >= 4 || gsk_rounded_rect_contains_point (&clip, &local)) &&
                        (stage >= 3 || gsk_rounded_rect_contains_point (&parent_clip, &parent));
@@ -312,28 +312,28 @@ visual_region (void)
   g_assert_nonnull (region);
   g_assert_true (cairo_region_is_empty (region));
   cairo_region_destroy (region);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
 bound_visual_clip (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *fixed = gtk_fixed_new ();
-  GtkWidget *widget = g_object_new (counter_widget_get_type (), NULL);
+  SitWidget *window = sit_window_new ();
+  SitWidget *fixed = sit_fixed_new ();
+  SitWidget *widget = g_object_new (counter_widget_get_type (), NULL);
   graphene_rect_t bounds = GRAPHENE_RECT_INIT (20, 10, 60, 40);
   GskRoundedRect clip;
   GdkSurface *surface;
 
-  gtk_window_set_decorated (GTK_WINDOW (window), FALSE);
-  gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 180);
-  gtk_window_set_child (GTK_WINDOW (window), fixed);
-  gtk_fixed_put (GTK_FIXED (fixed), widget, 40, 50);
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), widget));
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
-  surface = gtk_native_get_surface (GTK_NATIVE (window));
+  sit_window_set_decorated (SIT_WINDOW (window), FALSE);
+  sit_window_set_resizable (SIT_WINDOW (window), FALSE);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 180);
+  sit_window_set_child (SIT_WINDOW (window), fixed);
+  sit_fixed_put (SIT_FIXED (fixed), widget, 40, 50);
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), widget));
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
+  surface = sit_native_get_surface (SIT_NATIVE (window));
 
   for (int stage = 0; stage < 7; stage++)
     {
@@ -363,7 +363,7 @@ bound_visual_clip (void)
         }
       if (stage == 5)
         {
-          GskTransform *reflection = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (gtk_widget_get_width (widget), 0));
+          GskTransform *reflection = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (sit_widget_get_width (widget), 0));
 
           reflection = gsk_transform_scale (reflection, -1, 1);
           g_assert_true (sit_widget_set_visual_transform (widget, reflection));
@@ -371,7 +371,7 @@ bound_visual_clip (void)
         }
       if (stage == 6)
         g_assert_true (sit_widget_set_visual_transform (widget, NULL));
-      gtk_test_widget_wait_for_draw (window);
+      sit_test_widget_wait_for_draw (window);
       expected = sit_widget_create_border_region (widget, NULL, NULL);
       g_assert_nonnull (expected);
       g_test_message ("Bound clip stage %d", stage);
@@ -379,13 +379,13 @@ bound_visual_clip (void)
       cairo_region_destroy (expected);
     }
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
   g_test_add_func ("/sit/widget/retained-transform", retained_transform);
   g_test_add_func ("/sit/widget/retained-opacity-clip", retained_opacity_clip);
   g_test_add_func ("/sit/widget/visual-lifecycle", visual_lifecycle);

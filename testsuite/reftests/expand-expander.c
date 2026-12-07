@@ -20,7 +20,7 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "gtk-reftest.h"
 
@@ -32,9 +32,9 @@ unblock (gpointer data)
 }
 
 G_MODULE_EXPORT void
-expand_expander (GtkWidget *widget)
+expand_expander (SitWidget *widget)
 {
   reftest_inhibit_snapshot ();
-  gtk_expander_set_expanded (GTK_EXPANDER (widget), TRUE);
+  sit_expander_set_expanded (SIT_EXPANDER (widget), TRUE);
   g_timeout_add (500, unblock, NULL);
 }

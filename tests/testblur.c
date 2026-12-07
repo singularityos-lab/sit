@@ -1,79 +1,79 @@
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 
-struct _GtkBlurBox
+struct _SitBlurBox
 {
-  GtkBox parent_instance;
+  SitBox parent_instance;
 
   double radius;
 };
-typedef struct _GtkBlurBox GtkBlurBox;
+typedef struct _SitBlurBox SitBlurBox;
 
-struct _GtkBlurBoxClass
+struct _SitBlurBoxClass
 {
-  GtkBoxClass parent_class;
+  SitBoxClass parent_class;
 };
-typedef struct _GtkBlurBoxClass GtkBlurBoxClass;
+typedef struct _SitBlurBoxClass SitBlurBoxClass;
 
-static GType gtk_blur_box_get_type (void);
-G_DEFINE_TYPE (GtkBlurBox, gtk_blur_box, GTK_TYPE_BOX)
+static GType sit_blur_box_get_type (void);
+G_DEFINE_TYPE (SitBlurBox, sit_blur_box, SIT_TYPE_BOX)
 
 
 static void
-snapshot_blur (GtkWidget   *widget,
-               GtkSnapshot *snapshot)
+snapshot_blur (SitWidget   *widget,
+               SitSnapshot *snapshot)
 {
-  GtkBlurBox *box = (GtkBlurBox *) widget;
+  SitBlurBox *box = (SitBlurBox *) widget;
 
-  gtk_snapshot_push_blur (snapshot, box->radius);
+  sit_snapshot_push_blur (snapshot, box->radius);
 
-  GTK_WIDGET_CLASS (gtk_blur_box_parent_class)->snapshot (widget, snapshot);
+  SIT_WIDGET_CLASS (sit_blur_box_parent_class)->snapshot (widget, snapshot);
 
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 }
 
 
 static void
-gtk_blur_box_init (GtkBlurBox *box) {
+sit_blur_box_init (SitBlurBox *box) {
   box->radius = 0;
 }
 
 static void
-gtk_blur_box_class_init (GtkBlurBoxClass *klass)
+sit_blur_box_class_init (SitBlurBoxClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
   widget_class->snapshot = snapshot_blur;
 }
 
 static void
-value_changed_cb (GtkRange *range,
+value_changed_cb (SitRange *range,
                   gpointer  user_data)
 {
-  GtkBlurBox *box = user_data;
-  double value = gtk_range_get_value (range);
+  SitBlurBox *box = user_data;
+  double value = sit_range_get_value (range);
 
   box->radius = value;
-  gtk_widget_queue_draw (GTK_WIDGET (box));
+  sit_widget_queue_draw (SIT_WIDGET (box));
 }
 
 static void
-value_changed_cb2 (GtkRange *range,
+value_changed_cb2 (SitRange *range,
                    gpointer  user_data)
 {
-  GtkLabel *label = user_data;
-  double value = gtk_range_get_value (range);
+  SitLabel *label = user_data;
+  double value = sit_range_get_value (range);
   char *text;
 
   text = g_strdup_printf ("%.2f", value);
-  gtk_label_set_label (label, text);
+  sit_label_set_label (label, text);
   g_free (text);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -86,47 +86,47 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *blur_box;
-  GtkWidget *scale;
-  GtkWidget *value_label;
+  SitWidget *window;
+  SitWidget *blur_box;
+  SitWidget *scale;
+  SitWidget *value_label;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  blur_box = g_object_new (gtk_blur_box_get_type (),
-                           "orientation", GTK_ORIENTATION_VERTICAL,
+  blur_box = g_object_new (sit_blur_box_get_type (),
+                           "orientation", SIT_ORIENTATION_VERTICAL,
                            "spacing", 32,
                            NULL);
 
-  value_label = gtk_label_new ("FF");
-  gtk_widget_set_margin_top (value_label, 32);
+  value_label = sit_label_new ("FF");
+  sit_widget_set_margin_top (value_label, 32);
   {
     PangoAttrList *attrs;
 
     attrs = pango_attr_list_new ();
     pango_attr_list_insert (attrs, pango_attr_scale_new (6.0));
-    gtk_label_set_attributes (GTK_LABEL (value_label), attrs);
+    sit_label_set_attributes (SIT_LABEL (value_label), attrs);
     pango_attr_list_unref (attrs);
   }
-  gtk_box_append (GTK_BOX (blur_box), value_label);
+  sit_box_append (SIT_BOX (blur_box), value_label);
 
 
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 10, 0.05);
-  gtk_widget_set_size_request (scale, 200, -1);
-  gtk_widget_set_halign (scale, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (scale, GTK_ALIGN_CENTER);
-  gtk_widget_set_hexpand (scale, TRUE);
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 10, 0.05);
+  sit_widget_set_size_request (scale, 200, -1);
+  sit_widget_set_halign (scale, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (scale, SIT_ALIGN_CENTER);
+  sit_widget_set_hexpand (scale, TRUE);
   g_signal_connect (scale, "value-changed", G_CALLBACK (value_changed_cb), blur_box);
   g_signal_connect (scale, "value-changed", G_CALLBACK (value_changed_cb2), value_label);
 
-  gtk_box_append (GTK_BOX (blur_box), scale);
-  gtk_window_set_child (GTK_WINDOW (window), blur_box);
+  sit_box_append (SIT_BOX (blur_box), scale);
+  sit_window_set_child (SIT_WINDOW (window), blur_box);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

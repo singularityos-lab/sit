@@ -1,32 +1,32 @@
 #include <stdlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 new_window (GApplication *app,
             GFile        *file)
 {
-  GtkWidget *window, *scrolled, *view, *overlay;
-  GtkWidget *header;
+  SitWidget *window, *scrolled, *view, *overlay;
+  SitWidget *header;
 
-  window = gtk_application_window_new (GTK_APPLICATION (app));
-  gtk_application_window_set_show_menubar (GTK_APPLICATION_WINDOW (window), TRUE);
-  gtk_window_set_default_size ((GtkWindow*)window, 640, 480);
-  gtk_window_set_title (GTK_WINDOW (window), "Sunny");
-  gtk_window_set_icon_name (GTK_WINDOW (window), "weather-clear-symbolic");
+  window = sit_application_window_new (SIT_APPLICATION (app));
+  sit_application_window_set_show_menubar (SIT_APPLICATION_WINDOW (window), TRUE);
+  sit_window_set_default_size ((SitWindow*)window, 640, 480);
+  sit_window_set_title (SIT_WINDOW (window), "Sunny");
+  sit_window_set_icon_name (SIT_WINDOW (window), "weather-clear-symbolic");
 
-  header = gtk_header_bar_new ();
-  gtk_window_set_titlebar (GTK_WINDOW (window), header);
+  header = sit_header_bar_new ();
+  sit_window_set_titlebar (SIT_WINDOW (window), header);
 
-  overlay = gtk_overlay_new ();
-  gtk_window_set_child (GTK_WINDOW (window), overlay);
+  overlay = sit_overlay_new ();
+  sit_window_set_child (SIT_WINDOW (window), overlay);
 
-  scrolled = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (scrolled, TRUE);
-  gtk_widget_set_vexpand (scrolled, TRUE);
-  view = gtk_text_view_new ();
+  scrolled = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (scrolled, TRUE);
+  sit_widget_set_vexpand (scrolled, TRUE);
+  view = sit_text_view_new ();
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), view);
-  gtk_overlay_set_child (GTK_OVERLAY (overlay), scrolled);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), view);
+  sit_overlay_set_child (SIT_OVERLAY (overlay), scrolled);
 
   if (file != NULL)
     {
@@ -35,15 +35,15 @@ new_window (GApplication *app,
 
       if (g_file_load_contents (file, NULL, &contents, &length, NULL, NULL))
         {
-          GtkTextBuffer *buffer;
+          SitTextBuffer *buffer;
 
-          buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (view));
-          gtk_text_buffer_set_text (buffer, contents, length);
+          buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (view));
+          sit_text_buffer_set_text (buffer, contents, length);
           g_free (contents);
         }
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
@@ -64,18 +64,18 @@ open (GApplication  *application,
     new_window (application, files[i]);
 }
 
-typedef GtkApplication MenuButton;
-typedef GtkApplicationClass MenuButtonClass;
+typedef SitApplication MenuButton;
+typedef SitApplicationClass MenuButtonClass;
 
 static GType menu_button_get_type (void);
-G_DEFINE_TYPE (MenuButton, menu_button, GTK_TYPE_APPLICATION)
+G_DEFINE_TYPE (MenuButton, menu_button, SIT_TYPE_APPLICATION)
 
 static void
 show_about (GSimpleAction *action,
             GVariant      *parameter,
             gpointer       user_data)
 {
-  gtk_show_about_dialog (NULL,
+  sit_show_about_dialog (NULL,
                          "program-name", "Sunny",
                          "title", "About Sunny",
                          "logo-icon-name", "weather-clear-symbolic",
@@ -90,17 +90,17 @@ quit_app (GSimpleAction *action,
           gpointer       user_data)
 {
   GList *list, *next;
-  GtkWindow *win;
+  SitWindow *win;
 
   g_print ("Going down...\n");
 
-  list = gtk_application_get_windows (GTK_APPLICATION (g_application_get_default ()));
+  list = sit_application_get_windows (SIT_APPLICATION (g_application_get_default ()));
   while (list)
     {
       win = list->data;
       next = list->next;
 
-      gtk_window_destroy (GTK_WINDOW (win));
+      sit_window_destroy (SIT_WINDOW (win));
 
       list = next;
     }
@@ -125,17 +125,17 @@ static GActionEntry app_entries[] = {
 static void
 startup (GApplication *application)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
 
   G_APPLICATION_CLASS (menu_button_parent_class)->startup (application);
 
   g_action_map_add_action_entries (G_ACTION_MAP (application), app_entries, G_N_ELEMENTS (app_entries), application);
 
   if (g_getenv ("APP_MENU_FALLBACK"))
-    g_object_set (gtk_settings_get_default (), "gtk-shell-shows-app-menu", FALSE, NULL);
+    g_object_set (sit_settings_get_default (), "gtk-shell-shows-app-menu", FALSE, NULL);
  
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder,
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder,
                                "<interface>"
                                "  <menu id='menubar'>"
                                "    <submenu>"
@@ -158,7 +158,7 @@ startup (GApplication *application)
                                "    </submenu>"
                                "  </menu>"
                                "</interface>", -1, NULL);
-  gtk_application_set_menubar (GTK_APPLICATION (application), G_MENU_MODEL (gtk_builder_get_object (builder, "menubar")));
+  sit_application_set_menubar (SIT_APPLICATION (application), G_MENU_MODEL (sit_builder_get_object (builder, "menubar")));
   g_object_unref (builder);
 }
 

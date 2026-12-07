@@ -1,80 +1,80 @@
 /* Aspect Frame
  *
- * GtkAspectFrame makes sure its child gets a specific aspect ratio.
+ * SitAspectFrame makes sure its child gets a specific aspect ratio.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-setup_ui (GtkWidget *window)
+setup_ui (SitWidget *window)
 {
-  GtkWidget *box, *vbox;
-  GtkWidget *aspect_frame;
-  GtkWidget *label;
-  GtkWidget *scale;
+  SitWidget *box, *vbox;
+  SitWidget *aspect_frame;
+  SitWidget *label;
+  SitWidget *scale;
 
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0.2, 5.0, 0.1);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-  gtk_scale_set_digits (GTK_SCALE (scale), 2);
-  gtk_range_set_value (GTK_RANGE (scale), 1.5);
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0.2, 5.0, 0.1);
+  sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+  sit_scale_set_digits (SIT_SCALE (scale), 2);
+  sit_range_set_value (SIT_RANGE (scale), 1.5);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_vexpand (box, TRUE);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_vexpand (box, TRUE);
 
-  label = gtk_label_new ("This wrapping label is always given a specific aspect ratio by the aspect frame. The specific aspect ratio can be controlled by dragging the slider. The picture is always given its natural aspect ratio. Try resizing the window to see how the two aspect frames react to different available sizes, and how the box distributes space between them.");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_label_set_max_width_chars (GTK_LABEL (label), 50);
-  aspect_frame = gtk_aspect_frame_new (0.5, 0.5, 1.5, FALSE);
-  g_object_bind_property (gtk_range_get_adjustment (GTK_RANGE (scale)), "value",
+  label = sit_label_new ("This wrapping label is always given a specific aspect ratio by the aspect frame. The specific aspect ratio can be controlled by dragging the slider. The picture is always given its natural aspect ratio. Try resizing the window to see how the two aspect frames react to different available sizes, and how the box distributes space between them.");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_label_set_max_width_chars (SIT_LABEL (label), 50);
+  aspect_frame = sit_aspect_frame_new (0.5, 0.5, 1.5, FALSE);
+  g_object_bind_property (sit_range_get_adjustment (SIT_RANGE (scale)), "value",
                           aspect_frame, "ratio",
                           0);
-  gtk_aspect_frame_set_child (GTK_ASPECT_FRAME (aspect_frame), label);
-  gtk_widget_set_hexpand (aspect_frame, TRUE);
-  gtk_box_append (GTK_BOX (box), aspect_frame);
+  sit_aspect_frame_set_child (SIT_ASPECT_FRAME (aspect_frame), label);
+  sit_widget_set_hexpand (aspect_frame, TRUE);
+  sit_box_append (SIT_BOX (box), aspect_frame);
 
-  aspect_frame = gtk_aspect_frame_new (0.5, 0.5, 0, TRUE);
-  gtk_aspect_frame_set_child (GTK_ASPECT_FRAME (aspect_frame),
-                              gtk_picture_new_for_resource ("/aspect_frame/ducky.png"));
-  gtk_box_append (GTK_BOX (box), aspect_frame);
+  aspect_frame = sit_aspect_frame_new (0.5, 0.5, 0, TRUE);
+  sit_aspect_frame_set_child (SIT_ASPECT_FRAME (aspect_frame),
+                              sit_picture_new_for_resource ("/aspect_frame/ducky.png"));
+  sit_box_append (SIT_BOX (box), aspect_frame);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
-  gtk_box_append (GTK_BOX (vbox), scale);
-  gtk_box_append (GTK_BOX (vbox), box);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
+  sit_box_append (SIT_BOX (vbox), scale);
+  sit_box_append (SIT_BOX (vbox), box);
 
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
 }
 
-GtkWidget*
-do_aspect_frame (GtkWidget *do_widget)
+SitWidget*
+do_aspect_frame (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
 
-      gtk_window_set_title (GTK_WINDOW (window), "Aspect Frame");
-      gtk_widget_add_css_class (window, "aspect-frame-demo");
+      sit_window_set_title (SIT_WINDOW (window), "Aspect Frame");
+      sit_widget_add_css_class (window, "aspect-frame-demo");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_resource (provider, "/aspect_frame/aspect_frame.css");
-      gtk_style_context_add_provider_for_display (gtk_widget_get_display (do_widget),
-                                                  GTK_STYLE_PROVIDER (provider),
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_resource (provider, "/aspect_frame/aspect_frame.css");
+      sit_style_context_add_provider_for_display (sit_widget_get_display (do_widget),
+                                                  SIT_STYLE_PROVIDER (provider),
                                                   800);
       g_object_unref (provider);
 
       setup_ui (window);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

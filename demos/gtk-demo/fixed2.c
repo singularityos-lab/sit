@@ -1,25 +1,25 @@
 /* Fixed Layout / Transformations
- * #Keywords: GtkLayoutManager
+ * #Keywords: SitLayoutManager
  *
- * GtkFixed is a container that allows placing and transforming
+ * SitFixed is a container that allows placing and transforming
  * widgets manually.
  *
  * This demo shows how to rotate and scale a child widget using
  * a transform.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *demo_window = NULL;
+static SitWidget *demo_window = NULL;
 static gint64 start_time = 0;
 
 static gboolean
-tick_cb (GtkWidget     *widget,
+tick_cb (SitWidget     *widget,
          GdkFrameClock *frame_clock,
          gpointer       user_data)
 {
-  GtkFixed *fixed = GTK_FIXED (widget);
-  GtkWidget *child = user_data;
+  SitFixed *fixed = SIT_FIXED (widget);
+  SitWidget *child = user_data;
   gint64 now = g_get_monotonic_time ();
   double duration;
   double angle;
@@ -30,11 +30,11 @@ tick_cb (GtkWidget     *widget,
 
   duration = (now - start_time) / (double) G_TIME_SPAN_SECOND;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_height (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_height (widget);
 
-  child_width = gtk_widget_get_width (child);
-  child_height = gtk_widget_get_height (child);
+  child_width = sit_widget_get_width (child);
+  child_height = sit_widget_get_height (child);
 
   angle = duration * 90;
   scale = 2 + sin (duration * M_PI);
@@ -48,50 +48,50 @@ tick_cb (GtkWidget     *widget,
           scale, scale),
       &GRAPHENE_POINT_INIT (- child_width / 2,  - child_height / 2));
 
-  gtk_fixed_set_child_transform (fixed, child, transform);
+  sit_fixed_set_child_transform (fixed, child, transform);
 
   gsk_transform_unref (transform);
 
   return G_SOURCE_CONTINUE;
 }
 
-static GtkWidget *
-create_demo_window (GtkWidget *do_widget)
+static SitWidget *
+create_demo_window (SitWidget *do_widget)
 {
-  GtkWidget *window, *sw, *fixed, *child;
+  SitWidget *window, *sw, *fixed, *child;
 
-  window = gtk_window_new ();
-  gtk_window_set_display (GTK_WINDOW (window),  gtk_widget_get_display (do_widget));
-  gtk_window_set_title (GTK_WINDOW (window), "Fixed Layout ‐ Transformations");
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, 300);
+  window = sit_window_new ();
+  sit_window_set_display (SIT_WINDOW (window),  sit_widget_get_display (do_widget));
+  sit_window_set_title (SIT_WINDOW (window), "Fixed Layout ‐ Transformations");
+  sit_window_set_default_size (SIT_WINDOW (window), 400, 300);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sw = sit_scrolled_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
-  fixed = gtk_fixed_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), fixed);
+  fixed = sit_fixed_new ();
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), fixed);
 
-  child = gtk_label_new ("All fixed?");
-  gtk_fixed_put (GTK_FIXED (fixed), child, 0, 0);
-  gtk_widget_set_overflow (fixed, GTK_OVERFLOW_VISIBLE);
+  child = sit_label_new ("All fixed?");
+  sit_fixed_put (SIT_FIXED (fixed), child, 0, 0);
+  sit_widget_set_overflow (fixed, SIT_OVERFLOW_VISIBLE);
 
-  gtk_widget_add_tick_callback (fixed, tick_cb, child, NULL);
+  sit_widget_add_tick_callback (fixed, tick_cb, child, NULL);
 
   return window;
 }
 
-GtkWidget*
-do_fixed2 (GtkWidget *do_widget)
+SitWidget*
+do_fixed2 (SitWidget *do_widget)
 {
   if (demo_window == NULL)
     demo_window = create_demo_window (do_widget);
 
   start_time = g_get_monotonic_time ();
 
-  if (!gtk_widget_get_visible (demo_window))
-    gtk_widget_set_visible (demo_window, TRUE);
+  if (!sit_widget_get_visible (demo_window))
+    sit_widget_set_visible (demo_window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (demo_window));
+    sit_window_destroy (SIT_WINDOW (demo_window));
 
   return demo_window;
 }

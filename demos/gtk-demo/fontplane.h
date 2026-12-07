@@ -17,45 +17,45 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
-#define GTK_TYPE_FONT_PLANE            (gtk_font_plane_get_type ())
-#define GTK_FONT_PLANE(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), GTK_TYPE_FONT_PLANE, GtkFontPlane))
-#define GTK_FONT_PLANE_CLASS(klass)    (G_TYPE_CHECK_CLASS_CAST ((klass), GTK_TYPE_FONT_PLANE, GtkFontPlaneClass))
-#define GTK_IS_FONT_PLANE(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GTK_TYPE_COLOR_PLANE))
-#define GTK_IS_FONT_PLANE_CLASS(klass) (G_TYPE_CHECK_CLASS_TYPE ((klass), GTK_TYPE_COLOR_PLANE))
-#define GTK_FONT_PLANE_GET_CLASS(obj)  (G_TYPE_INSTANCE_GET_CLASS ((obj), GTK_TYPE_FONT_PLANE, GtkFontPlaneClass))
+#define SIT_TYPE_FONT_PLANE            (sit_font_plane_get_type ())
+#define SIT_FONT_PLANE(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_FONT_PLANE, SitFontPlane))
+#define SIT_FONT_PLANE_CLASS(klass)    (G_TYPE_CHECK_CLASS_CAST ((klass), SIT_TYPE_FONT_PLANE, SitFontPlaneClass))
+#define SIT_IS_FONT_PLANE(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_COLOR_PLANE))
+#define SIT_IS_FONT_PLANE_CLASS(klass) (G_TYPE_CHECK_CLASS_TYPE ((klass), SIT_TYPE_COLOR_PLANE))
+#define SIT_FONT_PLANE_GET_CLASS(obj)  (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_FONT_PLANE, SitFontPlaneClass))
 
 
-typedef struct _GtkFontPlane         GtkFontPlane;
-typedef struct _GtkFontPlaneClass    GtkFontPlaneClass;
+typedef struct _SitFontPlane         SitFontPlane;
+typedef struct _SitFontPlaneClass    SitFontPlaneClass;
 
-struct _GtkFontPlane
+struct _SitFontPlane
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
-  GtkAdjustment *weight_adj;
-  GtkAdjustment *width_adj;
+  SitAdjustment *weight_adj;
+  SitAdjustment *width_adj;
 
-  GtkGesture *drag_gesture;
+  SitGesture *drag_gesture;
 };
 
-struct _GtkFontPlaneClass
+struct _SitFontPlaneClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 
   /* Padding for future expansion */
-  void (*_gtk_reserved1) (void);
-  void (*_gtk_reserved2) (void);
-  void (*_gtk_reserved3) (void);
-  void (*_gtk_reserved4) (void);
+  void (*_sit_reserved1) (void);
+  void (*_sit_reserved2) (void);
+  void (*_sit_reserved3) (void);
+  void (*_sit_reserved4) (void);
 };
 
 
-GType       gtk_font_plane_get_type (void) G_GNUC_CONST;
-GtkWidget * gtk_font_plane_new      (GtkAdjustment *weight_adj,
-                                     GtkAdjustment *width_adj);
+GType       sit_font_plane_get_type (void) G_GNUC_CONST;
+SitWidget * sit_font_plane_new      (SitAdjustment *weight_adj,
+                                     SitAdjustment *width_adj);
 
 G_END_DECLS

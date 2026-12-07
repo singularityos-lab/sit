@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 static GQuark changes_quark;
@@ -285,14 +285,14 @@ create_sub_model_cb (gpointer item,
   return NULL;
 }
 
-static GtkTreeListModel *
+static SitTreeListModel *
 new_model (guint    size,
            gboolean expanded)
 {
-  GtkTreeListModel *tree;
+  SitTreeListModel *tree;
   GString *changes;
 
-  tree = gtk_tree_list_model_new (G_LIST_MODEL (new_store (size, size, size)), TRUE, expanded, create_sub_model_cb, NULL, NULL);
+  tree = sit_tree_list_model_new (G_LIST_MODEL (new_store (size, size, size)), TRUE, expanded, create_sub_model_cb, NULL, NULL);
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT(tree), changes_quark, changes, free_changes);
   g_signal_connect (tree, "items-changed", G_CALLBACK (items_changed), changes);
@@ -304,15 +304,15 @@ new_model (guint    size,
 static void
 test_expand (void)
 {
-  GtkTreeListModel *tree = new_model (100, FALSE);
+  SitTreeListModel *tree = new_model (100, FALSE);
   guint i;
 
   assert_model (tree, "100");
 
   for (i = g_list_model_get_n_items (G_LIST_MODEL (tree)); i > 0; i--)
     {
-      GtkTreeListRow *row = gtk_tree_list_model_get_row (tree, i - 1);
-      gtk_tree_list_row_set_expanded (row, TRUE);
+      SitTreeListRow *row = sit_tree_list_model_get_row (tree, i - 1);
+      sit_tree_list_row_set_expanded (row, TRUE);
       g_object_unref (row);
     }
   assert_model (tree, "100 100 90 80 70 60 50 40 30 20 10");
@@ -320,8 +320,8 @@ test_expand (void)
 
   for (i = g_list_model_get_n_items (G_LIST_MODEL (tree)); i > 0; i--)
     {
-      GtkTreeListRow *row = gtk_tree_list_model_get_row (tree, i - 1);
-      gtk_tree_list_row_set_expanded (row, TRUE);
+      SitTreeListRow *row = sit_tree_list_model_get_row (tree, i - 1);
+      sit_tree_list_row_set_expanded (row, TRUE);
       g_object_unref (row);
     }
   assert_model (tree, "100 100 100 99 98 97 96 95 94 93 92 91 90 90 89 88 87 86 85 84 83 82 81 80 80 79 78 77 76 75 74 73 72 71 70 70 69 68 67 66 65 64 63 62 61 60 60 59 58 57 56 55 54 53 52 51 50 50 49 48 47 46 45 44 43 42 41 40 40 39 38 37 36 35 34 33 32 31 30 30 29 28 27 26 25 24 23 22 21 20 20 19 18 17 16 15 14 13 12 11 10 10 9 8 7 6 5 4 3 2 1");
@@ -329,8 +329,8 @@ test_expand (void)
 
   for (i = g_list_model_get_n_items (G_LIST_MODEL (tree)); i > 0; i--)
     {
-      GtkTreeListRow *row = gtk_tree_list_model_get_row (tree, i - 1);
-      gtk_tree_list_row_set_expanded (row, TRUE);
+      SitTreeListRow *row = sit_tree_list_model_get_row (tree, i - 1);
+      sit_tree_list_row_set_expanded (row, TRUE);
       g_object_unref (row);
     }
   assert_model (tree, "100 100 100 99 98 97 96 95 94 93 92 91 90 90 89 88 87 86 85 84 83 82 81 80 80 79 78 77 76 75 74 73 72 71 70 70 69 68 67 66 65 64 63 62 61 60 60 59 58 57 56 55 54 53 52 51 50 50 49 48 47 46 45 44 43 42 41 40 40 39 38 37 36 35 34 33 32 31 30 30 29 28 27 26 25 24 23 22 21 20 20 19 18 17 16 15 14 13 12 11 10 10 9 8 7 6 5 4 3 2 1");
@@ -342,7 +342,7 @@ test_expand (void)
 static void
 test_remove_some (void)
 {
-  GtkTreeListModel *tree = new_model (100, TRUE);
+  SitTreeListModel *tree = new_model (100, TRUE);
   gpointer item;
 
   assert_model (tree, "100 100 100 99 98 97 96 95 94 93 92 91 90 90 89 88 87 86 85 84 83 82 81 80 80 79 78 77 76 75 74 73 72 71 70 70 69 68 67 66 65 64 63 62 61 60 60 59 58 57 56 55 54 53 52 51 50 50 49 48 47 46 45 44 43 42 41 40 40 39 38 37 36 35 34 33 32 31 30 30 29 28 27 26 25 24 23 22 21 20 20 19 18 17 16 15 14 13 12 11 10 10 9 8 7 6 5 4 3 2 1");
@@ -402,7 +402,7 @@ splice (GListStore *store,
 static void
 test_splice (void)
 {
-  GtkTreeListModel *tree = new_model (100, TRUE);
+  SitTreeListModel *tree = new_model (100, TRUE);
   gpointer item;
 
   assert_model (tree, "100 100 100 99 98 97 96 95 94 93 92 91 90 90 89 88 87 86 85 84 83 82 81 80 80 79 78 77 76 75 74 73 72 71 70 70 69 68 67 66 65 64 63 62 61 60 60 59 58 57 56 55 54 53 52 51 50 50 49 48 47 46 45 44 43 42 41 40 40 39 38 37 36 35 34 33 32 31 30 30 29 28 27 26 25 24 23 22 21 20 20 19 18 17 16 15 14 13 12 11 10 10 9 8 7 6 5 4 3 2 1");
@@ -512,23 +512,23 @@ static void
 test_collapse_change (void)
 {
   GListStore *model;
-  GtkTreeListModel *treemodel;
+  SitTreeListModel *treemodel;
   DemoNode *a, *ab;
-  GtkTreeListRow *row;
+  SitTreeListRow *row;
 
   model = create_model ();
   a = g_list_model_get_item (G_LIST_MODEL (model), 0);
 
-  treemodel = gtk_tree_list_model_new (G_LIST_MODEL (model),
+  treemodel = sit_tree_list_model_new (G_LIST_MODEL (model),
                                        FALSE,
                                        FALSE,
                                        demo_node_children,
                                        NULL,
                                        NULL);
 
-  row = gtk_tree_list_model_get_row (treemodel, 0);
-  gtk_tree_list_row_set_expanded (row, TRUE);
-  gtk_tree_list_row_set_expanded (row, FALSE);
+  row = sit_tree_list_model_get_row (treemodel, 0);
+  sit_tree_list_row_set_expanded (row, TRUE);
+  sit_tree_list_row_set_expanded (row, FALSE);
   g_object_unref (row);
 
   ab = demo_node_new ("ab", NULL);
@@ -547,7 +547,7 @@ test_same_child_model (void)
   static const guint N_RUNS = 100;
 
   GListStore *models[N_MODELS];
-  GtkTreeListModel *treelist;
+  SitTreeListModel *treelist;
   DemoNode *d;
   guint i, j;
   char str[2] = { 0, };
@@ -564,7 +564,7 @@ test_same_child_model (void)
         }
     }
 
-  treelist = gtk_tree_list_model_new (g_object_ref (G_LIST_MODEL (models[0])),
+  treelist = sit_tree_list_model_new (g_object_ref (G_LIST_MODEL (models[0])),
                                       g_test_rand_bit (), TRUE,
                                       demo_node_children,
                                       NULL, NULL);

@@ -20,7 +20,7 @@
  */
 
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -246,17 +246,17 @@ static TreeEntry main_entries[] =
 
 
 static void
-populate_model (GtkTreeStore *model,
-		GtkTreeIter  *parent,
+populate_model (SitTreeStore *model,
+		SitTreeIter  *parent,
 		TreeEntry    *entries)
 {
-  GtkTreeIter iter;
+  SitTreeIter iter;
   int         i;
 
   for (i = 0; entries[i].info != NULL; i++)
     {
-      gtk_tree_store_append (model, &iter, parent);
-      gtk_tree_store_set (model, &iter,
+      sit_tree_store_append (model, &iter, parent);
+      sit_tree_store_set (model, &iter,
 			  ICON_COLUMN, entries[i].icon,
 			  INFO_COLUMN, entries[i].info,
 			  DESCRIPTION_COLUMN, entries[i].description,
@@ -270,13 +270,13 @@ populate_model (GtkTreeStore *model,
     }
 }
 
-static GtkTreeModel *
+static SitTreeModel *
 create_model (void)
 {
-  GtkTreeStore *model;
+  SitTreeStore *model;
   int           i;
 
-  model = gtk_tree_store_new (NUM_COLUMNS,
+  model = sit_tree_store_new (NUM_COLUMNS,
 			      G_TYPE_STRING,
 			      G_TYPE_STRING,
 			      G_TYPE_STRING,
@@ -287,11 +287,11 @@ create_model (void)
   for (i = 0; i < 20; i++)
     populate_model (model, NULL, main_entries);
 
-  return GTK_TREE_MODEL (model);
+  return SIT_TREE_MODEL (model);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -304,87 +304,87 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *scrolled_window;
-  GtkWidget *tree_view;
-  GtkTreeModel *tree_model;
-  GtkCellRenderer *renderer;
-  GtkTreeViewColumn *column;
-  GtkCellArea *area;
+  SitWidget *window;
+  SitWidget *scrolled_window;
+  SitWidget *tree_view;
+  SitTreeModel *tree_model;
+  SitCellRenderer *renderer;
+  SitTreeViewColumn *column;
+  SitCellArea *area;
   gboolean done = FALSE;
   
-  gtk_init ();
+  sit_init ();
 
   if (g_getenv ("RTL"))
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_RTL);
+    sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "Vertical cells in GtkTreeViewColumn example");
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "Vertical cells in SitTreeViewColumn example");
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  scrolled_window = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (scrolled_window), TRUE);
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolled_window), 
-				  GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
-  gtk_window_set_child (GTK_WINDOW (window), scrolled_window);
+  scrolled_window = sit_scrolled_window_new ();
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (scrolled_window), TRUE);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolled_window), 
+				  SIT_POLICY_AUTOMATIC, SIT_POLICY_AUTOMATIC);
+  sit_window_set_child (SIT_WINDOW (window), scrolled_window);
 
   tree_model = create_model ();
-  tree_view = gtk_tree_view_new_with_model (tree_model);
-  gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (tree_view), FALSE);
+  tree_view = sit_tree_view_new_with_model (tree_model);
+  sit_tree_view_set_headers_visible (SIT_TREE_VIEW (tree_view), FALSE);
 
   /* First column */
-  column = gtk_tree_view_column_new ();
+  column = sit_tree_view_column_new ();
 
-  renderer = gtk_cell_renderer_pixbuf_new ();
-  g_object_set (renderer, "icon-size", GTK_ICON_SIZE_LARGE, NULL);
-  gtk_tree_view_column_pack_start (column, renderer, TRUE);
-  gtk_tree_view_column_set_attributes (column, renderer,
+  renderer = sit_cell_renderer_pixbuf_new ();
+  g_object_set (renderer, "icon-size", SIT_ICON_SIZE_LARGE, NULL);
+  sit_tree_view_column_pack_start (column, renderer, TRUE);
+  sit_tree_view_column_set_attributes (column, renderer,
 				       "icon-name", ICON_COLUMN, NULL);
 
-  renderer = gtk_cell_renderer_text_new ();
+  renderer = sit_cell_renderer_text_new ();
   g_object_set (renderer, "scale", 1.2F, "weight", PANGO_WEIGHT_BOLD, NULL);
-  gtk_tree_view_column_pack_start (column, renderer, TRUE);
-  gtk_tree_view_column_set_attributes (column, renderer,
+  sit_tree_view_column_pack_start (column, renderer, TRUE);
+  sit_tree_view_column_set_attributes (column, renderer,
 				       "text", INFO_COLUMN,
 				       NULL);
-  gtk_tree_view_append_column (GTK_TREE_VIEW (tree_view), column);
+  sit_tree_view_append_column (SIT_TREE_VIEW (tree_view), column);
 
   /* Second (vertical) column */
-  column = gtk_tree_view_column_new ();
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (column));
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_VERTICAL);
+  column = sit_tree_view_column_new ();
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (column));
+  sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_VERTICAL);
 
-  renderer = gtk_cell_renderer_text_new ();
+  renderer = sit_cell_renderer_text_new ();
   g_object_set (renderer, "ellipsize", PANGO_ELLIPSIZE_END, "editable", TRUE, NULL);
-  gtk_tree_view_column_pack_start (column, renderer, TRUE);
-  gtk_tree_view_column_set_attributes (column, renderer,
+  sit_tree_view_column_pack_start (column, renderer, TRUE);
+  sit_tree_view_column_set_attributes (column, renderer,
 				       "text", DESCRIPTION_COLUMN,
 				       NULL);
 
-  renderer = gtk_cell_renderer_progress_new ();
-  gtk_tree_view_column_pack_start (column, renderer, TRUE);
-  gtk_tree_view_column_set_attributes (column, renderer,
+  renderer = sit_cell_renderer_progress_new ();
+  sit_tree_view_column_pack_start (column, renderer, TRUE);
+  sit_tree_view_column_set_attributes (column, renderer,
 				       "value", PROGRESS_COLUMN,
 				       NULL);
 
-  renderer = gtk_cell_renderer_text_new ();
+  renderer = sit_cell_renderer_text_new ();
   g_object_set (renderer, "scale", 0.6F, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
-  gtk_tree_view_column_pack_start (column, renderer, TRUE);
-  gtk_tree_view_column_set_attributes (column, renderer,
+  sit_tree_view_column_pack_start (column, renderer, TRUE);
+  sit_tree_view_column_set_attributes (column, renderer,
 				       "text", FINE_PRINT_COLUMN,
 				       "foreground", FINE_PRINT_COLOR_COLUMN,
 				       NULL);
 
-  gtk_tree_view_append_column (GTK_TREE_VIEW (tree_view), column);
+  sit_tree_view_append_column (SIT_TREE_VIEW (tree_view), column);
 
-  gtk_tree_view_expand_all (GTK_TREE_VIEW (tree_view));
+  sit_tree_view_expand_all (SIT_TREE_VIEW (tree_view));
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window), tree_view);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled_window), tree_view);
 
-  gtk_window_set_default_size (GTK_WINDOW (window),
+  sit_window_set_default_size (SIT_WINDOW (window),
 			       800, 400);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   while (!done)
     g_main_context_iteration (NULL, TRUE);
 

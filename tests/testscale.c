@@ -16,51 +16,51 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 GSList *scales;
-GtkWidget *flipbox;
-GtkWidget *extra_scale;
+SitWidget *flipbox;
+SitWidget *extra_scale;
 
 static void
-invert (GtkButton *button)
+invert (SitButton *button)
 {
   GSList *l;
 
   for (l = scales; l; l = l->next)
     {
-      GtkRange *range = l->data;
-      gtk_range_set_inverted (range, !gtk_range_get_inverted (range));
+      SitRange *range = l->data;
+      sit_range_set_inverted (range, !sit_range_get_inverted (range));
     }
 }
 
 static void
-flip (GtkButton *button)
+flip (SitButton *button)
 {
   GSList *l;
 
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (flipbox), 1 - gtk_orientable_get_orientation (GTK_ORIENTABLE (flipbox)));
+  sit_orientable_set_orientation (SIT_ORIENTABLE (flipbox), 1 - sit_orientable_get_orientation (SIT_ORIENTABLE (flipbox)));
 
   for (l = scales; l; l = l->next)
     {
-      GtkOrientable *o = l->data;
-      gtk_orientable_set_orientation (o, 1 - gtk_orientable_get_orientation (o));
+      SitOrientable *o = l->data;
+      sit_orientable_set_orientation (o, 1 - sit_orientable_get_orientation (o));
     }
 }
 
 static void
-trough (GtkToggleButton *button)
+trough (SitToggleButton *button)
 {
   GSList *l;
   gboolean value;
 
-  value = gtk_toggle_button_get_active (button);
+  value = sit_toggle_button_get_active (button);
 
   for (l = scales; l; l = l->next)
     {
-      GtkRange *range = l->data;
-      gtk_range_set_range (range, 0., value ? 100.0 : 0.);
+      SitRange *range = l->data;
+      sit_range_set_range (range, 0., value ? 100.0 : 0.);
     }
 }
 
@@ -68,28 +68,28 @@ double marks[3] = { 0.0, 50.0, 100.0 };
 double extra_marks[2] = { 20.0, 40.0 };
 
 static void
-extra (GtkToggleButton *button)
+extra (SitToggleButton *button)
 {
   gboolean value;
 
-  value = gtk_toggle_button_get_active (button);
+  value = sit_toggle_button_get_active (button);
 
   if (value)
     {
-      gtk_scale_add_mark (GTK_SCALE (extra_scale), extra_marks[0], GTK_POS_TOP, NULL);
-      gtk_scale_add_mark (GTK_SCALE (extra_scale), extra_marks[1], GTK_POS_TOP, NULL);
+      sit_scale_add_mark (SIT_SCALE (extra_scale), extra_marks[0], SIT_POS_TOP, NULL);
+      sit_scale_add_mark (SIT_SCALE (extra_scale), extra_marks[1], SIT_POS_TOP, NULL);
     }
   else
     {
-      gtk_scale_clear_marks (GTK_SCALE (extra_scale));
-      gtk_scale_add_mark (GTK_SCALE (extra_scale), marks[0], GTK_POS_BOTTOM, NULL);
-      gtk_scale_add_mark (GTK_SCALE (extra_scale), marks[1], GTK_POS_BOTTOM, NULL);
-      gtk_scale_add_mark (GTK_SCALE (extra_scale), marks[2], GTK_POS_BOTTOM, NULL);
+      sit_scale_clear_marks (SIT_SCALE (extra_scale));
+      sit_scale_add_mark (SIT_SCALE (extra_scale), marks[0], SIT_POS_BOTTOM, NULL);
+      sit_scale_add_mark (SIT_SCALE (extra_scale), marks[1], SIT_POS_BOTTOM, NULL);
+      sit_scale_add_mark (SIT_SCALE (extra_scale), marks[2], SIT_POS_BOTTOM, NULL);
     }
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -101,13 +101,13 @@ quit_cb (GtkWidget *widget,
 
 int main (int argc, char *argv[])
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *frame;
-  GtkWidget *scale;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *frame;
+  SitWidget *scale;
   const char *labels[3] = {
     "<small>Left</small>",
     "<small>Middle</small>",
@@ -126,119 +126,119 @@ int main (int argc, char *argv[])
   const char *pos_labels[4] = { "Left", "Right", "Top", "Bottom" };
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "Ranges with marks");
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "Ranges with marks");
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
-  box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-  flipbox = box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-  gtk_widget_set_hexpand (flipbox, TRUE);
-  gtk_widget_set_vexpand (flipbox, TRUE);
-  gtk_box_append (GTK_BOX (box1), box);
-  gtk_window_set_child (GTK_WINDOW (window), box1);
+  box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+  flipbox = box = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+  sit_widget_set_hexpand (flipbox, TRUE);
+  sit_widget_set_vexpand (flipbox, TRUE);
+  sit_box_append (SIT_BOX (box1), box);
+  sit_window_set_child (SIT_WINDOW (window), box1);
 
-  frame = gtk_frame_new ("No marks");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("No marks");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("With fill level");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("With fill level");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_range_set_show_fill_level (GTK_RANGE (scale), TRUE);
-  gtk_range_set_fill_level (GTK_RANGE (scale), 50);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_range_set_show_fill_level (SIT_RANGE (scale), TRUE);
+  sit_range_set_fill_level (SIT_RANGE (scale), 50);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Simple marks");
-  extra_scale = scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("Simple marks");
+  extra_scale = scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[0], GTK_POS_BOTTOM, NULL);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[1], GTK_POS_BOTTOM, NULL);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[2], GTK_POS_BOTTOM, NULL);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[0], SIT_POS_BOTTOM, NULL);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[1], SIT_POS_BOTTOM, NULL);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[2], SIT_POS_BOTTOM, NULL);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Simple marks up");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("Simple marks up");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[0], GTK_POS_TOP, NULL);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[1], GTK_POS_TOP, NULL);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[2], GTK_POS_TOP, NULL);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[0], SIT_POS_TOP, NULL);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[1], SIT_POS_TOP, NULL);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[2], SIT_POS_TOP, NULL);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Labeled marks");
-  box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  frame = sit_frame_new ("Labeled marks");
+  box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
 
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[0], GTK_POS_BOTTOM, labels[0]);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[1], GTK_POS_BOTTOM, labels[1]);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[2], GTK_POS_BOTTOM, labels[2]);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[0], SIT_POS_BOTTOM, labels[0]);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[1], SIT_POS_BOTTOM, labels[1]);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[2], SIT_POS_BOTTOM, labels[2]);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Some labels");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("Some labels");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[0], GTK_POS_TOP, labels[0]);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[1], GTK_POS_TOP, NULL);
-  gtk_scale_add_mark (GTK_SCALE (scale), marks[2], GTK_POS_TOP, labels[2]);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[0], SIT_POS_TOP, labels[0]);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[1], SIT_POS_TOP, NULL);
+  sit_scale_add_mark (SIT_SCALE (scale), marks[2], SIT_POS_TOP, labels[2]);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Above and below");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("Above and below");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), bath_marks[0], GTK_POS_TOP, bath_labels[0]);
-  gtk_scale_add_mark (GTK_SCALE (scale), bath_marks[1], GTK_POS_BOTTOM, bath_labels[1]);
-  gtk_scale_add_mark (GTK_SCALE (scale), bath_marks[2], GTK_POS_BOTTOM, bath_labels[2]);
-  gtk_scale_add_mark (GTK_SCALE (scale), bath_marks[3], GTK_POS_TOP, bath_labels[3]);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), bath_marks[0], SIT_POS_TOP, bath_labels[0]);
+  sit_scale_add_mark (SIT_SCALE (scale), bath_marks[1], SIT_POS_BOTTOM, bath_labels[1]);
+  sit_scale_add_mark (SIT_SCALE (scale), bath_marks[2], SIT_POS_BOTTOM, bath_labels[2]);
+  sit_scale_add_mark (SIT_SCALE (scale), bath_marks[3], SIT_POS_TOP, bath_labels[3]);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  frame = gtk_frame_new ("Positions");
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+  frame = sit_frame_new ("Positions");
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 100, 1);
   scales = g_slist_prepend (scales, scale);
-  gtk_scale_set_draw_value (GTK_SCALE (scale), FALSE);
-  gtk_scale_add_mark (GTK_SCALE (scale), pos_marks[0], GTK_POS_LEFT, pos_labels[0]);
-  gtk_scale_add_mark (GTK_SCALE (scale), pos_marks[1], GTK_POS_RIGHT, pos_labels[1]);
-  gtk_scale_add_mark (GTK_SCALE (scale), pos_marks[2], GTK_POS_TOP, pos_labels[2]);
-  gtk_scale_add_mark (GTK_SCALE (scale), pos_marks[3], GTK_POS_BOTTOM, pos_labels[3]);
-  gtk_frame_set_child (GTK_FRAME (frame), scale);
-  gtk_box_append (GTK_BOX (box), frame);
+  sit_scale_set_draw_value (SIT_SCALE (scale), FALSE);
+  sit_scale_add_mark (SIT_SCALE (scale), pos_marks[0], SIT_POS_LEFT, pos_labels[0]);
+  sit_scale_add_mark (SIT_SCALE (scale), pos_marks[1], SIT_POS_RIGHT, pos_labels[1]);
+  sit_scale_add_mark (SIT_SCALE (scale), pos_marks[2], SIT_POS_TOP, pos_labels[2]);
+  sit_scale_add_mark (SIT_SCALE (scale), pos_marks[3], SIT_POS_BOTTOM, pos_labels[3]);
+  sit_frame_set_child (SIT_FRAME (frame), scale);
+  sit_box_append (SIT_BOX (box), frame);
 
-  box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_box_append (GTK_BOX (box1), box2);
-  button = gtk_button_new_with_label ("Flip");
+  box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+  sit_box_append (SIT_BOX (box1), box2);
+  button = sit_button_new_with_label ("Flip");
   g_signal_connect (button, "clicked", G_CALLBACK (flip), NULL);
-  gtk_box_append (GTK_BOX (box2), button);
+  sit_box_append (SIT_BOX (box2), button);
 
-  button = gtk_button_new_with_label ("Invert");
+  button = sit_button_new_with_label ("Invert");
   g_signal_connect (button, "clicked", G_CALLBACK (invert), NULL);
-  gtk_box_append (GTK_BOX (box2), button);
+  sit_box_append (SIT_BOX (box2), button);
 
-  button = gtk_toggle_button_new_with_label ("Trough");
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+  button = sit_toggle_button_new_with_label ("Trough");
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
   g_signal_connect (button, "toggled", G_CALLBACK (trough), NULL);
-  gtk_box_append (GTK_BOX (box2), button);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_box_append (SIT_BOX (box2), button);
+  sit_window_present (SIT_WINDOW (window));
 
-  button = gtk_toggle_button_new_with_label ("Extra");
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), FALSE);
+  button = sit_toggle_button_new_with_label ("Extra");
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), FALSE);
   g_signal_connect (button, "toggled", G_CALLBACK (extra), NULL);
-  gtk_box_append (GTK_BOX (box2), button);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_box_append (SIT_BOX (box2), button);
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

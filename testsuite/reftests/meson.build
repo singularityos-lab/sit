@@ -40,7 +40,7 @@ tcdata.set('libexecdir', join_paths(get_option('prefix'), get_option('libexecdir
 #    configuration : tcdata)
 #endforeach
 
-gtk_reftest = executable('gtk-reftest',
+sit_reftest = executable('gtk-reftest',
   sources: 'gtk-reftest.c',
   c_args: common_cflags,
   link_with : [libgtkreftestprivate, libreftest],
@@ -638,7 +638,7 @@ flaky = [
 ]
 
 reftest_env = environment()
-reftest_env.set('GTK_A11Y', 'test')
+reftest_env.set('SIT_A11Y', 'test')
 reftest_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 reftest_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
 reftest_env.set('GSETTINGS_BACKEND', 'memory')
@@ -657,7 +657,7 @@ foreach testname : testdata
   endif
 
   if testname.endswith('.ui') and not testname.endswith('.ref.ui')
-    test('reftest ' + testname, gtk_reftest,
+    test('reftest ' + testname, sit_reftest,
       args: [
         '--tap',
         '-k',

@@ -2,17 +2,17 @@
  *
  * Demonstrates a simple application.
  *
- * This example uses GtkApplication, GtkApplicationWindow, GtkBuilder
- * as well as GMenu and GResource. Due to the way GtkApplication is structured,
+ * This example uses SitApplication, SitApplicationWindow, SitBuilder
+ * as well as GMenu and GResource. Due to the way SitApplication is structured,
  * it is run as a separate process.
  */
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gboolean name_seen;
-static GtkWidget *placeholder;
+static SitWidget *placeholder;
 
 static void
 on_name_appeared (GDBusConnection *connection,
@@ -40,8 +40,8 @@ on_name_vanished (GDBusConnection *connection,
 #define APP_EXTENSION
 #endif
 
-GtkWidget *
-do_application_demo (GtkWidget *toplevel)
+SitWidget *
+do_application_demo (SitWidget *toplevel)
 {
   static guint watch = 0;
 
@@ -69,7 +69,7 @@ do_application_demo (GtkWidget *toplevel)
           g_error_free (error);
         }
 
-      placeholder = gtk_label_new ("");
+      placeholder = sit_label_new ("");
       g_object_ref_sink (placeholder);
     }
   else

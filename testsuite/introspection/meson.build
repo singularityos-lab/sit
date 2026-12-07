@@ -10,6 +10,6 @@ endif
 test('api',
   find_program('api.py', dirs: meson.current_source_dir()),
   suite: ['introspection'],
-  depends: [ gtk_gir, libgtk ],
+  depends: [ sit_gir, libgtk ],
   env: env,
 )

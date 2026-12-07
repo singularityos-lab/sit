@@ -1,36 +1,36 @@
 /* Read More
- * #Keywords: GtkInscription
+ * #Keywords: SitInscription
  *
  * A simple implementation of a widget that can either
  * display a lot of text or just the first few lines with a
  * "Read More" button.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define READ_TYPE_MORE (read_more_get_type ())
-G_DECLARE_FINAL_TYPE(ReadMore, read_more, READ, MORE, GtkWidget)
+G_DECLARE_FINAL_TYPE(ReadMore, read_more, READ, MORE, SitWidget)
 
 struct _ReadMore {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
  
-  GtkWidget *label;
-  GtkWidget *inscription;
-  GtkWidget *box;
+  SitWidget *label;
+  SitWidget *inscription;
+  SitWidget *box;
   gboolean show_more;
 };
 
-G_DEFINE_TYPE (ReadMore, read_more, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (ReadMore, read_more, SIT_TYPE_WIDGET)
 
-static GtkSizeRequestMode
-read_more_get_request_mode (GtkWidget *widget)
+static SitSizeRequestMode
+read_more_get_request_mode (SitWidget *widget)
 {
-  return GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+  return SIT_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
 }
 
 static void
-read_more_measure (GtkWidget      *widget,
-                   GtkOrientation  orientation,
+read_more_measure (SitWidget      *widget,
+                   SitOrientation  orientation,
                    int             for_size,
                    int            *minimum,
                    int            *natural,
@@ -45,13 +45,13 @@ read_more_measure (GtkWidget      *widget,
   if (self->show_more)
     min_check = G_MAXINT;
   else if (for_size >= 0)
-    gtk_widget_measure (self->box, 1 - orientation, -1, &min_check, NULL, NULL, NULL);
+    sit_widget_measure (self->box, 1 - orientation, -1, &min_check, NULL, NULL, NULL);
   else
     min_check = -1;
 
   if (min_check > for_size)
     {
-      gtk_widget_measure (self->label,
+      sit_widget_measure (self->label,
                           orientation,
                           for_size,
                           minimum, natural,
@@ -60,13 +60,13 @@ read_more_measure (GtkWidget      *widget,
     }
 
   else if (for_size >= 0)
-    gtk_widget_measure (self->label, 1 - orientation, -1, &min_check, NULL, NULL, NULL);
+    sit_widget_measure (self->label, 1 - orientation, -1, &min_check, NULL, NULL, NULL);
   else
     min_check = -1;
 
   if (min_check > for_size)
     {
-      gtk_widget_measure (self->box,
+      sit_widget_measure (self->box,
                           orientation,
                           for_size,
                           minimum, natural,
@@ -74,12 +74,12 @@ read_more_measure (GtkWidget      *widget,
       return;
     }
 
-  gtk_widget_measure (self->label,
+  sit_widget_measure (self->label,
                       orientation,
                       for_size,
                       &label_min, &label_nat,
                       &label_min_baseline, &label_nat_baseline);
-  gtk_widget_measure (self->box,
+  sit_widget_measure (self->box,
                       orientation,
                       for_size,
                       &box_min, &box_nat,
@@ -92,7 +92,7 @@ read_more_measure (GtkWidget      *widget,
 }
 
 static void
-read_more_allocate (GtkWidget *widget,
+read_more_allocate (SitWidget *widget,
                     int        width,
                     int        height,
                     int        baseline)
@@ -109,21 +109,21 @@ read_more_allocate (GtkWidget *widget,
       int needed;
 
       /* check to see if we have enough space to show all text */
-      gtk_widget_measure (self->label,
-                          GTK_ORIENTATION_VERTICAL,
+      sit_widget_measure (self->label,
+                          SIT_ORIENTATION_VERTICAL,
                           width,
                           &needed, NULL, NULL, NULL);
 
       show_more = needed <= height;
     }
 
-  gtk_widget_set_child_visible (self->label, show_more);
-  gtk_widget_set_child_visible (self->box, !show_more);
+  sit_widget_set_child_visible (self->label, show_more);
+  sit_widget_set_child_visible (self->box, !show_more);
 
   if (show_more)
-    gtk_widget_size_allocate (self->label, &(GtkAllocation) { 0, 0, width, height }, baseline);
+    sit_widget_size_allocate (self->label, &(SitAllocation) { 0, 0, width, height }, baseline);
   else
-    gtk_widget_size_allocate (self->box, &(GtkAllocation) { 0, 0, width, height }, baseline);
+    sit_widget_size_allocate (self->box, &(SitAllocation) { 0, 0, width, height }, baseline);
 }
 
 static void
@@ -131,8 +131,8 @@ read_more_dispose (GObject *object)
 {
   ReadMore *self = READ_MORE (object);
 
-  g_clear_pointer (&self->label, gtk_widget_unparent);
-  g_clear_pointer (&self->box, gtk_widget_unparent);
+  g_clear_pointer (&self->label, sit_widget_unparent);
+  g_clear_pointer (&self->box, sit_widget_unparent);
 
   G_OBJECT_CLASS (read_more_parent_class)->dispose (object);
 }
@@ -140,7 +140,7 @@ read_more_dispose (GObject *object)
 static void
 read_more_class_init (ReadMoreClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
   widget_class->get_request_mode = read_more_get_request_mode;
@@ -151,74 +151,74 @@ read_more_class_init (ReadMoreClass *klass)
 }
 
 static void
-read_more_clicked (GtkButton *button,
+read_more_clicked (SitButton *button,
                    ReadMore  *self)
 {
   self->show_more = TRUE;
-  gtk_widget_queue_resize (GTK_WIDGET (self));
+  sit_widget_queue_resize (SIT_WIDGET (self));
 }
 
 static void
 read_more_init (ReadMore *self)
 {
-  GtkWidget *button;
+  SitWidget *button;
 
-  self->label = gtk_label_new (NULL);
-  gtk_label_set_xalign (GTK_LABEL (self->label), 0.0);
-  gtk_label_set_yalign (GTK_LABEL (self->label), 0.0);
-  gtk_label_set_wrap (GTK_LABEL (self->label), TRUE);
-  gtk_label_set_width_chars (GTK_LABEL (self->label), 3);
-  gtk_label_set_max_width_chars (GTK_LABEL (self->label), 30);
-  gtk_widget_set_parent (self->label, GTK_WIDGET (self));
+  self->label = sit_label_new (NULL);
+  sit_label_set_xalign (SIT_LABEL (self->label), 0.0);
+  sit_label_set_yalign (SIT_LABEL (self->label), 0.0);
+  sit_label_set_wrap (SIT_LABEL (self->label), TRUE);
+  sit_label_set_width_chars (SIT_LABEL (self->label), 3);
+  sit_label_set_max_width_chars (SIT_LABEL (self->label), 30);
+  sit_widget_set_parent (self->label, SIT_WIDGET (self));
 
-  self->box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_vexpand (self->box, FALSE);
-  gtk_widget_set_parent (self->box, GTK_WIDGET (self));
+  self->box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_vexpand (self->box, FALSE);
+  sit_widget_set_parent (self->box, SIT_WIDGET (self));
 
-  self->inscription = gtk_inscription_new (NULL);
-  gtk_inscription_set_xalign (GTK_INSCRIPTION (self->inscription), 0.0);
-  gtk_inscription_set_yalign (GTK_INSCRIPTION (self->inscription), 0.0);
-  gtk_inscription_set_min_lines (GTK_INSCRIPTION (self->inscription), 3);
-  gtk_inscription_set_nat_chars (GTK_INSCRIPTION (self->inscription), 30);
-  gtk_widget_set_vexpand (self->inscription, TRUE);
-  gtk_box_append (GTK_BOX (self->box), self->inscription);
+  self->inscription = sit_inscription_new (NULL);
+  sit_inscription_set_xalign (SIT_INSCRIPTION (self->inscription), 0.0);
+  sit_inscription_set_yalign (SIT_INSCRIPTION (self->inscription), 0.0);
+  sit_inscription_set_min_lines (SIT_INSCRIPTION (self->inscription), 3);
+  sit_inscription_set_nat_chars (SIT_INSCRIPTION (self->inscription), 30);
+  sit_widget_set_vexpand (self->inscription, TRUE);
+  sit_box_append (SIT_BOX (self->box), self->inscription);
   
-  button = gtk_button_new_with_label ("Read More");
+  button = sit_button_new_with_label ("Read More");
   g_signal_connect (button, "clicked", G_CALLBACK (read_more_clicked), self);
-  gtk_box_append (GTK_BOX (self->box), button);
+  sit_box_append (SIT_BOX (self->box), button);
 }
 
 static void
 read_more_set_text (ReadMore   *self,
                     const char *text)
 {
-  gtk_label_set_label (GTK_LABEL (self->label), text);
-  gtk_inscription_set_text (GTK_INSCRIPTION (self->inscription), text);
+  sit_label_set_label (SIT_LABEL (self->label), text);
+  sit_inscription_set_text (SIT_INSCRIPTION (self->inscription), text);
 }
 
-static GtkWidget *
+static SitWidget *
 read_more_new (const char *text)
 {
   ReadMore *self = g_object_new (READ_TYPE_MORE, NULL);
 
   read_more_set_text (self, text);
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }
 
-GtkWidget *
-do_read_more (GtkWidget *do_widget)
+SitWidget *
+do_read_more (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *readmore;
+      SitWidget *readmore;
 
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Read More");
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Read More");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       readmore = read_more_new (
@@ -227,13 +227,13 @@ do_read_more (GtkWidget *do_widget)
 "Many computer users run a modified version of the GNU system every day, without realizing it. Through a peculiar turn of events, the version of GNU which is widely used today is often called \"Linux\", and many of its users are not aware that it is basically the GNU system, developed by the GNU Project.\n"
 "\n"
 "There really is a Linux, and these people are using it, but it is just a part of the system they use. Linux is the kernel: the program in the system that allocates the machine's resources to the other programs that you run. The kernel is an essential part of an operating system, but useless by itself; it can only function in the context of a complete operating system. Linux is normally used in combination with the GNU operating system: the whole system is basically GNU with Linux added, or GNU/Linux. All the so-called \"Linux\" distributions are really distributions of GNU/Linux.");
-      gtk_window_set_child (GTK_WINDOW (window), readmore);
+      sit_window_set_child (SIT_WINDOW (window), readmore);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

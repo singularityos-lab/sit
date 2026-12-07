@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Library General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 #define STRING_TYPE_HOLDER (string_holder_get_type ())
@@ -66,86 +66,86 @@ string_holder_new (const char *title, const char *icon, const char *description)
 }
 
 static void
-strings_setup_item_single_line (GtkSignalListItemFactory *factory,
-                                GtkListItem              *item)
+strings_setup_item_single_line (SitSignalListItemFactory *factory,
+                                SitListItem              *item)
 {
-  GtkWidget *box, *image, *title;
+  SitWidget *box, *image, *title;
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
 
-  image = gtk_image_new ();
-  title = gtk_label_new ("");
-  gtk_label_set_xalign (GTK_LABEL (title), 0.0);
+  image = sit_image_new ();
+  title = sit_label_new ("");
+  sit_label_set_xalign (SIT_LABEL (title), 0.0);
 
-  gtk_box_append (GTK_BOX (box), image);
-  gtk_box_append (GTK_BOX (box), title);
+  sit_box_append (SIT_BOX (box), image);
+  sit_box_append (SIT_BOX (box), title);
 
   g_object_set_data (G_OBJECT (item), "title", title);
   g_object_set_data (G_OBJECT (item), "image", image);
 
-  gtk_list_item_set_child (item, box);
+  sit_list_item_set_child (item, box);
 }
 
 static void
-strings_setup_item_full (GtkSignalListItemFactory *factory,
-                         GtkListItem              *item)
+strings_setup_item_full (SitSignalListItemFactory *factory,
+                         SitListItem              *item)
 {
-  GtkWidget *box, *box2, *image, *title, *description;
+  SitWidget *box, *box2, *image, *title, *description;
 
-  image = gtk_image_new ();
-  title = gtk_label_new ("");
-  gtk_label_set_xalign (GTK_LABEL (title), 0.0);
-  description = gtk_label_new ("");
-  gtk_label_set_xalign (GTK_LABEL (description), 0.0);
-  gtk_widget_add_css_class (description, "dim-label");
+  image = sit_image_new ();
+  title = sit_label_new ("");
+  sit_label_set_xalign (SIT_LABEL (title), 0.0);
+  description = sit_label_new ("");
+  sit_label_set_xalign (SIT_LABEL (description), 0.0);
+  sit_widget_add_css_class (description, "dim-label");
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 2);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 2);
 
-  gtk_box_append (GTK_BOX (box), image);
-  gtk_box_append (GTK_BOX (box), box2);
-  gtk_box_append (GTK_BOX (box2), title);
-  gtk_box_append (GTK_BOX (box2), description);
+  sit_box_append (SIT_BOX (box), image);
+  sit_box_append (SIT_BOX (box), box2);
+  sit_box_append (SIT_BOX (box2), title);
+  sit_box_append (SIT_BOX (box2), description);
 
   g_object_set_data (G_OBJECT (item), "title", title);
   g_object_set_data (G_OBJECT (item), "image", image);
   g_object_set_data (G_OBJECT (item), "description", description);
 
-  gtk_list_item_set_child (item, box);
+  sit_list_item_set_child (item, box);
 }
 
 static void
-strings_bind_item (GtkSignalListItemFactory *factory,
-                    GtkListItem              *item)
+strings_bind_item (SitSignalListItemFactory *factory,
+                    SitListItem              *item)
 {
-  GtkWidget *image, *title, *description;
+  SitWidget *image, *title, *description;
   StringHolder *holder;
 
-  holder = gtk_list_item_get_item (item);
+  holder = sit_list_item_get_item (item);
 
   title = g_object_get_data (G_OBJECT (item), "title");
   image = g_object_get_data (G_OBJECT (item), "image");
   description = g_object_get_data (G_OBJECT (item), "description");
 
-  gtk_label_set_label (GTK_LABEL (title), holder->title);
+  sit_label_set_label (SIT_LABEL (title), holder->title);
   if (image)
     {
-      gtk_image_set_from_icon_name (GTK_IMAGE (image), holder->icon);
-      gtk_widget_set_visible (image, holder->icon != NULL);
+      sit_image_set_from_icon_name (SIT_IMAGE (image), holder->icon);
+      sit_widget_set_visible (image, holder->icon != NULL);
     }
   if (description)
     {
-      gtk_label_set_label (GTK_LABEL (description), holder->description);
-      gtk_widget_set_visible (description , holder->description != NULL);        
+      sit_label_set_label (SIT_LABEL (description), holder->description);
+      sit_widget_set_visible (description , holder->description != NULL);        
     }
 }
 
-static GtkListItemFactory *
+static SitListItemFactory *
 strings_factory_new (gboolean full)
 {
-  GtkListItemFactory *factory;
+  SitListItemFactory *factory;
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   if (full)
     g_signal_connect (factory, "setup", G_CALLBACK (strings_setup_item_full), NULL);
   else
@@ -176,15 +176,15 @@ strings_model_new (const char *const *titles,
   return G_LIST_MODEL (store);
 }
 
-static GtkWidget *
+static SitWidget *
 drop_down_new_from_strings (const char *const *titles,
                             const char *const *icons,
                             const char *const *descriptions)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
   GListModel *model;
-  GtkListItemFactory *factory;
-  GtkListItemFactory *list_factory;
+  SitListItemFactory *factory;
+  SitListItemFactory *list_factory;
 
   g_return_val_if_fail (titles != NULL, NULL);
   g_return_val_if_fail (icons == NULL || g_strv_length ((char **)icons) == g_strv_length ((char **)titles), NULL);
@@ -197,7 +197,7 @@ drop_down_new_from_strings (const char *const *titles,
   else
     list_factory = NULL;
 
-  widget = g_object_new (GTK_TYPE_DROP_DOWN,
+  widget = g_object_new (SIT_TYPE_DROP_DOWN,
                          "model", model,
                          "factory", factory,
                          "list-factory", list_factory,
@@ -224,7 +224,7 @@ get_title (gpointer item)
 }
 
 static gboolean
-quit_cb (GtkWindow *window,
+quit_cb (SitWindow *window,
          gpointer   data)
 {
   *((gboolean*)data) = TRUE;
@@ -234,10 +234,10 @@ quit_cb (GtkWindow *window,
   return TRUE;
 }
 
-#define GTK_TYPE_STRING_PAIR (gtk_string_pair_get_type ())
-G_DECLARE_FINAL_TYPE (GtkStringPair, gtk_string_pair, GTK, STRING_PAIR, GObject)
+#define SIT_TYPE_STRING_PAIR (sit_string_pair_get_type ())
+G_DECLARE_FINAL_TYPE (SitStringPair, sit_string_pair, SIT, STRING_PAIR, GObject)
 
-struct _GtkStringPair {
+struct _SitStringPair {
   GObject parent_instance;
   char *id;
   char *string;
@@ -249,31 +249,31 @@ enum {
   PROP_NUM_PROPERTIES
 };
 
-G_DEFINE_TYPE (GtkStringPair, gtk_string_pair, G_TYPE_OBJECT);
+G_DEFINE_TYPE (SitStringPair, sit_string_pair, G_TYPE_OBJECT);
 
 static void
-gtk_string_pair_init (GtkStringPair *pair)
+sit_string_pair_init (SitStringPair *pair)
 {
 }
 
 static void
-gtk_string_pair_finalize (GObject *object)
+sit_string_pair_finalize (GObject *object)
 {
-  GtkStringPair *pair = GTK_STRING_PAIR (object);
+  SitStringPair *pair = SIT_STRING_PAIR (object);
 
   g_free (pair->id);
   g_free (pair->string);
 
-  G_OBJECT_CLASS (gtk_string_pair_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_string_pair_parent_class)->finalize (object);
 }
 
 static void
-gtk_string_pair_set_property (GObject      *object,
+sit_string_pair_set_property (GObject      *object,
                               guint         property_id,
                               const GValue *value,
                               GParamSpec   *pspec)
 {
-  GtkStringPair *pair = GTK_STRING_PAIR (object);
+  SitStringPair *pair = SIT_STRING_PAIR (object);
 
   switch (property_id)
     {
@@ -294,12 +294,12 @@ gtk_string_pair_set_property (GObject      *object,
 }
 
 static void
-gtk_string_pair_get_property (GObject      *object,
+sit_string_pair_get_property (GObject      *object,
                               guint         property_id,
                               GValue       *value,
                               GParamSpec   *pspec)
 {
-  GtkStringPair *pair = GTK_STRING_PAIR (object);
+  SitStringPair *pair = SIT_STRING_PAIR (object);
 
   switch (property_id)
     {
@@ -318,14 +318,14 @@ gtk_string_pair_get_property (GObject      *object,
 }
 
 static void
-gtk_string_pair_class_init (GtkStringPairClass *class)
+sit_string_pair_class_init (SitStringPairClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
   GParamSpec *pspec;
 
-  object_class->finalize = gtk_string_pair_finalize;
-  object_class->set_property = gtk_string_pair_set_property;
-  object_class->get_property = gtk_string_pair_get_property;
+  object_class->finalize = sit_string_pair_finalize;
+  object_class->set_property = sit_string_pair_set_property;
+  object_class->get_property = sit_string_pair_get_property;
 
   pspec = g_param_spec_string ("string", "String", "String",
                                NULL,
@@ -340,93 +340,93 @@ gtk_string_pair_class_init (GtkStringPairClass *class)
   g_object_class_install_property (object_class, PROP_ID, pspec);
 }
 
-static GtkStringPair *
-gtk_string_pair_new (const char *id,
+static SitStringPair *
+sit_string_pair_new (const char *id,
                      const char *string)
 {
-  return g_object_new (GTK_TYPE_STRING_PAIR,
+  return g_object_new (SIT_TYPE_STRING_PAIR,
                        "id", id,
                        "string", string,
                        NULL);
 }
 
 static const char *
-gtk_string_pair_get_string (GtkStringPair *pair)
+sit_string_pair_get_string (SitStringPair *pair)
 {
   return pair->string;
 }
 
 static const char *
-gtk_string_pair_get_id (GtkStringPair *pair)
+sit_string_pair_get_id (SitStringPair *pair)
 {
   return pair->id;
 }
 
 static void
-setup_no_item (GtkSignalListItemFactory *factory,
-               GtkListItem              *item)
+setup_no_item (SitSignalListItemFactory *factory,
+               SitListItem              *item)
 {
 }
 
 static void
-setup_list_item (GtkSignalListItemFactory *factory,
-                 GtkListItem              *item)
+setup_list_item (SitSignalListItemFactory *factory,
+                 SitListItem              *item)
 {
-  GtkWidget *label;
+  SitWidget *label;
 
-  label = gtk_label_new ("");
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  gtk_list_item_set_child (item, label);
+  label = sit_label_new ("");
+  sit_widget_set_halign (label, SIT_ALIGN_START);
+  sit_list_item_set_child (item, label);
 }
 
 static void
-bind_list_item (GtkSignalListItemFactory *factory,
-                GtkListItem              *item)
+bind_list_item (SitSignalListItemFactory *factory,
+                SitListItem              *item)
 {
-  GtkStringPair *pair;
-  GtkWidget *label;
+  SitStringPair *pair;
+  SitWidget *label;
 
-  pair = gtk_list_item_get_item (item);
-  label = gtk_list_item_get_child (item);
+  pair = sit_list_item_get_item (item);
+  label = sit_list_item_get_child (item);
 
-  gtk_label_set_text (GTK_LABEL (label), gtk_string_pair_get_string (pair));
+  sit_label_set_text (SIT_LABEL (label), sit_string_pair_get_string (pair));
 }
 
 static void
-selected_changed (GtkDropDown *dropdown,
+selected_changed (SitDropDown *dropdown,
                   GParamSpec *pspec,
                   gpointer data)
 {
   GListModel *model;
   guint selected;
-  GtkStringPair *pair;
+  SitStringPair *pair;
 
-  model = gtk_drop_down_get_model (dropdown);
-  selected = gtk_drop_down_get_selected (dropdown);
+  model = sit_drop_down_get_model (dropdown);
+  selected = sit_drop_down_get_selected (dropdown);
 
   pair = g_list_model_get_item (model, selected);
 
-  g_print ("selected %s\n", gtk_string_pair_get_id (pair));
+  g_print ("selected %s\n", sit_string_pair_get_id (pair));
 
   g_object_unref (pair);
 }
 
 static void
-selected_changed2 (GtkDropDown *dropdown,
+selected_changed2 (SitDropDown *dropdown,
                    GParamSpec *pspec,
                    gpointer data)
 {
   GListModel *model;
   guint selected;
-  GtkStringPair *pair;
-  GtkWidget *entry = data;
+  SitStringPair *pair;
+  SitWidget *entry = data;
 
-  model = gtk_drop_down_get_model (dropdown);
-  selected = gtk_drop_down_get_selected (dropdown);
+  model = sit_drop_down_get_model (dropdown);
+  selected = sit_drop_down_get_selected (dropdown);
 
   pair = g_list_model_get_item (model, selected);
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), gtk_string_pair_get_string (pair));
+  sit_editable_set_text (SIT_EDITABLE (entry), sit_string_pair_get_string (pair));
 
   g_object_unref (pair);
 }
@@ -434,9 +434,9 @@ selected_changed2 (GtkDropDown *dropdown,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *button, *box, *spin, *check;
+  SitWidget *window, *button, *box, *spin, *check;
   GListModel *model;
-  GtkExpression *expression;
+  SitExpression *expression;
   const char * const times[] = { "1 minute", "2 minutes", "5 minutes", "20 minutes", NULL };
   const char * const many_times[] = {
     "1 minute", "2 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes",
@@ -451,116 +451,116 @@ main (int argc, char *argv[])
   };
   gboolean quit = FALSE;
   GListStore *store;
-  GtkListItemFactory *factory;
-  GtkWidget *entry;
-  GtkWidget *hbox;
+  SitListItemFactory *factory;
+  SitWidget *entry;
+  SitWidget *hbox;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "hello world");
-  gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "hello world");
+  sit_window_set_resizable (SIT_WINDOW (window), TRUE);
   g_signal_connect (window, "close-request", G_CALLBACK (quit_cb), &quit);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  gtk_widget_set_margin_start (box, 10);
-  gtk_widget_set_margin_end (box, 10);
-  gtk_widget_set_margin_top (box, 10);
-  gtk_widget_set_margin_bottom (box, 10);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  sit_widget_set_margin_start (box, 10);
+  sit_widget_set_margin_end (box, 10);
+  sit_widget_set_margin_top (box, 10);
+  sit_widget_set_margin_bottom (box, 10);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  button = gtk_drop_down_new (NULL, NULL);
+  button = sit_drop_down_new (NULL, NULL);
 
   model = G_LIST_MODEL (pango_cairo_font_map_get_default ());
-  gtk_drop_down_set_model (GTK_DROP_DOWN (button), model);
-  gtk_drop_down_set_selected (GTK_DROP_DOWN (button), 0);
+  sit_drop_down_set_model (SIT_DROP_DOWN (button), model);
+  sit_drop_down_set_selected (SIT_DROP_DOWN (button), 0);
 
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING, NULL,
+  expression = sit_cclosure_expression_new (G_TYPE_STRING, NULL,
                                             0, NULL,
                                             (GCallback)get_family_name,
                                             NULL, NULL);
-  gtk_drop_down_set_expression (GTK_DROP_DOWN (button), expression);
-  gtk_expression_unref (expression);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_drop_down_set_expression (SIT_DROP_DOWN (button), expression);
+  sit_expression_unref (expression);
+  sit_box_append (SIT_BOX (box), button);
 
-  spin = gtk_spin_button_new_with_range (-1, g_list_model_get_n_items (G_LIST_MODEL (model)), 1);
-  gtk_widget_set_halign (spin, GTK_ALIGN_START);
+  spin = sit_spin_button_new_with_range (-1, g_list_model_get_n_items (G_LIST_MODEL (model)), 1);
+  sit_widget_set_halign (spin, SIT_ALIGN_START);
   g_object_bind_property  (button, "selected", spin, "value", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
-  gtk_box_append (GTK_BOX (box), spin);
+  sit_box_append (SIT_BOX (box), spin);
 
-  check = gtk_check_button_new_with_label ("Enable search");
+  check = sit_check_button_new_with_label ("Enable search");
   g_object_bind_property  (button, "enable-search", check, "active", G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
-  gtk_box_append (GTK_BOX (box), check);
+  sit_box_append (SIT_BOX (box), check);
 
   g_object_unref (model);
 
   button = drop_down_new_from_strings (times, NULL, NULL);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
   button = drop_down_new_from_strings (many_times, NULL, NULL);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
   button = drop_down_new_from_strings (many_times, NULL, NULL);
-  gtk_drop_down_set_enable_search (GTK_DROP_DOWN (button), TRUE);
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING, NULL,
+  sit_drop_down_set_enable_search (SIT_DROP_DOWN (button), TRUE);
+  expression = sit_cclosure_expression_new (G_TYPE_STRING, NULL,
                                             0, NULL,
                                             (GCallback)get_title,
                                             NULL, NULL);
-  gtk_drop_down_set_expression (GTK_DROP_DOWN (button), expression);
-  gtk_expression_unref (expression);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_drop_down_set_expression (SIT_DROP_DOWN (button), expression);
+  sit_expression_unref (expression);
+  sit_box_append (SIT_BOX (box), button);
 
   button = drop_down_new_from_strings (device_titles, device_icons, device_descriptions);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
-  button = gtk_drop_down_new (NULL, NULL);
+  button = sit_drop_down_new (NULL, NULL);
 
-  store = g_list_store_new (GTK_TYPE_STRING_PAIR);
-  g_list_store_append (store, gtk_string_pair_new ("1", "One"));
-  g_list_store_append (store, gtk_string_pair_new ("2", "Two"));
-  g_list_store_append (store, gtk_string_pair_new ("2.5", "Two ½"));
-  g_list_store_append (store, gtk_string_pair_new ("3", "Three"));
-  gtk_drop_down_set_model (GTK_DROP_DOWN (button), G_LIST_MODEL (store));
+  store = g_list_store_new (SIT_TYPE_STRING_PAIR);
+  g_list_store_append (store, sit_string_pair_new ("1", "One"));
+  g_list_store_append (store, sit_string_pair_new ("2", "Two"));
+  g_list_store_append (store, sit_string_pair_new ("2.5", "Two ½"));
+  g_list_store_append (store, sit_string_pair_new ("3", "Three"));
+  sit_drop_down_set_model (SIT_DROP_DOWN (button), G_LIST_MODEL (store));
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_list_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_list_item), NULL);
-  gtk_drop_down_set_factory (GTK_DROP_DOWN (button), factory);
+  sit_drop_down_set_factory (SIT_DROP_DOWN (button), factory);
   g_object_unref (factory);
 
   g_signal_connect (button, "notify::selected", G_CALLBACK (selected_changed), NULL);
 
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_add_css_class (hbox, "linked");
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_add_css_class (hbox, "linked");
 
-  entry = gtk_entry_new ();
-  button = gtk_drop_down_new (NULL, NULL);
+  entry = sit_entry_new ();
+  button = sit_drop_down_new (NULL, NULL);
 
-  gtk_drop_down_set_model (GTK_DROP_DOWN (button), G_LIST_MODEL (store));
+  sit_drop_down_set_model (SIT_DROP_DOWN (button), G_LIST_MODEL (store));
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_no_item), NULL);
-  gtk_drop_down_set_factory (GTK_DROP_DOWN (button), factory);
+  sit_drop_down_set_factory (SIT_DROP_DOWN (button), factory);
   g_object_unref (factory);
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_list_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_list_item), NULL);
-  gtk_drop_down_set_list_factory (GTK_DROP_DOWN (button), factory);
+  sit_drop_down_set_list_factory (SIT_DROP_DOWN (button), factory);
   g_object_unref (factory);
 
   g_signal_connect (button, "notify::selected", G_CALLBACK (selected_changed2), entry);
 
-  gtk_box_append (GTK_BOX (hbox), entry);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), entry);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  gtk_box_append (GTK_BOX (box), hbox);
+  sit_box_append (SIT_BOX (box), hbox);
 
   g_object_unref (store);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!quit)
     g_main_context_iteration (NULL, TRUE);

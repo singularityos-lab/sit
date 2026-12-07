@@ -20,17 +20,17 @@
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-/* The purpose of this GtkTreeModel is to keep record of the reference count
+/* The purpose of this SitTreeModel is to keep record of the reference count
  * of each node.  The reference count does not effect the functioning of
- * the model in any way.  Because this model is a subclass of GtkTreeStore,
- * the GtkTreeStore API should be used to add to and remove nodes from
- * this model.  We depend on the iter format of GtkTreeStore, which means
+ * the model in any way.  Because this model is a subclass of SitTreeStore,
+ * the SitTreeStore API should be used to add to and remove nodes from
+ * this model.  We depend on the iter format of SitTreeStore, which means
  * that this model needs to be revised in case the iter format of
- * GtkTreeStore is modified.  Currently, we make use of the fact that
+ * SitTreeStore is modified.  Currently, we make use of the fact that
  * the value stored in the user_data field is unique for each node.
  */
 
-struct _GtkTreeModelRefCountPrivate
+struct _SitTreeModelRefCountPrivate
 {
   GHashTable *node_hash;
 };
@@ -42,32 +42,32 @@ typedef struct
 NodeInfo;
 
 
-static void      gtk_tree_model_ref_count_tree_model_init (GtkTreeModelIface *iface);
-static void      gtk_tree_model_ref_count_finalize        (GObject           *object);
+static void      sit_tree_model_ref_count_tree_model_init (SitTreeModelIface *iface);
+static void      sit_tree_model_ref_count_finalize        (GObject           *object);
 
 static NodeInfo *node_info_new                            (void);
 static void      node_info_free                           (NodeInfo          *info);
 
-/* GtkTreeModel interface */
-static void      gtk_tree_model_ref_count_ref_node        (GtkTreeModel      *model,
-                                                           GtkTreeIter       *iter);
-static void      gtk_tree_model_ref_count_unref_node      (GtkTreeModel      *model,
-                                                           GtkTreeIter       *iter);
+/* SitTreeModel interface */
+static void      sit_tree_model_ref_count_ref_node        (SitTreeModel      *model,
+                                                           SitTreeIter       *iter);
+static void      sit_tree_model_ref_count_unref_node      (SitTreeModel      *model,
+                                                           SitTreeIter       *iter);
 
 
-G_DEFINE_TYPE_WITH_CODE (GtkTreeModelRefCount, gtk_tree_model_ref_count, GTK_TYPE_TREE_STORE,
-                         G_ADD_PRIVATE (GtkTreeModelRefCount)
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_TREE_MODEL,
-                                                gtk_tree_model_ref_count_tree_model_init))
+G_DEFINE_TYPE_WITH_CODE (SitTreeModelRefCount, sit_tree_model_ref_count, SIT_TYPE_TREE_STORE,
+                         G_ADD_PRIVATE (SitTreeModelRefCount)
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_TREE_MODEL,
+                                                sit_tree_model_ref_count_tree_model_init))
 
 static void
-row_removed (GtkTreeModelRefCount *ref_model,
-             GtkTreePath *path)
+row_removed (SitTreeModelRefCount *ref_model,
+             SitTreePath *path)
 {
   GHashTableIter iter;
-  GtkTreeIter tree_iter;
+  SitTreeIter tree_iter;
 
-  if (!gtk_tree_model_get_iter_first (GTK_TREE_MODEL (ref_model), &tree_iter))
+  if (!sit_tree_model_get_iter_first (SIT_TREE_MODEL (ref_model), &tree_iter))
     {
       g_hash_table_remove_all (ref_model->priv->node_hash);
       return;
@@ -77,15 +77,15 @@ row_removed (GtkTreeModelRefCount *ref_model,
 
   while (g_hash_table_iter_next (&iter, &tree_iter.user_data, NULL))
     {
-      if (!gtk_tree_store_iter_is_valid (GTK_TREE_STORE (ref_model), &tree_iter))
+      if (!sit_tree_store_iter_is_valid (SIT_TREE_STORE (ref_model), &tree_iter))
         g_hash_table_iter_remove (&iter);
     }
 }
 
 static void
-gtk_tree_model_ref_count_init (GtkTreeModelRefCount *ref_model)
+sit_tree_model_ref_count_init (SitTreeModelRefCount *ref_model)
 {
-  ref_model->priv = gtk_tree_model_ref_count_get_instance_private (ref_model); 
+  ref_model->priv = sit_tree_model_ref_count_get_instance_private (ref_model); 
 
   ref_model->priv->node_hash = g_hash_table_new_full (g_direct_hash,
                                                       g_direct_equal,
@@ -96,22 +96,22 @@ gtk_tree_model_ref_count_init (GtkTreeModelRefCount *ref_model)
 }
 
 static void
-gtk_tree_model_ref_count_class_init (GtkTreeModelRefCountClass *ref_model_class)
+sit_tree_model_ref_count_class_init (SitTreeModelRefCountClass *ref_model_class)
 {
-  G_OBJECT_CLASS (ref_model_class)->finalize = gtk_tree_model_ref_count_finalize;
+  G_OBJECT_CLASS (ref_model_class)->finalize = sit_tree_model_ref_count_finalize;
 }
 
 static void
-gtk_tree_model_ref_count_tree_model_init (GtkTreeModelIface *iface)
+sit_tree_model_ref_count_tree_model_init (SitTreeModelIface *iface)
 {
-  iface->ref_node = gtk_tree_model_ref_count_ref_node;
-  iface->unref_node = gtk_tree_model_ref_count_unref_node;
+  iface->ref_node = sit_tree_model_ref_count_ref_node;
+  iface->unref_node = sit_tree_model_ref_count_unref_node;
 }
 
 static void
-gtk_tree_model_ref_count_finalize (GObject *object)
+sit_tree_model_ref_count_finalize (GObject *object)
 {
-  GtkTreeModelRefCount *ref_model = GTK_TREE_MODEL_REF_COUNT (object);
+  SitTreeModelRefCount *ref_model = SIT_TREE_MODEL_REF_COUNT (object);
 
   if (ref_model->priv->node_hash)
     {
@@ -119,7 +119,7 @@ gtk_tree_model_ref_count_finalize (GObject *object)
       ref_model->priv->node_hash = NULL;
     }
 
-  G_OBJECT_CLASS (gtk_tree_model_ref_count_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_tree_model_ref_count_parent_class)->finalize (object);
 }
 
 
@@ -139,11 +139,11 @@ node_info_free (NodeInfo *info)
 }
 
 static void
-gtk_tree_model_ref_count_ref_node (GtkTreeModel *model,
-                                   GtkTreeIter  *iter)
+sit_tree_model_ref_count_ref_node (SitTreeModel *model,
+                                   SitTreeIter  *iter)
 {
   NodeInfo *info;
-  GtkTreeModelRefCount *ref_model = GTK_TREE_MODEL_REF_COUNT (model);
+  SitTreeModelRefCount *ref_model = SIT_TREE_MODEL_REF_COUNT (model);
 
   info = g_hash_table_lookup (ref_model->priv->node_hash, iter->user_data);
   if (!info)
@@ -157,11 +157,11 @@ gtk_tree_model_ref_count_ref_node (GtkTreeModel *model,
 }
 
 static void
-gtk_tree_model_ref_count_unref_node (GtkTreeModel *model,
-                                     GtkTreeIter  *iter)
+sit_tree_model_ref_count_unref_node (SitTreeModel *model,
+                                     SitTreeIter  *iter)
 {
   NodeInfo *info;
-  GtkTreeModelRefCount *ref_model = GTK_TREE_MODEL_REF_COUNT (model);
+  SitTreeModelRefCount *ref_model = SIT_TREE_MODEL_REF_COUNT (model);
 
   info = g_hash_table_lookup (ref_model->priv->node_hash, iter->user_data);
   g_assert_nonnull (info);
@@ -171,27 +171,27 @@ gtk_tree_model_ref_count_unref_node (GtkTreeModel *model,
 }
 
 
-GtkTreeModel *
-gtk_tree_model_ref_count_new (void)
+SitTreeModel *
+sit_tree_model_ref_count_new (void)
 {
-  GtkTreeModel *retval;
+  SitTreeModel *retval;
 
-  retval = g_object_new (gtk_tree_model_ref_count_get_type (), NULL);
+  retval = g_object_new (sit_tree_model_ref_count_get_type (), NULL);
 
   return retval;
 }
 
 static void
-dump_iter (GtkTreeModelRefCount *ref_model,
-           GtkTreeIter          *iter)
+dump_iter (SitTreeModelRefCount *ref_model,
+           SitTreeIter          *iter)
 {
   char *path_str;
   NodeInfo *info;
-  GtkTreePath *path;
+  SitTreePath *path;
 
-  path = gtk_tree_model_get_path (GTK_TREE_MODEL (ref_model), iter);
-  path_str = gtk_tree_path_to_string (path);
-  gtk_tree_path_free (path);
+  path = sit_tree_model_get_path (SIT_TREE_MODEL (ref_model), iter);
+  path_str = sit_tree_path_to_string (path);
+  sit_tree_path_free (path);
 
   info = g_hash_table_lookup (ref_model->priv->node_hash, iter->user_data);
   if (!info)
@@ -203,43 +203,43 @@ dump_iter (GtkTreeModelRefCount *ref_model,
 }
 
 static void
-gtk_tree_model_ref_count_dump_recurse (GtkTreeModelRefCount *ref_model,
-                                       GtkTreeIter          *iter)
+sit_tree_model_ref_count_dump_recurse (SitTreeModelRefCount *ref_model,
+                                       SitTreeIter          *iter)
 {
   do
     {
-      GtkTreeIter child;
+      SitTreeIter child;
 
       dump_iter (ref_model, iter);
 
-      if (gtk_tree_model_iter_children (GTK_TREE_MODEL (ref_model),
+      if (sit_tree_model_iter_children (SIT_TREE_MODEL (ref_model),
                                         &child, iter))
-        gtk_tree_model_ref_count_dump_recurse (ref_model, &child);
+        sit_tree_model_ref_count_dump_recurse (ref_model, &child);
     }
-  while (gtk_tree_model_iter_next (GTK_TREE_MODEL (ref_model), iter));
+  while (sit_tree_model_iter_next (SIT_TREE_MODEL (ref_model), iter));
 }
 
 void
-gtk_tree_model_ref_count_dump (GtkTreeModelRefCount *ref_model)
+sit_tree_model_ref_count_dump (SitTreeModelRefCount *ref_model)
 {
-  GtkTreeIter iter;
+  SitTreeIter iter;
 
-  if (!gtk_tree_model_get_iter_first (GTK_TREE_MODEL (ref_model), &iter))
+  if (!sit_tree_model_get_iter_first (SIT_TREE_MODEL (ref_model), &iter))
     return;
 
-  gtk_tree_model_ref_count_dump_recurse (ref_model, &iter);
+  sit_tree_model_ref_count_dump_recurse (ref_model, &iter);
 }
 
 static gboolean
-check_iter (GtkTreeModelRefCount *ref_model,
-            GtkTreeIter          *iter,
+check_iter (SitTreeModelRefCount *ref_model,
+            SitTreeIter          *iter,
             int                   expected_ref_count,
             gboolean              may_assert)
 {
   NodeInfo *info;
 
   if (may_assert)
-    g_assert_true (gtk_tree_store_iter_is_valid (GTK_TREE_STORE (ref_model), iter));
+    g_assert_true (sit_tree_store_iter_is_valid (SIT_TREE_STORE (ref_model), iter));
 
   info = g_hash_table_lookup (ref_model->priv->node_hash, iter->user_data);
   if (!info)
@@ -266,15 +266,15 @@ check_iter (GtkTreeModelRefCount *ref_model,
 }
 
 gboolean
-gtk_tree_model_ref_count_check_level (GtkTreeModelRefCount *ref_model,
-                                      GtkTreeIter          *parent,
+sit_tree_model_ref_count_check_level (SitTreeModelRefCount *ref_model,
+                                      SitTreeIter          *parent,
                                       int                   expected_ref_count,
                                       gboolean              recurse,
                                       gboolean              may_assert)
 {
-  GtkTreeIter iter;
+  SitTreeIter iter;
 
-  if (!gtk_tree_model_iter_children (GTK_TREE_MODEL (ref_model),
+  if (!sit_tree_model_iter_children (SIT_TREE_MODEL (ref_model),
                                      &iter, parent))
     return TRUE;
 
@@ -284,22 +284,22 @@ gtk_tree_model_ref_count_check_level (GtkTreeModelRefCount *ref_model,
         return FALSE;
 
       if (recurse &&
-          gtk_tree_model_iter_has_child (GTK_TREE_MODEL (ref_model), &iter))
+          sit_tree_model_iter_has_child (SIT_TREE_MODEL (ref_model), &iter))
         {
-          if (!gtk_tree_model_ref_count_check_level (ref_model, &iter,
+          if (!sit_tree_model_ref_count_check_level (ref_model, &iter,
                                                      expected_ref_count,
                                                      recurse, may_assert))
             return FALSE;
         }
     }
-  while (gtk_tree_model_iter_next (GTK_TREE_MODEL (ref_model), &iter));
+  while (sit_tree_model_iter_next (SIT_TREE_MODEL (ref_model), &iter));
 
   return TRUE;
 }
 
 gboolean
-gtk_tree_model_ref_count_check_node (GtkTreeModelRefCount *ref_model,
-                                     GtkTreeIter          *iter,
+sit_tree_model_ref_count_check_node (SitTreeModelRefCount *ref_model,
+                                     SitTreeIter          *iter,
                                      int                   expected_ref_count,
                                      gboolean              may_assert)
 {

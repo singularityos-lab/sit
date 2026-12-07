@@ -1,5 +1,5 @@
-#include <gtk/gtk.h>
-#include <gtk/sit.h>
+#include <sit/sit.h>
+#include <sit/sitextras.h>
 #include <string.h>
 #include <glib/gstdio.h>
 
@@ -115,15 +115,15 @@ test_scope_cancel (void)
 static void
 test_widget_scope (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *label = gtk_label_new ("x");
+  SitWidget *window = sit_window_new ();
+  SitWidget *label = sit_label_new ("x");
   SitScope *scope;
 
-  gtk_window_set_child (GTK_WINDOW (window), label);
+  sit_window_set_child (SIT_WINDOW (window), label);
   scope = g_object_ref (sit_widget_get_scope (label));
   g_assert_true (sit_widget_get_scope (label) == scope);
   g_assert_false (sit_scope_is_cancelled (scope));
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_assert_true (sit_scope_is_cancelled (scope));
   g_object_unref (scope);
 }
@@ -919,7 +919,7 @@ busy_delivery (GObject      *source,
 }
 
 static gboolean
-keep_ticking (GtkWidget     *widget,
+keep_ticking (SitWidget     *widget,
               GdkFrameClock *clock,
               gpointer       data)
 {
@@ -929,18 +929,18 @@ keep_ticking (GtkWidget     *widget,
 static void
 test_frame_drain (void)
 {
-  GtkWidget *window = gtk_window_new ();
+  SitWidget *window = sit_window_new ();
   Frames frames = { 0 };
   gint64 first;
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 200);
-  gtk_window_present (GTK_WINDOW (window));
-  while (!gtk_widget_get_mapped (window))
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 200);
+  sit_window_present (SIT_WINDOW (window));
+  while (!sit_widget_get_mapped (window))
     g_main_context_iteration (NULL, TRUE);
-  frames.clock = gtk_widget_get_frame_clock (window);
+  frames.clock = sit_widget_get_frame_clock (window);
   frames.frames = g_hash_table_new (NULL, NULL);
   frames.frame = -1;
-  gtk_widget_add_tick_callback (window, keep_ticking, NULL, NULL);
+  sit_widget_add_tick_callback (window, keep_ticking, NULL, NULL);
   first = gdk_frame_clock_get_frame_counter (frames.clock);
   while (gdk_frame_clock_get_frame_counter (frames.clock) < first + 3)
     g_main_context_iteration (NULL, TRUE);
@@ -956,7 +956,7 @@ test_frame_drain (void)
   g_assert_cmpint (frames.most_in_frame, <=, 10);
 
   g_hash_table_unref (frames.frames);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 typedef struct
@@ -1074,9 +1074,9 @@ static void
 test_parallel_filter (void)
 {
   const guint total = 200000;
-  GtkStringList *list = gtk_string_list_new (NULL);
-  GtkStringFilter *filter;
-  GtkFilterListModel *model;
+  SitStringList *list = sit_string_list_new (NULL);
+  SitStringFilter *filter;
+  SitFilterListModel *model;
   guint expected = 0;
   gint64 start;
 
@@ -1084,30 +1084,30 @@ test_parallel_filter (void)
     {
       char *s = g_strdup_printf ("Élément Numéro %u %s", i, i % 7 == 0 ? "SPÉCIAL" : "commun");
 
-      gtk_string_list_take (list, s);
+      sit_string_list_take (list, s);
       if (i % 7 == 0)
         expected++;
     }
-  filter = gtk_string_filter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string"));
-  model = gtk_filter_list_model_new (G_LIST_MODEL (list), GTK_FILTER (filter));
+  filter = sit_string_filter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string"));
+  model = sit_filter_list_model_new (G_LIST_MODEL (list), SIT_FILTER (filter));
 
   start = g_get_monotonic_time ();
-  gtk_string_filter_set_search (filter, "spécial");
+  sit_string_filter_set_search (filter, "spécial");
   g_test_message ("filtered %u items in %.1f ms", total, (g_get_monotonic_time () - start) / 1000.0);
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (model)), ==, expected);
   for (guint i = 0; i < 50; i++)
     {
-      GtkStringObject *item = g_list_model_get_item (G_LIST_MODEL (model), i);
+      SitStringObject *item = g_list_model_get_item (G_LIST_MODEL (model), i);
 
-      g_assert_nonnull (strstr (gtk_string_object_get_string (item), "SPÉCIAL"));
+      g_assert_nonnull (strstr (sit_string_object_get_string (item), "SPÉCIAL"));
       g_object_unref (item);
     }
 
-  gtk_string_filter_set_match_mode (filter, GTK_STRING_FILTER_MATCH_MODE_PREFIX);
-  gtk_string_filter_set_search (filter, "élément numéro 1999");
+  sit_string_filter_set_match_mode (filter, SIT_STRING_FILTER_MATCH_MODE_PREFIX);
+  sit_string_filter_set_search (filter, "élément numéro 1999");
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (model)), ==, 111);
 
-  gtk_string_filter_set_ignore_case (filter, FALSE);
+  sit_string_filter_set_ignore_case (filter, FALSE);
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (model)), ==, 0);
 
   g_object_unref (model);
@@ -1128,7 +1128,7 @@ test_deferred_placeholder (void)
   guchar *back = g_malloc (size * size * 4);
   GBytes *raw, *png;
   GdkTexture *source, *texture;
-  GtkSnapshot *snapshot;
+  SitSnapshot *snapshot;
   GskRenderNode *node;
   int invalidated = 0;
 
@@ -1156,9 +1156,9 @@ test_deferred_placeholder (void)
   g_assert_cmpint (gdk_paintable_get_flags (GDK_PAINTABLE (texture)), ==,
                    GDK_PAINTABLE_STATIC_SIZE | GDK_PAINTABLE_STATIC_CONTENTS);
 
-  snapshot = gtk_snapshot_new ();
+  snapshot = sit_snapshot_new ();
   gdk_paintable_snapshot (GDK_PAINTABLE (texture), snapshot, size, size);
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
   g_assert_nonnull (node);
   gsk_render_node_unref (node);
 
@@ -1175,12 +1175,12 @@ test_deferred_placeholder (void)
 }
 
 static void
-draw_print_page (GtkPrintOperation *op,
-                 GtkPrintContext   *context,
+draw_print_page (SitPrintOperation *op,
+                 SitPrintContext   *context,
                  int                page,
                  gpointer           data)
 {
-  cairo_t *cr = gtk_print_context_get_cairo_context (context);
+  cairo_t *cr = sit_print_context_get_cairo_context (context);
 
   for (int i = 0; i < 400; i++)
     {
@@ -1191,7 +1191,7 @@ draw_print_page (GtkPrintOperation *op,
 }
 
 static gboolean
-count_frames_tick (GtkWidget     *widget,
+count_frames_tick (SitWidget     *widget,
                    GdkFrameClock *clock,
                    gpointer       data)
 {
@@ -1204,26 +1204,26 @@ test_print_to_file (void)
 {
   char *dir = g_dir_make_tmp ("sitprint-XXXXXX", NULL);
   char *path = g_build_filename (dir, "out.pdf", NULL);
-  GtkPrintOperation *op = gtk_print_operation_new ();
-  GtkPrintOperationResult result;
-  GtkWidget *window = gtk_window_new ();
+  SitPrintOperation *op = sit_print_operation_new ();
+  SitPrintOperationResult result;
+  SitWidget *window = sit_window_new ();
   GError *error = NULL;
   char *contents = NULL;
   gsize length = 0;
   int ticks = 0;
 
-  gtk_window_present (GTK_WINDOW (window));
-  while (!gtk_widget_get_mapped (window))
+  sit_window_present (SIT_WINDOW (window));
+  while (!sit_widget_get_mapped (window))
     g_main_context_iteration (NULL, TRUE);
-  gtk_widget_add_tick_callback (window, count_frames_tick, &ticks, NULL);
+  sit_widget_add_tick_callback (window, count_frames_tick, &ticks, NULL);
 
-  gtk_print_operation_set_export_filename (op, path);
-  gtk_print_operation_set_n_pages (op, 300);
+  sit_print_operation_set_export_filename (op, path);
+  sit_print_operation_set_n_pages (op, 300);
   g_signal_connect (op, "draw-page", G_CALLBACK (draw_print_page), NULL);
 
-  result = gtk_print_operation_run (op, GTK_PRINT_OPERATION_ACTION_EXPORT, NULL, &error);
+  result = sit_print_operation_run (op, SIT_PRINT_OPERATION_ACTION_EXPORT, NULL, &error);
   g_assert_no_error (error);
-  g_assert_cmpint (result, ==, GTK_PRINT_OPERATION_RESULT_APPLY);
+  g_assert_cmpint (result, ==, SIT_PRINT_OPERATION_RESULT_APPLY);
   g_assert_true (g_file_get_contents (path, &contents, &length, NULL));
   g_test_message ("exported 300 pages into %" G_GSIZE_FORMAT " bytes, %d frames ran meanwhile", length, ticks);
   g_assert_cmpuint (length, >, 1000);
@@ -1236,7 +1236,7 @@ test_print_to_file (void)
   g_free (path);
   g_free (dir);
   g_object_unref (op);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 typedef struct
@@ -1301,7 +1301,7 @@ test_clipboard_texture (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
   main_thread = g_thread_self ();
 
   g_test_add_func ("/sit/async/run-result", test_run_result);

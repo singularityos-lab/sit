@@ -17,7 +17,7 @@
  * Authors: Benjamin Otte <otte@gnome.org>
  */
 
-#include "../../gtk/css/gtkcssdataurlprivate.h"
+#include "../../sit/css/sitcssdataurlprivate.h"
 
 #include <locale.h>
 
@@ -70,7 +70,7 @@ test_parse (gconstpointer data)
       g_iconv_close (iconv);
     }
 
-  bytes = gtk_css_data_url_parse (test->url, &mimetype, &error);
+  bytes = sit_css_data_url_parse (test->url, &mimetype, &error);
 
   if (test->contents)
     {

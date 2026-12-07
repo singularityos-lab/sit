@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include <stdlib.h>
 

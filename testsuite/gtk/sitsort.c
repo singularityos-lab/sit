@@ -1,26 +1,26 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GListModel *
 make_strings (guint n,
               guint seed)
 {
-  GtkStringList *list = gtk_string_list_new (NULL);
+  SitStringList *list = sit_string_list_new (NULL);
   GRand *rand = g_rand_new_with_seed (seed);
 
   for (guint i = 0; i < n; i++)
     {
       char *s = g_strdup_printf ("item %08x", g_rand_int (rand));
-      gtk_string_list_take (list, s);
+      sit_string_list_take (list, s);
     }
 
   g_rand_free (rand);
   return G_LIST_MODEL (list);
 }
 
-static GtkSorter *
+static SitSorter *
 string_sorter (void)
 {
-  return GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string")));
+  return SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string")));
 }
 
 static void
@@ -32,8 +32,8 @@ assert_sorted (GListModel *model,
   g_assert_cmpuint (g_list_model_get_n_items (model), ==, n);
   for (guint i = 0; i < n; i++)
     {
-      GtkStringObject *item = g_list_model_get_item (model, i);
-      const char *s = gtk_string_object_get_string (item);
+      SitStringObject *item = g_list_model_get_item (model, i);
+      const char *s = sit_string_object_get_string (item);
 
       if (last)
         g_assert_cmpint (g_utf8_collate (last, s), <=, 0);
@@ -55,11 +55,11 @@ count_changes (GListModel *model,
 }
 
 static void
-wait_sorted (GtkSortListModel *model)
+wait_sorted (SitSortListModel *model)
 {
   gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
 
-  while (gtk_sort_list_model_get_pending (model) > 0)
+  while (sit_sort_list_model_get_pending (model) > 0)
     {
       g_assert_cmpint (g_get_monotonic_time (), <, deadline);
       g_main_context_iteration (NULL, TRUE);
@@ -71,12 +71,12 @@ time_sort (guint    n,
            gboolean incremental)
 {
   GListModel *strings = make_strings (n, 7);
-  GtkSortListModel *model = gtk_sort_list_model_new (strings, NULL);
+  SitSortListModel *model = sit_sort_list_model_new (strings, NULL);
   gint64 start;
 
-  gtk_sort_list_model_set_incremental (model, incremental);
+  sit_sort_list_model_set_incremental (model, incremental);
   start = g_get_monotonic_time ();
-  gtk_sort_list_model_set_sorter (model, string_sorter ());
+  sit_sort_list_model_set_sorter (model, string_sorter ());
   if (incremental)
     wait_sorted (model);
   start = g_get_monotonic_time () - start;
@@ -99,15 +99,15 @@ static void
 test_incremental (void)
 {
   GListModel *strings = make_strings (60000, 11);
-  GtkSortListModel *model = gtk_sort_list_model_new (strings, NULL);
+  SitSortListModel *model = sit_sort_list_model_new (strings, NULL);
   guint changes = 0;
   gint64 longest = 0, last, now;
 
-  gtk_sort_list_model_set_incremental (model, TRUE);
+  sit_sort_list_model_set_incremental (model, TRUE);
   g_signal_connect (model, "items-changed", G_CALLBACK (count_changes), &changes);
-  gtk_sort_list_model_set_sorter (model, string_sorter ());
+  sit_sort_list_model_set_sorter (model, string_sorter ());
 
-  while (gtk_sort_list_model_get_pending (model) > 0)
+  while (sit_sort_list_model_get_pending (model) > 0)
     {
       last = g_get_monotonic_time ();
       g_main_context_iteration (NULL, FALSE);
@@ -125,23 +125,23 @@ static void
 test_mutate_while_sorting (void)
 {
   GListModel *strings = make_strings (40000, 23);
-  GtkSortListModel *model = gtk_sort_list_model_new (g_object_ref (strings), NULL);
+  SitSortListModel *model = sit_sort_list_model_new (g_object_ref (strings), NULL);
 
-  gtk_sort_list_model_set_incremental (model, TRUE);
-  gtk_sort_list_model_set_sorter (model, string_sorter ());
+  sit_sort_list_model_set_incremental (model, TRUE);
+  sit_sort_list_model_set_sorter (model, string_sorter ());
 
   for (guint round = 0; round < 20; round++)
     {
       for (guint i = 0; i < 3; i++)
         g_main_context_iteration (NULL, FALSE);
-      gtk_string_list_splice (GTK_STRING_LIST (strings), round * 7, 3,
+      sit_string_list_splice (SIT_STRING_LIST (strings), round * 7, 3,
                               (const char *[]) { "a", "zz", "m", NULL });
     }
 
   wait_sorted (model);
   assert_sorted (G_LIST_MODEL (model), 40000);
 
-  gtk_sort_list_model_set_incremental (model, FALSE);
+  sit_sort_list_model_set_incremental (model, FALSE);
   assert_sorted (G_LIST_MODEL (model), 40000);
 
   g_object_unref (model);
@@ -153,10 +153,10 @@ test_dispose_while_sorting (void)
 {
   for (guint round = 0; round < 10; round++)
     {
-      GtkSortListModel *model = gtk_sort_list_model_new (make_strings (30000, round), NULL);
+      SitSortListModel *model = sit_sort_list_model_new (make_strings (30000, round), NULL);
 
-      gtk_sort_list_model_set_incremental (model, TRUE);
-      gtk_sort_list_model_set_sorter (model, string_sorter ());
+      sit_sort_list_model_set_incremental (model, TRUE);
+      sit_sort_list_model_set_sorter (model, string_sorter ());
       for (guint i = 0; i < round; i++)
         g_main_context_iteration (NULL, FALSE);
       g_object_unref (model);
@@ -173,25 +173,25 @@ compare_custom (gconstpointer a,
 {
   g_assert_true (g_thread_self () == data);
 
-  return g_utf8_collate (gtk_string_object_get_string ((gpointer) a),
-                         gtk_string_object_get_string ((gpointer) b));
+  return g_utf8_collate (sit_string_object_get_string ((gpointer) a),
+                         sit_string_object_get_string ((gpointer) b));
 }
 
 static void
 test_custom_stays_on_main (void)
 {
   GListModel *strings = make_strings (30000, 5);
-  GtkSorter *custom = GTK_SORTER (gtk_custom_sorter_new (compare_custom, g_thread_self (), NULL));
-  GtkMultiSorter *multi = gtk_multi_sorter_new ();
-  GtkSortListModel *model;
+  SitSorter *custom = SIT_SORTER (sit_custom_sorter_new (compare_custom, g_thread_self (), NULL));
+  SitMultiSorter *multi = sit_multi_sorter_new ();
+  SitSortListModel *model;
 
-  gtk_multi_sorter_append (multi, string_sorter ());
-  gtk_multi_sorter_append (multi, custom);
-  model = gtk_sort_list_model_new (strings, GTK_SORTER (multi));
+  sit_multi_sorter_append (multi, string_sorter ());
+  sit_multi_sorter_append (multi, custom);
+  model = sit_sort_list_model_new (strings, SIT_SORTER (multi));
   assert_sorted (G_LIST_MODEL (model), 30000);
 
-  gtk_sort_list_model_set_incremental (model, TRUE);
-  gtk_sorter_changed (gtk_sort_list_model_get_sorter (model), GTK_SORTER_CHANGE_DIFFERENT);
+  sit_sort_list_model_set_incremental (model, TRUE);
+  sit_sorter_changed (sit_sort_list_model_get_sorter (model), SIT_SORTER_CHANGE_DIFFERENT);
   wait_sorted (model);
   assert_sorted (G_LIST_MODEL (model), 30000);
 
@@ -208,15 +208,15 @@ get_number (GObject  *item,
 static void
 test_numeric (void)
 {
-  GListStore *store = g_list_store_new (GTK_TYPE_STRING_OBJECT);
-  GtkSortListModel *model;
+  GListStore *store = g_list_store_new (SIT_TYPE_STRING_OBJECT);
+  SitSortListModel *model;
   GRand *rand = g_rand_new_with_seed (3);
-  GtkSorter *sorter;
+  SitSorter *sorter;
 
   for (guint i = 0; i < 50000; i++)
     {
       char *s = g_strdup_printf ("%u", g_rand_int_range (rand, 0, 1000000));
-      GtkStringObject *obj = gtk_string_object_new (s);
+      SitStringObject *obj = sit_string_object_new (s);
 
       g_object_set_data_full (G_OBJECT (obj), "n", GUINT_TO_POINTER (atoi (s) + 1), NULL);
       g_list_store_append (store, obj);
@@ -225,10 +225,10 @@ test_numeric (void)
     }
   g_rand_free (rand);
 
-  sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL,
+  sorter = SIT_SORTER (sit_numeric_sorter_new (sit_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL,
                                                                             G_CALLBACK (get_number),
                                                                             NULL, NULL)));
-  model = gtk_sort_list_model_new (G_LIST_MODEL (store), sorter);
+  model = sit_sort_list_model_new (G_LIST_MODEL (store), sorter);
 
   for (guint i = 1; i < 50000; i++)
     {
@@ -247,7 +247,7 @@ test_numeric (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/sit/sort/large-sync", test_large_sync);
   g_test_add_func ("/sit/sort/incremental", test_incremental);

@@ -1,4 +1,4 @@
-/* Gtk+ object tests
+/* Sit+ object tests
  * Copyright (C) 2007 Imendio AB
  * Authors: Tim Janik
  *
@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 /* --- helper macros for property value generation --- */
@@ -53,20 +53,20 @@ list_ignore_properties (gboolean buglist)
 {
   /* currently untestable properties */
   static const IgnoreProperty ignore_properties[] = {
-    { "GtkWidget",              "parent",               NULL, },                        /* needs working parent widget */
-    { "GtkWidget",              "has-default",          (void*) (gsize) TRUE, },                /* conflicts with toplevel-less widgets */
-    { "GtkWidget",              "display",              (void*) (gsize) MATCH_ANY_VALUE },
-    { "GtkCellView",            "background",           (void*) "", },                  /* "" is not a valid background color */
-    { "GtkFileChooserWidget",   "select-multiple",      (void*) 0x1 },                  /* property conflicts */
-    { "GtkFileChooserDialog",   "select-multiple",      (void*) (gsize) MATCH_ANY_VALUE },      /* property disabled */
-    { "GtkTextView",            "overwrite",            (void*) (gsize) MATCH_ANY_VALUE },      /* needs text buffer */
-    { "GtkTreeView",            "expander-column",      (void*) (gsize) MATCH_ANY_VALUE },      /* assertion list != NULL */
-    { "GtkWindow",              "display",              (void*) (gsize) MATCH_ANY_VALUE },
+    { "SitWidget",              "parent",               NULL, },                        /* needs working parent widget */
+    { "SitWidget",              "has-default",          (void*) (gsize) TRUE, },                /* conflicts with toplevel-less widgets */
+    { "SitWidget",              "display",              (void*) (gsize) MATCH_ANY_VALUE },
+    { "SitCellView",            "background",           (void*) "", },                  /* "" is not a valid background color */
+    { "SitFileChooserWidget",   "select-multiple",      (void*) 0x1 },                  /* property conflicts */
+    { "SitFileChooserDialog",   "select-multiple",      (void*) (gsize) MATCH_ANY_VALUE },      /* property disabled */
+    { "SitTextView",            "overwrite",            (void*) (gsize) MATCH_ANY_VALUE },      /* needs text buffer */
+    { "SitTreeView",            "expander-column",      (void*) (gsize) MATCH_ANY_VALUE },      /* assertion list != NULL */
+    { "SitWindow",              "display",              (void*) (gsize) MATCH_ANY_VALUE },
     { NULL, NULL, NULL }
   };
-  /* properties suspected to be Gdk/Gtk+ bugs */
+  /* properties suspected to be Gdk/Sit+ bugs */
   static const IgnoreProperty bug_properties[] = {
-    { "GtkComboBox",            "active",               (void*) (gsize) MATCH_ANY_VALUE },      /* FIXME: triggers NULL model bug */
+    { "SitComboBox",            "active",               (void*) (gsize) MATCH_ANY_VALUE },      /* FIXME: triggers NULL model bug */
     { NULL, NULL, NULL }
   };
   if (buglist)
@@ -107,7 +107,7 @@ pspec_select_value (GParamSpec *pspec,
   else if (G_IS_PARAM_SPEC_UNICHAR (pspec))
     g_value_set_uint (value, SELECT_VALUE (dvalue, ((GParamSpecUnichar*) pspec)->default_value, FALSE, TRUE));
   else if (G_IS_PARAM_SPEC_GTYPE (pspec))
-    g_value_set_gtype (value, SELECT_VALUE ((int) dvalue, ((GParamSpecGType*) pspec)->is_a_type, 0, GTK_TYPE_WIDGET));
+    g_value_set_gtype (value, SELECT_VALUE ((int) dvalue, ((GParamSpecGType*) pspec)->is_a_type, 0, SIT_TYPE_WIDGET));
   else if (G_IS_PARAM_SPEC_STRING (pspec))
     {
       GParamSpecString *sspec = (GParamSpecString*) pspec;
@@ -249,7 +249,7 @@ object_test_property (GObject           *object,
 }
 
 static void
-widget_test_properties (GtkWidget   *widget,
+widget_test_properties (SitWidget   *widget,
                         double       dvalue)
 {
   /* try setting all possible properties, according to dvalue */
@@ -269,13 +269,13 @@ widget_test_properties (GtkWidget   *widget,
 }
 
 static void
-widget_fixups (GtkWidget *widget)
+widget_fixups (SitWidget *widget)
 {
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   /* post-constructor for widgets that need additional settings to work correctly */
-  if (GTK_IS_COMBO_BOX_TEXT (widget))
+  if (SIT_IS_COMBO_BOX_TEXT (widget))
     {
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (widget), "test text");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (widget), "test text");
     }
 G_GNUC_END_IGNORE_DEPRECATIONS
 }
@@ -285,7 +285,7 @@ widget_property_tests (gconstpointer test_data)
 {
   GType wtype = (GType) test_data;
   /* create widget */
-  GtkWidget *widget = g_object_new (wtype, NULL);
+  SitWidget *widget = g_object_new (wtype, NULL);
   g_object_ref_sink (widget);
   widget_fixups (widget);
   /* test property values */
@@ -295,8 +295,8 @@ widget_property_tests (gconstpointer test_data)
   widget_test_properties (widget,   1); /* test maximum */
   widget_test_properties (widget,  -1); /* test random value */
   /* cleanup */
-  if (GTK_IS_WINDOW (widget))
-    gtk_window_destroy (GTK_WINDOW (widget));
+  if (SIT_IS_WINDOW (widget))
+    sit_window_destroy (SIT_WINDOW (widget));
   g_object_unref (widget);
 }
 
@@ -314,16 +314,16 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     return TRUE; /* non-nullable bytes */
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-  if (type == GTK_TYPE_ALTERNATIVE_TRIGGER)
+  if (type == SIT_TYPE_ALTERNATIVE_TRIGGER)
     return TRUE; /* criticals on null */
 
-  if (g_type_is_a (type, GTK_TYPE_LAYOUT_CHILD))
+  if (g_type_is_a (type, SIT_TYPE_LAYOUT_CHILD))
     return TRUE; /* criticals in constructed */
 
-  if (g_type_is_a (type, GTK_TYPE_SHORTCUT_ACTION))
+  if (g_type_is_a (type, SIT_TYPE_SHORTCUT_ACTION))
     return TRUE; /* criticals in constructed */
 
-  if (type == GTK_TYPE_STACK_PAGE)
+  if (type == SIT_TYPE_STACK_PAGE)
     return TRUE; /* can't set null child */
 
   return FALSE;
@@ -340,11 +340,11 @@ main (int   argc,
   g_setenv ("GSETTINGS_BACKEND", "memory", TRUE);
 
   /* initialize test program */
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types ();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types ();
 
   /* install a property test for each widget type */
-  otypes = gtk_test_list_all_types (NULL);
+  otypes = sit_test_list_all_types (NULL);
   for (i = 0; otypes[i]; i++)
     if (!skip_type (otypes[i]) &&
         G_TYPE_IS_OBJECT (otypes[i]) &&

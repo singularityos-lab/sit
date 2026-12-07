@@ -1,5 +1,5 @@
 
-#include<gtk/gtk.h>
+#include<sit/sit.h>
 
 static const char *css =
 ".one {"
@@ -77,7 +77,7 @@ static const char *css =
 ;
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -90,83 +90,83 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *top;
-  GtkWidget *bottom;
-  GtkWidget *w;
-  GtkCssProvider *provider;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *top;
+  SitWidget *bottom;
+  SitWidget *w;
+  SitCssProvider *provider;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (provider, css);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_string (provider, css);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 40);
-  top = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 40);
-  bottom = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 40);
-  gtk_widget_set_margin_start (box, 40);
-  gtk_widget_set_margin_end (box, 40);
-  gtk_widget_set_margin_top (box, 40);
-  gtk_widget_set_margin_bottom (box, 40);
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 40);
+  top = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 40);
+  bottom = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 40);
+  sit_widget_set_margin_start (box, 40);
+  sit_widget_set_margin_end (box, 40);
+  sit_widget_set_margin_top (box, 40);
+  sit_widget_set_margin_bottom (box, 40);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "one");
-  gtk_box_append (GTK_BOX (top), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "one");
+  sit_box_append (SIT_BOX (top), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "two");
-  gtk_box_append (GTK_BOX (top), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "two");
+  sit_box_append (SIT_BOX (top), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "three");
-  gtk_box_append (GTK_BOX (top), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "three");
+  sit_box_append (SIT_BOX (top), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "four");
-  gtk_box_append (GTK_BOX (top), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "four");
+  sit_box_append (SIT_BOX (top), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "five");
-  gtk_box_append (GTK_BOX (top), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "five");
+  sit_box_append (SIT_BOX (top), w);
 
 
   /* Bottom */
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "b1");
-  gtk_box_append (GTK_BOX (bottom), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "b1");
+  sit_box_append (SIT_BOX (bottom), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "b2");
-  gtk_box_append (GTK_BOX (bottom), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "b2");
+  sit_box_append (SIT_BOX (bottom), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "b3");
-  gtk_box_append (GTK_BOX (bottom), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "b3");
+  sit_box_append (SIT_BOX (bottom), w);
 
-  w = gtk_button_new ();
-  gtk_widget_set_valign (w, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (w, "b4");
-  gtk_box_append (GTK_BOX (bottom), w);
+  w = sit_button_new ();
+  sit_widget_set_valign (w, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (w, "b4");
+  sit_box_append (SIT_BOX (bottom), w);
 
-  gtk_box_append (GTK_BOX (box), top);
-  gtk_box_append (GTK_BOX (box), bottom);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), top);
+  sit_box_append (SIT_BOX (box), bottom);
+  sit_window_set_child (SIT_WINDOW (window), box);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

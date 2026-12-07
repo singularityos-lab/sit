@@ -135,8 +135,8 @@ gdk_public_headers = files([
   'gdktoplevel.h',
   'gdkdragsurface.h',
 ])
-install_headers(gdk_public_headers, subdir: 'gtk-4.0/gdk/')
-install_headers(gdk_deprecated_headers, subdir: 'gtk-4.0/gdk/deprecated')
+install_headers(gdk_public_headers, subdir: 'sit-1/gdk/')
+install_headers(gdk_deprecated_headers, subdir: 'sit-1/gdk/deprecated')
 
 gdk_sources = gdk_public_sources + gdk_deprecated_sources
 
@@ -172,7 +172,7 @@ gdk_enums = gnome.mkenums_simple('gdkenumtypes',
   decorator: 'GDK_AVAILABLE_IN_ALL',
   body_prefix: '#include "config.h"',
   header_prefix: '#include "version/gdkversionmacros.h"\n',
-  install_dir: gtk_includedir / 'gtk-4.0/gdk',
+  install_dir: sit_includedir / 'sit-1/gdk',
   install_header: true,
 )
 
@@ -201,13 +201,13 @@ gdkconfig = configure_file(
   input: 'gdkconfig.h.meson',
   output: 'gdkconfig.h',
   configuration: gdkconfig_cdata,
-  install_dir: gtk_includedir / 'gtk-4.0/gdk',
+  install_dir: sit_includedir / 'sit-1/gdk',
 )
 
 gdkversion_cdata = configuration_data()
-gdkversion_cdata.set('GTK_MAJOR_VERSION', gtk_major_version)
-gdkversion_cdata.set('GTK_MINOR_VERSION', gtk_minor_version)
-gdkversion_cdata.set('GTK_MICRO_VERSION', gtk_micro_version)
+gdkversion_cdata.set('SIT_MAJOR_VERSION', sit_major_version)
+gdkversion_cdata.set('SIT_MINOR_VERSION', sit_minor_version)
+gdkversion_cdata.set('SIT_MICRO_VERSION', sit_micro_version)
 
 gdkinc = include_directories('.')
 gdkx11_inc = include_directories('x11')
@@ -274,7 +274,7 @@ if wayland_enabled or broadway_enabled
 endif
 
 libgdk_c_args = [
-  '-DGTK_COMPILATION',
+  '-DSIT_COMPILATION',
   '-DG_LOG_DOMAIN="Gdk"',
 ]
 

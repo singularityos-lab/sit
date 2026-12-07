@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gboolean benchmark = FALSE;
 static gboolean dump_variant = FALSE;
@@ -59,7 +59,7 @@ main(int argc, char **argv)
       return 1;
     }
 
-  gtk_init ();
+  sit_init ();
 
   if (runs < 1)
     {

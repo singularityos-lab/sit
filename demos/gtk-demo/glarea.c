@@ -1,16 +1,16 @@
 /* OpenGL/OpenGL Area
  *
- * GtkGLArea is a widget that allows custom drawing using OpenGL calls.
+ * SitGLArea is a widget that allows custom drawing using OpenGL calls.
  */
 
 #include <math.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <epoxy/gl.h>
 
-static GtkWidget *demo_window = NULL;
+static SitWidget *demo_window = NULL;
 
-/* the GtkGLArea widget */
-static GtkWidget *gl_area = NULL;
+/* the SitGLArea widget */
+static SitWidget *gl_area = NULL;
 
 enum {
   X_AXIS,
@@ -220,18 +220,18 @@ static GLuint position_buffer;
 static GLuint program;
 static GLuint mvp_location;
 
-/* We need to set up our state when we realize the GtkGLArea widget */
+/* We need to set up our state when we realize the SitGLArea widget */
 static void
-realize (GtkWidget *widget)
+realize (SitWidget *widget)
 {
   const char *vertex_path, *fragment_path;
 
-  gtk_gl_area_make_current (GTK_GL_AREA (widget));
+  sit_gl_area_make_current (SIT_GL_AREA (widget));
 
-  if (gtk_gl_area_get_error (GTK_GL_AREA (widget)) != NULL)
+  if (sit_gl_area_get_error (SIT_GL_AREA (widget)) != NULL)
     return;
 
-  if (gtk_gl_area_get_api (GTK_GL_AREA (widget)) == GDK_GL_API_GLES)
+  if (sit_gl_area_get_api (SIT_GL_AREA (widget)) == GDK_GL_API_GLES)
     {
       vertex_path = "/glarea/glarea-gles.vs.glsl";
       fragment_path = "/glarea/glarea-gles.fs.glsl";
@@ -248,11 +248,11 @@ realize (GtkWidget *widget)
 
 /* We should tear down the state when unrealizing */
 static void
-unrealize (GtkWidget *widget)
+unrealize (SitWidget *widget)
 {
-  gtk_gl_area_make_current (GTK_GL_AREA (widget));
+  sit_gl_area_make_current (SIT_GL_AREA (widget));
 
-  if (gtk_gl_area_get_error (GTK_GL_AREA (widget)) != NULL)
+  if (sit_gl_area_get_error (SIT_GL_AREA (widget)) != NULL)
     return;
 
   glDeleteBuffers (1, &position_buffer);
@@ -265,7 +265,7 @@ draw_triangle (void)
   float mvp[16];
 
   /* Compute the model view projection matrix using the
-   * rotation angles specified through the GtkRange widgets
+   * rotation angles specified through the SitRange widgets
    */
   compute_mvp (mvp,
                rotation_angles[X_AXIS],
@@ -295,10 +295,10 @@ draw_triangle (void)
 }
 
 static gboolean
-render (GtkGLArea    *area,
+render (SitGLArea    *area,
         GdkGLContext *context)
 {
-  if (gtk_gl_area_get_error (area) != NULL)
+  if (sit_gl_area_get_error (area) != NULL)
     return FALSE;
 
   /* Clear the viewport */
@@ -315,7 +315,7 @@ render (GtkGLArea    *area,
 }
 
 static void
-on_axis_value_change (GtkAdjustment *adjustment,
+on_axis_value_change (SitAdjustment *adjustment,
                       gpointer       data)
 {
   int axis = GPOINTER_TO_INT (data);
@@ -323,20 +323,20 @@ on_axis_value_change (GtkAdjustment *adjustment,
   g_assert (axis >= 0 && axis < N_AXIS);
 
   /* Update the rotation angle */
-  rotation_angles[axis] = gtk_adjustment_get_value (adjustment);
+  rotation_angles[axis] = sit_adjustment_get_value (adjustment);
 
   /* Update the contents of the GL drawing area */
-  gtk_widget_queue_draw (gl_area);
+  sit_widget_queue_draw (gl_area);
 }
 
-static GtkWidget *
+static SitWidget *
 create_axis_slider (int axis)
 {
-  GtkWidget *box, *label, *slider;
-  GtkAdjustment *adj;
+  SitWidget *box, *label, *slider;
+  SitAdjustment *adj;
   const char *text;
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
   switch (axis)
     {
@@ -356,22 +356,22 @@ create_axis_slider (int axis)
       g_assert_not_reached ();
     }
 
-  label = gtk_label_new (text);
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_label_new (text);
+  sit_box_append (SIT_BOX (box), label);
 
-  adj = gtk_adjustment_new (0.0, 0.0, 360.0, 1.0, 12.0, 0.0);
+  adj = sit_adjustment_new (0.0, 0.0, 360.0, 1.0, 12.0, 0.0);
   g_signal_connect (adj, "value-changed",
                     G_CALLBACK (on_axis_value_change),
                     GINT_TO_POINTER (axis));
-  slider = gtk_scale_new (GTK_ORIENTATION_HORIZONTAL, adj);
-  gtk_box_append (GTK_BOX (box), slider);
-  gtk_widget_set_hexpand (slider, TRUE);
+  slider = sit_scale_new (SIT_ORIENTATION_HORIZONTAL, adj);
+  sit_box_append (SIT_BOX (box), slider);
+  sit_widget_set_hexpand (slider, TRUE);
 
   return box;
 }
 
 static void
-close_window (GtkWidget *widget)
+close_window (SitWidget *widget)
 {
   /* Reset the state */
   demo_window = NULL;
@@ -382,31 +382,31 @@ close_window (GtkWidget *widget)
   rotation_angles[Z_AXIS] = 0.0;
 }
 
-static GtkWidget *
-create_glarea_window (GtkWidget *do_widget)
+static SitWidget *
+create_glarea_window (SitWidget *do_widget)
 {
-  GtkWidget *window, *box, *button, *controls;
+  SitWidget *window, *box, *button, *controls;
   int i;
 
-  window = gtk_window_new ();
-  gtk_window_set_display (GTK_WINDOW (window),  gtk_widget_get_display (do_widget));
-  gtk_window_set_title (GTK_WINDOW (window), "OpenGL Area");
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, 600);
+  window = sit_window_new ();
+  sit_window_set_display (SIT_WINDOW (window),  sit_widget_get_display (do_widget));
+  sit_window_set_title (SIT_WINDOW (window), "OpenGL Area");
+  sit_window_set_default_size (SIT_WINDOW (window), 400, 600);
   g_signal_connect (window, "destroy", G_CALLBACK (close_window), NULL);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, FALSE);
-  gtk_widget_set_margin_start (box, 12);
-  gtk_widget_set_margin_end (box, 12);
-  gtk_widget_set_margin_top (box, 12);
-  gtk_widget_set_margin_bottom (box, 12);
-  gtk_box_set_spacing (GTK_BOX (box), 6);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, FALSE);
+  sit_widget_set_margin_start (box, 12);
+  sit_widget_set_margin_end (box, 12);
+  sit_widget_set_margin_top (box, 12);
+  sit_widget_set_margin_bottom (box, 12);
+  sit_box_set_spacing (SIT_BOX (box), 6);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  gl_area = gtk_gl_area_new ();
-  gtk_widget_set_hexpand (gl_area, TRUE);
-  gtk_widget_set_vexpand (gl_area, TRUE);
-  gtk_widget_set_size_request (gl_area, 100, 200);
-  gtk_box_append (GTK_BOX (box), gl_area);
+  gl_area = sit_gl_area_new ();
+  sit_widget_set_hexpand (gl_area, TRUE);
+  sit_widget_set_vexpand (gl_area, TRUE);
+  sit_widget_set_size_request (gl_area, 100, 200);
+  sit_box_append (SIT_BOX (box), gl_area);
 
   /* We need to initialize and free GL resources, so we use
    * the realize and unrealize signals on the widget
@@ -414,34 +414,34 @@ create_glarea_window (GtkWidget *do_widget)
   g_signal_connect (gl_area, "realize", G_CALLBACK (realize), NULL);
   g_signal_connect (gl_area, "unrealize", G_CALLBACK (unrealize), NULL);
 
-  /* The main "draw" call for GtkGLArea */
+  /* The main "draw" call for SitGLArea */
   g_signal_connect (gl_area, "render", G_CALLBACK (render), NULL);
 
-  controls = gtk_box_new (GTK_ORIENTATION_VERTICAL, FALSE);
-  gtk_box_append (GTK_BOX (box), controls);
-  gtk_widget_set_hexpand (controls, TRUE);
+  controls = sit_box_new (SIT_ORIENTATION_VERTICAL, FALSE);
+  sit_box_append (SIT_BOX (box), controls);
+  sit_widget_set_hexpand (controls, TRUE);
 
   for (i = 0; i < N_AXIS; i++)
-    gtk_box_append (GTK_BOX (controls), create_axis_slider (i));
+    sit_box_append (SIT_BOX (controls), create_axis_slider (i));
 
-  button = gtk_button_new_with_label ("Quit");
-  gtk_widget_set_hexpand (button, TRUE);
-  gtk_box_append (GTK_BOX (box), button);
-  g_signal_connect_swapped (button, "clicked", G_CALLBACK (gtk_window_destroy), window);
+  button = sit_button_new_with_label ("Quit");
+  sit_widget_set_hexpand (button, TRUE);
+  sit_box_append (SIT_BOX (box), button);
+  g_signal_connect_swapped (button, "clicked", G_CALLBACK (sit_window_destroy), window);
 
   return window;
 }
 
-GtkWidget*
-do_glarea (GtkWidget *do_widget)
+SitWidget*
+do_glarea (SitWidget *do_widget)
 {
   if (demo_window == NULL)
     demo_window = create_glarea_window (do_widget);
 
-  if (!gtk_widget_get_visible (demo_window))
-    gtk_widget_set_visible (demo_window, TRUE);
+  if (!sit_widget_get_visible (demo_window))
+    sit_widget_set_visible (demo_window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (demo_window));
+    sit_window_destroy (SIT_WINDOW (demo_window));
 
   return demo_window;
 }

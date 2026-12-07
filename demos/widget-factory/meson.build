@@ -16,10 +16,10 @@ executable('gtk4-widget-factory',
 )
 
 # desktop file
-install_data('org.gtk.WidgetFactory4.desktop', install_dir: gtk_applicationsdir)
+install_data('org.gtk.WidgetFactory4.desktop', install_dir: sit_applicationsdir)
 
 # icons
-icontheme_dir = join_paths(gtk_datadir, 'icons/hicolor')
+icontheme_dir = join_paths(sit_datadir, 'icons/hicolor')
 
 foreach size: ['scalable', 'symbolic']
   install_subdir('data/' + size, install_dir: icontheme_dir)
@@ -30,7 +30,7 @@ configure_file(
   input: 'org.gtk.WidgetFactory4.appdata.xml.in',
   output: 'org.gtk.WidgetFactory4.appdata.xml',
   configuration: appdata_config,
-  install_dir: gtk_appdatadir
+  install_dir: sit_appdatadir
 )
 
 if bash.found()

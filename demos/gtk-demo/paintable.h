@@ -1,14 +1,14 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-void            gtk_nuclear_snapshot           (GtkSnapshot     *snapshot,
+void            sit_nuclear_snapshot           (SitSnapshot     *snapshot,
                                                 const GdkRGBA   *foreground,
                                                 const GdkRGBA   *background,
                                                 double           width,
                                                 double           height,
                                                 double           rotation);
 
-GdkPaintable *  gtk_nuclear_icon_new            (double          rotation);
-GdkPaintable *  gtk_nuclear_animation_new       (gboolean        draw_background);
-GtkMediaStream *gtk_nuclear_media_stream_new    (void);
+GdkPaintable *  sit_nuclear_icon_new            (double          rotation);
+GdkPaintable *  sit_nuclear_animation_new       (gboolean        draw_background);
+SitMediaStream *sit_nuclear_media_stream_new    (void);

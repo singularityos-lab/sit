@@ -16,42 +16,42 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 G_MODULE_EXPORT void
-apply_tags_blue (GtkTextView *text_view)
+apply_tags_blue (SitTextView *text_view)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter start, end;
-  GtkTextIter four, eight;
+  SitTextBuffer *buffer;
+  SitTextIter start, end;
+  SitTextIter four, eight;
 
-  buffer = gtk_text_view_get_buffer (text_view);
-  gtk_text_buffer_get_bounds (buffer, &start, &end);
-  gtk_text_buffer_apply_tag_by_name (buffer, "blue", &start, &end);
+  buffer = sit_text_view_get_buffer (text_view);
+  sit_text_buffer_get_bounds (buffer, &start, &end);
+  sit_text_buffer_apply_tag_by_name (buffer, "blue", &start, &end);
   four = start;
   eight = start;
-  gtk_text_iter_forward_chars (&four, 4);
-  gtk_text_iter_forward_chars (&eight, 8);
-  gtk_text_buffer_apply_tag_by_name (buffer, "black", &four, &end);
-  gtk_text_buffer_apply_tag_by_name (buffer, "white", &eight, &end);
+  sit_text_iter_forward_chars (&four, 4);
+  sit_text_iter_forward_chars (&eight, 8);
+  sit_text_buffer_apply_tag_by_name (buffer, "black", &four, &end);
+  sit_text_buffer_apply_tag_by_name (buffer, "white", &eight, &end);
 }
 
 G_MODULE_EXPORT void
-apply_tags_red_blue (GtkTextView *text_view)
+apply_tags_red_blue (SitTextView *text_view)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter start, end;
-  GtkTextIter four, eight;
+  SitTextBuffer *buffer;
+  SitTextIter start, end;
+  SitTextIter four, eight;
 
-  buffer = gtk_text_view_get_buffer (text_view);
-  gtk_text_buffer_get_bounds (buffer, &start, &end);
-  gtk_text_buffer_apply_tag_by_name (buffer, "red", &start, &end);
-  gtk_text_buffer_apply_tag_by_name (buffer, "blue", &start, &end);
+  buffer = sit_text_view_get_buffer (text_view);
+  sit_text_buffer_get_bounds (buffer, &start, &end);
+  sit_text_buffer_apply_tag_by_name (buffer, "red", &start, &end);
+  sit_text_buffer_apply_tag_by_name (buffer, "blue", &start, &end);
   four = start;
   eight = start;
-  gtk_text_iter_forward_chars (&four, 4);
-  gtk_text_iter_forward_chars (&eight, 8);
-  gtk_text_buffer_apply_tag_by_name (buffer, "black", &four, &eight);
-  gtk_text_buffer_apply_tag_by_name (buffer, "white", &eight, &end);
+  sit_text_iter_forward_chars (&four, 4);
+  sit_text_iter_forward_chars (&eight, 8);
+  sit_text_buffer_apply_tag_by_name (buffer, "black", &four, &eight);
+  sit_text_buffer_apply_tag_by_name (buffer, "white", &eight, &end);
 }

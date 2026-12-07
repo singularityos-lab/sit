@@ -1,8 +1,8 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define GRAPH_TYPE_WIDGET (graph_widget_get_type ())
-G_DECLARE_FINAL_TYPE (GraphWidget, graph_widget, GRAPH, WIDGET, GtkWidget)
+G_DECLARE_FINAL_TYPE (GraphWidget, graph_widget, GRAPH, WIDGET, SitWidget)
 
-GtkWidget * graph_widget_new       (void);
+SitWidget * graph_widget_new       (void);

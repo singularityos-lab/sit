@@ -7,7 +7,7 @@ Extensions
 ----------
 
 SIT is GTK 4.22.4 with the Singularity Interface Toolkit extensions, declared
-in `gtk/sit.h` and published as `sit-1.0`. It keeps the GTK 4 ABI, so it
+in `sit/sitextras.h` and published as `sit-1.0`. It keeps the GTK 4 ABI, so it
 replaces `libgtk-4.so.1` without rebuilding applications.
 The upstream GTK information follows.
 
@@ -42,7 +42,7 @@ Discussion forum
   - https://discourse.gnome.org/c/platform/core/
 
 Nightly documentation can be found at
-  - Gtk: https://gnome.pages.gitlab.gnome.org/gtk/gtk4/
+  - Sit: https://gnome.pages.gitlab.gnome.org/gtk/gtk4/
   - Gdk: https://gnome.pages.gitlab.gnome.org/gtk/gdk4/
   - Gsk: https://gnome.pages.gitlab.gnome.org/gtk/gsk4/
 
@@ -196,5 +196,5 @@ Software Foundation.
 Please, see the [`COPYING`](./COPYING) file for further information.
 
 GTK includes a small number of source files under the Apache license:
-- A fork of the roaring bitmaps implementation in [gtk/roaring](./gtk/roaring)
-- An adaptation of timsort from python in [gtk/timsort](./gtk/timsort)
+- A fork of the roaring bitmaps implementation in [sit/roaring](./gtk/roaring)
+- An adaptation of timsort from python in [sit/timsort](./gtk/timsort)

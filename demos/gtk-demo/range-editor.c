@@ -24,10 +24,10 @@
 /* {{{ Gizmo */
 
 #define GIZMO_TYPE (gizmo_get_type ())
-G_DECLARE_FINAL_TYPE (Gizmo, gizmo, GIZ, MO, GtkWidget)
+G_DECLARE_FINAL_TYPE (Gizmo, gizmo, GIZ, MO, SitWidget)
 
 typedef void    (* GizmoMeasureFunc)   (Gizmo          *gizmo,
-                                        GtkOrientation  orientation,
+                                        SitOrientation  orientation,
                                         int             for_size,
                                         int            *minimum,
                                         int            *natural,
@@ -38,11 +38,11 @@ typedef void    (* GizmoAllocateFunc)  (Gizmo          *gizmo,
                                         int             height,
                                         int             baseline);
 typedef void    (* GizmoSnapshotFunc)  (Gizmo          *gizmo,
-                                        GtkSnapshot    *snapshot);
+                                        SitSnapshot    *snapshot);
 
 struct _Gizmo
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GizmoMeasureFunc   measure_func;
   GizmoAllocateFunc  allocate_func;
@@ -51,14 +51,14 @@ struct _Gizmo
 
 struct _GizmoClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (Gizmo, gizmo, GTK_TYPE_WIDGET);
+G_DEFINE_TYPE (Gizmo, gizmo, SIT_TYPE_WIDGET);
 
 static void
-gizmo_measure (GtkWidget      *widget,
-               GtkOrientation  orientation,
+gizmo_measure (SitWidget      *widget,
+               SitOrientation  orientation,
                int             for_size,
                int            *minimum,
                int            *natural,
@@ -74,7 +74,7 @@ gizmo_measure (GtkWidget      *widget,
 }
 
 static void
-gizmo_size_allocate (GtkWidget *widget,
+gizmo_size_allocate (SitWidget *widget,
                      int        width,
                      int        height,
                      int        baseline)
@@ -86,25 +86,25 @@ gizmo_size_allocate (GtkWidget *widget,
 }
 
 static void
-gizmo_snapshot (GtkWidget   *widget,
-                GtkSnapshot *snapshot)
+gizmo_snapshot (SitWidget   *widget,
+                SitSnapshot *snapshot)
 {
   Gizmo *self = GIZ_MO (widget);
 
   if (self->snapshot_func)
     self->snapshot_func (self, snapshot);
   else
-    GTK_WIDGET_CLASS (gizmo_parent_class)->snapshot (widget, snapshot);
+    SIT_WIDGET_CLASS (gizmo_parent_class)->snapshot (widget, snapshot);
 }
 
 static void
 gizmo_finalize (GObject *object)
 {
   Gizmo *self = GIZ_MO (object);
-  GtkWidget *child;
+  SitWidget *child;
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (self))) != NULL)
-    gtk_widget_unparent (child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (self))) != NULL)
+    sit_widget_unparent (child);
 
   G_OBJECT_CLASS (gizmo_parent_class)->finalize (object);
 }
@@ -113,7 +113,7 @@ static void
 gizmo_class_init (GizmoClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
   object_class->finalize = gizmo_finalize;
 
@@ -127,7 +127,7 @@ gizmo_init (Gizmo *self)
 {
 }
 
-static GtkWidget *
+static SitWidget *
 gizmo_new (const char        *css_name,
            GizmoMeasureFunc   measure_func,
            GizmoAllocateFunc  allocate_func,
@@ -137,34 +137,34 @@ gizmo_new (const char        *css_name,
 
   gizmo = g_object_new (GIZMO_TYPE,
                         "css-name", css_name,
-                        "accessible-role", GTK_ACCESSIBLE_ROLE_NONE,
+                        "accessible-role", SIT_ACCESSIBLE_ROLE_NONE,
                         NULL);
 
   gizmo->measure_func  = measure_func;
   gizmo->allocate_func = allocate_func;
   gizmo->snapshot_func = snapshot_func;
 
-  return GTK_WIDGET (gizmo);
+  return SIT_WIDGET (gizmo);
 }
 
 /* }}} */
 
 struct _RangeEditor
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   float lower;
   float upper;
   float value1;
   float value2;
 
-  GtkWidget *trough;
-  GtkWidget *highlight;
-  GtkWidget *slider1;
-  GtkWidget *slider2;
+  SitWidget *trough;
+  SitWidget *highlight;
+  SitWidget *slider1;
+  SitWidget *slider2;
 
-  GtkGesture *drag_gesture;
-  GtkWidget *mouse_location;
+  SitGesture *drag_gesture;
+  SitWidget *mouse_location;
 };
 
 enum
@@ -180,10 +180,10 @@ static GParamSpec *properties[NUM_PROPERTIES];
 
 struct _RangeEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (RangeEditor, range_editor, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (RangeEditor, range_editor, SIT_TYPE_WIDGET)
 
 /* {{{ Setters */
 
@@ -214,9 +214,9 @@ range_editor_set_values (RangeEditor *self,
     }
 
   g_object_thaw_notify (G_OBJECT (self));
-  gtk_widget_queue_resize (self->highlight);
-  gtk_widget_queue_resize (self->slider1);
-  gtk_widget_queue_resize (self->slider2);
+  sit_widget_queue_resize (self->highlight);
+  sit_widget_queue_resize (self->slider1);
+  sit_widget_queue_resize (self->slider2);
 }
 
 static void
@@ -248,19 +248,19 @@ range_editor_set_limits (RangeEditor *self,
                            CLAMP (self->value2, self->lower, self->upper));
 
   g_object_thaw_notify (G_OBJECT (self));
-  gtk_widget_queue_resize (self->highlight);
+  sit_widget_queue_resize (self->highlight);
 }
 
 /* }}} */
 /* {{{ Utilities */
 
 static void
-measure_widget (GtkWidget      *widget,
-                GtkOrientation  orientation,
+measure_widget (SitWidget      *widget,
+                SitOrientation  orientation,
                 int            *min,
                 int            *nat)
 {
-  gtk_widget_measure (widget, orientation, -1, min, nat, NULL, NULL);
+  sit_widget_measure (widget, orientation, -1, min, nat, NULL, NULL);
 }
 
 /* }}} */
@@ -268,20 +268,20 @@ measure_widget (GtkWidget      *widget,
 
 static void
 measure_trough (Gizmo          *gizmo,
-                GtkOrientation  orientation,
+                SitOrientation  orientation,
                 int             for_size,
                 int            *minimum,
                 int            *natural,
                 int            *minimum_baseline,
                 int            *natural_baseline)
 {
-  RangeEditor *self = RANGE_EDITOR (gtk_widget_get_parent (GTK_WIDGET (gizmo)));
+  RangeEditor *self = RANGE_EDITOR (sit_widget_get_parent (SIT_WIDGET (gizmo)));
   int min, nat;
 
   measure_widget (self->highlight, orientation, minimum, natural);
   measure_widget (self->slider1, orientation, &min, &nat);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       *minimum += min;
       *natural += nat;
@@ -294,7 +294,7 @@ measure_trough (Gizmo          *gizmo,
 
   measure_widget (self->slider2, orientation, &min, &nat);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       *minimum += min;
       *natural += nat;
@@ -312,8 +312,8 @@ allocate_trough (Gizmo *gizmo,
                  int    height,
                  int    baseline)
 {
-  RangeEditor *self = RANGE_EDITOR (gtk_widget_get_parent (GTK_WIDGET (gizmo)));
-  GtkAllocation alloc;
+  RangeEditor *self = RANGE_EDITOR (sit_widget_get_parent (SIT_WIDGET (gizmo)));
+  SitAllocation alloc;
   float x1, x2;
   int slider_width, slider_height;
 
@@ -325,58 +325,58 @@ allocate_trough (Gizmo *gizmo,
   alloc.width = x2 - x1;
   alloc.height = height;
 
-  gtk_widget_size_allocate (self->highlight, &alloc, -1);
+  sit_widget_size_allocate (self->highlight, &alloc, -1);
 
-  measure_widget (self->slider1, GTK_ORIENTATION_HORIZONTAL, &slider_width, NULL);
-  measure_widget (self->slider1, GTK_ORIENTATION_VERTICAL, &slider_height, NULL);
+  measure_widget (self->slider1, SIT_ORIENTATION_HORIZONTAL, &slider_width, NULL);
+  measure_widget (self->slider1, SIT_ORIENTATION_VERTICAL, &slider_height, NULL);
 
   alloc.x = x1 - slider_width;
   alloc.y = (height - slider_height) / 2;
   alloc.width = slider_width;
   alloc.height = slider_height;
 
-  gtk_widget_size_allocate (self->slider1, &alloc, -1);
+  sit_widget_size_allocate (self->slider1, &alloc, -1);
 
-  measure_widget (self->slider2, GTK_ORIENTATION_HORIZONTAL, &slider_width, NULL);
-  measure_widget (self->slider2, GTK_ORIENTATION_VERTICAL, &slider_height, NULL);
+  measure_widget (self->slider2, SIT_ORIENTATION_HORIZONTAL, &slider_width, NULL);
+  measure_widget (self->slider2, SIT_ORIENTATION_VERTICAL, &slider_height, NULL);
 
   alloc.x = x2;
   alloc.y = (height - slider_height) / 2;
   alloc.width = slider_width;
   alloc.height = slider_height;
 
-  gtk_widget_size_allocate (self->slider2, &alloc, -1);
+  sit_widget_size_allocate (self->slider2, &alloc, -1);
 }
 
 static void
 render_trough (Gizmo       *gizmo,
-               GtkSnapshot *snapshot)
+               SitSnapshot *snapshot)
 {
-  RangeEditor *self = RANGE_EDITOR (gtk_widget_get_parent (GTK_WIDGET (gizmo)));
+  RangeEditor *self = RANGE_EDITOR (sit_widget_get_parent (SIT_WIDGET (gizmo)));
 
-  gtk_widget_snapshot_child (self->trough, self->highlight, snapshot);
-  gtk_widget_snapshot_child (self->trough, self->slider1, snapshot);
-  gtk_widget_snapshot_child (self->trough, self->slider2, snapshot);
+  sit_widget_snapshot_child (self->trough, self->highlight, snapshot);
+  sit_widget_snapshot_child (self->trough, self->slider1, snapshot);
+  sit_widget_snapshot_child (self->trough, self->slider2, snapshot);
 }
 
 /* }}} */
 /* {{{ Input */
 
 static void
-drag_gesture_begin (GtkGestureDrag *gesture,
+drag_gesture_begin (SitGestureDrag *gesture,
                     double          offset_x,
                     double          offset_y,
                     RangeEditor    *self)
 {
-  self->mouse_location = gtk_widget_pick (GTK_WIDGET (self), offset_x, offset_y, 0);
+  self->mouse_location = sit_widget_pick (SIT_WIDGET (self), offset_x, offset_y, 0);
 
   if (self->mouse_location == self->slider1 ||
       self->mouse_location == self->slider2)
-    gtk_gesture_set_state (self->drag_gesture, GTK_EVENT_SEQUENCE_CLAIMED);
+    sit_gesture_set_state (self->drag_gesture, SIT_EVENT_SEQUENCE_CLAIMED);
 }
 
 static void
-drag_gesture_end (GtkGestureDrag *gesture,
+drag_gesture_end (SitGestureDrag *gesture,
                   double          offset_x,
                   double          offset_y,
                   RangeEditor    *self)
@@ -385,7 +385,7 @@ drag_gesture_end (GtkGestureDrag *gesture,
 }
 
 static void
-drag_gesture_update (GtkGestureDrag *gesture,
+drag_gesture_update (SitGestureDrag *gesture,
                      double          offset_x,
                      double          offset_y,
                      RangeEditor    *self)
@@ -399,10 +399,10 @@ drag_gesture_update (GtkGestureDrag *gesture,
       float v;
       graphene_rect_t bounds;
 
-      gtk_gesture_drag_get_start_point (gesture, &start_x, &start_y);
+      sit_gesture_drag_get_start_point (gesture, &start_x, &start_y);
       mouse_x = start_x + offset_x;
 
-      if (!gtk_widget_compute_bounds (self->trough, GTK_WIDGET (self), &bounds))
+      if (!sit_widget_compute_bounds (self->trough, SIT_WIDGET (self), &bounds))
         g_assert_not_reached ();
 
       v = self->lower + (mouse_x - bounds.origin.x) / bounds.size.width * (self->upper - self->lower);
@@ -421,11 +421,11 @@ drag_gesture_update (GtkGestureDrag *gesture,
 }
 
 /* }}} */
-/* {{{ GtkWidget implementation */
+/* {{{ SitWidget implementation */
 
 static void
-range_editor_measure (GtkWidget      *widget,
-                      GtkOrientation  orientation,
+range_editor_measure (SitWidget      *widget,
+                      SitOrientation  orientation,
                       int             for_size,
                       int            *minimum,
                       int            *natural,
@@ -438,26 +438,26 @@ range_editor_measure (GtkWidget      *widget,
 }
 
 static void
-range_editor_size_allocate (GtkWidget *widget,
+range_editor_size_allocate (SitWidget *widget,
                             int        width,
                             int        height,
                             int        baseline)
 {
   RangeEditor *self = RANGE_EDITOR (widget);
-  GtkAllocation alloc;
+  SitAllocation alloc;
   int min_height;
   int slider1_width, slider2_width;
 
-  measure_widget (self->slider1, GTK_ORIENTATION_HORIZONTAL, &slider1_width, NULL);
-  measure_widget (self->slider2, GTK_ORIENTATION_HORIZONTAL, &slider2_width, NULL);
-  measure_widget (self->trough, GTK_ORIENTATION_VERTICAL, &min_height, NULL);
+  measure_widget (self->slider1, SIT_ORIENTATION_HORIZONTAL, &slider1_width, NULL);
+  measure_widget (self->slider2, SIT_ORIENTATION_HORIZONTAL, &slider2_width, NULL);
+  measure_widget (self->trough, SIT_ORIENTATION_VERTICAL, &min_height, NULL);
 
   alloc.x = slider1_width;
   alloc.y = (height - min_height) / 2;
   alloc.width = width - slider1_width - slider2_width;
   alloc.height = min_height;
 
-  gtk_widget_size_allocate (self->trough, &alloc, -1);
+  sit_widget_size_allocate (self->trough, &alloc, -1);
 }
 
 /* }}} */
@@ -475,21 +475,21 @@ range_editor_init (RangeEditor *self)
                             measure_trough,
                             allocate_trough,
                             render_trough);
-  gtk_widget_set_parent (self->trough, GTK_WIDGET (self));
+  sit_widget_set_parent (self->trough, SIT_WIDGET (self));
 
   self->highlight = gizmo_new ("highlight", NULL, NULL, NULL);
-  gtk_widget_set_parent (self->highlight, self->trough);
+  sit_widget_set_parent (self->highlight, self->trough);
 
   self->slider1 = gizmo_new ("slider", NULL, NULL, NULL);
-  gtk_widget_set_parent (self->slider1, self->trough);
-  gtk_widget_add_css_class (self->slider1, "left");
+  sit_widget_set_parent (self->slider1, self->trough);
+  sit_widget_add_css_class (self->slider1, "left");
 
   self->slider2 = gizmo_new ("slider", NULL, NULL, NULL);
-  gtk_widget_set_parent (self->slider2, self->trough);
-  gtk_widget_add_css_class (self->slider2, "right");
+  sit_widget_set_parent (self->slider2, self->trough);
+  sit_widget_add_css_class (self->slider2, "right");
 
-  self->drag_gesture = gtk_gesture_drag_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (self->drag_gesture), 0);
+  self->drag_gesture = sit_gesture_drag_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (self->drag_gesture), 0);
   g_signal_connect (self->drag_gesture, "drag-begin",
                     G_CALLBACK (drag_gesture_begin), self);
   g_signal_connect (self->drag_gesture, "drag-update",
@@ -497,7 +497,7 @@ range_editor_init (RangeEditor *self)
   g_signal_connect (self->drag_gesture, "drag-end",
                     G_CALLBACK (drag_gesture_end), self);
 
-  gtk_widget_add_controller (GTK_WIDGET (self), GTK_EVENT_CONTROLLER (self->drag_gesture));
+  sit_widget_add_controller (SIT_WIDGET (self), SIT_EVENT_CONTROLLER (self->drag_gesture));
 }
 
 static void
@@ -574,10 +574,10 @@ range_editor_dispose (GObject *object)
 {
   RangeEditor *self = RANGE_EDITOR (object);
 
-  g_clear_pointer (&self->highlight, gtk_widget_unparent);
-  g_clear_pointer (&self->slider1, gtk_widget_unparent);
-  g_clear_pointer (&self->slider2, gtk_widget_unparent);
-  g_clear_pointer (&self->trough, gtk_widget_unparent);
+  g_clear_pointer (&self->highlight, sit_widget_unparent);
+  g_clear_pointer (&self->slider1, sit_widget_unparent);
+  g_clear_pointer (&self->slider2, sit_widget_unparent);
+  g_clear_pointer (&self->trough, sit_widget_unparent);
 
   G_OBJECT_CLASS (range_editor_parent_class)->dispose (object);
 }
@@ -594,7 +594,7 @@ static void
 range_editor_class_init (RangeEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->set_property = range_editor_set_property;
   object_class->get_property = range_editor_get_property;
@@ -626,7 +626,7 @@ range_editor_class_init (RangeEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_css_name (widget_class, "rangeeditor");
+  sit_widget_class_set_css_name (widget_class, "rangeeditor");
 }
 
 /* }}} */
@@ -701,9 +701,9 @@ range_editor_configure (RangeEditor *self,
 
   g_object_thaw_notify (G_OBJECT (self));
 
-  gtk_widget_queue_resize (self->highlight);
-  gtk_widget_queue_resize (self->slider1);
-  gtk_widget_queue_resize (self->slider2);
+  sit_widget_queue_resize (self->highlight);
+  sit_widget_queue_resize (self->slider1);
+  sit_widget_queue_resize (self->slider2);
 }
 
 /* }}} */

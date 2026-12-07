@@ -17,7 +17,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark changes_quark;
 
@@ -73,15 +73,15 @@ free_changes (gpointer data)
 static void
 test_change (void)
 {
-  GtkWidget *box;
+  SitWidget *box;
   GListModel *model;
-  GtkWidget *a, *b;
+  SitWidget *a, *b;
   GObject *item;
   guint n_items;
 
-  box = g_object_ref_sink (gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0));
+  box = g_object_ref_sink (sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0));
 
-  model = gtk_widget_observe_children (box);
+  model = sit_widget_observe_children (box);
   g_assert_true (g_list_model_get_item_type (model) == G_TYPE_OBJECT);
 
   g_assert_true (g_list_model_get_n_items (model) == 0);
@@ -90,16 +90,16 @@ test_change (void)
   g_object_set_qdata_full (G_OBJECT (model), changes_quark, g_string_new (""), free_changes);
 
   g_signal_connect (model, "items-changed", G_CALLBACK (items_changed_cb), NULL);
-  a = gtk_label_new ("a");
-  b = gtk_label_new ("b");
-  gtk_box_append (GTK_BOX (box), a);
-  gtk_box_append (GTK_BOX (box), b);
+  a = sit_label_new ("a");
+  b = sit_label_new ("b");
+  sit_box_append (SIT_BOX (box), a);
+  sit_box_append (SIT_BOX (box), b);
 
   item = g_list_model_get_item (model, 0);
-  g_assert_true (GTK_WIDGET (item) == a);
+  g_assert_true (SIT_WIDGET (item) == a);
   g_object_unref (item);
   item = g_list_model_get_item (model, 1);
-  g_assert_true (GTK_WIDGET (item) == b);
+  g_assert_true (SIT_WIDGET (item) == b);
   g_object_unref (item);
 
   assert_changes (model, "+0, +1");
@@ -114,15 +114,15 @@ test_change (void)
 static void
 test_exhaustive (void)
 {
-  GtkBox *box;
+  SitBox *box;
   GListModel *model, *compare;
   guint i;
 
-  box = GTK_BOX (gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0));
+  box = SIT_BOX (sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0));
   g_object_ref_sink (box);
 
-  model = gtk_widget_observe_children (GTK_WIDGET (box));
-  compare = G_LIST_MODEL (g_list_store_new (GTK_TYPE_WIDGET));
+  model = sit_widget_observe_children (SIT_WIDGET (box));
+  compare = G_LIST_MODEL (g_list_store_new (SIT_TYPE_WIDGET));
 
   for (i = 0; i < 500; i++)
     {
@@ -154,8 +154,8 @@ test_exhaustive (void)
           if (g_list_model_get_n_items (compare) > 0)
             {
               guint position = g_test_rand_int_range (0, g_list_model_get_n_items (compare));
-              GtkWidget *child = g_list_model_get_item (compare, position);
-              gtk_box_remove (box, child);
+              SitWidget *child = g_list_model_get_item (compare, position);
+              sit_box_remove (box, child);
               g_list_store_remove (G_LIST_STORE (compare), position);
               g_object_unref (child);
             }
@@ -165,13 +165,13 @@ test_exhaustive (void)
           /* add a widget */
           {
             guint position = g_test_rand_int_range (0, g_list_model_get_n_items (compare) + 1);
-            GtkWidget *child = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-            GtkWidget *sibling;
+            SitWidget *child = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+            SitWidget *sibling;
             if (position == 0)
               sibling = NULL;
             else
               sibling = g_list_model_get_item (compare, position - 1);
-            gtk_box_insert_child_after (box, child, sibling);
+            sit_box_insert_child_after (box, child, sibling);
             g_list_store_insert (G_LIST_STORE (compare), position, child);
             g_clear_object (&sibling);
           }
@@ -196,7 +196,7 @@ int
 main (int argc, char *argv[])
 {
   (g_test_init) (&argc, &argv, NULL);
-  gtk_init ();
+  sit_init ();
   setlocale (LC_ALL, "C");
 
   changes_quark = g_quark_from_static_string ("What did I see? Can I believe what I saw?");

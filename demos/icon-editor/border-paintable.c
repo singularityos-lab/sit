@@ -61,11 +61,11 @@ get_origin_location (GskPath          *path,
 }
 
 /* }}} */
-/* {{{ GtkSymbolicPaintable implementation */
+/* {{{ SitSymbolicPaintable implementation */
 
 static void
-border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
-                                       GtkSnapshot           *snapshot,
+border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
+                                       SitSnapshot           *snapshot,
                                        double                 width,
                                        double                 height,
                                        const GdkRGBA         *colors,
@@ -90,7 +90,7 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
   if (self->show_grid && scale >= 3.f)
     {
       GskPathBuilder *builder;
-      GdkRGBA grid_color = colors[GTK_SYMBOLIC_COLOR_FOREGROUND];
+      GdkRGBA grid_color = colors[SIT_SYMBOLIC_COLOR_FOREGROUND];
       g_autoptr (GskStroke) stroke = NULL;
       g_autoptr (GskPath) grid_path = NULL;
 
@@ -111,11 +111,11 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
         }
 
       grid_path = gsk_path_builder_free_to_path (builder);
-      gtk_snapshot_push_stroke (snapshot, grid_path, stroke);
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_push_stroke (snapshot, grid_path, stroke);
+      sit_snapshot_append_color (snapshot,
                                  &grid_color,
                                  &GRAPHENE_RECT_INIT (0, 0, width, height));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
     }
 
   if (self->show_bounds)
@@ -126,15 +126,15 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
       for (int i = 0; i < 4; i++)
         {
           border_width[i] = 1;
-          border_color[i] = colors[GTK_SYMBOLIC_COLOR_FOREGROUND];
+          border_color[i] = colors[SIT_SYMBOLIC_COLOR_FOREGROUND];
         }
 
-      gtk_snapshot_append_border (snapshot,
+      sit_snapshot_append_border (snapshot,
                                   &GSK_ROUNDED_RECT_INIT (0, 0, scale * w, scale * h),
                                   border_width, border_color);
     }
 
-  gtk_symbolic_paintable_snapshot_with_weight (GTK_SYMBOLIC_PAINTABLE (self->paintable),
+  sit_symbolic_paintable_snapshot_with_weight (SIT_SYMBOLIC_PAINTABLE (self->paintable),
                                                snapshot,
                                                width, height,
                                                colors, n_colors,
@@ -149,8 +149,8 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
 
       stroke = gsk_stroke_new (1.f/scale);
 
-      gtk_snapshot_save (snapshot);
-      gtk_snapshot_scale (snapshot, scale, scale);
+      sit_snapshot_save (snapshot);
+      sit_snapshot_scale (snapshot, scale, scale);
 
       state = path_paintable_get_state (self->paintable);
 
@@ -170,16 +170,16 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
                   graphene_point_t pos;
                   g_autoptr (GskPath) dot = NULL;
 
-                  gtk_snapshot_push_stroke (snapshot, path, stroke);
-                  gtk_snapshot_append_color (snapshot, &c, &bounds);
-                  gtk_snapshot_pop (snapshot);
+                  sit_snapshot_push_stroke (snapshot, path, stroke);
+                  sit_snapshot_append_color (snapshot, &c, &bounds);
+                  sit_snapshot_pop (snapshot);
 
                   get_origin_location (path, origin, &pos);
 
                   dot = circle_path_new (pos.x, pos.y, 4.f/scale);
-                  gtk_snapshot_push_fill (snapshot, dot, GSK_FILL_RULE_WINDING);
-                  gtk_snapshot_append_color (snapshot, &c, &bounds);
-                  gtk_snapshot_pop (snapshot);
+                  sit_snapshot_push_fill (snapshot, dot, GSK_FILL_RULE_WINDING);
+                  sit_snapshot_append_color (snapshot, &c, &bounds);
+                  sit_snapshot_pop (snapshot);
 
                   path_paintable_get_attach_path (self->paintable, i, &attach_to, &attach_pos);
 
@@ -195,9 +195,9 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
                       gsk_path_builder_rel_line_to (builder, 4.f/scale, 3.f/scale);
                       gsk_path_builder_rel_line_to (builder, -4.f/scale, 3.f/scale);
                       arrow = gsk_path_builder_free_to_path (builder);
-                      gtk_snapshot_push_stroke (snapshot, arrow, stroke);
-                      gtk_snapshot_append_color (snapshot, &c, &bounds);
-                      gtk_snapshot_pop (snapshot);
+                      sit_snapshot_push_stroke (snapshot, arrow, stroke);
+                      sit_snapshot_append_color (snapshot, &c, &bounds);
+                      sit_snapshot_pop (snapshot);
 
                       gsk_path_unref (arrow);
                     }
@@ -205,13 +205,13 @@ border_paintable_snapshot_with_weight (GtkSymbolicPaintable  *paintable,
             }
         }
 
-      gtk_snapshot_restore (snapshot);
+      sit_snapshot_restore (snapshot);
     }
 }
 
 static void
-border_paintable_snapshot_symbolic (GtkSymbolicPaintable  *paintable,
-                                    GtkSnapshot           *snapshot,
+border_paintable_snapshot_symbolic (SitSymbolicPaintable  *paintable,
+                                    SitSnapshot           *snapshot,
                                     double                 width,
                                     double                 height,
                                     const GdkRGBA         *colors,
@@ -225,7 +225,7 @@ border_paintable_snapshot_symbolic (GtkSymbolicPaintable  *paintable,
 }
 
 static void
-border_paintable_init_symbolic_paintable_interface (GtkSymbolicPaintableInterface *iface)
+border_paintable_init_symbolic_paintable_interface (SitSymbolicPaintableInterface *iface)
 {
   iface->snapshot_symbolic = border_paintable_snapshot_symbolic;
   iface->snapshot_with_weight = border_paintable_snapshot_with_weight;
@@ -236,11 +236,11 @@ border_paintable_init_symbolic_paintable_interface (GtkSymbolicPaintableInterfac
 
 static void
 border_paintable_snapshot (GdkPaintable  *paintable,
-                           GtkSnapshot   *snapshot,
+                           SitSnapshot   *snapshot,
                            double         width,
                            double         height)
 {
-  border_paintable_snapshot_symbolic (GTK_SYMBOLIC_PAINTABLE (paintable),
+  border_paintable_snapshot_symbolic (SIT_SYMBOLIC_PAINTABLE (paintable),
                                       snapshot,
                                       width, height,
                                       NULL, 0);
@@ -298,7 +298,7 @@ static GParamSpec *properties[NUM_PROPERTIES];
 G_DEFINE_TYPE_WITH_CODE (BorderPaintable, border_paintable, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
                                                 border_paintable_init_paintable_interface)
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_SYMBOLIC_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
                                                 border_paintable_init_symbolic_paintable_interface))
 
 static void

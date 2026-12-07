@@ -17,7 +17,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define ensure_updated() G_STMT_START{ \
   while (g_main_context_pending (NULL)) \
@@ -49,8 +49,8 @@
   _n = g_list_model_get_n_items (G_LIST_MODEL (model1)); \
   for (_i = 0; _i < _n; _i = _end1) \
     { \
-      gtk_section_model_get_section (model1, _i, &_start1, &_end1); \
-      gtk_section_model_get_section (model2, _i, &_start2, &_end2); \
+      sit_section_model_get_section (model1, _i, &_start1, &_end1); \
+      sit_section_model_get_section (model2, _i, &_start2, &_end2); \
       g_assert_cmpint (_start1, <, _end1); \
       g_assert_cmpint (_start2, <, _end2); \
       g_assert_cmpint (_start1, ==, _start2); \
@@ -76,7 +76,7 @@ model_to_string (GListModel *model)
 
       if (i > 0)
         g_string_append (string, ", ");
-      g_string_append (string, gtk_string_object_get_string (item));
+      g_string_append (string, sit_string_object_get_string (item));
       g_object_unref (item);
     }
 
@@ -162,11 +162,11 @@ assert_n_items_notified_properly (GListModel *model,
                      GUINT_TO_POINTER (g_list_model_get_n_items (model)));
 }
 
-static GtkFilterListModel *
+static SitFilterListModel *
 filter_list_model_new (GListModel *source,
-                       GtkFilter  *filter)
+                       SitFilter  *filter)
 {
-  GtkFilterListModel *model;
+  SitFilterListModel *model;
   GListStore *check;
   guint i;
 
@@ -174,7 +174,7 @@ filter_list_model_new (GListModel *source,
     g_object_ref (source);
   if (filter)
     g_object_ref (filter);
-  model = gtk_filter_list_model_new (source, filter);
+  model = sit_filter_list_model_new (source, filter);
   check = g_list_store_new (G_TYPE_OBJECT);
   for (i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (model)); i++)
     {
@@ -204,12 +204,12 @@ filter_list_model_new (GListModel *source,
 
 #define N_MODELS 8
 
-static GtkFilterListModel *
+static SitFilterListModel *
 create_filter_list_model (gconstpointer  model_id,
                           GListModel    *source,
-                          GtkFilter     *filter)
+                          SitFilter     *filter)
 {
-  GtkFilterListModel *model;
+  SitFilterListModel *model;
   guint id = GPOINTER_TO_UINT (model_id);
 
   model = filter_list_model_new (id & 1 ? NULL : source, id & 2 ? NULL : filter);
@@ -220,7 +220,7 @@ create_filter_list_model (gconstpointer  model_id,
       break;
 
     case 1:
-      gtk_filter_list_model_set_incremental (model, TRUE);
+      sit_filter_list_model_set_incremental (model, TRUE);
       break;
 
     default:
@@ -229,9 +229,9 @@ create_filter_list_model (gconstpointer  model_id,
   }
 
   if (id & 1)
-    gtk_filter_list_model_set_model (model, source);
+    sit_filter_list_model_set_model (model, source);
   if (id & 2)
-    gtk_filter_list_model_set_filter (model, filter);
+    sit_filter_list_model_set_filter (model, filter);
 
   return model;
 }
@@ -239,48 +239,48 @@ create_filter_list_model (gconstpointer  model_id,
 static GListModel *
 create_source_model (guint min_size, guint max_size)
 {
-  GtkStringList *list;
+  SitStringList *list;
   guint i, size;
 
   size = g_test_rand_int_range (min_size, max_size + 1);
-  list = gtk_string_list_new (NULL);
+  list = sit_string_list_new (NULL);
 
   for (i = 0; i < size; i++)
-    gtk_string_list_append (list, g_test_rand_bit () ? "A" : "B");
+    sit_string_list_append (list, g_test_rand_bit () ? "A" : "B");
 
   return G_LIST_MODEL (list);
 }
 
 #define N_FILTERS 5
 
-static GtkFilter *
+static SitFilter *
 create_filter (gsize id)
 {
-  GtkFilter *filter;
+  SitFilter *filter;
 
   switch (id)
   {
     case 0:
-      /* GTK_FILTER_MATCH_ALL */
-      return GTK_FILTER (gtk_string_filter_new (NULL));
+      /* SIT_FILTER_MATCH_ALL */
+      return SIT_FILTER (sit_string_filter_new (NULL));
 
     case 1:
-      /* GTK_FILTER_MATCH_NONE */
-      filter = GTK_FILTER (gtk_string_filter_new (NULL));
-      gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "does not matter, because no expression");
+      /* SIT_FILTER_MATCH_NONE */
+      filter = SIT_FILTER (sit_string_filter_new (NULL));
+      sit_string_filter_set_search (SIT_STRING_FILTER (filter), "does not matter, because no expression");
       return filter;
 
     case 2:
     case 3:
     case 4:
       /* match all As, Bs and nothing */
-      filter = GTK_FILTER (gtk_string_filter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string")));
+      filter = SIT_FILTER (sit_string_filter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string")));
       if (id == 2)
-        gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "A");
+        sit_string_filter_set_search (SIT_STRING_FILTER (filter), "A");
       else if (id == 3)
-        gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "B");
+        sit_string_filter_set_search (SIT_STRING_FILTER (filter), "B");
       else
-        gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "does-not-match");
+        sit_string_filter_set_search (SIT_STRING_FILTER (filter), "does-not-match");
       return filter;
 
     default:
@@ -289,7 +289,7 @@ create_filter (gsize id)
   }
 }
 
-static GtkFilter *
+static SitFilter *
 create_random_filter (gboolean allow_null)
 {
   guint n;
@@ -308,9 +308,9 @@ create_random_filter (gboolean allow_null)
 static void
 test_no_filter (gconstpointer model_id)
 {
-  GtkFilterListModel *model;
+  SitFilterListModel *model;
   GListModel *source;
-  GtkFilter *filter;
+  SitFilter *filter;
 
   source = create_source_model (10, 10);
   model = create_filter_list_model (model_id, source, NULL);
@@ -318,9 +318,9 @@ test_no_filter (gconstpointer model_id)
   assert_model_equal (G_LIST_MODEL (model), source);
 
   filter = create_random_filter (FALSE);
-  gtk_filter_list_model_set_filter (model, filter);
+  sit_filter_list_model_set_filter (model, filter);
   g_object_unref (filter);
-  gtk_filter_list_model_set_filter (model, NULL);
+  sit_filter_list_model_set_filter (model, NULL);
   ensure_updated ();
   assert_model_equal (G_LIST_MODEL (model), source);
 
@@ -338,16 +338,16 @@ test_no_filter (gconstpointer model_id)
 static void
 test_two_filters (gconstpointer model_id)
 {
-  GtkFilterListModel *compare;
-  GtkFilterListModel *model1, *model2;
+  SitFilterListModel *compare;
+  SitFilterListModel *model1, *model2;
   GListModel *source;
-  GtkFilter *every, *filter;
+  SitFilter *every, *filter;
   guint i, j, k;
 
   source = create_source_model (10, 10);
   model1 = create_filter_list_model (model_id, source, NULL);
   model2 = create_filter_list_model (model_id, G_LIST_MODEL (model1), NULL);
-  every = GTK_FILTER (gtk_every_filter_new ());
+  every = SIT_FILTER (sit_every_filter_new ());
   compare = create_filter_list_model (model_id, source, every);
   g_object_unref (every);
   g_object_unref (source);
@@ -355,14 +355,14 @@ test_two_filters (gconstpointer model_id)
   for (i = 0; i < N_FILTERS; i++)
     {
       filter = create_filter (i);
-      gtk_filter_list_model_set_filter (model1, filter);
-      gtk_multi_filter_append (GTK_MULTI_FILTER (every), filter);
+      sit_filter_list_model_set_filter (model1, filter);
+      sit_multi_filter_append (SIT_MULTI_FILTER (every), filter);
 
       for (j = 0; j < N_FILTERS; j++)
         {
           filter = create_filter (i);
-          gtk_filter_list_model_set_filter (model2, filter);
-          gtk_multi_filter_append (GTK_MULTI_FILTER (every), filter);
+          sit_filter_list_model_set_filter (model2, filter);
+          sit_multi_filter_append (SIT_MULTI_FILTER (every), filter);
 
           ensure_updated ();
           assert_model_equal (G_LIST_MODEL (model2), G_LIST_MODEL (compare));
@@ -370,18 +370,18 @@ test_two_filters (gconstpointer model_id)
           for (k = 0; k < 10; k++)
             {
               source = create_source_model (0, 1000);
-              gtk_filter_list_model_set_model (compare, source);
-              gtk_filter_list_model_set_model (model1, source);
+              sit_filter_list_model_set_model (compare, source);
+              sit_filter_list_model_set_model (model1, source);
               g_object_unref (source);
 
               ensure_updated ();
               assert_model_equal (G_LIST_MODEL (model2), G_LIST_MODEL (compare));
             }
 
-          gtk_multi_filter_remove (GTK_MULTI_FILTER (every), 1);
+          sit_multi_filter_remove (SIT_MULTI_FILTER (every), 1);
         }
 
-      gtk_multi_filter_remove (GTK_MULTI_FILTER (every), 0);
+      sit_multi_filter_remove (SIT_MULTI_FILTER (every), 0);
     }
 
   g_object_unref (compare);
@@ -403,20 +403,20 @@ static void
 test_model_changes (gconstpointer model_id)
 {
   GListStore *store1, *store2;
-  GtkFlattenListModel *flatten1, *flatten2;
-  GtkFilterListModel *model2;
-  GtkFilter *multi, *filter;
+  SitFlattenListModel *flatten1, *flatten2;
+  SitFilterListModel *model2;
+  SitFilter *multi, *filter;
   gsize i;
 
   filter = create_random_filter (TRUE);
-  multi = GTK_FILTER (gtk_every_filter_new ());
+  multi = SIT_FILTER (sit_every_filter_new ());
   if (filter)
-    gtk_multi_filter_append (GTK_MULTI_FILTER (multi), filter);
+    sit_multi_filter_append (SIT_MULTI_FILTER (multi), filter);
 
   store1 = g_list_store_new (G_TYPE_OBJECT);
   store2 = g_list_store_new (G_TYPE_OBJECT);
-  flatten1 = gtk_flatten_list_model_new (G_LIST_MODEL (store1));
-  flatten2 = gtk_flatten_list_model_new (G_LIST_MODEL (store2));
+  flatten1 = sit_flatten_list_model_new (G_LIST_MODEL (store1));
+  flatten2 = sit_flatten_list_model_new (G_LIST_MODEL (store2));
   model2 = create_filter_list_model (model_id, G_LIST_MODEL (flatten2), filter);
 
   for (i = 0; i < 500; i++)
@@ -429,10 +429,10 @@ test_model_changes (gconstpointer model_id)
         case 0:
           /* change the filter */
           filter = create_random_filter (TRUE);
-          gtk_multi_filter_remove (GTK_MULTI_FILTER (multi), 0); /* no-op if no filter */
+          sit_multi_filter_remove (SIT_MULTI_FILTER (multi), 0); /* no-op if no filter */
           if (filter)
-            gtk_multi_filter_append (GTK_MULTI_FILTER (multi), filter);
-          gtk_filter_list_model_set_filter (model2, filter);
+            sit_multi_filter_append (SIT_MULTI_FILTER (multi), filter);
+          sit_filter_list_model_set_filter (model2, filter);
           break;
 
         case 1:
@@ -464,7 +464,7 @@ test_model_changes (gconstpointer model_id)
         {
           /* We want at least one element, otherwise the filters will see no changes */
           GListModel *source = create_source_model (1, 50);
-          GtkFilterListModel *model1 = create_filter_list_model (model_id, source, multi);
+          SitFilterListModel *model1 = create_filter_list_model (model_id, source, multi);
           g_list_store_splice (store1,
                                position,
                                remove ? 1 : 0,
@@ -486,7 +486,7 @@ test_model_changes (gconstpointer model_id)
         {
           ensure_updated ();
           assert_model_equal (G_LIST_MODEL (flatten1), G_LIST_MODEL (model2));
-          assert_sections_equal (GTK_SECTION_MODEL (flatten1), GTK_SECTION_MODEL (model2));
+          assert_sections_equal (SIT_SECTION_MODEL (flatten1), SIT_SECTION_MODEL (model2));
         }
     }
 

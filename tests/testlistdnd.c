@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define TEST_TYPE_OBJECT (test_object_get_type ())
 G_DECLARE_FINAL_TYPE (TestObject, test_object, TEST, OBJECT, GObject)
@@ -191,7 +191,7 @@ create_child_model (gpointer item,
 static GListModel *
 create_tree_model (guint n, guint m)
 {
-  return G_LIST_MODEL (gtk_tree_list_model_new (create_model (0, n, m, TRUE),
+  return G_LIST_MODEL (sit_tree_list_model_new (create_model (0, n, m, TRUE),
                                                 FALSE,
                                                 FALSE,
                                                 create_child_model,
@@ -199,14 +199,14 @@ create_tree_model (guint n, guint m)
 }
 
 static void
-setup_item (GtkSignalListItemFactory *factory,
-            GtkListItem              *item)
+setup_item (SitSignalListItemFactory *factory,
+            SitListItem              *item)
 {
-  GtkWidget *entry;
+  SitWidget *entry;
 
-  entry = gtk_editable_label_new ("");
-  gtk_editable_set_width_chars (GTK_EDITABLE (entry), 3);
-  gtk_list_item_set_child (item, entry);
+  entry = sit_editable_label_new ("");
+  sit_editable_set_width_chars (SIT_EDITABLE (entry), 3);
+  sit_list_item_set_child (item, entry);
 }
 
 static void
@@ -216,208 +216,208 @@ text_changed (GObject    *object,
 {
   const char *text;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (object));
+  text = sit_editable_get_text (SIT_EDITABLE (object));
 g_print ("text changed to '%s'\n", text);
   g_object_set (data, "string", text, NULL);
 }
 
 static void
-bind_item (GtkSignalListItemFactory *factory,
-           GtkListItem              *item)
+bind_item (SitSignalListItemFactory *factory,
+           SitListItem              *item)
 {
   TestObject *obj;
-  GtkWidget *entry;
+  SitWidget *entry;
 
-  obj = gtk_list_item_get_item (item);
-  entry = gtk_list_item_get_child (item);
-  gtk_editable_set_text (GTK_EDITABLE (entry), test_object_get_string (obj));
+  obj = sit_list_item_get_item (item);
+  entry = sit_list_item_get_child (item);
+  sit_editable_set_text (SIT_EDITABLE (entry), test_object_get_string (obj));
   g_signal_connect (entry, "notify::text", G_CALLBACK (text_changed), obj);
 }
 
 static void
-unbind_item (GtkSignalListItemFactory *factory,
-             GtkListItem              *item)
+unbind_item (SitSignalListItemFactory *factory,
+             SitListItem              *item)
 {
   TestObject *obj;
-  GtkWidget *entry;
+  SitWidget *entry;
 
-  obj = gtk_list_item_get_item (item);
-  entry = gtk_list_item_get_child (item);
+  obj = sit_list_item_get_item (item);
+  entry = sit_list_item_get_child (item);
   g_signal_handlers_disconnect_by_func (entry, text_changed, obj);
 }
 
 static void
-setup_tree_item (GtkSignalListItemFactory *factory,
-                 GtkListItem              *item)
+setup_tree_item (SitSignalListItemFactory *factory,
+                 SitListItem              *item)
 {
-  GtkWidget *expander;
-  GtkWidget *entry;
+  SitWidget *expander;
+  SitWidget *entry;
 
-  entry = gtk_editable_label_new ("");
-  gtk_editable_set_width_chars (GTK_EDITABLE (entry), 3);
-  expander = gtk_tree_expander_new ();
-  gtk_tree_expander_set_child (GTK_TREE_EXPANDER (expander), entry);
-  gtk_list_item_set_child (item, expander);
+  entry = sit_editable_label_new ("");
+  sit_editable_set_width_chars (SIT_EDITABLE (entry), 3);
+  expander = sit_tree_expander_new ();
+  sit_tree_expander_set_child (SIT_TREE_EXPANDER (expander), entry);
+  sit_list_item_set_child (item, expander);
 }
 
 static void
-bind_tree_item (GtkSignalListItemFactory *factory,
-                GtkListItem              *item)
+bind_tree_item (SitSignalListItemFactory *factory,
+                SitListItem              *item)
 {
-  GtkTreeListRow *row;
-  GtkTreeExpander *expander;
+  SitTreeListRow *row;
+  SitTreeExpander *expander;
   TestObject *obj;
-  GtkWidget *entry;
+  SitWidget *entry;
 
-  row = gtk_list_item_get_item (item);
-  expander = GTK_TREE_EXPANDER (gtk_list_item_get_child (item));
-  gtk_tree_expander_set_list_row (expander, row);
-  obj = gtk_tree_list_row_get_item (row);
-  entry = gtk_tree_expander_get_child (expander);
-  gtk_editable_set_text (GTK_EDITABLE (entry), test_object_get_string (obj));
+  row = sit_list_item_get_item (item);
+  expander = SIT_TREE_EXPANDER (sit_list_item_get_child (item));
+  sit_tree_expander_set_list_row (expander, row);
+  obj = sit_tree_list_row_get_item (row);
+  entry = sit_tree_expander_get_child (expander);
+  sit_editable_set_text (SIT_EDITABLE (entry), test_object_get_string (obj));
 
   g_signal_connect (entry, "notify::text", G_CALLBACK (text_changed), obj);
 }
 
 static void
-unbind_tree_item (GtkSignalListItemFactory *factory,
-                  GtkListItem              *item)
+unbind_tree_item (SitSignalListItemFactory *factory,
+                  SitListItem              *item)
 {
-  GtkTreeListRow *row;
-  GtkTreeExpander *expander;
+  SitTreeListRow *row;
+  SitTreeExpander *expander;
   TestObject *obj;
-  GtkWidget *entry;
+  SitWidget *entry;
 
-  row = gtk_list_item_get_item (item);
-  expander = GTK_TREE_EXPANDER (gtk_list_item_get_child (item));
-  obj = gtk_tree_list_row_get_item (row);
-  entry = gtk_tree_expander_get_child (expander);
+  row = sit_list_item_get_item (item);
+  expander = SIT_TREE_EXPANDER (sit_list_item_get_child (item));
+  obj = sit_tree_list_row_get_item (row);
+  entry = sit_tree_expander_get_child (expander);
   g_signal_handlers_disconnect_by_func (entry, text_changed, obj);
 }
 
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *label;
-  GtkWidget *box2;
-  GtkWidget *stack;
-  GtkWidget *switcher;
-  GtkWidget *sw;
-  GtkWidget *grid;
-  GtkWidget *list;
-  GtkWidget *cv;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *label;
+  SitWidget *box2;
+  SitWidget *stack;
+  SitWidget *switcher;
+  SitWidget *sw;
+  SitWidget *grid;
+  SitWidget *list;
+  SitWidget *cv;
   GListModel *model;
-  GtkListItemFactory *factory;
+  SitListItemFactory *factory;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
 
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  gtk_window_set_child (GTK_WINDOW (window), box2);
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  sit_window_set_child (SIT_WINDOW (window), box2);
 
-  switcher = gtk_stack_switcher_new ();
-  gtk_widget_set_halign (GTK_WIDGET (switcher), GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_top (GTK_WIDGET (switcher), 10);
-  gtk_widget_set_margin_bottom (GTK_WIDGET (switcher), 10);
-  gtk_box_append (GTK_BOX (box2), switcher);
+  switcher = sit_stack_switcher_new ();
+  sit_widget_set_halign (SIT_WIDGET (switcher), SIT_ALIGN_CENTER);
+  sit_widget_set_margin_top (SIT_WIDGET (switcher), 10);
+  sit_widget_set_margin_bottom (SIT_WIDGET (switcher), 10);
+  sit_box_append (SIT_BOX (box2), switcher);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-  gtk_box_set_homogeneous (GTK_BOX (box), TRUE);
-  gtk_box_append (GTK_BOX (box2), box);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+  sit_box_set_homogeneous (SIT_BOX (box), TRUE);
+  sit_box_append (SIT_BOX (box2), box);
 
-  label = gtk_editable_label_new ("Drag me");
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_editable_label_new ("Drag me");
+  sit_box_append (SIT_BOX (box), label);
 
-  stack = gtk_stack_new ();
-  gtk_widget_set_vexpand (stack, TRUE);
-  gtk_stack_switcher_set_stack (GTK_STACK_SWITCHER (switcher), GTK_STACK (stack));
-  gtk_box_append (GTK_BOX (box), stack);
+  stack = sit_stack_new ();
+  sit_widget_set_vexpand (stack, TRUE);
+  sit_stack_switcher_set_stack (SIT_STACK_SWITCHER (switcher), SIT_STACK (stack));
+  sit_box_append (SIT_BOX (box), stack);
 
   /* grid */
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_stack_add_titled (GTK_STACK (stack), sw, "grid", "GtkGridView");
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_stack_add_titled (SIT_STACK (stack), sw, "grid", "SitGridView");
 
   model = create_model (0, 400, 1, FALSE);
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_item), NULL);
   g_signal_connect (factory, "unbind", G_CALLBACK (unbind_item), NULL);
 
-  grid = gtk_grid_view_new (GTK_SELECTION_MODEL (gtk_single_selection_new (model)), factory);
-  gtk_grid_view_set_min_columns (GTK_GRID_VIEW (grid), 20);
-  gtk_grid_view_set_max_columns (GTK_GRID_VIEW (grid), 20);
+  grid = sit_grid_view_new (SIT_SELECTION_MODEL (sit_single_selection_new (model)), factory);
+  sit_grid_view_set_min_columns (SIT_GRID_VIEW (grid), 20);
+  sit_grid_view_set_max_columns (SIT_GRID_VIEW (grid), 20);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), grid);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), grid);
 
   /* list */
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_stack_add_titled (GTK_STACK (stack), sw, "list", "GtkListView");
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_stack_add_titled (SIT_STACK (stack), sw, "list", "SitListView");
 
-  list = gtk_list_view_new (GTK_SELECTION_MODEL (gtk_single_selection_new (create_model (0, 400, 1, FALSE))), NULL);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), list);
+  list = sit_list_view_new (SIT_SELECTION_MODEL (sit_single_selection_new (create_model (0, 400, 1, FALSE))), NULL);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), list);
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_item), NULL);
   g_signal_connect (factory, "unbind", G_CALLBACK (unbind_item), NULL);
 
-  gtk_list_view_set_factory (GTK_LIST_VIEW (list), factory);
+  sit_list_view_set_factory (SIT_LIST_VIEW (list), factory);
   g_object_unref (factory);
 
   /* columnview */
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_stack_add_titled (GTK_STACK (stack), sw, "column", "GtkColumnView");
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_stack_add_titled (SIT_STACK (stack), sw, "column", "SitColumnView");
 
-  cv = gtk_column_view_new (GTK_SELECTION_MODEL (gtk_single_selection_new (create_model (0, 400, 1, FALSE))));
+  cv = sit_column_view_new (SIT_SELECTION_MODEL (sit_single_selection_new (create_model (0, 400, 1, FALSE))));
 
   for (guint i = 0; i < 20; i++)
     {
-      GtkColumnViewColumn *column;
+      SitColumnViewColumn *column;
       char *title;
 
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_item), NULL);
       g_signal_connect (factory, "bind", G_CALLBACK (bind_item), NULL);
       g_signal_connect (factory, "unbind", G_CALLBACK (unbind_item), NULL);
 
       title = g_strdup_printf ("Column %u", i);
-      column = gtk_column_view_column_new (title, factory);
-      gtk_column_view_append_column (GTK_COLUMN_VIEW (cv), column);
+      column = sit_column_view_column_new (title, factory);
+      sit_column_view_append_column (SIT_COLUMN_VIEW (cv), column);
       g_object_unref (column);
       g_free (title);
     }
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), cv);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), cv);
 
   /* tree */
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_stack_add_titled (GTK_STACK (stack), sw, "tree", "Tree");
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_stack_add_titled (SIT_STACK (stack), sw, "tree", "Tree");
 
-  list = gtk_list_view_new (GTK_SELECTION_MODEL (gtk_single_selection_new (create_tree_model (20, 20))), NULL);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), list);
+  list = sit_list_view_new (SIT_SELECTION_MODEL (sit_single_selection_new (create_tree_model (20, 20))), NULL);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), list);
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_tree_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_tree_item), NULL);
   g_signal_connect (factory, "unbind", G_CALLBACK (unbind_tree_item), NULL);
 
-  gtk_list_view_set_factory (GTK_LIST_VIEW (list), factory);
+  sit_list_view_set_factory (SIT_LIST_VIEW (list), factory);
   g_object_unref (factory);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
-  while (g_list_model_get_n_items (gtk_window_get_toplevels ()) > 0)
+  while (g_list_model_get_n_items (sit_window_get_toplevels ()) > 0)
     g_main_context_iteration (NULL, TRUE);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   return 0;
 }

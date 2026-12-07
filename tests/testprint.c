@@ -19,40 +19,40 @@
 #include "config.h"
 #include <math.h>
 #include <pango/pangocairo.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "testprintfileoperation.h"
 
 static void
-request_page_setup (GtkPrintOperation *operation,
-		    GtkPrintContext *context,
+request_page_setup (SitPrintOperation *operation,
+		    SitPrintContext *context,
 		    int page_nr,
-		    GtkPageSetup *setup)
+		    SitPageSetup *setup)
 {
   /* Make the second page landscape mode a5 */
   if (page_nr == 1)
     {
-      GtkPaperSize *a5_size = gtk_paper_size_new ("iso_a5");
+      SitPaperSize *a5_size = sit_paper_size_new ("iso_a5");
       
-      gtk_page_setup_set_orientation (setup, GTK_PAGE_ORIENTATION_LANDSCAPE);
-      gtk_page_setup_set_paper_size (setup, a5_size);
-      gtk_paper_size_free (a5_size);
+      sit_page_setup_set_orientation (setup, SIT_PAGE_ORIENTATION_LANDSCAPE);
+      sit_page_setup_set_paper_size (setup, a5_size);
+      sit_paper_size_free (a5_size);
     }
 }
 
 static void
-draw_page (GtkPrintOperation *operation,
-	   GtkPrintContext *context,
+draw_page (SitPrintOperation *operation,
+	   SitPrintContext *context,
 	   int page_nr)
 {
   cairo_t *cr;
   PangoLayout *layout;
   PangoFontDescription *desc;
   
-  cr = gtk_print_context_get_cairo_context (context);
+  cr = sit_print_context_get_cairo_context (context);
 
   /* Draw a red rectangle, as wide as the paper (inside the margins) */
   cairo_set_source_rgb (cr, 1.0, 0, 0);
-  cairo_rectangle (cr, 0, 0, gtk_print_context_get_width (context), 50);
+  cairo_rectangle (cr, 0, 0, sit_print_context_get_width (context), 50);
   
   cairo_fill (cr);
 
@@ -71,7 +71,7 @@ draw_page (GtkPrintOperation *operation,
 
   /* Draw some text */
   
-  layout = gtk_print_context_create_pango_layout (context);
+  layout = sit_print_context_create_pango_layout (context);
   pango_layout_set_text (layout, "Hello World! Printing is easy", -1);
   desc = pango_font_description_from_string ("sans 28");
   pango_layout_set_font_description (layout, desc);
@@ -95,25 +95,25 @@ draw_page (GtkPrintOperation *operation,
 int
 main (int argc, char **argv)
 {
-  GtkPrintOperation *print;
+  SitPrintOperation *print;
   TestPrintFileOperation *print_file;
 
-  gtk_init ();
+  sit_init ();
 
   /* Test some random drawing, with per-page paper settings */
-  print = gtk_print_operation_new ();
-  gtk_print_operation_set_n_pages (print, 2);
-  gtk_print_operation_set_unit (print, GTK_UNIT_MM);
-  gtk_print_operation_set_export_filename (print, "test.pdf");
+  print = sit_print_operation_new ();
+  sit_print_operation_set_n_pages (print, 2);
+  sit_print_operation_set_unit (print, SIT_UNIT_MM);
+  sit_print_operation_set_export_filename (print, "test.pdf");
   g_signal_connect (print, "draw_page", G_CALLBACK (draw_page), NULL);
   g_signal_connect (print, "request_page_setup", G_CALLBACK (request_page_setup), NULL);
-  gtk_print_operation_run (print, GTK_PRINT_OPERATION_ACTION_EXPORT, NULL, NULL);
+  sit_print_operation_run (print, SIT_PRINT_OPERATION_ACTION_EXPORT, NULL, NULL);
 
-  /* Test subclassing of GtkPrintOperation */
+  /* Test subclassing of SitPrintOperation */
   print_file = test_print_file_operation_new ("testprint.c");
   test_print_file_operation_set_font_size (print_file, 12.0);
-  gtk_print_operation_set_export_filename (GTK_PRINT_OPERATION (print_file), "test2.pdf");
-  gtk_print_operation_run (GTK_PRINT_OPERATION (print_file), GTK_PRINT_OPERATION_ACTION_EXPORT, NULL, NULL);
+  sit_print_operation_set_export_filename (SIT_PRINT_OPERATION (print_file), "test2.pdf");
+  sit_print_operation_run (SIT_PRINT_OPERATION (print_file), SIT_PRINT_OPERATION_ACTION_EXPORT, NULL, NULL);
   
   return 0;
 }

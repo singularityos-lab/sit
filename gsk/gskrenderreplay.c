@@ -39,7 +39,7 @@
  * Here is a little example application that redacts text in a node file:
  *
  * ```
- * #include <gtk/gtk.h>
+ * #include <sit/sit.h>
  *
  * static GskRenderNode *
  * redact_nodes (GskRenderReplay *replay,
@@ -74,7 +74,7 @@
  *   GskRenderNode *result, *node;
  *   GskRenderReplay *replay;
  *
- *   gtk_init ();
+ *   sit_init ();
  *
  *   if (argc != 3)
  *     {

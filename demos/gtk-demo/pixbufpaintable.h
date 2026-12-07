@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 

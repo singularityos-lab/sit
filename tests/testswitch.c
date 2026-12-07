@@ -1,5 +1,5 @@
 #include <stdlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gboolean
 boolean_to_text (GBinding *binding,
@@ -15,23 +15,23 @@ boolean_to_text (GBinding *binding,
   return TRUE;
 }
 
-static GtkWidget *
+static SitWidget *
 make_switch (gboolean is_on,
              gboolean is_sensitive)
 {
-  GtkWidget *hbox;
-  GtkWidget *sw, *label;
+  SitWidget *hbox;
+  SitWidget *sw, *label;
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
 
-  sw = gtk_switch_new ();
-  gtk_switch_set_active (GTK_SWITCH (sw), is_on);
-  gtk_box_append (GTK_BOX (hbox), sw);
-  gtk_widget_set_sensitive (sw, is_sensitive);
+  sw = sit_switch_new ();
+  sit_switch_set_active (SIT_SWITCH (sw), is_on);
+  sit_box_append (SIT_BOX (hbox), sw);
+  sit_widget_set_sensitive (sw, is_sensitive);
 
-  label = gtk_label_new (is_on ? "Enabled" : "Disabled");
-  gtk_widget_set_hexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (hbox), label);
+  label = sit_label_new (is_on ? "Enabled" : "Disabled");
+  sit_widget_set_hexpand (label, TRUE);
+  sit_box_append (SIT_BOX (hbox), label);
 
   g_object_bind_property_full (sw, "active",
                                label, "label",
@@ -44,7 +44,7 @@ make_switch (gboolean is_on,
 }
 
 typedef struct {
-  GtkSwitch *sw;
+  SitSwitch *sw;
   gboolean state;
 } SetStateData;
 
@@ -53,7 +53,7 @@ set_state_delayed (gpointer data)
 {
   SetStateData *d = data;
 
-  gtk_switch_set_state (d->sw, d->state);
+  sit_switch_set_state (d->sw, d->state);
 
   g_object_set_data (G_OBJECT (d->sw), "timeout", NULL);
 
@@ -61,7 +61,7 @@ set_state_delayed (gpointer data)
 }
 
 static gboolean
-set_state (GtkSwitch *sw, gboolean state, gpointer data)
+set_state (SitSwitch *sw, gboolean state, gpointer data)
 {
   SetStateData *d;
   guint id;
@@ -84,7 +84,7 @@ set_state (GtkSwitch *sw, gboolean state, gpointer data)
 static void
 sw_delay_notify (GObject *obj, GParamSpec *pspec, gpointer data)
 {
-  GtkWidget *spinner = data;
+  SitWidget *spinner = data;
   gboolean active;
   gboolean state;
 
@@ -95,39 +95,39 @@ sw_delay_notify (GObject *obj, GParamSpec *pspec, gpointer data)
 
   if (active != state)
     {
-      gtk_spinner_start (GTK_SPINNER (spinner));
-      gtk_widget_set_opacity (spinner, 1.0);
+      sit_spinner_start (SIT_SPINNER (spinner));
+      sit_widget_set_opacity (spinner, 1.0);
     }
   else
     {
-      gtk_widget_set_opacity (spinner, 0.0);
-      gtk_spinner_stop (GTK_SPINNER (spinner));
+      sit_widget_set_opacity (spinner, 0.0);
+      sit_spinner_stop (SIT_SPINNER (spinner));
     }
 }
 
-static GtkWidget *
+static SitWidget *
 make_delayed_switch (gboolean is_on,
                      gboolean is_sensitive)
 {
-  GtkWidget *hbox;
-  GtkWidget *sw, *label, *spinner, *check;
+  SitWidget *hbox;
+  SitWidget *sw, *label, *spinner, *check;
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
 
-  sw = gtk_switch_new ();
-  gtk_switch_set_active (GTK_SWITCH (sw), is_on);
-  gtk_box_append (GTK_BOX (hbox), sw);
-  gtk_widget_set_sensitive (sw, is_sensitive);
+  sw = sit_switch_new ();
+  sit_switch_set_active (SIT_SWITCH (sw), is_on);
+  sit_box_append (SIT_BOX (hbox), sw);
+  sit_widget_set_sensitive (sw, is_sensitive);
 
   g_signal_connect (sw, "state-set", G_CALLBACK (set_state), NULL);
 
-  spinner = gtk_spinner_new ();
-  gtk_box_append (GTK_BOX (hbox), spinner);
-  gtk_widget_set_opacity (spinner, 0.0);
+  spinner = sit_spinner_new ();
+  sit_box_append (SIT_BOX (hbox), spinner);
+  sit_widget_set_opacity (spinner, 0.0);
 
-  label = gtk_label_new (is_on ? "Enabled" : "Disabled");
-  gtk_widget_set_hexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (hbox), label);
+  label = sit_label_new (is_on ? "Enabled" : "Disabled");
+  sit_widget_set_hexpand (label, TRUE);
+  sit_box_append (SIT_BOX (hbox), label);
 
   g_object_bind_property_full (sw, "active",
                                label, "label",
@@ -136,8 +136,8 @@ make_delayed_switch (gboolean is_on,
                                NULL,
                                NULL, NULL);
 
-  check = gtk_check_button_new ();
-  gtk_box_append (GTK_BOX (hbox), check);
+  check = sit_check_button_new ();
+  sit_box_append (SIT_BOX (hbox), check);
   g_object_bind_property (sw, "state",
                           check, "active",
                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
@@ -148,7 +148,7 @@ make_delayed_switch (gboolean is_on,
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -160,35 +160,35 @@ quit_cb (GtkWidget *widget,
 
 int main (int argc, char *argv[])
 {
-  GtkWidget *window;
-  GtkWidget *vbox, *hbox;
+  SitWidget *window;
+  SitWidget *vbox, *hbox;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "GtkSwitch");
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, -1);
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "SitSwitch");
+  sit_window_set_default_size (SIT_WINDOW (window), 400, -1);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
 
   hbox = make_switch (FALSE, TRUE);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   hbox = make_switch (TRUE, TRUE);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   hbox = make_switch (FALSE, FALSE);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   hbox = make_switch (TRUE, FALSE);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   hbox = make_delayed_switch (FALSE, TRUE);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

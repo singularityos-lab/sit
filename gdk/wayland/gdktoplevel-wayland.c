@@ -2188,7 +2188,7 @@ gdk_wayland_toplevel_titlebar_gesture (GdkToplevel        *toplevel,
 {
   GdkSurface *surface = GDK_SURFACE (toplevel);
   GdkWaylandToplevel *wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
-  enum gtk_surface1_gesture gtk_gesture;
+  enum gtk_surface1_gesture sit_gesture;
   GdkSeat *seat;
   struct wl_seat *wl_seat;
   uint32_t serial;
@@ -2196,7 +2196,7 @@ gdk_wayland_toplevel_titlebar_gesture (GdkToplevel        *toplevel,
   if (!gdk_wayland_toplevel_supports_titlebar_gestures (wayland_toplevel))
     return FALSE;
 
-  if (!translate_gesture (gesture, &gtk_gesture))
+  if (!translate_gesture (gesture, &sit_gesture))
     return FALSE;
 
   seat = gdk_display_get_default_seat (surface->display);
@@ -2209,7 +2209,7 @@ gdk_wayland_toplevel_titlebar_gesture (GdkToplevel        *toplevel,
   gtk_surface1_titlebar_gesture (wayland_toplevel->display_server.gtk_surface,
                                  serial,
                                  wl_seat,
-                                 gtk_gesture);
+                                 sit_gesture);
 
   return TRUE;
 }

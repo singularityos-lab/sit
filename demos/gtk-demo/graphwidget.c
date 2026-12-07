@@ -2,7 +2,7 @@
 
 struct _GraphWidget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GskPath *path;
   GskStroke *stroke;
@@ -17,10 +17,10 @@ struct _GraphWidget
 
 struct _GraphWidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (GraphWidget, graph_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (GraphWidget, graph_widget, SIT_TYPE_WIDGET)
 
 static void
 update_path (GraphWidget *self,
@@ -58,7 +58,7 @@ update_path (GraphWidget *self,
 }
 
 static gboolean
-tick_cb (GtkWidget     *widget,
+tick_cb (SitWidget     *widget,
          GdkFrameClock *frame_clock,
          gpointer       user_data)
 {
@@ -74,7 +74,7 @@ tick_cb (GtkWidget     *widget,
   angle = 360 * (now - self->start_time) / (double)(self->period * G_TIME_SPAN_MINUTE);
   update_path (self, sin (angle) * self->amplitude);
 
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 
   return G_SOURCE_CONTINUE;
 }
@@ -95,7 +95,7 @@ graph_widget_init (GraphWidget *self)
   update_path (self, 0);
 
   self->start_time = 0;
-  self->tick_cb = gtk_widget_add_tick_callback (GTK_WIDGET (self), tick_cb, NULL, NULL);
+  self->tick_cb = sit_widget_add_tick_callback (SIT_WIDGET (self), tick_cb, NULL, NULL);
 }
 
 static void
@@ -110,24 +110,24 @@ graph_widget_dispose (GObject *object)
 }
 
 static void
-graph_widget_snapshot (GtkWidget   *widget,
-                      GtkSnapshot *snapshot)
+graph_widget_snapshot (SitWidget   *widget,
+                      SitSnapshot *snapshot)
 {
   GraphWidget *self = GRAPH_WIDGET (widget);
 
-  gtk_snapshot_append_stroke (snapshot, self->path, self->stroke, &self->color);
+  sit_snapshot_append_stroke (snapshot, self->path, self->stroke, &self->color);
 }
 
 static void
-graph_widget_measure (GtkWidget      *widget,
-                      GtkOrientation  orientation,
+graph_widget_measure (SitWidget      *widget,
+                      SitOrientation  orientation,
                       int             for_size,
                       int            *minimum,
                       int            *natural,
                       int            *minimum_baseline,
                       int            *natural_baseline)
 {
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     *minimum = *natural = 200;
   else
     *minimum = *natural = 100;
@@ -138,7 +138,7 @@ static void
 graph_widget_class_init (GraphWidgetClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = graph_widget_dispose;
 
@@ -146,7 +146,7 @@ graph_widget_class_init (GraphWidgetClass *class)
   widget_class->measure = graph_widget_measure;
 }
 
-GtkWidget *
+SitWidget *
 graph_widget_new (void)
 {
   return g_object_new (GRAPH_TYPE_WIDGET, NULL);

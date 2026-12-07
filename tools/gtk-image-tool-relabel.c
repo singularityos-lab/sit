@@ -26,7 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-image-tool.h"
 #include "gtk-tool-utils.h"
 

@@ -20,7 +20,7 @@
 
 #include <string.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "testsuite/testutils.h"
 
 #ifdef G_OS_WIN32
@@ -28,22 +28,22 @@
 #endif
 
 struct {
-  GtkDirectionType dir;
+  SitDirectionType dir;
   const char *ext;
 } extensions[] = {
-  { GTK_DIR_TAB_FORWARD, "tab" },
-  { GTK_DIR_TAB_BACKWARD, "tab-backward" },
-  { GTK_DIR_UP, "up" },
-  { GTK_DIR_DOWN, "down" },
-  { GTK_DIR_LEFT, "left" },
-  { GTK_DIR_RIGHT, "right" }
+  { SIT_DIR_TAB_FORWARD, "tab" },
+  { SIT_DIR_TAB_BACKWARD, "tab-backward" },
+  { SIT_DIR_UP, "up" },
+  { SIT_DIR_DOWN, "down" },
+  { SIT_DIR_LEFT, "left" },
+  { SIT_DIR_RIGHT, "right" }
 };
 
 static void
-check_focus_states (GtkWidget *focus_widget)
+check_focus_states (SitWidget *focus_widget)
 {
-  GtkStateFlags state;
-  GtkWidget *parent;
+  SitStateFlags state;
+  SitWidget *parent;
 
   if (focus_widget == NULL)
     return;
@@ -52,18 +52,18 @@ check_focus_states (GtkWidget *focus_widget)
    * and :focus-within on its ancestors
    */
 
-  state = gtk_widget_get_state_flags (focus_widget);
-  g_assert_true ((state & (GTK_STATE_FLAG_FOCUSED|GTK_STATE_FLAG_FOCUS_WITHIN)) ==
-                  (GTK_STATE_FLAG_FOCUSED|GTK_STATE_FLAG_FOCUS_WITHIN));
+  state = sit_widget_get_state_flags (focus_widget);
+  g_assert_true ((state & (SIT_STATE_FLAG_FOCUSED|SIT_STATE_FLAG_FOCUS_WITHIN)) ==
+                  (SIT_STATE_FLAG_FOCUSED|SIT_STATE_FLAG_FOCUS_WITHIN));
 
-  parent = gtk_widget_get_parent (focus_widget);
+  parent = sit_widget_get_parent (focus_widget);
   while (parent)
     {
-      state = gtk_widget_get_state_flags (parent);
-      g_assert_true ((state & GTK_STATE_FLAG_FOCUS_WITHIN) == GTK_STATE_FLAG_FOCUS_WITHIN);
-      g_assert_true ((state & GTK_STATE_FLAG_FOCUSED) == 0);
+      state = sit_widget_get_state_flags (parent);
+      g_assert_true ((state & SIT_STATE_FLAG_FOCUS_WITHIN) == SIT_STATE_FLAG_FOCUS_WITHIN);
+      g_assert_true ((state & SIT_STATE_FLAG_FOCUSED) == 0);
 
-      parent = gtk_widget_get_parent (parent);
+      parent = sit_widget_get_parent (parent);
     }
 }
 
@@ -88,27 +88,27 @@ timed_loop (guint millis)
 }
 
 static char *
-generate_focus_chain (GtkWidget        *window,
-                      GtkDirectionType  dir)
+generate_focus_chain (SitWidget        *window,
+                      SitDirectionType  dir)
 {
   char *first = NULL;
   char *last = NULL;
   char *name = NULL;
   char *key = NULL;
   GString *output = g_string_new ("");
-  GtkWidget *focus;
+  SitWidget *focus;
   int count = 0;
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   /* start without focus */
-  gtk_window_set_focus (GTK_WINDOW (window), NULL);
+  sit_window_set_focus (SIT_WINDOW (window), NULL);
 
   while (TRUE)
     {
       g_signal_emit_by_name (window, "move-focus", dir);
 
-      focus = gtk_window_get_focus (GTK_WINDOW (window));
+      focus = sit_window_get_focus (SIT_WINDOW (window));
 
       check_focus_states (focus);
 
@@ -117,12 +117,12 @@ generate_focus_chain (GtkWidget        *window,
           /* ui files can't put a name on the embedded text,
            * so include the parent entry here
            */
-          if (GTK_IS_TEXT (focus))
+          if (SIT_IS_TEXT (focus))
             name = g_strdup_printf ("%s %s",
-                                    gtk_widget_get_name (gtk_widget_get_parent (focus)),
-                                    gtk_widget_get_name (focus));
+                                    sit_widget_get_name (sit_widget_get_parent (focus)),
+                                    sit_widget_get_name (focus));
           else
-            name = g_strdup (gtk_widget_get_name (focus));
+            name = g_strdup (sit_widget_get_name (focus));
 
           key = g_strdup_printf ("%s %p", name, focus);
         }
@@ -171,7 +171,7 @@ generate_focus_chain (GtkWidget        *window,
   return g_string_free (output, FALSE);
 }
 
-static GtkDirectionType
+static SitDirectionType
 get_dir_for_file (const char *path)
 {
   const char *p;
@@ -196,36 +196,36 @@ load_ui_file (GFile *ui_file,
               GFile *ref_file,
               const char *ext)
 {
-  GtkBuilder *builder;
-  GtkWidget *window;
+  SitBuilder *builder;
+  SitWidget *window;
   char *output;
   char *diff;
   char *ui_path, *ref_path;
   GError *error = NULL;
-  GtkDirectionType dir;
+  SitDirectionType dir;
   gboolean success = FALSE;
   gboolean keep_running = TRUE;
   guint timeout_handle_id;
 
   ui_path = g_file_get_path (ui_file);
 
-  builder = gtk_builder_new_from_file (ui_path);
-  window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+  builder = sit_builder_new_from_file (ui_path);
+  window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
 
   g_assert_nonnull (window);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   timeout_handle_id = g_timeout_add (2000,
                                      quit_iteration_loop,
                                      &keep_running);
-  while (keep_running && !gtk_window_is_active (GTK_WINDOW (window)))
+  while (keep_running && !sit_window_is_active (SIT_WINDOW (window)))
     g_main_context_iteration (NULL, TRUE);
 
   if (keep_running)
     g_source_remove (timeout_handle_id);
 
-  if (!gtk_window_is_active (GTK_WINDOW (window)))
+  if (!sit_window_is_active (SIT_WINDOW (window)))
     {
       g_print ("Skipping focus tests because window did not get focus. Headless display?");
       exit (77);
@@ -300,7 +300,7 @@ main (int argc, char **argv)
     }
   g_option_context_free (context);
 
-  gtk_init ();
+  sit_init ();
 
   if (arg_generate)
     {

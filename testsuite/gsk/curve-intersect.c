@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gsk/gskcurveprivate.h"
 
 static void

@@ -1,8 +1,8 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define DEMO_TYPE_CHILD (demo_child_get_type ())
-G_DECLARE_FINAL_TYPE (DemoChild, demo_child, DEMO, CHILD, GtkWidget)
+G_DECLARE_FINAL_TYPE (DemoChild, demo_child, DEMO, CHILD, SitWidget)
 
-GtkWidget * demo_child_new (const char *color);
+SitWidget * demo_child_new (const char *color);

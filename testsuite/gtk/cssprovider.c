@@ -1,8 +1,8 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-assert_section_is_not_null (GtkCssProvider *provider,
-                            GtkCssSection  *section,
+assert_section_is_not_null (SitCssProvider *provider,
+                            SitCssSection  *section,
                             const GError   *error,
                             gpointer        unused)
 {
@@ -12,42 +12,42 @@ assert_section_is_not_null (GtkCssProvider *provider,
 static void
 test_section_in_load_from_data (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
   g_signal_connect (provider, "parsing-error",
                     G_CALLBACK (assert_section_is_not_null), NULL);
-  gtk_css_provider_load_from_string (provider, "random garbage goes here");
+  sit_css_provider_load_from_string (provider, "random garbage goes here");
   g_object_unref (provider);
 }
 
 static void
 test_section_load_nonexisting_file (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
   g_signal_connect (provider, "parsing-error",
                     G_CALLBACK (assert_section_is_not_null), NULL);
-  gtk_css_provider_load_from_path (provider, "this/path/does/absolutely/not/exist.css");
+  sit_css_provider_load_from_path (provider, "this/path/does/absolutely/not/exist.css");
   g_object_unref (provider);
 }
 
 static void
 test_load_with_media_query (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   char *rendered_css;
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
 
   g_object_set (provider,
-                "prefers-color-scheme", GTK_INTERFACE_COLOR_SCHEME_LIGHT,
+                "prefers-color-scheme", SIT_INTERFACE_COLOR_SCHEME_LIGHT,
                 NULL);
 
-  gtk_css_provider_load_from_string (provider,
+  sit_css_provider_load_from_string (provider,
     "@media (prefers-color-scheme: light) { include-me { color: blue; } }"
     "@media (prefers-color-scheme: dark) { skip-me { color: blue; } }");
-  rendered_css = gtk_css_provider_to_string (provider);
+  rendered_css = sit_css_provider_to_string (provider);
   g_object_unref (provider);
 
   g_assert_nonnull (strstr (rendered_css, "include-me"));
@@ -56,27 +56,27 @@ test_load_with_media_query (void)
 }
 
 static void
-assert_media_query_parse_warning (GtkCssProvider *provider,
-                                  GtkCssSection  *section,
+assert_media_query_parse_warning (SitCssProvider *provider,
+                                  SitCssSection  *section,
                                   const GError   *error,
                                   gpointer        unused)
 {
-  g_assert_error (error, GTK_CSS_PARSER_WARNING, GTK_CSS_PARSER_WARNING_SYNTAX);
+  g_assert_error (error, SIT_CSS_PARSER_WARNING, SIT_CSS_PARSER_WARNING_SYNTAX);
   g_assert_cmpstr (error->message, ==, "Undefined @media feature 'not-a-feature'");
 }
 
 static void
 test_load_with_undefined_media_query (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   char *rendered_css;
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
   g_signal_connect (provider, "parsing-error",
                     G_CALLBACK (assert_media_query_parse_warning), NULL);
 
-  gtk_css_provider_load_from_string (provider,
+  sit_css_provider_load_from_string (provider,
     "@media (not-a-feature: other-value) { skip-me { color: blue; } }");
-  rendered_css = gtk_css_provider_to_string (provider);
+  rendered_css = sit_css_provider_to_string (provider);
   g_object_unref (provider);
 
   g_assert_cmpstr (rendered_css, ==, "");
@@ -86,19 +86,19 @@ test_load_with_undefined_media_query (void)
 static void
 test_load_with_and_media_query (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   char *rendered_css;
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
 
   g_object_set (provider,
-                "prefers-color-scheme", GTK_INTERFACE_COLOR_SCHEME_LIGHT,
-                "prefers-contrast", GTK_INTERFACE_CONTRAST_MORE,
-                "prefers-reduced-motion", GTK_REDUCED_MOTION_REDUCE,
+                "prefers-color-scheme", SIT_INTERFACE_COLOR_SCHEME_LIGHT,
+                "prefers-contrast", SIT_INTERFACE_CONTRAST_MORE,
+                "prefers-reduced-motion", SIT_REDUCED_MOTION_REDUCE,
                 NULL);
 
-  gtk_css_provider_load_from_string (provider,
+  sit_css_provider_load_from_string (provider,
     "@media (prefers-color-scheme: light) and (prefers-contrast: more) and (prefers-reduced-motion: reduce) { style { color: blue; } }");
-  rendered_css = gtk_css_provider_to_string (provider);
+  rendered_css = sit_css_provider_to_string (provider);
   g_object_unref (provider);
 
   g_assert_nonnull (strstr (rendered_css, "style"));
@@ -108,17 +108,17 @@ test_load_with_and_media_query (void)
 static void
 test_load_with_negating_media_query (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   char *rendered_css;
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
 
   g_object_set (provider,
-                "prefers-color-scheme", GTK_INTERFACE_COLOR_SCHEME_LIGHT,
+                "prefers-color-scheme", SIT_INTERFACE_COLOR_SCHEME_LIGHT,
                 NULL);
 
-  gtk_css_provider_load_from_string (provider,
+  sit_css_provider_load_from_string (provider,
     "@media not (prefers-color-scheme: dark) { style { color: blue; } }");
-  rendered_css = gtk_css_provider_to_string (provider);
+  rendered_css = sit_css_provider_to_string (provider);
   g_object_unref (provider);
 
   g_assert_nonnull (strstr (rendered_css, "style"));
@@ -128,25 +128,25 @@ test_load_with_negating_media_query (void)
 static void
 test_update_media_features_after_style_sheet_is_loaded (void)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
   char *rendered_css;
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
 
 
   g_object_set (provider,
-                "prefers-color-scheme", GTK_INTERFACE_COLOR_SCHEME_LIGHT,
+                "prefers-color-scheme", SIT_INTERFACE_COLOR_SCHEME_LIGHT,
                 NULL);
 
-  gtk_css_provider_load_from_string (provider,
+  sit_css_provider_load_from_string (provider,
     "@media (prefers-color-scheme: light) { one-style { color: blue; } }"
     "@media (prefers-color-scheme: dark) { two-style { color: blue; } }"
   );
 
   g_object_set (provider,
-                "prefers-color-scheme", GTK_INTERFACE_COLOR_SCHEME_DARK,
+                "prefers-color-scheme", SIT_INTERFACE_COLOR_SCHEME_DARK,
                 NULL);
 
-  rendered_css = gtk_css_provider_to_string (provider);
+  rendered_css = sit_css_provider_to_string (provider);
   g_object_unref (provider);
 
   g_assert_null (strstr (rendered_css, "one-style"));
@@ -157,7 +157,7 @@ test_update_media_features_after_style_sheet_is_loaded (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_init ();
+  sit_init ();
   (g_test_init) (&argc, &argv, NULL);
 
   g_test_add_func ("/cssprovider/section-in-load-from-data", test_section_in_load_from_data);

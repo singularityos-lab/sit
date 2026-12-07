@@ -23,18 +23,18 @@
 
 G_BEGIN_DECLS
 
-#define GTK_TYPE_RENDERER_PAINTABLE (gtk_renderer_paintable_get_type ())
+#define SIT_TYPE_RENDERER_PAINTABLE (sit_renderer_paintable_get_type ())
 
-G_DECLARE_FINAL_TYPE (GtkRendererPaintable, gtk_renderer_paintable, GTK, RENDERER_PAINTABLE, GObject)
+G_DECLARE_FINAL_TYPE (SitRendererPaintable, sit_renderer_paintable, SIT, RENDERER_PAINTABLE, GObject)
 
-GdkPaintable *  gtk_renderer_paintable_new                (GskRenderer          *renderer,
+GdkPaintable *  sit_renderer_paintable_new                (GskRenderer          *renderer,
                                                            GdkPaintable         *paintable);
 
-void            gtk_renderer_paintable_set_renderer       (GtkRendererPaintable *self,
+void            sit_renderer_paintable_set_renderer       (SitRendererPaintable *self,
                                                            GskRenderer          *renderer);
-GskRenderer *   gtk_renderer_paintable_get_renderer       (GtkRendererPaintable *self) G_GNUC_PURE;
-void            gtk_renderer_paintable_set_paintable      (GtkRendererPaintable *self,
+GskRenderer *   sit_renderer_paintable_get_renderer       (SitRendererPaintable *self) G_GNUC_PURE;
+void            sit_renderer_paintable_set_paintable      (SitRendererPaintable *self,
                                                            GdkPaintable         *paintable);
-GdkPaintable *  gtk_renderer_paintable_get_paintable      (GtkRendererPaintable *self) G_GNUC_PURE;
+GdkPaintable *  sit_renderer_paintable_get_paintable      (SitRendererPaintable *self) G_GNUC_PURE;
 
 G_END_DECLS

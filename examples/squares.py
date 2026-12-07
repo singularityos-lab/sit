@@ -3,14 +3,14 @@
 import gi
 
 gi.require_version('Gdk', '4.0')
-gi.require_version('Gtk', '4.0')
+gi.require_version('Sit', '4.0')
 
 from gi.repository import Gdk
-from gi.repository import Gtk
+from gi.repository import Sit
 from gi.repository import Graphene
 
 
-class DemoWidget(Gtk.Widget):
+class DemoWidget(Sit.Widget):
 
     __gtype_name__ = "DemoWidget"
 
@@ -47,14 +47,14 @@ class DemoWidget(Gtk.Widget):
 
 def on_activate(app):
     # Create a new window
-    win = Gtk.ApplicationWindow(application=app)
+    win = Sit.ApplicationWindow(application=app)
     win.set_title("Squares")
     icon = DemoWidget()
     win.set_child(icon)
     win.present()
 
 # Create a new application
-app = Gtk.Application(application_id='org.gtk.exampleapp')
+app = Sit.Application(application_id='org.gtk.exampleapp')
 app.connect('activate', on_activate)
 
 # Run the application

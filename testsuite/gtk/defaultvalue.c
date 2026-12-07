@@ -1,4 +1,4 @@
-/* Gtk+ default value tests
+/* Sit+ default value tests
  * Copyright (C) 2007 Christian Persch
  *               2007 Johan Dahlin
  *
@@ -17,8 +17,8 @@
  */
 
 #include <string.h>
-#include <gtk/gtk.h>
-#include <gtk/gtkunixprint.h>
+#include <sit/sit.h>
+#include <sit/situnixprint.h>
 
 static void
 check_property (const char *output,
@@ -79,12 +79,12 @@ test_type (gconstpointer data)
     return;
 
   /* These can't be freely constructed/destroyed */
-  if (g_type_is_a (type, GTK_TYPE_APPLICATION) ||
+  if (g_type_is_a (type, SIT_TYPE_APPLICATION) ||
       g_type_is_a (type, GDK_TYPE_PIXBUF_LOADER) ||
-      g_type_is_a (type, GTK_TYPE_LAYOUT_CHILD) ||
-      g_type_is_a (type, GTK_TYPE_STACK_PAGE) ||
+      g_type_is_a (type, SIT_TYPE_LAYOUT_CHILD) ||
+      g_type_is_a (type, SIT_TYPE_STACK_PAGE) ||
 #ifdef G_OS_UNIX
-      g_type_is_a (type, GTK_TYPE_PRINT_JOB) ||
+      g_type_is_a (type, SIT_TYPE_PRINT_JOB) ||
 #endif
       g_type_is_a (type, gdk_pixbuf_simple_anim_iter_get_type ()) ||
       g_str_equal (g_type_name (type), "GdkX11DeviceManagerXI2") ||
@@ -95,31 +95,31 @@ test_type (gconstpointer data)
     return;
 
   /* This throws a critical when the connection is dropped */
-  if (g_type_is_a (type, GTK_TYPE_APP_CHOOSER_DIALOG))
+  if (g_type_is_a (type, SIT_TYPE_APP_CHOOSER_DIALOG))
     return;
 
   /* These leak their GDBusConnections */
-  if (g_type_is_a (type, GTK_TYPE_FILE_CHOOSER_DIALOG) ||
-      g_type_is_a (type, GTK_TYPE_FILE_CHOOSER_WIDGET) ||
-      g_str_equal (g_type_name (type), "GtkPlacesSidebar"))
+  if (g_type_is_a (type, SIT_TYPE_FILE_CHOOSER_DIALOG) ||
+      g_type_is_a (type, SIT_TYPE_FILE_CHOOSER_WIDGET) ||
+      g_str_equal (g_type_name (type), "SitPlacesSidebar"))
     return;
  
-  if (g_type_is_a (type, GTK_TYPE_SHORTCUT_TRIGGER) ||
-      g_type_is_a (type, GTK_TYPE_SHORTCUT_ACTION))
+  if (g_type_is_a (type, SIT_TYPE_SHORTCUT_TRIGGER) ||
+      g_type_is_a (type, SIT_TYPE_SHORTCUT_ACTION))
     return;
 
   klass = g_type_class_ref (type);
 
-  if (g_type_is_a (type, GTK_TYPE_SETTINGS))
-    instance = G_OBJECT (g_object_ref (gtk_settings_get_default ()));
+  if (g_type_is_a (type, SIT_TYPE_SETTINGS))
+    instance = G_OBJECT (g_object_ref (sit_settings_get_default ()));
   else if (g_type_is_a (type, GDK_TYPE_SURFACE))
     {
       instance = G_OBJECT (g_object_ref (gdk_surface_new_toplevel (display)));
     }
-  else if (g_type_is_a (type, GTK_TYPE_FILTER_LIST_MODEL) ||
-           g_type_is_a (type, GTK_TYPE_NO_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_SINGLE_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_MULTI_SELECTION))
+  else if (g_type_is_a (type, SIT_TYPE_FILTER_LIST_MODEL) ||
+           g_type_is_a (type, SIT_TYPE_NO_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_SINGLE_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_MULTI_SELECTION))
     {
       GListStore *list_store = g_list_store_new (G_TYPE_OBJECT);
       instance = g_object_new (type,
@@ -166,17 +166,17 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
       /* This is set by the treelistmodel, plain 
        * g_object_new() will crash here */
-      if (g_type_is_a (type, GTK_TYPE_TREE_LIST_ROW) &&
+      if (g_type_is_a (type, SIT_TYPE_TREE_LIST_ROW) &&
           (strcmp (pspec->name, "item") == 0))
         continue;
 
       /* This is set via class_init, and we have a11y tests to verify it */
-      if (g_type_is_a (type, GTK_TYPE_ACCESSIBLE) &&
+      if (g_type_is_a (type, SIT_TYPE_ACCESSIBLE) &&
           strcmp (pspec->name, "accessible-role") == 0)
         check = FALSE;
 
       /* This is set via construct property */
-      if (g_type_is_a (type, GTK_TYPE_BUILDER) &&
+      if (g_type_is_a (type, SIT_TYPE_BUILDER) &&
           strcmp (pspec->name, "scope") == 0)
         check = FALSE;
 
@@ -187,7 +187,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       /* These are set in init() */
       if ((g_type_is_a (type, GDK_TYPE_CLIPBOARD) ||
            g_type_is_a (type, GDK_TYPE_CONTENT_PROVIDER) ||
-           g_type_is_a (type, GTK_TYPE_DROP_TARGET)) &&
+           g_type_is_a (type, SIT_TYPE_DROP_TARGET)) &&
           strcmp (pspec->name, "formats") == 0)
         check = FALSE;
 
@@ -207,28 +207,28 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 G_GNUC_END_IGNORE_DEPRECATIONS
 
       /* This one has a special-purpose default value */
-      if (g_type_is_a (type, GTK_TYPE_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_DIALOG) &&
           (strcmp (pspec->name, "use-header-bar") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_ASSISTANT) &&
+      if (g_type_is_a (type, SIT_TYPE_ASSISTANT) &&
           (strcmp (pspec->name, "use-header-bar") == 0 ||
            strcmp (pspec->name, "pages") == 0)) /* pages always gets a non-NULL value */
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_STACK) &&
+      if (g_type_is_a (type, SIT_TYPE_STACK) &&
           (strcmp (pspec->name, "pages") == 0)) /* pages always gets a non-NULL value */
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_NOTEBOOK) &&
+      if (g_type_is_a (type, SIT_TYPE_NOTEBOOK) &&
           (strcmp (pspec->name, "pages") == 0)) /* pages always gets a non-NULL value */
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_COMBO_BOX) &&
+      if (g_type_is_a (type, SIT_TYPE_COMBO_BOX) &&
           (strcmp (pspec->name, "child") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_POPOVER) &&
+      if (g_type_is_a (type, SIT_TYPE_POPOVER) &&
           (strcmp (pspec->name, "pointing-to") == 0))
         check = FALSE;
 
@@ -244,26 +244,26 @@ G_GNUC_END_IGNORE_DEPRECATIONS
           (strcmp (pspec->name, "geometry") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_ABOUT_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_ABOUT_DIALOG) &&
           (strcmp (pspec->name, "program-name") == 0))
         check = FALSE;
 
       /* These are set to the current date */
-      if (g_type_is_a (type, GTK_TYPE_CALENDAR) &&
+      if (g_type_is_a (type, SIT_TYPE_CALENDAR) &&
           (strcmp (pspec->name, "date") == 0 ||
            strcmp (pspec->name, "year") == 0 ||
            strcmp (pspec->name, "month") == 0 ||
            strcmp (pspec->name, "day") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_CELL_AREA_CONTEXT) &&
+      if (g_type_is_a (type, SIT_TYPE_CELL_AREA_CONTEXT) &&
           (strcmp (pspec->name, "minimum-width") == 0 ||
            strcmp (pspec->name, "minimum-height") == 0 ||
            strcmp (pspec->name, "natural-width") == 0 ||
            strcmp (pspec->name, "natural-height") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_CELL_RENDERER_TEXT) &&
+      if (g_type_is_a (type, SIT_TYPE_CELL_RENDERER_TEXT) &&
           (strcmp (pspec->name, "background-gdk") == 0 ||
            strcmp (pspec->name, "foreground-gdk") == 0 ||
            strcmp (pspec->name, "background-rgba") == 0 ||
@@ -272,7 +272,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
            strcmp (pspec->name, "font-desc") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_CELL_VIEW) &&
+      if (g_type_is_a (type, SIT_TYPE_CELL_VIEW) &&
           (strcmp (pspec->name, "background-gdk") == 0 ||
            strcmp (pspec->name, "foreground-gdk") == 0 ||
            strcmp (pspec->name, "foreground-rgba") == 0 ||
@@ -281,19 +281,19 @@ G_GNUC_END_IGNORE_DEPRECATIONS
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_COLOR_BUTTON) &&
+      if (g_type_is_a (type, SIT_TYPE_COLOR_BUTTON) &&
           (strcmp (pspec->name, "color") == 0 ||
            strcmp (pspec->name, "rgba") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_COLUMN_VIEW) &&
+      if (g_type_is_a (type, SIT_TYPE_COLUMN_VIEW) &&
           (strcmp (pspec->name, "columns") == 0 ||
            strcmp (pspec->name, "sorter") == 0))
         check = FALSE;
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-      if (g_type_is_a (type, GTK_TYPE_COMBO_BOX) &&
+      if (g_type_is_a (type, SIT_TYPE_COMBO_BOX) &&
           (strcmp (pspec->name, "cell-area") == 0 ||
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
@@ -303,113 +303,113 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       /* Default invisible char is determined at runtime,
        * and buffer gets created on-demand
        */
-      if (g_type_is_a (type, GTK_TYPE_ENTRY) &&
+      if (g_type_is_a (type, SIT_TYPE_ENTRY) &&
           (strcmp (pspec->name, "invisible-char") == 0 ||
            strcmp (pspec->name, "buffer") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TEXT) &&
+      if (g_type_is_a (type, SIT_TYPE_TEXT) &&
           (strcmp (pspec->name, "invisible-char") == 0 ||
            strcmp (pspec->name, "buffer") == 0))
         check = FALSE;
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-      if (g_type_is_a (type, GTK_TYPE_ENTRY_COMPLETION) &&
+      if (g_type_is_a (type, SIT_TYPE_ENTRY_COMPLETION) &&
           (strcmp (pspec->name, "cell-area") == 0 ||
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
 
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-      if ((g_type_is_a (type, GTK_TYPE_FILTER_LIST_MODEL) ||
-           g_type_is_a (type, GTK_TYPE_NO_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_SINGLE_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_MULTI_SELECTION)) &&
+      if ((g_type_is_a (type, SIT_TYPE_FILTER_LIST_MODEL) ||
+           g_type_is_a (type, SIT_TYPE_NO_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_SINGLE_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_MULTI_SELECTION)) &&
           strcmp (pspec->name, "model") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TREE_LIST_MODEL) &&
+      if (g_type_is_a (type, SIT_TYPE_TREE_LIST_MODEL) &&
           (strcmp (pspec->name, "item-type") == 0)) /* might be a treelistrow */
         check = FALSE;
 
       /* This is set in init() */
-      if (g_type_is_a (type, GTK_TYPE_FONT_CHOOSER_WIDGET) &&
+      if (g_type_is_a (type, SIT_TYPE_FONT_CHOOSER_WIDGET) &&
           strcmp (pspec->name, "tweak-action") == 0)
         check = FALSE;
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-      if (g_type_is_a (type, GTK_TYPE_ICON_VIEW) &&
+      if (g_type_is_a (type, SIT_TYPE_ICON_VIEW) &&
           (strcmp (pspec->name, "cell-area") == 0 ||
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
 
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-      if (g_type_is_a (type, GTK_TYPE_MESSAGE_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_MESSAGE_DIALOG) &&
           (strcmp (pspec->name, "image") == 0 ||
            strcmp (pspec->name, "message-area") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_PANED) &&
+      if (g_type_is_a (type, SIT_TYPE_PANED) &&
           strcmp (pspec->name, "max-position") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_PRINT_OPERATION) &&
+      if (g_type_is_a (type, SIT_TYPE_PRINT_OPERATION) &&
           strcmp (pspec->name, "job-name") == 0)
         check = FALSE;
 
 #ifdef G_OS_UNIX
-      if (g_type_is_a (type, GTK_TYPE_PRINT_UNIX_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_PRINT_UNIX_DIALOG) &&
           (strcmp (pspec->name, "page-setup") == 0 ||
            strcmp (pspec->name, "print-settings") == 0))
         check = FALSE;
 #endif
 
-      if (g_type_is_a (type, GTK_TYPE_PROGRESS_BAR) &&
+      if (g_type_is_a (type, SIT_TYPE_PROGRESS_BAR) &&
           strcmp (pspec->name, "adjustment") == 0)
         check = FALSE;
 
       /* filename value depends on $HOME */
-      if (g_type_is_a (type, GTK_TYPE_RECENT_MANAGER) &&
+      if (g_type_is_a (type, SIT_TYPE_RECENT_MANAGER) &&
           (strcmp (pspec->name, "filename") == 0 ||
            strcmp (pspec->name, "size") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_SCALE_BUTTON) &&
+      if (g_type_is_a (type, SIT_TYPE_SCALE_BUTTON) &&
           strcmp (pspec->name, "adjustment") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_SCROLLED_WINDOW) &&
+      if (g_type_is_a (type, SIT_TYPE_SCROLLED_WINDOW) &&
           (strcmp (pspec->name, "hadjustment") == 0 ||
            strcmp (pspec->name, "vadjustment") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_SETTINGS))
+      if (g_type_is_a (type, SIT_TYPE_SETTINGS))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_SHORTCUT) &&
+      if (g_type_is_a (type, SIT_TYPE_SHORTCUT) &&
           (strcmp (pspec->name, "action") == 0 ||
            strcmp (pspec->name, "trigger") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_SPIN_BUTTON) &&
+      if (g_type_is_a (type, SIT_TYPE_SPIN_BUTTON) &&
           (strcmp (pspec->name, "adjustment") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_STYLE_CONTEXT) &&
+      if (g_type_is_a (type, SIT_TYPE_STYLE_CONTEXT) &&
            strcmp (pspec->name, "display") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TEXT_BUFFER) &&
+      if (g_type_is_a (type, SIT_TYPE_TEXT_BUFFER) &&
           (strcmp (pspec->name, "tag-table") == 0 ||
            strcmp (pspec->name, "copy-target-list") == 0 ||
            strcmp (pspec->name, "paste-target-list") == 0))
         check = FALSE;
 
       /* language depends on the current locale */
-      if (g_type_is_a (type, GTK_TYPE_TEXT_TAG) &&
+      if (g_type_is_a (type, SIT_TYPE_TEXT_TAG) &&
           (strcmp (pspec->name, "background-gdk") == 0 ||
            strcmp (pspec->name, "foreground-gdk") == 0 ||
            strcmp (pspec->name, "language") == 0 ||
@@ -417,75 +417,75 @@ G_GNUC_END_IGNORE_DEPRECATIONS
            strcmp (pspec->name, "font-desc") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TEXT_VIEW) &&
+      if (g_type_is_a (type, SIT_TYPE_TEXT_VIEW) &&
           strcmp (pspec->name, "buffer") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TREE_VIEW) &&
+      if (g_type_is_a (type, SIT_TYPE_TREE_VIEW) &&
           (strcmp (pspec->name, "hadjustment") == 0 ||
            strcmp (pspec->name, "vadjustment") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_TREE_VIEW_COLUMN) &&
+      if (g_type_is_a (type, SIT_TYPE_TREE_VIEW_COLUMN) &&
           (strcmp (pspec->name, "cell-area") == 0 ||
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_VIEWPORT) &&
+      if (g_type_is_a (type, SIT_TYPE_VIEWPORT) &&
           (strcmp (pspec->name, "hadjustment") == 0 ||
            strcmp (pspec->name, "vadjustment") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_WIDGET) &&
+      if (g_type_is_a (type, SIT_TYPE_WIDGET) &&
           (strcmp (pspec->name, "name") == 0 ||
            strcmp (pspec->name, "display") == 0 ||
            strcmp (pspec->name, "style") == 0))
         check = FALSE;
 
       /* resize-grip-visible is determined at runtime */
-      if (g_type_is_a (type, GTK_TYPE_WINDOW) &&
+      if (g_type_is_a (type, SIT_TYPE_WINDOW) &&
           strcmp (pspec->name, "resize-grip-visible") == 0)
         check = FALSE;
 
       /* show-desktop depends on desktop environment */
-      if (g_str_equal (g_type_name (type), "GtkPlacesSidebar") &&
+      if (g_str_equal (g_type_name (type), "SitPlacesSidebar") &&
           strcmp (pspec->name, "show-desktop") == 0)
         check = FALSE;
 
-      /* GtkRange constructs an adjustment on its own if NULL is set and
+      /* SitRange constructs an adjustment on its own if NULL is set and
        * the property is a CONSTRUCT one, so the returned value is never NULL. */
-      if (g_type_is_a (type, GTK_TYPE_RANGE) &&
+      if (g_type_is_a (type, SIT_TYPE_RANGE) &&
           strcmp (pspec->name, "adjustment") == 0)
         check = FALSE;
 
-      /* ... and GtkScrollbar wraps that property. */
-      if (g_type_is_a (type, GTK_TYPE_SCROLLBAR) &&
+      /* ... and SitScrollbar wraps that property. */
+      if (g_type_is_a (type, SIT_TYPE_SCROLLBAR) &&
           strcmp (pspec->name, "adjustment") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_DROP_DOWN) &&
+      if (g_type_is_a (type, SIT_TYPE_DROP_DOWN) &&
           strcmp (pspec->name, "factory") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_BOOKMARK_LIST) &&
+      if (g_type_is_a (type, SIT_TYPE_BOOKMARK_LIST) &&
           (strcmp (pspec->name, "filename") == 0 ||
            strcmp (pspec->name, "loading") == 0))
         check = FALSE;
 
       /* All the icontheme properties depend on the environment */
-      if (g_type_is_a (type, GTK_TYPE_ICON_THEME))
+      if (g_type_is_a (type, SIT_TYPE_ICON_THEME))
         check = FALSE;
 
       /* Non-NULL default */
-      if (g_type_is_a (type, GTK_TYPE_COLOR_DIALOG_BUTTON) &&
+      if (g_type_is_a (type, SIT_TYPE_COLOR_DIALOG_BUTTON) &&
           strcmp (pspec->name, "rgba") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_FONT_DIALOG_BUTTON) &&
+      if (g_type_is_a (type, SIT_TYPE_FONT_DIALOG_BUTTON) &&
           strcmp (pspec->name, "font-desc") == 0)
         check = FALSE;
 
-      if (g_type_is_a (type, GTK_TYPE_FONT_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_FONT_DIALOG) &&
           strcmp (pspec->name, "language") == 0)
         check = FALSE;
 
@@ -533,7 +533,7 @@ main (int argc, char **argv)
   guint i;
   const char *display, *x_r_d;
 
-  /* These must be set before gtk_test_init */
+  /* These must be set before sit_test_init */
   g_setenv ("GSETTINGS_BACKEND", "memory", TRUE);
   g_setenv ("G_ENABLE_DIAGNOSTIC", "0", TRUE);
 
@@ -548,15 +548,15 @@ main (int argc, char **argv)
 
   g_test_log_set_fatal_handler (dbind_warning_handler, NULL);
 
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types();
 
-  otypes = gtk_test_list_all_types (NULL);
+  otypes = sit_test_list_all_types (NULL);
   for (i = 0; otypes[i]; i++)
     {
       char *testname;
 
-      if (otypes[i] == GTK_TYPE_FILE_CHOOSER_NATIVE)
+      if (otypes[i] == SIT_TYPE_FILE_CHOOSER_NATIVE)
         continue;
 
       testname = g_strdup_printf ("/Default Values/%s",

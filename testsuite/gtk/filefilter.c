@@ -1,4 +1,4 @@
-/* GtkFileFilter tests
+/* SitFileFilter tests
  *
  * Copyright (C) 2021, Red Hat, Inc.
  *
@@ -18,16 +18,16 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 test_basic (void)
 {
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "test");
-  g_assert_cmpstr (gtk_file_filter_get_name (filter), ==, "test");
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "test");
+  g_assert_cmpstr (sit_file_filter_get_name (filter), ==, "test");
 
   g_object_unref (filter);
 }
@@ -35,24 +35,24 @@ test_basic (void)
 static void
 test_pattern (void)
 {
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   char *attrs;
   GFileInfo *info;
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_pattern (filter, "D*.st[xy]");
-  attrs = g_strjoinv (",", (char **)gtk_file_filter_get_attributes (filter));
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_pattern (filter, "D*.st[xy]");
+  attrs = g_strjoinv (",", (char **)sit_file_filter_get_attributes (filter));
 
   info = g_file_info_new ();
 
   g_file_info_set_display_name (info, "abracadabra");
-  g_assert_false (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_false (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "dro.stx");
-  g_assert_false (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_false (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "Dro.sty");
-  g_assert_true (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
 
   g_object_unref (info);
   g_free (attrs);
@@ -62,24 +62,24 @@ test_pattern (void)
 static void
 test_suffix (void)
 {
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   char *attrs;
   GFileInfo *info;
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_suffix (filter, "txt");
-  attrs = g_strjoinv (",", (char **)gtk_file_filter_get_attributes (filter));
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_suffix (filter, "txt");
+  attrs = g_strjoinv (",", (char **)sit_file_filter_get_attributes (filter));
 
   info = g_file_info_new ();
 
   g_file_info_set_display_name (info, "abracadabra");
-  g_assert_false (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_false (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "dro.txt");
-  g_assert_true (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "dro.TXT");
-  g_assert_true (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
 
   g_object_unref (info);
   g_free (attrs);
@@ -89,13 +89,13 @@ test_suffix (void)
 static void
 test_mime_type (void)
 {
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   char *attrs, *content_type;
   GFileInfo *info;
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "image/png");
-  attrs = g_strjoinv (",", (char **)gtk_file_filter_get_attributes (filter));
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "image/png");
+  attrs = g_strjoinv (",", (char **)sit_file_filter_get_attributes (filter));
 
   info = g_file_info_new ();
 
@@ -103,19 +103,19 @@ test_mime_type (void)
   content_type = g_content_type_from_mime_type ("text/plain");
   g_file_info_set_content_type (info, content_type);
   g_free (content_type);
-  g_assert_false (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_false (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "dro.png");
   content_type = g_content_type_from_mime_type ("image/png");
   g_file_info_set_content_type (info, content_type);
   g_free (content_type);
-  g_assert_true (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
 
   g_file_info_set_display_name (info, "dro.PNG");
   content_type = g_content_type_from_mime_type ("image/png");
   g_file_info_set_content_type (info, content_type);
   g_free (content_type);
-  g_assert_true (gtk_filter_match (GTK_FILTER (filter), info));
+  g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
 
   g_object_unref (info);
   g_free (attrs);
@@ -125,25 +125,25 @@ test_mime_type (void)
 static void
 test_buildable (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char *buffer =
   "<interface>\n"
-  "<object class=\"GtkFileFilter\" id=\"filter\">\n"
+  "<object class=\"SitFileFilter\" id=\"filter\">\n"
   "<property name=\"name\">Audio Files</property>\n"
   "<mime-types>\n"
   "<mime-type>audio/*</mime-type>\n"
   "</mime-types>\n"
   "</object>\n"
   "</interface>";
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   GVariant *v1, *v2;
   char *s1, *s2;
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer, strlen (buffer), NULL);
-  filter = GTK_FILE_FILTER (gtk_builder_get_object (builder, "filter"));
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer, strlen (buffer), NULL);
+  filter = SIT_FILE_FILTER (sit_builder_get_object (builder, "filter"));
 
-  v1 = gtk_file_filter_to_gvariant (filter);
+  v1 = sit_file_filter_to_gvariant (filter);
   s1 = g_content_type_from_mime_type ("audio/*");
   s2 = g_strdup_printf ("('Audio Files', [(1, '%s')])", s1);
   v2 = g_variant_parse (NULL, s2, NULL, NULL, NULL);
@@ -167,25 +167,25 @@ test_buildable (void)
 static void
 test_builder (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char *buffer =
   "<interface>\n"
-  "  <object class=\"GtkFileFilter\" id=\"filter\">\n"
+  "  <object class=\"SitFileFilter\" id=\"filter\">\n"
   "    <property name=\"name\">Audio Files</property>\n"
   "    <property name=\"mime-types\">audio/*</property>\n"
   "    <property name=\"suffixes\">blah</property>\n"
   "    <property name=\"patterns\">*.x\n*.y</property>\n"
   "  </object>\n"
   "</interface>";
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   GVariant *v1, *v2;
   char *s1, *s2;
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer, strlen (buffer), NULL);
-  filter = GTK_FILE_FILTER (gtk_builder_get_object (builder, "filter"));
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer, strlen (buffer), NULL);
+  filter = SIT_FILE_FILTER (sit_builder_get_object (builder, "filter"));
 
-  v1 = gtk_file_filter_to_gvariant (filter);
+  v1 = sit_file_filter_to_gvariant (filter);
   s1 = g_content_type_from_mime_type ("audio/*");
   s2 = g_strdup_printf ("('Audio Files', [(0, '*.x'), (0, '*.y'), (1, '%s'), (0, '*.[bB][lL][aA][hH]')])", s1);
   v2 = g_variant_parse (NULL, s2, NULL, NULL, NULL);
@@ -211,112 +211,112 @@ test_builder (void)
 static void
 test_variant_no_name (void)
 {
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   GVariant *variant;
 
-  filter = gtk_file_filter_new ();
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "image/png");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "image/png");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "image/png");
-  gtk_file_filter_add_mime_type (filter, "image/jpeg");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "image/png");
+  sit_file_filter_add_mime_type (filter, "image/jpeg");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_types (filter,
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_types (filter,
                                   (const char *[3]){"image/png", "image/jpeg", NULL});
-  variant = gtk_file_filter_to_gvariant (filter);
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_suffix (filter, "txt");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_suffix (filter, "txt");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_suffix (filter, "txt");
-  gtk_file_filter_add_suffix (filter, "html");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_suffix (filter, "txt");
+  sit_file_filter_add_suffix (filter, "html");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
+  filter = sit_file_filter_new ();
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  variant = gtk_file_filter_to_gvariant (filter);
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
+  filter = sit_file_filter_new ();
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  variant = gtk_file_filter_to_gvariant (filter);
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_pattern (filter, "*.*");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_pattern (filter, "*.*");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_pattern (filter, "*.*");
-  gtk_file_filter_add_pattern (filter, ".*.*");
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_pattern (filter, "*.*");
+  sit_file_filter_add_pattern (filter, ".*.*");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  variant = gtk_file_filter_to_gvariant (filter);
+  filter = sit_file_filter_new ();
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "image/png");
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "image/png");
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_suffix (filter, "txt");
-  gtk_file_filter_add_pattern (filter, "*.*");
-  variant = gtk_file_filter_to_gvariant (filter);
+  sit_file_filter_add_suffix (filter, "txt");
+  sit_file_filter_add_pattern (filter, "*.*");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
+  filter = sit_file_filter_new ();
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_suffix (filter, "txt");
-  gtk_file_filter_add_pattern (filter, "*.*");
-  gtk_file_filter_add_mime_type (filter, "image/png");
-  variant = gtk_file_filter_to_gvariant (filter);
+  sit_file_filter_add_suffix (filter, "txt");
+  sit_file_filter_add_pattern (filter, "*.*");
+  sit_file_filter_add_mime_type (filter, "image/png");
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_suffix (filter, "txt");
-  gtk_file_filter_add_pattern (filter, "*.*");
-  gtk_file_filter_add_mime_type (filter, "image/png");
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_suffix (filter, "txt");
+  sit_file_filter_add_pattern (filter, "*.*");
+  sit_file_filter_add_mime_type (filter, "image/png");
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  variant = gtk_file_filter_to_gvariant (filter);
+  variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 }

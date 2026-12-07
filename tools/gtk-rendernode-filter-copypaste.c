@@ -18,7 +18,7 @@
 #include "config.h"
 
 #include <glib/gi18n-lib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-rendernode-tool.h"
 
 /* nothing here is evil, so you can just skip to the comment that starts the evil */

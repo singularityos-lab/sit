@@ -39,7 +39,7 @@
 
 #include <glib/gstdio.h>
 
-#include "gtk/gtk.h"
+#include "sit/sit.h"
 #include "gdk/gdk.h"
 #include "gdk/gdkkeysyms.h"
 
@@ -61,11 +61,11 @@ file_exists (const char *filename)
   return stat (filename, &statbuf) == 0;
 }
 
-static GtkWidget *
+static SitWidget *
 build_option_menu (const char           *items[],
 		   int              num_items,
 		   int              history,
-		   void           (*func) (GtkWidget *widget, gpointer data),
+		   void           (*func) (SitWidget *widget, gpointer data),
 		   gpointer         data);
 
 /* macro, structure and variables used by tree window demos */
@@ -74,42 +74,42 @@ build_option_menu (const char           *items[],
 
 struct {
   GSList* selection_mode_group;
-  GtkWidget* single_button;
-  GtkWidget* browse_button;
-  GtkWidget* multiple_button;
-  GtkWidget* draw_line_button;
-  GtkWidget* view_line_button;
-  GtkWidget* no_root_item_button;
-  GtkWidget* nb_item_spinner;
-  GtkWidget* recursion_spinner;
+  SitWidget* single_button;
+  SitWidget* browse_button;
+  SitWidget* multiple_button;
+  SitWidget* draw_line_button;
+  SitWidget* view_line_button;
+  SitWidget* no_root_item_button;
+  SitWidget* nb_item_spinner;
+  SitWidget* recursion_spinner;
 } sTreeSampleSelection;
 
 typedef struct sTreeButtons {
   guint nb_item_add;
-  GtkWidget* add_button;
-  GtkWidget* remove_button;
-  GtkWidget* subtree_button;
+  SitWidget* add_button;
+  SitWidget* remove_button;
+  SitWidget* subtree_button;
 } sTreeButtons;
 /* end of tree section */
 
-static GtkWidget *
+static SitWidget *
 build_option_menu (const char           *items[],
 		   int              num_items,
 		   int              history,
-		   void           (*func)(GtkWidget *widget, gpointer data),
+		   void           (*func)(SitWidget *widget, gpointer data),
 		   gpointer         data)
 {
-  GtkWidget *omenu;
+  SitWidget *omenu;
   int i;
 
-  omenu = gtk_combo_box_text_new ();
+  omenu = sit_combo_box_text_new ();
   g_signal_connect (omenu, "changed",
 		    G_CALLBACK (func), data);
       
   for (i = 0; i < num_items; i++)
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (omenu), items[i]);
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (omenu), items[i]);
 
-  gtk_combo_box_set_active (GTK_COMBO_BOX (omenu), history);
+  sit_combo_box_set_active (SIT_COMBO_BOX (omenu), history);
   
   return omenu;
 }
@@ -117,57 +117,57 @@ build_option_menu (const char           *items[],
 /*
  * Windows with an alpha channel
  */
-static GtkWidget *
+static SitWidget *
 build_alpha_widgets (void)
 {
-  GtkWidget *grid;
-  GtkWidget *radio_button;
-  GtkWidget *check_button;
-  GtkWidget *hbox;
-  GtkWidget *label;
-  GtkWidget *entry;
-  GtkWidget *group;
+  SitWidget *grid;
+  SitWidget *radio_button;
+  SitWidget *check_button;
+  SitWidget *hbox;
+  SitWidget *label;
+  SitWidget *entry;
+  SitWidget *group;
 
-  grid = gtk_grid_new ();
-  gtk_widget_set_vexpand (grid, TRUE);
+  grid = sit_grid_new ();
+  sit_widget_set_vexpand (grid, TRUE);
 
-  radio_button = gtk_check_button_new_with_label ("Red");
-  gtk_widget_set_hexpand (radio_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), radio_button, 0, 0, 1, 1);
+  radio_button = sit_check_button_new_with_label ("Red");
+  sit_widget_set_hexpand (radio_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), radio_button, 0, 0, 1, 1);
   group = radio_button;
 
-  radio_button = gtk_check_button_new_with_label ("Green");
-  gtk_widget_set_hexpand (radio_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), radio_button, 0, 1, 1, 1);
-  gtk_check_button_set_group (GTK_CHECK_BUTTON (radio_button), GTK_CHECK_BUTTON (group));
+  radio_button = sit_check_button_new_with_label ("Green");
+  sit_widget_set_hexpand (radio_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), radio_button, 0, 1, 1, 1);
+  sit_check_button_set_group (SIT_CHECK_BUTTON (radio_button), SIT_CHECK_BUTTON (group));
 
-  radio_button = gtk_check_button_new_with_label ("Blue"),
-  gtk_widget_set_hexpand (radio_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), radio_button, 0, 2, 1, 1);
-  gtk_check_button_set_group (GTK_CHECK_BUTTON (radio_button), GTK_CHECK_BUTTON (group));
-  gtk_check_button_set_active (GTK_CHECK_BUTTON (group), TRUE);
+  radio_button = sit_check_button_new_with_label ("Blue"),
+  sit_widget_set_hexpand (radio_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), radio_button, 0, 2, 1, 1);
+  sit_check_button_set_group (SIT_CHECK_BUTTON (radio_button), SIT_CHECK_BUTTON (group));
+  sit_check_button_set_active (SIT_CHECK_BUTTON (group), TRUE);
 
-  check_button = gtk_check_button_new_with_label ("Sedentary"),
-  gtk_widget_set_hexpand (check_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), check_button, 1, 0, 1, 1);
+  check_button = sit_check_button_new_with_label ("Sedentary"),
+  sit_widget_set_hexpand (check_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), check_button, 1, 0, 1, 1);
 
-  check_button = gtk_check_button_new_with_label ("Nocturnal"),
-  gtk_widget_set_hexpand (check_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), check_button, 1, 1, 1, 1);
+  check_button = sit_check_button_new_with_label ("Nocturnal"),
+  sit_widget_set_hexpand (check_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), check_button, 1, 1, 1, 1);
 
-  check_button = gtk_check_button_new_with_label ("Compulsive"),
-  gtk_widget_set_hexpand (check_button, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), check_button, 1, 2, 1, 1);
+  check_button = sit_check_button_new_with_label ("Compulsive"),
+  sit_widget_set_hexpand (check_button, TRUE);
+  sit_grid_attach (SIT_GRID (grid), check_button, 1, 2, 1, 1);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  label = gtk_label_new (NULL);
-  gtk_label_set_markup (GTK_LABEL (label), "<i>Entry: </i>");
-  gtk_box_append (GTK_BOX (hbox), label);
-  entry = gtk_entry_new ();
-  gtk_widget_set_hexpand (entry, TRUE);
-  gtk_box_append (GTK_BOX (hbox), entry);
-  gtk_widget_set_hexpand (hbox, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), hbox, 0, 3, 2, 1);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  label = sit_label_new (NULL);
+  sit_label_set_markup (SIT_LABEL (label), "<i>Entry: </i>");
+  sit_box_append (SIT_BOX (hbox), label);
+  entry = sit_entry_new ();
+  sit_widget_set_hexpand (entry, TRUE);
+  sit_box_append (SIT_BOX (hbox), entry);
+  sit_widget_set_hexpand (hbox, TRUE);
+  sit_grid_attach (SIT_GRID (grid), hbox, 0, 3, 2, 1);
 
   return grid;
 }
@@ -175,243 +175,243 @@ build_alpha_widgets (void)
 static void
 on_composited_changed (GdkDisplay *display,
                        GParamSpec *pspec,
-                       GtkLabel   *label)
+                       SitLabel   *label)
 {
   gboolean is_composited = gdk_display_is_composited (display);
 
   if (is_composited)
-    gtk_label_set_text (label, "Composited");
+    sit_label_set_text (label, "Composited");
   else
-    gtk_label_set_text (label, "Not composited");
+    sit_label_set_text (label, "Not composited");
 
   /* We draw a different background on the GdkSurface */
-  gtk_widget_queue_draw (GTK_WIDGET (gtk_widget_get_root (GTK_WIDGET (label))));
+  sit_widget_queue_draw (SIT_WIDGET (sit_widget_get_root (SIT_WIDGET (label))));
 }
 
 static void
-create_alpha_window (GtkWidget *widget)
+create_alpha_window (SitWidget *widget)
 {
-  static GtkWidget *window;
+  static SitWidget *window;
 
   if (!window)
     {
-      static GtkCssProvider *provider = NULL;
-      GtkWidget *content_area;
-      GtkWidget *vbox;
-      GtkWidget *label;
+      static SitCssProvider *provider = NULL;
+      SitWidget *content_area;
+      SitWidget *vbox;
+      SitWidget *label;
       GdkDisplay *display;
       
-      window = gtk_dialog_new_with_buttons ("Alpha Window",
-					    GTK_WINDOW (gtk_widget_get_root (widget)), 0,
+      window = sit_dialog_new_with_buttons ("Alpha Window",
+					    SIT_WINDOW (sit_widget_get_root (widget)), 0,
 					    "_Close", 0,
 					    NULL);
-      gtk_widget_add_css_class (window, "alpha");
+      sit_widget_add_css_class (window, "alpha");
       if (provider == NULL)
         {
-          provider = gtk_css_provider_new ();
-          gtk_css_provider_load_from_data (provider,
+          provider = sit_css_provider_new ();
+          sit_css_provider_load_from_data (provider,
                                            "dialog.alpha {\n"
                                            "  background: radial-gradient(ellipse at center, #FFBF00, #FFBF0000);\n"
                                            "}\n",
                                            -1);
-          gtk_style_context_add_provider_for_display (gtk_widget_get_display (window),
-                                                      GTK_STYLE_PROVIDER (provider),
-                                                      GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+          sit_style_context_add_provider_for_display (sit_widget_get_display (window),
+                                                      SIT_STYLE_PROVIDER (provider),
+                                                      SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
           g_object_unref (provider);
         }
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
-      gtk_widget_set_margin_top (vbox, 12);
-      gtk_widget_set_margin_bottom (vbox, 12);
-      gtk_widget_set_margin_start (vbox, 12);
-      gtk_widget_set_margin_end (vbox, 12);
-      gtk_widget_set_vexpand (vbox, TRUE);
-      label = gtk_label_new (NULL);
-      gtk_box_append (GTK_BOX (content_area), vbox);
-      gtk_box_append (GTK_BOX (vbox), label);
-      display = gtk_widget_get_display (window);
-      on_composited_changed (display, NULL, GTK_LABEL (label));
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 8);
+      sit_widget_set_margin_top (vbox, 12);
+      sit_widget_set_margin_bottom (vbox, 12);
+      sit_widget_set_margin_start (vbox, 12);
+      sit_widget_set_margin_end (vbox, 12);
+      sit_widget_set_vexpand (vbox, TRUE);
+      label = sit_label_new (NULL);
+      sit_box_append (SIT_BOX (content_area), vbox);
+      sit_box_append (SIT_BOX (vbox), label);
+      display = sit_widget_get_display (window);
+      on_composited_changed (display, NULL, SIT_LABEL (label));
       g_signal_connect (display, "notify::composited", G_CALLBACK (on_composited_changed), label);
 
-      gtk_box_append (GTK_BOX (vbox), build_alpha_widgets ());
+      sit_box_append (SIT_BOX (vbox), build_alpha_widgets ());
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       g_signal_connect (window, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkButton
+ * SitButton
  */
 
 static void
-button_window (GtkWidget *widget,
-              GtkWidget *button)
+button_window (SitWidget *widget,
+              SitWidget *button)
 {
-  gtk_widget_set_visible (button, !gtk_widget_get_visible (button));
+  sit_widget_set_visible (button, !sit_widget_get_visible (button));
 }
 
 static void
-create_buttons (GtkWidget *widget)
+create_buttons (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *grid;
-  GtkWidget *separator;
-  GtkWidget *button[10];
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *grid;
+  SitWidget *separator;
+  SitWidget *button[10];
   int button_x[9] = { 0, 1, 2, 0, 2, 1, 1, 2, 0 };
   int button_y[9] = { 0, 1, 2, 2, 0, 2, 0, 1, 1 };
   guint i;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitButton");
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      grid = gtk_grid_new ();
-      gtk_grid_set_row_spacing (GTK_GRID (grid), 5);
-      gtk_grid_set_column_spacing (GTK_GRID (grid), 5);
+      grid = sit_grid_new ();
+      sit_grid_set_row_spacing (SIT_GRID (grid), 5);
+      sit_grid_set_column_spacing (SIT_GRID (grid), 5);
 
-      gtk_widget_set_margin_top (grid, 10);
-      gtk_widget_set_margin_bottom (grid, 10);
-      gtk_widget_set_margin_start (grid, 10);
-      gtk_widget_set_margin_end (grid, 10);
-      gtk_box_append (GTK_BOX (box1), grid);
+      sit_widget_set_margin_top (grid, 10);
+      sit_widget_set_margin_bottom (grid, 10);
+      sit_widget_set_margin_start (grid, 10);
+      sit_widget_set_margin_end (grid, 10);
+      sit_box_append (SIT_BOX (box1), grid);
 
-      button[0] = gtk_button_new_with_label ("button1");
-      button[1] = gtk_button_new_with_mnemonic ("_button2");
-      button[2] = gtk_button_new_with_mnemonic ("_button3");
-      button[3] = gtk_button_new_with_mnemonic ("_button4");
-      button[4] = gtk_button_new_with_label ("button5");
-      button[5] = gtk_button_new_with_label ("button6");
-      button[6] = gtk_button_new_with_label ("button7");
-      button[7] = gtk_button_new_with_label ("button8");
-      button[8] = gtk_button_new_with_label ("button9");
+      button[0] = sit_button_new_with_label ("button1");
+      button[1] = sit_button_new_with_mnemonic ("_button2");
+      button[2] = sit_button_new_with_mnemonic ("_button3");
+      button[3] = sit_button_new_with_mnemonic ("_button4");
+      button[4] = sit_button_new_with_label ("button5");
+      button[5] = sit_button_new_with_label ("button6");
+      button[6] = sit_button_new_with_label ("button7");
+      button[7] = sit_button_new_with_label ("button8");
+      button[8] = sit_button_new_with_label ("button9");
 
       for (i = 0; i < 9; i++)
         {
           g_signal_connect (button[i], "clicked",
                             G_CALLBACK (button_window),
                             button[(i + 1) % 9]);
-          gtk_widget_set_hexpand (button[i], TRUE);
-          gtk_widget_set_vexpand (button[i], TRUE);
+          sit_widget_set_hexpand (button[i], TRUE);
+          sit_widget_set_vexpand (button[i], TRUE);
 
-          gtk_grid_attach (GTK_GRID (grid), button[i],
+          sit_grid_attach (SIT_GRID (grid), button[i],
                            button_x[i], button_y[i] + 1, 1, 1);
         }
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button[9] = gtk_button_new_with_label ("close");
-      gtk_widget_set_margin_top (button[9], 10);
-      gtk_widget_set_margin_bottom (button[9], 10);
-      gtk_widget_set_margin_start (button[9], 10);
-      gtk_widget_set_margin_end (button[9], 10);
+      button[9] = sit_button_new_with_label ("close");
+      sit_widget_set_margin_top (button[9], 10);
+      sit_widget_set_margin_bottom (button[9], 10);
+      sit_widget_set_margin_start (button[9], 10);
+      sit_widget_set_margin_end (button[9], 10);
       g_signal_connect_swapped (button[9], "clicked",
-				G_CALLBACK (gtk_window_destroy),
+				G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button[9]);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button[9]);
+      sit_box_append (SIT_BOX (box2), button[9]);
+      sit_window_set_default_widget (SIT_WINDOW (window), button[9]);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkToggleButton
+ * SitToggleButton
  */
 
 static void
-create_toggle_buttons (GtkWidget *widget)
+create_toggle_buttons (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *separator;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *separator;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkToggleButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitToggleButton");
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_toggle_button_new_with_label ("button1");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_toggle_button_new_with_label ("button1");
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_toggle_button_new_with_label ("button2");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_toggle_button_new_with_label ("button2");
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_toggle_button_new_with_label ("button3");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_toggle_button_new_with_label ("button3");
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
-static GtkWidget *
+static SitWidget *
 create_widget_grid (gboolean group)
 {
-  GtkWidget *grid;
-  GtkWidget *group_widget = NULL;
+  SitWidget *grid;
+  SitWidget *group_widget = NULL;
   int i, j;
   
-  grid = gtk_grid_new ();
+  grid = sit_grid_new ();
   
   for (i = 0; i < 5; i++)
     {
       for (j = 0; j < 5; j++)
 	{
-	  GtkWidget *widget;
+	  SitWidget *widget;
 	  char *tmp;
 	  
 	  if (i == 0 && j == 0)
@@ -421,29 +421,29 @@ create_widget_grid (gboolean group)
 	  else if (i == 0)
 	    {
 	      tmp = g_strdup_printf ("%d", j);
-	      widget = gtk_label_new (tmp);
+	      widget = sit_label_new (tmp);
 	      g_free (tmp);
 	    }
 	  else if (j == 0)
 	    {
 	      tmp = g_strdup_printf ("%c", 'A' + i - 1);
-	      widget = gtk_label_new (tmp);
+	      widget = sit_label_new (tmp);
 	      g_free (tmp);
 	    }
 	  else
 	    {
-	      widget = gtk_check_button_new ();
+	      widget = sit_check_button_new ();
               if (group)
 		{
 		  if (!group_widget)
 		    group_widget = widget;
 		  else
-                    gtk_check_button_set_group (GTK_CHECK_BUTTON (widget), GTK_CHECK_BUTTON (group_widget));
+                    sit_check_button_set_group (SIT_CHECK_BUTTON (widget), SIT_CHECK_BUTTON (group_widget));
 		}
 	    }
 	  
 	  if (widget)
-	    gtk_grid_attach (GTK_GRID (grid), widget, i, j, 1, 1);
+	    sit_grid_attach (SIT_GRID (grid), widget, i, j, 1, 1);
 	}
     }
 
@@ -451,161 +451,161 @@ create_widget_grid (gboolean group)
 }
 
 /*
- * GtkCheckButton
+ * SitCheckButton
  */
 
 static void
-create_check_buttons (GtkWidget *widget)
+create_check_buttons (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *separator;
-  GtkWidget *table;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *separator;
+  SitWidget *table;
   
   if (!window)
     {
-      window = gtk_dialog_new_with_buttons ("Check Buttons",
+      window = sit_dialog_new_with_buttons ("Check Buttons",
                                             NULL, 0,
                                             "_Close",
-                                            GTK_RESPONSE_NONE,
+                                            SIT_RESPONSE_NONE,
                                             NULL);
 
-      gtk_window_set_display (GTK_WINDOW (window), 
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window), 
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
       g_signal_connect (window, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
 
-      box1 = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      box1 = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_widget_set_hexpand (box2, TRUE);
-      gtk_widget_set_margin_start (box2, 10);
-      gtk_widget_set_margin_end (box2, 10);
-      gtk_widget_set_margin_top (box2, 10);
-      gtk_widget_set_margin_bottom (box2, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_widget_set_hexpand (box2, TRUE);
+      sit_widget_set_margin_start (box2, 10);
+      sit_widget_set_margin_end (box2, 10);
+      sit_widget_set_margin_top (box2, 10);
+      sit_widget_set_margin_bottom (box2, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_check_button_new_with_mnemonic ("_button1");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_mnemonic ("_button1");
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("button2");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button2");
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("button3");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button3");
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("inconsistent");
-      gtk_check_button_set_inconsistent (GTK_CHECK_BUTTON (button), TRUE);
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("inconsistent");
+      sit_check_button_set_inconsistent (SIT_CHECK_BUTTON (button), TRUE);
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
       table = create_widget_grid (FALSE);
-      gtk_widget_set_vexpand (table, TRUE);
-      gtk_box_append (GTK_BOX (box2), table);
+      sit_widget_set_vexpand (table, TRUE);
+      sit_box_append (SIT_BOX (box2), table);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-create_radio_buttons (GtkWidget *widget)
+create_radio_buttons (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *separator;
-  GtkWidget *table;
-  GtkWidget *group;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *separator;
+  SitWidget *table;
+  SitWidget *group;
 
   if (!window)
     {
-      window = gtk_dialog_new_with_buttons ("Radio Buttons",
+      window = sit_dialog_new_with_buttons ("Radio Buttons",
                                             NULL, 0,
                                             "_Close",
-                                            GTK_RESPONSE_NONE,
+                                            SIT_RESPONSE_NONE,
                                             NULL);
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
       g_signal_connect (window, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
 
-      box1 = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      box1 = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_check_button_new_with_label ("button1");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button1");
+      sit_box_append (SIT_BOX (box2), button);
       group = button;
 
-      button = gtk_check_button_new_with_label ("button2");
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (button), TRUE);
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button2");
+      sit_check_button_set_active (SIT_CHECK_BUTTON (button), TRUE);
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("button3");
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button3");
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("inconsistent");
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_check_button_set_inconsistent (GTK_CHECK_BUTTON (button), TRUE);
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("inconsistent");
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_check_button_set_inconsistent (SIT_CHECK_BUTTON (button), TRUE);
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_check_button_new_with_label ("button4");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button4");
+      sit_box_append (SIT_BOX (box2), button);
       group = button;
 
-      button = gtk_check_button_new_with_label ("button5");
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (button), TRUE);
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button5");
+      sit_check_button_set_active (SIT_CHECK_BUTTON (button), TRUE);
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_check_button_new_with_label ("button6");
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("button6");
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
       table = create_widget_grid (TRUE);
-      gtk_box_append (GTK_BOX (box1), table);
+      sit_box_append (SIT_BOX (box1), table);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkToolBar
+ * SitToolBar
  */
 
-static GtkWidget*
+static SitWidget*
 new_pixbuf (const char *filename,
             GdkSurface *window)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
   GdkPixbuf *pixbuf;
 
   if (strcmp (filename, "test.xpm") == 0)
@@ -616,7 +616,7 @@ new_pixbuf (const char *filename,
   if (pixbuf == NULL)
     pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
   
-  widget = gtk_image_new_from_pixbuf (pixbuf);
+  widget = sit_image_new_from_pixbuf (pixbuf);
 
   g_object_unref (pixbuf);
 
@@ -624,49 +624,49 @@ new_pixbuf (const char *filename,
 }
 
 /*
- * GtkStatusBar
+ * SitStatusBar
  */
 
 static guint statusbar_counter = 1;
 
 static void
-statusbar_push (GtkWidget *button,
-		GtkStatusbar *statusbar)
+statusbar_push (SitWidget *button,
+		SitStatusbar *statusbar)
 {
   char text[1024];
 
   sprintf (text, "something %d", statusbar_counter++);
 
-  gtk_statusbar_push (statusbar, 1, text);
+  sit_statusbar_push (statusbar, 1, text);
 }
 
 static void
-statusbar_push_long (GtkWidget *button,
-                     GtkStatusbar *statusbar)
+statusbar_push_long (SitWidget *button,
+                     SitStatusbar *statusbar)
 {
   char text[1024];
 
   sprintf (text, "Just because a system has menu choices written with English words, phrases or sentences, that is no guarantee, that it is comprehensible. Individual words may not be familiar to some users (for example, \"repaginate\"), and two menu items may appear to satisfy the users's needs, whereas only one does (for example, \"put away\" or \"eject\").");
 
-  gtk_statusbar_push (statusbar, 1, text);
+  sit_statusbar_push (statusbar, 1, text);
 }
 
 static void
-statusbar_pop (GtkWidget *button,
-	       GtkStatusbar *statusbar)
+statusbar_pop (SitWidget *button,
+	       SitStatusbar *statusbar)
 {
-  gtk_statusbar_pop (statusbar, 1);
+  sit_statusbar_pop (statusbar, 1);
 }
 
 static void
-statusbar_steal (GtkWidget *button,
-	         GtkStatusbar *statusbar)
+statusbar_steal (SitWidget *button,
+	         SitStatusbar *statusbar)
 {
-  gtk_statusbar_remove (statusbar, 1, 4);
+  sit_statusbar_remove (statusbar, 1, 4);
 }
 
 static void
-statusbar_popped (GtkStatusbar  *statusbar,
+statusbar_popped (SitStatusbar  *statusbar,
 		  guint          context_id,
 		  const char	*text)
 {
@@ -675,144 +675,144 @@ statusbar_popped (GtkStatusbar  *statusbar,
 }
 
 static void
-statusbar_contexts (GtkStatusbar *statusbar)
+statusbar_contexts (SitStatusbar *statusbar)
 {
   const char *string;
 
   string = "any context";
-  g_print ("GtkStatusBar: context=\"%s\", context_id=%d\n",
+  g_print ("SitStatusBar: context=\"%s\", context_id=%d\n",
 	   string,
-	   gtk_statusbar_get_context_id (statusbar, string));
+	   sit_statusbar_get_context_id (statusbar, string));
   
   string = "idle messages";
-  g_print ("GtkStatusBar: context=\"%s\", context_id=%d\n",
+  g_print ("SitStatusBar: context=\"%s\", context_id=%d\n",
 	   string,
-	   gtk_statusbar_get_context_id (statusbar, string));
+	   sit_statusbar_get_context_id (statusbar, string));
   
   string = "some text";
-  g_print ("GtkStatusBar: context=\"%s\", context_id=%d\n",
+  g_print ("SitStatusBar: context=\"%s\", context_id=%d\n",
 	   string,
-	   gtk_statusbar_get_context_id (statusbar, string));
+	   sit_statusbar_get_context_id (statusbar, string));
 
   string = "hit the mouse";
-  g_print ("GtkStatusBar: context=\"%s\", context_id=%d\n",
+  g_print ("SitStatusBar: context=\"%s\", context_id=%d\n",
 	   string,
-	   gtk_statusbar_get_context_id (statusbar, string));
+	   sit_statusbar_get_context_id (statusbar, string));
 
   string = "hit the mouse2";
-  g_print ("GtkStatusBar: context=\"%s\", context_id=%d\n",
+  g_print ("SitStatusBar: context=\"%s\", context_id=%d\n",
 	   string,
-	   gtk_statusbar_get_context_id (statusbar, string));
+	   sit_statusbar_get_context_id (statusbar, string));
 }
 
 static void
-create_statusbar (GtkWidget *widget)
+create_statusbar (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *separator;
-  GtkWidget *statusbar;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *separator;
+  SitWidget *statusbar;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "statusbar");
+      sit_window_set_title (SIT_WINDOW (window), "statusbar");
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      statusbar = gtk_statusbar_new ();
+      statusbar = sit_statusbar_new ();
       g_signal_connect (statusbar,
 			"text_popped",
 			G_CALLBACK (statusbar_popped),
 			NULL);
 
-      button = g_object_new (gtk_button_get_type (),
+      button = g_object_new (sit_button_get_type (),
 			       "label", "push something",
 			       NULL);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
       g_object_connect (button,
 			"signal::clicked", statusbar_push, statusbar,
 			NULL);
 
-      button = g_object_connect (g_object_new (gtk_button_get_type (),
+      button = g_object_connect (g_object_new (sit_button_get_type (),
 						 "label", "pop",
 						 NULL),
 				 "signal_after::clicked", statusbar_pop, statusbar,
 				 NULL);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = g_object_connect (g_object_new (gtk_button_get_type (),
+      button = g_object_connect (g_object_new (sit_button_get_type (),
 						 "label", "steal #4",
 						 NULL),
 				 "signal_after::clicked", statusbar_steal, statusbar,
 				 NULL);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = g_object_connect (g_object_new (gtk_button_get_type (),
+      button = g_object_connect (g_object_new (sit_button_get_type (),
 						 "label", "test contexts",
 						 NULL),
 				 "swapped_signal_after::clicked", statusbar_contexts, statusbar,
 				 NULL);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = g_object_connect (g_object_new (gtk_button_get_type (),
+      button = g_object_connect (g_object_new (sit_button_get_type (),
 						 "label", "push something long",
 						 NULL),
 				 "signal_after::clicked", statusbar_push_long, statusbar,
 				 NULL);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
-      gtk_box_append (GTK_BOX (box1), statusbar);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
+      sit_box_append (SIT_BOX (box1), statusbar);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /* 
  * Label Demo
  */
 static void
-sensitivity_toggled (GtkWidget *toggle,
-                     GtkWidget *widget)
+sensitivity_toggled (SitWidget *toggle,
+                     SitWidget *widget)
 {
-  gtk_widget_set_sensitive (widget,
-                            gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (toggle)));
+  sit_widget_set_sensitive (widget,
+                            sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (toggle)));
 }
 
-static GtkWidget*
-create_sensitivity_control (GtkWidget *widget)
+static SitWidget*
+create_sensitivity_control (SitWidget *widget)
 {
-  GtkWidget *button;
+  SitWidget *button;
 
-  button = gtk_toggle_button_new_with_label ("Sensitive");  
+  button = sit_toggle_button_new_with_label ("Sensitive");  
 
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button),
-                                gtk_widget_is_sensitive (widget));
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button),
+                                sit_widget_is_sensitive (widget));
   
   g_signal_connect (button,
                     "toggled",
@@ -823,38 +823,38 @@ create_sensitivity_control (GtkWidget *widget)
 }
 
 static void
-set_selectable_recursive (GtkWidget *widget,
+set_selectable_recursive (SitWidget *widget,
                           gboolean   setting)
 {
-  if (GTK_IS_LABEL (widget))
-    gtk_label_set_selectable (GTK_LABEL (widget), setting);
+  if (SIT_IS_LABEL (widget))
+    sit_label_set_selectable (SIT_LABEL (widget), setting);
   else
     {
-      GtkWidget *child;
+      SitWidget *child;
 
-      for (child = gtk_widget_get_first_child (widget);
+      for (child = sit_widget_get_first_child (widget);
            child != NULL;
-           child = gtk_widget_get_next_sibling (child))
+           child = sit_widget_get_next_sibling (child))
         set_selectable_recursive (child, setting);
     }
 }
 
 static void
-selectable_toggled (GtkWidget *toggle,
-                    GtkWidget *widget)
+selectable_toggled (SitWidget *toggle,
+                    SitWidget *widget)
 {
   set_selectable_recursive (widget,
-                            gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (toggle)));
+                            sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (toggle)));
 }
 
-static GtkWidget*
-create_selectable_control (GtkWidget *widget)
+static SitWidget*
+create_selectable_control (SitWidget *widget)
 {
-  GtkWidget *button;
+  SitWidget *button;
 
-  button = gtk_toggle_button_new_with_label ("Selectable");  
+  button = sit_toggle_button_new_with_label ("Selectable");  
 
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button),
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button),
                                 FALSE);
   
   g_signal_connect (button,
@@ -866,35 +866,35 @@ create_selectable_control (GtkWidget *widget)
 }
 
 static void
-dialog_response (GtkWidget *dialog, int response_id, GtkLabel *label)
+dialog_response (SitWidget *dialog, int response_id, SitLabel *label)
 {
   const char *text;
 
-  gtk_window_destroy (GTK_WINDOW (dialog));
+  sit_window_destroy (SIT_WINDOW (dialog));
 
   text = "Some <a href=\"http://en.wikipedia.org/wiki/Text\" title=\"plain text\">text</a> may be marked up\n"
          "as hyperlinks, which can be clicked\n"
          "or activated via <a href=\"keynav\">keynav</a>.\n"
          "The links remain the same.";
-  gtk_label_set_markup (label, text);
+  sit_label_set_markup (label, text);
 }
 
 static gboolean
-activate_link (GtkWidget *label, const char *uri, gpointer data)
+activate_link (SitWidget *label, const char *uri, gpointer data)
 {
   if (g_strcmp0 (uri, "keynav") == 0)
     {
-      GtkWidget *dialog;
+      SitWidget *dialog;
 
-      dialog = gtk_message_dialog_new_with_markup (GTK_WINDOW (gtk_widget_get_root (label)),
-                                       GTK_DIALOG_DESTROY_WITH_PARENT,
-                                       GTK_MESSAGE_INFO,
-                                       GTK_BUTTONS_OK,
+      dialog = sit_message_dialog_new_with_markup (SIT_WINDOW (sit_widget_get_root (label)),
+                                       SIT_DIALOG_DESTROY_WITH_PARENT,
+                                       SIT_MESSAGE_INFO,
+                                       SIT_BUTTONS_OK,
                                        "The term <i>keynav</i> is a shorthand for "
                                        "keyboard navigation and refers to the process of using a program "
                                        "(exclusively) via keyboard input.");
 
-      gtk_window_present (GTK_WINDOW (dialog));
+      sit_window_present (SIT_WINDOW (dialog));
 
       g_signal_connect (dialog, "response", G_CALLBACK (dialog_response), label);
 
@@ -904,102 +904,102 @@ activate_link (GtkWidget *label, const char *uri, gpointer data)
   return FALSE;
 }
 
-static void create_labels (GtkWidget *widget)
+static void create_labels (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *hbox;
-  GtkWidget *vbox;
-  GtkWidget *frame;
-  GtkWidget *label;
-  GtkWidget *button;
+  static SitWidget *window = NULL;
+  SitWidget *hbox;
+  SitWidget *vbox;
+  SitWidget *frame;
+  SitWidget *label;
+  SitWidget *button;
 
   if (!window)
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "Label");
+      sit_window_set_title (SIT_WINDOW (window), "Label");
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
 
       button = create_sensitivity_control (hbox);
 
-      gtk_box_append (GTK_BOX (vbox), button);
+      sit_box_append (SIT_BOX (vbox), button);
 
       button = create_selectable_control (hbox);
 
-      gtk_box_append (GTK_BOX (vbox), button);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      sit_box_append (SIT_BOX (vbox), button);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
 
-      gtk_box_append (GTK_BOX (hbox), vbox);
+      sit_box_append (SIT_BOX (hbox), vbox);
 
-      frame = gtk_frame_new ("Normal Label");
-      label = gtk_label_new ("This is a Normal label");
-      gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_START);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Normal Label");
+      label = sit_label_new ("This is a Normal label");
+      sit_label_set_ellipsize (SIT_LABEL (label), PANGO_ELLIPSIZE_START);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Multi-line Label");
-      label = gtk_label_new ("This is a Multi-line label.\nSecond line\nThird line");
-      gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_END);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Multi-line Label");
+      label = sit_label_new ("This is a Multi-line label.\nSecond line\nThird line");
+      sit_label_set_ellipsize (SIT_LABEL (label), PANGO_ELLIPSIZE_END);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Left Justified Label");
-      label = gtk_label_new ("This is a Left-Justified\nMulti-line label.\nThird      line");
-      gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_MIDDLE);
-      gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_LEFT);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Left Justified Label");
+      label = sit_label_new ("This is a Left-Justified\nMulti-line label.\nThird      line");
+      sit_label_set_ellipsize (SIT_LABEL (label), PANGO_ELLIPSIZE_MIDDLE);
+      sit_label_set_justify (SIT_LABEL (label), SIT_JUSTIFY_LEFT);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Right Justified Label");
-      gtk_label_set_ellipsize (GTK_LABEL (label), PANGO_ELLIPSIZE_START);
-      label = gtk_label_new ("This is a Right-Justified\nMulti-line label.\nFourth line, (j/k)");
-      gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_RIGHT);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Right Justified Label");
+      sit_label_set_ellipsize (SIT_LABEL (label), PANGO_ELLIPSIZE_START);
+      label = sit_label_new ("This is a Right-Justified\nMulti-line label.\nFourth line, (j/k)");
+      sit_label_set_justify (SIT_LABEL (label), SIT_JUSTIFY_RIGHT);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Internationalized Label");
-      label = gtk_label_new (NULL);
-      gtk_label_set_markup (GTK_LABEL (label),
+      frame = sit_frame_new ("Internationalized Label");
+      label = sit_label_new (NULL);
+      sit_label_set_markup (SIT_LABEL (label),
 			    "French (Fran\303\247ais) Bonjour, Salut\n"
 			    "Korean (\355\225\234\352\270\200)   \354\225\210\353\205\225\355\225\230\354\204\270\354\232\224, \354\225\210\353\205\225\355\225\230\354\213\255\353\213\210\352\271\214\n"
 			    "Russian (\320\240\321\203\321\201\321\201\320\272\320\270\320\271) \320\227\320\264\321\200\320\260\320\262\321\201\321\202\320\262\321\203\320\271\321\202\320\265!\n"
 			    "Chinese (Simplified) <span lang=\"zh-cn\">\345\205\203\346\260\224	\345\274\200\345\217\221</span>\n"
 			    "Chinese (Traditional) <span lang=\"zh-tw\">\345\205\203\346\260\243	\351\226\213\347\231\274</span>\n"
 			    "Japanese <span lang=\"ja\">\345\205\203\346\260\227	\351\226\213\347\231\272</span>");
-      gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_LEFT);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_label_set_justify (SIT_LABEL (label), SIT_JUSTIFY_LEFT);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Bidirection Label");
-      label = gtk_label_new ("\342\200\217Arabic	\330\247\331\204\330\263\331\204\330\247\331\205 \330\271\331\204\331\212\331\203\331\205\n"
+      frame = sit_frame_new ("Bidirection Label");
+      label = sit_label_new ("\342\200\217Arabic	\330\247\331\204\330\263\331\204\330\247\331\205 \330\271\331\204\331\212\331\203\331\205\n"
 			     "\342\200\217Hebrew	\327\251\327\234\327\225\327\235");
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Links in a label");
-      label = gtk_label_new ("Some <a href=\"http://en.wikipedia.org/wiki/Text\" title=\"plain text\">text</a> may be marked up\n"
+      frame = sit_frame_new ("Links in a label");
+      label = sit_label_new ("Some <a href=\"http://en.wikipedia.org/wiki/Text\" title=\"plain text\">text</a> may be marked up\n"
                              "as hyperlinks, which can be clicked\n"
                              "or activated via <a href=\"keynav\">keynav</a>");
-      gtk_label_set_use_markup (GTK_LABEL (label), TRUE);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_label_set_use_markup (SIT_LABEL (label), TRUE);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
       g_signal_connect (label, "activate-link", G_CALLBACK (activate_link), NULL);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_box_append (GTK_BOX (hbox), vbox);
-      frame = gtk_frame_new ("Line wrapped label");
-      label = gtk_label_new ("This is an example of a line-wrapped label.  It should not be taking "\
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_box_append (SIT_BOX (hbox), vbox);
+      frame = sit_frame_new ("Line wrapped label");
+      label = sit_label_new ("This is an example of a line-wrapped label.  It should not be taking "\
 			     "up the entire             "/* big space to test spacing */\
 			     "width allocated to it, but automatically wraps the words to fit.  "\
 			     "The time has come, for all good men, to come to the aid of their party.  "\
@@ -1007,37 +1007,37 @@ static void create_labels (GtkWidget *widget)
 			     "     It supports multiple paragraphs correctly, and  correctly   adds "\
 			     "many          extra  spaces. ");
 
-      gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_label_set_wrap (SIT_LABEL (label), TRUE);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Filled, wrapped label");
-      label = gtk_label_new ("This is an example of a line-wrapped, filled label.  It should be taking "\
+      frame = sit_frame_new ("Filled, wrapped label");
+      label = sit_label_new ("This is an example of a line-wrapped, filled label.  It should be taking "\
 			     "up the entire              width allocated to it.  Here is a seneance to prove "\
 			     "my point.  Here is another sentence. "\
 			     "Here comes the sun, do de do de do.\n"\
 			     "    This is a new paragraph.\n"\
 			     "    This is another newer, longer, better paragraph.  It is coming to an end, "\
 			     "unfortunately.");
-      gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_FILL);
-      gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_label_set_justify (SIT_LABEL (label), SIT_JUSTIFY_FILL);
+      sit_label_set_wrap (SIT_LABEL (label), TRUE);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Underlined label");
-      label = gtk_label_new ("This label is underlined!\n"
+      frame = sit_frame_new ("Underlined label");
+      label = sit_label_new ("This label is underlined!\n"
 			     "This one is underlined (\343\201\223\343\202\223\343\201\253\343\201\241\343\201\257) in quite a funky fashion");
-      gtk_label_set_justify (GTK_LABEL (label), GTK_JUSTIFY_LEFT);
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_label_set_justify (SIT_LABEL (label), SIT_JUSTIFY_LEFT);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      frame = gtk_frame_new ("Markup label");
-      label = gtk_label_new (NULL);
+      frame = sit_frame_new ("Markup label");
+      label = sit_label_new (NULL);
 
-      /* There's also a gtk_label_set_markup() without accel if you
+      /* There's also a sit_label_set_markup() without accel if you
        * don't have an accelerator key
        */
-      gtk_label_set_markup_with_mnemonic (GTK_LABEL (label),
+      sit_label_set_markup_with_mnemonic (SIT_LABEL (label),
 					  "This <span foreground=\"blue\" background=\"orange\">label</span> has "
 					  "<b>markup</b> _such as "
 					  "<big><i>Big Italics</i></big>\n"
@@ -1053,28 +1053,28 @@ static void create_labels (GtkWidget *widget)
 					  "but this _word is <span foreground=\"purple\"><big>purple</big></span>\n"
 					  "<span underline=\"double\">We like <sup>superscript</sup> and <sub>subscript</sub> too</span>");
 
-      g_assert (gtk_label_get_mnemonic_keyval (GTK_LABEL (label)) == GDK_KEY_s);
+      g_assert (sit_label_get_mnemonic_keyval (SIT_LABEL (label)) == GDK_KEY_s);
 
-      gtk_frame_set_child (GTK_FRAME (frame), label);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_frame_set_child (SIT_FRAME (frame), label);
+      sit_box_append (SIT_BOX (vbox), frame);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 #define DEFAULT_TEXT_RADIUS 200
 
 static void
-on_rotated_text_unrealize (GtkWidget *widget)
+on_rotated_text_unrealize (SitWidget *widget)
 {
   g_object_set_data (G_OBJECT (widget), "text-gc", NULL);
 }
 
 static void
-on_rotated_text_draw (GtkDrawingArea *drawing_area,
+on_rotated_text_draw (SitDrawingArea *drawing_area,
                       cairo_t        *cr,
                       int             width,
                       int             height,
@@ -1107,7 +1107,7 @@ on_rotated_text_draw (GtkDrawingArea *drawing_area,
                    radius + (height - 2 * radius) / 2);
   cairo_scale (cr, radius / DEFAULT_TEXT_RADIUS, radius / DEFAULT_TEXT_RADIUS);
 
-  context = gtk_widget_get_pango_context (GTK_WIDGET (drawing_area));
+  context = sit_widget_get_pango_context (SIT_WIDGET (drawing_area));
   layout = pango_layout_new (context);
   desc = pango_font_description_from_string ("Sans Bold 30");
   pango_layout_set_font_description (layout, desc);
@@ -1136,283 +1136,283 @@ on_rotated_text_draw (GtkDrawingArea *drawing_area,
 }
 
 static void
-create_rotated_text (GtkWidget *widget)
+create_rotated_text (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *content_area;
-      GtkWidget *drawing_area;
+      SitWidget *content_area;
+      SitWidget *drawing_area;
       GdkPixbuf *tile_pixbuf;
 
-      window = gtk_dialog_new_with_buttons ("Rotated Text",
-					    GTK_WINDOW (gtk_widget_get_root (widget)), 0,
-					    "_Close", GTK_RESPONSE_CLOSE,
+      window = sit_dialog_new_with_buttons ("Rotated Text",
+					    SIT_WINDOW (sit_widget_get_root (widget)), 0,
+					    "_Close", SIT_RESPONSE_CLOSE,
 					    NULL);
 
-      gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
+      sit_window_set_resizable (SIT_WINDOW (window), TRUE);
 
-      gtk_window_set_display (GTK_WINDOW (window),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+			      sit_widget_get_display (widget));
 
       g_signal_connect (window, "response",
-			G_CALLBACK (gtk_window_destroy), NULL);
+			G_CALLBACK (sit_window_destroy), NULL);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      drawing_area = gtk_drawing_area_new ();
-      gtk_widget_set_hexpand (drawing_area, TRUE);
-      gtk_widget_set_vexpand (drawing_area, TRUE);
-      gtk_box_append (GTK_BOX (content_area), drawing_area);
+      drawing_area = sit_drawing_area_new ();
+      sit_widget_set_hexpand (drawing_area, TRUE);
+      sit_widget_set_vexpand (drawing_area, TRUE);
+      sit_box_append (SIT_BOX (content_area), drawing_area);
 
       tile_pixbuf = gdk_pixbuf_new_from_file ("marble.xpm", NULL);
 
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (drawing_area),
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (drawing_area),
 			              on_rotated_text_draw,
                                       tile_pixbuf,
                                       g_object_unref);
       g_signal_connect (drawing_area, "unrealize",
 			G_CALLBACK (on_rotated_text_unrealize), NULL);
 
-      gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (drawing_area), DEFAULT_TEXT_RADIUS * 2);
-      gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (drawing_area), DEFAULT_TEXT_RADIUS * 2);
+      sit_drawing_area_set_content_width (SIT_DRAWING_AREA (drawing_area), DEFAULT_TEXT_RADIUS * 2);
+      sit_drawing_area_set_content_height (SIT_DRAWING_AREA (drawing_area), DEFAULT_TEXT_RADIUS * 2);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 
 /*
- * GtkPixmap
+ * SitPixmap
  */
 
 static void
-create_pixbuf (GtkWidget *widget)
+create_pixbuf (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *box3;
-  GtkWidget *button;
-  GtkWidget *label;
-  GtkWidget *separator;
-  GtkWidget *pixbufwid;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *box3;
+  SitWidget *button;
+  SitWidget *label;
+  SitWidget *separator;
+  SitWidget *pixbufwid;
   GdkSurface *gdk_surface;
 
   if (!window)
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkPixmap");
-      gtk_widget_realize(window);
+      sit_window_set_title (SIT_WINDOW (window), "SitPixmap");
+      sit_widget_realize(window);
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_button_new ();
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_button_new ();
+      sit_box_append (SIT_BOX (box2), button);
 
-      gdk_surface = gtk_native_get_surface (GTK_NATIVE (window));
-
-      pixbufwid = new_pixbuf ("test.xpm", gdk_surface);
-
-      label = gtk_label_new ("Pixbuf\ntest");
-      box3 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (box3), pixbufwid);
-      gtk_box_append (GTK_BOX (box3), label);
-      gtk_button_set_child (GTK_BUTTON (button), box3);
-
-      button = gtk_button_new ();
-      gtk_box_append (GTK_BOX (box2), button);
+      gdk_surface = sit_native_get_surface (SIT_NATIVE (window));
 
       pixbufwid = new_pixbuf ("test.xpm", gdk_surface);
 
-      label = gtk_label_new ("Pixbuf\ntest");
-      box3 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (box3), pixbufwid);
-      gtk_box_append (GTK_BOX (box3), label);
-      gtk_button_set_child (GTK_BUTTON (button), box3);
+      label = sit_label_new ("Pixbuf\ntest");
+      box3 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (box3), pixbufwid);
+      sit_box_append (SIT_BOX (box3), label);
+      sit_button_set_child (SIT_BUTTON (button), box3);
 
-      gtk_widget_set_sensitive (button, FALSE);
+      button = sit_button_new ();
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      pixbufwid = new_pixbuf ("test.xpm", gdk_surface);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      label = sit_label_new ("Pixbuf\ntest");
+      box3 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (box3), pixbufwid);
+      sit_box_append (SIT_BOX (box3), label);
+      sit_button_set_child (SIT_BUTTON (button), box3);
 
-      button = gtk_button_new_with_label ("close");
+      sit_widget_set_sensitive (button, FALSE);
+
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
+
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
+
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-create_tooltips (GtkWidget *widget)
+create_tooltips (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *box3;
-  GtkWidget *button;
-  GtkWidget *toggle;
-  GtkWidget *frame;
-  GtkWidget *separator;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *box3;
+  SitWidget *button;
+  SitWidget *toggle;
+  SitWidget *frame;
+  SitWidget *separator;
 
   if (!window)
     {
       window =
-	g_object_new (gtk_window_get_type (),
-			"GtkWindow::title", "Tooltips",
-			"GtkWindow::resizable", FALSE,
+	g_object_new (sit_window_get_type (),
+			"SitWindow::title", "Tooltips",
+			"SitWindow::resizable", FALSE,
 			NULL);
 
-      gtk_window_set_display (GTK_WINDOW (window),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+			      sit_widget_get_display (widget));
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_toggle_button_new_with_label ("button1");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_toggle_button_new_with_label ("button1");
+      sit_box_append (SIT_BOX (box2), button);
 
-      gtk_widget_set_tooltip_text (button, "This is button 1");
+      sit_widget_set_tooltip_text (button, "This is button 1");
 
-      button = gtk_toggle_button_new_with_label ("button2");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_toggle_button_new_with_label ("button2");
+      sit_box_append (SIT_BOX (box2), button);
 
-      gtk_widget_set_tooltip_text (button,
+      sit_widget_set_tooltip_text (button,
         "This is button 2. This is also a really long tooltip which probably "
         "won't fit on a single line and will therefore need to be wrapped. "
         "Hopefully the wrapping will work correctly.");
 
-      toggle = gtk_toggle_button_new_with_label ("Override TipsQuery Label");
-      gtk_box_append (GTK_BOX (box2), toggle);
+      toggle = sit_toggle_button_new_with_label ("Override TipsQuery Label");
+      sit_box_append (SIT_BOX (box2), toggle);
 
-      gtk_widget_set_tooltip_text (toggle, "Toggle TipsQuery view.");
+      sit_widget_set_tooltip_text (toggle, "Toggle TipsQuery view.");
 
       box3 =
-	g_object_new (GTK_TYPE_BOX,
-                      "orientation", GTK_ORIENTATION_VERTICAL,
+	g_object_new (SIT_TYPE_BOX,
+                      "orientation", SIT_ORIENTATION_VERTICAL,
 			"homogeneous", FALSE,
 			"spacing", 5,
 			NULL);
 
       button =
-	g_object_new (gtk_button_get_type (),
+	g_object_new (sit_button_get_type (),
 			"label", "[?]",
 			NULL);
-      gtk_box_append (GTK_BOX (box3), button);
-      gtk_widget_set_tooltip_text (button, "Start the Tooltips Inspector");
+      sit_box_append (SIT_BOX (box3), button);
+      sit_widget_set_tooltip_text (button, "Start the Tooltips Inspector");
 
-      frame = g_object_new (gtk_frame_get_type (),
+      frame = g_object_new (sit_frame_get_type (),
 			      "label", "ToolTips Inspector",
 			      "label_xalign", (double) 0.5,
 			      NULL);
-      gtk_box_append (GTK_BOX (box2), frame);
-      gtk_frame_set_child (GTK_FRAME (frame), box3);
+      sit_box_append (SIT_BOX (box2), frame);
+      sit_frame_set_child (SIT_FRAME (frame), box3);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
 
-      gtk_widget_set_tooltip_text (button, "Push this button to close window");
+      sit_widget_set_tooltip_text (button, "Push this button to close window");
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkImage
+ * SitImage
  */
 
 static void
-pack_image (GtkWidget *box,
+pack_image (SitWidget *box,
             const char *text,
-            GtkWidget *image)
+            SitWidget *image)
 {
-  gtk_box_append (GTK_BOX (box),
-                      gtk_label_new (text));
+  sit_box_append (SIT_BOX (box),
+                      sit_label_new (text));
 
-  gtk_box_append (GTK_BOX (box),
+  sit_box_append (SIT_BOX (box),
                       image);
 }
 
 static void
-create_image (GtkWidget *widget)
+create_image (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (window == NULL)
     {
-      GtkWidget *vbox;
+      SitWidget *vbox;
       GdkPixbuf *pixbuf;
         
-      window = gtk_window_new ();
+      window = sit_window_new ();
       
-      gtk_window_set_display (GTK_WINDOW (window),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+			      sit_widget_get_display (widget));
 
       /* this is bogus for testing drawing when allocation < request,
        * don't copy into real code
        */
-      gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
+      sit_window_set_resizable (SIT_WINDOW (window), TRUE);
 
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
 
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
-      pack_image (vbox, "Stock Warning Dialog", gtk_image_new_from_icon_name ("dialog-warning"));
+      pack_image (vbox, "Stock Warning Dialog", sit_image_new_from_icon_name ("dialog-warning"));
 
       pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
       
       pack_image (vbox, "Pixbuf",
-                  gtk_image_new_from_pixbuf (pixbuf));
+                  sit_image_new_from_pixbuf (pixbuf));
 
       g_object_unref (pixbuf);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
@@ -1420,7 +1420,7 @@ create_image (GtkWidget *widget)
  */
 
 static int
-list_sort_cb (GtkListBoxRow *a, GtkListBoxRow *b, gpointer data)
+list_sort_cb (SitListBoxRow *a, SitListBoxRow *b, gpointer data)
 {
   int aa = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (a), "value"));
   int bb = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (b), "value"));
@@ -1428,13 +1428,13 @@ list_sort_cb (GtkListBoxRow *a, GtkListBoxRow *b, gpointer data)
 }
 
 static gboolean
-list_filter_all_cb (GtkListBoxRow *row, gpointer data)
+list_filter_all_cb (SitListBoxRow *row, gpointer data)
 {
   return FALSE;
 }
 
 static gboolean
-list_filter_odd_cb (GtkListBoxRow *row, gpointer data)
+list_filter_odd_cb (SitListBoxRow *row, gpointer data)
 {
   int value = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (row), "value"));
 
@@ -1442,139 +1442,139 @@ list_filter_odd_cb (GtkListBoxRow *row, gpointer data)
 }
 
 static void
-list_sort_clicked_cb (GtkButton *button,
+list_sort_clicked_cb (SitButton *button,
                       gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_sort_func (list, list_sort_cb, NULL, NULL);
+  sit_list_box_set_sort_func (list, list_sort_cb, NULL, NULL);
 }
 
 static void
-list_filter_odd_clicked_cb (GtkButton *button,
+list_filter_odd_clicked_cb (SitButton *button,
                             gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_filter_func (list, list_filter_odd_cb, NULL, NULL);
+  sit_list_box_set_filter_func (list, list_filter_odd_cb, NULL, NULL);
 }
 
 static void
-list_filter_all_clicked_cb (GtkButton *button,
+list_filter_all_clicked_cb (SitButton *button,
                             gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_filter_func (list, list_filter_all_cb, NULL, NULL);
+  sit_list_box_set_filter_func (list, list_filter_all_cb, NULL, NULL);
 }
 
 
 static void
-list_unfilter_clicked_cb (GtkButton *button,
+list_unfilter_clicked_cb (SitButton *button,
                           gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_filter_func (list, NULL, NULL, NULL);
+  sit_list_box_set_filter_func (list, NULL, NULL, NULL);
 }
 
 static void
-add_placeholder_clicked_cb (GtkButton *button,
+add_placeholder_clicked_cb (SitButton *button,
                             gpointer data)
 {
-  GtkListBox *list = data;
-  GtkWidget *label;
+  SitListBox *list = data;
+  SitWidget *label;
 
-  label = gtk_label_new ("You filtered everything!!!");
-  gtk_list_box_set_placeholder (GTK_LIST_BOX (list), label);
+  label = sit_label_new ("You filtered everything!!!");
+  sit_list_box_set_placeholder (SIT_LIST_BOX (list), label);
 }
 
 static void
-remove_placeholder_clicked_cb (GtkButton *button,
+remove_placeholder_clicked_cb (SitButton *button,
                             gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_placeholder (GTK_LIST_BOX (list), NULL);
+  sit_list_box_set_placeholder (SIT_LIST_BOX (list), NULL);
 }
 
 
 static void
-create_listbox (GtkWidget *widget)
+create_listbox (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *hbox, *vbox, *scrolled, *scrolled_box, *list, *label, *button;
-      GdkDisplay *display = gtk_widget_get_display (widget);
+      SitWidget *hbox, *vbox, *scrolled, *scrolled_box, *list, *label, *button;
+      GdkDisplay *display = sit_widget_get_display (widget);
       int i;
 
-      window = gtk_window_new ();
-      gtk_window_set_hide_on_close (GTK_WINDOW (window), TRUE);
-      gtk_window_set_display (GTK_WINDOW (window), display);
+      window = sit_window_new ();
+      sit_window_set_hide_on_close (SIT_WINDOW (window), TRUE);
+      sit_window_set_display (SIT_WINDOW (window), display);
 
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "listbox");
+      sit_window_set_title (SIT_WINDOW (window), "listbox");
 
-      hbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), hbox);
+      hbox = sit_box_new(SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), hbox);
 
-      scrolled = gtk_scrolled_window_new ();
-      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolled), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-      gtk_box_append (GTK_BOX (hbox), scrolled);
+      scrolled = sit_scrolled_window_new ();
+      sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolled), SIT_POLICY_NEVER, SIT_POLICY_AUTOMATIC);
+      sit_box_append (SIT_BOX (hbox), scrolled);
 
-      scrolled_box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), scrolled_box);
+      scrolled_box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), scrolled_box);
 
-      label = gtk_label_new ("This is \na LABEL\nwith rows");
-      gtk_box_append (GTK_BOX (scrolled_box), label);
+      label = sit_label_new ("This is \na LABEL\nwith rows");
+      sit_box_append (SIT_BOX (scrolled_box), label);
 
-      list = gtk_list_box_new();
-      gtk_list_box_set_adjustment (GTK_LIST_BOX (list), gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (scrolled)));
-      gtk_box_append (GTK_BOX (scrolled_box), list);
+      list = sit_list_box_new();
+      sit_list_box_set_adjustment (SIT_LIST_BOX (list), sit_scrolled_window_get_vadjustment (SIT_SCROLLED_WINDOW (scrolled)));
+      sit_box_append (SIT_BOX (scrolled_box), list);
 
       for (i = 0; i < 1000; i++)
         {
           int value = g_random_int_range (0, 10000);
-          label = gtk_label_new (g_strdup_printf ("Value %u", value));
-          gtk_list_box_insert (GTK_LIST_BOX (list), label, -1);
-          g_object_set_data (G_OBJECT (gtk_widget_get_parent (label)), "value", GINT_TO_POINTER (value));
+          label = sit_label_new (g_strdup_printf ("Value %u", value));
+          sit_list_box_insert (SIT_LIST_BOX (list), label, -1);
+          g_object_set_data (G_OBJECT (sit_widget_get_parent (label)), "value", GINT_TO_POINTER (value));
         }
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_append (GTK_BOX (hbox), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_append (SIT_BOX (hbox), vbox);
 
-      button = gtk_button_new_with_label ("sort");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("sort");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (list_sort_clicked_cb), list);
 
-      button = gtk_button_new_with_label ("filter odd");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("filter odd");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (list_filter_odd_clicked_cb), list);
 
-      button = gtk_button_new_with_label ("filter all");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("filter all");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (list_filter_all_clicked_cb), list);
 
-      button = gtk_button_new_with_label ("unfilter");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("unfilter");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (list_unfilter_clicked_cb), list);
 
-      button = gtk_button_new_with_label ("add placeholder");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("add placeholder");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (add_placeholder_clicked_cb), list);
 
-      button = gtk_button_new_with_label ("remove placeholder");
-      gtk_box_append (GTK_BOX (vbox), button);
+      button = sit_button_new_with_label ("remove placeholder");
+      sit_box_append (SIT_BOX (vbox), button);
       g_signal_connect (button, "clicked", G_CALLBACK (remove_placeholder_clicked_cb), list);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
@@ -1582,7 +1582,7 @@ create_listbox (GtkWidget *widget)
  */
 
 static gboolean
-cmw_destroy_cb(GtkWidget *widget)
+cmw_destroy_cb(SitWidget *widget)
 {
   done = TRUE;
   g_main_context_wakeup (NULL);
@@ -1591,91 +1591,91 @@ cmw_destroy_cb(GtkWidget *widget)
 }
 
 static void
-cmw_color (GtkWidget *widget, GtkWidget *parent)
+cmw_color (SitWidget *widget, SitWidget *parent)
 {
-    GtkWidget *csd;
+    SitWidget *csd;
 
-    csd = gtk_color_chooser_dialog_new ("This is a modal color selection dialog", GTK_WINDOW (parent));
+    csd = sit_color_chooser_dialog_new ("This is a modal color selection dialog", SIT_WINDOW (parent));
 
     /* Set as modal */
-    gtk_window_set_modal (GTK_WINDOW(csd),TRUE);
+    sit_window_set_modal (SIT_WINDOW(csd),TRUE);
 
     g_signal_connect (csd, "destroy",
 		      G_CALLBACK (cmw_destroy_cb), NULL);
     g_signal_connect (csd, "response",
-                      G_CALLBACK (gtk_window_destroy), NULL);
+                      G_CALLBACK (sit_window_destroy), NULL);
     
-    /* wait until destroy calls gtk_main_quit */
-    gtk_window_present (GTK_WINDOW (csd));
+    /* wait until destroy calls sit_main_quit */
+    sit_window_present (SIT_WINDOW (csd));
     while (!done)
       g_main_context_iteration (NULL, TRUE);
 }
 
 static void
-cmw_file (GtkWidget *widget, GtkWidget *parent)
+cmw_file (SitWidget *widget, SitWidget *parent)
 {
-    GtkWidget *fs;
+    SitWidget *fs;
 
-    fs = gtk_file_chooser_dialog_new ("This is a modal file selection dialog",
-                                      GTK_WINDOW (parent),
-                                      GTK_FILE_CHOOSER_ACTION_OPEN,
-                                      "_Open", GTK_RESPONSE_ACCEPT,
-                                      "_Cancel", GTK_RESPONSE_CANCEL,
+    fs = sit_file_chooser_dialog_new ("This is a modal file selection dialog",
+                                      SIT_WINDOW (parent),
+                                      SIT_FILE_CHOOSER_ACTION_OPEN,
+                                      "_Open", SIT_RESPONSE_ACCEPT,
+                                      "_Cancel", SIT_RESPONSE_CANCEL,
                                       NULL);
-    gtk_window_set_display (GTK_WINDOW (fs), gtk_widget_get_display (parent));
-    gtk_window_set_modal (GTK_WINDOW (fs), TRUE);
+    sit_window_set_display (SIT_WINDOW (fs), sit_widget_get_display (parent));
+    sit_window_set_modal (SIT_WINDOW (fs), TRUE);
 
     g_signal_connect (fs, "destroy",
                       G_CALLBACK (cmw_destroy_cb), NULL);
     g_signal_connect_swapped (fs, "response",
-                      G_CALLBACK (gtk_window_destroy), fs);
+                      G_CALLBACK (sit_window_destroy), fs);
 
-    /* wait until destroy calls gtk_main_quit */
-    gtk_widget_show (fs);
+    /* wait until destroy calls sit_main_quit */
+    sit_widget_show (fs);
     while (!done)
       g_main_context_iteration (NULL, TRUE);
 }
 
 
 static void
-create_modal_window (GtkWidget *widget)
+create_modal_window (SitWidget *widget)
 {
-  GtkWidget *window = NULL;
-  GtkWidget *box1,*box2;
-  GtkWidget *frame1;
-  GtkWidget *btnColor,*btnFile,*btnClose;
+  SitWidget *window = NULL;
+  SitWidget *box1,*box2;
+  SitWidget *frame1;
+  SitWidget *btnColor,*btnFile,*btnClose;
 
   /* Create modal window (Here you can use any window descendent )*/
-  window = gtk_window_new ();
-  gtk_window_set_display (GTK_WINDOW (window),
-			  gtk_widget_get_display (widget));
+  window = sit_window_new ();
+  sit_window_set_display (SIT_WINDOW (window),
+			  sit_widget_get_display (widget));
 
-  gtk_window_set_title (GTK_WINDOW(window),"This window is modal");
+  sit_window_set_title (SIT_WINDOW(window),"This window is modal");
 
   /* Set window as modal */
-  gtk_window_set_modal (GTK_WINDOW(window),TRUE);
+  sit_window_set_modal (SIT_WINDOW(window),TRUE);
 
   /* Create widgets */
-  box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-  frame1 = gtk_frame_new ("Standard dialogs in modal form");
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-  gtk_box_set_homogeneous (GTK_BOX (box2), TRUE);
-  btnColor = gtk_button_new_with_label ("Color");
-  btnFile = gtk_button_new_with_label ("File Selection");
-  btnClose = gtk_button_new_with_label ("Close");
+  box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+  frame1 = sit_frame_new ("Standard dialogs in modal form");
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+  sit_box_set_homogeneous (SIT_BOX (box2), TRUE);
+  btnColor = sit_button_new_with_label ("Color");
+  btnFile = sit_button_new_with_label ("File Selection");
+  btnClose = sit_button_new_with_label ("Close");
 
   /* Pack widgets */
-  gtk_window_set_child (GTK_WINDOW (window), box1);
-  gtk_box_append (GTK_BOX (box1), frame1);
-  gtk_frame_set_child (GTK_FRAME (frame1), box2);
-  gtk_box_append (GTK_BOX (box2), btnColor);
-  gtk_box_append (GTK_BOX (box2), btnFile);
-  gtk_box_append (GTK_BOX (box1), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
-  gtk_box_append (GTK_BOX (box1), btnClose);
+  sit_window_set_child (SIT_WINDOW (window), box1);
+  sit_box_append (SIT_BOX (box1), frame1);
+  sit_frame_set_child (SIT_FRAME (frame1), box2);
+  sit_box_append (SIT_BOX (box2), btnColor);
+  sit_box_append (SIT_BOX (box2), btnFile);
+  sit_box_append (SIT_BOX (box1), sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
+  sit_box_append (SIT_BOX (box1), btnClose);
 
   /* connect signals */
   g_signal_connect_swapped (btnClose, "clicked",
-			    G_CALLBACK (gtk_window_destroy), window);
+			    G_CALLBACK (sit_window_destroy), window);
 
   g_signal_connect (window, "destroy",
                     G_CALLBACK (cmw_destroy_cb), NULL);
@@ -1686,7 +1686,7 @@ create_modal_window (GtkWidget *widget)
                     G_CALLBACK (cmw_file), window);
 
   /* Show widgets */
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   /* wait until dialog get destroyed */
   while (!done)
@@ -1694,70 +1694,70 @@ create_modal_window (GtkWidget *widget)
 }
 
 /*
- * GtkMessageDialog
+ * SitMessageDialog
  */
 
 static void
 make_message_dialog (GdkDisplay     *display,
-		     GtkWidget     **dialog,
-                     GtkMessageType  type,
-                     GtkButtonsType  buttons,
+		     SitWidget     **dialog,
+                     SitMessageType  type,
+                     SitButtonsType  buttons,
 		     guint           default_response)
 {
   if (*dialog)
     {
-      gtk_window_destroy (GTK_WINDOW (*dialog));
+      sit_window_destroy (SIT_WINDOW (*dialog));
 
       return;
     }
 
-  *dialog = gtk_message_dialog_new (NULL, 0, type, buttons,
+  *dialog = sit_message_dialog_new (NULL, 0, type, buttons,
                                     "This is a message dialog; it can wrap long lines. This is a long line. La la la. Look this line is wrapped. Blah blah blah blah blah blah. (Note: testgtk has a nonstandard gtkrc that changes some of the message dialog icons.)");
 
-  gtk_window_set_display (GTK_WINDOW (*dialog), display);
+  sit_window_set_display (SIT_WINDOW (*dialog), display);
 
   g_signal_connect_swapped (*dialog,
 			    "response",
-			    G_CALLBACK (gtk_window_destroy),
+			    G_CALLBACK (sit_window_destroy),
 			    *dialog);
   
   g_object_add_weak_pointer (G_OBJECT (*dialog), (gpointer)dialog);
 
-  gtk_dialog_set_default_response (GTK_DIALOG (*dialog), default_response);
+  sit_dialog_set_default_response (SIT_DIALOG (*dialog), default_response);
 
-  gtk_widget_show (*dialog);
+  sit_widget_show (*dialog);
 }
 
 static void
-create_message_dialog (GtkWidget *widget)
+create_message_dialog (SitWidget *widget)
 {
-  static GtkWidget *info = NULL;
-  static GtkWidget *warning = NULL;
-  static GtkWidget *error = NULL;
-  static GtkWidget *question = NULL;
-  GdkDisplay *display = gtk_widget_get_display (widget);
+  static SitWidget *info = NULL;
+  static SitWidget *warning = NULL;
+  static SitWidget *error = NULL;
+  static SitWidget *question = NULL;
+  GdkDisplay *display = sit_widget_get_display (widget);
 
-  make_message_dialog (display, &info, GTK_MESSAGE_INFO, GTK_BUTTONS_OK, GTK_RESPONSE_OK);
-  make_message_dialog (display, &warning, GTK_MESSAGE_WARNING, GTK_BUTTONS_CLOSE, GTK_RESPONSE_CLOSE);
-  make_message_dialog (display, &error, GTK_MESSAGE_ERROR, GTK_BUTTONS_OK_CANCEL, GTK_RESPONSE_OK);
-  make_message_dialog (display, &question, GTK_MESSAGE_QUESTION, GTK_BUTTONS_YES_NO, GTK_RESPONSE_NO);
+  make_message_dialog (display, &info, SIT_MESSAGE_INFO, SIT_BUTTONS_OK, SIT_RESPONSE_OK);
+  make_message_dialog (display, &warning, SIT_MESSAGE_WARNING, SIT_BUTTONS_CLOSE, SIT_RESPONSE_CLOSE);
+  make_message_dialog (display, &error, SIT_MESSAGE_ERROR, SIT_BUTTONS_OK_CANCEL, SIT_RESPONSE_OK);
+  make_message_dialog (display, &question, SIT_MESSAGE_QUESTION, SIT_BUTTONS_YES_NO, SIT_RESPONSE_NO);
 }
 
 /*
- * GtkScrolledWindow
+ * SitScrolledWindow
  */
 
-static GtkWidget *sw_parent = NULL;
-static GtkWidget *sw_float_parent;
+static SitWidget *sw_parent = NULL;
+static SitWidget *sw_float_parent;
 static gulong sw_destroyed_handler = 0;
 
 static gboolean
-scrolled_windows_delete_cb (GtkWidget *widget,
-                            GtkWidget *scrollwin)
+scrolled_windows_delete_cb (SitWidget *widget,
+                            SitWidget *scrollwin)
 {
   g_object_ref (scrollwin);
-  gtk_box_remove (GTK_BOX (gtk_widget_get_parent (scrollwin)), scrollwin);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw_parent), scrollwin);
+  sit_box_remove (SIT_BOX (sit_widget_get_parent (scrollwin)), scrollwin);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw_parent), scrollwin);
   g_object_unref (scrollwin);
 
   g_signal_handler_disconnect (sw_parent, sw_destroyed_handler);
@@ -1769,9 +1769,9 @@ scrolled_windows_delete_cb (GtkWidget *widget,
 }
 
 static void
-scrolled_windows_destroy_cb (GtkWidget *widget, GtkWidget *scrollwin)
+scrolled_windows_destroy_cb (SitWidget *widget, SitWidget *scrollwin)
 {
-  gtk_window_destroy (GTK_WINDOW (sw_float_parent));
+  sit_window_destroy (SIT_WINDOW (sw_float_parent));
 
   sw_float_parent = NULL;
   sw_parent = NULL;
@@ -1779,23 +1779,23 @@ scrolled_windows_destroy_cb (GtkWidget *widget, GtkWidget *scrollwin)
 }
 
 static void
-scrolled_windows_remove (GtkWidget *dialog, int response, GtkWidget *scrollwin)
+scrolled_windows_remove (SitWidget *dialog, int response, SitWidget *scrollwin)
 {
-  if (response != GTK_RESPONSE_APPLY)
+  if (response != SIT_RESPONSE_APPLY)
     {
-      gtk_window_destroy (GTK_WINDOW (dialog));
+      sit_window_destroy (SIT_WINDOW (dialog));
       return;
     }
 
   if (sw_parent)
     {
       g_object_ref (scrollwin);
-      gtk_box_remove (GTK_BOX (gtk_widget_get_parent (scrollwin)), scrollwin);
-      gtk_window_set_child (GTK_WINDOW (sw_float_parent), scrollwin);
+      sit_box_remove (SIT_BOX (sit_widget_get_parent (scrollwin)), scrollwin);
+      sit_window_set_child (SIT_WINDOW (sw_float_parent), scrollwin);
       g_object_unref (scrollwin);
 
 
-      gtk_window_destroy (GTK_WINDOW (sw_float_parent));
+      sit_window_destroy (SIT_WINDOW (sw_float_parent));
 
       g_signal_handler_disconnect (sw_parent, sw_destroyed_handler);
       sw_float_parent = NULL;
@@ -1804,20 +1804,20 @@ scrolled_windows_remove (GtkWidget *dialog, int response, GtkWidget *scrollwin)
     }
   else
     {
-      sw_parent = gtk_widget_get_parent (scrollwin);
-      sw_float_parent = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (sw_float_parent),
-			      gtk_widget_get_display (dialog));
+      sw_parent = sit_widget_get_parent (scrollwin);
+      sw_float_parent = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (sw_float_parent),
+			      sit_widget_get_display (dialog));
       
-      gtk_window_set_default_size (GTK_WINDOW (sw_float_parent), 200, 200);
+      sit_window_set_default_size (SIT_WINDOW (sw_float_parent), 200, 200);
       
       g_object_ref (scrollwin);
-      gtk_box_remove (GTK_BOX (gtk_widget_get_parent (scrollwin)), scrollwin);
-      gtk_window_set_child (GTK_WINDOW (sw_float_parent), scrollwin);
+      sit_box_remove (SIT_BOX (sit_widget_get_parent (scrollwin)), scrollwin);
+      sit_window_set_child (SIT_WINDOW (sw_float_parent), scrollwin);
       g_object_unref (scrollwin);
 
 
-      gtk_widget_show (sw_float_parent);
+      sit_widget_show (sw_float_parent);
 
       sw_destroyed_handler =
 	g_signal_connect (sw_parent, "destroy",
@@ -1828,89 +1828,89 @@ scrolled_windows_remove (GtkWidget *dialog, int response, GtkWidget *scrollwin)
 }
 
 static void
-create_scrolled_windows (GtkWidget *widget)
+create_scrolled_windows (SitWidget *widget)
 {
-  static GtkWidget *window;
-  GtkWidget *content_area;
-  GtkWidget *scrolled_window;
-  GtkWidget *button;
-  GtkWidget *grid;
+  static SitWidget *window;
+  SitWidget *content_area;
+  SitWidget *scrolled_window;
+  SitWidget *button;
+  SitWidget *grid;
   char buffer[32];
   int i, j;
 
   if (!window)
     {
-      window = gtk_dialog_new ();
+      window = sit_dialog_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      gtk_window_set_title (GTK_WINDOW (window), "dialog");
+      sit_window_set_title (SIT_WINDOW (window), "dialog");
 
-      scrolled_window = gtk_scrolled_window_new ();
-      gtk_widget_set_hexpand (scrolled_window, TRUE);
-      gtk_widget_set_vexpand (scrolled_window, TRUE);
-      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolled_window),
-				      GTK_POLICY_AUTOMATIC,
-				      GTK_POLICY_AUTOMATIC);
-      gtk_box_append (GTK_BOX (content_area), scrolled_window);
+      scrolled_window = sit_scrolled_window_new ();
+      sit_widget_set_hexpand (scrolled_window, TRUE);
+      sit_widget_set_vexpand (scrolled_window, TRUE);
+      sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolled_window),
+				      SIT_POLICY_AUTOMATIC,
+				      SIT_POLICY_AUTOMATIC);
+      sit_box_append (SIT_BOX (content_area), scrolled_window);
 
-      grid = gtk_grid_new ();
-      gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-      gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window), grid);
-      gtk_viewport_set_scroll_to_focus (GTK_VIEWPORT (gtk_widget_get_parent (grid)), TRUE);
+      grid = sit_grid_new ();
+      sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+      sit_grid_set_column_spacing (SIT_GRID (grid), 10);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled_window), grid);
+      sit_viewport_set_scroll_to_focus (SIT_VIEWPORT (sit_widget_get_parent (grid)), TRUE);
 
       for (i = 0; i < 20; i++)
 	for (j = 0; j < 20; j++)
 	  {
 	    sprintf (buffer, "button (%d,%d)\n", i, j);
-	    button = gtk_toggle_button_new_with_label (buffer);
-	    gtk_grid_attach (GTK_GRID (grid), button, i, j, 1, 1);
+	    button = sit_toggle_button_new_with_label (buffer);
+	    sit_grid_attach (SIT_GRID (grid), button, i, j, 1, 1);
 	  }
 
-      gtk_dialog_add_button (GTK_DIALOG (window),
+      sit_dialog_add_button (SIT_DIALOG (window),
                              "Close",
-                             GTK_RESPONSE_CLOSE);
+                             SIT_RESPONSE_CLOSE);
 
-      gtk_dialog_add_button (GTK_DIALOG (window),
+      sit_dialog_add_button (SIT_DIALOG (window),
                              "Reparent Out",
-                             GTK_RESPONSE_APPLY);
+                             SIT_RESPONSE_APPLY);
 
       g_signal_connect (window, "response",
 			G_CALLBACK (scrolled_windows_remove),
 			scrolled_window);
 
-      gtk_window_set_default_size (GTK_WINDOW (window), 300, 300);
+      sit_window_set_default_size (SIT_WINDOW (window), 300, 300);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkEntry
+ * SitEntry
  */
 
 static void
-entry_toggle_frame (GtkWidget *checkbutton,
-                    GtkWidget *entry)
+entry_toggle_frame (SitWidget *checkbutton,
+                    SitWidget *entry)
 {
-   gtk_entry_set_has_frame (GTK_ENTRY(entry),
-                            gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (checkbutton)));
+   sit_entry_set_has_frame (SIT_ENTRY(entry),
+                            sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (checkbutton)));
 }
 
 static void
-entry_toggle_sensitive (GtkWidget *checkbutton,
-			GtkWidget *entry)
+entry_toggle_sensitive (SitWidget *checkbutton,
+			SitWidget *entry)
 {
-   gtk_widget_set_sensitive (entry,
-                             gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON(checkbutton)));
+   sit_widget_set_sensitive (entry,
+                             sit_toggle_button_get_active (SIT_TOGGLE_BUTTON(checkbutton)));
 }
 
 static gboolean
@@ -1918,19 +1918,19 @@ entry_progress_timeout (gpointer data)
 {
   if (GPOINTER_TO_INT (g_object_get_data (G_OBJECT (data), "progress-pulse")))
     {
-      gtk_entry_progress_pulse (GTK_ENTRY (data));
+      sit_entry_progress_pulse (SIT_ENTRY (data));
     }
   else
     {
       double fraction;
 
-      fraction = gtk_entry_get_progress_fraction (GTK_ENTRY (data));
+      fraction = sit_entry_get_progress_fraction (SIT_ENTRY (data));
 
       fraction += 0.05;
       if (fraction > 1.0001)
         fraction = 0.0;
 
-      gtk_entry_set_progress_fraction (GTK_ENTRY (data), fraction);
+      sit_entry_set_progress_fraction (SIT_ENTRY (data), fraction);
     }
 
   return G_SOURCE_CONTINUE;
@@ -1943,10 +1943,10 @@ entry_remove_timeout (gpointer data)
 }
 
 static void
-entry_toggle_progress (GtkWidget *checkbutton,
-                       GtkWidget *entry)
+entry_toggle_progress (SitWidget *checkbutton,
+                       SitWidget *entry)
 {
-  if (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (checkbutton)))
+  if (sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (checkbutton)))
     {
       guint timeout = g_timeout_add (100, entry_progress_timeout, entry);
       g_object_set_data_full (G_OBJECT (entry), "timeout-id",
@@ -1958,300 +1958,300 @@ entry_toggle_progress (GtkWidget *checkbutton,
       g_object_set_data (G_OBJECT (entry), "timeout-id",
                          GUINT_TO_POINTER (0));
 
-      gtk_entry_set_progress_fraction (GTK_ENTRY (entry), 0.0);
+      sit_entry_set_progress_fraction (SIT_ENTRY (entry), 0.0);
     }
 }
 
 static void
-entry_toggle_pulse (GtkWidget *checkbutton,
-                    GtkWidget *entry)
+entry_toggle_pulse (SitWidget *checkbutton,
+                    SitWidget *entry)
 {
   g_object_set_data (G_OBJECT (entry), "progress-pulse",
-                     GUINT_TO_POINTER ((guint) gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (checkbutton))));
+                     GUINT_TO_POINTER ((guint) sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (checkbutton))));
 }
 
 static void
-create_entry (GtkWidget *widget)
+create_entry (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *hbox;
-  GtkWidget *has_frame_check;
-  GtkWidget *sensitive_check;
-  GtkWidget *progress_check;
-  GtkWidget *entry;
-  GtkComboBoxText *cb;
-  GtkWidget *cb_entry;
-  GtkWidget *button;
-  GtkWidget *separator;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *hbox;
+  SitWidget *has_frame_check;
+  SitWidget *sensitive_check;
+  SitWidget *progress_check;
+  SitWidget *entry;
+  SitComboBoxText *cb;
+  SitWidget *cb_entry;
+  SitWidget *button;
+  SitWidget *separator;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "entry");
+      sit_window_set_title (SIT_WINDOW (window), "entry");
 
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_widget_set_margin_top (box2, 10);
-      gtk_widget_set_margin_bottom (box2, 10);
-      gtk_widget_set_margin_start (box2, 10);
-      gtk_widget_set_margin_end (box2, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_widget_set_margin_top (box2, 10);
+      sit_widget_set_margin_bottom (box2, 10);
+      sit_widget_set_margin_start (box2, 10);
+      sit_widget_set_margin_end (box2, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-      gtk_box_append (GTK_BOX (box2), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+      sit_box_append (SIT_BOX (box2), hbox);
 
-      entry = gtk_entry_new ();
-      gtk_editable_set_text (GTK_EDITABLE (entry), "hello world \330\247\331\204\330\263\331\204\330\247\331\205 \330\271\331\204\331\212\331\203\331\205");
-      gtk_editable_select_region (GTK_EDITABLE (entry), 0, 5);
-      gtk_widget_set_hexpand (entry, TRUE);
-      gtk_box_append (GTK_BOX (hbox), entry);
+      entry = sit_entry_new ();
+      sit_editable_set_text (SIT_EDITABLE (entry), "hello world \330\247\331\204\330\263\331\204\330\247\331\205 \330\271\331\204\331\212\331\203\331\205");
+      sit_editable_select_region (SIT_EDITABLE (entry), 0, 5);
+      sit_widget_set_hexpand (entry, TRUE);
+      sit_box_append (SIT_BOX (hbox), entry);
 
-      cb = GTK_COMBO_BOX_TEXT (gtk_combo_box_text_new_with_entry ());
+      cb = SIT_COMBO_BOX_TEXT (sit_combo_box_text_new_with_entry ());
 
-      gtk_combo_box_text_append_text (cb, "item0");
-      gtk_combo_box_text_append_text (cb, "item0");
-      gtk_combo_box_text_append_text (cb, "item1 item1");
-      gtk_combo_box_text_append_text (cb, "item2 item2 item2");
-      gtk_combo_box_text_append_text (cb, "item3 item3 item3 item3");
-      gtk_combo_box_text_append_text (cb, "item4 item4 item4 item4 item4");
-      gtk_combo_box_text_append_text (cb, "item5 item5 item5 item5 item5 item5");
-      gtk_combo_box_text_append_text (cb, "item6 item6 item6 item6 item6");
-      gtk_combo_box_text_append_text (cb, "item7 item7 item7 item7");
-      gtk_combo_box_text_append_text (cb, "item8 item8 item8");
-      gtk_combo_box_text_append_text (cb, "item9 item9");
+      sit_combo_box_text_append_text (cb, "item0");
+      sit_combo_box_text_append_text (cb, "item0");
+      sit_combo_box_text_append_text (cb, "item1 item1");
+      sit_combo_box_text_append_text (cb, "item2 item2 item2");
+      sit_combo_box_text_append_text (cb, "item3 item3 item3 item3");
+      sit_combo_box_text_append_text (cb, "item4 item4 item4 item4 item4");
+      sit_combo_box_text_append_text (cb, "item5 item5 item5 item5 item5 item5");
+      sit_combo_box_text_append_text (cb, "item6 item6 item6 item6 item6");
+      sit_combo_box_text_append_text (cb, "item7 item7 item7 item7");
+      sit_combo_box_text_append_text (cb, "item8 item8 item8");
+      sit_combo_box_text_append_text (cb, "item9 item9");
 
-      cb_entry = gtk_combo_box_get_child (GTK_COMBO_BOX (cb));
-      gtk_editable_set_text (GTK_EDITABLE (cb_entry), "hello world \n\n\n foo");
-      gtk_editable_select_region (GTK_EDITABLE (cb_entry), 0, -1);
-      gtk_box_append (GTK_BOX (box2), GTK_WIDGET (cb));
+      cb_entry = sit_combo_box_get_child (SIT_COMBO_BOX (cb));
+      sit_editable_set_text (SIT_EDITABLE (cb_entry), "hello world \n\n\n foo");
+      sit_editable_select_region (SIT_EDITABLE (cb_entry), 0, -1);
+      sit_box_append (SIT_BOX (box2), SIT_WIDGET (cb));
 
-      sensitive_check = gtk_check_button_new_with_label ("Sensitive");
-      gtk_box_append (GTK_BOX (box2), sensitive_check);
+      sensitive_check = sit_check_button_new_with_label ("Sensitive");
+      sit_box_append (SIT_BOX (box2), sensitive_check);
       g_signal_connect (sensitive_check, "toggled",
 			G_CALLBACK (entry_toggle_sensitive), entry);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (sensitive_check), TRUE);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (sensitive_check), TRUE);
 
-      has_frame_check = gtk_check_button_new_with_label("Has Frame");
-      gtk_box_append (GTK_BOX (box2), has_frame_check);
+      has_frame_check = sit_check_button_new_with_label("Has Frame");
+      sit_box_append (SIT_BOX (box2), has_frame_check);
       g_signal_connect (has_frame_check, "toggled",
 			G_CALLBACK (entry_toggle_frame), entry);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (has_frame_check), TRUE);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (has_frame_check), TRUE);
 
-      progress_check = gtk_check_button_new_with_label("Show Progress");
-      gtk_box_append (GTK_BOX (box2), progress_check);
+      progress_check = sit_check_button_new_with_label("Show Progress");
+      sit_box_append (SIT_BOX (box2), progress_check);
       g_signal_connect (progress_check, "toggled",
 			G_CALLBACK (entry_toggle_progress), entry);
 
-      progress_check = gtk_check_button_new_with_label("Pulse Progress");
-      gtk_box_append (GTK_BOX (box2), progress_check);
+      progress_check = sit_check_button_new_with_label("Pulse Progress");
+      sit_box_append (SIT_BOX (box2), progress_check);
       g_signal_connect (progress_check, "toggled",
 			G_CALLBACK (entry_toggle_pulse), entry);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_widget_set_margin_top (box2, 10);
-      gtk_widget_set_margin_bottom (box2, 10);
-      gtk_widget_set_margin_start (box2, 10);
-      gtk_widget_set_margin_end (box2, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_widget_set_margin_top (box2, 10);
+      sit_widget_set_margin_bottom (box2, 10);
+      sit_widget_set_margin_start (box2, 10);
+      sit_widget_set_margin_end (box2, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-create_expander (GtkWidget *widget)
+create_expander (SitWidget *widget)
 {
-  GtkWidget *box1;
-  GtkWidget *expander;
-  GtkWidget *hidden;
-  static GtkWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *expander;
+  SitWidget *hidden;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "expander");
+      sit_window_set_title (SIT_WINDOW (window), "expander");
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      expander = gtk_expander_new ("The Hidden");
+      expander = sit_expander_new ("The Hidden");
 
-      gtk_box_append (GTK_BOX (box1), expander);
+      sit_box_append (SIT_BOX (box1), expander);
 
-      hidden = gtk_label_new ("Revealed!");
+      hidden = sit_label_new ("Revealed!");
 
-      gtk_expander_set_child (GTK_EXPANDER (expander), hidden);
+      sit_expander_set_child (SIT_EXPANDER (expander), hidden);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 
 /*
- * GtkSizeGroup
+ * SitSizeGroup
  */
 
 #define SIZE_GROUP_INITIAL_SIZE 50
 
 static void
-size_group_hsize_changed (GtkSpinButton *spin_button,
-			  GtkWidget     *button)
+size_group_hsize_changed (SitSpinButton *spin_button,
+			  SitWidget     *button)
 {
-  gtk_widget_set_size_request (gtk_button_get_child (GTK_BUTTON (button)),
-			       gtk_spin_button_get_value_as_int (spin_button),
+  sit_widget_set_size_request (sit_button_get_child (SIT_BUTTON (button)),
+			       sit_spin_button_get_value_as_int (spin_button),
 			       -1);
 }
 
 static void
-size_group_vsize_changed (GtkSpinButton *spin_button,
-			  GtkWidget     *button)
+size_group_vsize_changed (SitSpinButton *spin_button,
+			  SitWidget     *button)
 {
-  gtk_widget_set_size_request (gtk_button_get_child (GTK_BUTTON (button)),
+  sit_widget_set_size_request (sit_button_get_child (SIT_BUTTON (button)),
 			       -1,
-			       gtk_spin_button_get_value_as_int (spin_button));
+			       sit_spin_button_get_value_as_int (spin_button));
 }
 
-static GtkWidget *
+static SitWidget *
 create_size_group_window (GdkDisplay   *display,
-			  GtkSizeGroup *master_size_group)
+			  SitSizeGroup *master_size_group)
 {
-  GtkWidget *content_area;
-  GtkWidget *window;
-  GtkWidget *vbox;
-  GtkWidget *grid;
-  GtkWidget *main_button;
-  GtkWidget *button;
-  GtkWidget *spin_button;
-  GtkWidget *hbox;
-  GtkSizeGroup *hgroup1;
-  GtkSizeGroup *hgroup2;
-  GtkSizeGroup *vgroup1;
-  GtkSizeGroup *vgroup2;
+  SitWidget *content_area;
+  SitWidget *window;
+  SitWidget *vbox;
+  SitWidget *grid;
+  SitWidget *main_button;
+  SitWidget *button;
+  SitWidget *spin_button;
+  SitWidget *hbox;
+  SitSizeGroup *hgroup1;
+  SitSizeGroup *hgroup2;
+  SitSizeGroup *vgroup1;
+  SitSizeGroup *vgroup2;
 
-  window = gtk_dialog_new_with_buttons ("GtkSizeGroup",
+  window = sit_dialog_new_with_buttons ("SitSizeGroup",
 					NULL, 0,
 					"_Close",
-					GTK_RESPONSE_NONE,
+					SIT_RESPONSE_NONE,
 					NULL);
 
-  gtk_window_set_display (GTK_WINDOW (window), display);
+  sit_window_set_display (SIT_WINDOW (window), display);
 
-  gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
+  sit_window_set_resizable (SIT_WINDOW (window), TRUE);
 
   g_signal_connect (window, "response",
-		    G_CALLBACK (gtk_window_destroy),
+		    G_CALLBACK (sit_window_destroy),
 		    NULL);
 
-  content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+  content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_box_append (GTK_BOX (content_area), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_box_append (SIT_BOX (content_area), vbox);
 
-  grid = gtk_grid_new ();
-  gtk_box_append (GTK_BOX (content_area), grid);
+  grid = sit_grid_new ();
+  sit_box_append (SIT_BOX (content_area), grid);
 
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 5);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 5);
-  gtk_widget_set_size_request (grid, 250, 250);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 5);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 5);
+  sit_widget_set_size_request (grid, 250, 250);
 
-  hgroup1 = gtk_size_group_new (GTK_SIZE_GROUP_HORIZONTAL);
-  hgroup2 = gtk_size_group_new (GTK_SIZE_GROUP_HORIZONTAL);
-  vgroup1 = gtk_size_group_new (GTK_SIZE_GROUP_VERTICAL);
-  vgroup2 = gtk_size_group_new (GTK_SIZE_GROUP_VERTICAL);
+  hgroup1 = sit_size_group_new (SIT_SIZE_GROUP_HORIZONTAL);
+  hgroup2 = sit_size_group_new (SIT_SIZE_GROUP_HORIZONTAL);
+  vgroup1 = sit_size_group_new (SIT_SIZE_GROUP_VERTICAL);
+  vgroup2 = sit_size_group_new (SIT_SIZE_GROUP_VERTICAL);
 
-  main_button = gtk_button_new_with_label ("X");
-  gtk_widget_set_hexpand (main_button, TRUE);
-  gtk_widget_set_vexpand (main_button, TRUE);
-  gtk_widget_set_halign (main_button, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (main_button, GTK_ALIGN_CENTER);
-  gtk_grid_attach (GTK_GRID (grid), main_button, 0, 0, 1, 1);
+  main_button = sit_button_new_with_label ("X");
+  sit_widget_set_hexpand (main_button, TRUE);
+  sit_widget_set_vexpand (main_button, TRUE);
+  sit_widget_set_halign (main_button, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (main_button, SIT_ALIGN_CENTER);
+  sit_grid_attach (SIT_GRID (grid), main_button, 0, 0, 1, 1);
   
-  gtk_size_group_add_widget (master_size_group, main_button);
-  gtk_size_group_add_widget (hgroup1, main_button);
-  gtk_size_group_add_widget (vgroup1, main_button);
-  gtk_widget_set_size_request (gtk_button_get_child (GTK_BUTTON (main_button)),
+  sit_size_group_add_widget (master_size_group, main_button);
+  sit_size_group_add_widget (hgroup1, main_button);
+  sit_size_group_add_widget (vgroup1, main_button);
+  sit_widget_set_size_request (sit_button_get_child (SIT_BUTTON (main_button)),
 			       SIZE_GROUP_INITIAL_SIZE,
 			       SIZE_GROUP_INITIAL_SIZE);
 
-  button = gtk_button_new ();
-  gtk_widget_set_hexpand (button, TRUE);
-  gtk_widget_set_vexpand (button, TRUE);
-  gtk_widget_set_halign (button, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
-  gtk_grid_attach (GTK_GRID (grid), button, 1, 0, 1, 1);
+  button = sit_button_new ();
+  sit_widget_set_hexpand (button, TRUE);
+  sit_widget_set_vexpand (button, TRUE);
+  sit_widget_set_halign (button, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (button, SIT_ALIGN_CENTER);
+  sit_grid_attach (SIT_GRID (grid), button, 1, 0, 1, 1);
 
-  gtk_size_group_add_widget (vgroup1, button);
-  gtk_size_group_add_widget (vgroup2, button);
+  sit_size_group_add_widget (vgroup1, button);
+  sit_size_group_add_widget (vgroup2, button);
 
-  button = gtk_button_new ();
-  gtk_widget_set_hexpand (button, TRUE);
-  gtk_widget_set_vexpand (button, TRUE);
-  gtk_widget_set_halign (button, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
-  gtk_grid_attach (GTK_GRID (grid), button, 0, 1, 1, 1);
+  button = sit_button_new ();
+  sit_widget_set_hexpand (button, TRUE);
+  sit_widget_set_vexpand (button, TRUE);
+  sit_widget_set_halign (button, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (button, SIT_ALIGN_CENTER);
+  sit_grid_attach (SIT_GRID (grid), button, 0, 1, 1, 1);
 
-  gtk_size_group_add_widget (hgroup1, button);
-  gtk_size_group_add_widget (hgroup2, button);
+  sit_size_group_add_widget (hgroup1, button);
+  sit_size_group_add_widget (hgroup2, button);
 
-  button = gtk_button_new ();
-  gtk_widget_set_hexpand (button, TRUE);
-  gtk_widget_set_vexpand (button, TRUE);
-  gtk_widget_set_halign (button, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
-  gtk_grid_attach (GTK_GRID (grid), button, 1, 1, 1, 1);
+  button = sit_button_new ();
+  sit_widget_set_hexpand (button, TRUE);
+  sit_widget_set_vexpand (button, TRUE);
+  sit_widget_set_halign (button, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (button, SIT_ALIGN_CENTER);
+  sit_grid_attach (SIT_GRID (grid), button, 1, 1, 1, 1);
 
-  gtk_size_group_add_widget (hgroup2, button);
-  gtk_size_group_add_widget (vgroup2, button);
+  sit_size_group_add_widget (hgroup2, button);
+  sit_size_group_add_widget (vgroup2, button);
 
   g_object_unref (hgroup1);
   g_object_unref (hgroup2);
   g_object_unref (vgroup1);
   g_object_unref (vgroup2);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-  gtk_box_append (GTK_BOX (content_area), hbox);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+  sit_box_append (SIT_BOX (content_area), hbox);
 
-  spin_button = gtk_spin_button_new_with_range (1, 100, 1);
-  gtk_spin_button_set_value (GTK_SPIN_BUTTON (spin_button), SIZE_GROUP_INITIAL_SIZE);
-  gtk_widget_set_hexpand (spin_button, TRUE);
-  gtk_box_append (GTK_BOX (hbox), spin_button);
+  spin_button = sit_spin_button_new_with_range (1, 100, 1);
+  sit_spin_button_set_value (SIT_SPIN_BUTTON (spin_button), SIZE_GROUP_INITIAL_SIZE);
+  sit_widget_set_hexpand (spin_button, TRUE);
+  sit_box_append (SIT_BOX (hbox), spin_button);
   g_signal_connect (spin_button, "value_changed",
 		    G_CALLBACK (size_group_hsize_changed), main_button);
 
-  spin_button = gtk_spin_button_new_with_range (1, 100, 1);
-  gtk_spin_button_set_value (GTK_SPIN_BUTTON (spin_button), SIZE_GROUP_INITIAL_SIZE);
-  gtk_widget_set_hexpand (spin_button, TRUE);
-  gtk_box_append (GTK_BOX (hbox), spin_button);
+  spin_button = sit_spin_button_new_with_range (1, 100, 1);
+  sit_spin_button_set_value (SIT_SPIN_BUTTON (spin_button), SIZE_GROUP_INITIAL_SIZE);
+  sit_widget_set_hexpand (spin_button, TRUE);
+  sit_box_append (SIT_BOX (hbox), spin_button);
   g_signal_connect (spin_button, "value_changed",
 		    G_CALLBACK (size_group_vsize_changed), main_button);
 
@@ -2259,126 +2259,126 @@ create_size_group_window (GdkDisplay   *display,
 }
 
 static void
-create_size_groups (GtkWidget *widget)
+create_size_groups (SitWidget *widget)
 {
-  static GtkWidget *window1 = NULL;
-  static GtkWidget *window2 = NULL;
-  static GtkSizeGroup *master_size_group;
+  static SitWidget *window1 = NULL;
+  static SitWidget *window2 = NULL;
+  static SitSizeGroup *master_size_group;
 
   if (!master_size_group)
-    master_size_group = gtk_size_group_new (GTK_SIZE_GROUP_BOTH);
+    master_size_group = sit_size_group_new (SIT_SIZE_GROUP_BOTH);
 
   if (!window1)
     {
-      window1 = create_size_group_window (gtk_widget_get_display (widget),
+      window1 = create_size_group_window (sit_widget_get_display (widget),
                                           master_size_group);
       g_object_add_weak_pointer (G_OBJECT (window1), (gpointer *)&window1);
     }
 
   if (!window2)
     {
-      window2 = create_size_group_window (gtk_widget_get_display (widget),
+      window2 = create_size_group_window (sit_widget_get_display (widget),
                                           master_size_group);
       g_object_add_weak_pointer (G_OBJECT (window2), (gpointer *)&window2);
     }
 
-  if (gtk_widget_get_visible (window1) && gtk_widget_get_visible (window2))
+  if (sit_widget_get_visible (window1) && sit_widget_get_visible (window2))
     {
-      gtk_window_destroy (GTK_WINDOW (window1));
-      gtk_window_destroy (GTK_WINDOW (window2));
+      sit_window_destroy (SIT_WINDOW (window1));
+      sit_window_destroy (SIT_WINDOW (window2));
     }
   else
     {
-      if (!gtk_widget_get_visible (window1))
-	gtk_widget_show (window1);
-      if (!gtk_widget_get_visible (window2))
-	gtk_widget_show (window2);
+      if (!sit_widget_get_visible (window1))
+	sit_widget_show (window1);
+      if (!sit_widget_get_visible (window2))
+	sit_widget_show (window2);
     }
 }
 
 /*
- * GtkSpinButton
+ * SitSpinButton
  */
 
-static GtkWidget *spinner1;
+static SitWidget *spinner1;
 
 static void
-toggle_snap (GtkWidget *widget, GtkSpinButton *spin)
+toggle_snap (SitWidget *widget, SitSpinButton *spin)
 {
-  gtk_spin_button_set_snap_to_ticks (spin,
-                                     gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget)));
+  sit_spin_button_set_snap_to_ticks (spin,
+                                     sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget)));
 }
 
 static void
-toggle_numeric (GtkWidget *widget, GtkSpinButton *spin)
+toggle_numeric (SitWidget *widget, SitSpinButton *spin)
 {
-  gtk_spin_button_set_numeric (spin,
-                               gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget)));
+  sit_spin_button_set_numeric (spin,
+                               sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget)));
 }
 
 static void
-change_digits (GtkWidget *widget, GtkSpinButton *spin)
+change_digits (SitWidget *widget, SitSpinButton *spin)
 {
-  gtk_spin_button_set_digits (GTK_SPIN_BUTTON (spinner1),
-			      gtk_spin_button_get_value_as_int (spin));
+  sit_spin_button_set_digits (SIT_SPIN_BUTTON (spinner1),
+			      sit_spin_button_get_value_as_int (spin));
 }
 
 static void
-get_value (GtkWidget *widget, gpointer data)
+get_value (SitWidget *widget, gpointer data)
 {
   char buf[32];
-  GtkLabel *label;
-  GtkSpinButton *spin;
+  SitLabel *label;
+  SitSpinButton *spin;
 
-  spin = GTK_SPIN_BUTTON (spinner1);
-  label = GTK_LABEL (g_object_get_data (G_OBJECT (widget), "user_data"));
+  spin = SIT_SPIN_BUTTON (spinner1);
+  label = SIT_LABEL (g_object_get_data (G_OBJECT (widget), "user_data"));
   if (GPOINTER_TO_INT (data) == 1)
-    sprintf (buf, "%d", gtk_spin_button_get_value_as_int (spin));
+    sprintf (buf, "%d", sit_spin_button_get_value_as_int (spin));
   else
     sprintf (buf, "%0.*f",
-             gtk_spin_button_get_digits (spin),
-             gtk_spin_button_get_value (spin));
+             sit_spin_button_get_digits (spin),
+             sit_spin_button_get_value (spin));
 
-  gtk_label_set_text (label, buf);
+  sit_label_set_text (label, buf);
 }
 
 static void
-get_spin_value (GtkWidget *widget, gpointer data)
+get_spin_value (SitWidget *widget, gpointer data)
 {
   char *buffer;
-  GtkLabel *label;
-  GtkSpinButton *spin;
+  SitLabel *label;
+  SitSpinButton *spin;
 
-  spin = GTK_SPIN_BUTTON (widget);
-  label = GTK_LABEL (data);
+  spin = SIT_SPIN_BUTTON (widget);
+  label = SIT_LABEL (data);
 
   buffer = g_strdup_printf ("%0.*f",
-                            gtk_spin_button_get_digits (spin),
-			    gtk_spin_button_get_value (spin));
-  gtk_label_set_text (label, buffer);
+                            sit_spin_button_get_digits (spin),
+			    sit_spin_button_get_value (spin));
+  sit_label_set_text (label, buffer);
 
   g_free (buffer);
 }
 
 static int
-spin_button_time_output_func (GtkSpinButton *spin_button)
+spin_button_time_output_func (SitSpinButton *spin_button)
 {
-  GtkAdjustment *adjustment;
+  SitAdjustment *adjustment;
   static char buf[6];
   double hours;
   double minutes;
 
-  adjustment = gtk_spin_button_get_adjustment (spin_button);
-  hours = gtk_adjustment_get_value (adjustment) / 60.0;
+  adjustment = sit_spin_button_get_adjustment (spin_button);
+  hours = sit_adjustment_get_value (adjustment) / 60.0;
   minutes = (fabs(floor (hours) - hours) < 1e-5) ? 0.0 : 30;
   sprintf (buf, "%02.0f:%02.0f", floor (hours), minutes);
-  if (strcmp (buf, gtk_editable_get_text (GTK_EDITABLE (spin_button))))
-    gtk_editable_set_text (GTK_EDITABLE (spin_button), buf);
+  if (strcmp (buf, sit_editable_get_text (SIT_EDITABLE (spin_button))))
+    sit_editable_set_text (SIT_EDITABLE (spin_button), buf);
   return TRUE;
 }
 
 static int
-spin_button_month_input_func (GtkSpinButton *spin_button,
+spin_button_month_input_func (SitSpinButton *spin_button,
 			      double        *new_val)
 {
   int i;
@@ -2391,7 +2391,7 @@ spin_button_month_input_func (GtkSpinButton *spin_button,
   for (i = 1; i <= 12; i++)
     {
       tmp1 = g_ascii_strup (month[i - 1], -1);
-      tmp2 = g_ascii_strup (gtk_editable_get_text (GTK_EDITABLE (spin_button)), -1);
+      tmp2 = g_ascii_strup (sit_editable_get_text (SIT_EDITABLE (spin_button)), -1);
       if (strstr (tmp1, tmp2) == tmp1)
 	found = TRUE;
       g_free (tmp1);
@@ -2402,142 +2402,142 @@ spin_button_month_input_func (GtkSpinButton *spin_button,
   if (!found)
     {
       *new_val = 0.0;
-      return GTK_INPUT_ERROR;
+      return SIT_INPUT_ERROR;
     }
   *new_val = (double) i;
   return TRUE;
 }
 
 static int
-spin_button_month_output_func (GtkSpinButton *spin_button)
+spin_button_month_output_func (SitSpinButton *spin_button)
 {
-  GtkAdjustment *adjustment;
+  SitAdjustment *adjustment;
   double value;
   int i;
   static const char *month[12] = { "January", "February", "March", "April",
 			      "May", "June", "July", "August", "September",
 			      "October", "November", "December" };
 
-  adjustment = gtk_spin_button_get_adjustment (spin_button);
-  value = gtk_adjustment_get_value (adjustment);
+  adjustment = sit_spin_button_get_adjustment (spin_button);
+  value = sit_adjustment_get_value (adjustment);
   for (i = 1; i <= 12; i++)
     if (fabs (value - (double)i) < 1e-5)
       {
-        if (strcmp (month[i-1], gtk_editable_get_text (GTK_EDITABLE (spin_button))))
-          gtk_editable_set_text (GTK_EDITABLE (spin_button), month[i-1]);
+        if (strcmp (month[i-1], sit_editable_get_text (SIT_EDITABLE (spin_button))))
+          sit_editable_set_text (SIT_EDITABLE (spin_button), month[i-1]);
       }
   return TRUE;
 }
 
 static int
-spin_button_hex_input_func (GtkSpinButton *spin_button,
+spin_button_hex_input_func (SitSpinButton *spin_button,
 			    double        *new_val)
 {
   const char *buf;
   char *err;
   double res;
 
-  buf = gtk_editable_get_text (GTK_EDITABLE (spin_button));
+  buf = sit_editable_get_text (SIT_EDITABLE (spin_button));
   res = strtol(buf, &err, 16);
   *new_val = res;
   if (*err)
-    return GTK_INPUT_ERROR;
+    return SIT_INPUT_ERROR;
   else
     return TRUE;
 }
 
 static int
-spin_button_hex_output_func (GtkSpinButton *spin_button)
+spin_button_hex_output_func (SitSpinButton *spin_button)
 {
-  GtkAdjustment *adjustment;
+  SitAdjustment *adjustment;
   static char buf[7];
   double val;
 
-  adjustment = gtk_spin_button_get_adjustment (spin_button);
-  val = gtk_adjustment_get_value (adjustment);
+  adjustment = sit_spin_button_get_adjustment (spin_button);
+  val = sit_adjustment_get_value (adjustment);
   if (fabs (val) < 1e-5)
     sprintf (buf, "0x00");
   else
     sprintf (buf, "0x%.2X", (int) val);
-  if (strcmp (buf, gtk_editable_get_text (GTK_EDITABLE (spin_button))))
-    gtk_editable_set_text (GTK_EDITABLE (spin_button), buf);
+  if (strcmp (buf, sit_editable_get_text (SIT_EDITABLE (spin_button))))
+    sit_editable_set_text (SIT_EDITABLE (spin_button), buf);
 
   return TRUE;
 }
 
 static void
-create_spins (GtkWidget *widget)
+create_spins (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *frame;
-  GtkWidget *hbox;
-  GtkWidget *main_vbox;
-  GtkWidget *vbox;
-  GtkWidget *vbox2;
-  GtkWidget *spinner2;
-  GtkWidget *spinner;
-  GtkWidget *button;
-  GtkWidget *label;
-  GtkWidget *val_label;
-  GtkAdjustment *adjustment;
+  static SitWidget *window = NULL;
+  SitWidget *frame;
+  SitWidget *hbox;
+  SitWidget *main_vbox;
+  SitWidget *vbox;
+  SitWidget *vbox2;
+  SitWidget *spinner2;
+  SitWidget *spinner;
+  SitWidget *button;
+  SitWidget *label;
+  SitWidget *val_label;
+  SitAdjustment *adjustment;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkSpinButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitSpinButton");
 
-      main_vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_window_set_child (GTK_WINDOW (window), main_vbox);
+      main_vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_window_set_child (SIT_WINDOW (window), main_vbox);
 
-      frame = gtk_frame_new ("Not accelerated");
-      gtk_box_append (GTK_BOX (main_vbox), frame);
+      frame = sit_frame_new ("Not accelerated");
+      sit_box_append (SIT_BOX (main_vbox), frame);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_frame_set_child (GTK_FRAME (frame), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_frame_set_child (SIT_FRAME (frame), vbox);
 
       /* Time, month, hex spinners */
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_widget_set_hexpand (vbox2, TRUE);
-      gtk_box_append (GTK_BOX (hbox), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_widget_set_hexpand (vbox2, TRUE);
+      sit_box_append (SIT_BOX (hbox), vbox2);
 
-      label = gtk_label_new ("Time :");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), label);
+      label = sit_label_new ("Time :");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), label);
 
-      adjustment = gtk_adjustment_new (0, 0, 1410, 30, 60, 0);
-      spinner = gtk_spin_button_new (adjustment, 0, 0);
-      gtk_editable_set_editable (GTK_EDITABLE (spinner), FALSE);
+      adjustment = sit_adjustment_new (0, 0, 1410, 30, 60, 0);
+      spinner = sit_spin_button_new (adjustment, 0, 0);
+      sit_editable_set_editable (SIT_EDITABLE (spinner), FALSE);
       g_signal_connect (spinner,
 			"output",
 			G_CALLBACK (spin_button_time_output_func),
 			NULL);
-      gtk_spin_button_set_wrap (GTK_SPIN_BUTTON (spinner), TRUE);
-      gtk_editable_set_width_chars (GTK_EDITABLE (spinner), 5);
-      gtk_box_append (GTK_BOX (vbox2), spinner);
+      sit_spin_button_set_wrap (SIT_SPIN_BUTTON (spinner), TRUE);
+      sit_editable_set_width_chars (SIT_EDITABLE (spinner), 5);
+      sit_box_append (SIT_BOX (vbox2), spinner);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_widget_set_hexpand (vbox2, TRUE);
-      gtk_box_append (GTK_BOX (hbox), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_widget_set_hexpand (vbox2, TRUE);
+      sit_box_append (SIT_BOX (hbox), vbox2);
 
-      label = gtk_label_new ("Month :");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), label);
+      label = sit_label_new ("Month :");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), label);
 
-      adjustment = gtk_adjustment_new (1.0, 1.0, 12.0, 1.0,
+      adjustment = sit_adjustment_new (1.0, 1.0, 12.0, 1.0,
 						  5.0, 0.0);
-      spinner = gtk_spin_button_new (adjustment, 0, 0);
-      gtk_spin_button_set_update_policy (GTK_SPIN_BUTTON (spinner),
-					 GTK_UPDATE_IF_VALID);
+      spinner = sit_spin_button_new (adjustment, 0, 0);
+      sit_spin_button_set_update_policy (SIT_SPIN_BUTTON (spinner),
+					 SIT_UPDATE_IF_VALID);
       g_signal_connect (spinner,
 			"input",
 			G_CALLBACK (spin_button_month_input_func),
@@ -2546,22 +2546,22 @@ create_spins (GtkWidget *widget)
 			"output",
 			G_CALLBACK (spin_button_month_output_func),
 			NULL);
-      gtk_spin_button_set_wrap (GTK_SPIN_BUTTON (spinner), TRUE);
-      gtk_editable_set_width_chars (GTK_EDITABLE (spinner), 9);
-      gtk_box_append (GTK_BOX (vbox2), spinner);
+      sit_spin_button_set_wrap (SIT_SPIN_BUTTON (spinner), TRUE);
+      sit_editable_set_width_chars (SIT_EDITABLE (spinner), 9);
+      sit_box_append (SIT_BOX (vbox2), spinner);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_widget_set_hexpand (vbox2, TRUE);
-      gtk_box_append (GTK_BOX (hbox), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_widget_set_hexpand (vbox2, TRUE);
+      sit_box_append (SIT_BOX (hbox), vbox2);
 
-      label = gtk_label_new ("Hex :");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), label);
+      label = sit_label_new ("Hex :");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), label);
 
-      adjustment = gtk_adjustment_new (0, 0, 255, 1, 16, 0);
-      spinner = gtk_spin_button_new (adjustment, 0, 0);
-      gtk_editable_set_editable (GTK_EDITABLE (spinner), TRUE);
+      adjustment = sit_adjustment_new (0, 0, 255, 1, 16, 0);
+      spinner = sit_spin_button_new (adjustment, 0, 0);
+      sit_editable_set_editable (SIT_EDITABLE (spinner), TRUE);
       g_signal_connect (spinner,
 			"input",
 			G_CALLBACK (spin_button_hex_input_func),
@@ -2570,121 +2570,121 @@ create_spins (GtkWidget *widget)
 			"output",
 			G_CALLBACK (spin_button_hex_output_func),
 			NULL);
-      gtk_spin_button_set_wrap (GTK_SPIN_BUTTON (spinner), TRUE);
-      gtk_editable_set_width_chars (GTK_EDITABLE (spinner), 4);
-      gtk_box_append (GTK_BOX (vbox2), spinner);
+      sit_spin_button_set_wrap (SIT_SPIN_BUTTON (spinner), TRUE);
+      sit_editable_set_width_chars (SIT_EDITABLE (spinner), 4);
+      sit_box_append (SIT_BOX (vbox2), spinner);
 
-      frame = gtk_frame_new ("Accelerated");
-      gtk_box_append (GTK_BOX (main_vbox), frame);
+      frame = sit_frame_new ("Accelerated");
+      sit_box_append (SIT_BOX (main_vbox), frame);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_frame_set_child (GTK_FRAME (frame), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_frame_set_child (SIT_FRAME (frame), vbox);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_append (GTK_BOX (hbox), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_append (SIT_BOX (hbox), vbox2);
 
-      label = gtk_label_new ("Value :");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), label);
+      label = sit_label_new ("Value :");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), label);
 
-      adjustment = gtk_adjustment_new (0.0, -10000.0, 10000.0,
+      adjustment = sit_adjustment_new (0.0, -10000.0, 10000.0,
 						  0.5, 100.0, 0.0);
-      spinner1 = gtk_spin_button_new (adjustment, 1.0, 2);
-      gtk_spin_button_set_wrap (GTK_SPIN_BUTTON (spinner1), TRUE);
-      gtk_box_append (GTK_BOX (vbox2), spinner1);
+      spinner1 = sit_spin_button_new (adjustment, 1.0, 2);
+      sit_spin_button_set_wrap (SIT_SPIN_BUTTON (spinner1), TRUE);
+      sit_box_append (SIT_BOX (vbox2), spinner1);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_append (GTK_BOX (hbox), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_append (SIT_BOX (hbox), vbox2);
 
-      label = gtk_label_new ("Digits :");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), label);
+      label = sit_label_new ("Digits :");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), label);
 
-      adjustment = gtk_adjustment_new (2, 1, 15, 1, 1, 0);
-      spinner2 = gtk_spin_button_new (adjustment, 0.0, 0);
+      adjustment = sit_adjustment_new (2, 1, 15, 1, 1, 0);
+      spinner2 = sit_spin_button_new (adjustment, 0.0, 0);
       g_signal_connect (adjustment, "value_changed",
 			G_CALLBACK (change_digits),
 			spinner2);
-      gtk_box_append (GTK_BOX (vbox2), spinner2);
+      sit_box_append (SIT_BOX (vbox2), spinner2);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      button = gtk_check_button_new_with_label ("Snap to 0.5-ticks");
+      button = sit_check_button_new_with_label ("Snap to 0.5-ticks");
       g_signal_connect (button, "clicked",
 			G_CALLBACK (toggle_snap),
 			spinner1);
-      gtk_box_append (GTK_BOX (vbox), button);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+      sit_box_append (SIT_BOX (vbox), button);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
 
-      button = gtk_check_button_new_with_label ("Numeric only input mode");
+      button = sit_check_button_new_with_label ("Numeric only input mode");
       g_signal_connect (button, "clicked",
 			G_CALLBACK (toggle_numeric),
 			spinner1);
-      gtk_box_append (GTK_BOX (vbox), button);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+      sit_box_append (SIT_BOX (vbox), button);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
 
-      val_label = gtk_label_new ("");
+      val_label = sit_label_new ("");
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      button = gtk_button_new_with_label ("Value as Int");
-      gtk_widget_set_hexpand (button, TRUE);
+      button = sit_button_new_with_label ("Value as Int");
+      sit_widget_set_hexpand (button, TRUE);
       g_object_set_data (G_OBJECT (button), "user_data", val_label);
       g_signal_connect (button, "clicked",
 			G_CALLBACK (get_value),
 			GINT_TO_POINTER (1));
-      gtk_box_append (GTK_BOX (hbox), button);
+      sit_box_append (SIT_BOX (hbox), button);
 
-      button = gtk_button_new_with_label ("Value as Float");
-      gtk_widget_set_hexpand (button, TRUE);
+      button = sit_button_new_with_label ("Value as Float");
+      sit_widget_set_hexpand (button, TRUE);
       g_object_set_data (G_OBJECT (button), "user_data", val_label);
       g_signal_connect (button, "clicked",
 			G_CALLBACK (get_value),
 			GINT_TO_POINTER (2));
-      gtk_box_append (GTK_BOX (hbox), button);
+      sit_box_append (SIT_BOX (hbox), button);
 
-      gtk_box_append (GTK_BOX (vbox), val_label);
-      gtk_label_set_text (GTK_LABEL (val_label), "0");
+      sit_box_append (SIT_BOX (vbox), val_label);
+      sit_label_set_text (SIT_LABEL (val_label), "0");
 
-      frame = gtk_frame_new ("Using Convenience Constructor");
-      gtk_box_append (GTK_BOX (main_vbox), frame);
+      frame = sit_frame_new ("Using Convenience Constructor");
+      sit_box_append (SIT_BOX (main_vbox), frame);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_frame_set_child (GTK_FRAME (frame), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_frame_set_child (SIT_FRAME (frame), hbox);
 
-      val_label = gtk_label_new ("0.0");
-      gtk_widget_set_hexpand (val_label, TRUE);
+      val_label = sit_label_new ("0.0");
+      sit_widget_set_hexpand (val_label, TRUE);
 
-      spinner = gtk_spin_button_new_with_range (0.0, 10.0, 0.009);
-      gtk_widget_set_hexpand (spinner, TRUE);
-      gtk_spin_button_set_value (GTK_SPIN_BUTTON (spinner), 0.0);
+      spinner = sit_spin_button_new_with_range (0.0, 10.0, 0.009);
+      sit_widget_set_hexpand (spinner, TRUE);
+      sit_spin_button_set_value (SIT_SPIN_BUTTON (spinner), 0.0);
       g_signal_connect (spinner, "value_changed",
 			G_CALLBACK (get_spin_value), val_label);
-      gtk_box_append (GTK_BOX (hbox), spinner);
-      gtk_box_append (GTK_BOX (hbox), val_label);
+      sit_box_append (SIT_BOX (hbox), spinner);
+      sit_box_append (SIT_BOX (hbox), val_label);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (main_vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (main_vbox), hbox);
 
-      button = gtk_button_new_with_label ("Close");
-      gtk_widget_set_hexpand (button, TRUE);
+      button = sit_button_new_with_label ("Close");
+      sit_widget_set_hexpand (button, TRUE);
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (hbox), button);
+      sit_box_append (SIT_BOX (hbox), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 
@@ -2693,7 +2693,7 @@ create_spins (GtkWidget *widget)
  */
 
 static void
-cursor_draw (GtkDrawingArea *darea,
+cursor_draw (SitDrawingArea *darea,
 	     cairo_t        *cr,
              int             width,
              int             height,
@@ -2752,33 +2752,33 @@ static const char *cursor_names[] = {
   NULL
 };
 
-static GtkTreeModel *
+static SitTreeModel *
 cursor_model (void)
 {
-  GtkListStore *store;
+  SitListStore *store;
   int i;
-  store = gtk_list_store_new (1, G_TYPE_STRING);
+  store = sit_list_store_new (1, G_TYPE_STRING);
 
   for (i = 0; i < G_N_ELEMENTS (cursor_names); i++)
-    gtk_list_store_insert_with_values (store, NULL, -1, 0, cursor_names[i], -1);
+    sit_list_store_insert_with_values (store, NULL, -1, 0, cursor_names[i], -1);
 
-  return (GtkTreeModel *)store;
+  return (SitTreeModel *)store;
 }
 
 static void
-cursor_pressed_cb (GtkGesture *gesture,
+cursor_pressed_cb (SitGesture *gesture,
                    int         n_pressed,
                    double      x,
                    double      y,
-                   GtkWidget  *entry)
+                   SitWidget  *entry)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
   const char *name;
   int i;
   const int n = G_N_ELEMENTS (cursor_names);
   int button;
 
-  widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (gesture));
+  widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
 
   name = (const char *)g_object_get_data (G_OBJECT (widget), "name");
   if (name != NULL)
@@ -2790,23 +2790,23 @@ cursor_pressed_cb (GtkGesture *gesture,
   else
     i = 0;
 
-  button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
+  button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
   if (button == GDK_BUTTON_PRIMARY)
     i = (i + 1) % n;
   else
     i = (i + n - 1) % n;
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), cursor_names[i]);
+  sit_editable_set_text (SIT_EDITABLE (entry), cursor_names[i]);
 }
 
 static void
-set_cursor_from_name (GtkWidget *entry,
-                      GtkWidget *widget)
+set_cursor_from_name (SitWidget *entry,
+                      SitWidget *widget)
 {
   const char *name;
 
-  name = gtk_editable_get_text (GTK_EDITABLE (entry));
-  gtk_widget_set_cursor_from_name (widget, name);
+  name = sit_editable_get_text (SIT_EDITABLE (entry));
+  sit_widget_set_cursor_from_name (widget, name);
 
   g_object_set_data_full (G_OBJECT (widget), "name", g_strdup (name), g_free);
 }
@@ -2819,23 +2819,23 @@ set_cursor_from_name (GtkWidget *entry,
 #endif
 
 static void
-change_cursor_theme (GtkWidget *widget,
+change_cursor_theme (SitWidget *widget,
                      gpointer   data)
 {
 #if defined(GDK_WINDOWING_X11) || defined (GDK_WINDOWING_WAYLAND)
   const char *theme;
   int size;
   GdkDisplay *display;
-  GtkWidget *entry;
-  GtkWidget *spin;
+  SitWidget *entry;
+  SitWidget *spin;
 
-  entry = gtk_widget_get_next_sibling (gtk_widget_get_first_child (GTK_WIDGET (data)));
-  spin = gtk_widget_get_next_sibling (entry);
+  entry = sit_widget_get_next_sibling (sit_widget_get_first_child (SIT_WIDGET (data)));
+  spin = sit_widget_get_next_sibling (entry);
 
-  theme = gtk_editable_get_text (GTK_EDITABLE (entry));
-  size = (int) gtk_spin_button_get_value (GTK_SPIN_BUTTON (spin));
+  theme = sit_editable_get_text (SIT_EDITABLE (entry));
+  size = (int) sit_spin_button_get_value (SIT_SPIN_BUTTON (spin));
 
-  display = gtk_widget_get_display (widget);
+  display = sit_widget_get_display (widget);
 #ifdef GDK_WINDOWING_X11
   if (GDK_IS_X11_DISPLAY (display))
     gdk_x11_display_set_cursor_theme (display, theme, size);
@@ -2849,74 +2849,74 @@ change_cursor_theme (GtkWidget *widget,
 
 
 static void
-create_cursors (GtkWidget *widget)
+create_cursors (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *frame;
-  GtkWidget *hbox;
-  GtkWidget *main_vbox;
-  GtkWidget *vbox;
-  GtkWidget *darea;
-  GtkWidget *button;
-  GtkWidget *label;
-  GtkWidget *any;
-  GtkWidget *entry;
-  GtkWidget *size;
-  GtkEntryCompletion *completion;
-  GtkTreeModel *model;
+  static SitWidget *window = NULL;
+  SitWidget *frame;
+  SitWidget *hbox;
+  SitWidget *main_vbox;
+  SitWidget *vbox;
+  SitWidget *darea;
+  SitWidget *button;
+  SitWidget *label;
+  SitWidget *any;
+  SitWidget *entry;
+  SitWidget *size;
+  SitEntryCompletion *completion;
+  SitTreeModel *model;
   gboolean cursor_demo = FALSE;
-  GtkGesture *gesture;
+  SitGesture *gesture;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "Cursors");
+      sit_window_set_title (SIT_WINDOW (window), "Cursors");
 
-      main_vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_window_set_child (GTK_WINDOW (window), main_vbox);
+      main_vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_window_set_child (SIT_WINDOW (window), main_vbox);
 
-      vbox = g_object_new (GTK_TYPE_BOX,
-                           "orientation", GTK_ORIENTATION_VERTICAL,
+      vbox = g_object_new (SIT_TYPE_BOX,
+                           "orientation", SIT_ORIENTATION_VERTICAL,
                            "homogeneous", FALSE,
                            "spacing", 5,
                            NULL);
-      gtk_box_append (GTK_BOX (main_vbox), vbox);
+      sit_box_append (SIT_BOX (main_vbox), vbox);
 
 #ifdef GDK_WINDOWING_X11
-      if (GDK_IS_X11_DISPLAY (gtk_widget_get_display (vbox)))
+      if (GDK_IS_X11_DISPLAY (sit_widget_get_display (vbox)))
         cursor_demo = TRUE;
 #endif
 #ifdef GDK_WINDOWING_WAYLAND
-      if (GDK_IS_WAYLAND_DISPLAY (gtk_widget_get_display (vbox)))
+      if (GDK_IS_WAYLAND_DISPLAY (sit_widget_get_display (vbox)))
         cursor_demo = TRUE;
 #endif
 
     if (cursor_demo)
         {
-          hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-          gtk_widget_set_margin_top (hbox, 5);
-          gtk_widget_set_margin_bottom (hbox, 5);
-          gtk_widget_set_margin_start (hbox, 5);
-          gtk_widget_set_margin_end (hbox, 5);
-          gtk_box_append (GTK_BOX (vbox), hbox);
+          hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+          sit_widget_set_margin_top (hbox, 5);
+          sit_widget_set_margin_bottom (hbox, 5);
+          sit_widget_set_margin_start (hbox, 5);
+          sit_widget_set_margin_end (hbox, 5);
+          sit_box_append (SIT_BOX (vbox), hbox);
 
-          label = gtk_label_new ("Cursor Theme:");
-          gtk_widget_set_halign (label, GTK_ALIGN_START);
-          gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-          gtk_box_append (GTK_BOX (hbox), label);
+          label = sit_label_new ("Cursor Theme:");
+          sit_widget_set_halign (label, SIT_ALIGN_START);
+          sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+          sit_box_append (SIT_BOX (hbox), label);
 
-          entry = gtk_entry_new ();
-          gtk_editable_set_text (GTK_EDITABLE (entry), "default");
-          gtk_box_append (GTK_BOX (hbox), entry);
+          entry = sit_entry_new ();
+          sit_editable_set_text (SIT_EDITABLE (entry), "default");
+          sit_box_append (SIT_BOX (hbox), entry);
 
-          size = gtk_spin_button_new_with_range (1.0, 128.0, 1.0);
-          gtk_spin_button_set_value (GTK_SPIN_BUTTON (size), 24.0);
-          gtk_widget_set_hexpand (size, TRUE);
-          gtk_box_append (GTK_BOX (hbox), size);
+          size = sit_spin_button_new_with_range (1.0, 128.0, 1.0);
+          sit_spin_button_set_value (SIT_SPIN_BUTTON (size), 24.0);
+          sit_widget_set_hexpand (size, TRUE);
+          sit_box_append (SIT_BOX (hbox), size);
 
           g_signal_connect (entry, "changed",
                             G_CALLBACK (change_cursor_theme), hbox);
@@ -2924,191 +2924,191 @@ create_cursors (GtkWidget *widget)
                             G_CALLBACK (change_cursor_theme), hbox);
         }
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-      gtk_widget_set_margin_top (hbox, 5);
-      gtk_widget_set_margin_bottom (hbox, 5);
-      gtk_widget_set_margin_start (hbox, 5);
-      gtk_widget_set_margin_end (hbox, 5);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+      sit_widget_set_margin_top (hbox, 5);
+      sit_widget_set_margin_bottom (hbox, 5);
+      sit_widget_set_margin_start (hbox, 5);
+      sit_widget_set_margin_end (hbox, 5);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      label = gtk_label_new ("Cursor Name:");
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (hbox), label);
+      label = sit_label_new ("Cursor Name:");
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (hbox), label);
 
-      entry = gtk_entry_new ();
+      entry = sit_entry_new ();
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-      completion = gtk_entry_completion_new ();
+      completion = sit_entry_completion_new ();
       model = cursor_model ();
-      gtk_entry_completion_set_model (completion, model);
-      gtk_entry_completion_set_text_column (completion, 0);
-      gtk_entry_set_completion (GTK_ENTRY (entry), completion);
+      sit_entry_completion_set_model (completion, model);
+      sit_entry_completion_set_text_column (completion, 0);
+      sit_entry_set_completion (SIT_ENTRY (entry), completion);
 
 G_GNUC_END_IGNORE_DEPRECATIONS
 
       g_object_unref (model);
-      gtk_widget_set_hexpand (entry, TRUE);
-      gtk_box_append (GTK_BOX (hbox), entry);
+      sit_widget_set_hexpand (entry, TRUE);
+      sit_box_append (SIT_BOX (hbox), entry);
 
       frame =
-	g_object_new (gtk_frame_get_type (),
+	g_object_new (sit_frame_get_type (),
 			"label_xalign", 0.5,
 			"label", "Cursor Area",
 			NULL);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      darea = gtk_drawing_area_new ();
-      gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (darea), 80);
-      gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (darea), 80);
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (darea), cursor_draw, NULL, NULL);
-      gtk_frame_set_child (GTK_FRAME (frame), darea);
-      gesture = gtk_gesture_click_new ();
-      gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (gesture), 0);
+      darea = sit_drawing_area_new ();
+      sit_drawing_area_set_content_width (SIT_DRAWING_AREA (darea), 80);
+      sit_drawing_area_set_content_height (SIT_DRAWING_AREA (darea), 80);
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (darea), cursor_draw, NULL, NULL);
+      sit_frame_set_child (SIT_FRAME (frame), darea);
+      gesture = sit_gesture_click_new ();
+      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), 0);
       g_signal_connect (gesture, "pressed", G_CALLBACK (cursor_pressed_cb), entry);
-      gtk_widget_add_controller (darea, GTK_EVENT_CONTROLLER (gesture));
+      sit_widget_add_controller (darea, SIT_EVENT_CONTROLLER (gesture));
 
       g_signal_connect (entry, "changed",
                         G_CALLBACK (set_cursor_from_name), darea);
 
 
-      any = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (main_vbox), any);
+      any = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (main_vbox), any);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_widget_set_margin_top (hbox, 10);
-      gtk_widget_set_margin_bottom (hbox, 10);
-      gtk_widget_set_margin_start (hbox, 10);
-      gtk_widget_set_margin_end (hbox, 10);
-      gtk_box_append (GTK_BOX (main_vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_widget_set_margin_top (hbox, 10);
+      sit_widget_set_margin_bottom (hbox, 10);
+      sit_widget_set_margin_start (hbox, 10);
+      sit_widget_set_margin_end (hbox, 10);
+      sit_box_append (SIT_BOX (main_vbox), hbox);
 
-      button = gtk_button_new_with_label ("Close");
-      gtk_widget_set_hexpand (button, TRUE);
+      button = sit_button_new_with_label ("Close");
+      sit_widget_set_hexpand (button, TRUE);
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (hbox), button);
+      sit_box_append (SIT_BOX (hbox), button);
 
-      gtk_window_present (GTK_WINDOW (window));
+      sit_window_present (SIT_WINDOW (window));
 
-      gtk_editable_set_text (GTK_EDITABLE (entry), "arrow");
+      sit_editable_set_text (SIT_EDITABLE (entry), "arrow");
     }
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkColorSelection
+ * SitColorSelection
  */
 
 static void
-create_color_selection (GtkWidget *widget)
+create_color_selection (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *picker;
-      GtkWidget *hbox;
-      GtkWidget *label;
+      SitWidget *picker;
+      SitWidget *hbox;
+      SitWidget *label;
 
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkColorButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitColorButton");
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
-      gtk_widget_set_margin_top (hbox, 5);
-      gtk_widget_set_margin_bottom (hbox, 5);
-      gtk_widget_set_margin_start (hbox, 5);
-      gtk_widget_set_margin_end (hbox, 5);
-      gtk_window_set_child (GTK_WINDOW (window), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 8);
+      sit_widget_set_margin_top (hbox, 5);
+      sit_widget_set_margin_bottom (hbox, 5);
+      sit_widget_set_margin_start (hbox, 5);
+      sit_widget_set_margin_end (hbox, 5);
+      sit_window_set_child (SIT_WINDOW (window), hbox);
       
-      label = gtk_label_new ("Pick a color");
-      gtk_box_append (GTK_BOX (hbox), label);
+      label = sit_label_new ("Pick a color");
+      sit_box_append (SIT_BOX (hbox), label);
 
-      picker = gtk_color_button_new ();
-      gtk_color_chooser_set_use_alpha (GTK_COLOR_CHOOSER (picker), TRUE);
-      gtk_box_append (GTK_BOX (hbox), picker);
+      picker = sit_color_button_new ();
+      sit_color_chooser_set_use_alpha (SIT_COLOR_CHOOSER (picker), TRUE);
+      sit_box_append (SIT_BOX (hbox), picker);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-flipping_toggled_cb (GtkWidget *widget, gpointer data)
+flipping_toggled_cb (SitWidget *widget, gpointer data)
 {
-  int state = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget));
-  int new_direction = state ? GTK_TEXT_DIR_RTL : GTK_TEXT_DIR_LTR;
+  int state = sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget));
+  int new_direction = state ? SIT_TEXT_DIR_RTL : SIT_TEXT_DIR_LTR;
 
-  gtk_widget_set_default_direction (new_direction);
+  sit_widget_set_default_direction (new_direction);
 }
 
 static void
-orientable_toggle_orientation (GtkOrientable *orientable)
+orientable_toggle_orientation (SitOrientable *orientable)
 {
-  GtkOrientation orientation;
-  GtkWidget *child;
+  SitOrientation orientation;
+  SitWidget *child;
 
-  orientation = gtk_orientable_get_orientation (orientable);
-  gtk_orientable_set_orientation (orientable,
-                                  orientation == GTK_ORIENTATION_HORIZONTAL ?
-                                  GTK_ORIENTATION_VERTICAL :
-                                  GTK_ORIENTATION_HORIZONTAL);
+  orientation = sit_orientable_get_orientation (orientable);
+  sit_orientable_set_orientation (orientable,
+                                  orientation == SIT_ORIENTATION_HORIZONTAL ?
+                                  SIT_ORIENTATION_VERTICAL :
+                                  SIT_ORIENTATION_HORIZONTAL);
 
 
-  for (child = gtk_widget_get_first_child (GTK_WIDGET (orientable));
+  for (child = sit_widget_get_first_child (SIT_WIDGET (orientable));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      if (GTK_IS_ORIENTABLE (child))
-        orientable_toggle_orientation (GTK_ORIENTABLE (child));
+      if (SIT_IS_ORIENTABLE (child))
+        orientable_toggle_orientation (SIT_ORIENTABLE (child));
     }
 }
 
 static void
-flipping_orientation_toggled_cb (GtkWidget *widget, gpointer data)
+flipping_orientation_toggled_cb (SitWidget *widget, gpointer data)
 {
-  GtkWidget *content_area;
-  GtkWidget *toplevel;
+  SitWidget *content_area;
+  SitWidget *toplevel;
 
-  toplevel = GTK_WIDGET (gtk_widget_get_root (widget));
-  content_area = gtk_dialog_get_content_area (GTK_DIALOG (toplevel));
-  orientable_toggle_orientation (GTK_ORIENTABLE (content_area));
+  toplevel = SIT_WIDGET (sit_widget_get_root (widget));
+  content_area = sit_dialog_get_content_area (SIT_DIALOG (toplevel));
+  orientable_toggle_orientation (SIT_ORIENTABLE (content_area));
 }
 
 static void
-set_direction_recurse (GtkWidget *widget,
+set_direction_recurse (SitWidget *widget,
                        gpointer   data)
 {
-  GtkTextDirection *dir = data;
-  GtkWidget *child;
+  SitTextDirection *dir = data;
+  SitWidget *child;
 
-  gtk_widget_set_direction (widget, *dir);
-  for (child = gtk_widget_get_first_child (widget);
+  sit_widget_set_direction (widget, *dir);
+  for (child = sit_widget_get_first_child (widget);
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     set_direction_recurse (child, data);
 }
 
-static GtkWidget *
+static SitWidget *
 create_forward_back (const char       *title,
-		     GtkTextDirection  text_dir)
+		     SitTextDirection  text_dir)
 {
-  GtkWidget *frame = gtk_frame_new (title);
-  GtkWidget *bbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  GtkWidget *back_button = gtk_button_new_with_label ("Back");
-  GtkWidget *forward_button = gtk_button_new_with_label ("Forward");
+  SitWidget *frame = sit_frame_new (title);
+  SitWidget *bbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  SitWidget *back_button = sit_button_new_with_label ("Back");
+  SitWidget *forward_button = sit_button_new_with_label ("Forward");
 
-  gtk_frame_set_child (GTK_FRAME (frame), bbox);
-  gtk_box_append (GTK_BOX (bbox), back_button);
-  gtk_box_append (GTK_BOX (bbox), forward_button);
+  sit_frame_set_child (SIT_FRAME (frame), bbox);
+  sit_box_append (SIT_BOX (bbox), back_button);
+  sit_box_append (SIT_BOX (bbox), forward_button);
 
   set_direction_recurse (frame, &text_dir);
 
@@ -3116,124 +3116,124 @@ create_forward_back (const char       *title,
 }
 
 static void
-create_flipping (GtkWidget *widget)
+create_flipping (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *check_button;
-  GtkWidget *content_area;
+  static SitWidget *window = NULL;
+  SitWidget *check_button;
+  SitWidget *content_area;
 
   if (!window)
     {
-      window = gtk_dialog_new ();
+      window = sit_dialog_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      gtk_window_set_title (GTK_WINDOW (window), "Bidirectional Flipping");
+      sit_window_set_title (SIT_WINDOW (window), "Bidirectional Flipping");
 
-      check_button = gtk_check_button_new_with_label ("Right-to-left global direction");
-      gtk_box_append (GTK_BOX (content_area), check_button);
+      check_button = sit_check_button_new_with_label ("Right-to-left global direction");
+      sit_box_append (SIT_BOX (content_area), check_button);
 
-      if (gtk_widget_get_default_direction () == GTK_TEXT_DIR_RTL)
-	gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check_button), TRUE);
+      if (sit_widget_get_default_direction () == SIT_TEXT_DIR_RTL)
+	sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (check_button), TRUE);
 
       g_signal_connect (check_button, "toggled",
 			G_CALLBACK (flipping_toggled_cb), NULL);
 
-      check_button = gtk_check_button_new_with_label ("Toggle orientation of all boxes");
-      gtk_box_append (GTK_BOX (content_area), check_button);
+      check_button = sit_check_button_new_with_label ("Toggle orientation of all boxes");
+      sit_box_append (SIT_BOX (content_area), check_button);
 
       g_signal_connect (check_button, "toggled",
 			G_CALLBACK (flipping_orientation_toggled_cb), NULL);
 
-      gtk_box_append (GTK_BOX (content_area),
-			  create_forward_back ("Default", GTK_TEXT_DIR_NONE));
+      sit_box_append (SIT_BOX (content_area),
+			  create_forward_back ("Default", SIT_TEXT_DIR_NONE));
 
-      gtk_box_append (GTK_BOX (content_area),
-			  create_forward_back ("Left-to-Right", GTK_TEXT_DIR_LTR));
+      sit_box_append (SIT_BOX (content_area),
+			  create_forward_back ("Left-to-Right", SIT_TEXT_DIR_LTR));
 
-      gtk_box_append (GTK_BOX (content_area),
-			  create_forward_back ("Right-to-Left", GTK_TEXT_DIR_RTL));
+      sit_box_append (SIT_BOX (content_area),
+			  create_forward_back ("Right-to-Left", SIT_TEXT_DIR_RTL));
 
-      gtk_dialog_add_button (GTK_DIALOG (window), "Close", GTK_RESPONSE_CLOSE);
-      g_signal_connect (window, "response", G_CALLBACK (gtk_window_destroy), NULL);
+      sit_dialog_add_button (SIT_DIALOG (window), "Close", SIT_RESPONSE_CLOSE);
+      g_signal_connect (window, "response", G_CALLBACK (sit_window_destroy), NULL);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkFontSelection
+ * SitFontSelection
  */
 
 static void
-create_font_selection (GtkWidget *widget)
+create_font_selection (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *picker;
-      GtkWidget *hbox;
-      GtkWidget *label;
+      SitWidget *picker;
+      SitWidget *hbox;
+      SitWidget *label;
       
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "GtkFontButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitFontButton");
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 8);
-      gtk_widget_set_margin_top (hbox, 8);
-      gtk_widget_set_margin_bottom (hbox, 8);
-      gtk_widget_set_margin_start (hbox, 8);
-      gtk_widget_set_margin_end (hbox, 8);
-      gtk_window_set_child (GTK_WINDOW (window), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 8);
+      sit_widget_set_margin_top (hbox, 8);
+      sit_widget_set_margin_bottom (hbox, 8);
+      sit_widget_set_margin_start (hbox, 8);
+      sit_widget_set_margin_end (hbox, 8);
+      sit_window_set_child (SIT_WINDOW (window), hbox);
       
-      label = gtk_label_new ("Pick a font");
-      gtk_box_append (GTK_BOX (hbox), label);
+      label = sit_label_new ("Pick a font");
+      sit_box_append (SIT_BOX (hbox), label);
 
-      picker = gtk_font_button_new ();
-      gtk_font_button_set_use_font (GTK_FONT_BUTTON (picker), TRUE);
-      gtk_box_append (GTK_BOX (hbox), picker);
+      picker = sit_font_button_new ();
+      sit_font_button_set_use_font (SIT_FONT_BUTTON (picker), TRUE);
+      sit_box_append (SIT_BOX (hbox), picker);
     }
   
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkDialog
+ * SitDialog
  */
 
-static GtkWidget *dialog_window = NULL;
+static SitWidget *dialog_window = NULL;
 
 static void
-dialog_response_cb (GtkWidget *widget, int response, gpointer unused)
+dialog_response_cb (SitWidget *widget, int response, gpointer unused)
 {
-  GtkWidget *content_area;
-  GtkWidget *child;
+  SitWidget *content_area;
+  SitWidget *child;
 
-  if (response == GTK_RESPONSE_APPLY)
+  if (response == SIT_RESPONSE_APPLY)
     {
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (dialog_window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (dialog_window));
 
-      for (child = gtk_widget_get_first_child (content_area);
+      for (child = sit_widget_get_first_child (content_area);
            child != NULL;
-           child = gtk_widget_get_next_sibling (child))
+           child = sit_widget_get_next_sibling (child))
         {
-          if (GTK_IS_LABEL (child))
+          if (SIT_IS_LABEL (child))
             {
-              gtk_box_remove (GTK_BOX (content_area), child);
+              sit_box_remove (SIT_BOX (content_area), child);
               break;
             }
         }
@@ -3241,20 +3241,20 @@ dialog_response_cb (GtkWidget *widget, int response, gpointer unused)
       /* no label removed, so add one */
       if (child == NULL)
         {
-          GtkWidget *label;
+          SitWidget *label;
 
-          label = gtk_label_new ("Dialog Test");
-          gtk_widget_set_margin_start (label, 10);
-          gtk_widget_set_margin_end (label, 10);
-          gtk_widget_set_margin_top (label, 10);
-          gtk_widget_set_margin_bottom (label, 10);
-          gtk_box_append (GTK_BOX (content_area), label);
+          label = sit_label_new ("Dialog Test");
+          sit_widget_set_margin_start (label, 10);
+          sit_widget_set_margin_end (label, 10);
+          sit_widget_set_margin_top (label, 10);
+          sit_widget_set_margin_bottom (label, 10);
+          sit_box_append (SIT_BOX (content_area), label);
         }
     }
 }
 
 static void
-create_dialog (GtkWidget *widget)
+create_dialog (SitWidget *widget)
 {
   if (!dialog_window)
     {
@@ -3263,30 +3263,30 @@ create_dialog (GtkWidget *widget)
        * use gtk-demo ;-)
        */
       
-      dialog_window = gtk_dialog_new ();
-      gtk_window_set_display (GTK_WINDOW (dialog_window),
-                              gtk_widget_get_display (widget));
+      dialog_window = sit_dialog_new ();
+      sit_window_set_display (SIT_WINDOW (dialog_window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (dialog_window), (gpointer *)&dialog_window);
 
-      gtk_window_set_title (GTK_WINDOW (dialog_window), "GtkDialog");
+      sit_window_set_title (SIT_WINDOW (dialog_window), "SitDialog");
 
-      gtk_dialog_add_button (GTK_DIALOG (dialog_window),
+      sit_dialog_add_button (SIT_DIALOG (dialog_window),
                              "OK",
-                             GTK_RESPONSE_OK);
+                             SIT_RESPONSE_OK);
 
-      gtk_dialog_add_button (GTK_DIALOG (dialog_window),
+      sit_dialog_add_button (SIT_DIALOG (dialog_window),
                              "Toggle",
-                             GTK_RESPONSE_APPLY);
+                             SIT_RESPONSE_APPLY);
       
       g_signal_connect (dialog_window, "response",
 			G_CALLBACK (dialog_response_cb),
 			NULL);
     }
 
-  if (!gtk_widget_get_visible (dialog_window))
-    gtk_widget_show (dialog_window);
+  if (!sit_widget_get_visible (dialog_window))
+    sit_widget_show (dialog_window);
   else
-    gtk_window_destroy (GTK_WINDOW (dialog_window));
+    sit_window_destroy (SIT_WINDOW (dialog_window));
 }
 
 /* Display & Screen test 
@@ -3294,48 +3294,48 @@ create_dialog (GtkWidget *widget)
 
 typedef struct
 {
-  GtkWidget *combo;
-  GtkWidget *entry;
-  GtkWidget *toplevel;
-  GtkWidget *dialog_window;
+  SitWidget *combo;
+  SitWidget *entry;
+  SitWidget *toplevel;
+  SitWidget *dialog_window;
 } ScreenDisplaySelection;
 
 static void
-screen_display_check (GtkWidget *widget, ScreenDisplaySelection *data)
+screen_display_check (SitWidget *widget, ScreenDisplaySelection *data)
 {
   const char *display_name;
   GdkDisplay *display;
-  GtkWidget *dialog;
+  SitWidget *dialog;
   GdkDisplay *new_display = NULL;
-  GdkDisplay *current_display = gtk_widget_get_display (widget);
+  GdkDisplay *current_display = sit_widget_get_display (widget);
   
-  display_name = gtk_editable_get_text (GTK_EDITABLE (data->entry));
+  display_name = sit_editable_get_text (SIT_EDITABLE (data->entry));
   display = gdk_display_open (display_name);
       
   if (!display)
     {
-      dialog = gtk_message_dialog_new (GTK_WINDOW (gtk_widget_get_root (widget)),
-                                       GTK_DIALOG_DESTROY_WITH_PARENT,
-                                       GTK_MESSAGE_ERROR,
-                                       GTK_BUTTONS_OK,
+      dialog = sit_message_dialog_new (SIT_WINDOW (sit_widget_get_root (widget)),
+                                       SIT_DIALOG_DESTROY_WITH_PARENT,
+                                       SIT_MESSAGE_ERROR,
+                                       SIT_BUTTONS_OK,
                                        "The display :\n%s\ncannot be opened",
                                        display_name);
-      gtk_window_set_display (GTK_WINDOW (dialog), current_display);
-      gtk_widget_show (dialog);
+      sit_window_set_display (SIT_WINDOW (dialog), current_display);
+      sit_widget_show (dialog);
       g_signal_connect (dialog, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
     }
   else
     {
-      GtkTreeModel *model = gtk_combo_box_get_model (GTK_COMBO_BOX (data->combo));
+      SitTreeModel *model = sit_combo_box_get_model (SIT_COMBO_BOX (data->combo));
       int i = 0;
-      GtkTreeIter iter;
+      SitTreeIter iter;
       gboolean found = FALSE;
-      while (gtk_tree_model_iter_nth_child (model, &iter, NULL, i++))
+      while (sit_tree_model_iter_nth_child (model, &iter, NULL, i++))
         {
           char *name;
-          gtk_tree_model_get (model, &iter, 0, &name, -1);
+          sit_tree_model_get (model, &iter, 0, &name, -1);
           found = !g_ascii_strcasecmp (display_name, name);
           g_free (name);
 
@@ -3343,192 +3343,192 @@ screen_display_check (GtkWidget *widget, ScreenDisplaySelection *data)
             break;
         }
       if (!found)
-        gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (data->combo), display_name);
+        sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (data->combo), display_name);
       new_display = display;
 
-      gtk_window_set_display (GTK_WINDOW (data->toplevel), new_display);
-      gtk_window_destroy (GTK_WINDOW (data->dialog_window));
+      sit_window_set_display (SIT_WINDOW (data->toplevel), new_display);
+      sit_window_destroy (SIT_WINDOW (data->dialog_window));
     }
 }
 
 static void
-screen_display_destroy_diag (GtkWidget *widget, GtkWidget *data)
+screen_display_destroy_diag (SitWidget *widget, SitWidget *data)
 {
-  gtk_window_destroy (GTK_WINDOW (data));
+  sit_window_destroy (SIT_WINDOW (data));
 }
 
 static void
-create_display_screen (GtkWidget *widget)
+create_display_screen (SitWidget *widget)
 {
-  GtkWidget *grid, *frame, *window, *combo_dpy, *vbox;
-  GtkWidget *label_dpy, *applyb, *cancelb;
-  GtkWidget *bbox;
+  SitWidget *grid, *frame, *window, *combo_dpy, *vbox;
+  SitWidget *label_dpy, *applyb, *cancelb;
+  SitWidget *bbox;
   ScreenDisplaySelection *scr_dpy_data;
-  GdkDisplay *display = gtk_widget_get_display (widget);
+  GdkDisplay *display = sit_widget_get_display (widget);
 
-  window = g_object_new (gtk_window_get_type (),
+  window = g_object_new (sit_window_get_type (),
 			 "display", display,
 			 "title", "Screen or Display selection",
                          NULL);
   g_signal_connect (window, "destroy", 
-		    G_CALLBACK (gtk_window_destroy), NULL);
+		    G_CALLBACK (sit_window_destroy), NULL);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 3);
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 3);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
   
-  frame = gtk_frame_new ("Select display");
-  gtk_box_append (GTK_BOX (vbox), frame);
+  frame = sit_frame_new ("Select display");
+  sit_box_append (SIT_BOX (vbox), frame);
   
-  grid = gtk_grid_new ();
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 3);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 3);
+  grid = sit_grid_new ();
+  sit_grid_set_row_spacing (SIT_GRID (grid), 3);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 3);
 
-  gtk_frame_set_child (GTK_FRAME (frame), grid);
+  sit_frame_set_child (SIT_FRAME (frame), grid);
 
-  label_dpy = gtk_label_new ("move to another X display");
-  combo_dpy = gtk_combo_box_text_new_with_entry ();
-  gtk_widget_set_hexpand (combo_dpy, TRUE);
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo_dpy), "diabolo:0.0");
-  gtk_editable_set_text (GTK_EDITABLE (gtk_combo_box_get_child (GTK_COMBO_BOX (combo_dpy))),
+  label_dpy = sit_label_new ("move to another X display");
+  combo_dpy = sit_combo_box_text_new_with_entry ();
+  sit_widget_set_hexpand (combo_dpy, TRUE);
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo_dpy), "diabolo:0.0");
+  sit_editable_set_text (SIT_EDITABLE (sit_combo_box_get_child (SIT_COMBO_BOX (combo_dpy))),
                          "<hostname>:<X Server Num>.<Screen Num>");
 
-  gtk_grid_attach (GTK_GRID (grid), label_dpy, 0, 0, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), combo_dpy, 0, 1, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), label_dpy, 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), combo_dpy, 0, 1, 1, 1);
 
-  bbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_halign (bbox, GTK_ALIGN_END);
-  applyb = gtk_button_new_with_mnemonic ("_Apply");
-  cancelb = gtk_button_new_with_mnemonic ("_Cancel");
+  bbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_halign (bbox, SIT_ALIGN_END);
+  applyb = sit_button_new_with_mnemonic ("_Apply");
+  cancelb = sit_button_new_with_mnemonic ("_Cancel");
 
-  gtk_box_append (GTK_BOX (vbox), bbox);
+  sit_box_append (SIT_BOX (vbox), bbox);
 
-  gtk_box_append (GTK_BOX (bbox), applyb);
-  gtk_box_append (GTK_BOX (bbox), cancelb);
+  sit_box_append (SIT_BOX (bbox), applyb);
+  sit_box_append (SIT_BOX (bbox), cancelb);
 
   scr_dpy_data = g_new0 (ScreenDisplaySelection, 1);
 
-  scr_dpy_data->entry = gtk_combo_box_get_child (GTK_COMBO_BOX (combo_dpy));
-  scr_dpy_data->toplevel = GTK_WIDGET (gtk_widget_get_root (widget));
+  scr_dpy_data->entry = sit_combo_box_get_child (SIT_COMBO_BOX (combo_dpy));
+  scr_dpy_data->toplevel = SIT_WIDGET (sit_widget_get_root (widget));
   scr_dpy_data->dialog_window = window;
 
   g_signal_connect (cancelb, "clicked", 
 		    G_CALLBACK (screen_display_destroy_diag), window);
   g_signal_connect (applyb, "clicked", 
 		    G_CALLBACK (screen_display_check), scr_dpy_data);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 /*
- * GtkRange
+ * SitRange
  */
 
 static char *
-reformat_value (GtkScale *scale,
+reformat_value (SitScale *scale,
                 double    value)
 {
   return g_strdup_printf ("-->%0.*g<--",
-                          gtk_scale_get_digits (scale), value);
+                          sit_scale_get_digits (scale), value);
 }
 
 static void
-create_range_controls (GtkWidget *widget)
+create_range_controls (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *scrollbar;
-  GtkWidget *scale;
-  GtkWidget *separator;
-  GtkAdjustment *adjustment;
-  GtkWidget *hbox;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *scrollbar;
+  SitWidget *scale;
+  SitWidget *separator;
+  SitAdjustment *adjustment;
+  SitWidget *hbox;
 
   if (!window)
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "range controls");
+      sit_window_set_title (SIT_WINDOW (window), "range controls");
 
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
 
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
 
 
-      adjustment = gtk_adjustment_new (0.0, 0.0, 101.0, 0.1, 1.0, 1.0);
+      adjustment = sit_adjustment_new (0.0, 0.0, 101.0, 0.1, 1.0, 1.0);
 
-      scale = gtk_scale_new (GTK_ORIENTATION_HORIZONTAL, GTK_ADJUSTMENT (adjustment));
-      gtk_widget_set_size_request (GTK_WIDGET (scale), 150, -1);
-      gtk_scale_set_digits (GTK_SCALE (scale), 1);
-      gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-      gtk_box_append (GTK_BOX (box2), scale);
+      scale = sit_scale_new (SIT_ORIENTATION_HORIZONTAL, SIT_ADJUSTMENT (adjustment));
+      sit_widget_set_size_request (SIT_WIDGET (scale), 150, -1);
+      sit_scale_set_digits (SIT_SCALE (scale), 1);
+      sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+      sit_box_append (SIT_BOX (box2), scale);
 
-      scrollbar = gtk_scrollbar_new (GTK_ORIENTATION_HORIZONTAL, GTK_ADJUSTMENT (adjustment));
-      gtk_box_append (GTK_BOX (box2), scrollbar);
+      scrollbar = sit_scrollbar_new (SIT_ORIENTATION_HORIZONTAL, SIT_ADJUSTMENT (adjustment));
+      sit_box_append (SIT_BOX (box2), scrollbar);
 
-      scale = gtk_scale_new (GTK_ORIENTATION_HORIZONTAL, GTK_ADJUSTMENT (adjustment));
-      gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-      gtk_scale_set_format_value_func (GTK_SCALE (scale),
-                                       (GtkScaleFormatValueFunc) reformat_value,
+      scale = sit_scale_new (SIT_ORIENTATION_HORIZONTAL, SIT_ADJUSTMENT (adjustment));
+      sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+      sit_scale_set_format_value_func (SIT_SCALE (scale),
+                                       (SitScaleFormatValueFunc) reformat_value,
                                        NULL, NULL);
-      gtk_box_append (GTK_BOX (box2), scale);
+      sit_box_append (SIT_BOX (box2), scale);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
-      scale = gtk_scale_new (GTK_ORIENTATION_VERTICAL, GTK_ADJUSTMENT (adjustment));
-      gtk_widget_set_size_request (scale, -1, 200);
-      gtk_scale_set_digits (GTK_SCALE (scale), 2);
-      gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-      gtk_box_append (GTK_BOX (hbox), scale);
+      scale = sit_scale_new (SIT_ORIENTATION_VERTICAL, SIT_ADJUSTMENT (adjustment));
+      sit_widget_set_size_request (scale, -1, 200);
+      sit_scale_set_digits (SIT_SCALE (scale), 2);
+      sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+      sit_box_append (SIT_BOX (hbox), scale);
 
-      scale = gtk_scale_new (GTK_ORIENTATION_VERTICAL, GTK_ADJUSTMENT (adjustment));
-      gtk_widget_set_size_request (scale, -1, 200);
-      gtk_scale_set_digits (GTK_SCALE (scale), 2);
-      gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-      gtk_range_set_inverted (GTK_RANGE (scale), TRUE);
-      gtk_box_append (GTK_BOX (hbox), scale);
+      scale = sit_scale_new (SIT_ORIENTATION_VERTICAL, SIT_ADJUSTMENT (adjustment));
+      sit_widget_set_size_request (scale, -1, 200);
+      sit_scale_set_digits (SIT_SCALE (scale), 2);
+      sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+      sit_range_set_inverted (SIT_RANGE (scale), TRUE);
+      sit_box_append (SIT_BOX (hbox), scale);
 
-      scale = gtk_scale_new (GTK_ORIENTATION_VERTICAL, GTK_ADJUSTMENT (adjustment));
-      gtk_scale_set_draw_value (GTK_SCALE (scale), TRUE);
-      gtk_scale_set_format_value_func (GTK_SCALE (scale),
-                                       (GtkScaleFormatValueFunc) reformat_value,
+      scale = sit_scale_new (SIT_ORIENTATION_VERTICAL, SIT_ADJUSTMENT (adjustment));
+      sit_scale_set_draw_value (SIT_SCALE (scale), TRUE);
+      sit_scale_set_format_value_func (SIT_SCALE (scale),
+                                       (SitScaleFormatValueFunc) reformat_value,
                                        NULL, NULL);
-      gtk_box_append (GTK_BOX (hbox), scale);
+      sit_box_append (SIT_BOX (hbox), scale);
 
 
-      gtk_box_append (GTK_BOX (box2), hbox);
+      sit_box_append (SIT_BOX (box2), hbox);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
-
-
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
 
-      button = gtk_button_new_with_label ("close");
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
+
+
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkNotebook
+ * SitNotebook
  */
 
 static const char * book_open_xpm[] = {
@@ -3581,28 +3581,28 @@ static const char * book_closed_xpm[] = {
 
 GdkPixbuf *book_open;
 GdkPixbuf *book_closed;
-GtkWidget *sample_notebook;
+SitWidget *sample_notebook;
 
 static void
-set_page_image (GtkNotebook *notebook, int page_num, GdkPixbuf *pixbuf)
+set_page_image (SitNotebook *notebook, int page_num, GdkPixbuf *pixbuf)
 {
-  GtkWidget *page_widget;
-  GtkWidget *pixwid;
+  SitWidget *page_widget;
+  SitWidget *pixwid;
 
-  page_widget = gtk_notebook_get_nth_page (notebook, page_num);
+  page_widget = sit_notebook_get_nth_page (notebook, page_num);
 
   pixwid = g_object_get_data (G_OBJECT (page_widget), "tab_pixmap");
-  gtk_image_set_from_pixbuf (GTK_IMAGE (pixwid), pixbuf);
+  sit_image_set_from_pixbuf (SIT_IMAGE (pixwid), pixbuf);
   
   pixwid = g_object_get_data (G_OBJECT (page_widget), "menu_pixmap");
-  gtk_image_set_from_pixbuf (GTK_IMAGE (pixwid), pixbuf);
+  sit_image_set_from_pixbuf (SIT_IMAGE (pixwid), pixbuf);
 }
 
 static void
-page_switch (GtkWidget *widget, gpointer *page, int page_num)
+page_switch (SitWidget *widget, gpointer *page, int page_num)
 {
-  GtkNotebook *notebook = GTK_NOTEBOOK (widget);
-  int old_page_num = gtk_notebook_get_current_page (notebook);
+  SitNotebook *notebook = SIT_NOTEBOOK (widget);
+  int old_page_num = sit_notebook_get_current_page (notebook);
  
   if (page_num == old_page_num)
     return;
@@ -3614,30 +3614,30 @@ page_switch (GtkWidget *widget, gpointer *page, int page_num)
 }
 
 static void
-tab_fill (GtkToggleButton *button, GtkWidget *child)
+tab_fill (SitToggleButton *button, SitWidget *child)
 {
-  GtkNotebookPage *page = gtk_notebook_get_page (GTK_NOTEBOOK (sample_notebook), child);
-  g_object_set (page, "tab-fill", gtk_toggle_button_get_active (button), NULL);
+  SitNotebookPage *page = sit_notebook_get_page (SIT_NOTEBOOK (sample_notebook), child);
+  g_object_set (page, "tab-fill", sit_toggle_button_get_active (button), NULL);
 }
 
 static void
-tab_expand (GtkToggleButton *button, GtkWidget *child)
+tab_expand (SitToggleButton *button, SitWidget *child)
 {
-  GtkNotebookPage *page = gtk_notebook_get_page (GTK_NOTEBOOK (sample_notebook), child);
-  g_object_set (page, "tab-expand", gtk_toggle_button_get_active (button), NULL);
+  SitNotebookPage *page = sit_notebook_get_page (SIT_NOTEBOOK (sample_notebook), child);
+  g_object_set (page, "tab-expand", sit_toggle_button_get_active (button), NULL);
 }
 
 static void
-create_pages (GtkNotebook *notebook, int start, int end)
+create_pages (SitNotebook *notebook, int start, int end)
 {
-  GtkWidget *child = NULL;
-  GtkWidget *button;
-  GtkWidget *label;
-  GtkWidget *hbox;
-  GtkWidget *vbox;
-  GtkWidget *label_box;
-  GtkWidget *menu_box;
-  GtkWidget *pixwid;
+  SitWidget *child = NULL;
+  SitWidget *button;
+  SitWidget *label;
+  SitWidget *hbox;
+  SitWidget *vbox;
+  SitWidget *label_box;
+  SitWidget *menu_box;
+  SitWidget *pixwid;
   int i;
   char buffer[32];
   char accel_buffer[32];
@@ -3647,83 +3647,83 @@ create_pages (GtkNotebook *notebook, int start, int end)
       sprintf (buffer, "Page %d", i);
       sprintf (accel_buffer, "Page _%d", i);
 
-      child = gtk_frame_new (buffer);
+      child = sit_frame_new (buffer);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_set_homogeneous (GTK_BOX (vbox), TRUE);
-      gtk_frame_set_child (GTK_FRAME (child), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_set_homogeneous (SIT_BOX (vbox), TRUE);
+      sit_frame_set_child (SIT_FRAME (child), vbox);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_set_homogeneous (GTK_BOX (hbox), TRUE);
-      gtk_box_append (GTK_BOX (vbox), hbox);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_set_homogeneous (SIT_BOX (hbox), TRUE);
+      sit_box_append (SIT_BOX (vbox), hbox);
 
-      button = gtk_check_button_new_with_label ("Fill Tab");
-      gtk_box_append (GTK_BOX (hbox), button);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+      button = sit_check_button_new_with_label ("Fill Tab");
+      sit_box_append (SIT_BOX (hbox), button);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
       g_signal_connect (button, "toggled",
 			G_CALLBACK (tab_fill), child);
 
-      button = gtk_check_button_new_with_label ("Expand Tab");
-      gtk_box_append (GTK_BOX (hbox), button);
+      button = sit_check_button_new_with_label ("Expand Tab");
+      sit_box_append (SIT_BOX (hbox), button);
       g_signal_connect (button, "toggled",
 			G_CALLBACK (tab_expand), child);
 
-      button = gtk_button_new_with_label ("Hide Page");
+      button = sit_button_new_with_label ("Hide Page");
       g_signal_connect_swapped (button, "clicked",
-				G_CALLBACK (gtk_widget_hide),
+				G_CALLBACK (sit_widget_hide),
 				child);
 
-      label_box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      pixwid = gtk_image_new_from_pixbuf (book_closed);
+      label_box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      pixwid = sit_image_new_from_pixbuf (book_closed);
       g_object_set_data (G_OBJECT (child), "tab_pixmap", pixwid);
 
-      gtk_box_append (GTK_BOX (label_box), pixwid);
-      gtk_widget_set_margin_start (pixwid, 3);
-      gtk_widget_set_margin_end (pixwid, 3);
-      gtk_widget_set_margin_bottom (pixwid, 1);
-      gtk_widget_set_margin_top (pixwid, 1);
-      label = gtk_label_new_with_mnemonic (accel_buffer);
-      gtk_box_append (GTK_BOX (label_box), label);
+      sit_box_append (SIT_BOX (label_box), pixwid);
+      sit_widget_set_margin_start (pixwid, 3);
+      sit_widget_set_margin_end (pixwid, 3);
+      sit_widget_set_margin_bottom (pixwid, 1);
+      sit_widget_set_margin_top (pixwid, 1);
+      label = sit_label_new_with_mnemonic (accel_buffer);
+      sit_box_append (SIT_BOX (label_box), label);
 
 
-      menu_box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      pixwid = gtk_image_new_from_pixbuf (book_closed);
+      menu_box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      pixwid = sit_image_new_from_pixbuf (book_closed);
       g_object_set_data (G_OBJECT (child), "menu_pixmap", pixwid);
 
-      gtk_box_append (GTK_BOX (menu_box), pixwid);
-      gtk_widget_set_margin_start (pixwid, 3);
-      gtk_widget_set_margin_end (pixwid, 3);
-      gtk_widget_set_margin_bottom (pixwid, 1);
-      gtk_widget_set_margin_top (pixwid, 1);
-      label = gtk_label_new (buffer);
-      gtk_box_append (GTK_BOX (menu_box), label);
+      sit_box_append (SIT_BOX (menu_box), pixwid);
+      sit_widget_set_margin_start (pixwid, 3);
+      sit_widget_set_margin_end (pixwid, 3);
+      sit_widget_set_margin_bottom (pixwid, 1);
+      sit_widget_set_margin_top (pixwid, 1);
+      label = sit_label_new (buffer);
+      sit_box_append (SIT_BOX (menu_box), label);
 
-      gtk_notebook_append_page_menu (notebook, child, label_box, menu_box);
+      sit_notebook_append_page_menu (notebook, child, label_box, menu_box);
     }
 }
 
 static void
-rotate_notebook (GtkButton   *button,
-		 GtkNotebook *notebook)
+rotate_notebook (SitButton   *button,
+		 SitNotebook *notebook)
 {
-  gtk_notebook_set_tab_pos (notebook, (gtk_notebook_get_tab_pos (notebook) + 1) % 4);
+  sit_notebook_set_tab_pos (notebook, (sit_notebook_get_tab_pos (notebook) + 1) % 4);
 }
 
 static void
-show_all_pages (GtkButton   *button,
-		GtkNotebook *notebook)
+show_all_pages (SitButton   *button,
+		SitNotebook *notebook)
 {
   int i;
 
-  for (i = 0; i < gtk_notebook_get_n_pages (notebook); i++)
-    gtk_widget_show (gtk_notebook_get_nth_page (notebook, i)); 
+  for (i = 0; i < sit_notebook_get_n_pages (notebook); i++)
+    sit_widget_show (sit_notebook_get_nth_page (notebook, i)); 
 }
 
 static void
-notebook_type_changed (GtkWidget *optionmenu,
+notebook_type_changed (SitWidget *optionmenu,
 		       gpointer   data)
 {
-  GtkNotebook *notebook;
+  SitNotebook *notebook;
   int i, c;
 
   enum {
@@ -3733,37 +3733,37 @@ notebook_type_changed (GtkWidget *optionmenu,
     SCROLLABLE
   };
 
-  notebook = GTK_NOTEBOOK (data);
+  notebook = SIT_NOTEBOOK (data);
 
-  c = gtk_combo_box_get_active (GTK_COMBO_BOX (optionmenu));
+  c = sit_combo_box_get_active (SIT_COMBO_BOX (optionmenu));
 
   switch (c)
     {
     case STANDARD:
       /* standard notebook */
-      gtk_notebook_set_show_tabs (notebook, TRUE);
-      gtk_notebook_set_show_border (notebook, TRUE);
-      gtk_notebook_set_scrollable (notebook, FALSE);
+      sit_notebook_set_show_tabs (notebook, TRUE);
+      sit_notebook_set_show_border (notebook, TRUE);
+      sit_notebook_set_scrollable (notebook, FALSE);
       break;
 
     case NOTABS:
       /* notabs notebook */
-      gtk_notebook_set_show_tabs (notebook, FALSE);
-      gtk_notebook_set_show_border (notebook, TRUE);
+      sit_notebook_set_show_tabs (notebook, FALSE);
+      sit_notebook_set_show_border (notebook, TRUE);
       break;
 
     case BORDERLESS:
       /* borderless */
-      gtk_notebook_set_show_tabs (notebook, FALSE);
-      gtk_notebook_set_show_border (notebook, FALSE);
+      sit_notebook_set_show_tabs (notebook, FALSE);
+      sit_notebook_set_show_border (notebook, FALSE);
       break;
 
     case SCROLLABLE:  
       /* scrollable */
-      gtk_notebook_set_show_tabs (notebook, TRUE);
-      gtk_notebook_set_show_border (notebook, TRUE);
-      gtk_notebook_set_scrollable (notebook, TRUE);
-      if (gtk_notebook_get_n_pages (notebook) == 5)
+      sit_notebook_set_show_tabs (notebook, TRUE);
+      sit_notebook_set_show_border (notebook, TRUE);
+      sit_notebook_set_scrollable (notebook, TRUE);
+      if (sit_notebook_get_n_pages (notebook) == 5)
 	create_pages (notebook, 6, 15);
 
       return;
@@ -3772,31 +3772,31 @@ notebook_type_changed (GtkWidget *optionmenu,
       g_assert_not_reached ();
     }
 
-  if (gtk_notebook_get_n_pages (notebook) == 15)
+  if (sit_notebook_get_n_pages (notebook) == 15)
     for (i = 0; i < 10; i++)
-      gtk_notebook_remove_page (notebook, 5);
+      sit_notebook_remove_page (notebook, 5);
 }
 
 static void
-notebook_popup (GtkToggleButton *button,
-		GtkNotebook     *notebook)
+notebook_popup (SitToggleButton *button,
+		SitNotebook     *notebook)
 {
-  if (gtk_toggle_button_get_active (button))
-    gtk_notebook_popup_enable (notebook);
+  if (sit_toggle_button_get_active (button))
+    sit_notebook_popup_enable (notebook);
   else
-    gtk_notebook_popup_disable (notebook);
+    sit_notebook_popup_disable (notebook);
 }
 
 static void
-create_notebook (GtkWidget *widget)
+create_notebook (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
-  GtkWidget *separator;
-  GtkWidget *omenu;
-  GtkWidget *label;
+  static SitWidget *window = NULL;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
+  SitWidget *separator;
+  SitWidget *omenu;
+  SitWidget *label;
 
   static const char *items[] =
   {
@@ -3808,24 +3808,24 @@ create_notebook (GtkWidget *widget)
   
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "notebook");
+      sit_window_set_title (SIT_WINDOW (window), "notebook");
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      sample_notebook = gtk_notebook_new ();
+      sample_notebook = sit_notebook_new ();
       g_signal_connect (sample_notebook, "switch_page",
                         G_CALLBACK (page_switch), NULL);
-      gtk_notebook_set_tab_pos (GTK_NOTEBOOK (sample_notebook), GTK_POS_TOP);
-      gtk_widget_set_vexpand (sample_notebook, TRUE);
-      gtk_box_append (GTK_BOX (box1), sample_notebook);
+      sit_notebook_set_tab_pos (SIT_NOTEBOOK (sample_notebook), SIT_POS_TOP);
+      sit_widget_set_vexpand (sample_notebook, TRUE);
+      sit_box_append (SIT_BOX (box1), sample_notebook);
 
-      gtk_widget_realize (sample_notebook);
+      sit_widget_realize (sample_notebook);
 
       if (!book_open)
 	book_open = gdk_pixbuf_new_from_xpm_data (book_open_xpm);
@@ -3833,151 +3833,151 @@ create_notebook (GtkWidget *widget)
       if (!book_closed)
 	book_closed = gdk_pixbuf_new_from_xpm_data (book_closed_xpm);
 
-      create_pages (GTK_NOTEBOOK (sample_notebook), 1, 5);
+      create_pages (SIT_NOTEBOOK (sample_notebook), 1, 5);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_check_button_new_with_label ("popup menu");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_check_button_new_with_label ("popup menu");
+      sit_box_append (SIT_BOX (box2), button);
       g_signal_connect (button, "clicked",
 			G_CALLBACK (notebook_popup),
 			sample_notebook);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      label = gtk_label_new ("Notebook Style :");
-      gtk_box_append (GTK_BOX (box2), label);
+      label = sit_label_new ("Notebook Style :");
+      sit_box_append (SIT_BOX (box2), label);
 
       omenu = build_option_menu (items, G_N_ELEMENTS (items), 0,
 				 notebook_type_changed,
 				 sample_notebook);
-      gtk_box_append (GTK_BOX (box2), omenu);
+      sit_box_append (SIT_BOX (box2), omenu);
 
-      button = gtk_button_new_with_label ("Show all Pages");
-      gtk_box_append (GTK_BOX (box2), button);
+      button = sit_button_new_with_label ("Show all Pages");
+      sit_box_append (SIT_BOX (box2), button);
       g_signal_connect (button, "clicked",
 			G_CALLBACK (show_all_pages), sample_notebook);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-      gtk_box_set_homogeneous (GTK_BOX (box2), TRUE);
-      gtk_box_append (GTK_BOX (box1), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+      sit_box_set_homogeneous (SIT_BOX (box2), TRUE);
+      sit_box_append (SIT_BOX (box1), box2);
 
-      button = gtk_button_new_with_label ("prev");
+      button = sit_button_new_with_label ("prev");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_notebook_prev_page),
+			        G_CALLBACK (sit_notebook_prev_page),
 				sample_notebook);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_button_new_with_label ("next");
+      button = sit_button_new_with_label ("next");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_notebook_next_page),
+			        G_CALLBACK (sit_notebook_next_page),
 				sample_notebook);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_button_new_with_label ("rotate");
+      button = sit_button_new_with_label ("rotate");
       g_signal_connect (button, "clicked",
 			G_CALLBACK (rotate_notebook), sample_notebook);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-			        G_CALLBACK (gtk_window_destroy),
+			        G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (box1), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box1), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkPanes
+ * SitPanes
  */
 
 static void
-toggle_resize (GtkWidget *widget, GtkWidget *child)
+toggle_resize (SitWidget *widget, SitWidget *child)
 {
-  GtkPaned *paned = GTK_PANED (gtk_widget_get_parent (child));
+  SitPaned *paned = SIT_PANED (sit_widget_get_parent (child));
 
-  if (child == gtk_paned_get_start_child (paned))
-    gtk_paned_set_resize_start_child (paned, !gtk_paned_get_resize_start_child (paned));
+  if (child == sit_paned_get_start_child (paned))
+    sit_paned_set_resize_start_child (paned, !sit_paned_get_resize_start_child (paned));
   else
-    gtk_paned_set_resize_end_child (paned, !gtk_paned_get_resize_end_child (paned));
+    sit_paned_set_resize_end_child (paned, !sit_paned_get_resize_end_child (paned));
 }
 
 static void
-toggle_shrink (GtkWidget *widget, GtkWidget *child)
+toggle_shrink (SitWidget *widget, SitWidget *child)
 {
-  GtkPaned *paned = GTK_PANED (gtk_widget_get_parent (child));
+  SitPaned *paned = SIT_PANED (sit_widget_get_parent (child));
 
-  if (child == gtk_paned_get_start_child (paned))
-    gtk_paned_set_shrink_start_child (paned, !gtk_paned_get_shrink_start_child (paned));
+  if (child == sit_paned_get_start_child (paned))
+    sit_paned_set_shrink_start_child (paned, !sit_paned_get_shrink_start_child (paned));
   else
-    gtk_paned_set_shrink_end_child (paned, !gtk_paned_get_shrink_end_child (paned));
+    sit_paned_set_shrink_end_child (paned, !sit_paned_get_shrink_end_child (paned));
 }
 
-static GtkWidget *
-create_pane_options (GtkPaned    *paned,
+static SitWidget *
+create_pane_options (SitPaned    *paned,
 		     const char *frame_label,
 		     const char *label1,
 		     const char *label2)
 {
-  GtkWidget *child1, *child2;
-  GtkWidget *frame;
-  GtkWidget *grid;
-  GtkWidget *label;
-  GtkWidget *check_button;
+  SitWidget *child1, *child2;
+  SitWidget *frame;
+  SitWidget *grid;
+  SitWidget *label;
+  SitWidget *check_button;
 
-  child1 = gtk_paned_get_start_child (paned);
-  child2 = gtk_paned_get_end_child (paned);
+  child1 = sit_paned_get_start_child (paned);
+  child2 = sit_paned_get_end_child (paned);
 
-  frame = gtk_frame_new (frame_label);
+  frame = sit_frame_new (frame_label);
   
-  grid = gtk_grid_new ();
-  gtk_frame_set_child (GTK_FRAME (frame), grid);
+  grid = sit_grid_new ();
+  sit_frame_set_child (SIT_FRAME (frame), grid);
   
-  label = gtk_label_new (label1);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
+  label = sit_label_new (label1);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 0, 1, 1);
   
-  check_button = gtk_check_button_new_with_label ("Resize");
-  gtk_grid_attach (GTK_GRID (grid), check_button, 0, 1, 1, 1);
+  check_button = sit_check_button_new_with_label ("Resize");
+  sit_grid_attach (SIT_GRID (grid), check_button, 0, 1, 1, 1);
   g_signal_connect (check_button, "toggled",
 		    G_CALLBACK (toggle_resize),
                     child1);
 
-  check_button = gtk_check_button_new_with_label ("Shrink");
-  gtk_grid_attach (GTK_GRID (grid), check_button, 0, 2, 1, 1);
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check_button),
+  check_button = sit_check_button_new_with_label ("Shrink");
+  sit_grid_attach (SIT_GRID (grid), check_button, 0, 2, 1, 1);
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (check_button),
 			       TRUE);
   g_signal_connect (check_button, "toggled",
 		    G_CALLBACK (toggle_shrink),
                     child1);
 
-  label = gtk_label_new (label2);
-  gtk_grid_attach (GTK_GRID (grid), label, 1, 0, 1, 1);
+  label = sit_label_new (label2);
+  sit_grid_attach (SIT_GRID (grid), label, 1, 0, 1, 1);
   
-  check_button = gtk_check_button_new_with_label ("Resize");
-  gtk_grid_attach (GTK_GRID (grid), check_button, 1, 1, 1, 1);
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check_button),
+  check_button = sit_check_button_new_with_label ("Resize");
+  sit_grid_attach (SIT_GRID (grid), check_button, 1, 1, 1, 1);
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (check_button),
 			       TRUE);
   g_signal_connect (check_button, "toggled",
 		    G_CALLBACK (toggle_resize),
                     child2);
 
-  check_button = gtk_check_button_new_with_label ("Shrink");
-  gtk_grid_attach (GTK_GRID (grid), check_button, 1, 2, 1, 1);
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check_button),
+  check_button = sit_check_button_new_with_label ("Shrink");
+  sit_grid_attach (SIT_GRID (grid), check_button, 1, 2, 1, 1);
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (check_button),
 			       TRUE);
   g_signal_connect (check_button, "toggled",
 		    G_CALLBACK (toggle_shrink),
@@ -3987,428 +3987,428 @@ create_pane_options (GtkPaned    *paned,
 }
 
 static void
-create_panes (GtkWidget *widget)
+create_panes (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *frame;
-  GtkWidget *hpaned;
-  GtkWidget *vpaned;
-  GtkWidget *button;
-  GtkWidget *vbox;
+  static SitWidget *window = NULL;
+  SitWidget *frame;
+  SitWidget *hpaned;
+  SitWidget *vpaned;
+  SitWidget *button;
+  SitWidget *vbox;
 
   if (!window)
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "Panes");
+      sit_window_set_title (SIT_WINDOW (window), "Panes");
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
-      vpaned = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-      gtk_box_append (GTK_BOX (vbox), vpaned);
+      vpaned = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+      sit_box_append (SIT_BOX (vbox), vpaned);
 
-      hpaned = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_paned_set_start_child (GTK_PANED (vpaned), hpaned);
+      hpaned = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_paned_set_start_child (SIT_PANED (vpaned), hpaned);
 
-      frame = gtk_frame_new (NULL);
-      gtk_widget_set_size_request (frame, 60, 60);
-      gtk_paned_set_start_child (GTK_PANED (hpaned), frame);
+      frame = sit_frame_new (NULL);
+      sit_widget_set_size_request (frame, 60, 60);
+      sit_paned_set_start_child (SIT_PANED (hpaned), frame);
       
-      button = gtk_button_new_with_label ("Hi there");
-      gtk_frame_set_child (GTK_FRAME (frame), button);
+      button = sit_button_new_with_label ("Hi there");
+      sit_frame_set_child (SIT_FRAME (frame), button);
 
-      frame = gtk_frame_new (NULL);
-      gtk_widget_set_size_request (frame, 80, 60);
-      gtk_paned_set_end_child (GTK_PANED (hpaned), frame);
+      frame = sit_frame_new (NULL);
+      sit_widget_set_size_request (frame, 80, 60);
+      sit_paned_set_end_child (SIT_PANED (hpaned), frame);
 
-      frame = gtk_frame_new (NULL);
-      gtk_widget_set_size_request (frame, 60, 80);
-      gtk_paned_set_end_child (GTK_PANED (vpaned), frame);
+      frame = sit_frame_new (NULL);
+      sit_widget_set_size_request (frame, 60, 80);
+      sit_paned_set_end_child (SIT_PANED (vpaned), frame);
 
       /* Now create toggle buttons to control sizing */
 
-      gtk_box_append (GTK_BOX (vbox),
-			  create_pane_options (GTK_PANED (hpaned),
+      sit_box_append (SIT_BOX (vbox),
+			  create_pane_options (SIT_PANED (hpaned),
 					       "Horizontal",
 					       "Left",
 					       "Right"));
 
-      gtk_box_append (GTK_BOX (vbox),
-			  create_pane_options (GTK_PANED (vpaned),
+      sit_box_append (SIT_BOX (vbox),
+			  create_pane_options (SIT_PANED (vpaned),
 					       "Vertical",
 					       "Top",
 					       "Bottom"));
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
  * Paned keyboard navigation
  */
 
-static GtkWidget*
-paned_keyboard_window1 (GtkWidget *widget)
+static SitWidget*
+paned_keyboard_window1 (SitWidget *widget)
 {
-  GtkWidget *window1;
-  GtkWidget *hpaned1;
-  GtkWidget *frame1;
-  GtkWidget *vbox1;
-  GtkWidget *button7;
-  GtkWidget *button8;
-  GtkWidget *button9;
-  GtkWidget *vpaned1;
-  GtkWidget *frame2;
-  GtkWidget *frame5;
-  GtkWidget *hbox1;
-  GtkWidget *button5;
-  GtkWidget *button6;
-  GtkWidget *frame3;
-  GtkWidget *frame4;
-  GtkWidget *grid1;
-  GtkWidget *button1;
-  GtkWidget *button2;
-  GtkWidget *button3;
-  GtkWidget *button4;
+  SitWidget *window1;
+  SitWidget *hpaned1;
+  SitWidget *frame1;
+  SitWidget *vbox1;
+  SitWidget *button7;
+  SitWidget *button8;
+  SitWidget *button9;
+  SitWidget *vpaned1;
+  SitWidget *frame2;
+  SitWidget *frame5;
+  SitWidget *hbox1;
+  SitWidget *button5;
+  SitWidget *button6;
+  SitWidget *frame3;
+  SitWidget *frame4;
+  SitWidget *grid1;
+  SitWidget *button1;
+  SitWidget *button2;
+  SitWidget *button3;
+  SitWidget *button4;
 
-  window1 = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window1), "Basic paned navigation");
-  gtk_window_set_display (GTK_WINDOW (window1), 
-			  gtk_widget_get_display (widget));
+  window1 = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window1), "Basic paned navigation");
+  sit_window_set_display (SIT_WINDOW (window1), 
+			  sit_widget_get_display (widget));
 
-  hpaned1 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_window_set_child (GTK_WINDOW (window1), hpaned1);
+  hpaned1 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_window_set_child (SIT_WINDOW (window1), hpaned1);
 
-  frame1 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned1), frame1);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned1), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned1), TRUE);
+  frame1 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (hpaned1), frame1);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned1), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned1), TRUE);
 
-  vbox1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_frame_set_child (GTK_FRAME (frame1), vbox1);
+  vbox1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_frame_set_child (SIT_FRAME (frame1), vbox1);
 
-  button7 = gtk_button_new_with_label ("button7");
-  gtk_box_append (GTK_BOX (vbox1), button7);
+  button7 = sit_button_new_with_label ("button7");
+  sit_box_append (SIT_BOX (vbox1), button7);
 
-  button8 = gtk_button_new_with_label ("button8");
-  gtk_box_append (GTK_BOX (vbox1), button8);
+  button8 = sit_button_new_with_label ("button8");
+  sit_box_append (SIT_BOX (vbox1), button8);
 
-  button9 = gtk_button_new_with_label ("button9");
-  gtk_box_append (GTK_BOX (vbox1), button9);
+  button9 = sit_button_new_with_label ("button9");
+  sit_box_append (SIT_BOX (vbox1), button9);
 
-  vpaned1 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_paned_set_end_child (GTK_PANED (hpaned1), vpaned1);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned1), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned1), TRUE);
+  vpaned1 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_paned_set_end_child (SIT_PANED (hpaned1), vpaned1);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned1), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned1), TRUE);
 
-  frame2 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (vpaned1), frame2);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned1), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned1), TRUE);
+  frame2 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (vpaned1), frame2);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned1), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned1), TRUE);
 
-  frame5 = gtk_frame_new (NULL);
-  gtk_frame_set_child (GTK_FRAME (frame2), frame5);
+  frame5 = sit_frame_new (NULL);
+  sit_frame_set_child (SIT_FRAME (frame2), frame5);
 
-  hbox1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_frame_set_child (GTK_FRAME (frame5), hbox1);
+  hbox1 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_frame_set_child (SIT_FRAME (frame5), hbox1);
 
-  button5 = gtk_button_new_with_label ("button5");
-  gtk_box_append (GTK_BOX (hbox1), button5);
+  button5 = sit_button_new_with_label ("button5");
+  sit_box_append (SIT_BOX (hbox1), button5);
 
-  button6 = gtk_button_new_with_label ("button6");
-  gtk_box_append (GTK_BOX (hbox1), button6);
+  button6 = sit_button_new_with_label ("button6");
+  sit_box_append (SIT_BOX (hbox1), button6);
 
-  frame3 = gtk_frame_new (NULL);
-  gtk_paned_set_end_child (GTK_PANED (vpaned1), frame3);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned1), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned1), TRUE);
+  frame3 = sit_frame_new (NULL);
+  sit_paned_set_end_child (SIT_PANED (vpaned1), frame3);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned1), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned1), TRUE);
 
-  frame4 = gtk_frame_new ("Buttons");
-  gtk_frame_set_child (GTK_FRAME (frame3), frame4);
+  frame4 = sit_frame_new ("Buttons");
+  sit_frame_set_child (SIT_FRAME (frame3), frame4);
 
-  grid1 = gtk_grid_new ();
-  gtk_frame_set_child (GTK_FRAME (frame4), grid1);
+  grid1 = sit_grid_new ();
+  sit_frame_set_child (SIT_FRAME (frame4), grid1);
 
-  button1 = gtk_button_new_with_label ("button1");
-  gtk_grid_attach (GTK_GRID (grid1), button1, 0, 0, 1, 1);
+  button1 = sit_button_new_with_label ("button1");
+  sit_grid_attach (SIT_GRID (grid1), button1, 0, 0, 1, 1);
 
-  button2 = gtk_button_new_with_label ("button2");
-  gtk_grid_attach (GTK_GRID (grid1), button2, 1, 0, 1, 1);
+  button2 = sit_button_new_with_label ("button2");
+  sit_grid_attach (SIT_GRID (grid1), button2, 1, 0, 1, 1);
 
-  button3 = gtk_button_new_with_label ("button3");
-  gtk_grid_attach (GTK_GRID (grid1), button3, 0, 1, 1, 1);
+  button3 = sit_button_new_with_label ("button3");
+  sit_grid_attach (SIT_GRID (grid1), button3, 0, 1, 1, 1);
 
-  button4 = gtk_button_new_with_label ("button4");
-  gtk_grid_attach (GTK_GRID (grid1), button4, 1, 1, 1, 1);
+  button4 = sit_button_new_with_label ("button4");
+  sit_grid_attach (SIT_GRID (grid1), button4, 1, 1, 1, 1);
 
   return window1;
 }
 
-static GtkWidget*
-paned_keyboard_window2 (GtkWidget *widget)
+static SitWidget*
+paned_keyboard_window2 (SitWidget *widget)
 {
-  GtkWidget *window2;
-  GtkWidget *hpaned2;
-  GtkWidget *frame6;
-  GtkWidget *button13;
-  GtkWidget *hbox2;
-  GtkWidget *vpaned2;
-  GtkWidget *frame7;
-  GtkWidget *button12;
-  GtkWidget *frame8;
-  GtkWidget *button11;
-  GtkWidget *button10;
+  SitWidget *window2;
+  SitWidget *hpaned2;
+  SitWidget *frame6;
+  SitWidget *button13;
+  SitWidget *hbox2;
+  SitWidget *vpaned2;
+  SitWidget *frame7;
+  SitWidget *button12;
+  SitWidget *frame8;
+  SitWidget *button11;
+  SitWidget *button10;
 
-  window2 = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window2), "\"button 10\" is not inside the horizontal pane");
+  window2 = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window2), "\"button 10\" is not inside the horizontal pane");
 
-  gtk_window_set_display (GTK_WINDOW (window2), 
-			  gtk_widget_get_display (widget));
+  sit_window_set_display (SIT_WINDOW (window2), 
+			  sit_widget_get_display (widget));
 
-  hpaned2 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_window_set_child (GTK_WINDOW (window2), hpaned2);
+  hpaned2 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_window_set_child (SIT_WINDOW (window2), hpaned2);
 
-  frame6 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned2), frame6);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned2), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned2), TRUE);
+  frame6 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (hpaned2), frame6);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned2), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned2), TRUE);
 
-  button13 = gtk_button_new_with_label ("button13");
-  gtk_frame_set_child (GTK_FRAME (frame6), button13);
+  button13 = sit_button_new_with_label ("button13");
+  sit_frame_set_child (SIT_FRAME (frame6), button13);
 
-  hbox2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_paned_set_end_child (GTK_PANED (hpaned2), hbox2);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned2), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned2), TRUE);
+  hbox2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_paned_set_end_child (SIT_PANED (hpaned2), hbox2);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned2), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned2), TRUE);
 
-  vpaned2 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_box_append (GTK_BOX (hbox2), vpaned2);
+  vpaned2 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_box_append (SIT_BOX (hbox2), vpaned2);
 
-  frame7 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (vpaned2), frame7);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned2), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned2), TRUE);
+  frame7 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (vpaned2), frame7);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned2), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned2), TRUE);
 
-  button12 = gtk_button_new_with_label ("button12");
-  gtk_frame_set_child (GTK_FRAME (frame7), button12);
+  button12 = sit_button_new_with_label ("button12");
+  sit_frame_set_child (SIT_FRAME (frame7), button12);
 
-  frame8 = gtk_frame_new (NULL);
-  gtk_paned_set_end_child (GTK_PANED (vpaned2), frame8);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned2), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned2), TRUE);
+  frame8 = sit_frame_new (NULL);
+  sit_paned_set_end_child (SIT_PANED (vpaned2), frame8);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned2), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned2), TRUE);
 
-  button11 = gtk_button_new_with_label ("button11");
-  gtk_frame_set_child (GTK_FRAME (frame8), button11);
+  button11 = sit_button_new_with_label ("button11");
+  sit_frame_set_child (SIT_FRAME (frame8), button11);
 
-  button10 = gtk_button_new_with_label ("button10");
-  gtk_box_append (GTK_BOX (hbox2), button10);
+  button10 = sit_button_new_with_label ("button10");
+  sit_box_append (SIT_BOX (hbox2), button10);
 
   return window2;
 }
 
-static GtkWidget*
-paned_keyboard_window3 (GtkWidget *widget)
+static SitWidget*
+paned_keyboard_window3 (SitWidget *widget)
 {
-  GtkWidget *window3;
-  GtkWidget *vbox2;
-  GtkWidget *label1;
-  GtkWidget *hpaned3;
-  GtkWidget *frame9;
-  GtkWidget *button14;
-  GtkWidget *hpaned4;
-  GtkWidget *frame10;
-  GtkWidget *button15;
-  GtkWidget *hpaned5;
-  GtkWidget *frame11;
-  GtkWidget *button16;
-  GtkWidget *frame12;
-  GtkWidget *button17;
+  SitWidget *window3;
+  SitWidget *vbox2;
+  SitWidget *label1;
+  SitWidget *hpaned3;
+  SitWidget *frame9;
+  SitWidget *button14;
+  SitWidget *hpaned4;
+  SitWidget *frame10;
+  SitWidget *button15;
+  SitWidget *hpaned5;
+  SitWidget *frame11;
+  SitWidget *button16;
+  SitWidget *frame12;
+  SitWidget *button17;
 
-  window3 = gtk_window_new ();
+  window3 = sit_window_new ();
   g_object_set_data (G_OBJECT (window3), "window3", window3);
-  gtk_window_set_title (GTK_WINDOW (window3), "Nested panes");
+  sit_window_set_title (SIT_WINDOW (window3), "Nested panes");
 
-  gtk_window_set_display (GTK_WINDOW (window3),
-			  gtk_widget_get_display (widget));
+  sit_window_set_display (SIT_WINDOW (window3),
+			  sit_widget_get_display (widget));
 
 
-  vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window3), vbox2);
+  vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window3), vbox2);
 
-  label1 = gtk_label_new ("Three panes nested inside each other");
-  gtk_box_append (GTK_BOX (vbox2), label1);
+  label1 = sit_label_new ("Three panes nested inside each other");
+  sit_box_append (SIT_BOX (vbox2), label1);
 
-  hpaned3 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_box_append (GTK_BOX (vbox2), hpaned3);
+  hpaned3 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_box_append (SIT_BOX (vbox2), hpaned3);
 
-  frame9 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned3), frame9);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned3), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned3), TRUE);
+  frame9 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (hpaned3), frame9);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned3), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned3), TRUE);
 
-  button14 = gtk_button_new_with_label ("button14");
-  gtk_frame_set_child (GTK_FRAME (frame9), button14);
+  button14 = sit_button_new_with_label ("button14");
+  sit_frame_set_child (SIT_FRAME (frame9), button14);
 
-  hpaned4 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_paned_set_end_child (GTK_PANED (hpaned3), hpaned4);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned3), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned3), TRUE);
+  hpaned4 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_paned_set_end_child (SIT_PANED (hpaned3), hpaned4);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned3), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned3), TRUE);
 
-  frame10 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned4), frame10);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned4), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned4), TRUE);
+  frame10 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (hpaned4), frame10);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned4), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned4), TRUE);
 
-  button15 = gtk_button_new_with_label ("button15");
-  gtk_frame_set_child (GTK_FRAME (frame10), button15);
+  button15 = sit_button_new_with_label ("button15");
+  sit_frame_set_child (SIT_FRAME (frame10), button15);
 
-  hpaned5 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_paned_set_end_child (GTK_PANED (hpaned4), hpaned5);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned4), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned4), TRUE);
+  hpaned5 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_paned_set_end_child (SIT_PANED (hpaned4), hpaned5);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned4), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned4), TRUE);
 
-  frame11 = gtk_frame_new (NULL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned5), frame11);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned5), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned5), TRUE);
+  frame11 = sit_frame_new (NULL);
+  sit_paned_set_start_child (SIT_PANED (hpaned5), frame11);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned5), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned5), TRUE);
 
-  button16 = gtk_button_new_with_label ("button16");
-  gtk_frame_set_child (GTK_FRAME (frame11), button16);
+  button16 = sit_button_new_with_label ("button16");
+  sit_frame_set_child (SIT_FRAME (frame11), button16);
 
-  frame12 = gtk_frame_new (NULL);
-  gtk_paned_set_end_child (GTK_PANED (hpaned5), frame12);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned5), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned5), TRUE);
+  frame12 = sit_frame_new (NULL);
+  sit_paned_set_end_child (SIT_PANED (hpaned5), frame12);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned5), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned5), TRUE);
 
-  button17 = gtk_button_new_with_label ("button17");
-  gtk_frame_set_child (GTK_FRAME (frame12), button17);
+  button17 = sit_button_new_with_label ("button17");
+  sit_frame_set_child (SIT_FRAME (frame12), button17);
 
   return window3;
 }
 
-static GtkWidget*
-paned_keyboard_window4 (GtkWidget *widget)
+static SitWidget*
+paned_keyboard_window4 (SitWidget *widget)
 {
-  GtkWidget *window4;
-  GtkWidget *vbox3;
-  GtkWidget *label2;
-  GtkWidget *hpaned6;
-  GtkWidget *vpaned3;
-  GtkWidget *button19;
-  GtkWidget *button18;
-  GtkWidget *hbox3;
-  GtkWidget *vpaned4;
-  GtkWidget *button21;
-  GtkWidget *button20;
-  GtkWidget *vpaned5;
-  GtkWidget *button23;
-  GtkWidget *button22;
-  GtkWidget *vpaned6;
-  GtkWidget *button25;
-  GtkWidget *button24;
+  SitWidget *window4;
+  SitWidget *vbox3;
+  SitWidget *label2;
+  SitWidget *hpaned6;
+  SitWidget *vpaned3;
+  SitWidget *button19;
+  SitWidget *button18;
+  SitWidget *hbox3;
+  SitWidget *vpaned4;
+  SitWidget *button21;
+  SitWidget *button20;
+  SitWidget *vpaned5;
+  SitWidget *button23;
+  SitWidget *button22;
+  SitWidget *vpaned6;
+  SitWidget *button25;
+  SitWidget *button24;
 
-  window4 = gtk_window_new ();
+  window4 = sit_window_new ();
   g_object_set_data (G_OBJECT (window4), "window4", window4);
-  gtk_window_set_title (GTK_WINDOW (window4), "window4");
+  sit_window_set_title (SIT_WINDOW (window4), "window4");
 
-  gtk_window_set_display (GTK_WINDOW (window4),
-                          gtk_widget_get_display (widget));
+  sit_window_set_display (SIT_WINDOW (window4),
+                          sit_widget_get_display (widget));
 
-  vbox3 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window4), vbox3);
+  vbox3 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window4), vbox3);
 
-  label2 = gtk_label_new ("Widget tree:\n\nhpaned \n - vpaned\n - hbox\n    - vpaned\n    - vpaned\n    - vpaned\n");
-  gtk_box_append (GTK_BOX (vbox3), label2);
-  gtk_label_set_justify (GTK_LABEL (label2), GTK_JUSTIFY_LEFT);
+  label2 = sit_label_new ("Widget tree:\n\nhpaned \n - vpaned\n - hbox\n    - vpaned\n    - vpaned\n    - vpaned\n");
+  sit_box_append (SIT_BOX (vbox3), label2);
+  sit_label_set_justify (SIT_LABEL (label2), SIT_JUSTIFY_LEFT);
 
-  hpaned6 = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_box_append (GTK_BOX (vbox3), hpaned6);
+  hpaned6 = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_box_append (SIT_BOX (vbox3), hpaned6);
 
-  vpaned3 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_paned_set_start_child (GTK_PANED (hpaned6), vpaned3);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned6), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned6), TRUE);
+  vpaned3 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_paned_set_start_child (SIT_PANED (hpaned6), vpaned3);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned6), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned6), TRUE);
 
-  button19 = gtk_button_new_with_label ("button19");
-  gtk_paned_set_start_child (GTK_PANED (vpaned3), button19);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned3), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned3), TRUE);
+  button19 = sit_button_new_with_label ("button19");
+  sit_paned_set_start_child (SIT_PANED (vpaned3), button19);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned3), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned3), TRUE);
 
-  button18 = gtk_button_new_with_label ("button18");
-  gtk_paned_set_end_child (GTK_PANED (vpaned3), button18);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned3), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned3), TRUE);
+  button18 = sit_button_new_with_label ("button18");
+  sit_paned_set_end_child (SIT_PANED (vpaned3), button18);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned3), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned3), TRUE);
 
-  hbox3 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_paned_set_end_child (GTK_PANED (hpaned6), hbox3);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned6), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned6), TRUE);
+  hbox3 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_paned_set_end_child (SIT_PANED (hpaned6), hbox3);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned6), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned6), TRUE);
 
-  vpaned4 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_box_append (GTK_BOX (hbox3), vpaned4);
+  vpaned4 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_box_append (SIT_BOX (hbox3), vpaned4);
 
-  button21 = gtk_button_new_with_label ("button21");
-  gtk_paned_set_start_child (GTK_PANED (vpaned4), button21);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned4), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned4), TRUE);
+  button21 = sit_button_new_with_label ("button21");
+  sit_paned_set_start_child (SIT_PANED (vpaned4), button21);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned4), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned4), TRUE);
 
-  button20 = gtk_button_new_with_label ("button20");
-  gtk_paned_set_end_child (GTK_PANED (vpaned4), button20);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned4), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned4), TRUE);
+  button20 = sit_button_new_with_label ("button20");
+  sit_paned_set_end_child (SIT_PANED (vpaned4), button20);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned4), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned4), TRUE);
 
-  vpaned5 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_box_append (GTK_BOX (hbox3), vpaned5);
+  vpaned5 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_box_append (SIT_BOX (hbox3), vpaned5);
 
-  button23 = gtk_button_new_with_label ("button23");
-  gtk_paned_set_start_child (GTK_PANED (vpaned5), button23);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned5), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned5), TRUE);
+  button23 = sit_button_new_with_label ("button23");
+  sit_paned_set_start_child (SIT_PANED (vpaned5), button23);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned5), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned5), TRUE);
 
-  button22 = gtk_button_new_with_label ("button22");
-  gtk_paned_set_end_child (GTK_PANED (vpaned5), button22);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned5), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned5), TRUE);
+  button22 = sit_button_new_with_label ("button22");
+  sit_paned_set_end_child (SIT_PANED (vpaned5), button22);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned5), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned5), TRUE);
 
-  vpaned6 = gtk_paned_new (GTK_ORIENTATION_VERTICAL);
-  gtk_box_append (GTK_BOX (hbox3), vpaned6);
+  vpaned6 = sit_paned_new (SIT_ORIENTATION_VERTICAL);
+  sit_box_append (SIT_BOX (hbox3), vpaned6);
 
-  button25 = gtk_button_new_with_label ("button25");
-  gtk_paned_set_start_child (GTK_PANED (vpaned6), button25);
-  gtk_paned_set_resize_start_child (GTK_PANED (vpaned6), FALSE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (vpaned6), TRUE);
+  button25 = sit_button_new_with_label ("button25");
+  sit_paned_set_start_child (SIT_PANED (vpaned6), button25);
+  sit_paned_set_resize_start_child (SIT_PANED (vpaned6), FALSE);
+  sit_paned_set_shrink_start_child (SIT_PANED (vpaned6), TRUE);
 
-  button24 = gtk_button_new_with_label ("button24");
-  gtk_paned_set_end_child (GTK_PANED (vpaned6), button24);
-  gtk_paned_set_resize_end_child (GTK_PANED (vpaned6), TRUE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (vpaned6), TRUE);
+  button24 = sit_button_new_with_label ("button24");
+  sit_paned_set_end_child (SIT_PANED (vpaned6), button24);
+  sit_paned_set_resize_end_child (SIT_PANED (vpaned6), TRUE);
+  sit_paned_set_shrink_end_child (SIT_PANED (vpaned6), TRUE);
 
   return window4;
 }
 
 static void
-create_paned_keyboard_navigation (GtkWidget *widget)
+create_paned_keyboard_navigation (SitWidget *widget)
 {
-  static GtkWidget *window1 = NULL;
-  static GtkWidget *window2 = NULL;
-  static GtkWidget *window3 = NULL;
-  static GtkWidget *window4 = NULL;
+  static SitWidget *window1 = NULL;
+  static SitWidget *window2 = NULL;
+  static SitWidget *window3 = NULL;
+  static SitWidget *window4 = NULL;
 
   if (window1 && 
-     (gtk_widget_get_display (window1) != gtk_widget_get_display (widget)))
+     (sit_widget_get_display (window1) != sit_widget_get_display (widget)))
     {
-      gtk_window_destroy (GTK_WINDOW (window1));
-      gtk_window_destroy (GTK_WINDOW (window2));
-      gtk_window_destroy (GTK_WINDOW (window3));
-      gtk_window_destroy (GTK_WINDOW (window4));
+      sit_window_destroy (SIT_WINDOW (window1));
+      sit_window_destroy (SIT_WINDOW (window2));
+      sit_window_destroy (SIT_WINDOW (window3));
+      sit_window_destroy (SIT_WINDOW (window4));
     }
   
   if (!window1)
@@ -4435,25 +4435,25 @@ create_paned_keyboard_navigation (GtkWidget *widget)
       g_object_add_weak_pointer (G_OBJECT (window4), (gpointer *)&window4);
     }
 
-  if (gtk_widget_get_visible (window1))
-    gtk_window_destroy (GTK_WINDOW (window1));
+  if (sit_widget_get_visible (window1))
+    sit_window_destroy (SIT_WINDOW (window1));
   else
-    gtk_widget_show (GTK_WIDGET (window1));
+    sit_widget_show (SIT_WIDGET (window1));
 
-  if (gtk_widget_get_visible (window2))
-    gtk_window_destroy (GTK_WINDOW (window2));
+  if (sit_widget_get_visible (window2))
+    sit_window_destroy (SIT_WINDOW (window2));
   else
-    gtk_widget_show (GTK_WIDGET (window2));
+    sit_widget_show (SIT_WIDGET (window2));
 
-  if (gtk_widget_get_visible (window3))
-    gtk_window_destroy (GTK_WINDOW (window3));
+  if (sit_widget_get_visible (window3))
+    sit_window_destroy (SIT_WINDOW (window3));
   else
-    gtk_widget_show (GTK_WIDGET (window3));
+    sit_widget_show (SIT_WIDGET (window3));
 
-  if (gtk_widget_get_visible (window4))
-    gtk_window_destroy (GTK_WINDOW (window4));
+  if (sit_widget_get_visible (window4))
+    sit_window_destroy (SIT_WINDOW (window4));
   else
-    gtk_widget_show (GTK_WIDGET (window4));
+    sit_widget_show (SIT_WIDGET (window4));
 }
 
 /*
@@ -4461,29 +4461,29 @@ create_paned_keyboard_navigation (GtkWidget *widget)
  */
 
 static void
-create_wmhints (GtkWidget *widget)
+create_wmhints (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *label;
-  GtkWidget *separator;
-  GtkWidget *button;
-  GtkWidget *box1;
-  GtkWidget *box2;
+  static SitWidget *window = NULL;
+  SitWidget *label;
+  SitWidget *separator;
+  SitWidget *button;
+  SitWidget *box1;
+  SitWidget *box2;
   GdkPixbuf *pixbuf;
   GdkTexture *texture;
   GList *list;
 
   if (!window)
     {
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "WM Hints");
+      sit_window_set_title (SIT_WINDOW (window), "WM Hints");
 
-      gtk_widget_realize (window);
+      sit_widget_realize (window);
 
       pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
       texture = gdk_texture_new_for_pixbuf (pixbuf);
@@ -4494,36 +4494,36 @@ create_wmhints (GtkWidget *widget)
       g_object_unref (texture);
       g_object_unref (pixbuf);
 
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      label = gtk_label_new ("Try iconizing me!");
-      gtk_widget_set_size_request (label, 150, 50);
+      label = sit_label_new ("Try iconizing me!");
+      sit_widget_set_size_request (label, 150, 50);
 
-      gtk_box_append (GTK_BOX (box1), label);
+      sit_box_append (SIT_BOX (box1), label);
 
-      separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-      gtk_box_append (GTK_BOX (box1), separator);
-
-
-      box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_box_append (GTK_BOX (box1), box2);
+      separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+      sit_box_append (SIT_BOX (box1), separator);
 
 
-      button = gtk_button_new_with_label ("close");
+      box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_box_append (SIT_BOX (box1), box2);
+
+
+      button = sit_button_new_with_label ("close");
 
       g_signal_connect_swapped (button, "clicked",
-				G_CALLBACK (gtk_window_destroy),
+				G_CALLBACK (sit_window_destroy),
 				window);
 
-      gtk_box_append (GTK_BOX (box2), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (box2), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
@@ -4533,7 +4533,7 @@ create_wmhints (GtkWidget *widget)
 static void
 surface_state_callback (GdkSurface  *window,
                        GParamSpec *pspec,
-                       GtkWidget  *label)
+                       SitWidget  *label)
 {
   char *msg;
   GdkToplevelState new_state;
@@ -4556,213 +4556,213 @@ surface_state_callback (GdkSurface  *window,
                      "below" : "not below", ", ",
                      NULL);
 
-  gtk_label_set_text (GTK_LABEL (label), msg);
+  sit_label_set_text (SIT_LABEL (label), msg);
 
   g_free (msg);
 }
 
-static GtkWidget*
-tracking_label (GtkWidget *window)
+static SitWidget*
+tracking_label (SitWidget *window)
 {
-  GtkWidget *label;
-  GtkWidget *hbox;
-  GtkWidget *button;
+  SitWidget *label;
+  SitWidget *hbox;
+  SitWidget *button;
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
 
   g_signal_connect_object (hbox,
 			   "destroy",
-			   G_CALLBACK (gtk_window_destroy),
+			   G_CALLBACK (sit_window_destroy),
 			   window,
 			   G_CONNECT_SWAPPED);
 
-  label = gtk_label_new ("<no window state events received>");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_box_append (GTK_BOX (hbox), label);
+  label = sit_label_new ("<no window state events received>");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_box_append (SIT_BOX (hbox), label);
 
-  g_object_set_data (G_OBJECT (label), "title", (gpointer)gtk_window_get_title (GTK_WINDOW (window)));
-  g_signal_connect_object (gtk_native_get_surface (GTK_NATIVE (window)), "notify::state",
+  g_object_set_data (G_OBJECT (label), "title", (gpointer)sit_window_get_title (SIT_WINDOW (window)));
+  g_signal_connect_object (sit_native_get_surface (SIT_NATIVE (window)), "notify::state",
                            G_CALLBACK (surface_state_callback),
                            label,
                            0);
 
-  button = gtk_button_new_with_label ("Unminimize");
+  button = sit_button_new_with_label ("Unminimize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_unminimize),
+			   G_CALLBACK (sit_window_unminimize),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  button = gtk_button_new_with_label ("Minimize");
+  button = sit_button_new_with_label ("Minimize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_minimize),
+			   G_CALLBACK (sit_window_minimize),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  button = gtk_button_new_with_label ("Fullscreen");
+  button = sit_button_new_with_label ("Fullscreen");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_fullscreen),
+			   G_CALLBACK (sit_window_fullscreen),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  button = gtk_button_new_with_label ("Unfullscreen");
+  button = sit_button_new_with_label ("Unfullscreen");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_unfullscreen),
+			   G_CALLBACK (sit_window_unfullscreen),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  button = gtk_button_new_with_label ("Present");
+  button = sit_button_new_with_label ("Present");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_present),
+			   G_CALLBACK (sit_window_present),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
-  button = gtk_button_new_with_label ("Show");
+  button = sit_button_new_with_label ("Show");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_widget_show),
+			   G_CALLBACK (sit_widget_show),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (hbox), button);
+  sit_box_append (SIT_BOX (hbox), button);
 
   return hbox;
 }
 
-static GtkWidget*
-get_state_controls (GtkWidget *window)
+static SitWidget*
+get_state_controls (SitWidget *window)
 {
-  GtkWidget *vbox;
-  GtkWidget *button;
+  SitWidget *vbox;
+  SitWidget *button;
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
 
-  button = gtk_button_new_with_label ("Maximize");
+  button = sit_button_new_with_label ("Maximize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_maximize),
+			   G_CALLBACK (sit_window_maximize),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Unmaximize");
+  button = sit_button_new_with_label ("Unmaximize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_unmaximize),
+			   G_CALLBACK (sit_window_unmaximize),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Minimize");
+  button = sit_button_new_with_label ("Minimize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_minimize),
+			   G_CALLBACK (sit_window_minimize),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Fullscreen");
+  button = sit_button_new_with_label ("Fullscreen");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_window_fullscreen),
+			   G_CALLBACK (sit_window_fullscreen),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Unfullscreen");
+  button = sit_button_new_with_label ("Unfullscreen");
   g_signal_connect_object (button,
 			   "clicked",
-                           G_CALLBACK (gtk_window_unfullscreen),
+                           G_CALLBACK (sit_window_unfullscreen),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Hide (withdraw)");
+  button = sit_button_new_with_label ("Hide (withdraw)");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_widget_hide),
+			   G_CALLBACK (sit_widget_hide),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
   return vbox;
 }
 
 static void
-create_surface_states (GtkWidget *widget)
+create_surface_states (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *label;
-  GtkWidget *box1;
-  GtkWidget *iconified;
-  GtkWidget *normal;
-  GtkWidget *controls;
+  static SitWidget *window = NULL;
+  SitWidget *label;
+  SitWidget *box1;
+  SitWidget *iconified;
+  SitWidget *normal;
+  SitWidget *controls;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (window), "Surface states");
+      sit_window_set_title (SIT_WINDOW (window), "Surface states");
       
-      box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box1);
+      box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box1);
 
-      iconified = gtk_window_new ();
+      iconified = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (iconified),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (iconified),
+			      sit_widget_get_display (widget));
       
       g_signal_connect_object (iconified, "destroy",
-			       G_CALLBACK (gtk_window_destroy),
+			       G_CALLBACK (sit_window_destroy),
 			       window,
 			       G_CONNECT_SWAPPED);
-      gtk_window_minimize (GTK_WINDOW (iconified));
-      gtk_window_set_title (GTK_WINDOW (iconified), "Minimized initially");
+      sit_window_minimize (SIT_WINDOW (iconified));
+      sit_window_set_title (SIT_WINDOW (iconified), "Minimized initially");
       controls = get_state_controls (iconified);
-      gtk_window_set_child (GTK_WINDOW (iconified), controls);
+      sit_window_set_child (SIT_WINDOW (iconified), controls);
       
-      normal = gtk_window_new ();
+      normal = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (normal),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (normal),
+			      sit_widget_get_display (widget));
       
       g_signal_connect_object (normal, "destroy",
-			       G_CALLBACK (gtk_window_destroy),
+			       G_CALLBACK (sit_window_destroy),
 			       window,
 			       G_CONNECT_SWAPPED);
       
-      gtk_window_set_title (GTK_WINDOW (normal), "Unminimized initially");
+      sit_window_set_title (SIT_WINDOW (normal), "Unminimized initially");
       controls = get_state_controls (normal);
-      gtk_window_set_child (GTK_WINDOW (normal), controls);
+      sit_window_set_child (SIT_WINDOW (normal), controls);
       
-      gtk_widget_realize (iconified);
-      gtk_widget_realize (normal);
+      sit_widget_realize (iconified);
+      sit_widget_realize (normal);
 
       label = tracking_label (iconified);
-      gtk_box_append (GTK_BOX (box1), label);
+      sit_box_append (SIT_BOX (box1), label);
 
       label = tracking_label (normal);
-      gtk_box_append (GTK_BOX (box1), label);
+      sit_box_append (SIT_BOX (box1), label);
 
-      gtk_widget_show (iconified);
-      gtk_widget_show (normal);
+      sit_widget_show (iconified);
+      sit_widget_show (normal);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
@@ -4770,85 +4770,85 @@ create_surface_states (GtkWidget *widget)
  */
 
 static void
-get_ints (GtkWidget *window,
+get_ints (SitWidget *window,
           int       *a,
           int       *b)
 {
-  GtkWidget *spin1;
-  GtkWidget *spin2;
+  SitWidget *spin1;
+  SitWidget *spin2;
 
   spin1 = g_object_get_data (G_OBJECT (window), "spin1");
   spin2 = g_object_get_data (G_OBJECT (window), "spin2");
 
-  *a = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (spin1));
-  *b = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (spin2));
+  *a = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (spin1));
+  *b = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (spin2));
 }
 
 static void
-unset_default_size_callback (GtkWidget *widget,
+unset_default_size_callback (SitWidget *widget,
                              gpointer   data)
 {
-  gtk_window_set_default_size (g_object_get_data (data, "target"),
+  sit_window_set_default_size (g_object_get_data (data, "target"),
                                -1, -1);
 }
 
 static void
-set_default_size_callback (GtkWidget *widget,
+set_default_size_callback (SitWidget *widget,
                            gpointer   data)
 {
   int w, h;
   
   get_ints (data, &w, &h);
 
-  gtk_window_set_default_size (g_object_get_data (data, "target"),
+  sit_window_set_default_size (g_object_get_data (data, "target"),
                                w, h);
 }
 
 static void
-unset_size_request_callback (GtkWidget *widget,
+unset_size_request_callback (SitWidget *widget,
 			     gpointer   data)
 {
-  gtk_widget_set_size_request (g_object_get_data (data, "target"),
+  sit_widget_set_size_request (g_object_get_data (data, "target"),
                                -1, -1);
 }
 
 static void
-set_size_request_callback (GtkWidget *widget,
+set_size_request_callback (SitWidget *widget,
 			   gpointer   data)
 {
   int w, h;
   
   get_ints (data, &w, &h);
 
-  gtk_widget_set_size_request (g_object_get_data (data, "target"),
+  sit_widget_set_size_request (g_object_get_data (data, "target"),
                                w, h);
 }
 
 static void
-resizable_callback (GtkWidget *widget,
+resizable_callback (SitWidget *widget,
                      gpointer   data)
 {
   g_object_set (g_object_get_data (data, "target"),
-                "resizable", gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget)),
+                "resizable", sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget)),
                 NULL);
 }
 
-static GtkWidget*
-window_controls (GtkWidget *window)
+static SitWidget*
+window_controls (SitWidget *window)
 {
-  GtkWidget *control_window;
-  GtkWidget *label;
-  GtkWidget *vbox;
-  GtkWidget *button;
-  GtkWidget *spin;
-  GtkAdjustment *adjustment;
+  SitWidget *control_window;
+  SitWidget *label;
+  SitWidget *vbox;
+  SitWidget *button;
+  SitWidget *spin;
+  SitAdjustment *adjustment;
   
-  control_window = gtk_window_new ();
+  control_window = sit_window_new ();
 
-  gtk_window_set_display (GTK_WINDOW (control_window),
-			  gtk_widget_get_display (window));
+  sit_window_set_display (SIT_WINDOW (control_window),
+			  sit_widget_get_display (window));
 
-  gtk_window_set_title (GTK_WINDOW (control_window), "Size controls");
+  sit_window_set_title (SIT_WINDOW (control_window), "Size controls");
   
   g_object_set_data (G_OBJECT (control_window),
                      "target",
@@ -4856,147 +4856,147 @@ window_controls (GtkWidget *window)
   
   g_signal_connect_object (control_window,
 			   "destroy",
-			   G_CALLBACK (gtk_window_destroy),
+			   G_CALLBACK (sit_window_destroy),
                            window,
 			   G_CONNECT_SWAPPED);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
 
-  gtk_window_set_child (GTK_WINDOW (control_window), vbox);
+  sit_window_set_child (SIT_WINDOW (control_window), vbox);
 
-  label = gtk_label_new ("<no size>");
-  gtk_box_append (GTK_BOX (vbox), label);
+  label = sit_label_new ("<no size>");
+  sit_box_append (SIT_BOX (vbox), label);
 
-  adjustment = gtk_adjustment_new (10.0, -2000.0, 2000.0, 1.0, 5.0, 0.0);
-  spin = gtk_spin_button_new (adjustment, 0, 0);
+  adjustment = sit_adjustment_new (10.0, -2000.0, 2000.0, 1.0, 5.0, 0.0);
+  spin = sit_spin_button_new (adjustment, 0, 0);
 
-  gtk_box_append (GTK_BOX (vbox), spin);
+  sit_box_append (SIT_BOX (vbox), spin);
 
   g_object_set_data (G_OBJECT (control_window), "spin1", spin);
 
-  adjustment = gtk_adjustment_new (10.0, -2000.0, 2000.0, 1.0, 5.0, 0.0);
-  spin = gtk_spin_button_new (adjustment, 0, 0);
+  adjustment = sit_adjustment_new (10.0, -2000.0, 2000.0, 1.0, 5.0, 0.0);
+  spin = sit_spin_button_new (adjustment, 0, 0);
 
-  gtk_box_append (GTK_BOX (vbox), spin);
+  sit_box_append (SIT_BOX (vbox), spin);
 
   g_object_set_data (G_OBJECT (control_window), "spin2", spin);
 
-  button = gtk_button_new_with_label ("Queue resize");
+  button = sit_button_new_with_label ("Queue resize");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_widget_queue_resize),
+			   G_CALLBACK (sit_widget_queue_resize),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Set default size");
+  button = sit_button_new_with_label ("Set default size");
   g_signal_connect (button,
 		    "clicked",
 		    G_CALLBACK (set_default_size_callback),
 		    control_window);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Unset default size");
+  button = sit_button_new_with_label ("Unset default size");
   g_signal_connect (button,
 		    "clicked",
 		    G_CALLBACK (unset_default_size_callback),
                     control_window);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Set size request");
+  button = sit_button_new_with_label ("Set size request");
   g_signal_connect (button,
 		    "clicked",
 		    G_CALLBACK (set_size_request_callback),
 		    control_window);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_label ("Unset size request");
+  button = sit_button_new_with_label ("Unset size request");
   g_signal_connect (button,
 		    "clicked",
 		    G_CALLBACK (unset_size_request_callback),
                     control_window);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_check_button_new_with_label ("Allow resize");
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), TRUE);
+  button = sit_check_button_new_with_label ("Allow resize");
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
   g_signal_connect (button,
 		    "toggled",
 		    G_CALLBACK (resizable_callback),
                     control_window);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_mnemonic ("_Show");
+  button = sit_button_new_with_mnemonic ("_Show");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_widget_show),
+			   G_CALLBACK (sit_widget_show),
 			   window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  button = gtk_button_new_with_mnemonic ("_Hide");
+  button = sit_button_new_with_mnemonic ("_Hide");
   g_signal_connect_object (button,
 			   "clicked",
-			   G_CALLBACK (gtk_widget_hide),
+			   G_CALLBACK (sit_widget_hide),
                            window,
 			   G_CONNECT_SWAPPED);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
   return control_window;
 }
 
 static void
-create_window_sizing (GtkWidget *widget)
+create_window_sizing (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  static GtkWidget *target_window = NULL;
+  static SitWidget *window = NULL;
+  static SitWidget *target_window = NULL;
 
   if (!target_window)
     {
-      GtkWidget *label;
+      SitWidget *label;
       
-      target_window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (target_window),
-			      gtk_widget_get_display (widget));
-      label = gtk_label_new (NULL);
-      gtk_label_set_markup (GTK_LABEL (label), "<span foreground=\"purple\"><big>Window being resized</big></span>\nBlah blah blah blah\nblah blah blah\nblah blah blah blah blah");
-      gtk_window_set_child (GTK_WINDOW (target_window), label);
-      gtk_widget_show (target_window);
+      target_window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (target_window),
+			      sit_widget_get_display (widget));
+      label = sit_label_new (NULL);
+      sit_label_set_markup (SIT_LABEL (label), "<span foreground=\"purple\"><big>Window being resized</big></span>\nBlah blah blah blah\nblah blah blah\nblah blah blah blah blah");
+      sit_window_set_child (SIT_WINDOW (target_window), label);
+      sit_widget_show (target_window);
 
       g_object_add_weak_pointer (G_OBJECT (target_window), (gpointer *)&target_window);
 
       window = window_controls (target_window);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_title (GTK_WINDOW (target_window), "Window to size");
+      sit_window_set_title (SIT_WINDOW (target_window), "Window to size");
     }
 
   /* don't show target window by default, we want to allow testing
    * of behavior on first show.
    */
   
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
- * GtkProgressBar
+ * SitProgressBar
  */
 
 typedef struct _ProgressData {
-  GtkWidget *window;
-  GtkWidget *pbar;
-  GtkWidget *block_spin;
-  GtkWidget *x_align_spin;
-  GtkWidget *y_align_spin;
-  GtkWidget *step_spin;
-  GtkWidget *act_blocks_spin;
-  GtkWidget *label;
-  GtkWidget *omenu1;
-  GtkWidget *elmenu;
-  GtkWidget *omenu2;
-  GtkWidget *entry;
+  SitWidget *window;
+  SitWidget *pbar;
+  SitWidget *block_spin;
+  SitWidget *x_align_spin;
+  SitWidget *y_align_spin;
+  SitWidget *step_spin;
+  SitWidget *act_blocks_spin;
+  SitWidget *label;
+  SitWidget *omenu1;
+  SitWidget *elmenu;
+  SitWidget *omenu2;
+  SitWidget *entry;
   int timer;
   gboolean activity;
 } ProgressData;
@@ -5010,28 +5010,28 @@ progress_timeout (gpointer data)
 
   if (pdata->activity)
     {
-      gtk_progress_bar_pulse (GTK_PROGRESS_BAR (pdata->pbar));
+      sit_progress_bar_pulse (SIT_PROGRESS_BAR (pdata->pbar));
 
       text = g_strdup_printf ("%s", "???");
     }
   else
     {
-      new_val = gtk_progress_bar_get_fraction (GTK_PROGRESS_BAR (pdata->pbar)) + 0.01;
+      new_val = sit_progress_bar_get_fraction (SIT_PROGRESS_BAR (pdata->pbar)) + 0.01;
       if (new_val > 1.00)
         new_val = 0.00;
-      gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR (pdata->pbar), new_val);
+      sit_progress_bar_set_fraction (SIT_PROGRESS_BAR (pdata->pbar), new_val);
 
       text = g_strdup_printf ("%.0f%%", 100 * new_val);
     }
 
-  gtk_label_set_text (GTK_LABEL (pdata->label), text);
+  sit_label_set_text (SIT_LABEL (pdata->label), text);
   g_free (text);
 
   return TRUE;
 }
 
 static void
-destroy_progress (GtkWidget     *widget,
+destroy_progress (SitWidget     *widget,
 		  ProgressData **pdata)
 {
   if ((*pdata)->timer)
@@ -5045,60 +5045,60 @@ destroy_progress (GtkWidget     *widget,
 }
 
 static void
-progressbar_toggle_orientation (GtkWidget *widget, gpointer data)
+progressbar_toggle_orientation (SitWidget *widget, gpointer data)
 {
   ProgressData *pdata;
   int i;
 
   pdata = (ProgressData *) data;
 
-  if (!gtk_widget_get_mapped (widget))
+  if (!sit_widget_get_mapped (widget))
     return;
 
-  i = gtk_combo_box_get_active (GTK_COMBO_BOX (widget));
+  i = sit_combo_box_get_active (SIT_COMBO_BOX (widget));
 
   if (i == 0 || i == 1)
-    gtk_orientable_set_orientation (GTK_ORIENTABLE (pdata->pbar), GTK_ORIENTATION_HORIZONTAL);
+    sit_orientable_set_orientation (SIT_ORIENTABLE (pdata->pbar), SIT_ORIENTATION_HORIZONTAL);
   else
-    gtk_orientable_set_orientation (GTK_ORIENTABLE (pdata->pbar), GTK_ORIENTATION_VERTICAL);
+    sit_orientable_set_orientation (SIT_ORIENTABLE (pdata->pbar), SIT_ORIENTATION_VERTICAL);
  
   if (i == 1 || i == 2)
-    gtk_progress_bar_set_inverted (GTK_PROGRESS_BAR (pdata->pbar), TRUE);
+    sit_progress_bar_set_inverted (SIT_PROGRESS_BAR (pdata->pbar), TRUE);
   else
-    gtk_progress_bar_set_inverted (GTK_PROGRESS_BAR (pdata->pbar), FALSE);
+    sit_progress_bar_set_inverted (SIT_PROGRESS_BAR (pdata->pbar), FALSE);
 }
 
 static void
-toggle_show_text (GtkWidget *widget, ProgressData *pdata)
+toggle_show_text (SitWidget *widget, ProgressData *pdata)
 {
   gboolean active;
 
-  active = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget));
-  gtk_progress_bar_set_show_text (GTK_PROGRESS_BAR (pdata->pbar), active);
+  active = sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget));
+  sit_progress_bar_set_show_text (SIT_PROGRESS_BAR (pdata->pbar), active);
 }
 
 static void
-progressbar_toggle_ellipsize (GtkWidget *widget,
+progressbar_toggle_ellipsize (SitWidget *widget,
                               gpointer   data)
 {
   ProgressData *pdata = data;
-  if (gtk_widget_is_drawable (widget))
+  if (sit_widget_is_drawable (widget))
     {
-      int i = gtk_combo_box_get_active (GTK_COMBO_BOX (widget));
-      gtk_progress_bar_set_ellipsize (GTK_PROGRESS_BAR (pdata->pbar), i);
+      int i = sit_combo_box_get_active (SIT_COMBO_BOX (widget));
+      sit_progress_bar_set_ellipsize (SIT_PROGRESS_BAR (pdata->pbar), i);
     }
 }
 
 static void
-toggle_activity_mode (GtkWidget *widget, ProgressData *pdata)
+toggle_activity_mode (SitWidget *widget, ProgressData *pdata)
 {
-  pdata->activity = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget));
+  pdata->activity = sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget));
 }
 
 static void
-toggle_running (GtkWidget *widget, ProgressData *pdata)
+toggle_running (SitWidget *widget, ProgressData *pdata)
 {
-  if (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (widget)))
+  if (sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (widget)))
     {
       if (pdata->timer == 0)
         pdata->timer = g_timeout_add (100, (GSourceFunc)progress_timeout, pdata);
@@ -5114,23 +5114,23 @@ toggle_running (GtkWidget *widget, ProgressData *pdata)
 }
 
 static void
-entry_changed (GtkWidget *widget, ProgressData *pdata)
+entry_changed (SitWidget *widget, ProgressData *pdata)
 {
-  gtk_progress_bar_set_text (GTK_PROGRESS_BAR (pdata->pbar),
-			  gtk_editable_get_text (GTK_EDITABLE (pdata->entry)));
+  sit_progress_bar_set_text (SIT_PROGRESS_BAR (pdata->pbar),
+			  sit_editable_get_text (SIT_EDITABLE (pdata->entry)));
 }
 
 static void
-create_progress_bar (GtkWidget *widget)
+create_progress_bar (SitWidget *widget)
 {
-  GtkWidget *content_area;
-  GtkWidget *vbox;
-  GtkWidget *vbox2;
-  GtkWidget *hbox;
-  GtkWidget *check;
-  GtkWidget *frame;
-  GtkWidget *grid;
-  GtkWidget *label;
+  SitWidget *content_area;
+  SitWidget *vbox;
+  SitWidget *vbox2;
+  SitWidget *hbox;
+  SitWidget *check;
+  SitWidget *frame;
+  SitWidget *grid;
+  SitWidget *label;
   static ProgressData *pdata = NULL;
 
   static const char *items1[] =
@@ -5153,122 +5153,122 @@ create_progress_bar (GtkWidget *widget)
 
   if (!pdata->window)
     {
-      pdata->window = gtk_dialog_new ();
+      pdata->window = sit_dialog_new ();
 
-      gtk_window_set_display (GTK_WINDOW (pdata->window),
-	 		      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (pdata->window),
+	 		      sit_widget_get_display (widget));
 
-      gtk_window_set_resizable (GTK_WINDOW (pdata->window), TRUE);
+      sit_window_set_resizable (SIT_WINDOW (pdata->window), TRUE);
 
       g_signal_connect (pdata->window, "destroy",
 			G_CALLBACK (destroy_progress),
 			&pdata);
       pdata->timer = 0;
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (pdata->window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (pdata->window));
 
-      gtk_window_set_title (GTK_WINDOW (pdata->window), "GtkProgressBar");
+      sit_window_set_title (SIT_WINDOW (pdata->window), "SitProgressBar");
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_box_append (GTK_BOX (content_area), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_box_append (SIT_BOX (content_area), vbox);
 
-      frame = gtk_frame_new ("Progress");
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Progress");
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_frame_set_child (GTK_FRAME (frame), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_frame_set_child (SIT_FRAME (frame), vbox2);
 
-      pdata->pbar = gtk_progress_bar_new ();
-      gtk_progress_bar_set_ellipsize (GTK_PROGRESS_BAR (pdata->pbar),
+      pdata->pbar = sit_progress_bar_new ();
+      sit_progress_bar_set_ellipsize (SIT_PROGRESS_BAR (pdata->pbar),
                                       PANGO_ELLIPSIZE_MIDDLE);
-      gtk_widget_set_halign (pdata->pbar, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (pdata->pbar, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), pdata->pbar);
+      sit_widget_set_halign (pdata->pbar, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (pdata->pbar, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), pdata->pbar);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 5);
-      gtk_widget_set_halign (hbox, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (hbox, GTK_ALIGN_CENTER);
-      gtk_box_append (GTK_BOX (vbox2), hbox);
-      label = gtk_label_new ("Label updated by user :");
-      gtk_box_append (GTK_BOX (hbox), label);
-      pdata->label = gtk_label_new ("");
-      gtk_box_append (GTK_BOX (hbox), pdata->label);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 5);
+      sit_widget_set_halign (hbox, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (hbox, SIT_ALIGN_CENTER);
+      sit_box_append (SIT_BOX (vbox2), hbox);
+      label = sit_label_new ("Label updated by user :");
+      sit_box_append (SIT_BOX (hbox), label);
+      pdata->label = sit_label_new ("");
+      sit_box_append (SIT_BOX (hbox), pdata->label);
 
-      frame = gtk_frame_new ("Options");
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new ("Options");
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      vbox2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_frame_set_child (GTK_FRAME (frame), vbox2);
+      vbox2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_frame_set_child (SIT_FRAME (frame), vbox2);
 
-      grid = gtk_grid_new ();
-      gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-      gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
-      gtk_box_append (GTK_BOX (vbox2), grid);
+      grid = sit_grid_new ();
+      sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+      sit_grid_set_column_spacing (SIT_GRID (grid), 10);
+      sit_box_append (SIT_BOX (vbox2), grid);
 
-      label = gtk_label_new ("Orientation :");
-      gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
+      label = sit_label_new ("Orientation :");
+      sit_grid_attach (SIT_GRID (grid), label, 0, 0, 1, 1);
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
 
       pdata->omenu1 = build_option_menu (items1, 4, 0,
 					 progressbar_toggle_orientation,
 					 pdata);
-      gtk_grid_attach (GTK_GRID (grid), pdata->omenu1, 1, 0, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), pdata->omenu1, 1, 0, 1, 1);
       
-      check = gtk_check_button_new_with_label ("Running");
+      check = sit_check_button_new_with_label ("Running");
       g_signal_connect (check, "toggled",
 			G_CALLBACK (toggle_running),
 			pdata);
-      gtk_grid_attach (GTK_GRID (grid), check, 0, 1, 2, 1);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (check), TRUE);
+      sit_grid_attach (SIT_GRID (grid), check, 0, 1, 2, 1);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (check), TRUE);
 
-      check = gtk_check_button_new_with_label ("Show text");
+      check = sit_check_button_new_with_label ("Show text");
       g_signal_connect (check, "clicked",
 			G_CALLBACK (toggle_show_text),
 			pdata);
-      gtk_grid_attach (GTK_GRID (grid), check, 0, 2, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), check, 0, 2, 1, 1);
 
-      hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_grid_attach (GTK_GRID (grid), hbox, 1, 2, 1, 1);
+      hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_grid_attach (SIT_GRID (grid), hbox, 1, 2, 1, 1);
 
-      label = gtk_label_new ("Text: ");
-      gtk_box_append (GTK_BOX (hbox), label);
+      label = sit_label_new ("Text: ");
+      sit_box_append (SIT_BOX (hbox), label);
 
-      pdata->entry = gtk_entry_new ();
-      gtk_widget_set_hexpand (pdata->entry, TRUE);
+      pdata->entry = sit_entry_new ();
+      sit_widget_set_hexpand (pdata->entry, TRUE);
       g_signal_connect (pdata->entry, "changed",
 			G_CALLBACK (entry_changed),
 			pdata);
-      gtk_box_append (GTK_BOX (hbox), pdata->entry);
-      gtk_widget_set_size_request (pdata->entry, 100, -1);
+      sit_box_append (SIT_BOX (hbox), pdata->entry);
+      sit_widget_set_size_request (pdata->entry, 100, -1);
 
-      label = gtk_label_new ("Ellipsize text :");
-      gtk_grid_attach (GTK_GRID (grid), label, 0, 10, 1, 1);
+      label = sit_label_new ("Ellipsize text :");
+      sit_grid_attach (SIT_GRID (grid), label, 0, 10, 1, 1);
 
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_CENTER);
       pdata->elmenu = build_option_menu (ellipsize_items,
                                          sizeof (ellipsize_items) / sizeof (ellipsize_items[0]),
                                          2, // PANGO_ELLIPSIZE_MIDDLE
 					 progressbar_toggle_ellipsize,
 					 pdata);
-      gtk_grid_attach (GTK_GRID (grid), pdata->elmenu, 1, 10, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), pdata->elmenu, 1, 10, 1, 1);
 
-      check = gtk_check_button_new_with_label ("Activity mode");
+      check = sit_check_button_new_with_label ("Activity mode");
       g_signal_connect (check, "clicked",
 			G_CALLBACK (toggle_activity_mode), pdata);
-      gtk_grid_attach (GTK_GRID (grid), check, 0, 15, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), check, 0, 15, 1, 1);
 
-      gtk_dialog_add_button (GTK_DIALOG (pdata->window), "Close", GTK_RESPONSE_CLOSE);
+      sit_dialog_add_button (SIT_DIALOG (pdata->window), "Close", SIT_RESPONSE_CLOSE);
       g_signal_connect (pdata->window, "response",
-			G_CALLBACK (gtk_window_destroy),
+			G_CALLBACK (sit_window_destroy),
 			NULL);
     }
 
-  if (!gtk_widget_get_visible (pdata->window))
-    gtk_widget_show (pdata->window);
+  if (!sit_widget_get_visible (pdata->window))
+    sit_widget_show (pdata->window);
   else
-    gtk_window_destroy (GTK_WINDOW (pdata->window));
+    sit_window_destroy (SIT_WINDOW (pdata->window));
 }
 
 /*
@@ -5278,20 +5278,20 @@ create_progress_bar (GtkWidget *widget)
 static int timer = 0;
 
 static int
-timeout_test (GtkWidget *label)
+timeout_test (SitWidget *label)
 {
   static int count = 0;
   static char buffer[32];
 
   sprintf (buffer, "count: %d", ++count);
-  gtk_label_set_text (GTK_LABEL (label), buffer);
+  sit_label_set_text (SIT_LABEL (label), buffer);
 
   return TRUE;
 }
 
 static void
-start_timeout_test (GtkWidget *widget,
-		    GtkWidget *label)
+start_timeout_test (SitWidget *widget,
+		    SitWidget *label)
 {
   if (!timer)
     {
@@ -5300,7 +5300,7 @@ start_timeout_test (GtkWidget *widget,
 }
 
 static void
-stop_timeout_test (GtkWidget *widget,
+stop_timeout_test (SitWidget *widget,
 		   gpointer   data)
 {
   if (timer)
@@ -5311,8 +5311,8 @@ stop_timeout_test (GtkWidget *widget,
 }
 
 static void
-destroy_timeout_test (GtkWidget  *widget,
-		      GtkWidget **window)
+destroy_timeout_test (SitWidget  *widget,
+		      SitWidget **window)
 {
   stop_timeout_test (NULL, NULL);
 
@@ -5320,91 +5320,91 @@ destroy_timeout_test (GtkWidget  *widget,
 }
 
 static void
-create_timeout_test (GtkWidget *widget)
+create_timeout_test (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *action_area, *content_area;
-  GtkWidget *button;
-  GtkWidget *label;
+  static SitWidget *window = NULL;
+  SitWidget *action_area, *content_area;
+  SitWidget *button;
+  SitWidget *label;
 
   if (!window)
     {
-      window = gtk_dialog_new ();
+      window = sit_dialog_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-			      gtk_widget_get_display (widget));
+      sit_window_set_display (SIT_WINDOW (window),
+			      sit_widget_get_display (widget));
 
       g_signal_connect (window, "destroy",
 			G_CALLBACK (destroy_timeout_test),
 			&window);
 
-      content_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
-      action_area = gtk_dialog_get_content_area (GTK_DIALOG (window));
+      content_area = sit_dialog_get_content_area (SIT_DIALOG (window));
+      action_area = sit_dialog_get_content_area (SIT_DIALOG (window));
 
-      gtk_window_set_title (GTK_WINDOW (window), "Timeout Test");
+      sit_window_set_title (SIT_WINDOW (window), "Timeout Test");
 
-      label = gtk_label_new ("count: 0");
-      gtk_widget_set_margin_start (label, 10);
-      gtk_widget_set_margin_end (label, 10);
-      gtk_widget_set_margin_top (label, 10);
-      gtk_widget_set_margin_bottom (label, 10);
-      gtk_box_append (GTK_BOX (content_area), label);
+      label = sit_label_new ("count: 0");
+      sit_widget_set_margin_start (label, 10);
+      sit_widget_set_margin_end (label, 10);
+      sit_widget_set_margin_top (label, 10);
+      sit_widget_set_margin_bottom (label, 10);
+      sit_box_append (SIT_BOX (content_area), label);
 
-      button = gtk_button_new_with_label ("close");
+      button = sit_button_new_with_label ("close");
       g_signal_connect_swapped (button, "clicked",
-				G_CALLBACK (gtk_window_destroy),
+				G_CALLBACK (sit_window_destroy),
 				window);
-      gtk_box_append (GTK_BOX (action_area), button);
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_box_append (SIT_BOX (action_area), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
 
-      button = gtk_button_new_with_label ("start");
+      button = sit_button_new_with_label ("start");
       g_signal_connect (button, "clicked",
 			G_CALLBACK(start_timeout_test),
 			label);
-      gtk_box_append (GTK_BOX (action_area), button);
+      sit_box_append (SIT_BOX (action_area), button);
 
-      button = gtk_button_new_with_label ("stop");
+      button = sit_button_new_with_label ("stop");
       g_signal_connect (button, "clicked",
 			G_CALLBACK (stop_timeout_test),
 			NULL);
-      gtk_box_append (GTK_BOX (action_area), button);
+      sit_box_append (SIT_BOX (action_area), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-show_native (GtkWidget *button,
-             GtkFileChooserNative *native)
+show_native (SitWidget *button,
+             SitFileChooserNative *native)
 {
-  gtk_native_dialog_show (GTK_NATIVE_DIALOG (native));
+  sit_native_dialog_show (SIT_NATIVE_DIALOG (native));
 }
 
 static void
-hide_native (GtkWidget *button,
-             GtkFileChooserNative *native)
+hide_native (SitWidget *button,
+             SitFileChooserNative *native)
 {
-  gtk_native_dialog_hide (GTK_NATIVE_DIALOG (native));
+  sit_native_dialog_hide (SIT_NATIVE_DIALOG (native));
 }
 
 static void
-native_response (GtkNativeDialog *self,
+native_response (SitNativeDialog *self,
                  int response_id,
-                 GtkWidget *label)
+                 SitWidget *label)
 {
   static int count = 0;
   char *res;
   GString *s;
   char *response;
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
   GListModel *files;
   guint i, n;
 
-  files = gtk_file_chooser_get_files (GTK_FILE_CHOOSER (self));
-  filter = gtk_file_chooser_get_filter (GTK_FILE_CHOOSER (self));
+  files = sit_file_chooser_get_files (SIT_FILE_CHOOSER (self));
+  filter = sit_file_chooser_get_filter (SIT_FILE_CHOOSER (self));
   s = g_string_new ("");
   n = g_list_model_get_n_items (files);
   for (i = 0; i < n; i++)
@@ -5420,17 +5420,17 @@ native_response (GtkNativeDialog *self,
 
   switch (response_id)
     {
-    case GTK_RESPONSE_NONE:
-      response = g_strdup ("GTK_RESPONSE_NONE");
+    case SIT_RESPONSE_NONE:
+      response = g_strdup ("SIT_RESPONSE_NONE");
       break;
-    case GTK_RESPONSE_ACCEPT:
-      response = g_strdup ("GTK_RESPONSE_ACCEPT");
+    case SIT_RESPONSE_ACCEPT:
+      response = g_strdup ("SIT_RESPONSE_ACCEPT");
       break;
-    case GTK_RESPONSE_CANCEL:
-      response = g_strdup ("GTK_RESPONSE_CANCEL");
+    case SIT_RESPONSE_CANCEL:
+      response = g_strdup ("SIT_RESPONSE_CANCEL");
       break;
-    case GTK_RESPONSE_DELETE_EVENT:
-      response = g_strdup ("GTK_RESPONSE_DELETE_EVENT");
+    case SIT_RESPONSE_DELETE_EVENT:
+      response = g_strdup ("SIT_RESPONSE_DELETE_EVENT");
       break;
     default:
       response = g_strdup_printf ("%d", response_id);
@@ -5444,7 +5444,7 @@ native_response (GtkNativeDialog *self,
                            "%s",
                            ++count,
                            response,
-                           gtk_file_filter_get_name (filter),
+                           sit_file_filter_get_name (filter),
                            s->str);
   else
     res = g_strdup_printf ("Response #%d: %s\n"
@@ -5454,49 +5454,49 @@ native_response (GtkNativeDialog *self,
                            ++count,
                            response,
                            s->str);
-  gtk_label_set_text (GTK_LABEL (label), res);
+  sit_label_set_text (SIT_LABEL (label), res);
   g_free (response);
   g_string_free (s, TRUE);
 }
 
 static void
-native_modal_toggle (GtkWidget *checkbutton,
-                     GtkFileChooserNative *native)
+native_modal_toggle (SitWidget *checkbutton,
+                     SitFileChooserNative *native)
 {
-  gtk_native_dialog_set_modal (GTK_NATIVE_DIALOG (native),
-                               gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON(checkbutton)));
+  sit_native_dialog_set_modal (SIT_NATIVE_DIALOG (native),
+                               sit_toggle_button_get_active (SIT_TOGGLE_BUTTON(checkbutton)));
 }
 
 static void
-native_multi_select_toggle (GtkWidget *checkbutton,
-                            GtkFileChooserNative *native)
+native_multi_select_toggle (SitWidget *checkbutton,
+                            SitFileChooserNative *native)
 {
-  gtk_file_chooser_set_select_multiple (GTK_FILE_CHOOSER (native),
-                                        gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON(checkbutton)));
+  sit_file_chooser_set_select_multiple (SIT_FILE_CHOOSER (native),
+                                        sit_toggle_button_get_active (SIT_TOGGLE_BUTTON(checkbutton)));
 }
 
 static void
 native_visible_notify_show (GObject	*object,
                             GParamSpec	*pspec,
-                            GtkWidget   *show_button)
+                            SitWidget   *show_button)
 {
-  GtkFileChooserNative *native = GTK_FILE_CHOOSER_NATIVE (object);
+  SitFileChooserNative *native = SIT_FILE_CHOOSER_NATIVE (object);
   gboolean visible;
 
-  visible = gtk_native_dialog_get_visible (GTK_NATIVE_DIALOG (native));
-  gtk_widget_set_sensitive (show_button, !visible);
+  visible = sit_native_dialog_get_visible (SIT_NATIVE_DIALOG (native));
+  sit_widget_set_sensitive (show_button, !visible);
 }
 
 static void
 native_visible_notify_hide (GObject	*object,
                             GParamSpec	*pspec,
-                            GtkWidget   *hide_button)
+                            SitWidget   *hide_button)
 {
-  GtkFileChooserNative *native = GTK_FILE_CHOOSER_NATIVE (object);
+  SitFileChooserNative *native = SIT_FILE_CHOOSER_NATIVE (object);
   gboolean visible;
 
-  visible = gtk_native_dialog_get_visible (GTK_NATIVE_DIALOG (native));
-  gtk_widget_set_sensitive (hide_button, visible);
+  visible = sit_native_dialog_get_visible (SIT_NATIVE_DIALOG (native));
+  sit_widget_set_sensitive (hide_button, visible);
 }
 
 static GFile *
@@ -5532,50 +5532,50 @@ get_some_file (void)
 }
 
 static void
-native_action_changed (GtkWidget *combo,
-                       GtkFileChooserNative *native)
+native_action_changed (SitWidget *combo,
+                       SitFileChooserNative *native)
 {
   int i;
   gboolean save_as = FALSE;
-  i = gtk_combo_box_get_active (GTK_COMBO_BOX (combo));
+  i = sit_combo_box_get_active (SIT_COMBO_BOX (combo));
 
   if (i == 4) /* Save as */
     {
       save_as = TRUE;
-      i = GTK_FILE_CHOOSER_ACTION_SAVE;
+      i = SIT_FILE_CHOOSER_ACTION_SAVE;
     }
 
-  gtk_file_chooser_set_action (GTK_FILE_CHOOSER (native),
-                               (GtkFileChooserAction) i);
+  sit_file_chooser_set_action (SIT_FILE_CHOOSER (native),
+                               (SitFileChooserAction) i);
 
 
-  if (i == GTK_FILE_CHOOSER_ACTION_SAVE)
+  if (i == SIT_FILE_CHOOSER_ACTION_SAVE)
     {
       if (save_as)
         {
           GFile *file = get_some_file ();
-          gtk_file_chooser_set_file (GTK_FILE_CHOOSER (native), file, NULL);
+          sit_file_chooser_set_file (SIT_FILE_CHOOSER (native), file, NULL);
         }
       else
-        gtk_file_chooser_set_current_name (GTK_FILE_CHOOSER (native), "newname.txt");
+        sit_file_chooser_set_current_name (SIT_FILE_CHOOSER (native), "newname.txt");
     }
 }
 
 static void
-native_filter_changed (GtkWidget *combo,
-                       GtkFileChooserNative *native)
+native_filter_changed (SitWidget *combo,
+                       SitFileChooserNative *native)
 {
   int i;
   GListModel *filters;
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
 
-  i = gtk_combo_box_get_active (GTK_COMBO_BOX (combo));
+  i = sit_combo_box_get_active (SIT_COMBO_BOX (combo));
 
-  filters = gtk_file_chooser_get_filters (GTK_FILE_CHOOSER (native));
+  filters = sit_file_chooser_get_filters (SIT_FILE_CHOOSER (native));
   while (g_list_model_get_n_items (filters) > 0)
     {
-      GtkFileFilter *f = g_list_model_get_item (filters, 0);
-      gtk_file_chooser_remove_filter (GTK_FILE_CHOOSER (native), f);
+      SitFileFilter *f = g_list_model_get_item (filters, 0);
+      sit_file_chooser_remove_filter (SIT_FILE_CHOOSER (native), f);
       g_object_unref (f);
     }
   g_object_unref (filters);
@@ -5585,39 +5585,39 @@ native_filter_changed (GtkWidget *combo,
     case 0:
       break;
     case 1:   /* pattern */
-      filter = gtk_file_filter_new ();
-      gtk_file_filter_set_name (filter, "Text");
-      gtk_file_filter_add_suffix (filter, "doc");
-      gtk_file_filter_add_suffix (filter, "txt");
-      gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (native), filter);
+      filter = sit_file_filter_new ();
+      sit_file_filter_set_name (filter, "Text");
+      sit_file_filter_add_suffix (filter, "doc");
+      sit_file_filter_add_suffix (filter, "txt");
+      sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
 
-      filter = gtk_file_filter_new ();
-      gtk_file_filter_set_name (filter, "Images");
-      gtk_file_filter_add_pixbuf_formats (filter);
-      gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (native), filter);
-      gtk_file_chooser_set_filter (GTK_FILE_CHOOSER (native), filter);
+      filter = sit_file_filter_new ();
+      sit_file_filter_set_name (filter, "Images");
+      sit_file_filter_add_pixbuf_formats (filter);
+      sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
+      sit_file_chooser_set_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
 
-      filter = gtk_file_filter_new ();
-      gtk_file_filter_set_name (filter, "All");
-      gtk_file_filter_add_pattern (filter, "*");
-      gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (native), filter);
+      filter = sit_file_filter_new ();
+      sit_file_filter_set_name (filter, "All");
+      sit_file_filter_add_pattern (filter, "*");
+      sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
       break;
 
     case 2:   /* mimetype */
-      filter = gtk_file_filter_new ();
-      gtk_file_filter_set_name (filter, "Text");
-      gtk_file_filter_add_mime_type (filter, "text/plain");
-      gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (native), filter);
+      filter = sit_file_filter_new ();
+      sit_file_filter_set_name (filter, "Text");
+      sit_file_filter_add_mime_type (filter, "text/plain");
+      sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
 
-      filter = gtk_file_filter_new ();
-      gtk_file_filter_set_name (filter, "All");
-      gtk_file_filter_add_pattern (filter, "*");
-      gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (native), filter);
-      gtk_file_chooser_set_filter (GTK_FILE_CHOOSER (native), filter);
+      filter = sit_file_filter_new ();
+      sit_file_filter_set_name (filter, "All");
+      sit_file_filter_add_pattern (filter, "*");
+      sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
+      sit_file_chooser_set_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
       break;
     default:
@@ -5626,89 +5626,89 @@ native_filter_changed (GtkWidget *combo,
 }
 
 static void
-destroy_native (GtkFileChooserNative *native)
+destroy_native (SitFileChooserNative *native)
 {
-  gtk_native_dialog_destroy (GTK_NATIVE_DIALOG (native));
+  sit_native_dialog_destroy (SIT_NATIVE_DIALOG (native));
   g_object_unref (native);
 }
 
 static void
-create_native_dialogs (GtkWidget *widget)
+create_native_dialogs (SitWidget *widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box, *label;
-  GtkWidget *show_button, *hide_button, *check_button;
-  GtkFileChooserNative *native;
-  GtkWidget *combo;
+  static SitWidget *window = NULL;
+  SitWidget *box, *label;
+  SitWidget *show_button, *hide_button, *check_button;
+  SitFileChooserNative *native;
+  SitWidget *combo;
 
   if (!window)
     {
       GFile *path;
 
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (widget));
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (widget));
 
-      native = gtk_file_chooser_native_new ("Native title",
-                                            GTK_WINDOW (window),
-                                            GTK_FILE_CHOOSER_ACTION_OPEN,
+      native = sit_file_chooser_native_new ("Native title",
+                                            SIT_WINDOW (window),
+                                            SIT_FILE_CHOOSER_ACTION_OPEN,
                                             "_accept&native",
                                             "_cancel__native");
 
       g_signal_connect_swapped (G_OBJECT (window), "destroy", G_CALLBACK (destroy_native), native);
 
       path = g_file_new_for_path (g_get_current_dir ());
-      gtk_file_chooser_add_shortcut_folder (GTK_FILE_CHOOSER (native), path, NULL);
+      sit_file_chooser_add_shortcut_folder (SIT_FILE_CHOOSER (native), path, NULL);
       g_object_unref (path);
 
-      gtk_window_set_title (GTK_WINDOW(window), "Native dialog parent");
+      sit_window_set_title (SIT_WINDOW(window), "Native dialog parent");
 
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 5);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
-      label = gtk_label_new ("");
-      gtk_box_append (GTK_BOX (box), label);
+      label = sit_label_new ("");
+      sit_box_append (SIT_BOX (box), label);
 
-      combo = gtk_combo_box_text_new ();
+      combo = sit_combo_box_text_new ();
 
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Open");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Save");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Select Folder");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Create Folder");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Save as");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Open");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Save");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Select Folder");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Create Folder");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Save as");
 
       g_signal_connect (combo, "changed",
                         G_CALLBACK (native_action_changed), native);
-      gtk_combo_box_set_active (GTK_COMBO_BOX (combo), GTK_FILE_CHOOSER_ACTION_OPEN);
-      gtk_box_append (GTK_BOX (box), combo);
+      sit_combo_box_set_active (SIT_COMBO_BOX (combo), SIT_FILE_CHOOSER_ACTION_OPEN);
+      sit_box_append (SIT_BOX (box), combo);
 
-      combo = gtk_combo_box_text_new ();
+      combo = sit_combo_box_text_new ();
 
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "No filters");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Pattern filter");
-      gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Mimetype filter");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "No filters");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Pattern filter");
+      sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Mimetype filter");
 
       g_signal_connect (combo, "changed",
                         G_CALLBACK (native_filter_changed), native);
-      gtk_combo_box_set_active (GTK_COMBO_BOX (combo), 0);
-      gtk_box_append (GTK_BOX (box), combo);
+      sit_combo_box_set_active (SIT_COMBO_BOX (combo), 0);
+      sit_box_append (SIT_BOX (box), combo);
 
-      check_button = gtk_check_button_new_with_label ("Modal");
+      check_button = sit_check_button_new_with_label ("Modal");
       g_signal_connect (check_button, "toggled",
                         G_CALLBACK (native_modal_toggle), native);
-      gtk_box_append (GTK_BOX (box), check_button);
+      sit_box_append (SIT_BOX (box), check_button);
 
-      check_button = gtk_check_button_new_with_label ("Multiple select");
+      check_button = sit_check_button_new_with_label ("Multiple select");
       g_signal_connect (check_button, "toggled",
                         G_CALLBACK (native_multi_select_toggle), native);
-      gtk_box_append (GTK_BOX (box), check_button);
+      sit_box_append (SIT_BOX (box), check_button);
 
-      show_button = gtk_button_new_with_label ("Show");
-      hide_button = gtk_button_new_with_label ("Hide");
-      gtk_widget_set_sensitive (hide_button, FALSE);
+      show_button = sit_button_new_with_label ("Show");
+      hide_button = sit_button_new_with_label ("Hide");
+      sit_widget_set_sensitive (hide_button, FALSE);
 
-      gtk_box_append (GTK_BOX (box), show_button);
-      gtk_box_append (GTK_BOX (box), hide_button);
+      sit_box_append (SIT_BOX (box), show_button);
+      sit_box_append (SIT_BOX (box), hide_button);
 
       /* connect signals */
       g_signal_connect (native, "response",
@@ -5726,10 +5726,10 @@ create_native_dialogs (GtkWidget *widget)
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 }
 
 /*
@@ -5737,16 +5737,16 @@ create_native_dialogs (GtkWidget *widget)
  */
 
 static void
-do_exit (GtkWidget *widget, GtkWidget *window)
+do_exit (SitWidget *widget, SitWidget *window)
 {
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   done = TRUE;
   g_main_context_wakeup (NULL);
 }
 
 struct {
   const char *label;
-  void (*func) (GtkWidget *widget);
+  void (*func) (SitWidget *widget);
   gboolean do_not_benchmark;
 } buttons[] =
 {
@@ -5789,7 +5789,7 @@ struct {
 int nbuttons = sizeof (buttons) / sizeof (buttons[0]);
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -5802,91 +5802,91 @@ quit_cb (GtkWidget *widget,
 static void
 create_main_window (void)
 {
-  GtkWidget *window;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *scrolled_window;
-  GtkWidget *button;
-  GtkWidget *label;
+  SitWidget *window;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *scrolled_window;
+  SitWidget *button;
+  SitWidget *label;
   char buffer[64];
-  GtkWidget *separator;
+  SitWidget *separator;
   int i;
 
-  window = gtk_window_new ();
-  gtk_widget_set_name (window, "main_window");
-  gtk_window_set_default_size (GTK_WINDOW (window), -1, 400);
+  window = sit_window_new ();
+  sit_widget_set_name (window, "main_window");
+  sit_window_set_default_size (SIT_WINDOW (window), -1, 400);
 
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  box1 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), box1);
+  box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), box1);
 
-  if (gtk_get_micro_version () > 0)
+  if (sit_get_micro_version () > 0)
     sprintf (buffer,
-	     "Gtk+ v%d.%d.%d",
-	     gtk_get_major_version (),
-	     gtk_get_minor_version (),
-	     gtk_get_micro_version ());
+	     "Sit+ v%d.%d.%d",
+	     sit_get_major_version (),
+	     sit_get_minor_version (),
+	     sit_get_micro_version ());
   else
     sprintf (buffer,
-	     "Gtk+ v%d.%d",
-	     gtk_get_major_version (),
-	     gtk_get_minor_version ());
+	     "Sit+ v%d.%d",
+	     sit_get_major_version (),
+	     sit_get_minor_version ());
 
-  label = gtk_label_new (buffer);
-  gtk_box_append (GTK_BOX (box1), label);
-  gtk_widget_set_name (label, "testgtk-version-label");
+  label = sit_label_new (buffer);
+  sit_box_append (SIT_BOX (box1), label);
+  sit_widget_set_name (label, "testgtk-version-label");
 
-  scrolled_window = gtk_scrolled_window_new ();
-  gtk_widget_set_margin_top (scrolled_window, 10);
-  gtk_widget_set_margin_bottom (scrolled_window, 10);
-  gtk_widget_set_margin_start (scrolled_window, 10);
-  gtk_widget_set_margin_end (scrolled_window, 10);
-  gtk_widget_set_vexpand (scrolled_window, TRUE);
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolled_window),
-     		                  GTK_POLICY_NEVER, 
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_box_append (GTK_BOX (box1), scrolled_window);
+  scrolled_window = sit_scrolled_window_new ();
+  sit_widget_set_margin_top (scrolled_window, 10);
+  sit_widget_set_margin_bottom (scrolled_window, 10);
+  sit_widget_set_margin_start (scrolled_window, 10);
+  sit_widget_set_margin_end (scrolled_window, 10);
+  sit_widget_set_vexpand (scrolled_window, TRUE);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolled_window),
+     		                  SIT_POLICY_NEVER, 
+                                  SIT_POLICY_AUTOMATIC);
+  sit_box_append (SIT_BOX (box1), scrolled_window);
 
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_margin_top (box2, 10);
-  gtk_widget_set_margin_bottom (box2, 10);
-  gtk_widget_set_margin_start (box2, 10);
-  gtk_widget_set_margin_end (box2, 10);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window), box2);
-  gtk_viewport_set_scroll_to_focus (GTK_VIEWPORT (gtk_widget_get_parent (box2)), TRUE);
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_margin_top (box2, 10);
+  sit_widget_set_margin_bottom (box2, 10);
+  sit_widget_set_margin_start (box2, 10);
+  sit_widget_set_margin_end (box2, 10);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled_window), box2);
+  sit_viewport_set_scroll_to_focus (SIT_VIEWPORT (sit_widget_get_parent (box2)), TRUE);
 
   for (i = 0; i < nbuttons; i++)
     {
-      button = gtk_button_new_with_label (buttons[i].label);
+      button = sit_button_new_with_label (buttons[i].label);
       if (buttons[i].func)
         g_signal_connect (button,
 			  "clicked",
 			  G_CALLBACK(buttons[i].func),
 			  NULL);
       else
-        gtk_widget_set_sensitive (button, FALSE);
-      gtk_box_append (GTK_BOX (box2), button);
+        sit_widget_set_sensitive (button, FALSE);
+      sit_box_append (SIT_BOX (box2), button);
     }
 
-  separator = gtk_separator_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_box_append (GTK_BOX (box1), separator);
+  separator = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_box_append (SIT_BOX (box1), separator);
 
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  gtk_box_append (GTK_BOX (box1), box2);
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  sit_box_append (SIT_BOX (box1), box2);
 
-  button = gtk_button_new_with_mnemonic ("_Close");
-  gtk_widget_set_margin_top (button, 10);
-  gtk_widget_set_margin_bottom (button, 10);
-  gtk_widget_set_margin_start (button, 10);
-  gtk_widget_set_margin_end (button, 10);
+  button = sit_button_new_with_mnemonic ("_Close");
+  sit_widget_set_margin_top (button, 10);
+  sit_widget_set_margin_bottom (button, 10);
+  sit_widget_set_margin_start (button, 10);
+  sit_widget_set_margin_end (button, 10);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (do_exit),
 		    window);
-  gtk_box_append (GTK_BOX (box2), button);
-  gtk_window_set_default_widget (GTK_WINDOW (window), button);
+  sit_box_append (SIT_BOX (box2), button);
+  sit_window_set_default_widget (SIT_WINDOW (window), button);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static char *
@@ -5907,7 +5907,7 @@ pad (const char *str, int to)
 }
 
 static void
-bench_iteration (GtkWidget *widget, void (* fn) (GtkWidget *widget))
+bench_iteration (SitWidget *widget, void (* fn) (SitWidget *widget))
 {
   fn (widget); /* on */
   while (g_main_context_iteration (NULL, FALSE));
@@ -5916,7 +5916,7 @@ bench_iteration (GtkWidget *widget, void (* fn) (GtkWidget *widget))
 }
 
 static void
-do_real_bench (GtkWidget *widget, void (* fn) (GtkWidget *widget), const char *name, int num)
+do_real_bench (SitWidget *widget, void (* fn) (SitWidget *widget), const char *name, int num)
 {
   gint64 t0, t1;
   double dt_first;
@@ -5953,10 +5953,10 @@ static void
 do_bench (char* what, int num)
 {
   int i;
-  GtkWidget *widget;
-  void (* fn) (GtkWidget *widget);
+  SitWidget *widget;
+  void (* fn) (SitWidget *widget);
   fn = NULL;
-  widget = gtk_window_new ();
+  widget = sit_window_new ();
 
   if (g_ascii_strcasecmp (what, "ALL") == 0)
     {
@@ -5996,7 +5996,7 @@ usage (void)
 int
 main (int argc, char *argv[])
 {
-  GtkCssProvider *provider, *memory_provider;
+  SitCssProvider *provider, *memory_provider;
   GdkDisplay *display;
   int i;
   gboolean done_benchmarks = FALSE;
@@ -6005,28 +6005,28 @@ main (int argc, char *argv[])
 
   g_set_application_name ("GTK Test Program");
 
-#ifdef GTK_SRCDIR
-  g_chdir (GTK_SRCDIR);
+#ifdef SIT_SRCDIR
+  g_chdir (SIT_SRCDIR);
 #endif
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
 
   /* Check to see if we are being run from the correct
    * directory.
    */
   if (file_exists ("testgtk.css"))
-    gtk_css_provider_load_from_path (provider, "testgtk.css");
+    sit_css_provider_load_from_path (provider, "testgtk.css");
   else if (file_exists ("tests/testgtk.css"))
-    gtk_css_provider_load_from_path (provider, "tests/testgtk.css");
+    sit_css_provider_load_from_path (provider, "tests/testgtk.css");
   else
     g_warning ("Couldn't find file \"testgtk.css\".");
 
   display = gdk_display_get_default ();
 
-  gtk_style_context_add_provider_for_display (display, GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  sit_style_context_add_provider_for_display (display, SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref (provider);
 
   /*  benchmarking
@@ -6072,16 +6072,16 @@ main (int argc, char *argv[])
   if (done_benchmarks)
     return 0;
 
-  memory_provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (memory_provider,
+  memory_provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (memory_provider,
                                    "#testgtk-version-label {\n"
                                    "  color: #f00;\n"
                                    "  font-family: Sans;\n"
                                    "  font-size: 18px;\n"
                                    "}",
                                    -1);
-  gtk_style_context_add_provider_for_display (display, GTK_STYLE_PROVIDER (memory_provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
+  sit_style_context_add_provider_for_display (display, SIT_STYLE_PROVIDER (memory_provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION + 1);
 
   create_main_window ();
 

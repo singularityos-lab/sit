@@ -58,7 +58,7 @@ typedef enum {
   GDK_DRAG_STATUS_MOTION_WAIT,
   GDK_DRAG_STATUS_ACTION_WAIT,
   GDK_DRAG_STATUS_DROP
-} GtkDragStatus;
+} SitDragStatus;
 
 /*
  * GdkDragProtocol:

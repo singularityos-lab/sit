@@ -16,7 +16,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 static void
@@ -26,7 +26,7 @@ hello (void)
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -39,27 +39,27 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *button;
+  SitWidget *window, *button;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "hello world");
-  gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "hello world");
+  sit_window_set_resizable (SIT_WINDOW (window), FALSE);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  button = gtk_button_new ();
-  gtk_button_set_label (GTK_BUTTON (button), "hello world");
-  gtk_widget_set_margin_top (button, 10);
-  gtk_widget_set_margin_bottom (button, 10);
-  gtk_widget_set_margin_start (button, 10);
-  gtk_widget_set_margin_end (button, 10);
+  button = sit_button_new ();
+  sit_button_set_label (SIT_BUTTON (button), "hello world");
+  sit_widget_set_margin_top (button, 10);
+  sit_widget_set_margin_bottom (button, 10);
+  sit_widget_set_margin_start (button, 10);
+  sit_widget_set_margin_end (button, 10);
   g_signal_connect (button, "clicked", G_CALLBACK (hello), NULL);
 
-  gtk_window_set_child (GTK_WINDOW (window), button);
+  sit_window_set_child (SIT_WINDOW (window), button);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

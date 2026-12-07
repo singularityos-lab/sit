@@ -20,7 +20,7 @@
 
 #pragma once
 
-#if !defined (__GDKWIN32_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKWIN32_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/gdkwin32.h> can be included directly."
 #endif
 

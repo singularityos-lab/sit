@@ -1,25 +1,25 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 test_border_basic (void)
 {
-  GtkBorder *border;
-  GtkBorder *border2;
+  SitBorder *border;
+  SitBorder *border2;
 
-  border = gtk_border_new ();
-  *border = (GtkBorder) { 5, 6, 666, 777 };
-  border2 = gtk_border_copy (border);
+  border = sit_border_new ();
+  *border = (SitBorder) { 5, 6, 666, 777 };
+  border2 = sit_border_copy (border);
 
-  g_assert_true (memcmp (border, border2, sizeof (GtkBorder)) == 0);
+  g_assert_true (memcmp (border, border2, sizeof (SitBorder)) == 0);
 
-  gtk_border_free (border);
-  gtk_border_free (border2);
+  sit_border_free (border);
+  sit_border_free (border2);
 }
 
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/border/basic", test_border_basic);
 

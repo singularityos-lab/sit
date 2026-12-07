@@ -15,7 +15,7 @@
  * You should have received a copy of the GNU Library General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -34,15 +34,15 @@ get_content (void)
 }
 
 static void
-mode_changed (GtkComboBox *combo, GtkScrolledWindow *sw)
+mode_changed (SitComboBox *combo, SitScrolledWindow *sw)
 {
-  int active = gtk_combo_box_get_active (combo);
+  int active = sit_combo_box_get_active (combo);
 
-  gtk_scrolled_window_set_overlay_scrolling (sw, active == 1);
+  sit_scrolled_window_set_overlay_scrolling (sw, active == 1);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -55,57 +55,57 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window;
+  SitWidget *window;
   char *content;
-  GtkWidget *box;
-  GtkWidget *sw;
-  GtkWidget *tv;
-  GtkWidget *sb2;
-  GtkWidget *combo;
-  GtkAdjustment *adj;
+  SitWidget *box;
+  SitWidget *sw;
+  SitWidget *tv;
+  SitWidget *sb2;
+  SitWidget *combo;
+  SitAdjustment *adj;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 640, 480);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 640, 480);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 20);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 20);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
 
-  gtk_widget_set_hexpand (sw, TRUE);
-  gtk_box_append (GTK_BOX (box), sw);
+  sit_widget_set_hexpand (sw, TRUE);
+  sit_box_append (SIT_BOX (box), sw);
 
   content = get_content ();
 
-  tv = gtk_text_view_new ();
-  gtk_text_view_set_wrap_mode (GTK_TEXT_VIEW (tv), GTK_WRAP_WORD);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), tv);
-  gtk_text_buffer_set_text (gtk_text_view_get_buffer (GTK_TEXT_VIEW (tv)),
+  tv = sit_text_view_new ();
+  sit_text_view_set_wrap_mode (SIT_TEXT_VIEW (tv), SIT_WRAP_WORD);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), tv);
+  sit_text_buffer_set_text (sit_text_view_get_buffer (SIT_TEXT_VIEW (tv)),
                             content, -1);
   g_free (content);
 
-  adj = gtk_scrollable_get_vadjustment (GTK_SCROLLABLE (tv));
+  adj = sit_scrollable_get_vadjustment (SIT_SCROLLABLE (tv));
 
-  combo = gtk_combo_box_text_new ();
-  gtk_widget_set_valign (combo, GTK_ALIGN_START);
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Traditional");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Overlay");
+  combo = sit_combo_box_text_new ();
+  sit_widget_set_valign (combo, SIT_ALIGN_START);
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Traditional");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Overlay");
   g_signal_connect (combo, "changed", G_CALLBACK (mode_changed), sw);
-  gtk_combo_box_set_active (GTK_COMBO_BOX (combo), 1);
+  sit_combo_box_set_active (SIT_COMBO_BOX (combo), 1);
 
-  gtk_box_append (GTK_BOX (box), combo);
+  sit_box_append (SIT_BOX (box), combo);
 
-  sb2 = gtk_scrollbar_new (GTK_ORIENTATION_VERTICAL, adj);
-  gtk_box_append (GTK_BOX (box), sb2);
+  sb2 = sit_scrollbar_new (SIT_ORIENTATION_VERTICAL, adj);
+  sit_box_append (SIT_BOX (box), sb2);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

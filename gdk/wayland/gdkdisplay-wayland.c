@@ -1354,7 +1354,7 @@ gdk_wayland_display_set_startup_notification_id (GdkDisplay *display,
  * Sets the cursor theme for the given @display.
  *
  * Deprecated: 4.16: Use the cursor-related properties of
- *   [GtkSettings](../gtk4/class.Settings.html) to set the cursor theme
+ *   [SitSettings](../gtk4/class.Settings.html) to set the cursor theme
  */
 void
 gdk_wayland_display_set_cursor_theme (GdkDisplay *display,

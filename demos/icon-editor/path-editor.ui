@@ -1,25 +1,25 @@
 <interface>
-  <template class="PathEditor" parent="GtkWidget">
+  <template class="PathEditor" parent="SitWidget">
     <child>
-      <object class="GtkStack" id="path_cmds_stack">
+      <object class="SitStack" id="path_cmds_stack">
         <child>
-          <object class="GtkStackPage">
+          <object class="SitStackPage">
             <property name="name">label</property>
             <property name="child">
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="hexpand">0</property>
                 <child>
-                  <object class="GtkLabel" id="path_cmds_label">
+                  <object class="SitLabel" id="path_cmds_label">
                     <property name="ellipsize">end</property>
                     <child>
-                      <object class="GtkGestureClick">
+                      <object class="SitGestureClick">
                         <signal name="pressed" handler="path_cmds_clicked" swapped="yes"/>
                       </object>
                     </child>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton">
+                  <object class="SitButton">
                     <style>
                       <class name="circular"/>
                       <class name="small"/>
@@ -30,9 +30,9 @@
                     <property name="has-frame">0</property>
                     <property name="tooltip-text" translatable="yes">Edit path geometry</property>
                     <property name="child">
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <property name="paintable">
-                          <object class="GtkIconPaintable">
+                          <object class="SitIconPaintable">
                             <property name="file">resource:///org/gtk/Shaper/document-edit-symbolic.svg</property>
                           </object>
                         </property>
@@ -46,13 +46,13 @@
           </object>
         </child>
         <child>
-          <object class="GtkStackPage">
+          <object class="SitStackPage">
             <property name="name">entry</property>
             <property name="child">
-              <object class="GtkEntry" id="path_cmds_entry">
+              <object class="SitEntry" id="path_cmds_entry">
                 <signal name="activate" handler="path_cmds_activated" swapped="yes"/>
                 <child>
-                  <object class="GtkEventControllerKey">
+                  <object class="SitEventControllerKey">
                     <signal name="key-pressed" handler="path_cmds_key" swapped="yes"/>
                   </object>
                 </child>

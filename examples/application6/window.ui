@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppWindow" parent="GtkApplicationWindow">
+  <template class="ExampleAppWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Example Application</property>
     <property name="default-width">600</property>
     <property name="default-height">400</property>
     <child type="titlebar">
-      <object class="GtkHeaderBar" id="header">
+      <object class="SitHeaderBar" id="header">
         <child type="title">
-          <object class="GtkStackSwitcher" id="tabs">
+          <object class="SitStackSwitcher" id="tabs">
             <property name="stack">stack</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkMenuButton" id="gears">
+          <object class="SitMenuButton" id="gears">
             <property name="direction">none</property>
           </object>
         </child>
       </object>
     </child>
     <child>
-      <object class="GtkBox" id="content_box">
+      <object class="SitBox" id="content_box">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkStack" id="stack"/>
+          <object class="SitStack" id="stack"/>
         </child>
       </object>
     </child>

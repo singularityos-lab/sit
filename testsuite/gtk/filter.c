@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 
@@ -183,13 +183,13 @@ new_store (guint start,
   return store;
 }
 
-static GtkFilterListModel *
+static SitFilterListModel *
 new_model (guint      size,
-           GtkFilter *filter)
+           SitFilter *filter)
 {
-  GtkFilterListModel *result;
+  SitFilterListModel *result;
 
-  result = gtk_filter_list_model_new (g_object_ref (G_LIST_MODEL (new_store (1, size, 1))), g_object_ref (filter));
+  result = sit_filter_list_model_new (g_object_ref (G_LIST_MODEL (new_store (1, size, 1))), g_object_ref (filter));
 
   return result;
 }
@@ -204,10 +204,10 @@ divisible_by (gpointer item,
 static void
 test_simple (void)
 {
-  GtkFilterListModel *model;
-  GtkFilter *filter;
+  SitFilterListModel *model;
+  SitFilter *filter;
 
-  filter = GTK_FILTER (gtk_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
+  filter = SIT_FILTER (sit_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
   model = new_model (20, filter);
   g_object_unref (filter);
   assert_model (model, "3 6 9 12 15 18");
@@ -217,37 +217,37 @@ test_simple (void)
 static void
 test_any_simple (void)
 {
-  GtkFilterListModel *model;
-  GtkFilter *any, *filter1, *filter2;
+  SitFilterListModel *model;
+  SitFilter *any, *filter1, *filter2;
   gpointer item;
 
-  any = GTK_FILTER (gtk_any_filter_new ());
-  filter1 = GTK_FILTER (gtk_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
-  filter2 = GTK_FILTER (gtk_custom_filter_new (divisible_by, GUINT_TO_POINTER (5), NULL));
+  any = SIT_FILTER (sit_any_filter_new ());
+  filter1 = SIT_FILTER (sit_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
+  filter2 = SIT_FILTER (sit_custom_filter_new (divisible_by, GUINT_TO_POINTER (5), NULL));
 
   model = new_model (20, any);
   assert_model (model, "");
 
-  gtk_multi_filter_append (GTK_MULTI_FILTER (any), filter1);
+  sit_multi_filter_append (SIT_MULTI_FILTER (any), filter1);
   assert_model (model, "3 6 9 12 15 18");
 
-  gtk_multi_filter_append (GTK_MULTI_FILTER (any), filter2);
+  sit_multi_filter_append (SIT_MULTI_FILTER (any), filter2);
   assert_model (model, "3 5 6 9 10 12 15 18 20");
 
-  g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (any)) == GTK_TYPE_FILTER);
+  g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (any)) == SIT_TYPE_FILTER);
   g_assert_cmpuint (2, ==, g_list_model_get_n_items (G_LIST_MODEL (any)));
   item = g_list_model_get_item (G_LIST_MODEL (any), 1);
-  g_assert_true (GTK_FILTER (item) == filter2);
+  g_assert_true (SIT_FILTER (item) == filter2);
   g_object_unref (item);
 
-  gtk_multi_filter_remove (GTK_MULTI_FILTER (any), 0);
+  sit_multi_filter_remove (SIT_MULTI_FILTER (any), 0);
   assert_model (model, "5 10 15 20");
 
   /* doesn't exist */
-  gtk_multi_filter_remove (GTK_MULTI_FILTER (any), 10);
+  sit_multi_filter_remove (SIT_MULTI_FILTER (any), 10);
   assert_model (model, "5 10 15 20");
 
-  gtk_multi_filter_remove (GTK_MULTI_FILTER (any), 0);
+  sit_multi_filter_remove (SIT_MULTI_FILTER (any), 0);
   assert_model (model, "");
 
   g_object_unref (model);
@@ -257,11 +257,11 @@ test_any_simple (void)
 static void
 test_string_simple (void)
 {
-  GtkFilterListModel *model;
-  GtkFilter *filter;
+  SitFilterListModel *model;
+  SitFilter *filter;
 
-  filter = GTK_FILTER (gtk_string_filter_new (
-               gtk_cclosure_expression_new (G_TYPE_STRING,
+  filter = SIT_FILTER (sit_string_filter_new (
+               sit_cclosure_expression_new (G_TYPE_STRING,
                                             NULL,
                                             0, NULL,
                                             G_CALLBACK (get_string),
@@ -270,7 +270,7 @@ test_string_simple (void)
   model = new_model (20, filter);
   assert_model (model, "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20");
 
-  gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "1");
+  sit_string_filter_set_search (SIT_STRING_FILTER (filter), "1");
   assert_model (model, "1 10 11 12 13 14 15 16 17 18 19");
 
   g_object_unref (model);
@@ -280,44 +280,44 @@ test_string_simple (void)
 static void
 test_string_properties (void)
 {
-  GtkFilterListModel *model;
-  GtkFilter *filter;
-  GtkExpression *expr;
+  SitFilterListModel *model;
+  SitFilter *filter;
+  SitExpression *expr;
 
-  expr = gtk_cclosure_expression_new (G_TYPE_STRING,
+  expr = sit_cclosure_expression_new (G_TYPE_STRING,
                                       NULL,
                                       0, NULL,
                                       G_CALLBACK (get_spelled_out),
                                       NULL, NULL);
-  filter = GTK_FILTER (gtk_string_filter_new (expr));
-  g_assert_true (expr == gtk_string_filter_get_expression (GTK_STRING_FILTER (filter)));
+  filter = SIT_FILTER (sit_string_filter_new (expr));
+  g_assert_true (expr == sit_string_filter_get_expression (SIT_STRING_FILTER (filter)));
 
   model = new_model (1000, filter);
-  gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "thirte");
+  sit_string_filter_set_search (SIT_STRING_FILTER (filter), "thirte");
   assert_model (model, "13 113 213 313 413 513 613 713 813 913");
 
-  gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "thirteen");
+  sit_string_filter_set_search (SIT_STRING_FILTER (filter), "thirteen");
   assert_model (model, "13 113 213 313 413 513 613 713 813 913");
 
-  gtk_string_filter_set_ignore_case (GTK_STRING_FILTER (filter), FALSE);
+  sit_string_filter_set_ignore_case (SIT_STRING_FILTER (filter), FALSE);
   assert_model (model, "113 213 313 413 513 613 713 813 913");
 
-  gtk_string_filter_set_search (GTK_STRING_FILTER (filter), "Thirteen");
+  sit_string_filter_set_search (SIT_STRING_FILTER (filter), "Thirteen");
   assert_model (model, "13");
 
-  gtk_string_filter_set_match_mode (GTK_STRING_FILTER (filter), GTK_STRING_FILTER_MATCH_MODE_PREFIX);
+  sit_string_filter_set_match_mode (SIT_STRING_FILTER (filter), SIT_STRING_FILTER_MATCH_MODE_PREFIX);
   assert_model (model, "13");
 
-  gtk_string_filter_set_match_mode (GTK_STRING_FILTER (filter), GTK_STRING_FILTER_MATCH_MODE_EXACT);
+  sit_string_filter_set_match_mode (SIT_STRING_FILTER (filter), SIT_STRING_FILTER_MATCH_MODE_EXACT);
   assert_model (model, "13");
 
-  gtk_string_filter_set_ignore_case (GTK_STRING_FILTER (filter), TRUE);
+  sit_string_filter_set_ignore_case (SIT_STRING_FILTER (filter), TRUE);
   assert_model (model, "13");
 
-  gtk_string_filter_set_match_mode (GTK_STRING_FILTER (filter), GTK_STRING_FILTER_MATCH_MODE_PREFIX);
+  sit_string_filter_set_match_mode (SIT_STRING_FILTER (filter), SIT_STRING_FILTER_MATCH_MODE_PREFIX);
   assert_model (model, "13");
 
-  gtk_string_filter_set_match_mode (GTK_STRING_FILTER (filter), GTK_STRING_FILTER_MATCH_MODE_SUBSTRING);
+  sit_string_filter_set_match_mode (SIT_STRING_FILTER (filter), SIT_STRING_FILTER_MATCH_MODE_SUBSTRING);
   assert_model (model, "13 113 213 313 413 513 613 713 813 913");
 
   g_object_unref (model);
@@ -327,12 +327,12 @@ test_string_properties (void)
 static void
 test_bool_simple (void)
 {
-  GtkFilterListModel *model;
-  GtkExpression *expr;
-  GtkFilter *filter;
+  SitFilterListModel *model;
+  SitExpression *expr;
+  SitFilter *filter;
 
-  filter = GTK_FILTER (gtk_bool_filter_new (
-               gtk_cclosure_expression_new (G_TYPE_BOOLEAN,
+  filter = SIT_FILTER (sit_bool_filter_new (
+               sit_cclosure_expression_new (G_TYPE_BOOLEAN,
                                             NULL,
                                             0, NULL,
                                             G_CALLBACK (divisible_by),
@@ -340,31 +340,31 @@ test_bool_simple (void)
   model = new_model (20, filter);
   assert_model (model, "3 6 9 12 15 18");
 
-  gtk_bool_filter_set_invert (GTK_BOOL_FILTER (filter), TRUE);
-  g_assert_true (gtk_bool_filter_get_invert (GTK_BOOL_FILTER (filter)));
+  sit_bool_filter_set_invert (SIT_BOOL_FILTER (filter), TRUE);
+  g_assert_true (sit_bool_filter_get_invert (SIT_BOOL_FILTER (filter)));
   assert_model (model, "1 2 4 5 7 8 10 11 13 14 16 17 19 20");
 
-  gtk_bool_filter_set_invert (GTK_BOOL_FILTER (filter), FALSE);
-  g_assert_false (gtk_bool_filter_get_invert (GTK_BOOL_FILTER (filter)));
+  sit_bool_filter_set_invert (SIT_BOOL_FILTER (filter), FALSE);
+  g_assert_false (sit_bool_filter_get_invert (SIT_BOOL_FILTER (filter)));
   assert_model (model, "3 6 9 12 15 18");
 
-  expr = gtk_cclosure_expression_new (G_TYPE_BOOLEAN,
+  expr = sit_cclosure_expression_new (G_TYPE_BOOLEAN,
                                       NULL,
                                       0, NULL,
                                       G_CALLBACK (divisible_by),
                                       GUINT_TO_POINTER (5), NULL);
-  gtk_bool_filter_set_expression (GTK_BOOL_FILTER (filter), expr);
-  g_assert_true (expr == gtk_bool_filter_get_expression (GTK_BOOL_FILTER (filter)));
-  gtk_expression_unref (expr);
+  sit_bool_filter_set_expression (SIT_BOOL_FILTER (filter), expr);
+  g_assert_true (expr == sit_bool_filter_get_expression (SIT_BOOL_FILTER (filter)));
+  sit_expression_unref (expr);
   assert_model (model, "5 10 15 20");
 
-  gtk_bool_filter_set_invert (GTK_BOOL_FILTER (filter), TRUE);
+  sit_bool_filter_set_invert (SIT_BOOL_FILTER (filter), TRUE);
   assert_model (model, "1 2 3 4 6 7 8 9 11 12 13 14 16 17 18 19");
 
-  gtk_bool_filter_set_expression (GTK_BOOL_FILTER (filter), NULL);
+  sit_bool_filter_set_expression (SIT_BOOL_FILTER (filter), NULL);
   assert_model (model, "");
 
-  gtk_bool_filter_set_invert (GTK_BOOL_FILTER (filter), FALSE);
+  sit_bool_filter_set_invert (SIT_BOOL_FILTER (filter), FALSE);
   assert_model (model, "");
 
   g_object_unref (filter);
@@ -374,18 +374,18 @@ test_bool_simple (void)
 static void
 test_every_dispose (void)
 {
-  GtkFilter *filter, *filter1, *filter2;
+  SitFilter *filter, *filter1, *filter2;
 
-  filter = GTK_FILTER (gtk_every_filter_new ());
+  filter = SIT_FILTER (sit_every_filter_new ());
 
-  filter1 = GTK_FILTER (gtk_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
-  filter2 = GTK_FILTER (gtk_custom_filter_new (divisible_by, GUINT_TO_POINTER (5), NULL));
+  filter1 = SIT_FILTER (sit_custom_filter_new (divisible_by, GUINT_TO_POINTER (3), NULL));
+  filter2 = SIT_FILTER (sit_custom_filter_new (divisible_by, GUINT_TO_POINTER (5), NULL));
 
   g_object_ref (filter1);
   g_object_ref (filter2);
 
-  gtk_multi_filter_append (GTK_MULTI_FILTER (filter), filter1);
-  gtk_multi_filter_append (GTK_MULTI_FILTER (filter), filter2);
+  sit_multi_filter_append (SIT_MULTI_FILTER (filter), filter1);
+  sit_multi_filter_append (SIT_MULTI_FILTER (filter), filter2);
 
   g_object_unref (filter);
 

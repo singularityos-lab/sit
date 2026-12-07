@@ -11,7 +11,7 @@
  * axes are also offered for customization.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <hb.h>
 #include <hb-ot.h>
 #include <glib/gi18n.h>
@@ -98,9 +98,9 @@ script_lang_get_langname (ScriptLang *self)
 typedef struct {
   unsigned int tag;
   const char *name;
-  GtkWidget *icon;
-  GtkWidget *dflt;
-  GtkWidget *feat;
+  SitWidget *icon;
+  SitWidget *dflt;
+  SitWidget *feat;
 } FeatureItem;
 
 typedef struct {
@@ -113,44 +113,44 @@ typedef struct {
 
 typedef struct {
   guint32 tag;
-  GtkAdjustment *adjustment;
+  SitAdjustment *adjustment;
   double default_value;
   guint tick_cb;
   guint64 start_time;
   gboolean increasing;
-  GtkWidget *button;
+  SitWidget *button;
 } Axis;
 
 typedef struct {
-  GtkWidget *the_label;
-  GtkWidget *settings;
-  GtkWidget *description;
-  GtkWidget *font;
-  GtkWidget *script_lang;
-  GtkWidget *feature_list;
-  GtkWidget *variations_grid;
-  GtkWidget *instance_combo;
-  GtkWidget *stack;
-  GtkWidget *entry;
-  GtkWidget *plain_toggle;
-  GtkWidget *waterfall_toggle;
-  GtkWidget *edit_toggle;
-  GtkAdjustment *size_adjustment;
-  GtkAdjustment *letterspacing_adjustment;
-  GtkAdjustment *line_height_adjustment;
-  GtkWidget *foreground;
-  GtkWidget *background;
-  GtkWidget *size_scale;
-  GtkWidget *size_entry;
-  GtkWidget *letterspacing_entry;
-  GtkWidget *line_height_entry;
+  SitWidget *the_label;
+  SitWidget *settings;
+  SitWidget *description;
+  SitWidget *font;
+  SitWidget *script_lang;
+  SitWidget *feature_list;
+  SitWidget *variations_grid;
+  SitWidget *instance_combo;
+  SitWidget *stack;
+  SitWidget *entry;
+  SitWidget *plain_toggle;
+  SitWidget *waterfall_toggle;
+  SitWidget *edit_toggle;
+  SitAdjustment *size_adjustment;
+  SitAdjustment *letterspacing_adjustment;
+  SitAdjustment *line_height_adjustment;
+  SitWidget *foreground;
+  SitWidget *background;
+  SitWidget *size_scale;
+  SitWidget *size_entry;
+  SitWidget *letterspacing_entry;
+  SitWidget *line_height_entry;
   GList *feature_items;
   GList *ranges;
   GHashTable *instances;
   GHashTable *axes;
   char *text;
-  GtkWidget *swin;
-  GtkCssProvider *provider;
+  SitWidget *swin;
+  SitCssProvider *provider;
   int sample;
 } FontFeaturesDemo;
 
@@ -165,8 +165,8 @@ demo_free (gpointer data)
   g_clear_pointer (&demo->axes, g_hash_table_unref);
   g_clear_pointer (&demo->text, g_free);
 
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (),
-                                                 GTK_STYLE_PROVIDER (demo->provider));
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
+                                                 SIT_STYLE_PROVIDER (demo->provider));
   g_object_unref (demo->provider);
 
   g_free (demo);
@@ -179,10 +179,10 @@ static void update_display (void);
 static void
 font_features_toggle_plain (void)
 {
-  if (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (demo->plain_toggle)) ||
-      gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (demo->waterfall_toggle)))
+  if (sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (demo->plain_toggle)) ||
+      sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (demo->waterfall_toggle)))
     {
-      gtk_stack_set_visible_child_name (GTK_STACK (demo->stack), "label");
+      sit_stack_set_visible_child_name (SIT_STACK (demo->stack), "label");
       update_display ();
     }
 }
@@ -192,14 +192,14 @@ font_features_notify_waterfall (void)
 {
   gboolean can_change_size;
 
-  can_change_size = !gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (demo->waterfall_toggle));
-  gtk_widget_set_sensitive (demo->size_scale, can_change_size);
-  gtk_widget_set_sensitive (demo->size_entry, can_change_size);
+  can_change_size = !sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (demo->waterfall_toggle));
+  sit_widget_set_sensitive (demo->size_scale, can_change_size);
+  sit_widget_set_sensitive (demo->size_entry, can_change_size);
 }
 
 typedef struct {
-  GtkAdjustment *adjustment;
-  GtkEntry *entry;
+  SitAdjustment *adjustment;
+  SitEntry *entry;
 } BasicData;
 
 static gboolean
@@ -208,8 +208,8 @@ update_in_idle (gpointer data)
   BasicData *bd = data;
   char *str;
 
-  str = g_strdup_printf ("%g", gtk_adjustment_get_value (bd->adjustment));
-  gtk_editable_set_text (GTK_EDITABLE (bd->entry), str);
+  str = g_strdup_printf ("%g", sit_adjustment_get_value (bd->adjustment));
+  sit_editable_set_text (SIT_EDITABLE (bd->entry), str);
   g_free (str);
 
   update_display ();
@@ -220,30 +220,30 @@ update_in_idle (gpointer data)
 }
 
 static void
-basic_value_changed (GtkAdjustment *adjustment,
+basic_value_changed (SitAdjustment *adjustment,
                      gpointer       data)
 {
   BasicData *bd;
 
   bd = g_new (BasicData, 1);
   bd->adjustment = adjustment;
-  bd->entry = GTK_ENTRY (data);
+  bd->entry = SIT_ENTRY (data);
 
   g_idle_add (update_in_idle, bd);
 }
 
 static void
-basic_entry_activated (GtkEntry *entry,
+basic_entry_activated (SitEntry *entry,
                        gpointer  data)
 {
-  GtkAdjustment *adjustment = data;
+  SitAdjustment *adjustment = data;
 
   double value;
   char *err = NULL;
 
-  value = g_strtod (gtk_editable_get_text (GTK_EDITABLE (entry)), &err);
+  value = g_strtod (sit_editable_get_text (SIT_EDITABLE (entry)), &err);
   if (err != NULL)
-    gtk_adjustment_set_value (adjustment, value);
+    sit_adjustment_set_value (adjustment, value);
 }
 
 static void
@@ -258,20 +258,20 @@ swap_colors (void)
   GdkRGBA fg;
   GdkRGBA bg;
 
-  fg = *gtk_color_dialog_button_get_rgba (GTK_COLOR_DIALOG_BUTTON (demo->foreground));
-  bg = *gtk_color_dialog_button_get_rgba (GTK_COLOR_DIALOG_BUTTON (demo->background));
-  gtk_color_dialog_button_set_rgba (GTK_COLOR_DIALOG_BUTTON (demo->foreground), &bg);
-  gtk_color_dialog_button_set_rgba (GTK_COLOR_DIALOG_BUTTON (demo->background), &fg);
+  fg = *sit_color_dialog_button_get_rgba (SIT_COLOR_DIALOG_BUTTON (demo->foreground));
+  bg = *sit_color_dialog_button_get_rgba (SIT_COLOR_DIALOG_BUTTON (demo->background));
+  sit_color_dialog_button_set_rgba (SIT_COLOR_DIALOG_BUTTON (demo->foreground), &bg);
+  sit_color_dialog_button_set_rgba (SIT_COLOR_DIALOG_BUTTON (demo->background), &fg);
 }
 
 static void
 font_features_reset_basic (void)
 {
-  gtk_adjustment_set_value (demo->size_adjustment, 20);
-  gtk_adjustment_set_value (demo->letterspacing_adjustment, 0);
-  gtk_adjustment_set_value (demo->line_height_adjustment, 1);
-  gtk_color_dialog_button_set_rgba (GTK_COLOR_DIALOG_BUTTON (demo->foreground), &(GdkRGBA){0.,0.,0.,1.});
-  gtk_color_dialog_button_set_rgba (GTK_COLOR_DIALOG_BUTTON (demo->background), &(GdkRGBA){1.,1.,1.,1.});
+  sit_adjustment_set_value (demo->size_adjustment, 20);
+  sit_adjustment_set_value (demo->letterspacing_adjustment, 0);
+  sit_adjustment_set_value (demo->line_height_adjustment, 1);
+  sit_color_dialog_button_set_rgba (SIT_COLOR_DIALOG_BUTTON (demo->foreground), &(GdkRGBA){0.,0.,0.,1.});
+  sit_color_dialog_button_set_rgba (SIT_COLOR_DIALOG_BUTTON (demo->background), &(GdkRGBA){1.,1.,1.,1.});
 }
 
 static void
@@ -279,9 +279,9 @@ update_basic (void)
 {
   PangoFontDescription *desc;
 
-  desc = gtk_font_dialog_button_get_font_desc (GTK_FONT_DIALOG_BUTTON (demo->font));
+  desc = sit_font_dialog_button_get_font_desc (SIT_FONT_DIALOG_BUTTON (demo->font));
 
-  gtk_adjustment_set_value (demo->size_adjustment,
+  sit_adjustment_set_value (demo->size_adjustment,
                             pango_font_description_get_size (desc) / (double) PANGO_SCALE);
 }
 
@@ -386,92 +386,92 @@ get_feature_display_name (unsigned int tag)
 }
 
 static void
-set_inconsistent (GtkCheckButton *button,
+set_inconsistent (SitCheckButton *button,
                   gboolean        inconsistent)
 {
-  gtk_check_button_set_inconsistent (GTK_CHECK_BUTTON (button), inconsistent);
-  gtk_widget_set_opacity (gtk_widget_get_first_child (GTK_WIDGET (button)), inconsistent ? 0.0 : 1.0);
+  sit_check_button_set_inconsistent (SIT_CHECK_BUTTON (button), inconsistent);
+  sit_widget_set_opacity (sit_widget_get_first_child (SIT_WIDGET (button)), inconsistent ? 0.0 : 1.0);
 }
 
 static void
-feat_pressed (GtkGestureClick *gesture,
+feat_pressed (SitGestureClick *gesture,
               int              n_press,
               double           x,
               double           y,
-              GtkWidget       *feat)
+              SitWidget       *feat)
 {
-  const guint button = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (gesture));
+  const guint button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
 
   if (button == GDK_BUTTON_PRIMARY)
     {
       g_signal_handlers_block_by_func (feat, feat_pressed, NULL);
 
-      if (gtk_check_button_get_inconsistent (GTK_CHECK_BUTTON (feat)))
+      if (sit_check_button_get_inconsistent (SIT_CHECK_BUTTON (feat)))
         {
-          set_inconsistent (GTK_CHECK_BUTTON (feat), FALSE);
-          gtk_check_button_set_active (GTK_CHECK_BUTTON (feat), TRUE);
+          set_inconsistent (SIT_CHECK_BUTTON (feat), FALSE);
+          sit_check_button_set_active (SIT_CHECK_BUTTON (feat), TRUE);
         }
 
       g_signal_handlers_unblock_by_func (feat, feat_pressed, NULL);
     }
   else if (button == GDK_BUTTON_SECONDARY)
     {
-      gboolean inconsistent = gtk_check_button_get_inconsistent (GTK_CHECK_BUTTON (feat));
-      set_inconsistent (GTK_CHECK_BUTTON (feat), !inconsistent);
+      gboolean inconsistent = sit_check_button_get_inconsistent (SIT_CHECK_BUTTON (feat));
+      set_inconsistent (SIT_CHECK_BUTTON (feat), !inconsistent);
     }
 }
 
 static void
-feat_toggled_cb (GtkCheckButton *check_button,
+feat_toggled_cb (SitCheckButton *check_button,
                  gpointer        data)
 {
   set_inconsistent (check_button, FALSE);
 }
 
 static void
-add_check_group (GtkWidget   *box,
+add_check_group (SitWidget   *box,
                  const char  *title,
                  const char **tags)
 {
-  GtkWidget *label;
-  GtkWidget *group;
+  SitWidget *label;
+  SitWidget *group;
   int i;
 
-  group = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_halign (group, GTK_ALIGN_START);
+  group = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_halign (group, SIT_ALIGN_START);
 
-  label = gtk_label_new (title);
-  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
+  label = sit_label_new (title);
+  sit_label_set_xalign (SIT_LABEL (label), 0.0);
+  sit_widget_set_halign (label, SIT_ALIGN_START);
   g_object_set (label, "margin-top", 10, "margin-bottom", 10, NULL);
-  gtk_widget_add_css_class (label, "heading");
-  gtk_box_append (GTK_BOX (group), label);
+  sit_widget_add_css_class (label, "heading");
+  sit_box_append (SIT_BOX (group), label);
 
   for (i = 0; tags[i]; i++)
     {
       unsigned int tag;
-      GtkWidget *feat;
+      SitWidget *feat;
       FeatureItem *item;
-      GtkGesture *gesture;
+      SitGesture *gesture;
       char *name;
 
       tag = hb_tag_from_string (tags[i], -1);
 
       name = get_feature_display_name (tag);
-      feat = gtk_check_button_new_with_label (name);
+      feat = sit_check_button_new_with_label (name);
       g_free (name);
-      set_inconsistent (GTK_CHECK_BUTTON (feat), TRUE);
+      set_inconsistent (SIT_CHECK_BUTTON (feat), TRUE);
 
       g_signal_connect (feat, "notify::active", G_CALLBACK (update_display), NULL);
       g_signal_connect (feat, "notify::inconsistent", G_CALLBACK (update_display), NULL);
       g_signal_connect (feat, "toggled", G_CALLBACK (feat_toggled_cb), NULL);
 
-      gesture = gtk_gesture_click_new ();
-      gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+      gesture = sit_gesture_click_new ();
+      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
       g_signal_connect (gesture, "pressed", G_CALLBACK (feat_pressed), feat);
-      gtk_widget_add_controller (feat, GTK_EVENT_CONTROLLER (gesture));
+      sit_widget_add_controller (feat, SIT_EVENT_CONTROLLER (gesture));
 
-      gtk_box_append (GTK_BOX (group), feat);
+      sit_box_append (SIT_BOX (group), feat);
 
       item = g_new (FeatureItem, 1);
       item->name = tags[i];
@@ -483,49 +483,49 @@ add_check_group (GtkWidget   *box,
       demo->feature_items = g_list_prepend (demo->feature_items, item);
     }
 
-  gtk_box_append (GTK_BOX (box), group);
+  sit_box_append (SIT_BOX (box), group);
 }
 
 static void
-add_radio_group (GtkWidget *box,
+add_radio_group (SitWidget *box,
                  const char  *title,
                  const char **tags)
 {
-  GtkWidget *label;
-  GtkWidget *group;
+  SitWidget *label;
+  SitWidget *group;
   int i;
-  GtkWidget *group_button = NULL;
+  SitWidget *group_button = NULL;
 
-  group = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_halign (group, GTK_ALIGN_START);
+  group = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_halign (group, SIT_ALIGN_START);
 
-  label = gtk_label_new (title);
-  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
+  label = sit_label_new (title);
+  sit_label_set_xalign (SIT_LABEL (label), 0.0);
+  sit_widget_set_halign (label, SIT_ALIGN_START);
   g_object_set (label, "margin-top", 10, "margin-bottom", 10, NULL);
-  gtk_widget_add_css_class (label, "heading");
-  gtk_box_append (GTK_BOX (group), label);
+  sit_widget_add_css_class (label, "heading");
+  sit_box_append (SIT_BOX (group), label);
 
   for (i = 0; tags[i]; i++)
     {
       unsigned int tag;
-      GtkWidget *feat;
+      SitWidget *feat;
       FeatureItem *item;
       char *name;
 
       tag = hb_tag_from_string (tags[i], -1);
       name = get_feature_display_name (tag);
-      feat = gtk_check_button_new_with_label (name ? name : _("Default"));
+      feat = sit_check_button_new_with_label (name ? name : _("Default"));
       g_free (name);
       if (group_button == NULL)
         group_button = feat;
       else
-        gtk_check_button_set_group (GTK_CHECK_BUTTON (feat), GTK_CHECK_BUTTON (group_button));
+        sit_check_button_set_group (SIT_CHECK_BUTTON (feat), SIT_CHECK_BUTTON (group_button));
 
       g_signal_connect (feat, "notify::active", G_CALLBACK (update_display), NULL);
       g_object_set_data (G_OBJECT (feat), "default", group_button);
 
-      gtk_box_append (GTK_BOX (group), feat);
+      sit_box_append (SIT_BOX (group), feat);
 
       item = g_new (FeatureItem, 1);
       item->name = tags[i];
@@ -537,7 +537,7 @@ add_radio_group (GtkWidget *box,
       demo->feature_items = g_list_prepend (demo->feature_items, item);
     }
 
-  gtk_box_append (GTK_BOX (box), group);
+  sit_box_append (SIT_BOX (box), group);
 }
 
 static void
@@ -561,25 +561,25 @@ update_display (void)
   GString *waterfall;
 
   {
-    GtkTextBuffer *buffer;
-    GtkTextIter start_iter, end_iter;
+    SitTextBuffer *buffer;
+    SitTextIter start_iter, end_iter;
 
-    buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (demo->entry));
-    gtk_text_buffer_get_bounds (buffer, &start_iter, &end_iter);
-    text = gtk_text_buffer_get_text (buffer, &start_iter, &end_iter, FALSE);
+    buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (demo->entry));
+    sit_text_buffer_get_bounds (buffer, &start_iter, &end_iter);
+    text = sit_text_buffer_get_text (buffer, &start_iter, &end_iter, FALSE);
     text_len = strlen (text);
   }
 
-  do_waterfall = gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (demo->waterfall_toggle));
+  do_waterfall = sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (demo->waterfall_toggle));
 
-  gtk_label_set_wrap (GTK_LABEL (demo->the_label), !do_waterfall);
+  sit_label_set_wrap (SIT_LABEL (demo->the_label), !do_waterfall);
 
   if (do_waterfall)
     {
       start = PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING;
       end = PANGO_ATTR_INDEX_TO_TEXT_END;
     }
-  else if (gtk_label_get_selection_bounds (GTK_LABEL (demo->the_label), &ins, &bound))
+  else if (sit_label_get_selection_bounds (SIT_LABEL (demo->the_label), &ins, &bound))
     {
       start = g_utf8_offset_to_pointer (text, ins) - text;
       end = g_utf8_offset_to_pointer (text, bound) - text;
@@ -590,9 +590,9 @@ update_display (void)
       end = PANGO_ATTR_INDEX_TO_TEXT_END;
     }
 
-  desc = gtk_font_dialog_button_get_font_desc (GTK_FONT_DIALOG_BUTTON (demo->font));
+  desc = sit_font_dialog_button_get_font_desc (SIT_FONT_DIALOG_BUTTON (demo->font));
 
-  value = gtk_adjustment_get_value (demo->size_adjustment);
+  value = sit_adjustment_get_value (demo->size_adjustment);
   pango_font_description_set_size (desc, value * PANGO_SCALE);
 
   s = g_string_new ("");
@@ -612,14 +612,14 @@ update_display (void)
     {
       FeatureItem *item = l->data;
 
-      if (!gtk_widget_is_sensitive (item->feat))
+      if (!sit_widget_is_sensitive (item->feat))
         continue;
 
-      if (GTK_IS_CHECK_BUTTON (item->feat))
+      if (SIT_IS_CHECK_BUTTON (item->feat))
         {
           if (g_object_get_data (G_OBJECT (item->feat), "default"))
             {
-              if (gtk_check_button_get_active (GTK_CHECK_BUTTON (item->feat)) &&
+              if (sit_check_button_get_active (SIT_CHECK_BUTTON (item->feat)) &&
                   strcmp (item->name, "xxxx") != 0)
                 {
                   if (has_feature)
@@ -631,13 +631,13 @@ update_display (void)
             }
           else
             {
-              if (gtk_check_button_get_inconsistent (GTK_CHECK_BUTTON (item->feat)))
+              if (sit_check_button_get_inconsistent (SIT_CHECK_BUTTON (item->feat)))
                 continue;
 
               if (has_feature)
                 g_string_append (s, ", ");
               g_string_append (s, item->name);
-              if (gtk_check_button_get_active (GTK_CHECK_BUTTON (item->feat)))
+              if (sit_check_button_get_active (SIT_CHECK_BUTTON (item->feat)))
                 g_string_append (s, " 1");
               else
                 g_string_append (s, " 0");
@@ -648,11 +648,11 @@ update_display (void)
 
   features = g_string_free (s, FALSE);
 
-  if (gtk_drop_down_get_selected (GTK_DROP_DOWN (demo->script_lang)) != 0)
+  if (sit_drop_down_get_selected (SIT_DROP_DOWN (demo->script_lang)) != 0)
     {
       ScriptLang *selected;
 
-      selected = gtk_drop_down_get_selected_item (GTK_DROP_DOWN (demo->script_lang));
+      selected = sit_drop_down_get_selected_item (SIT_DROP_DOWN (demo->script_lang));
 
       lang = pango_language_from_string (hb_language_to_string (hb_ot_tag_to_language (selected->lang_tag)));
     }
@@ -661,17 +661,17 @@ update_display (void)
 
   attrs = pango_attr_list_new ();
 
-  if (gtk_adjustment_get_value (demo->letterspacing_adjustment) != 0.)
+  if (sit_adjustment_get_value (demo->letterspacing_adjustment) != 0.)
     {
-      attr = pango_attr_letter_spacing_new (gtk_adjustment_get_value (demo->letterspacing_adjustment));
+      attr = pango_attr_letter_spacing_new (sit_adjustment_get_value (demo->letterspacing_adjustment));
       attr->start_index = start;
       attr->end_index = end;
       pango_attr_list_insert (attrs, attr);
     }
 
-  if (gtk_adjustment_get_value (demo->line_height_adjustment) != 1.)
+  if (sit_adjustment_get_value (demo->line_height_adjustment) != 1.)
     {
-      attr = pango_attr_line_height_new (gtk_adjustment_get_value (demo->line_height_adjustment));
+      attr = pango_attr_line_height_new (sit_adjustment_get_value (demo->line_height_adjustment));
       attr->start_index = start;
       attr->end_index = end;
       pango_attr_list_insert (attrs, attr);
@@ -681,7 +681,7 @@ update_display (void)
       GdkRGBA rgba;
       char *fg, *bg, *css;
 
-      rgba = *gtk_color_dialog_button_get_rgba (GTK_COLOR_DIALOG_BUTTON (demo->foreground));
+      rgba = *sit_color_dialog_button_get_rgba (SIT_COLOR_DIALOG_BUTTON (demo->foreground));
       attr = pango_attr_foreground_new (65535 * rgba.red,
                                         65535 * rgba.green,
                                         65535 * rgba.blue);
@@ -694,10 +694,10 @@ update_display (void)
       pango_attr_list_insert (attrs, attr);
 
       fg = gdk_rgba_to_string (&rgba);
-      rgba = *gtk_color_dialog_button_get_rgba (GTK_COLOR_DIALOG_BUTTON (demo->background));
+      rgba = *sit_color_dialog_button_get_rgba (SIT_COLOR_DIALOG_BUTTON (demo->background));
       bg = gdk_rgba_to_string (&rgba);
       css = g_strdup_printf (".font_features_background { caret-color: %s; background-color: %s; }", fg, bg);
-      gtk_css_provider_load_from_data (demo->provider, css, strlen (css));
+      sit_css_provider_load_from_data (demo->provider, css, strlen (css));
       g_free (css);
       g_free (fg);
       g_free (bg);
@@ -740,8 +740,8 @@ update_display (void)
         }
     }
 
-  gtk_label_set_text (GTK_LABEL (demo->description), font_desc);
-  gtk_label_set_text (GTK_LABEL (demo->settings), features);
+  sit_label_set_text (SIT_LABEL (demo->description), font_desc);
+  sit_label_set_text (SIT_LABEL (demo->settings), features);
 
   if (do_waterfall)
     {
@@ -760,13 +760,13 @@ update_display (void)
 
           start += text_len + 1;
         }
-      gtk_label_set_text (GTK_LABEL (demo->the_label), waterfall->str);
+      sit_label_set_text (SIT_LABEL (demo->the_label), waterfall->str);
       g_string_free (waterfall, TRUE);
     }
   else
-    gtk_label_set_text (GTK_LABEL (demo->the_label), text);
+    sit_label_set_text (SIT_LABEL (demo->the_label), text);
 
-  gtk_label_set_attributes (GTK_LABEL (demo->the_label), attrs);
+  sit_label_set_attributes (SIT_LABEL (demo->the_label), attrs);
 
   g_free (font_desc);
   g_free (features);
@@ -780,8 +780,8 @@ get_pango_font (void)
   PangoFontDescription *desc;
   PangoContext *context;
 
-  desc = gtk_font_dialog_button_get_font_desc (GTK_FONT_DIALOG_BUTTON (demo->font));
-  context = gtk_widget_get_pango_context (demo->font);
+  desc = sit_font_dialog_button_get_font_desc (SIT_FONT_DIALOG_BUTTON (demo->font));
+  context = sit_widget_get_pango_context (demo->font);
 
   return pango_context_load_font (context, desc);
 }
@@ -826,7 +826,7 @@ static void
 update_script_combo (void)
 {
   GListStore *store;
-  GtkSortListModel *sortmodel;
+  SitSortListModel *sortmodel;
   hb_font_t *hb_font;
   PangoFont *pango_font;
   GHashTable *tags;
@@ -836,7 +836,7 @@ update_script_combo (void)
   const char *lang;
   hb_tag_t active;
 
-  language = gtk_font_dialog_button_get_language (GTK_FONT_DIALOG_BUTTON (demo->font));
+  language = sit_font_dialog_button_get_language (SIT_FONT_DIALOG_BUTTON (demo->font));
   lang = pango_language_to_string (language);
 
   G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -918,9 +918,9 @@ update_script_combo (void)
 
   g_hash_table_destroy (tags);
 
-  sortmodel = gtk_sort_list_model_new (G_LIST_MODEL (store),
-                                       GTK_SORTER (gtk_custom_sorter_new (script_sort, NULL, NULL)));
-  gtk_drop_down_set_model (GTK_DROP_DOWN (demo->script_lang), G_LIST_MODEL (sortmodel));
+  sortmodel = sit_sort_list_model_new (G_LIST_MODEL (store),
+                                       SIT_SORTER (sit_custom_sorter_new (script_sort, NULL, NULL)));
+  sit_drop_down_set_model (SIT_DROP_DOWN (demo->script_lang), G_LIST_MODEL (sortmodel));
 
   for (guint i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (sortmodel)); i++)
     {
@@ -929,7 +929,7 @@ update_script_combo (void)
 
       if (item->lang_tag == active)
         {
-          gtk_drop_down_set_selected (GTK_DROP_DOWN (demo->script_lang), i);
+          sit_drop_down_set_selected (SIT_DROP_DOWN (demo->script_lang), i);
           break;
         }
     }
@@ -966,17 +966,17 @@ update_features (void)
 
   /* set feature presence checks from the font features */
 
-  selected = gtk_drop_down_get_selected_item (GTK_DROP_DOWN (demo->script_lang));
+  selected = sit_drop_down_get_selected_item (SIT_DROP_DOWN (demo->script_lang));
 
   if (selected->lang_tag == 0) /* None is selected */
     {
       for (l = demo->feature_items; l; l = l->next)
         {
           FeatureItem *item = l->data;
-          gtk_widget_set_visible (item->feat, TRUE);
-          gtk_widget_set_visible (gtk_widget_get_parent (item->feat), TRUE);
+          sit_widget_set_visible (item->feat, TRUE);
+          sit_widget_set_visible (sit_widget_get_parent (item->feat), TRUE);
           if (strcmp (item->name, "xxxx") == 0)
-            gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), TRUE);
+            sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), TRUE);
         }
 
       return;
@@ -985,10 +985,10 @@ update_features (void)
   for (l = demo->feature_items; l; l = l->next)
     {
       FeatureItem *item = l->data;
-      gtk_widget_set_visible (item->feat, FALSE);
-      gtk_widget_set_visible (gtk_widget_get_parent (item->feat), FALSE);
+      sit_widget_set_visible (item->feat, FALSE);
+      sit_widget_set_visible (sit_widget_get_parent (item->feat), FALSE);
       if (strcmp (item->name, "xxxx") == 0)
-        gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), TRUE);
+        sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), TRUE);
     }
 
   pango_font = get_pango_font ();
@@ -1053,7 +1053,7 @@ update_features (void)
 
                               if (item->tag == features[j])
                                 {
-                                  gtk_check_button_set_label (GTK_CHECK_BUTTON (item->feat), label);
+                                  sit_check_button_set_label (SIT_CHECK_BUTTON (item->feat), label);
                                   break;
                                 }
                             }
@@ -1069,26 +1069,26 @@ update_features (void)
 
                   if (item->tag == features[j])
                     {
-                      gtk_widget_set_visible (item->feat, TRUE);
-                      gtk_widget_set_visible (gtk_widget_get_parent (item->feat), TRUE);
-                      if (GTK_IS_CHECK_BUTTON (item->feat))
+                      sit_widget_set_visible (item->feat, TRUE);
+                      sit_widget_set_visible (sit_widget_get_parent (item->feat), TRUE);
+                      if (SIT_IS_CHECK_BUTTON (item->feat))
                         {
-                          GtkWidget *def = GTK_WIDGET (g_object_get_data (G_OBJECT (item->feat), "default"));
+                          SitWidget *def = SIT_WIDGET (g_object_get_data (G_OBJECT (item->feat), "default"));
                           if (def)
                             {
-                              gtk_widget_set_visible (def, TRUE);
-                              gtk_widget_set_visible (gtk_widget_get_parent (def), TRUE);
-                              gtk_check_button_set_active (GTK_CHECK_BUTTON (def), TRUE);
+                              sit_widget_set_visible (def, TRUE);
+                              sit_widget_set_visible (sit_widget_get_parent (def), TRUE);
+                              sit_check_button_set_active (SIT_CHECK_BUTTON (def), TRUE);
                             }
                           else
-                            set_inconsistent (GTK_CHECK_BUTTON (item->feat), TRUE);
+                            set_inconsistent (SIT_CHECK_BUTTON (item->feat), TRUE);
                         }
                     }
                 }
             }
         }
 
-      feat = gtk_font_dialog_button_get_font_features (GTK_FONT_DIALOG_BUTTON (demo->font));
+      feat = sit_font_dialog_button_get_font_features (SIT_FONT_DIALOG_BUTTON (demo->font));
       if (feat)
         {
           for (l = demo->feature_items; l; l = l->next)
@@ -1103,14 +1103,14 @@ update_features (void)
               p = strstr (feat, buf);
               if (p)
                 {
-                  if (GTK_IS_CHECK_BUTTON (item->feat) && g_object_get_data (G_OBJECT (item->feat), "default"))
+                  if (SIT_IS_CHECK_BUTTON (item->feat) && g_object_get_data (G_OBJECT (item->feat), "default"))
                     {
-                      gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), p[6] == '1');
+                      sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), p[6] == '1');
                     }
-                  else if (GTK_IS_CHECK_BUTTON (item->feat))
+                  else if (SIT_IS_CHECK_BUTTON (item->feat))
                     {
-                      set_inconsistent (GTK_CHECK_BUTTON (item->feat), FALSE);
-                      gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), p[6] == '1');
+                      set_inconsistent (SIT_CHECK_BUTTON (item->feat), FALSE);
+                      sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), p[6] == '1');
                     }
                 }
             }
@@ -1123,33 +1123,33 @@ update_features (void)
 #define FixedToFloat(f) (((float)(f))/65536.0)
 
 static void
-adjustment_changed (GtkAdjustment *adjustment,
-                    GtkEntry      *entry)
+adjustment_changed (SitAdjustment *adjustment,
+                    SitEntry      *entry)
 {
   char *str;
 
-  str = g_strdup_printf ("%g", gtk_adjustment_get_value (adjustment));
-  gtk_editable_set_text (GTK_EDITABLE (entry), str);
+  str = g_strdup_printf ("%g", sit_adjustment_get_value (adjustment));
+  sit_editable_set_text (SIT_EDITABLE (entry), str);
   g_free (str);
 
   update_display ();
 }
 
 static void
-entry_activated (GtkEntry *entry,
-                 GtkAdjustment *adjustment)
+entry_activated (SitEntry *entry,
+                 SitAdjustment *adjustment)
 {
   double value;
   char *err = NULL;
 
-  value = g_strtod (gtk_editable_get_text (GTK_EDITABLE (entry)), &err);
+  value = g_strtod (sit_editable_get_text (SIT_EDITABLE (entry)), &err);
   if (err != NULL)
-    gtk_adjustment_set_value (adjustment, value);
+    sit_adjustment_set_value (adjustment, value);
 }
 
-static void unset_instance (GtkAdjustment *adjustment);
+static void unset_instance (SitAdjustment *adjustment);
 
-static void start_or_stop_axis_animation (GtkButton *button,
+static void start_or_stop_axis_animation (SitButton *button,
                                           gpointer   data);
 
 static void
@@ -1162,8 +1162,8 @@ font_features_reset_variations (void)
   while (g_hash_table_iter_next (&iter, (gpointer *)NULL, (gpointer *)&axis))
     {
       if (axis->tick_cb)
-        start_or_stop_axis_animation (GTK_BUTTON (axis->button), axis);
-      gtk_adjustment_set_value (axis->adjustment, axis->default_value);
+        start_or_stop_axis_animation (SIT_BUTTON (axis->button), axis);
+      sit_adjustment_set_value (axis->adjustment, axis->default_value);
     }
 }
 
@@ -1183,7 +1183,7 @@ add_font_variations (GString *s)
 
       hb_tag_to_string (axis->tag, tag);
       tag[4] = '\0';
-      value = gtk_adjustment_get_value (axis->adjustment);
+      value = sit_adjustment_get_value (axis->adjustment);
 
       g_string_append_printf (s, "%s%s=%s", sep, tag, g_ascii_dtostr (buf, sizeof (buf), value));
       sep = ",";
@@ -1216,7 +1216,7 @@ ease_out_cubic (double t)
 }
 
 static gboolean
-animate_axis (GtkWidget     *widget,
+animate_axis (SitWidget     *widget,
               GdkFrameClock *frame_clock,
               gpointer       data)
 {
@@ -1236,38 +1236,38 @@ animate_axis (GtkWidget     *widget,
 
   value = ease_out_cubic (value);
 
-  lower = gtk_adjustment_get_lower (axis->adjustment);
-  upper = gtk_adjustment_get_upper (axis->adjustment);
+  lower = sit_adjustment_get_lower (axis->adjustment);
+  upper = sit_adjustment_get_upper (axis->adjustment);
 
   if (axis->increasing)
-    gtk_adjustment_set_value (axis->adjustment, lower + (upper - lower) * value);
+    sit_adjustment_set_value (axis->adjustment, lower + (upper - lower) * value);
   else
-    gtk_adjustment_set_value (axis->adjustment, upper - (upper - lower) * value);
+    sit_adjustment_set_value (axis->adjustment, upper - (upper - lower) * value);
 
   return G_SOURCE_CONTINUE;
 }
 
 static void
-start_or_stop_axis_animation (GtkButton *button,
+start_or_stop_axis_animation (SitButton *button,
                               gpointer   data)
 {
   Axis *axis = data;
 
   if (axis->tick_cb)
     {
-      gtk_widget_remove_tick_callback (GTK_WIDGET (button), axis->tick_cb);
+      sit_widget_remove_tick_callback (SIT_WIDGET (button), axis->tick_cb);
       axis->tick_cb = 0;
-      gtk_button_set_icon_name (button, "media-playback-start");
+      sit_button_set_icon_name (button, "media-playback-start");
     }
   else
     {
       double value, upper, lower;
 
-      gtk_button_set_icon_name (button, "media-playback-stop");
-      axis->tick_cb = gtk_widget_add_tick_callback (GTK_WIDGET (button), animate_axis, axis, NULL);
-      value = gtk_adjustment_get_value (axis->adjustment);
-      lower = gtk_adjustment_get_lower (axis->adjustment);
-      upper = gtk_adjustment_get_upper (axis->adjustment);
+      sit_button_set_icon_name (button, "media-playback-stop");
+      axis->tick_cb = sit_widget_add_tick_callback (SIT_WIDGET (button), animate_axis, axis, NULL);
+      value = sit_adjustment_get_value (axis->adjustment);
+      lower = sit_adjustment_get_lower (axis->adjustment);
+      upper = sit_adjustment_get_upper (axis->adjustment);
       value = value / (upper - lower);
       axis->start_time = g_get_monotonic_time () - value * G_TIME_SPAN_SECOND;
       axis->increasing = TRUE;
@@ -1280,34 +1280,34 @@ add_axis (hb_face_t             *hb_face,
           float                  value,
           int                    i)
 {
-  GtkWidget *axis_label;
-  GtkWidget *axis_entry;
-  GtkWidget *axis_scale;
-  GtkAdjustment *adjustment;
+  SitWidget *axis_label;
+  SitWidget *axis_entry;
+  SitWidget *axis_scale;
+  SitAdjustment *adjustment;
   Axis *axis;
   char name[20];
   unsigned int name_len = 20;
 
   hb_ot_name_get_utf8 (hb_face, ax->name_id, HB_LANGUAGE_INVALID, &name_len, name);
 
-  axis_label = gtk_label_new (name);
-  gtk_widget_set_halign (axis_label, GTK_ALIGN_START);
-  gtk_widget_set_valign (axis_label, GTK_ALIGN_BASELINE_FILL);
-  gtk_grid_attach (GTK_GRID (demo->variations_grid), axis_label, 0, i, 1, 1);
-  adjustment = gtk_adjustment_new (value, ax->min_value, ax->max_value,
+  axis_label = sit_label_new (name);
+  sit_widget_set_halign (axis_label, SIT_ALIGN_START);
+  sit_widget_set_valign (axis_label, SIT_ALIGN_BASELINE_FILL);
+  sit_grid_attach (SIT_GRID (demo->variations_grid), axis_label, 0, i, 1, 1);
+  adjustment = sit_adjustment_new (value, ax->min_value, ax->max_value,
                                    1.0, 10.0, 0.0);
-  axis_scale = gtk_scale_new (GTK_ORIENTATION_HORIZONTAL, adjustment);
-  gtk_scale_add_mark (GTK_SCALE (axis_scale), ax->default_value, GTK_POS_TOP, NULL);
-  gtk_widget_set_valign (axis_scale, GTK_ALIGN_BASELINE_FILL);
-  gtk_widget_set_hexpand (axis_scale, TRUE);
-  gtk_widget_set_size_request (axis_scale, 100, -1);
-  gtk_grid_attach (GTK_GRID (demo->variations_grid), axis_scale, 1, i, 1, 1);
-  axis_entry = gtk_entry_new ();
-  gtk_widget_set_valign (axis_entry, GTK_ALIGN_BASELINE_FILL);
-  gtk_editable_set_width_chars (GTK_EDITABLE (axis_entry), 4);
-  gtk_editable_set_max_width_chars (GTK_EDITABLE (axis_entry), 4);
-  gtk_widget_set_hexpand (axis_entry, FALSE);
-  gtk_grid_attach (GTK_GRID (demo->variations_grid), axis_entry, 2, i, 1, 1);
+  axis_scale = sit_scale_new (SIT_ORIENTATION_HORIZONTAL, adjustment);
+  sit_scale_add_mark (SIT_SCALE (axis_scale), ax->default_value, SIT_POS_TOP, NULL);
+  sit_widget_set_valign (axis_scale, SIT_ALIGN_BASELINE_FILL);
+  sit_widget_set_hexpand (axis_scale, TRUE);
+  sit_widget_set_size_request (axis_scale, 100, -1);
+  sit_grid_attach (SIT_GRID (demo->variations_grid), axis_scale, 1, i, 1, 1);
+  axis_entry = sit_entry_new ();
+  sit_widget_set_valign (axis_entry, SIT_ALIGN_BASELINE_FILL);
+  sit_editable_set_width_chars (SIT_EDITABLE (axis_entry), 4);
+  sit_editable_set_max_width_chars (SIT_EDITABLE (axis_entry), 4);
+  sit_widget_set_hexpand (axis_entry, FALSE);
+  sit_grid_attach (SIT_GRID (demo->variations_grid), axis_entry, 2, i, 1, 1);
 
   axis = g_new0 (Axis, 1);
   axis->tag = ax->tag;
@@ -1315,13 +1315,13 @@ add_axis (hb_face_t             *hb_face,
   axis->default_value = ax->default_value;
   g_hash_table_add (demo->axes, axis);
 
-  axis->button = gtk_button_new_from_icon_name ("media-playback-start");
-  gtk_widget_add_css_class (GTK_WIDGET (axis->button), "circular");
-  gtk_widget_set_valign (GTK_WIDGET (axis->button), GTK_ALIGN_CENTER);
+  axis->button = sit_button_new_from_icon_name ("media-playback-start");
+  sit_widget_add_css_class (SIT_WIDGET (axis->button), "circular");
+  sit_widget_set_valign (SIT_WIDGET (axis->button), SIT_ALIGN_CENTER);
   g_signal_connect (axis->button, "clicked", G_CALLBACK (start_or_stop_axis_animation), axis);
-  gtk_grid_attach (GTK_GRID (demo->variations_grid), axis->button, 3, i, 1, 1);
+  sit_grid_attach (SIT_GRID (demo->variations_grid), axis->button, 3, i, 1, 1);
 
-  adjustment_changed (adjustment, GTK_ENTRY (axis_entry));
+  adjustment_changed (adjustment, SIT_ENTRY (axis_entry));
 
   g_signal_connect (adjustment, "value-changed", G_CALLBACK (adjustment_changed), axis_entry);
   g_signal_connect (adjustment, "value-changed", G_CALLBACK (unset_instance), NULL);
@@ -1362,7 +1362,7 @@ free_instance (gpointer data)
 static void
 add_instance (hb_face_t     *face,
               unsigned int   index,
-              GtkStringList *strings)
+              SitStringList *strings)
 {
   Instance *instance;
   hb_ot_name_id_t name_id;
@@ -1378,18 +1378,18 @@ add_instance (hb_face_t     *face,
   instance->index = index;
 
   g_hash_table_add (demo->instances, instance);
-  gtk_string_list_append (GTK_STRING_LIST (strings), instance->name);
+  sit_string_list_append (SIT_STRING_LIST (strings), instance->name);
 }
 
 static void
-unset_instance (GtkAdjustment *adjustment)
+unset_instance (SitAdjustment *adjustment)
 {
   if (demo->instance_combo)
-    gtk_drop_down_set_selected (GTK_DROP_DOWN (demo->instance_combo), 0);
+    sit_drop_down_set_selected (SIT_DROP_DOWN (demo->instance_combo), 0);
 }
 
 static void
-instance_changed (GtkDropDown *combo)
+instance_changed (SitDropDown *combo)
 {
   const char *text;
   Instance *instance;
@@ -1403,8 +1403,8 @@ instance_changed (GtkDropDown *combo)
   hb_font_t *hb_font;
   hb_face_t *hb_face;
 
-  text = gtk_string_list_get_string (GTK_STRING_LIST (gtk_drop_down_get_model (combo)),
-                                     gtk_drop_down_get_selected (combo));
+  text = sit_string_list_get_string (SIT_STRING_LIST (sit_drop_down_get_model (combo)),
+                                     sit_drop_down_get_selected (combo));
   if (text[0] == '\0')
     goto out;
 
@@ -1440,7 +1440,7 @@ instance_changed (GtkDropDown *combo)
       if (axis)
         {
           g_signal_handlers_block_by_func (axis->adjustment, unset_instance, NULL);
-          gtk_adjustment_set_value (axis->adjustment, value);
+          sit_adjustment_set_value (axis->adjustment, value);
           g_signal_handlers_unblock_by_func (axis->adjustment, unset_instance, NULL);
         }
     }
@@ -1479,7 +1479,7 @@ matches_instance (hb_face_t             *hb_face,
 static void
 add_font_plane (int i)
 {
-  GtkWidget *plane;
+  SitWidget *plane;
   Axis *weight_axis;
   Axis *width_axis;
 
@@ -1492,12 +1492,12 @@ add_font_plane (int i)
 
   if (weight_axis && width_axis)
     {
-      plane = gtk_font_plane_new (weight_axis->adjustment,
+      plane = sit_font_plane_new (weight_axis->adjustment,
                                   width_axis->adjustment);
 
-      gtk_widget_set_size_request (plane, 300, 300);
-      gtk_widget_set_halign (plane, GTK_ALIGN_CENTER);
-      gtk_grid_attach (GTK_GRID (demo->variations_grid), plane, 0, i, 3, 1);
+      sit_widget_set_size_request (plane, 300, 300);
+      sit_widget_set_halign (plane, SIT_ALIGN_CENTER);
+      sit_grid_attach (SIT_GRID (demo->variations_grid), plane, 0, i, 3, 1);
     }
 }
 
@@ -1516,7 +1516,7 @@ denorm_coord (hb_ot_var_axis_info_t *axis, int coord)
 static void
 update_font_variations (void)
 {
-  GtkWidget *child;
+  SitWidget *child;
   PangoFont *pango_font = NULL;
   hb_font_t *hb_font;
   hb_face_t *hb_face;
@@ -1527,8 +1527,8 @@ update_font_variations (void)
   unsigned int length;
   int i;
 
-  while ((child = gtk_widget_get_first_child (demo->variations_grid)))
-    gtk_grid_remove (GTK_GRID (demo->variations_grid), child);
+  while ((child = sit_widget_get_first_child (demo->variations_grid)))
+    sit_grid_remove (SIT_GRID (demo->variations_grid), child);
 
   demo->instance_combo = NULL;
 
@@ -1553,23 +1553,23 @@ update_font_variations (void)
 
   if (hb_ot_var_get_named_instance_count (hb_face) > 0)
     {
-      GtkWidget *label;
-      GtkWidget *combo;
-      GtkStringList *strings;
+      SitWidget *label;
+      SitWidget *combo;
+      SitStringList *strings;
 
-      label = gtk_label_new ("Instance");
-      gtk_label_set_xalign (GTK_LABEL (label), 0);
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_widget_set_valign (label, GTK_ALIGN_BASELINE_FILL);
-      gtk_grid_attach (GTK_GRID (demo->variations_grid), label, 0, -1, 1, 1);
+      label = sit_label_new ("Instance");
+      sit_label_set_xalign (SIT_LABEL (label), 0);
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_widget_set_valign (label, SIT_ALIGN_BASELINE_FILL);
+      sit_grid_attach (SIT_GRID (demo->variations_grid), label, 0, -1, 1, 1);
 
-      strings = gtk_string_list_new (NULL);
-      combo = gtk_drop_down_new (G_LIST_MODEL (strings), NULL);
+      strings = sit_string_list_new (NULL);
+      combo = sit_drop_down_new (G_LIST_MODEL (strings), NULL);
 
-      gtk_widget_set_halign (combo, GTK_ALIGN_START);
-      gtk_widget_set_valign (combo, GTK_ALIGN_BASELINE_FILL);
+      sit_widget_set_halign (combo, SIT_ALIGN_START);
+      sit_widget_set_valign (combo, SIT_ALIGN_BASELINE_FILL);
 
-      gtk_string_list_append (strings, "");
+      sit_string_list_append (strings, "");
 
       for (i = 0; i < hb_ot_var_get_named_instance_count (hb_face); i++)
         add_instance (hb_face, i, strings);
@@ -1578,12 +1578,12 @@ update_font_variations (void)
         {
           if (matches_instance (hb_face, i, n_axes, design_coords))
             {
-              gtk_drop_down_set_selected (GTK_DROP_DOWN (combo), i + 1);
+              sit_drop_down_set_selected (SIT_DROP_DOWN (combo), i + 1);
               break;
             }
         }
 
-      gtk_grid_attach (GTK_GRID (demo->variations_grid), combo, 1, -1, 3, 1);
+      sit_grid_attach (SIT_GRID (demo->variations_grid), combo, 1, -1, 3, 1);
       g_signal_connect (combo, "notify::selected", G_CALLBACK (instance_changed), NULL);
       demo->instance_combo = combo;
    }
@@ -1620,7 +1620,7 @@ font_features_reset_features (void)
 {
   GList *l;
 
-  gtk_label_select_region (GTK_LABEL (demo->the_label), 0, 0);
+  sit_label_select_region (SIT_LABEL (demo->the_label), 0, 0);
 
   g_list_free_full (demo->ranges, free_range);
   demo->ranges = NULL;
@@ -1629,14 +1629,14 @@ font_features_reset_features (void)
     {
       FeatureItem *item = l->data;
 
-      if (GTK_IS_CHECK_BUTTON (item->feat))
+      if (SIT_IS_CHECK_BUTTON (item->feat))
         {
           if (strcmp (item->name, "xxxx") == 0)
-            gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), TRUE);
+            sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), TRUE);
           else
             {
-              gtk_check_button_set_active (GTK_CHECK_BUTTON (item->feat), FALSE);
-              set_inconsistent (GTK_CHECK_BUTTON (item->feat), TRUE);
+              sit_check_button_set_active (SIT_CHECK_BUTTON (item->feat), FALSE);
+              set_inconsistent (SIT_CHECK_BUTTON (item->feat), TRUE);
             }
         }
     }
@@ -1645,23 +1645,23 @@ font_features_reset_features (void)
 static void
 font_features_toggle_edit (void)
 {
-  if (strcmp (gtk_stack_get_visible_child_name (GTK_STACK (demo->stack)), "entry") != 0)
+  if (strcmp (sit_stack_get_visible_child_name (SIT_STACK (demo->stack)), "entry") != 0)
     {
-      GtkTextBuffer *buffer;
-      GtkTextIter start, end;
+      SitTextBuffer *buffer;
+      SitTextIter start, end;
 
-      buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (demo->entry));
-      gtk_text_buffer_get_bounds (buffer, &start, &end);
+      buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (demo->entry));
+      sit_text_buffer_get_bounds (buffer, &start, &end);
       g_free (demo->text);
-      demo->text = gtk_text_buffer_get_text (buffer, &start, &end, FALSE);
-      gtk_stack_set_visible_child_name (GTK_STACK (demo->stack), "entry");
-      gtk_widget_grab_focus (demo->entry);
-      gtk_adjustment_set_value (gtk_scrolled_window_get_vadjustment (GTK_SCROLLED_WINDOW (demo->swin)), 0);
+      demo->text = sit_text_buffer_get_text (buffer, &start, &end, FALSE);
+      sit_stack_set_visible_child_name (SIT_STACK (demo->stack), "entry");
+      sit_widget_grab_focus (demo->entry);
+      sit_adjustment_set_value (sit_scrolled_window_get_vadjustment (SIT_SCROLLED_WINDOW (demo->swin)), 0);
     }
   else
     {
       g_clear_pointer (&demo->text, g_free);
-      gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (demo->plain_toggle), TRUE);
+      sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (demo->plain_toggle), TRUE);
       update_display ();
     }
 }
@@ -1673,15 +1673,15 @@ font_features_stop_edit (void)
 }
 
 static gboolean
-entry_key_press (GtkEventController *controller,
+entry_key_press (SitEventController *controller,
                  guint               keyval,
                  guint               keycode,
                  GdkModifierType     modifiers,
-                 GtkTextView        *entry)
+                 SitTextView        *entry)
 {
   if (keyval == GDK_KEY_Escape)
     {
-      gtk_text_buffer_set_text (gtk_text_view_get_buffer (entry), demo->text, -1);
+      sit_text_buffer_set_text (sit_text_view_get_buffer (entry), demo->text, -1);
       return GDK_EVENT_STOP;
     }
 
@@ -1705,7 +1705,7 @@ static void
 set_text_alphabet (void)
 {
   demo->sample++;
-  gtk_text_buffer_set_text (gtk_text_view_get_buffer (GTK_TEXT_VIEW (demo->entry)),
+  sit_text_buffer_set_text (sit_text_view_get_buffer (SIT_TEXT_VIEW (demo->entry)),
                             alphabets[demo->sample % G_N_ELEMENTS (alphabets)],
                             -1);
   update_display ();
@@ -1715,88 +1715,88 @@ static void
 set_text_paragraph (void)
 {
   demo->sample++;
-  gtk_text_buffer_set_text (gtk_text_view_get_buffer (GTK_TEXT_VIEW (demo->entry)),
+  sit_text_buffer_set_text (sit_text_view_get_buffer (SIT_TEXT_VIEW (demo->entry)),
                             paragraphs[demo->sample % G_N_ELEMENTS (paragraphs)],
                             -1);
   update_display ();
 }
 
-GtkWidget *
-do_font_features (GtkWidget *do_widget)
+SitWidget *
+do_font_features (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkBuilder *builder;
-      GtkBuilderScope *scope;
-      GtkEventController *controller;
-      GtkExpression *expression;
+      SitBuilder *builder;
+      SitBuilderScope *scope;
+      SitEventController *controller;
+      SitExpression *expression;
 
-      builder = gtk_builder_new ();
+      builder = sit_builder_new ();
 
-      scope = gtk_builder_cscope_new ();
-      gtk_builder_cscope_add_callback (scope, basic_value_changed);
-      gtk_builder_cscope_add_callback (scope, basic_entry_activated);
-      gtk_builder_cscope_add_callback (scope, color_set_cb);
-      gtk_builder_cscope_add_callback (scope, swap_colors);
-      gtk_builder_cscope_add_callback (scope, font_features_reset_basic);
-      gtk_builder_cscope_add_callback (scope, font_features_reset_features);
-      gtk_builder_cscope_add_callback (scope, font_features_reset_variations);
-      gtk_builder_cscope_add_callback (scope, font_features_toggle_plain);
-      gtk_builder_cscope_add_callback (scope, font_features_toggle_edit);
-      gtk_builder_cscope_add_callback (scope, font_features_stop_edit);
-      gtk_builder_cscope_add_callback (scope, font_features_font_changed);
-      gtk_builder_cscope_add_callback (scope, font_features_script_changed);
-      gtk_builder_cscope_add_callback (scope, font_features_notify_waterfall);
-      gtk_builder_cscope_add_callback (scope, set_text_alphabet);
-      gtk_builder_cscope_add_callback (scope, set_text_paragraph);
-      gtk_builder_set_scope (builder, scope);
+      scope = sit_builder_cscope_new ();
+      sit_builder_cscope_add_callback (scope, basic_value_changed);
+      sit_builder_cscope_add_callback (scope, basic_entry_activated);
+      sit_builder_cscope_add_callback (scope, color_set_cb);
+      sit_builder_cscope_add_callback (scope, swap_colors);
+      sit_builder_cscope_add_callback (scope, font_features_reset_basic);
+      sit_builder_cscope_add_callback (scope, font_features_reset_features);
+      sit_builder_cscope_add_callback (scope, font_features_reset_variations);
+      sit_builder_cscope_add_callback (scope, font_features_toggle_plain);
+      sit_builder_cscope_add_callback (scope, font_features_toggle_edit);
+      sit_builder_cscope_add_callback (scope, font_features_stop_edit);
+      sit_builder_cscope_add_callback (scope, font_features_font_changed);
+      sit_builder_cscope_add_callback (scope, font_features_script_changed);
+      sit_builder_cscope_add_callback (scope, font_features_notify_waterfall);
+      sit_builder_cscope_add_callback (scope, set_text_alphabet);
+      sit_builder_cscope_add_callback (scope, set_text_paragraph);
+      sit_builder_set_scope (builder, scope);
 
       demo = g_new0 (FontFeaturesDemo, 1);
 
-      gtk_builder_add_from_resource (builder, "/font_features/font_features.ui", NULL);
+      sit_builder_add_from_resource (builder, "/font_features/font_features.ui", NULL);
 
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
       g_object_set_data_full  (G_OBJECT (window), "demo", demo, demo_free);
 
-      demo->the_label = GTK_WIDGET (gtk_builder_get_object (builder, "label"));
-      demo->settings = GTK_WIDGET (gtk_builder_get_object (builder, "settings"));
-      demo->description = GTK_WIDGET (gtk_builder_get_object (builder, "description"));
-      demo->font = GTK_WIDGET (gtk_builder_get_object (builder, "font"));
-      demo->script_lang = GTK_WIDGET (gtk_builder_get_object (builder, "script_lang"));
-      g_assert (GTK_IS_DROP_DOWN (demo->script_lang));
-      expression = gtk_cclosure_expression_new (G_TYPE_STRING, NULL, 0, NULL, G_CALLBACK (script_lang_get_langname), NULL, NULL);
-      gtk_drop_down_set_expression (GTK_DROP_DOWN (demo->script_lang), expression);
-      gtk_expression_unref (expression);
-      demo->feature_list = GTK_WIDGET (gtk_builder_get_object (builder, "feature_list"));
-      demo->stack = GTK_WIDGET (gtk_builder_get_object (builder, "stack"));
-      demo->entry = GTK_WIDGET (gtk_builder_get_object (builder, "entry"));
-      demo->plain_toggle = GTK_WIDGET (gtk_builder_get_object (builder, "plain_toggle"));
-      demo->waterfall_toggle = GTK_WIDGET (gtk_builder_get_object (builder, "waterfall_toggle"));
-      demo->edit_toggle = GTK_WIDGET (gtk_builder_get_object (builder, "edit_toggle"));
-      demo->size_scale = GTK_WIDGET (gtk_builder_get_object (builder, "size_scale"));
-      demo->size_entry = GTK_WIDGET (gtk_builder_get_object (builder, "size_entry"));
-      demo->size_adjustment = GTK_ADJUSTMENT (gtk_builder_get_object (builder, "size_adjustment"));
-      demo->letterspacing_entry = GTK_WIDGET (gtk_builder_get_object (builder, "letterspacing_entry"));
-      demo->letterspacing_adjustment = GTK_ADJUSTMENT (gtk_builder_get_object (builder, "letterspacing_adjustment"));
-      demo->line_height_entry = GTK_WIDGET (gtk_builder_get_object (builder, "line_height_entry"));
-      demo->line_height_adjustment = GTK_ADJUSTMENT (gtk_builder_get_object (builder, "line_height_adjustment"));
-      demo->foreground = GTK_WIDGET (gtk_builder_get_object (builder, "foreground"));
-      demo->background = GTK_WIDGET (gtk_builder_get_object (builder, "background"));
-      demo->swin = GTK_WIDGET (gtk_builder_get_object (builder, "swin"));
+      demo->the_label = SIT_WIDGET (sit_builder_get_object (builder, "label"));
+      demo->settings = SIT_WIDGET (sit_builder_get_object (builder, "settings"));
+      demo->description = SIT_WIDGET (sit_builder_get_object (builder, "description"));
+      demo->font = SIT_WIDGET (sit_builder_get_object (builder, "font"));
+      demo->script_lang = SIT_WIDGET (sit_builder_get_object (builder, "script_lang"));
+      g_assert (SIT_IS_DROP_DOWN (demo->script_lang));
+      expression = sit_cclosure_expression_new (G_TYPE_STRING, NULL, 0, NULL, G_CALLBACK (script_lang_get_langname), NULL, NULL);
+      sit_drop_down_set_expression (SIT_DROP_DOWN (demo->script_lang), expression);
+      sit_expression_unref (expression);
+      demo->feature_list = SIT_WIDGET (sit_builder_get_object (builder, "feature_list"));
+      demo->stack = SIT_WIDGET (sit_builder_get_object (builder, "stack"));
+      demo->entry = SIT_WIDGET (sit_builder_get_object (builder, "entry"));
+      demo->plain_toggle = SIT_WIDGET (sit_builder_get_object (builder, "plain_toggle"));
+      demo->waterfall_toggle = SIT_WIDGET (sit_builder_get_object (builder, "waterfall_toggle"));
+      demo->edit_toggle = SIT_WIDGET (sit_builder_get_object (builder, "edit_toggle"));
+      demo->size_scale = SIT_WIDGET (sit_builder_get_object (builder, "size_scale"));
+      demo->size_entry = SIT_WIDGET (sit_builder_get_object (builder, "size_entry"));
+      demo->size_adjustment = SIT_ADJUSTMENT (sit_builder_get_object (builder, "size_adjustment"));
+      demo->letterspacing_entry = SIT_WIDGET (sit_builder_get_object (builder, "letterspacing_entry"));
+      demo->letterspacing_adjustment = SIT_ADJUSTMENT (sit_builder_get_object (builder, "letterspacing_adjustment"));
+      demo->line_height_entry = SIT_WIDGET (sit_builder_get_object (builder, "line_height_entry"));
+      demo->line_height_adjustment = SIT_ADJUSTMENT (sit_builder_get_object (builder, "line_height_adjustment"));
+      demo->foreground = SIT_WIDGET (sit_builder_get_object (builder, "foreground"));
+      demo->background = SIT_WIDGET (sit_builder_get_object (builder, "background"));
+      demo->swin = SIT_WIDGET (sit_builder_get_object (builder, "swin"));
 
-      demo->provider = gtk_css_provider_new ();
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (demo->provider), 800);
+      demo->provider = sit_css_provider_new ();
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (demo->provider), 800);
 
       basic_value_changed (demo->size_adjustment, demo->size_entry);
       basic_value_changed (demo->letterspacing_adjustment, demo->letterspacing_entry);
       basic_value_changed (demo->line_height_adjustment, demo->line_height_entry);
 
-      controller = gtk_event_controller_key_new ();
+      controller = sit_event_controller_key_new ();
       g_signal_connect (controller, "key-pressed", G_CALLBACK (entry_key_press), demo->entry);
-      gtk_widget_add_controller (demo->entry, controller);
+      sit_widget_add_controller (demo->entry, controller);
 
       add_check_group (demo->feature_list, _("Kerning"),
                        (const char *[]){ "kern", NULL });
@@ -1839,7 +1839,7 @@ do_font_features (GtkWidget *do_widget)
                        (const char *[]){ "opbd", "lfbd", "rtbd", NULL });
       demo->feature_items = g_list_reverse (demo->feature_items);
 
-      demo->variations_grid = GTK_WIDGET (gtk_builder_get_object (builder, "variations_grid"));
+      demo->variations_grid = SIT_WIDGET (sit_builder_get_object (builder, "variations_grid"));
       if (demo->instances == NULL)
         demo->instances = g_hash_table_new_full (instance_hash, instance_equal, NULL, free_instance);
       else
@@ -1859,10 +1859,10 @@ do_font_features (GtkWidget *do_widget)
       update_display ();
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

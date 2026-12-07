@@ -105,39 +105,39 @@ typedef struct {
   gint64 first_frame_time;
   gint64 first_frame;
   guint tick;
-} GtkShadertoyPrivate;
+} SitShadertoyPrivate;
 
-G_DEFINE_TYPE_WITH_PRIVATE (GtkShadertoy, gtk_shadertoy, GTK_TYPE_GL_AREA)
+G_DEFINE_TYPE_WITH_PRIVATE (SitShadertoy, sit_shadertoy, SIT_TYPE_GL_AREA)
 
-static gboolean gtk_shadertoy_render        (GtkGLArea     *area,
+static gboolean sit_shadertoy_render        (SitGLArea     *area,
                                              GdkGLContext  *context);
-static void     gtk_shadertoy_reshape       (GtkGLArea     *area,
+static void     sit_shadertoy_reshape       (SitGLArea     *area,
                                              int            width,
                                              int            height);
-static void     gtk_shadertoy_realize       (GtkWidget     *widget);
-static void     gtk_shadertoy_unrealize     (GtkWidget     *widget);
-static gboolean gtk_shadertoy_tick          (GtkWidget     *widget,
+static void     sit_shadertoy_realize       (SitWidget     *widget);
+static void     sit_shadertoy_unrealize     (SitWidget     *widget);
+static gboolean sit_shadertoy_tick          (SitWidget     *widget,
                                              GdkFrameClock *frame_clock,
                                              gpointer       user_data);
 
-GtkWidget *
-gtk_shadertoy_new (void)
+SitWidget *
+sit_shadertoy_new (void)
 {
-  return g_object_new (gtk_shadertoy_get_type (),
+  return g_object_new (sit_shadertoy_get_type (),
                        "allowed-apis", GDK_GL_API_GL | GDK_GL_API_GLES,
                        NULL);
 }
 
 static void
-drag_begin_cb (GtkGestureDrag *drag,
+drag_begin_cb (SitGestureDrag *drag,
                double          x,
                double          y,
                gpointer        user_data)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (user_data);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
-  int height = gtk_widget_get_height (GTK_WIDGET (shadertoy));
-  int scale = gtk_widget_get_scale_factor (GTK_WIDGET (shadertoy));
+  SitShadertoy *shadertoy = SIT_SHADERTOY (user_data);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
+  int height = sit_widget_get_height (SIT_WIDGET (shadertoy));
+  int scale = sit_widget_get_scale_factor (SIT_WIDGET (shadertoy));
 
  priv->mouse[0] = x * scale;
  priv->mouse[1] = (height - y) * scale;
@@ -146,19 +146,19 @@ drag_begin_cb (GtkGestureDrag *drag,
 }
 
 static void
-drag_update_cb (GtkGestureDrag *drag,
+drag_update_cb (SitGestureDrag *drag,
                 double          dx,
                 double          dy,
                 gpointer        user_data)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (user_data);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
-  int width = gtk_widget_get_width (GTK_WIDGET (shadertoy));
-  int height = gtk_widget_get_height (GTK_WIDGET (shadertoy));
-  int scale = gtk_widget_get_scale_factor (GTK_WIDGET (shadertoy));
+  SitShadertoy *shadertoy = SIT_SHADERTOY (user_data);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
+  int width = sit_widget_get_width (SIT_WIDGET (shadertoy));
+  int height = sit_widget_get_height (SIT_WIDGET (shadertoy));
+  int scale = sit_widget_get_scale_factor (SIT_WIDGET (shadertoy));
   double x, y;
 
-  gtk_gesture_drag_get_start_point (drag, &x, &y);
+  sit_gesture_drag_get_start_point (drag, &x, &y);
   x += dx;
   y += dy;
 
@@ -171,63 +171,63 @@ drag_update_cb (GtkGestureDrag *drag,
 }
 
 static void
-drag_end_cb (GtkGestureDrag *drag,
+drag_end_cb (SitGestureDrag *drag,
              double          dx,
              double          dy,
              gpointer        user_data)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (user_data);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoy *shadertoy = SIT_SHADERTOY (user_data);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
   priv->mouse[2] = -priv->mouse[2];
   priv->mouse[3] = -priv->mouse[3];
 }
 
 static void
-gtk_shadertoy_init (GtkShadertoy *shadertoy)
+sit_shadertoy_init (SitShadertoy *shadertoy)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
-  GtkGesture *drag;
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
+  SitGesture *drag;
 
   priv->image_shader = g_strdup (default_image_shader);
-  priv->tick = gtk_widget_add_tick_callback (GTK_WIDGET (shadertoy), gtk_shadertoy_tick, shadertoy, NULL);
+  priv->tick = sit_widget_add_tick_callback (SIT_WIDGET (shadertoy), sit_shadertoy_tick, shadertoy, NULL);
 
-  drag = gtk_gesture_drag_new ();
-  gtk_widget_add_controller (GTK_WIDGET (shadertoy), GTK_EVENT_CONTROLLER (drag));
+  drag = sit_gesture_drag_new ();
+  sit_widget_add_controller (SIT_WIDGET (shadertoy), SIT_EVENT_CONTROLLER (drag));
   g_signal_connect (drag, "drag-begin", (GCallback)drag_begin_cb, shadertoy);
   g_signal_connect (drag, "drag-update", (GCallback)drag_update_cb, shadertoy);
   g_signal_connect (drag, "drag-end", (GCallback)drag_end_cb, shadertoy);
 }
 
 static void
-gtk_shadertoy_finalize (GObject *obj)
+sit_shadertoy_finalize (GObject *obj)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (obj);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoy *shadertoy = SIT_SHADERTOY (obj);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
-  gtk_widget_remove_tick_callback (GTK_WIDGET (shadertoy), priv->tick);
+  sit_widget_remove_tick_callback (SIT_WIDGET (shadertoy), priv->tick);
   g_free (priv->image_shader);
 
-  G_OBJECT_CLASS (gtk_shadertoy_parent_class)->finalize (obj);
+  G_OBJECT_CLASS (sit_shadertoy_parent_class)->finalize (obj);
 }
 
 static void
-gtk_shadertoy_class_init (GtkShadertoyClass *klass)
+sit_shadertoy_class_init (SitShadertoyClass *klass)
 {
-  GTK_GL_AREA_CLASS (klass)->render = gtk_shadertoy_render;
-  GTK_GL_AREA_CLASS (klass)->resize = gtk_shadertoy_reshape;
+  SIT_GL_AREA_CLASS (klass)->render = sit_shadertoy_render;
+  SIT_GL_AREA_CLASS (klass)->resize = sit_shadertoy_reshape;
 
-  GTK_WIDGET_CLASS (klass)->realize = gtk_shadertoy_realize;
-  GTK_WIDGET_CLASS (klass)->unrealize = gtk_shadertoy_unrealize;
+  SIT_WIDGET_CLASS (klass)->realize = sit_shadertoy_realize;
+  SIT_WIDGET_CLASS (klass)->unrealize = sit_shadertoy_unrealize;
 
-  G_OBJECT_CLASS (klass)->finalize = gtk_shadertoy_finalize;
+  G_OBJECT_CLASS (klass)->finalize = sit_shadertoy_finalize;
 }
 
 /* new window size or exposure */
 static void
-gtk_shadertoy_reshape (GtkGLArea *area, int width, int height)
+sit_shadertoy_reshape (SitGLArea *area, int width, int height)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private ((GtkShadertoy *) area);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private ((SitShadertoy *) area);
 
   priv->resolution[0] = width;
   priv->resolution[1] = height;
@@ -276,12 +276,12 @@ create_shader (int         type,
 }
 
 static gboolean
-init_shaders (GtkShadertoy *shadertoy,
+init_shaders (SitShadertoy *shadertoy,
               const char *vertex_source,
               const char *fragment_source,
               GError **error)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
   GLuint vertex, fragment;
   GLuint program = 0;
   int status;
@@ -348,14 +348,14 @@ out:
 }
 
 static void
-gtk_shadertoy_realize_shader (GtkShadertoy *shadertoy)
+sit_shadertoy_realize_shader (SitShadertoy *shadertoy)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
   GdkGLAPI api;
   char *vertex_shader, *fragment_shader;
   GError *error = NULL;
 
-  api = gtk_gl_area_get_api (GTK_GL_AREA (shadertoy));
+  api = sit_gl_area_get_api (SIT_GL_AREA (shadertoy));
   g_return_if_fail (api > 0 && api < G_N_ELEMENTS (shadertoy_shader_prefix));
 
   vertex_shader = g_strconcat (shadertoy_shader_prefix[api], shadertoy_vertex_shader, NULL);
@@ -363,7 +363,7 @@ gtk_shadertoy_realize_shader (GtkShadertoy *shadertoy)
   if (!init_shaders (shadertoy, vertex_shader, fragment_shader, &error))
     {
       priv->error_set = TRUE;
-      gtk_gl_area_set_error (GTK_GL_AREA (shadertoy), error);
+      sit_gl_area_set_error (SIT_GL_AREA (shadertoy), error);
       g_error_free (error);
     }
   g_free (vertex_shader);
@@ -377,17 +377,17 @@ gtk_shadertoy_realize_shader (GtkShadertoy *shadertoy)
 }
 
 static gboolean
-gtk_shadertoy_render (GtkGLArea    *area,
+sit_shadertoy_render (SitGLArea    *area,
                       GdkGLContext *context)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (area);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoy *shadertoy = SIT_SHADERTOY (area);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
-  if (gtk_gl_area_get_error (area) != NULL)
+  if (sit_gl_area_get_error (area) != NULL)
     return FALSE;
 
   if (priv->image_shader_dirty)
-    gtk_shadertoy_realize_shader (shadertoy);
+    sit_shadertoy_realize_shader (shadertoy);
 
   /* Clear the viewport */
   glClearColor (0.0, 0.0, 0.0, 1.0);
@@ -426,18 +426,18 @@ gtk_shadertoy_render (GtkGLArea    *area,
 }
 
 const char *
-gtk_shadertoy_get_image_shader (GtkShadertoy *shadertoy)
+sit_shadertoy_get_image_shader (SitShadertoy *shadertoy)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
   return priv->image_shader;
 }
 
 void
-gtk_shadertoy_set_image_shader (GtkShadertoy *shadertoy,
+sit_shadertoy_set_image_shader (SitShadertoy *shadertoy,
                                 const char   *shader)
 {
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
   g_free (priv->image_shader);
   priv->image_shader = g_strdup (shader);
@@ -445,18 +445,18 @@ gtk_shadertoy_set_image_shader (GtkShadertoy *shadertoy,
   /* Don't override error we didn't set it ourselves */
   if (priv->error_set)
     {
-      gtk_gl_area_set_error (GTK_GL_AREA (shadertoy), NULL);
+      sit_gl_area_set_error (SIT_GL_AREA (shadertoy), NULL);
       priv->error_set = FALSE;
     }
   priv->image_shader_dirty = TRUE;
 }
 
 static void
-gtk_shadertoy_realize (GtkWidget *widget)
+sit_shadertoy_realize (SitWidget *widget)
 {
-  GtkGLArea *glarea = GTK_GL_AREA (widget);
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (widget);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitGLArea *glarea = SIT_GL_AREA (widget);
+  SitShadertoy *shadertoy = SIT_SHADERTOY (widget);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
 
   /* Draw two triangles across whole screen */
   const GLfloat vertex_data[] = {
@@ -469,10 +469,10 @@ gtk_shadertoy_realize (GtkWidget *widget)
     1.0f, -1.0f, 0.f, 1.f,
   };
 
-  GTK_WIDGET_CLASS (gtk_shadertoy_parent_class)->realize (widget);
+  SIT_WIDGET_CLASS (sit_shadertoy_parent_class)->realize (widget);
 
-  gtk_gl_area_make_current (glarea);
-  if (gtk_gl_area_get_error (glarea) != NULL)
+  sit_gl_area_make_current (glarea);
+  if (sit_gl_area_get_error (glarea) != NULL)
     return;
 
   glGenVertexArrays (1, &priv->vao);
@@ -483,17 +483,17 @@ gtk_shadertoy_realize (GtkWidget *widget)
   glBufferData (GL_ARRAY_BUFFER, sizeof (vertex_data), vertex_data, GL_STATIC_DRAW);
   glBindBuffer (GL_ARRAY_BUFFER, 0);
 
-  gtk_shadertoy_realize_shader (shadertoy);
+  sit_shadertoy_realize_shader (shadertoy);
 }
 
 static void
-gtk_shadertoy_unrealize (GtkWidget *widget)
+sit_shadertoy_unrealize (SitWidget *widget)
 {
-  GtkGLArea *glarea = GTK_GL_AREA (widget);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private ((GtkShadertoy *) widget);
+  SitGLArea *glarea = SIT_GL_AREA (widget);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private ((SitShadertoy *) widget);
 
-  gtk_gl_area_make_current (glarea);
-  if (gtk_gl_area_get_error (glarea) == NULL)
+  sit_gl_area_make_current (glarea);
+  if (sit_gl_area_get_error (glarea) == NULL)
     {
       if (priv->buffer != 0)
         glDeleteBuffers (1, &priv->buffer);
@@ -505,16 +505,16 @@ gtk_shadertoy_unrealize (GtkWidget *widget)
         glDeleteProgram (priv->program);
     }
 
-  GTK_WIDGET_CLASS (gtk_shadertoy_parent_class)->unrealize (widget);
+  SIT_WIDGET_CLASS (sit_shadertoy_parent_class)->unrealize (widget);
 }
 
 static gboolean
-gtk_shadertoy_tick (GtkWidget     *widget,
+sit_shadertoy_tick (SitWidget     *widget,
                     GdkFrameClock *frame_clock,
                     gpointer       user_data)
 {
-  GtkShadertoy *shadertoy = GTK_SHADERTOY (widget);
-  GtkShadertoyPrivate *priv = gtk_shadertoy_get_instance_private (shadertoy);
+  SitShadertoy *shadertoy = SIT_SHADERTOY (widget);
+  SitShadertoyPrivate *priv = sit_shadertoy_get_instance_private (shadertoy);
   gint64 frame_time;
   gint64 frame;
   float previous_time;
@@ -535,7 +535,7 @@ gtk_shadertoy_tick (GtkWidget     *widget,
   priv->frame = frame - priv->first_frame;
   priv->timedelta = priv->time - previous_time;
 
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 
   return G_SOURCE_CONTINUE;
 }

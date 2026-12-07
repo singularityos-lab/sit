@@ -1,5 +1,5 @@
 /* Lists/Minesweeper
- * #Keywords: GtkGridView, GListModel, game
+ * #Keywords: SitGridView, GListModel, game
  *
  * This demo shows how to develop a user interface for small game using a
  * grid view.
@@ -10,7 +10,7 @@
 
 #include "config.h"
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /*** The cell object ***/
 
@@ -380,15 +380,15 @@ static void
 celebrate (gboolean win)
 {
   char *path;
-  GtkMediaStream *stream;
+  SitMediaStream *stream;
 
   if (win)
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
   else
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
-  stream = gtk_media_file_new_for_filename (path);
-  gtk_media_stream_set_volume (stream, 1.0);
-  gtk_media_stream_play (stream);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
+  stream = sit_media_file_new_for_filename (path);
+  sit_media_stream_set_volume (stream, 1.0);
+  sit_media_stream_play (stream);
   g_signal_connect (stream, "notify::ended", G_CALLBACK (g_object_unref), NULL);
   g_free (path);
 }
@@ -450,7 +450,7 @@ sweeper_game_reveal_cell (SweeperGame *self,
 }
 
 G_MODULE_EXPORT void
-minesweeper_cell_clicked_cb (GtkGridView *gridview,
+minesweeper_cell_clicked_cb (SitGridView *gridview,
                              guint        pos,
                              SweeperGame *game)
 {
@@ -458,36 +458,36 @@ minesweeper_cell_clicked_cb (GtkGridView *gridview,
 }
 
 G_MODULE_EXPORT void
-minesweeper_new_game_cb (GtkButton   *button,
+minesweeper_new_game_cb (SitButton   *button,
                          SweeperGame *game)
 {
   sweeper_game_new_game (game, 8, 8, 10);
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_listview_minesweeper (GtkWidget *do_widget)
+SitWidget *
+do_listview_minesweeper (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkBuilder *builder;
+      SitBuilder *builder;
 
       g_type_ensure (SWEEPER_TYPE_GAME);
 
-      builder = gtk_builder_new_from_resource ("/listview_minesweeper/listview_minesweeper.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      builder = sit_builder_new_from_resource ("/listview_minesweeper/listview_minesweeper.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

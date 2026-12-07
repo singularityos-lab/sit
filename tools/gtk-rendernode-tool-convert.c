@@ -26,7 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-rendernode-tool.h"
 
 static void
@@ -37,22 +37,22 @@ file_convert (const char    *filename,
               gsize          n_colors)
 {
   GFile *file;
-  GtkIconPaintable *paintable;
-  GtkSnapshot *snapshot;
+  SitIconPaintable *paintable;
+  SitSnapshot *snapshot;
   GskRenderNode *node;
   GBytes *bytes;
 
   file = g_file_new_for_commandline_arg (filename);
-  paintable = gtk_icon_paintable_new_for_file (file, 16, 1);
+  paintable = sit_icon_paintable_new_for_file (file, 16, 1);
 
-  snapshot = gtk_snapshot_new ();
+  snapshot = sit_snapshot_new ();
 
-  gtk_symbolic_paintable_snapshot_symbolic (GTK_SYMBOLIC_PAINTABLE (paintable),
+  sit_symbolic_paintable_snapshot_symbolic (SIT_SYMBOLIC_PAINTABLE (paintable),
                                             snapshot,
                                             width, height,
                                             colors, n_colors);
 
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
 
   bytes = gsk_render_node_serialize (node);
 
@@ -76,10 +76,10 @@ do_convert (int          *argc,
   const GdkRGBA warning_default = {0.9570458533607996, 0.47266346227206835, 0.2421911955443656, 1.0 };
   const GdkRGBA error_default = { 0.796887159533074, 0 ,0, 1.0 };
   GdkRGBA colors[4] = {
-    [GTK_SYMBOLIC_COLOR_FOREGROUND] = { 0, 0, 0, 1 },
-    [GTK_SYMBOLIC_COLOR_ERROR] =      { 0, 0, 1, 1 },
-    [GTK_SYMBOLIC_COLOR_WARNING] =    { 0, 1, 0, 1 },
-    [GTK_SYMBOLIC_COLOR_SUCCESS] =    { 1, 0, 0, 1 },
+    [SIT_SYMBOLIC_COLOR_FOREGROUND] = { 0, 0, 0, 1 },
+    [SIT_SYMBOLIC_COLOR_ERROR] =      { 0, 0, 1, 1 },
+    [SIT_SYMBOLIC_COLOR_WARNING] =    { 0, 1, 0, 1 },
+    [SIT_SYMBOLIC_COLOR_SUCCESS] =    { 1, 0, 0, 1 },
   };
   char *fc = NULL;
   char *sc = NULL;
@@ -117,26 +117,26 @@ do_convert (int          *argc,
 
   if (recolor)
     {
-      colors[GTK_SYMBOLIC_COLOR_FOREGROUND] = fg_default;
-      colors[GTK_SYMBOLIC_COLOR_SUCCESS] = success_default;
-      colors[GTK_SYMBOLIC_COLOR_WARNING] = warning_default;
-      colors[GTK_SYMBOLIC_COLOR_ERROR] = error_default;
-      if (fc && !gdk_rgba_parse (&colors[GTK_SYMBOLIC_COLOR_FOREGROUND], fc))
+      colors[SIT_SYMBOLIC_COLOR_FOREGROUND] = fg_default;
+      colors[SIT_SYMBOLIC_COLOR_SUCCESS] = success_default;
+      colors[SIT_SYMBOLIC_COLOR_WARNING] = warning_default;
+      colors[SIT_SYMBOLIC_COLOR_ERROR] = error_default;
+      if (fc && !gdk_rgba_parse (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND], fc))
         {
           g_printerr ("Failed to parse as color: %s\n", fc);
           exit (1);
         }
-      if (sc && !gdk_rgba_parse (&colors[GTK_SYMBOLIC_COLOR_SUCCESS], sc))
+      if (sc && !gdk_rgba_parse (&colors[SIT_SYMBOLIC_COLOR_SUCCESS], sc))
         {
           g_printerr ("Failed to parse as color: %s\n", fc);
           exit (1);
         }
-      if (wc && !gdk_rgba_parse (&colors[GTK_SYMBOLIC_COLOR_WARNING], wc))
+      if (wc && !gdk_rgba_parse (&colors[SIT_SYMBOLIC_COLOR_WARNING], wc))
         {
           g_printerr ("Failed to parse as color: %s\n", fc);
           exit (1);
         }
-      if (ec && !gdk_rgba_parse (&colors[GTK_SYMBOLIC_COLOR_ERROR], ec))
+      if (ec && !gdk_rgba_parse (&colors[SIT_SYMBOLIC_COLOR_ERROR], ec))
         {
           g_printerr ("Failed to parse as color: %s\n", fc);
           exit (1);

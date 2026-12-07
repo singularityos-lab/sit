@@ -19,7 +19,7 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gio/gio.h>
 #ifdef G_OS_UNIX
 #include <gio/gunixinputstream.h>

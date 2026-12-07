@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 int_free_func (int data)

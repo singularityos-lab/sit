@@ -21,7 +21,7 @@
 
 #include "gtk-tool-utils.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gi18n-lib.h>
 #ifdef GDK_WINDOWING_BROADWAY
 #include <gsk/broadway/gskbroadwayrenderer.h>

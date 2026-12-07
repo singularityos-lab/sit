@@ -1,4 +1,4 @@
-/* GtkStringList tests
+/* SitStringList tests
  *
  * Copyright (C) 2020, Red Hat, Inc.
  * Authors: Matthias Clasen
@@ -17,14 +17,14 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark changes_quark;
 
 static char *
 model_to_string (GListModel *model)
 {
-  GtkStringList *self = GTK_STRING_LIST (model);
+  SitStringList *self = SIT_STRING_LIST (model);
   GString *string = g_string_new (NULL);
   guint i;
 
@@ -32,7 +32,7 @@ model_to_string (GListModel *model)
     {
       if (i > 0)
         g_string_append (string, " ");
-      g_string_append_printf (string, "%s", gtk_string_list_get_string (self, i));
+      g_string_append_printf (string, "%s", sit_string_list_get_string (self, i));
     }
 
   return g_string_free (string, FALSE);
@@ -95,13 +95,13 @@ free_changes (gpointer data)
   g_string_free (changes, TRUE);
 }
 
-static GtkStringList *
+static SitStringList *
 new_model (const char **strings)
 {
-  GtkStringList *result;
+  SitStringList *result;
   GString *changes;
 
-  result = gtk_string_list_new (strings);
+  result = sit_string_list_new (strings);
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT(result), changes_quark, changes, free_changes);
   g_signal_connect (result, "items-changed", G_CALLBACK (items_changed), changes);
@@ -112,17 +112,17 @@ new_model (const char **strings)
 static void
 test_string_object (void)
 {
-  GtkStringObject *so;
+  SitStringObject *so;
 
-  so = gtk_string_object_new ("Hello");
-  g_assert_cmpstr (gtk_string_object_get_string (so), ==, "Hello");
+  so = sit_string_object_new ("Hello");
+  g_assert_cmpstr (sit_string_object_get_string (so), ==, "Hello");
   g_object_unref (so);
 }
 
 static void
 test_create_empty (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ NULL });
 
@@ -137,7 +137,7 @@ test_create_empty (void)
 static void
 test_create_strv (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ "a", "b", "c", NULL });
 
@@ -152,7 +152,7 @@ test_create_builder (void)
 {
   const char *ui =
 "<interface>"
-"  <object class=\"GtkStringList\" id=\"list\">"
+"  <object class=\"SitStringList\" id=\"list\">"
 "    <items>"
 "      <item translatable=\"yes\" context=\"ctx\" comments=\"none\">a</item>"
 "      <item>b</item>"
@@ -160,11 +160,11 @@ test_create_builder (void)
 "    </items>"
 "  </object>"
 "</interface>";
-  GtkBuilder *builder;
-  GtkStringList *list;
+  SitBuilder *builder;
+  SitStringList *list;
 
-  builder = gtk_builder_new_from_string (ui, -1);
-  list = GTK_STRING_LIST (gtk_builder_get_object (builder, "list"));
+  builder = sit_builder_new_from_string (ui, -1);
+  list = SIT_STRING_LIST (sit_builder_get_object (builder, "list"));
   assert_model (list, "a b c");
 
   g_object_unref (builder);
@@ -175,15 +175,15 @@ test_create_builder2 (void)
 {
   const char *ui =
 "<interface>"
-"  <object class=\"GtkStringList\" id=\"list\">"
+"  <object class=\"SitStringList\" id=\"list\">"
 "    <property name=\"strings\">a\nb\nc</property>"
 "  </object>"
 "</interface>";
-  GtkBuilder *builder;
-  GtkStringList *list;
+  SitBuilder *builder;
+  SitStringList *list;
 
-  builder = gtk_builder_new_from_string (ui, -1);
-  list = GTK_STRING_LIST (gtk_builder_get_object (builder, "list"));
+  builder = sit_builder_new_from_string (ui, -1);
+  list = SIT_STRING_LIST (sit_builder_get_object (builder, "list"));
   assert_model (list, "a b c");
 
   g_object_unref (builder);
@@ -192,16 +192,16 @@ test_create_builder2 (void)
 static void
 test_get_string (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ "a", "b", "c", NULL });
 
   assert_model (list, "a b c");
 
-  g_assert_cmpstr (gtk_string_list_get_string (list, 0), ==, "a");
-  g_assert_cmpstr (gtk_string_list_get_string (list, 1), ==, "b");
-  g_assert_cmpstr (gtk_string_list_get_string (list, 2), ==, "c");
-  g_assert_null (gtk_string_list_get_string (list, 3));
+  g_assert_cmpstr (sit_string_list_get_string (list, 0), ==, "a");
+  g_assert_cmpstr (sit_string_list_get_string (list, 1), ==, "b");
+  g_assert_cmpstr (sit_string_list_get_string (list, 2), ==, "c");
+  g_assert_null (sit_string_list_get_string (list, 3));
 
   g_object_unref (list);
 }
@@ -209,13 +209,13 @@ test_get_string (void)
 static void
 test_splice (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ "a", "b", "c", "d", "e", NULL });
 
   assert_model (list, "a b c d e");
 
-  gtk_string_list_splice (list, 2, 2, (const char *[]){ "x", "y", "z", NULL });
+  sit_string_list_splice (list, 2, 2, (const char *[]){ "x", "y", "z", NULL });
 
   assert_model (list, "a b x y z e");
   assert_changes (list, "2-2+3");
@@ -226,18 +226,18 @@ test_splice (void)
 static void
 test_add_remove (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ "a", "b", "c", "d", "e", NULL });
 
   assert_model (list, "a b c d e");
 
-  gtk_string_list_remove (list, 2);
+  sit_string_list_remove (list, 2);
 
   assert_model (list, "a b d e");
   assert_changes (list, "-2");
 
-  gtk_string_list_append (list, "x");
+  sit_string_list_append (list, "x");
 
   assert_model (list, "a b d e x");
   assert_changes (list, "+4");
@@ -248,13 +248,13 @@ test_add_remove (void)
 static void
 test_take (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
 
   list = new_model ((const char *[]){ NULL });
 
   assert_model (list, "");
 
-  gtk_string_list_take (list, g_strdup_printf ("%d dollars", (int)1e6));
+  sit_string_list_take (list, g_strdup_printf ("%d dollars", (int)1e6));
   assert_model (list, "1000000 dollars");
   assert_changes (list, "+0");
 
@@ -264,18 +264,18 @@ test_take (void)
 static void
 test_find (void)
 {
-  GtkStringList *list;
+  SitStringList *list;
   guint pos;
 
   list = new_model ((const char *[]){ "a", "b", "c", "d", "e", NULL });
 
-  pos = gtk_string_list_find (list, "a");
+  pos = sit_string_list_find (list, "a");
   g_assert_true (pos == 0);
 
-  pos = gtk_string_list_find (list, "ab");
+  pos = sit_string_list_find (list, "ab");
   g_assert_true (pos == G_MAXUINT);
 
-  pos = gtk_string_list_find (list, "e");
+  pos = sit_string_list_find (list, "e");
   g_assert_true (pos == 4);
 
   g_object_unref (list);

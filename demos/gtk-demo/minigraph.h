@@ -1,10 +1,10 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-G_DECLARE_FINAL_TYPE (MiniGraph, mini_graph, MINI, GRAPH, GtkWidget)
+G_DECLARE_FINAL_TYPE (MiniGraph, mini_graph, MINI, GRAPH, SitWidget)
 
-GtkWidget * mini_graph_new (void);
+SitWidget * mini_graph_new (void);
 
 void        mini_graph_set_identity (MiniGraph *self);
 void        mini_graph_set_levels   (MiniGraph *self,

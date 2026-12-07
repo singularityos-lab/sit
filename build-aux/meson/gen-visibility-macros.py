@@ -106,7 +106,7 @@ def gen_visibility_macros(args, current_major_version, current_minor_version, cu
             #  define _{ns}_EXPORT
             #  define _{ns}_IMPORT
             #endif
-            #ifdef GTK_COMPILATION
+            #ifdef SIT_COMPILATION
             #  define _{ns}_API _{ns}_EXPORT
             #else
             #  define _{ns}_API _{ns}_IMPORT
@@ -175,7 +175,7 @@ def gen_visibility_macros(args, current_major_version, current_minor_version, cu
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("gtk_version", help="Current GLib version")
+    parser.add_argument("sit_version", help="Current GLib version")
     subparsers = parser.add_subparsers()
 
     versions_parser = subparsers.add_parser(
@@ -193,7 +193,7 @@ def main():
     visibility_parser.set_defaults(func=gen_visibility_macros)
 
     args = parser.parse_args()
-    version = [int(i) for i in args.gtk_version.split(".")]
+    version = [int(i) for i in args.sit_version.split(".")]
     args.func(args, version[0], version[1], version[2])
 
 

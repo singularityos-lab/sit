@@ -1,117 +1,117 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 static void
-unset_title (GtkWidget *window)
+unset_title (SitWidget *window)
 {
-  GtkWidget *box;
+  SitWidget *box;
 
-  g_assert (GTK_IS_WINDOW (window));
+  g_assert (SIT_IS_WINDOW (window));
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_hide (box);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_hide (box);
 
-  gtk_window_set_titlebar (GTK_WINDOW (window), box);
+  sit_window_set_titlebar (SIT_WINDOW (window), box);
 }
 
 static void
-load_css (GtkWidget  *widget,
+load_css (SitWidget  *widget,
           const char *css)
 {
-  GtkCssProvider *provider;
-  GtkStyleContext *context;
+  SitCssProvider *provider;
+  SitStyleContext *context;
 
-  context = gtk_widget_get_style_context (widget);
+  context = sit_widget_get_style_context (widget);
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (provider, css, -1);
-  gtk_style_context_add_provider (context, GTK_STYLE_PROVIDER (provider), 800);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (provider, css, -1);
+  sit_style_context_add_provider (context, SIT_STYLE_PROVIDER (provider), 800);
 }
 
 static void
-create_regular (GtkApplication *app)
+create_regular (SitApplication *app)
 {
-  GtkWidget *window, *label;
+  SitWidget *window, *label;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Regular window");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Regular window");
 
-  label = gtk_label_new ("This window has no titlebar set");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_window_set_child (GTK_WINDOW (window), label);
+  label = sit_label_new ("This window has no titlebar set");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_window_set_child (SIT_WINDOW (window), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
-create_headerbar_as_titlebar (GtkApplication *app)
+create_headerbar_as_titlebar (SitApplication *app)
 {
-  GtkWidget *window, *header, *label;
+  SitWidget *window, *header, *label;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Headerbar as titlebar");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Headerbar as titlebar");
 
-  header = gtk_header_bar_new ();
-  gtk_window_set_titlebar (GTK_WINDOW (window), header);
+  header = sit_header_bar_new ();
+  sit_window_set_titlebar (SIT_WINDOW (window), header);
 
-  label = gtk_label_new ("This window has a headerbar set as a titlebar");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_window_set_child (GTK_WINDOW (window), label);
+  label = sit_label_new ("This window has a headerbar set as a titlebar");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_window_set_child (SIT_WINDOW (window), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
-create_headerbar_inside_window (GtkApplication *app)
+create_headerbar_inside_window (SitApplication *app)
 {
-  GtkWidget *window, *box, *header, *label;
+  SitWidget *window, *box, *header, *label;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Headerbar inside window");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Headerbar inside window");
   unset_title (window);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  header = gtk_header_bar_new ();
-  gtk_box_append (GTK_BOX (box), header);
+  header = sit_header_bar_new ();
+  sit_box_append (SIT_BOX (box), header);
 
-  label = gtk_label_new ("This window has a headerbar inside the window and no titlebar");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_widget_set_vexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_label_new ("This window has a headerbar inside the window and no titlebar");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_widget_set_vexpand (label, TRUE);
+  sit_box_append (SIT_BOX (box), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
-create_headerbar_overlay (GtkApplication *app)
+create_headerbar_overlay (SitApplication *app)
 {
-  GtkWidget *window, *overlay, *sw, *box, *header, *label;
+  SitWidget *window, *overlay, *sw, *box, *header, *label;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Headerbar overlaying content");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Headerbar overlaying content");
   unset_title (window);
 
-  overlay = gtk_overlay_new ();
-  gtk_window_set_child (GTK_WINDOW (window), overlay);
+  overlay = sit_overlay_new ();
+  sit_window_set_child (SIT_WINDOW (window), overlay);
 
-  header = gtk_header_bar_new ();
-  gtk_widget_set_valign (header, GTK_ALIGN_START);
-  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), header);
+  header = sit_header_bar_new ();
+  sit_widget_set_valign (header, SIT_ALIGN_START);
+  sit_overlay_add_overlay (SIT_OVERLAY (overlay), header);
   load_css (header, "headerbar { background: alpha(shade(@theme_bg_color, .9), .8); }");
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-  gtk_widget_set_size_request (sw, 300, 250);
-  gtk_overlay_set_child (GTK_OVERLAY (overlay), sw);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw), SIT_POLICY_NEVER, SIT_POLICY_AUTOMATIC);
+  sit_widget_set_size_request (sw, 300, 250);
+  sit_overlay_set_child (SIT_OVERLAY (overlay), sw);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), box);
-  gtk_widget_set_size_request (sw, 300, 250);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), box);
+  sit_widget_set_size_request (sw, 300, 250);
 
-  label = gtk_label_new ("Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
+  label = sit_label_new ("Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
                          "Nulla innn urna ac dui malesuada ornare. Nullam dictum "
                          "tempor mi et tincidunt. Aliquam metus nulla, auctor "
                          "vitae pulvinar nec, egestas at mi. Class aptent taciti "
@@ -122,109 +122,109 @@ create_headerbar_overlay (GtkApplication *app)
                          "In hac habitasse platea dictumst. Suspendisse lacinia"
                          "mi eu ipsum vestibulum in venenatis enim commodo. "
                          "Vivamus non malesuada ligula.");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_box_append (GTK_BOX (box), label);
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_box_append (SIT_BOX (box), label);
 
-  label = gtk_label_new ("This window has a headerbar inside an overlay, so the text is visible underneath it");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_widget_set_vexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_label_new ("This window has a headerbar inside an overlay, so the text is visible underneath it");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_widget_set_vexpand (label, TRUE);
+  sit_box_append (SIT_BOX (box), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
-create_hiding_headerbar (GtkApplication *app)
+create_hiding_headerbar (SitApplication *app)
 {
-  GtkWidget *window, *box, *revealer, *header, *label, *hbox, *toggle;
+  SitWidget *window, *box, *revealer, *header, *label, *hbox, *toggle;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Hiding headerbar");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Hiding headerbar");
   unset_title (window);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  revealer = gtk_revealer_new ();
-  gtk_box_append (GTK_BOX (box), revealer);
+  revealer = sit_revealer_new ();
+  sit_box_append (SIT_BOX (box), revealer);
 
-  header = gtk_header_bar_new ();
-  gtk_revealer_set_child (GTK_REVEALER (revealer), header);
+  header = sit_header_bar_new ();
+  sit_revealer_set_child (SIT_REVEALER (revealer), header);
 
-  label = gtk_label_new ("This window's headerbar can be shown and hidden with animation");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_widget_set_vexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_label_new ("This window's headerbar can be shown and hidden with animation");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_widget_set_vexpand (label, TRUE);
+  sit_box_append (SIT_BOX (box), label);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
-  gtk_widget_set_halign (hbox, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_top (hbox, 12);
-  gtk_widget_set_margin_bottom (hbox, 12);
-  gtk_widget_set_margin_start (hbox, 12);
-  gtk_widget_set_margin_end (hbox, 12);
-  gtk_box_append (GTK_BOX (box), hbox);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 12);
+  sit_widget_set_halign (hbox, SIT_ALIGN_CENTER);
+  sit_widget_set_margin_top (hbox, 12);
+  sit_widget_set_margin_bottom (hbox, 12);
+  sit_widget_set_margin_start (hbox, 12);
+  sit_widget_set_margin_end (hbox, 12);
+  sit_box_append (SIT_BOX (box), hbox);
 
-  toggle = gtk_switch_new ();
-  gtk_switch_set_active (GTK_SWITCH (toggle), TRUE);
-  gtk_box_append (GTK_BOX (hbox), toggle);
+  toggle = sit_switch_new ();
+  sit_switch_set_active (SIT_SWITCH (toggle), TRUE);
+  sit_box_append (SIT_BOX (hbox), toggle);
   g_object_bind_property (toggle, "active",
                           revealer, "reveal-child",
                           G_BINDING_SYNC_CREATE);
 
-  label = gtk_label_new ("Show headerbar");
-  gtk_box_append (GTK_BOX (hbox), label);
+  label = sit_label_new ("Show headerbar");
+  sit_box_append (SIT_BOX (hbox), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
-create_fake_headerbar (GtkApplication *app)
+create_fake_headerbar (SitApplication *app)
 {
-  GtkWidget *window, *handle, *box, *center_box, *controls, *label;
+  SitWidget *window, *handle, *box, *center_box, *controls, *label;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Fake headerbar");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Fake headerbar");
   unset_title (window);
 
-  handle = gtk_window_handle_new ();
-  gtk_window_set_child (GTK_WINDOW (window), handle);
+  handle = sit_window_handle_new ();
+  sit_window_set_child (SIT_WINDOW (window), handle);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_handle_set_child (GTK_WINDOW_HANDLE (handle), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_handle_set_child (SIT_WINDOW_HANDLE (handle), box);
 
-  center_box = gtk_center_box_new ();
-  gtk_box_append (GTK_BOX (box), center_box);
+  center_box = sit_center_box_new ();
+  sit_box_append (SIT_BOX (box), center_box);
 
-  label = gtk_label_new ("Fake headerbar");
-  gtk_center_box_set_center_widget (GTK_CENTER_BOX (center_box), label);
+  label = sit_label_new ("Fake headerbar");
+  sit_center_box_set_center_widget (SIT_CENTER_BOX (center_box), label);
 
-  controls = gtk_window_controls_new (GTK_PACK_START);
-  gtk_center_box_set_start_widget (GTK_CENTER_BOX (center_box), controls);
+  controls = sit_window_controls_new (SIT_PACK_START);
+  sit_center_box_set_start_widget (SIT_CENTER_BOX (center_box), controls);
 
-  controls = gtk_window_controls_new (GTK_PACK_END);
-  gtk_center_box_set_end_widget (GTK_CENTER_BOX (center_box), controls);
+  controls = sit_window_controls_new (SIT_PACK_END);
+  sit_center_box_set_end_widget (SIT_CENTER_BOX (center_box), controls);
 
-  label = gtk_label_new ("This window's titlebar is just a centerbox with a label and window controls.\nThe whole window is draggable.");
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_widget_set_vexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (box), label);
+  label = sit_label_new ("This window's titlebar is just a centerbox with a label and window controls.\nThe whole window is draggable.");
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_widget_set_vexpand (label, TRUE);
+  sit_box_append (SIT_BOX (box), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 /* split headerbar  */
 
 static void
-split_decorations (GtkSettings *settings,
+split_decorations (SitSettings *settings,
                    GParamSpec  *pspec,
-                   GtkBuilder  *builder)
+                   SitBuilder  *builder)
 {
-  GtkWidget *sheader, *mheader;
+  SitWidget *sheader, *mheader;
   char *layout, *p1, *p2;
   char **p;
 
-  sheader = (GtkWidget *)gtk_builder_get_object (builder, "sidebar-header");
-  mheader = (GtkWidget *)gtk_builder_get_object (builder, "main-header");
+  sheader = (SitWidget *)sit_builder_get_object (builder, "sidebar-header");
+  mheader = (SitWidget *)sit_builder_get_object (builder, "main-header");
 
   g_object_get (settings, "gtk-decoration-layout", &layout, NULL);
 
@@ -237,8 +237,8 @@ split_decorations (GtkSettings *settings,
   else
     p2 = g_strdup ("");
 
-  gtk_header_bar_set_decoration_layout (GTK_HEADER_BAR (sheader), p1);
-  gtk_header_bar_set_decoration_layout (GTK_HEADER_BAR (mheader), p2);
+  sit_header_bar_set_decoration_layout (SIT_HEADER_BAR (sheader), p1);
+  sit_header_bar_set_decoration_layout (SIT_HEADER_BAR (mheader), p2);
  
   g_free (p1);
   g_free (p2);
@@ -248,14 +248,14 @@ split_decorations (GtkSettings *settings,
 
 
 static void
-create_split_headerbar (GtkApplication *app)
+create_split_headerbar (SitApplication *app)
 {
-  GtkBuilder *builder;
-  GtkSettings *settings;
-  GtkWidget *win;
-  GtkWidget *entry;
-  GtkWidget *check;
-  GtkWidget *header;
+  SitBuilder *builder;
+  SitSettings *settings;
+  SitWidget *win;
+  SitWidget *entry;
+  SitWidget *check;
+  SitWidget *header;
   const char *ui = "tests/testsplitheaders.ui";
 
   if (!g_file_test (ui, G_FILE_TEST_EXISTS))
@@ -264,72 +264,72 @@ create_split_headerbar (GtkApplication *app)
       return;
     }
 
-  builder = gtk_builder_new_from_file (ui);
+  builder = sit_builder_new_from_file (ui);
 
-  win = (GtkWidget *)gtk_builder_get_object (builder, "window");
-  gtk_window_set_application (GTK_WINDOW (win), app);
+  win = (SitWidget *)sit_builder_get_object (builder, "window");
+  sit_window_set_application (SIT_WINDOW (win), app);
 
-  settings = gtk_widget_get_settings (win);
+  settings = sit_widget_get_settings (win);
 
   g_signal_connect (settings, "notify::gtk-decoration-layout",
                     G_CALLBACK (split_decorations), builder);
   split_decorations (settings, NULL, builder);
 
-  entry = (GtkWidget *)gtk_builder_get_object (builder, "layout-entry");
+  entry = (SitWidget *)sit_builder_get_object (builder, "layout-entry");
   g_object_bind_property (settings, "gtk-decoration-layout",
                           entry, "text",
                           G_BINDING_BIDIRECTIONAL|G_BINDING_SYNC_CREATE);
-  check = (GtkWidget *)gtk_builder_get_object (builder, "decorations");
-  header = (GtkWidget *)gtk_builder_get_object (builder, "sidebar-header");
+  check = (SitWidget *)sit_builder_get_object (builder, "decorations");
+  header = (SitWidget *)sit_builder_get_object (builder, "sidebar-header");
   g_object_bind_property (check, "active",
                           header, "show-title-buttons",
                           G_BINDING_DEFAULT);
-  header = (GtkWidget *)gtk_builder_get_object (builder, "main-header");
+  header = (SitWidget *)sit_builder_get_object (builder, "main-header");
   g_object_bind_property (check, "active",
                           header, "show-title-buttons",
 			  G_BINDING_DEFAULT);
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 /* stacked headers */
 
 static void
-back_to_main (GtkButton *button,
-              GtkWidget *win)
+back_to_main (SitButton *button,
+              SitWidget *win)
 {
-  GtkWidget *header_stack;
-  GtkWidget *page_stack;
+  SitWidget *header_stack;
+  SitWidget *page_stack;
 
-  header_stack = GTK_WIDGET (g_object_get_data (G_OBJECT (win), "header-stack"));
-  page_stack = GTK_WIDGET (g_object_get_data (G_OBJECT (win), "page-stack"));
+  header_stack = SIT_WIDGET (g_object_get_data (G_OBJECT (win), "header-stack"));
+  page_stack = SIT_WIDGET (g_object_get_data (G_OBJECT (win), "page-stack"));
 
-  gtk_stack_set_visible_child_name (GTK_STACK (header_stack), "main");
-  gtk_stack_set_visible_child_name (GTK_STACK (page_stack), "page1");
+  sit_stack_set_visible_child_name (SIT_STACK (header_stack), "main");
+  sit_stack_set_visible_child_name (SIT_STACK (page_stack), "page1");
 }
 
 static void
-go_to_secondary (GtkButton *button,
-                 GtkWidget *win)
+go_to_secondary (SitButton *button,
+                 SitWidget *win)
 {
-  GtkWidget *header_stack;
-  GtkWidget *page_stack;
+  SitWidget *header_stack;
+  SitWidget *page_stack;
 
-  header_stack = GTK_WIDGET (g_object_get_data (G_OBJECT (win), "header-stack"));
-  page_stack = GTK_WIDGET (g_object_get_data (G_OBJECT (win), "page-stack"));
+  header_stack = SIT_WIDGET (g_object_get_data (G_OBJECT (win), "header-stack"));
+  page_stack = SIT_WIDGET (g_object_get_data (G_OBJECT (win), "page-stack"));
 
-  gtk_stack_set_visible_child_name (GTK_STACK (header_stack), "secondary");
-  gtk_stack_set_visible_child_name (GTK_STACK (page_stack), "secondary");
+  sit_stack_set_visible_child_name (SIT_STACK (header_stack), "secondary");
+  sit_stack_set_visible_child_name (SIT_STACK (page_stack), "secondary");
 }
 
 static void
-create_stacked_headerbar (GtkApplication *app)
+create_stacked_headerbar (SitApplication *app)
 {
-  GtkBuilder *builder;
-  GtkWidget *win;
-  GtkWidget *new_btn;
-  GtkWidget *back_btn;
-  GtkWidget *header_stack;
-  GtkWidget *page_stack;
+  SitBuilder *builder;
+  SitWidget *win;
+  SitWidget *new_btn;
+  SitWidget *back_btn;
+  SitWidget *header_stack;
+  SitWidget *page_stack;
   const char *ui = "tests/teststackedheaders.ui";
 
   if (!g_file_test (ui, G_FILE_TEST_EXISTS))
@@ -338,33 +338,33 @@ create_stacked_headerbar (GtkApplication *app)
       return;
     }
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_file (builder, ui, NULL);
+  builder = sit_builder_new ();
+  sit_builder_add_from_file (builder, ui, NULL);
 
-  win = (GtkWidget *)gtk_builder_get_object (builder, "window");
-  gtk_window_set_application (GTK_WINDOW (win), app);
+  win = (SitWidget *)sit_builder_get_object (builder, "window");
+  sit_window_set_application (SIT_WINDOW (win), app);
 
-  header_stack = (GtkWidget *)gtk_builder_get_object (builder, "header_stack");
-  page_stack = (GtkWidget *)gtk_builder_get_object (builder, "page_stack");
+  header_stack = (SitWidget *)sit_builder_get_object (builder, "header_stack");
+  page_stack = (SitWidget *)sit_builder_get_object (builder, "page_stack");
 
   g_object_set_data (G_OBJECT (win), "header-stack", header_stack);
   g_object_set_data (G_OBJECT (win), "page-stack", page_stack);
 
-  new_btn = (GtkWidget *)gtk_builder_get_object (builder, "new_btn");
-  back_btn = (GtkWidget *)gtk_builder_get_object (builder, "back_btn");
+  new_btn = (SitWidget *)sit_builder_get_object (builder, "new_btn");
+  back_btn = (SitWidget *)sit_builder_get_object (builder, "back_btn");
 
   g_signal_connect (new_btn, "clicked", G_CALLBACK (go_to_secondary), win);
   g_signal_connect (back_btn, "clicked", G_CALLBACK (back_to_main), win);
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 /* controls */
 static void
-create_controls (GtkApplication *app)
+create_controls (SitApplication *app)
 {
-  GtkBuilder *builder;
-  GtkWidget *win;
+  SitBuilder *builder;
+  SitWidget *win;
   const char *ui = "tests/testheadercontrols.ui";
 
   if (!g_file_test (ui, G_FILE_TEST_EXISTS))
@@ -373,12 +373,12 @@ create_controls (GtkApplication *app)
       return;
     }
 
-  builder = gtk_builder_new_from_file (ui);
+  builder = sit_builder_new_from_file (ui);
 
-  win = (GtkWidget *)gtk_builder_get_object (builder, "window");
-  gtk_window_set_application (GTK_WINDOW (win), app);
+  win = (SitWidget *)sit_builder_get_object (builder, "window");
+  sit_window_set_application (SIT_WINDOW (win), app);
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 /* technorama */
@@ -399,135 +399,135 @@ static const char css[] =
  "}";
 
 static void
-on_bookmark_clicked (GtkButton *button, gpointer data)
+on_bookmark_clicked (SitButton *button, gpointer data)
 {
-  GtkWindow *window = GTK_WINDOW (data);
-  GtkWidget *chooser;
+  SitWindow *window = SIT_WINDOW (data);
+  SitWidget *chooser;
 
-  chooser = gtk_file_chooser_dialog_new ("File Chooser Test",
+  chooser = sit_file_chooser_dialog_new ("File Chooser Test",
                                          window,
-                                         GTK_FILE_CHOOSER_ACTION_OPEN,
+                                         SIT_FILE_CHOOSER_ACTION_OPEN,
                                          "_Close",
-                                         GTK_RESPONSE_CLOSE,
+                                         SIT_RESPONSE_CLOSE,
                                          NULL);
 
   g_signal_connect (chooser, "response",
-                    G_CALLBACK (gtk_window_destroy), NULL);
+                    G_CALLBACK (sit_window_destroy), NULL);
 
-  gtk_window_present (GTK_WINDOW (chooser));
+  sit_window_present (SIT_WINDOW (chooser));
 }
 
 static void
-toggle_fullscreen (GtkButton *button, gpointer data)
+toggle_fullscreen (SitButton *button, gpointer data)
 {
-  GtkWidget *window = GTK_WIDGET (data);
+  SitWidget *window = SIT_WIDGET (data);
   static gboolean fullscreen = FALSE;
 
   if (fullscreen)
     {
-      gtk_window_unfullscreen (GTK_WINDOW (window));
+      sit_window_unfullscreen (SIT_WINDOW (window));
       fullscreen = FALSE;
     }
   else
     {
-      gtk_window_fullscreen (GTK_WINDOW (window));
+      sit_window_fullscreen (SIT_WINDOW (window));
       fullscreen = TRUE;
     }
 }
 
 static void
-change_header (GtkButton *button, gpointer data)
+change_header (SitButton *button, gpointer data)
 {
-  GtkWidget *window = GTK_WIDGET (data);
-  GtkWidget *label;
-  GtkWidget *widget;
-  GtkWidget *header;
+  SitWidget *window = SIT_WIDGET (data);
+  SitWidget *label;
+  SitWidget *widget;
+  SitWidget *header;
 
-  if (button && gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (button)))
+  if (button && sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (button)))
     {
-      header = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-      gtk_widget_add_css_class (header, "titlebar");
-      gtk_widget_add_css_class (header, "header-bar");
-      gtk_widget_set_margin_start (header, 10);
-      gtk_widget_set_margin_end (header, 10);
-      gtk_widget_set_margin_top (header, 10);
-      gtk_widget_set_margin_bottom (header, 10);
-      label = gtk_label_new ("Label");
-      gtk_box_append (GTK_BOX (header), label);
-      widget = gtk_level_bar_new ();
-      gtk_level_bar_set_value (GTK_LEVEL_BAR (widget), 0.4);
-      gtk_widget_set_hexpand (widget, TRUE);
-      gtk_box_append (GTK_BOX (header), widget);
+      header = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+      sit_widget_add_css_class (header, "titlebar");
+      sit_widget_add_css_class (header, "header-bar");
+      sit_widget_set_margin_start (header, 10);
+      sit_widget_set_margin_end (header, 10);
+      sit_widget_set_margin_top (header, 10);
+      sit_widget_set_margin_bottom (header, 10);
+      label = sit_label_new ("Label");
+      sit_box_append (SIT_BOX (header), label);
+      widget = sit_level_bar_new ();
+      sit_level_bar_set_value (SIT_LEVEL_BAR (widget), 0.4);
+      sit_widget_set_hexpand (widget, TRUE);
+      sit_box_append (SIT_BOX (header), widget);
     }
   else
     {
-      header = gtk_header_bar_new ();
-      gtk_widget_add_css_class (header, "titlebar");
+      header = sit_header_bar_new ();
+      sit_widget_add_css_class (header, "titlebar");
 
-      widget = gtk_button_new_with_label ("_Close");
-      gtk_button_set_use_underline (GTK_BUTTON (widget), TRUE);
-      gtk_widget_add_css_class (widget, "suggested-action");
-      g_signal_connect_swapped (widget, "clicked", G_CALLBACK (gtk_window_destroy), window);
+      widget = sit_button_new_with_label ("_Close");
+      sit_button_set_use_underline (SIT_BUTTON (widget), TRUE);
+      sit_widget_add_css_class (widget, "suggested-action");
+      g_signal_connect_swapped (widget, "clicked", G_CALLBACK (sit_window_destroy), window);
 
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), widget);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), widget);
 
-      widget= gtk_button_new_from_icon_name ("bookmark-new-symbolic");
+      widget= sit_button_new_from_icon_name ("bookmark-new-symbolic");
       g_signal_connect (widget, "clicked", G_CALLBACK (on_bookmark_clicked), window);
 
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), widget);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), widget);
     }
 
-  gtk_window_set_titlebar (GTK_WINDOW (window), header);
+  sit_window_set_titlebar (SIT_WINDOW (window), header);
 }
 
 static void
-create_technorama (GtkApplication *app)
+create_technorama (SitApplication *app)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *footer;
-  GtkWidget *button;
-  GtkWidget *content;
-  GtkCssProvider *provider;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *footer;
+  SitWidget *button;
+  SitWidget *content;
+  SitCssProvider *provider;
 
-  window = gtk_window_new ();
-  gtk_window_set_application (GTK_WINDOW (window), app);
+  window = sit_window_new ();
+  sit_window_set_application (SIT_WINDOW (window), app);
 
-  gtk_widget_add_css_class (window, "main");
+  sit_widget_add_css_class (window, "main");
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (provider, css, -1);
-  gtk_style_context_add_provider_for_display (gtk_widget_get_display (window),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_USER);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (provider, css, -1);
+  sit_style_context_add_provider_for_display (sit_widget_get_display (window),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_USER);
 
 
   change_header (NULL, window);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  content = gtk_image_new_from_icon_name ("start-here-symbolic");
-  gtk_image_set_pixel_size (GTK_IMAGE (content), 512);
-  gtk_widget_set_vexpand (content, TRUE);
+  content = sit_image_new_from_icon_name ("start-here-symbolic");
+  sit_image_set_pixel_size (SIT_IMAGE (content), 512);
+  sit_widget_set_vexpand (content, TRUE);
 
-  gtk_box_append (GTK_BOX (box), content);
+  sit_box_append (SIT_BOX (box), content);
 
-  footer = gtk_action_bar_new ();
-  gtk_action_bar_set_center_widget (GTK_ACTION_BAR (footer), gtk_check_button_new_with_label ("Middle"));
-  button = gtk_toggle_button_new_with_label ("Custom");
+  footer = sit_action_bar_new ();
+  sit_action_bar_set_center_widget (SIT_ACTION_BAR (footer), sit_check_button_new_with_label ("Middle"));
+  button = sit_toggle_button_new_with_label ("Custom");
   g_signal_connect (button, "clicked", G_CALLBACK (change_header), window);
-  gtk_action_bar_pack_start (GTK_ACTION_BAR (footer), button);
-  button = gtk_button_new_with_label ("Fullscreen");
-  gtk_action_bar_pack_end (GTK_ACTION_BAR (footer), button);
+  sit_action_bar_pack_start (SIT_ACTION_BAR (footer), button);
+  button = sit_button_new_with_label ("Fullscreen");
+  sit_action_bar_pack_end (SIT_ACTION_BAR (footer), button);
   g_signal_connect (button, "clicked", G_CALLBACK (toggle_fullscreen), window);
-  gtk_box_append (GTK_BOX (box), footer);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_box_append (SIT_BOX (box), footer);
+  sit_window_present (SIT_WINDOW (window));
 }
 
 struct {
   const char *name;
-  void (*cb) (GtkApplication *app);
+  void (*cb) (SitApplication *app);
 } buttons[] =
 {
     { "Regular window", create_regular },
@@ -544,43 +544,43 @@ struct {
 int n_buttons = sizeof (buttons) / sizeof (buttons[0]);
 
 static void
-app_activate_cb (GtkApplication *app)
+app_activate_cb (SitApplication *app)
 {
-  GtkWidget *window, *box;
+  SitWidget *window, *box;
   int i;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Headerbar test");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Headerbar test");
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_halign (box, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (box, GTK_ALIGN_CENTER);
-  gtk_widget_add_css_class (box, "linked");
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_halign (box, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (box, SIT_ALIGN_CENTER);
+  sit_widget_add_css_class (box, "linked");
+  sit_window_set_child (SIT_WINDOW (window), box);
 
   for (i = 0; i < n_buttons; i++)
     {
-      GtkWidget *btn;
+      SitWidget *btn;
 
-      btn = gtk_button_new_with_label (buttons[i].name);
+      btn = sit_button_new_with_label (buttons[i].name);
       g_signal_connect_object (btn,
                                "clicked",
                                G_CALLBACK (buttons[i].cb),
                                app,
                                G_CONNECT_SWAPPED);
-      gtk_box_append (GTK_BOX (box), btn);
+      sit_box_append (SIT_BOX (box), btn);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
 
-  app = gtk_application_new ("org.gtk.Test.headerbar2", 0);
+  app = sit_application_new ("org.gtk.Test.headerbar2", 0);
 
   g_signal_connect (app,
                     "activate",

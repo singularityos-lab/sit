@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 static cairo_surface_t *
@@ -184,7 +184,7 @@ int
 main (int argc, char **argv)
 {
   g_test_init (&argc, &argv, NULL);
-  gtk_init ();
+  sit_init ();
   g_test_add_func ("/shadow/scale", test_shadow_scale);
   const char *variants[] = { "square", "rounded", "asymmetric", "elliptical",
                             "offset", "solid", "opacity", "transform", "clear" };

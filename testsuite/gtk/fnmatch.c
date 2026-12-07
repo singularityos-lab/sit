@@ -1,5 +1,5 @@
-#include <gtk/gtk.h>
-#include "gtk/gtkprivate.h"
+#include <sit/sit.h>
+#include "sit/sitprivate.h"
 
 #if !defined(G_OS_WIN32) && !defined(G_WITH_CYGWIN)
 #define DO_ESCAPE 1
@@ -120,7 +120,7 @@ test_fnmatch (gconstpointer data)
 {
   const TestCase *test = data;
 
-  g_assert_true (_gtk_fnmatch (test->pat, test->str, test->no_leading_period, test->ci) == test->result);
+  g_assert_true (_sit_fnmatch (test->pat, test->str, test->no_leading_period, test->ci) == test->result);
 }
 
 typedef struct {
@@ -149,7 +149,7 @@ test_ci_glob (gconstpointer data)
   const CITest *test = data;
   char *ci;
 
-  ci = _gtk_make_ci_glob_pattern (test->glob);
+  ci = _sit_make_ci_glob_pattern (test->glob);
   g_assert_cmpstr (ci, ==, test->ci);
   g_free (ci);
 }

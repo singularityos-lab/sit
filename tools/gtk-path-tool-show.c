@@ -26,7 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-path-tool.h"
 
 #include "path-view.h"
@@ -47,15 +47,15 @@ show_path (GskPath       *path1,
            gboolean       show_intersections,
            double         zoom)
 {
-  GtkWidget *window, *sw, *child;
+  SitWidget *window, *sw, *child;
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), _("Path Preview"));
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), _("Path Preview"));
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_propagate_natural_width (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
   child = g_object_new (PATH_TYPE_VIEW, NULL);
   g_object_set (child,
@@ -74,13 +74,13 @@ show_path (GskPath       *path1,
                 "zoom", zoom,
                 NULL);
 
-  gtk_widget_set_hexpand (child, TRUE);
-  gtk_widget_set_vexpand (child, TRUE);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), child);
+  sit_widget_set_hexpand (child, TRUE);
+  sit_widget_set_vexpand (child, TRUE);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), child);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
-  while (g_list_model_get_n_items (gtk_window_get_toplevels ()) > 0)
+  while (g_list_model_get_n_items (sit_window_get_toplevels ()) > 0)
     g_main_context_iteration (NULL, TRUE);
 }
 

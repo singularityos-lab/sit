@@ -1,13 +1,13 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include <string.h>
 
 #define SCALABLE_IMAGE_SIZE (128)
 
-static GtkIconTheme *
+static SitIconTheme *
 get_test_icontheme (gboolean force_reload)
 {
-  static GtkIconTheme *icon_theme = NULL;
+  static SitIconTheme *icon_theme = NULL;
   const char *current_dir[2];
 
   if (force_reload)
@@ -16,22 +16,22 @@ get_test_icontheme (gboolean force_reload)
   if (icon_theme)
     return icon_theme;
 
-  icon_theme = gtk_icon_theme_new ();
-  gtk_icon_theme_set_theme_name (icon_theme, "icons");
+  icon_theme = sit_icon_theme_new ();
+  sit_icon_theme_set_theme_name (icon_theme, "icons");
   current_dir[0] = g_test_get_dir (G_TEST_DIST);
   current_dir[1] = NULL;
-  gtk_icon_theme_set_search_path (icon_theme, current_dir);
+  sit_icon_theme_set_search_path (icon_theme, current_dir);
 
   return icon_theme;
 }
 
 static char *
-lookup_flags_to_string (GtkIconLookupFlags flags)
+lookup_flags_to_string (SitIconLookupFlags flags)
 {
   GValue flags_value = { 0, }, string_value = { 0, };
   char *result;
 
-  g_value_init (&flags_value, GTK_TYPE_ICON_LOOKUP_FLAGS);
+  g_value_init (&flags_value, SIT_TYPE_ICON_LOOKUP_FLAGS);
   g_value_init (&string_value, G_TYPE_STRING);
 
   g_value_set_flags (&flags_value, flags);
@@ -51,13 +51,13 @@ lookup_flags_to_string (GtkIconLookupFlags flags)
 static void
 assert_icon_lookup_size (const char         *icon_name,
                          int                 size,
-                         GtkTextDirection    direction,
-                         GtkIconLookupFlags  flags,
+                         SitTextDirection    direction,
+                         SitIconLookupFlags  flags,
                          gboolean            fallbacks,
                          const char         *filename,
                          int                 pixbuf_size)
 {
-  GtkIconPaintable *info;
+  SitIconPaintable *info;
   GFile *file;
   char *uri = NULL;
 
@@ -65,12 +65,12 @@ assert_icon_lookup_size (const char         *icon_name,
     {
       GThemedIcon *fallback_icons = G_THEMED_ICON (g_themed_icon_new_with_default_fallbacks (icon_name));
       const char **fallback_names = (const char **) g_themed_icon_get_names (fallback_icons);
-      info = gtk_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, &fallback_names[1], size, 1, direction, flags);
+      info = sit_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, &fallback_names[1], size, 1, direction, flags);
       g_object_unref (fallback_icons);
     }
   else
     {
-      info = gtk_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
+      info = sit_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
     }
 
   if (info == NULL)
@@ -80,7 +80,7 @@ assert_icon_lookup_size (const char         *icon_name,
       return;
     }
 
-  file = gtk_icon_paintable_get_file (info);
+  file = sit_icon_paintable_get_file (info);
   if (file)
     {
       uri = g_file_get_uri (file);
@@ -112,8 +112,8 @@ assert_icon_lookup_size (const char         *icon_name,
 static void
 assert_icon_lookup (const char         *icon_name,
                     int                 size,
-                    GtkTextDirection    direction,
-                    GtkIconLookupFlags  flags,
+                    SitTextDirection    direction,
+                    SitIconLookupFlags  flags,
                     gboolean            fallbacks,
                     const char         *filename)
 {
@@ -123,39 +123,39 @@ assert_icon_lookup (const char         *icon_name,
 static void
 assert_icon_lookup_fails (const char         *icon_name,
                           int                 size,
-                          GtkTextDirection    direction,
-                          GtkIconLookupFlags  flags)
+                          SitTextDirection    direction,
+                          SitIconLookupFlags  flags)
 {
-  GtkIconPaintable *info;
+  SitIconPaintable *info;
 
-  info = gtk_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
+  info = sit_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
 
   /* We never truly *fail*, but check that we got the image-missing fallback */
   g_assert_nonnull (info);
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  g_assert_cmpstr (gtk_icon_paintable_get_icon_name (info), ==, "image-missing");
+  g_assert_cmpstr (sit_icon_paintable_get_icon_name (info), ==, "image-missing");
 G_GNUC_END_IGNORE_DEPRECATIONS
 }
 
 static void
 do_icon_lookup (const char         *icon_name,
                 int                 size,
-                GtkTextDirection    direction,
-                GtkIconLookupFlags  flags,
+                SitTextDirection    direction,
+                SitIconLookupFlags  flags,
                 gboolean            fallbacks)
 {
-  GtkIconPaintable *info = NULL;
+  SitIconPaintable *info = NULL;
 
   if (fallbacks)
     {
       GThemedIcon *fallback_icons = G_THEMED_ICON (g_themed_icon_new_with_default_fallbacks (icon_name));
       const char **fallback_names = (const char **) g_themed_icon_get_names (fallback_icons);
-      info = gtk_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, &fallback_names[1], size, 1, direction, flags);
+      info = sit_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, &fallback_names[1], size, 1, direction, flags);
       g_object_unref (fallback_icons);
     }
   else
     {
-      info = gtk_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
+      info = sit_icon_theme_lookup_icon (get_test_icontheme (FALSE), icon_name, NULL, size, 1, direction, flags);
     }
 
   if (info)
@@ -192,8 +192,8 @@ func (void)                                           \
   char *pattern;                                                                  \
   if (g_test_subprocess ())                                                       \
     {                                                                             \
-      guint debug_flags = gtk_get_debug_flags ();                                 \
-      gtk_set_debug_flags (debug_flags | GTK_DEBUG_ICONTHEME);                    \
+      guint debug_flags = sit_get_debug_flags ();                                 \
+      sit_set_debug_flags (debug_flags | SIT_DEBUG_ICONTHEME);                    \
       do_icon_lookup (icon_name, size, direction, flags, fallback);               \
       return;                                                                     \
     }                                                                             \
@@ -204,7 +204,7 @@ func (void)                                           \
   g_free (pattern);                                                               \
 }
 
-LOOKUP_ORDER_TEST (test_lookup_order0, "foo-bar-baz", 16, GTK_TEXT_DIR_NONE, 0, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order0, "foo-bar-baz", 16, SIT_TEXT_DIR_NONE, 0, TRUE,
                    "foo-bar-baz",
                    "foo-bar",
                    "foo",
@@ -212,7 +212,7 @@ LOOKUP_ORDER_TEST (test_lookup_order0, "foo-bar-baz", 16, GTK_TEXT_DIR_NONE, 0, 
                    "foo-bar-symbolic",
                    "foo-symbolic")
 
-LOOKUP_ORDER_TEST (test_lookup_order1, "foo-bar-baz", 16, GTK_TEXT_DIR_RTL, 0, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order1, "foo-bar-baz", 16, SIT_TEXT_DIR_RTL, 0, TRUE,
                    "foo-bar-baz-rtl",
                    "foo-bar-baz",
                    "foo-bar-rtl",
@@ -226,11 +226,11 @@ LOOKUP_ORDER_TEST (test_lookup_order1, "foo-bar-baz", 16, GTK_TEXT_DIR_RTL, 0, T
                    "foo-symbolic-rtl",
                    "foo-symbolic")
 
-LOOKUP_ORDER_TEST (test_lookup_order2, "foo-bar-baz", 16, GTK_TEXT_DIR_RTL, 0, FALSE,
+LOOKUP_ORDER_TEST (test_lookup_order2, "foo-bar-baz", 16, SIT_TEXT_DIR_RTL, 0, FALSE,
                    "foo-bar-baz-rtl",
                    "foo-bar-baz")
 
-LOOKUP_ORDER_TEST (test_lookup_order3, "foo-bar-baz-symbolic", 16, GTK_TEXT_DIR_NONE, 0, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order3, "foo-bar-baz-symbolic", 16, SIT_TEXT_DIR_NONE, 0, TRUE,
                    "foo-bar-baz-symbolic",
                    "foo-bar-symbolic",
                    "foo-symbolic",
@@ -238,7 +238,7 @@ LOOKUP_ORDER_TEST (test_lookup_order3, "foo-bar-baz-symbolic", 16, GTK_TEXT_DIR_
                    "foo-bar",
                    "foo")
 
-LOOKUP_ORDER_TEST (test_lookup_order4, "bla-bla", 16, GTK_TEXT_DIR_NONE, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order4, "bla-bla", 16, SIT_TEXT_DIR_NONE, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bla-bla-symbolic",
                    "bla-symbolic",
                    "bla-bla-symbolic", /* awkward */
@@ -246,7 +246,7 @@ LOOKUP_ORDER_TEST (test_lookup_order4, "bla-bla", 16, GTK_TEXT_DIR_NONE, GTK_ICO
                    "bla-bla",
                    "bla")
 
-LOOKUP_ORDER_TEST (test_lookup_order5, "bla-bla-symbolic", 16, GTK_TEXT_DIR_NONE, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order5, "bla-bla-symbolic", 16, SIT_TEXT_DIR_NONE, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bla-bla-symbolic",
                    "bla-symbolic",
                    "bla-bla-symbolic", /* awkward */
@@ -254,7 +254,7 @@ LOOKUP_ORDER_TEST (test_lookup_order5, "bla-bla-symbolic", 16, GTK_TEXT_DIR_NONE
                    "bla-bla",
                    "bla")
 
-LOOKUP_ORDER_TEST (test_lookup_order6, "bar-baz", 16, GTK_TEXT_DIR_RTL, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order6, "bar-baz", 16, SIT_TEXT_DIR_RTL, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bar-baz-symbolic-rtl",
                    "bar-baz-symbolic",
                    "bar-symbolic-rtl",
@@ -268,7 +268,7 @@ LOOKUP_ORDER_TEST (test_lookup_order6, "bar-baz", 16, GTK_TEXT_DIR_RTL, GTK_ICON
                    "bar-rtl",
                    "bar")
 
-LOOKUP_ORDER_TEST (test_lookup_order7, "bar-baz-symbolic", 16, GTK_TEXT_DIR_RTL, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order7, "bar-baz-symbolic", 16, SIT_TEXT_DIR_RTL, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bar-baz-symbolic-rtl",
                    "bar-baz-symbolic",
                    "bar-symbolic-rtl",
@@ -282,7 +282,7 @@ LOOKUP_ORDER_TEST (test_lookup_order7, "bar-baz-symbolic", 16, GTK_TEXT_DIR_RTL,
                    "bar-rtl",
                    "bar")
 
-LOOKUP_ORDER_TEST (test_lookup_order8, "bar-baz", 16, GTK_TEXT_DIR_LTR, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order8, "bar-baz", 16, SIT_TEXT_DIR_LTR, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bar-baz-symbolic-ltr",
                    "bar-baz-symbolic",
                    "bar-symbolic-ltr",
@@ -296,7 +296,7 @@ LOOKUP_ORDER_TEST (test_lookup_order8, "bar-baz", 16, GTK_TEXT_DIR_LTR, GTK_ICON
                    "bar-ltr",
                    "bar")
 
-LOOKUP_ORDER_TEST (test_lookup_order9, "bar-baz-symbolic", 16, GTK_TEXT_DIR_LTR, GTK_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
+LOOKUP_ORDER_TEST (test_lookup_order9, "bar-baz-symbolic", 16, SIT_TEXT_DIR_LTR, SIT_ICON_LOOKUP_FORCE_SYMBOLIC, TRUE,
                    "bar-baz-symbolic-ltr",
                    "bar-baz-symbolic",
                    "bar-symbolic-ltr",
@@ -314,7 +314,7 @@ static void
 test_basics (void)
 {
   /* just a basic boring lookup so we know everything works */
-  assert_icon_lookup ("simple", 16, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16/simple.png");
+  assert_icon_lookup ("simple", 16, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16/simple.png");
 }
 
 static void
@@ -323,7 +323,7 @@ test_generic_fallback (void)
   /* simple test for generic fallback */
   assert_icon_lookup ("simple-foo-bar",
                       16,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons/16x16/simple.png");
@@ -331,7 +331,7 @@ test_generic_fallback (void)
   /* Check generic fallback also works for symbolics falling back to regular items */
   assert_icon_lookup ("simple-foo-bar-symbolic",
                       16,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons/16x16/simple.png");
@@ -340,7 +340,7 @@ test_generic_fallback (void)
    * non-symbolics */
   assert_icon_lookup ("everything-justregular-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons/scalable/everything-symbolic.svg");
@@ -352,65 +352,65 @@ test_force_symbolic (void)
   /* check forcing symbolic works */
   assert_icon_lookup ("everything",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       FALSE,
                       "/icons/scalable/everything-symbolic.svg");
   /* check forcing symbolic also works for symbolic icons (d'oh) */
   assert_icon_lookup ("everything-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       FALSE,
                       "/icons/scalable/everything-symbolic.svg");
 
   /* check all the combos for fallbacks on an icon that only exists as symbolic */
   assert_icon_lookup ("everything-justsymbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       FALSE,
                       "/icons/scalable/everything-justsymbolic-symbolic.svg");
   assert_icon_lookup ("everything-justsymbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       TRUE,
                       "/icons/scalable/everything-justsymbolic-symbolic.svg");
   assert_icon_lookup ("everything-justsymbolic-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       FALSE,
                       "/icons/scalable/everything-justsymbolic-symbolic.svg");
   assert_icon_lookup ("everything-justsymbolic-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       TRUE,
                       "/icons/scalable/everything-justsymbolic-symbolic.svg");
 
   /* check all the combos for fallbacks, this time for an icon that only exists as regular */
   assert_icon_lookup ("everything-justregular",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       FALSE,
                       "/icons/scalable/everything-justregular.svg");
   assert_icon_lookup ("everything-justregular",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       TRUE,
                       "/icons/scalable/everything-symbolic.svg");
   assert_icon_lookup_fails ("everything-justregular-symbolic",
                             SCALABLE_IMAGE_SIZE,
-                            GTK_TEXT_DIR_NONE,
-                            GTK_ICON_LOOKUP_FORCE_SYMBOLIC);
+                            SIT_TEXT_DIR_NONE,
+                            SIT_ICON_LOOKUP_FORCE_SYMBOLIC);
   assert_icon_lookup ("everything-justregular-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_SYMBOLIC,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_SYMBOLIC,
                       TRUE,
                       "/icons/scalable/everything-symbolic.svg");
 }
@@ -421,65 +421,65 @@ test_force_regular (void)
   /* check forcing regular works (d'oh) */
   assert_icon_lookup ("everything",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       FALSE,
                       "/icons/scalable/everything.svg");
   /* check forcing regular also works for symbolic icons ) */
   assert_icon_lookup ("everything-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       FALSE,
                       "/icons/scalable/everything.svg");
 
   /* check all the combos for fallbacks on an icon that only exists as regular */
   assert_icon_lookup ("everything-justregular",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       FALSE,
                       "/icons/scalable/everything-justregular.svg");
   assert_icon_lookup ("everything-justregular",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       TRUE,
                       "/icons/scalable/everything-justregular.svg");
   assert_icon_lookup ("everything-justregular-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       FALSE,
                       "/icons/scalable/everything-justregular.svg");
   assert_icon_lookup ("everything-justregular-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       TRUE,
                       "/icons/scalable/everything-justregular.svg");
 
   /* check all the combos for fallbacks, this time for an icon that only exists as symbolic */
   assert_icon_lookup_fails ("everything-justsymbolic",
                             SCALABLE_IMAGE_SIZE,
-                            GTK_TEXT_DIR_NONE,
-                            GTK_ICON_LOOKUP_FORCE_REGULAR);
+                            SIT_TEXT_DIR_NONE,
+                            SIT_ICON_LOOKUP_FORCE_REGULAR);
   assert_icon_lookup ("everything-justsymbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       TRUE,
                       "/icons/scalable/everything.svg");
   assert_icon_lookup ("everything-justsymbolic-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       FALSE,
                       "/icons/scalable/everything-justsymbolic-symbolic.svg");
   assert_icon_lookup ("everything-justsymbolic-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
-                      GTK_ICON_LOOKUP_FORCE_REGULAR,
+                      SIT_TEXT_DIR_NONE,
+                      SIT_ICON_LOOKUP_FORCE_REGULAR,
                       TRUE,
                       "/icons/scalable/everything.svg");
 }
@@ -489,47 +489,47 @@ test_rtl (void)
 {
   assert_icon_lookup ("everything",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       FALSE,
                       "/icons/scalable/everything-rtl.svg");
   assert_icon_lookup ("everything-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       FALSE,
                       "/icons/scalable/everything-symbolic-rtl.svg");
 
   assert_icon_lookup_fails ("everything-justrtl",
                             SCALABLE_IMAGE_SIZE,
-                            GTK_TEXT_DIR_NONE,
+                            SIT_TEXT_DIR_NONE,
                             0);
   assert_icon_lookup_fails ("everything-justrtl",
                             SCALABLE_IMAGE_SIZE,
-                            GTK_TEXT_DIR_LTR,
+                            SIT_TEXT_DIR_LTR,
                             0);
   assert_icon_lookup ("everything-justrtl",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       FALSE,
                       "/icons/scalable/everything-justrtl-rtl.svg");
 
   assert_icon_lookup ("everything-justrtl",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons/scalable/everything.svg");
   assert_icon_lookup ("everything-justrtl",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_LTR,
+                      SIT_TEXT_DIR_LTR,
                       0,
                       TRUE,
                       "/icons/scalable/everything.svg");
   assert_icon_lookup ("everything-justrtl",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       TRUE,
                       "/icons/scalable/everything-justrtl-rtl.svg");
@@ -541,20 +541,20 @@ test_symbolic_single_size (void)
   /* Check we properly load a symbolic icon from a sized directory */
   assert_icon_lookup ("only32-symbolic",
                       32,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       FALSE,
                       "/icons/32x32/only32-symbolic.svg");
   /* Check that we still properly load it even if a different size is requested */
   assert_icon_lookup ("only32-symbolic",
                       16,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       FALSE,
                       "/icons/32x32/only32-symbolic.svg");
   assert_icon_lookup ("only32-symbolic",
                       128,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       FALSE,
                       "/icons/32x32/only32-symbolic.svg");
@@ -564,58 +564,58 @@ static void
 test_svg_size (void)
 {
   /* Check we properly load a svg icon from a sized directory */
-  assert_icon_lookup_size ("twosize-fixed", 48, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 48);
-  assert_icon_lookup_size ("twosize-fixed", 32, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 32);
-  assert_icon_lookup_size ("twosize-fixed", 20, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 20);
-  assert_icon_lookup_size ("twosize-fixed", 16, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16/twosize-fixed.svg", 16);
+  assert_icon_lookup_size ("twosize-fixed", 48, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 48);
+  assert_icon_lookup_size ("twosize-fixed", 32, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 32);
+  assert_icon_lookup_size ("twosize-fixed", 20, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32/twosize-fixed.svg", 20);
+  assert_icon_lookup_size ("twosize-fixed", 16, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16/twosize-fixed.svg", 16);
 
   /* Check that we still properly load it even if a different size is requested */
-  assert_icon_lookup_size ("twosize", 64, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 64);
-  assert_icon_lookup_size ("twosize", 48, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 48);
-  assert_icon_lookup_size ("twosize", 32, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 32);
-  assert_icon_lookup_size ("twosize", 24, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 24);
-  assert_icon_lookup_size ("twosize", 16, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 16);
-  assert_icon_lookup_size ("twosize", 12, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 12);
-  assert_icon_lookup_size ("twosize",  8, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 8);
+  assert_icon_lookup_size ("twosize", 64, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 64);
+  assert_icon_lookup_size ("twosize", 48, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 48);
+  assert_icon_lookup_size ("twosize", 32, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 32);
+  assert_icon_lookup_size ("twosize", 24, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/32x32s/twosize.svg", 24);
+  assert_icon_lookup_size ("twosize", 16, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 16);
+  assert_icon_lookup_size ("twosize", 12, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 12);
+  assert_icon_lookup_size ("twosize",  8, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16x16s/twosize.svg", 8);
 }
 
 static void
 test_size (void)
 {
-  assert_icon_lookup_size ("size-test", 12, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
-  assert_icon_lookup_size ("size-test", 13, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
-  assert_icon_lookup_size ("size-test", 14, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
-  assert_icon_lookup_size ("size-test", 15, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
-  assert_icon_lookup_size ("size-test", 16, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
-  assert_icon_lookup_size ("size-test", 17, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
-  assert_icon_lookup_size ("size-test", 18, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
-  assert_icon_lookup_size ("size-test", 19, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
+  assert_icon_lookup_size ("size-test", 12, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
+  assert_icon_lookup_size ("size-test", 13, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
+  assert_icon_lookup_size ("size-test", 14, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
+  assert_icon_lookup_size ("size-test", 15, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/15/size-test.png", 15);
+  assert_icon_lookup_size ("size-test", 16, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
+  assert_icon_lookup_size ("size-test", 17, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
+  assert_icon_lookup_size ("size-test", 18, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
+  assert_icon_lookup_size ("size-test", 19, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/16-22/size-test.png", 19);
   /* the next 3 are because we never scale up */
-  assert_icon_lookup_size ("size-test", 20, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 20);
-  assert_icon_lookup_size ("size-test", 21, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 21);
-  assert_icon_lookup_size ("size-test", 22, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 22);
+  assert_icon_lookup_size ("size-test", 20, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 20);
+  assert_icon_lookup_size ("size-test", 21, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 21);
+  assert_icon_lookup_size ("size-test", 22, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 22);
 
-  assert_icon_lookup_size ("size-test", 23, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 23);
-  assert_icon_lookup_size ("size-test", 23, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 23);
-  assert_icon_lookup_size ("size-test", 25, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 25);
-  assert_icon_lookup_size ("size-test", 28, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 28);
+  assert_icon_lookup_size ("size-test", 23, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 23);
+  assert_icon_lookup_size ("size-test", 23, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 23);
+  assert_icon_lookup_size ("size-test", 25, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 25);
+  assert_icon_lookup_size ("size-test", 28, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/25+/size-test.svg", 28);
   /* the next 2 are because we never scale up */
-  assert_icon_lookup_size ("size-test", 31, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 31);
-  assert_icon_lookup_size ("size-test", 34, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 34);
+  assert_icon_lookup_size ("size-test", 31, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 31);
+  assert_icon_lookup_size ("size-test", 34, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 34);
 
-  assert_icon_lookup_size ("size-test", 37, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 37);
-  assert_icon_lookup_size ("size-test", 40, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 40);
-  assert_icon_lookup_size ("size-test", 45, GTK_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 45);
+  assert_icon_lookup_size ("size-test", 37, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 37);
+  assert_icon_lookup_size ("size-test", 40, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 40);
+  assert_icon_lookup_size ("size-test", 45, SIT_TEXT_DIR_NONE, 0, FALSE, "/icons/35+/size-test.svg", 45);
 }
 
 static void
 test_list (void)
 {
-  GtkIconTheme *theme;
+  SitIconTheme *theme;
   char **icons;
 
   theme = get_test_icontheme (TRUE);
-  icons = gtk_icon_theme_get_icon_names (theme);
+  icons = sit_icon_theme_get_icon_names (theme);
 
   g_assert_true (g_strv_contains ((const char * const *)icons, "size-test"));
   g_assert_true (g_strv_contains ((const char * const *)icons, "simple"));
@@ -630,18 +630,18 @@ test_list (void)
   g_assert_true (g_strv_contains ((const char * const *)icons, "everything-symbolic-rtl"));
   g_assert_true (g_strv_contains ((const char * const *)icons, "everything-justsymbolic-symbolic"));
 
-  g_assert_true (gtk_icon_theme_has_icon (theme, "size-test"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "simple"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "twosize-fixed"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "twosize"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "only32-symbolic"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-rtl"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-symbolic"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-justregular"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-justrtl-rtl"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-symbolic-rtl"));
-  g_assert_true (gtk_icon_theme_has_icon (theme, "everything-justsymbolic-symbolic"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "size-test"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "simple"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "twosize-fixed"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "twosize"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "only32-symbolic"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-rtl"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-symbolic"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-justregular"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-justrtl-rtl"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-symbolic-rtl"));
+  g_assert_true (sit_icon_theme_has_icon (theme, "everything-justsymbolic-symbolic"));
 
   g_strfreev (icons);
 }
@@ -651,37 +651,37 @@ test_inherit (void)
 {
   assert_icon_lookup ("one-two-three",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons/scalable/one-two.svg");
   assert_icon_lookup ("one-two-three",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       TRUE,
                       "/icons/scalable/one-two-rtl.svg");
   assert_icon_lookup ("one-two-three-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons2/scalable/one-two-three-symbolic.svg");
   assert_icon_lookup ("one-two-three-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       TRUE,
                       "/icons2/scalable/one-two-three-symbolic.svg");
   assert_icon_lookup ("one-two-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_NONE,
+                      SIT_TEXT_DIR_NONE,
                       0,
                       TRUE,
                       "/icons2/scalable/one-two-symbolic.svg");
   assert_icon_lookup ("one-two-symbolic",
                       SCALABLE_IMAGE_SIZE,
-                      GTK_TEXT_DIR_RTL,
+                      SIT_TEXT_DIR_RTL,
                       0,
                       TRUE,
                       "/icons2/scalable/one-two-symbolic-rtl.svg");
@@ -745,8 +745,8 @@ unref_icon (gpointer data)
 static void
 test_cache_finalizing (void)
 {
-  GtkIconTheme *theme = get_test_icontheme (TRUE);
-  GObjectClass *klass = g_type_class_ref (GTK_TYPE_ICON_PAINTABLE);
+  SitIconTheme *theme = get_test_icontheme (TRUE);
+  GObjectClass *klass = g_type_class_ref (SIT_TYPE_ICON_PAINTABLE);
 
   icon_finalize = klass->finalize;
   klass->finalize = icon_finalizing;
@@ -754,17 +754,17 @@ test_cache_finalizing (void)
   for (unsigned int i = 0; i < 64; i++)
     {
       IconReleaseData state = { 0 };
-      GtkIconPaintable *icon;
-      GtkIconPaintable *replacement;
-      GtkIconPaintable *cached;
+      SitIconPaintable *icon;
+      SitIconPaintable *replacement;
+      SitIconPaintable *cached;
       GThread *thread;
       gint64 deadline;
       int size;
 
       g_mutex_init (&state.mutex);
       g_cond_init (&state.cond);
-      icon = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                         256, 1, GTK_TEXT_DIR_NONE, 0);
+      icon = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                         256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_nonnull (icon);
       g_object_get (icon, "size", &size, NULL);
       g_assert_cmpint (size, ==, 256);
@@ -778,8 +778,8 @@ test_cache_finalizing (void)
         g_assert_true (g_cond_wait_until (&state.cond, &state.mutex, deadline));
       g_mutex_unlock (&state.mutex);
 
-      replacement = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                                256, 1, GTK_TEXT_DIR_NONE, 0);
+      replacement = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                                256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_nonnull (replacement);
       g_assert_true (replacement != icon);
 
@@ -790,8 +790,8 @@ test_cache_finalizing (void)
       g_thread_join (thread);
       state.object = NULL;
 
-      cached = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                           256, 1, GTK_TEXT_DIR_NONE, 0);
+      cached = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                           256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_true (cached == replacement);
       g_object_unref (cached);
       g_object_unref (replacement);
@@ -807,8 +807,8 @@ test_cache_finalizing (void)
 static void
 test_cache_disposing (void)
 {
-  GtkIconTheme *theme = get_test_icontheme (TRUE);
-  GObjectClass *klass = g_type_class_ref (GTK_TYPE_ICON_PAINTABLE);
+  SitIconTheme *theme = get_test_icontheme (TRUE);
+  GObjectClass *klass = g_type_class_ref (SIT_TYPE_ICON_PAINTABLE);
 
   icon_dispose = klass->dispose;
   klass->dispose = icon_disposing;
@@ -816,18 +816,18 @@ test_cache_disposing (void)
   for (unsigned int i = 0; i < 64; i++)
     {
       IconReleaseData state = { 0 };
-      GtkIconPaintable *icon;
-      GtkIconPaintable *resurrected;
-      GtkIconPaintable *replacement;
-      GtkIconPaintable *cached;
+      SitIconPaintable *icon;
+      SitIconPaintable *resurrected;
+      SitIconPaintable *replacement;
+      SitIconPaintable *cached;
       GThread *thread;
       gint64 deadline;
       int size;
 
       g_mutex_init (&state.mutex);
       g_cond_init (&state.cond);
-      icon = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                         256, 1, GTK_TEXT_DIR_NONE, 0);
+      icon = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                         256, 1, SIT_TEXT_DIR_NONE, 0);
       state.object = G_OBJECT (icon);
       release_data = &state;
       thread = g_thread_new ("icon-dispose", unref_icon, icon);
@@ -838,8 +838,8 @@ test_cache_disposing (void)
         g_assert_true (g_cond_wait_until (&state.cond, &state.mutex, deadline));
       g_mutex_unlock (&state.mutex);
 
-      resurrected = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                                256, 1, GTK_TEXT_DIR_NONE, 0);
+      resurrected = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                                256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_true (resurrected == icon);
 
       g_mutex_lock (&state.mutex);
@@ -851,14 +851,14 @@ test_cache_disposing (void)
 
       g_object_get (resurrected, "size", &size, NULL);
       g_assert_cmpint (size, ==, 256);
-      g_assert_nonnull (gtk_icon_paintable_get_file (resurrected));
-      replacement = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                                256, 1, GTK_TEXT_DIR_NONE, 0);
+      g_assert_nonnull (sit_icon_paintable_get_file (resurrected));
+      replacement = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                                256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_true (replacement != resurrected);
       g_object_run_dispose (G_OBJECT (resurrected));
       g_object_run_dispose (G_OBJECT (resurrected));
-      cached = gtk_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
-                                           256, 1, GTK_TEXT_DIR_NONE, 0);
+      cached = sit_icon_theme_lookup_icon (theme, "everything-symbolic", NULL,
+                                           256, 1, SIT_TEXT_DIR_NONE, 0);
       g_assert_true (cached == replacement);
       g_object_unref (resurrected);
       g_object_unref (cached);
@@ -884,7 +884,7 @@ main (int argc, char *argv[])
 {
   require_env ("G_TEST_SRCDIR");
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/icontheme/basics", test_basics);
   g_test_add_func ("/icontheme/cache-finalizing", test_cache_finalizing);

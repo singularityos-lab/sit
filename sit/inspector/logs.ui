@@ -1,0 +1,241 @@
+<interface domain="gtk40">
+  <template class="SitInspectorLogs" parent="SitWidget">
+    <child>
+      <object class="SitBox" id="box">
+        <property name="margin-start">20</property>
+        <property name="margin-end">20</property>
+        <property name="margin-top">20</property>
+        <property name="margin-bottom">20</property>
+        <property name="spacing">20</property>
+        <property name="halign">center</property>
+        <property name="hexpand">1</property>
+        <property name="valign">start</property>
+        <child>
+          <object class="SitBox">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="SitLabel">
+                <property name="label">GDK</property>
+                <property name="margin-bottom">10</property>
+                <property name="xalign">0</property>
+                <property name="attributes">0 -1 weight bold</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="events">
+                <property name="label">Events</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="misc">
+                <property name="label">Misc</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="dnd">
+                <property name="label">Drag-and-Drop</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="input">
+                <property name="label">Input</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="eventloop">
+                <property name="label">Event loop</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="frames">
+                <property name="label">Frames</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="settings">
+                <property name="label">Settings</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="opengl">
+                <property name="label">OpenGL</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="vulkan">
+                <property name="label">Vulkan</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="selection">
+                <property name="label">Selection</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="clipboard">
+                <property name="label">Clipboard</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="dmabuf">
+                <property name="label">Dmabuf</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="offload">
+                <property name="label">Offload</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="SitBox">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="SitLabel">
+                <property name="label">GSK</property>
+                <property name="margin-bottom">10</property>
+                <property name="xalign">0</property>
+                <property name="attributes">0 -1 weight bold</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="renderer">
+                <property name="label">Renderer</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="cairo">
+                <property name="label">Cairo</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="shaders">
+                <property name="label">Shaders</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="cache">
+                <property name="label">Cache</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="fallback">
+                <property name="label">Fallback</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="verbose">
+                <property name="label">Verbose</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="SitBox">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="SitLabel">
+                <property name="label">GTK</property>
+                <property name="margin-bottom">10</property>
+                <property name="xalign">0</property>
+                <property name="attributes">0 -1 weight bold</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="actions">
+                <property name="label">Actions</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="builder">
+                <property name="label">Builder</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="sizes">
+                <property name="label">Size allocation</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="icons">
+                <property name="label">Icons</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="keybindings">
+                <property name="label">Keybindings</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="modules">
+                <property name="label">Modules</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="printing">
+                <property name="label">Printing</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="tree">
+                <property name="label">Treeview</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="text">
+                <property name="label">Textview</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="constraints">
+                <property name="label">Constraints</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="layout">
+                <property name="label">Layout</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+            <child>
+              <object class="SitCheckButton" id="a11y">
+                <property name="label">Accessibility</property>
+                <signal name="toggled" handler="flag_toggled"/>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

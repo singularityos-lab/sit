@@ -26,8 +26,8 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 
 static void G_GNUC_NORETURN
@@ -36,7 +36,7 @@ usage (void)
   g_print (_("Usage:\n"
              "  gtk4-builder-tool [COMMAND] [OPTION…] FILE\n"
              "\n"
-             "Perform various tasks on GtkBuilder .ui files.\n"
+             "Perform various tasks on SitBuilder .ui files.\n"
              "\n"
              "Commands:\n"
              "  validate     Validate the file\n"
@@ -98,9 +98,9 @@ main (int argc, const char *argv[])
 
   g_log_set_writer_func (log_writer_func, NULL, NULL);
 
-  gtk_init_check ();
+  sit_init_check ();
 
-  gtk_test_register_all_types ();
+  sit_test_register_all_types ();
 
   if (argc < 2)
     usage ();

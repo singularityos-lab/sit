@@ -22,8 +22,8 @@
 
 #include "gsktransform.h"
 
-#include <gtk/css/gtkcss.h>
-#include "gtk/css/gtkcssparserprivate.h"
+#include <sit/css/sitcss.h>
+#include "sit/css/sitcssparserprivate.h"
 
 /* declares GdkDihedralTransform */
 #include "gdk/gdksubsurfaceprivate.h"
@@ -87,7 +87,7 @@ struct _GskTransform
   GskTransform *next;
 };
 
-gboolean                gsk_transform_parser_parse              (GtkCssParser           *parser,
+gboolean                gsk_transform_parser_parse              (SitCssParser           *parser,
                                                                  GskTransform          **out_transform);
 
 void                    gsk_transform_to_dihedral               (GskTransform           *self,

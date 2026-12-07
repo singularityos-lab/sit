@@ -1,13 +1,13 @@
 /* Fixed Layout / Cube
- * #Keywords: GtkLayoutManager
+ * #Keywords: SitLayoutManager
  *
- * GtkFixed is a container that allows placing and transforming
+ * SitFixed is a container that allows placing and transforming
  * widgets manually.
  *
- * This demo uses a GtkFixed to create a cube out of child widgets.
+ * This demo uses a SitFixed to create a cube out of child widgets.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /* This enumeration determines the paint order */
 enum {
@@ -23,7 +23,7 @@ enum {
 
 /* Map face widgets to CSS classes */
 static struct {
-  GtkWidget *face;
+  SitWidget *face;
   const char *css_class;
 } faces[N_FACES] = {
   [FACE_BACK] = { NULL, "back", },
@@ -34,14 +34,14 @@ static struct {
   [FACE_FRONT] = { NULL, "front", },
 };
 
-static GtkWidget *
+static SitWidget *
 create_faces (void)
 {
-  GtkWidget *fixed = gtk_fixed_new ();
+  SitWidget *fixed = sit_fixed_new ();
   int face_size = 200;
   float w, h, d, p;
 
-  gtk_widget_set_overflow (fixed, GTK_OVERFLOW_VISIBLE);
+  sit_widget_set_overflow (fixed, SIT_OVERFLOW_VISIBLE);
 
   w = (float) face_size / 2.f;
   h = (float) face_size / 2.f;
@@ -53,10 +53,10 @@ create_faces (void)
       GskTransform *transform = NULL;
 
       /* Add a face */
-      faces[i].face = gtk_frame_new (NULL);
-      gtk_widget_set_size_request (faces[i].face, face_size, face_size);
-      gtk_widget_add_css_class (faces[i].face, faces[i].css_class);
-      gtk_fixed_put (GTK_FIXED (fixed), faces[i].face, 0, 0);
+      faces[i].face = sit_frame_new (NULL);
+      sit_widget_set_size_request (faces[i].face, face_size, face_size);
+      sit_widget_add_css_class (faces[i].face, faces[i].css_class);
+      sit_fixed_put (SIT_FIXED (fixed), faces[i].face, 0, 0);
 
       /* Set up the transformation for each face */
       transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (w, h));
@@ -98,73 +98,73 @@ create_faces (void)
       transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, d));
       transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (-w, -h, 0));
 
-      gtk_fixed_set_child_transform (GTK_FIXED (fixed), faces[i].face, transform);
+      sit_fixed_set_child_transform (SIT_FIXED (fixed), faces[i].face, transform);
       gsk_transform_unref (transform);
     }
 
   return fixed;
 }
 
-static GtkWidget *demo_window = NULL;
-static GtkCssProvider *provider = NULL;
+static SitWidget *demo_window = NULL;
+static SitCssProvider *provider = NULL;
 
 static void
-close_window (GtkWidget *widget)
+close_window (SitWidget *widget)
 {
   /* Reset the state */
   for (int i = 0; i < N_FACES; i++)
     faces[i].face = NULL;
 
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (),
-                                                 GTK_STYLE_PROVIDER (provider));
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
+                                                 SIT_STYLE_PROVIDER (provider));
   provider = NULL;
 
   demo_window = NULL;
 }
 
-static GtkWidget *
-create_demo_window (GtkWidget *do_widget)
+static SitWidget *
+create_demo_window (SitWidget *do_widget)
 {
-  GtkWidget *window, *sw, *fixed, *cube;
+  SitWidget *window, *sw, *fixed, *cube;
 
-  window = gtk_window_new ();
-  gtk_window_set_display (GTK_WINDOW (window),  gtk_widget_get_display (do_widget));
-  gtk_window_set_title (GTK_WINDOW (window), "Fixed Layout ‐ Cube");
-  gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
+  window = sit_window_new ();
+  sit_window_set_display (SIT_WINDOW (window),  sit_widget_get_display (do_widget));
+  sit_window_set_title (SIT_WINDOW (window), "Fixed Layout ‐ Cube");
+  sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
   g_signal_connect (window, "destroy", G_CALLBACK (close_window), NULL);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sw = sit_scrolled_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
-  fixed = gtk_fixed_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), fixed);
-  gtk_widget_set_halign (GTK_WIDGET (fixed), GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (GTK_WIDGET (fixed), GTK_ALIGN_CENTER);
+  fixed = sit_fixed_new ();
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), fixed);
+  sit_widget_set_halign (SIT_WIDGET (fixed), SIT_ALIGN_CENTER);
+  sit_widget_set_valign (SIT_WIDGET (fixed), SIT_ALIGN_CENTER);
 
   cube = create_faces ();
-  gtk_fixed_put (GTK_FIXED (fixed), cube, 0, 0);
-  gtk_widget_set_overflow (fixed, GTK_OVERFLOW_VISIBLE);
+  sit_fixed_put (SIT_FIXED (fixed), cube, 0, 0);
+  sit_widget_set_overflow (fixed, SIT_OVERFLOW_VISIBLE);
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_resource (provider, "/fixed/fixed.css");
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_resource (provider, "/fixed/fixed.css");
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
                                               800);
   g_object_unref (provider);
 
   return window;
 }
 
-GtkWidget*
-do_fixed (GtkWidget *do_widget)
+SitWidget*
+do_fixed (SitWidget *do_widget)
 {
   if (demo_window == NULL)
     demo_window = create_demo_window (do_widget);
 
-  if (!gtk_widget_get_visible (demo_window))
-    gtk_widget_set_visible (demo_window, TRUE);
+  if (!sit_widget_get_visible (demo_window))
+    sit_widget_set_visible (demo_window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (demo_window));
+    sit_window_destroy (SIT_WINDOW (demo_window));
 
   return demo_window;
 }

@@ -1,8 +1,8 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "filter_paintable.h"
 
-struct _GtkFilterPaintable
+struct _SitFilterPaintable
 {
   GObject parent_instance;
 
@@ -21,7 +21,7 @@ struct _GtkFilterPaintable
   GskComponentTransfer *alpha_transfer;
 };
 
-struct _GtkFilterPaintableClass
+struct _SitFilterPaintableClass
 {
   GObjectClass parent_class;
 };
@@ -49,12 +49,12 @@ static GParamSpec *props[NUM_PROPERTIES] = { 0, };
 #define B 0.0722
 
 static void
-gtk_filter_paintable_snapshot (GdkPaintable *paintable,
+sit_filter_paintable_snapshot (GdkPaintable *paintable,
                                GdkSnapshot  *snapshot,
                                double        width,
                                double        height)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (paintable);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (paintable);
   GskComponentTransfer *identity;
 
   identity = gsk_component_transfer_new_identity ();
@@ -64,7 +64,7 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
       graphene_matrix_t matrix;
 
       graphene_matrix_init_scale (&matrix, self->brightness, self->brightness, self->brightness);
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
+      sit_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
     }
 
   if (self->contrast != 1)
@@ -76,7 +76,7 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
 
       graphene_vec4_init (&offset, 0.5 - 0.5 * self->contrast, 0.5 - 0.5 * self->contrast, 0.5 - 0.5 * self->contrast, 0.0);
 
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, &offset);
+      sit_snapshot_push_color_matrix (snapshot, &matrix, &offset);
     }
 
   if (self->saturation != 1)
@@ -90,7 +90,7 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
                                        B - B * value, B - B * value, B + (1.0 - B) * value, 0.0,
                                        0.0, 0.0, 0.0, 1.0
                                        });
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
+      sit_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
     }
 
   if (self->sepia != 0)
@@ -104,7 +104,7 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
                                        0.189 * value, 0.168 * value, 1.0 - 0.869 * value, 0.0,
                                        0.0, 0.0, 0.0, 1.0
                                        });
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
+      sit_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
     }
 
   if (self->invert != 0)
@@ -116,7 +116,7 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
 
       graphene_vec4_init (&offset, self->invert, self->invert, self->invert, 0);
 
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, &offset);
+      sit_snapshot_push_color_matrix (snapshot, &matrix, &offset);
     }
 
   if (self->rotate != 0)
@@ -141,92 +141,92 @@ gtk_filter_paintable_snapshot (GdkPaintable *paintable,
                                        0, 0, 0, 1
                                        });
 
-      gtk_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
+      sit_snapshot_push_color_matrix (snapshot, &matrix, graphene_vec4_zero ());
     }
 
   if (!gsk_component_transfer_equal (self->red_transfer, identity) ||
       !gsk_component_transfer_equal (self->green_transfer, identity) ||
       !gsk_component_transfer_equal (self->blue_transfer, identity) ||
       !gsk_component_transfer_equal (self->alpha_transfer, identity))
-    gtk_snapshot_push_component_transfer (snapshot,
+    sit_snapshot_push_component_transfer (snapshot,
                                           self->red_transfer,
                                           self->green_transfer,
                                           self->blue_transfer,
                                           self->alpha_transfer);
 
   if (self->blur != 0)
-    gtk_snapshot_push_blur (snapshot, self->blur);
+    sit_snapshot_push_blur (snapshot, self->blur);
 
-  gtk_snapshot_append_texture (snapshot, self->texture,
+  sit_snapshot_append_texture (snapshot, self->texture,
                                &GRAPHENE_RECT_INIT (0, 0,
                                                     gdk_texture_get_width (self->texture),
                                                     gdk_texture_get_height (self->texture)));
 
   if (self->blur != 0)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (!gsk_component_transfer_equal (self->red_transfer, identity) ||
       !gsk_component_transfer_equal (self->green_transfer, identity) ||
       !gsk_component_transfer_equal (self->blue_transfer, identity) ||
       !gsk_component_transfer_equal (self->alpha_transfer, identity))
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->saturation != 1)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->sepia != 0)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->contrast != 1)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->brightness != 1)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->invert != 0)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   if (self->rotate != 0)
-    gtk_snapshot_pop (snapshot);
+    sit_snapshot_pop (snapshot);
 
   gsk_component_transfer_free (identity);
 }
 
 static int
-gtk_filter_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_filter_paintable_get_intrinsic_width (GdkPaintable *paintable)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (paintable);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (paintable);
 
   return gdk_texture_get_width (self->texture);
 }
 
 static int
-gtk_filter_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_filter_paintable_get_intrinsic_height (GdkPaintable *paintable)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (paintable);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (paintable);
 
   return gdk_texture_get_height (self->texture);
 }
 
 static void
-gtk_filter_paintable_paintable_init (GdkPaintableInterface *iface)
+sit_filter_paintable_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_filter_paintable_snapshot;
-  iface->get_intrinsic_width = gtk_filter_paintable_get_intrinsic_width;
-  iface->get_intrinsic_height = gtk_filter_paintable_get_intrinsic_height;
+  iface->snapshot = sit_filter_paintable_snapshot;
+  iface->get_intrinsic_width = sit_filter_paintable_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_filter_paintable_get_intrinsic_height;
 }
 
-G_DEFINE_TYPE_WITH_CODE (GtkFilterPaintable, gtk_filter_paintable, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitFilterPaintable, sit_filter_paintable, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_filter_paintable_paintable_init))
+                                                sit_filter_paintable_paintable_init))
 
 static void
-gtk_filter_paintable_get_property (GObject    *object,
+sit_filter_paintable_get_property (GObject    *object,
                                    guint       prop_id,
                                    GValue     *value,
                                    GParamSpec *pspec)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (object);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (object);
 
   switch (prop_id)
     {
@@ -273,12 +273,12 @@ gtk_filter_paintable_get_property (GObject    *object,
 }
 
 static void
-gtk_filter_paintable_set_property (GObject      *object,
+sit_filter_paintable_set_property (GObject      *object,
                                    guint         prop_id,
                                    const GValue *value,
                                    GParamSpec   *pspec)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (object);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (object);
 
   switch (prop_id)
     {
@@ -331,9 +331,9 @@ gtk_filter_paintable_set_property (GObject      *object,
 }
 
 static void
-gtk_filter_paintable_finalize (GObject *object)
+sit_filter_paintable_finalize (GObject *object)
 {
-  GtkFilterPaintable *self = GTK_FILTER_PAINTABLE (object);
+  SitFilterPaintable *self = SIT_FILTER_PAINTABLE (object);
 
   g_object_unref (self->texture);
   gsk_component_transfer_free (self->red_transfer);
@@ -341,17 +341,17 @@ gtk_filter_paintable_finalize (GObject *object)
   gsk_component_transfer_free (self->blue_transfer);
   gsk_component_transfer_free (self->alpha_transfer);
 
-  G_OBJECT_CLASS (gtk_filter_paintable_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_filter_paintable_parent_class)->finalize (object);
 }
 
 static void
-gtk_filter_paintable_class_init (GtkFilterPaintableClass *klass)
+sit_filter_paintable_class_init (SitFilterPaintableClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->finalize = gtk_filter_paintable_finalize;
-  object_class->set_property = gtk_filter_paintable_set_property;
-  object_class->get_property = gtk_filter_paintable_get_property;
+  object_class->finalize = sit_filter_paintable_finalize;
+  object_class->set_property = sit_filter_paintable_set_property;
+  object_class->get_property = sit_filter_paintable_get_property;
 
   props[PROP_TEXTURE]    = g_param_spec_object ("texture", NULL, NULL,
                                                 GDK_TYPE_TEXTURE,
@@ -394,7 +394,7 @@ gtk_filter_paintable_class_init (GtkFilterPaintableClass *klass)
 }
 
 static void
-gtk_filter_paintable_init (GtkFilterPaintable *image)
+sit_filter_paintable_init (SitFilterPaintable *image)
 {
   image->texture = gdk_texture_new_from_resource ("/image_filtering/portland-rose.jpg");
   image->brightness = 1;

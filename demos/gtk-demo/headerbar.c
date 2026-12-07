@@ -1,69 +1,69 @@
 /* Header Bar
- * #Keywords: GtkWindowHandle, GtkWindowControls
+ * #Keywords: SitWindowHandle, SitWindowControls
  *
- * GtkHeaderBar is a container that is suitable for implementing
+ * SitHeaderBar is a container that is suitable for implementing
  * window titlebars. One of its features is that it can position
  * a title centered with regard to the full width, regardless of
  * variable-width content at the left or right.
  *
- * It is commonly used with gtk_window_set_titlebar()
+ * It is commonly used with sit_window_set_titlebar()
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-GtkWidget *
-do_headerbar (GtkWidget *do_widget)
+SitWidget *
+do_headerbar (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *header;
-  GtkWidget *button;
-  GtkWidget *box;
-  GtkWidget *content;
+  static SitWidget *window = NULL;
+  SitWidget *header;
+  SitWidget *button;
+  SitWidget *box;
+  SitWidget *content;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),  gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Welcome to the Hotel California");
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),  sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Welcome to the Hotel California");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
 
-      header = gtk_header_bar_new ();
+      header = sit_header_bar_new ();
 
-      button = gtk_button_new_from_icon_name ("mail-send-receive-symbolic");
-      gtk_widget_set_tooltip_text (button, "Check out");
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), button);
+      button = sit_button_new_from_icon_name ("mail-send-receive-symbolic");
+      sit_widget_set_tooltip_text (button, "Check out");
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), button);
 
-      box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_widget_add_css_class (box, "linked");
-      button = gtk_button_new_from_icon_name ("go-previous-symbolic");
-      gtk_widget_set_tooltip_text (button, "Back");
-      gtk_box_append (GTK_BOX (box), button);
-      button = gtk_button_new_from_icon_name ("go-next-symbolic");
-      gtk_widget_set_tooltip_text (button, "Forward");
-      gtk_box_append (GTK_BOX (box), button);
+      box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_widget_add_css_class (box, "linked");
+      button = sit_button_new_from_icon_name ("go-previous-symbolic");
+      sit_widget_set_tooltip_text (button, "Back");
+      sit_box_append (SIT_BOX (box), button);
+      button = sit_button_new_from_icon_name ("go-next-symbolic");
+      sit_widget_set_tooltip_text (button, "Forward");
+      sit_box_append (SIT_BOX (box), button);
 
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), box);
-      button = gtk_switch_new ();
-      gtk_accessible_update_property (GTK_ACCESSIBLE (button),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Change something",
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), box);
+      button = sit_switch_new ();
+      sit_accessible_update_property (SIT_ACCESSIBLE (button),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Change something",
                                       -1);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), button);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), button);
 
-      gtk_window_set_titlebar (GTK_WINDOW (window), header);
+      sit_window_set_titlebar (SIT_WINDOW (window), header);
 
-      content = gtk_text_view_new ();
-      gtk_accessible_update_property (GTK_ACCESSIBLE (content),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Content",
+      content = sit_text_view_new ();
+      sit_accessible_update_property (SIT_ACCESSIBLE (content),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Content",
                                       -1);
-      gtk_window_set_child (GTK_WINDOW (window), content);
+      sit_window_set_child (SIT_WINDOW (window), content);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

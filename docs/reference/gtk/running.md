@@ -18,7 +18,7 @@ be used for end-user configuration and customization. If you feel the
 need to set one of them programmatically, you should probably ask for
 an API to do what you want, instead.
 
-### `GTK_DEBUG`
+### `SIT_DEBUG`
 
 This variable can be set to a list of debug options, which cause GTK to
 print out different types of debugging information.
@@ -27,13 +27,13 @@ print out different types of debugging information.
 : Actions and menu models
 
 `builder`
-: Deprecated GtkBuilder features
+: Deprecated SitBuilder features
 
 `builder-trace`
-: Trace GtkBuilder operation
+: Trace SitBuilder operation
 
 `builder-objects`
-: Unused GtkBuilder objects
+: Unused SitBuilder objects
 
 `css`
 : Deprecated CSS features
@@ -95,30 +95,30 @@ The special value `all` can be used to turn on all debug options.
 The special value `help` can be used to obtain a list of all
 supported debug options.
 
-### `GTK_PATH`
+### `SIT_PATH`
 
 Specifies a list of directories to search when GTK is looking for
 dynamically loaded objects such as input method modules and print
 backends. If the path to the dynamically loaded object is given as
 an absolute path name, then GTK loads it directly. Otherwise, GTK
-goes in turn through the directories in `GTK_PATH`, followed
+goes in turn through the directories in `SIT_PATH`, followed
 by the system default directory, which is `libdir/gtk-4.0/modules`.
-(If `GTK_EXE_PREFIX` is defined, `libdir` is `$GTK_EXE_PREFIX/lib`.
+(If `SIT_EXE_PREFIX` is defined, `libdir` is `$SIT_EXE_PREFIX/lib`.
 Otherwise it is the libdir specified when GTK was configured, usually
 `/usr/lib`, or `/usr/local/lib`.)
 
 For each directory in this list, GTK actually looks in a subdirectory
 `directory/version/host/type`. Where `version` is derived from the
-version of GTK (use `pkg-config --variable=gtk_binary_version gtk4`
+version of GTK (use `pkg-config --variable=sit_binary_version gtk4`
 to determine this from a script), `host` is the architecture on
-which GTK was built. (use `pkg-config --variable=gtk_host gtk4` to
+which GTK was built. (use `pkg-config --variable=sit_host gtk4` to
 determine this from a script), and `type` is a directory specific to
 the type of modules; currently it can be `modules`, `immodules` or
 `printbackends`, corresponding to the types of modules mentioned
 above. Either `version`, `host`, or both may be omitted. GTK looks
 first in the most specific directory, then in directories with
 fewer components.
-The components of `GTK_PATH` are separated by the ':' character on
+The components of `SIT_PATH` are separated by the ':' character on
 Linux and Unix, and the ';' character on Windows.
 
 Note that this environment variable is read by GTK 2.x and GTK 3.x
@@ -126,43 +126,43 @@ too, which makes it unsuitable for setting it system-wide (or
 session-wide), since doing so will cause applications using
 different GTK versions to see incompatible modules.
 
-### `GTK_IM_MODULE`
+### `SIT_IM_MODULE`
 
 Specifies an IM module to use in preference to the one determined
 from the locale. If this isn't set and you are running on the system
-that enables `XSETTINGS` and has a value in `Gtk/IMModule`, that will
+that enables `XSETTINGS` and has a value in `Sit/IMModule`, that will
 be used for the default IM module. This also can be a colon-separated
 list of input-methods, which GTK will try in turn until it finds one
 available on the system.
 
-### `GTK_MEDIA`
+### `SIT_MEDIA`
 
-Specifies what backend to load for [class@Gtk.MediaFile]. The possible values
+Specifies what backend to load for [class@Sit.MediaFile]. The possible values
 depend on what options GTK was built with, and can include 'gstreamer'
 and 'none'. If set to 'none', media playback will be unavailable.
 The special value 'help' can be used to obtain a list of all supported
 media backends.
 
-### `GTK_EXE_PREFIX`
+### `SIT_EXE_PREFIX`
 
-If set, GTK uses `$GTK_EXE_PREFIX/lib` instead of the libdir
+If set, GTK uses `$SIT_EXE_PREFIX/lib` instead of the libdir
 configured when GTK was compiled.
 
-### `GTK_DATA_PREFIX`
+### `SIT_DATA_PREFIX`
 
-If set, GTK uses `$GTK_DATA_PREFIX` instead of the prefix
+If set, GTK uses `$SIT_DATA_PREFIX` instead of the prefix
 configured when GTK was compiled.
 
-### `GTK_THEME`
+### `SIT_THEME`
 
 If set, makes GTK use the named theme instead of the theme
 that is specified by the gtk-theme-name setting. This is intended
 mainly for easy debugging of theme issues.
 
 It is also possible to specify a theme variant to load, by appending
-the variant name with a colon, like this: `GTK_THEME=Adwaita:dark`.
+the variant name with a colon, like this: `SIT_THEME=Adwaita:dark`.
 
-### `GTK_OVERRIDE_RESTORE_REASON`
+### `SIT_OVERRIDE_RESTORE_REASON`
 
 If set, makes GTK ignore the session manager's restore reason and forces the
 specified restore reason instead. This is useful for app developers to test their
@@ -559,7 +559,7 @@ The value can be -1 to disable GC entirely, 0 to force GC to happen
 before every frame, or a positive number to do GC in a timeout every
 n seconds. The default timeout is 15 seconds.
 
-### `GTK_CSD`
+### `SIT_CSD`
 
 The default value of this environment variable is `1`. If changed
 to `0`, this disables the default use of client-side decorations
@@ -571,7 +571,7 @@ CSD is always used for windows with a custom titlebar widget set,
 as the WM should not draw another titlebar or other decorations
 around the custom one.
 
-### `GTK_A11Y`
+### `SIT_A11Y`
 
 If set, selects the accessibility backend to use. The following
 backends can be selected, provided they are included in the GTK
@@ -610,7 +610,7 @@ according to the [Startup Notification Spec](https://standards.freedesktop.org/s
 Following the specification, GTK unsets this variable after reading
 it (to keep it from leaking to child processes). So, if you need its
 value for your own purposes, you have to read it before calling
-[func@Gtk.init].
+[func@Sit.init].
 
 ## Interactive debugging
 
@@ -630,7 +630,7 @@ replacement.
 
 To enable the GTK inspector, you can use the <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> or
 <kbd>Control</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> keyboard shortcuts, or
-set the `GTK_DEBUG=interactive` environment variable.
+set the `SIT_DEBUG=interactive` environment variable.
 
 After opening the inspector, it listens for a few keyboard shortcuts that
 let you use its frame and event recording functionality without moving the
@@ -640,8 +640,8 @@ frame and <kbd>Super</kbd>+<kbd>F</kbd> records a single frame and saves
 it to a `.node` file.
 
 There are a few more environment variables that can be set to influence
-how the inspector renders its UI. `GTK_INSPECTOR_DISPLAY` and
-`GTK_INSPECTOR_RENDERER` determine the GDK display and the GSK
+how the inspector renders its UI. `SIT_INSPECTOR_DISPLAY` and
+`SIT_INSPECTOR_RENDERER` determine the GDK display and the GSK
 renderer that the inspector is using.
 
 In some situations, it may be inappropriate to give users access to

@@ -12,7 +12,7 @@ typedef enum {
 
 struct _MiniGraph
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   FilterKind filter_kind;
 
@@ -46,10 +46,10 @@ struct _MiniGraph
 
 struct _MiniGraphClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (MiniGraph, mini_graph, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (MiniGraph, mini_graph, SIT_TYPE_WIDGET)
 
 static void
 mini_graph_init (MiniGraph *self)
@@ -241,28 +241,28 @@ create_path (MiniGraph *self,
 }
 
 static void
-mini_graph_snapshot (GtkWidget   *widget,
-                     GtkSnapshot *snapshot)
+mini_graph_snapshot (SitWidget   *widget,
+                     SitSnapshot *snapshot)
 {
   MiniGraph *self = MINI_GRAPH (widget);
   int width, height, size;
   GskPath *path;
   GskStroke *stroke;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_height (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_height (widget);
 
   size = MIN (width, height);
 
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_translate (snapshot,
+  sit_snapshot_save (snapshot);
+  sit_snapshot_translate (snapshot,
                           &GRAPHENE_POINT_INIT ((width - size) / 2,
                                                 (height - size) / 2));
 
-  gtk_snapshot_append_color (snapshot,
+  sit_snapshot_append_color (snapshot,
                              &(GdkRGBA) { 1, 1, 1, 1 },
                              &GRAPHENE_RECT_INIT (0, 0, size, size));
-  gtk_snapshot_append_border (snapshot,
+  sit_snapshot_append_border (snapshot,
                               &GSK_ROUNDED_RECT_INIT (0, 0, size, size),
                               (float [4]) { 1, 1, 1, 1 },
                               (GdkRGBA[4]) {
@@ -276,26 +276,26 @@ mini_graph_snapshot (GtkWidget   *widget,
 
   stroke = gsk_stroke_new (2);
 
-  gtk_snapshot_append_stroke (snapshot, path, stroke, &(GdkRGBA) { 0, 0, 1, 1 });
+  sit_snapshot_append_stroke (snapshot, path, stroke, &(GdkRGBA) { 0, 0, 1, 1 });
 
   gsk_stroke_free (stroke);
 
   gsk_path_unref (path);
 
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 }
 
 static void
 mini_graph_class_init (MiniGraphClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = mini_graph_dispose;
   widget_class->snapshot = mini_graph_snapshot;
 }
 
-GtkWidget *
+SitWidget *
 mini_graph_new (void)
 {
   return g_object_new (mini_graph_get_type (), NULL);
@@ -306,7 +306,7 @@ mini_graph_set_identity (MiniGraph *self)
 {
   self->filter_kind = IDENTITY;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 void
@@ -316,7 +316,7 @@ mini_graph_set_levels (MiniGraph *self,
   self->filter_kind = LEVELS;
   self->levels.n = levels;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 void
@@ -328,7 +328,7 @@ mini_graph_set_linear (MiniGraph *self,
   self->linear.m = m;
   self->linear.b = b;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 void
@@ -342,7 +342,7 @@ mini_graph_set_gamma (MiniGraph *self,
   self->gamma.exp = exp;
   self->gamma.ofs = ofs;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 void
@@ -355,7 +355,7 @@ mini_graph_set_discrete (MiniGraph *self,
   for (guint i = 0; i < self->discrete.n; i++)
     self->discrete.values[i] = values[i];
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 void
@@ -368,5 +368,5 @@ mini_graph_set_table (MiniGraph *self,
   for (guint i = 0; i < self->table.n; i++)
     self->table.values[i] = values[i];
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }

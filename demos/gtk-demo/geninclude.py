@@ -15,7 +15,7 @@ def wordify(s):
 def is_keyword(s):
     if s == "GTK":
       return False
-    elif s.startswith(("Gtk", "Gdk", "Pango")):
+    elif s.startswith(("Sit", "Gdk", "Pango")):
         return True
     elif s.startswith("G") and s[1].isupper():
         return True
@@ -27,7 +27,7 @@ in_files = sys.argv[2:]
 
 
 file_output = """
-typedef GtkWidget *(*GDoDemoFunc) (GtkWidget *do_widget);
+typedef SitWidget *(*GDoDemoFunc) (SitWidget *do_widget);
 
 typedef struct _DemoData DemoData;
 
@@ -60,7 +60,7 @@ for demo_file in in_files:
                 keywords = keywords.union(set(filter(is_keyword, map(wordify, line.replace ("* ", "").split()))))
             line = f.readline().strip()
 
-    file_output += "GtkWidget *do_" + demo_name + " (GtkWidget *do_widget);\n"
+    file_output += "SitWidget *do_" + demo_name + " (SitWidget *do_widget);\n"
     demos.append((demo_name, title, keywords, filename, "do_" + demo_name, -1))
 
 # Generate a List of "Parent names"
@@ -100,7 +100,7 @@ for parent in parents:
 # Sort demos by title
 demos = sorted(demos, key=lambda x: x[1])
 
-file_output += "\nDemoData gtk_demos[] = {\n"
+file_output += "\nDemoData sit_demos[] = {\n"
 for demo in demos:
     # Do not generate one of these for demos with a parent demo
     if "/" not in demo[1]:

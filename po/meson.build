@@ -27,4 +27,4 @@ xgettext_args = [
   '--flag=gtk_alert_dialog_new:1:c-format',
 ]
 
-i18n.gettext('gtk40', args: xgettext_args)
+i18n.gettext('sit1', args: xgettext_args)

@@ -1,43 +1,43 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gstdio.h>
 
 static void
-print_hello (GtkWidget *widget,
+print_hello (SitWidget *widget,
              gpointer   data)
 {
   g_print ("Hello World\n");
 }
 
 static void
-quit_cb (GtkWidget *widget, gpointer data)
+quit_cb (SitWidget *widget, gpointer data)
 {
-  GtkWindow *window = data;
+  SitWindow *window = data;
 
-  gtk_window_close (window);
+  sit_window_close (window);
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  /* Construct a GtkBuilder instance and load our UI description */
-  GtkBuilder *builder = gtk_builder_new ();
-  gtk_builder_add_from_file (builder, "builder.ui", NULL);
+  /* Construct a SitBuilder instance and load our UI description */
+  SitBuilder *builder = sit_builder_new ();
+  sit_builder_add_from_file (builder, "builder.ui", NULL);
 
   /* Connect signal handlers to the constructed widgets. */
-  GObject *window = gtk_builder_get_object (builder, "window");
-  gtk_window_set_application (GTK_WINDOW (window), app);
+  GObject *window = sit_builder_get_object (builder, "window");
+  sit_window_set_application (SIT_WINDOW (window), app);
 
-  GObject *button = gtk_builder_get_object (builder, "button1");
+  GObject *button = sit_builder_get_object (builder, "button1");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
-  button = gtk_builder_get_object (builder, "button2");
+  button = sit_builder_get_object (builder, "button2");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
-  button = gtk_builder_get_object (builder, "quit");
+  button = sit_builder_get_object (builder, "quit");
   g_signal_connect_swapped (button, "clicked", G_CALLBACK (quit_cb), window);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 
@@ -45,11 +45,11 @@ int
 main (int   argc,
       char *argv[])
 {
-#ifdef GTK_SRCDIR
-  g_chdir (GTK_SRCDIR);
+#ifdef SIT_SRCDIR
+  g_chdir (SIT_SRCDIR);
 #endif
 
-  GtkApplication *app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  SitApplication *app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
 
   int status = g_application_run (G_APPLICATION (app), argc, argv);

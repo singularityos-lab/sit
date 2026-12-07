@@ -77,7 +77,7 @@ G_DEFINE_QUARK (gdk-texture-error-quark, gdk_texture_error)
 
 /* HACK: So we don't need to include any (not-yet-created) GSK or GTK headers */
 void
-gtk_snapshot_append_texture (GdkSnapshot            *snapshot,
+sit_snapshot_append_texture (GdkSnapshot            *snapshot,
                              GdkTexture             *texture,
                              const graphene_rect_t  *bounds);
 
@@ -127,7 +127,7 @@ gdk_texture_paintable_snapshot (GdkPaintable *paintable,
 {
   GdkTexture *self = GDK_TEXTURE (paintable);
 
-  gtk_snapshot_append_texture (snapshot,
+  sit_snapshot_append_texture (snapshot,
                                self,
                                &GRAPHENE_RECT_INIT (0, 0, width, height));
 }

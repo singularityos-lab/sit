@@ -18,7 +18,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 static GQuark changes_quark;
@@ -57,7 +57,7 @@ section_model_to_string (GListModel *model)
   GString *string;
   guint i, s, e;
 
-  if (!GTK_IS_SECTION_MODEL (model))
+  if (!SIT_IS_SECTION_MODEL (model))
     return model_to_string (model);
 
   string = g_string_new (NULL);
@@ -65,7 +65,7 @@ section_model_to_string (GListModel *model)
   i = 0;
   while (i < g_list_model_get_n_items (model))
     {
-      gtk_section_model_get_section (GTK_SECTION_MODEL (model), i, &s, &e);
+      sit_section_model_get_section (SIT_SECTION_MODEL (model), i, &s, &e);
       g_assert_true (s == i);
 
       if (i > 0)
@@ -252,15 +252,15 @@ free_changes (gpointer data)
   g_string_free (changes, TRUE);
 }
 
-static GtkSliceListModel *
+static SitSliceListModel *
 new_model (GListModel *store, guint offset, guint size)
 {
-  GtkSliceListModel *result;
+  SitSliceListModel *result;
   GString *changes;
 
   if (store)
     g_object_ref (store);
-  result = gtk_slice_list_model_new (store, offset, size);
+  result = sit_slice_list_model_new (store, offset, size);
 
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT (result), changes_quark, changes, free_changes);
@@ -274,7 +274,7 @@ new_model (GListModel *store, guint offset, guint size)
 static void
 test_create_empty (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
 
   slice = new_model (NULL, 0, 0);
   assert_model (slice, "");
@@ -286,7 +286,7 @@ test_create_empty (void)
 static void
 test_create (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   store = new_store (1, 5, 2);
@@ -306,7 +306,7 @@ test_create (void)
 static void
 test_set_model (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   slice = new_model (NULL, 0, 2);
@@ -314,11 +314,11 @@ test_set_model (void)
   assert_changes (slice, "");
 
   store = new_store (1, 7, 2);
-  gtk_slice_list_model_set_model (slice, G_LIST_MODEL (store));
+  sit_slice_list_model_set_model (slice, G_LIST_MODEL (store));
   assert_model (slice, "1 3");
   assert_changes (slice, "0+2*");
 
-  gtk_slice_list_model_set_model (slice, NULL);
+  sit_slice_list_model_set_model (slice, NULL);
   assert_model (slice, "");
   assert_changes (slice, "0-2*");
 
@@ -329,7 +329,7 @@ test_set_model (void)
 static void
 test_set_slice (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   store = new_store (1, 7, 2);
@@ -337,19 +337,19 @@ test_set_slice (void)
   assert_model (slice, "1 3 5");
   assert_changes (slice, "");
 
-  gtk_slice_list_model_set_offset (slice, 1);
+  sit_slice_list_model_set_offset (slice, 1);
   assert_model (slice, "3 5 7");
   assert_changes (slice, "0-3+3");
 
-  gtk_slice_list_model_set_size (slice, 2);
+  sit_slice_list_model_set_size (slice, 2);
   assert_model (slice, "3 5");
   assert_changes (slice, "-2*");
 
-  gtk_slice_list_model_set_size (slice, 10);
+  sit_slice_list_model_set_size (slice, 10);
   assert_model (slice, "3 5 7");
   assert_changes (slice, "+2*");
 
-  g_assert_cmpuint (gtk_slice_list_model_get_offset (slice), ==, 1);
+  g_assert_cmpuint (sit_slice_list_model_get_offset (slice), ==, 1);
 
   g_object_unref (store);
   g_object_unref (slice);
@@ -358,7 +358,7 @@ test_set_slice (void)
 static void
 test_changes (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   store = new_store (1, 20, 1);
@@ -405,7 +405,7 @@ test_changes (void)
 static void
 test_bug_added_equals_removed (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   store = new_store (1, 10, 1);
@@ -424,7 +424,7 @@ test_bug_added_equals_removed (void)
 static void
 test_bug_skip_amount (void)
 {
-  GtkSliceListModel *slice;
+  SitSliceListModel *slice;
   GListStore *store;
   
   store = new_store (1, 5, 1);
@@ -473,38 +473,38 @@ static void
 test_sections (void)
 {
   GListStore *store;
-  GtkSortListModel *sorted;
-  GtkSliceListModel *slice;
-  GtkSorter *sorter;
+  SitSortListModel *sorted;
+  SitSliceListModel *slice;
+  SitSorter *sorter;
 
   store = new_store (1, 10, 1);
-  sorted = gtk_sort_list_model_new (G_LIST_MODEL (store),
-                                    GTK_SORTER (gtk_custom_sorter_new (compare, NULL, NULL)));
+  sorted = sit_sort_list_model_new (G_LIST_MODEL (store),
+                                    SIT_SORTER (sit_custom_sorter_new (compare, NULL, NULL)));
   slice = new_model (G_LIST_MODEL (sorted), 0, 10);
   assert_model (slice, "1 2 3 4 5 6 7 8 9 10");
   assert_section_model (slice, "[1 2 3 4 5 6 7 8 9 10]");
   assert_changes (slice, "");
 
-  sorter = GTK_SORTER (gtk_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
-  gtk_sort_list_model_set_section_sorter (sorted, sorter);
+  sorter = SIT_SORTER (sit_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
+  sit_sort_list_model_set_section_sorter (sorted, sorter);
   g_object_unref (sorter);
 
   assert_section_model (slice, "[1 2] [3 4 5] [6 7 8] [9 10]");
   assert_changes (slice, "s0:10");
 
-  gtk_slice_list_model_set_size (slice, 5);
+  sit_slice_list_model_set_size (slice, 5);
 
   assert_section_model (slice, "[1 2] [3 4 5]");
   assert_changes (slice, "5-5*");
 
-  gtk_slice_list_model_set_offset (slice, 1);
+  sit_slice_list_model_set_offset (slice, 1);
   assert_section_model (slice, "[2] [3 4 5] [6]");
   assert_changes (slice, "0-5+5");
 
-  gtk_section_model_sections_changed (GTK_SECTION_MODEL (sorted), 0, 3);
+  sit_section_model_sections_changed (SIT_SECTION_MODEL (sorted), 0, 3);
   assert_changes (slice, "s0:2");
 
-  gtk_section_model_sections_changed (GTK_SECTION_MODEL (sorted), 5, 3);
+  sit_section_model_sections_changed (SIT_SECTION_MODEL (sorted), 5, 3);
   assert_changes (slice, "s4:1");
 
   g_object_unref (slice);

@@ -26,12 +26,12 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-image-tool.h"
 #include "gtk-tool-utils.h"
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -45,13 +45,13 @@ static void
 show_files (char     **filenames,
             gboolean   decorated)
 {
-  GtkWidget *sw;
-  GtkWidget *window;
+  SitWidget *sw;
+  SitWidget *window;
   gboolean done = FALSE;
   GString *title;
-  GtkWidget *box;
+  SitWidget *box;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
   title = g_string_new ("");
@@ -66,42 +66,42 @@ show_files (char     **filenames,
       g_free (name);
     }
 
-  gtk_window_set_decorated (GTK_WINDOW (window), decorated);
-  gtk_window_set_resizable (GTK_WINDOW (window), decorated);
+  sit_window_set_decorated (SIT_WINDOW (window), decorated);
+  sit_window_set_resizable (SIT_WINDOW (window), decorated);
 
-  gtk_window_set_title (GTK_WINDOW (window), title->str);
+  sit_window_set_title (SIT_WINDOW (window), title->str);
   g_string_free (title, TRUE);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (sw), TRUE);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_propagate_natural_width (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (sw), TRUE);
 
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), box);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), box);
 
   for (int i = 0; i < g_strv_length (filenames); i++)
     {
       GdkTexture *texture;
-      GtkWidget *picture;
+      SitWidget *picture;
 
       texture = load_image_file (filenames[i]);
 
-      picture = gtk_picture_new_for_paintable (GDK_PAINTABLE (texture));
-      gtk_picture_set_can_shrink (GTK_PICTURE (picture), FALSE);
-      gtk_picture_set_content_fit (GTK_PICTURE (picture), GTK_CONTENT_FIT_SCALE_DOWN);
+      picture = sit_picture_new_for_paintable (GDK_PAINTABLE (texture));
+      sit_picture_set_can_shrink (SIT_PICTURE (picture), FALSE);
+      sit_picture_set_content_fit (SIT_PICTURE (picture), SIT_CONTENT_FIT_SCALE_DOWN);
 
       if (i > 0)
-        gtk_box_append (GTK_BOX (box), gtk_separator_new (GTK_ORIENTATION_VERTICAL));
+        sit_box_append (SIT_BOX (box), sit_separator_new (SIT_ORIENTATION_VERTICAL));
 
-      gtk_box_append (GTK_BOX (box), picture);
+      sit_box_append (SIT_BOX (box), picture);
 
       g_object_unref (texture);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

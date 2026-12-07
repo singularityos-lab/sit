@@ -22,8 +22,8 @@ if win32_enabled
   extra_update_icon_cache_objs = import('windows').compile_resources(uac_rc)
 endif
 
-gtk_tools = [
-  ['gtk4-path-tool', ['gtk-path-tool.c',
+sit_tools = [
+  ['sit-path-tool', ['gtk-path-tool.c',
                       'gtk-path-tool-decompose.c',
                       'gtk-path-tool-info.c',
                       'gtk-path-tool-render.c',
@@ -32,15 +32,15 @@ gtk_tools = [
                       'gtk-path-tool-show.c',
                       'gtk-path-tool-utils.c',
                       'path-view.c'], [libgtk_dep]],
-  ['gtk4-query-settings', ['gtk-query-settings.c'], [libgtk_dep]],
-  ['gtk4-builder-tool', ['gtk-builder-tool.c',
+  ['sit-query-settings', ['gtk-query-settings.c'], [libgtk_dep]],
+  ['sit-builder-tool', ['gtk-builder-tool.c',
                          'gtk-builder-tool-simplify.c',
                          'gtk-builder-tool-validate.c',
                          'gtk-builder-tool-enumerate.c',
                          'gtk-builder-tool-screenshot.c',
                          'gtk-builder-tool-preview.c',
                          'fake-scope.c'], [libgtk_dep] ],
-  ['gtk4-rendernode-tool', ['gtk-rendernode-tool.c',
+  ['sit-rendernode-tool', ['gtk-rendernode-tool.c',
                         'gtk-rendernode-filter-copypaste.c',
                         'gtk-rendernode-filter-strip.c',
                         'gtk-rendernode-filter-texture.c',
@@ -55,7 +55,7 @@ gtk_tools = [
                         'gtk-rendernode-tool-show.c',
                        'gtk-tool-utils.c',
                         '../testsuite/reftests/reftest-compare.c'], [libgtk_dep] ],
-  ['gtk4-image-tool', ['gtk-image-tool.c',
+  ['sit-image-tool', ['gtk-image-tool.c',
                        'gtk-image-tool-info.c',
                        'gtk-image-tool-compare.c',
                        'gtk-image-tool-convert.c',
@@ -64,15 +64,15 @@ gtk_tools = [
                        'gtk-image-tool-show.c',
                        'gtk-tool-utils.c',
                         '../testsuite/reftests/reftest-compare.c'], [libgtk_dep] ],
-  ['gtk4-update-icon-cache', ['updateiconcache.c', '../gtk/gtkiconcachevalidator.c' ] + extra_update_icon_cache_objs, [ libgtk_dep ] ],
-  ['gtk4-encode-symbolic-svg', ['encodesymbolic.c'], [ libgtk_static_dep ] ],
+  ['sit-update-icon-cache', ['updateiconcache.c', '../sit/siticoncachevalidator.c' ] + extra_update_icon_cache_objs, [ libgtk_dep ] ],
+  ['sit-encode-symbolic-svg', ['encodesymbolic.c'], [ libgtk_static_dep ] ],
 ]
 
 if os_unix
-  gtk_tools += [['gtk4-launch', ['gtk-launch.c'], [libgtk_dep]]]
+  sit_tools += [['sit-launch', ['gtk-launch.c'], [libgtk_dep]]]
 endif
 
-foreach tool: gtk_tools
+foreach tool: sit_tools
   tool_name = tool.get(0)
   tool_srcs = tool.get(1)
   tool_deps = tool.get(2)
@@ -90,13 +90,13 @@ foreach tool: gtk_tools
 endforeach
 
 # Data to install
-install_data('gtk4builder.rng', install_dir: gtk_datadir / 'gtk-4.0')
+install_data('gtk4builder.rng', install_dir: sit_datadir / 'sit-1')
 
 install_data([
     'gtk4builder.loc',
     'gtk4builder.its',
   ],
-  install_dir: gtk_datadir / 'gettext/its',
+  install_dir: sit_datadir / 'gettext/its',
 )
 
 if bash.found()

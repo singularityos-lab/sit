@@ -60,7 +60,7 @@
  * Represents a rectangular region on the screen.
  *
  * It’s a low-level object, used to implement high-level objects
- * such as [GtkWindow](../gtk4/class.Window.html).
+ * such as [SitWindow](../gtk4/class.Window.html).
  *
  * The surfaces you see in practice are either [iface@Gdk.Toplevel] or
  * [iface@Gdk.Popup], and those interfaces provide much of the required
@@ -1676,7 +1676,7 @@ gdk_surface_get_device_position (GdkSurface       *surface,
  * For toplevel surfaces, withdraws them, so they will no longer be
  * known to the window manager; for all surfaces, unmaps them, so
  * they won’t be displayed. Normally done automatically as
- * part of [gtk_widget_hide()](../gtk4/method.Widget.hide.html).
+ * part of [sit_widget_hide()](../gtk4/method.Widget.hide.html).
  */
 void
 gdk_surface_hide (GdkSurface *surface)
@@ -2625,7 +2625,7 @@ gdk_surface_update_opaque_region (GdkSurface *self)
  * GTK will update this property automatically if the @surface background
  * is opaque, as we know where the opaque regions are. If your surface
  * background is not opaque, please update this property in your
- * [GtkWidgetClass.css_changed](../gtk4/vfunc.Widget.css_changed.html) handler.
+ * [SitWidgetClass.css_changed](../gtk4/vfunc.Widget.css_changed.html) handler.
  *
  * Deprecated: 4.16: GDK can figure out the opaque parts of a window itself
  *   by inspecting the contents that are drawn.

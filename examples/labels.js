@@ -1,20 +1,20 @@
 #!/usr/bin/env -S GI_TYPELIB_PATH=${PWD}/build/gtk:${GI_TYPELIB_PATH} LD_PRELOAD=${LD_PRELOAD}:${PWD}/build/gtk/libgtk-4.so gjs
 
-imports.gi.versions['Gtk'] = '4.0';
+imports.gi.versions['Sit'] = '4.0';
 
 const GObject = imports.gi.GObject;
-const Gtk = imports.gi.Gtk;
+const Sit = imports.gi.Sit;
 
 const DemoWidget = GObject.registerClass({
   GTypeName: 'DemoWidget',
-  }, class DemoWidget extends Gtk.Widget {
+  }, class DemoWidget extends Sit.Widget {
 
   _init(params = {}) {
        super._init(params);
 
-       let layout_manager = new Gtk.GridLayout ();
+       let layout_manager = new Sit.GridLayout ();
        this.set_layout_manager (layout_manager);
-       this.label1 = new Gtk.Label({ label: "Red",
+       this.label1 = new Sit.Label({ label: "Red",
                                      hexpand: true,
                                      vexpand: true });
        this.label1.set_parent (this);
@@ -22,7 +22,7 @@ const DemoWidget = GObject.registerClass({
        child1.set_row (0);
        child1.set_column (0);
 
-       this.label2 = new Gtk.Label({ label: "Green",
+       this.label2 = new Sit.Label({ label: "Green",
                                      hexpand: true,
                                      vexpand: true });
        this.label2.set_parent (this);
@@ -33,12 +33,12 @@ const DemoWidget = GObject.registerClass({
 });
 
 // Create a new application
-let app = new Gtk.Application({ application_id: 'org.gtk.exampleapp' });
+let app = new Sit.Application({ application_id: 'org.gtk.exampleapp' });
 
 // When the application is launched…
 app.connect('activate', () => {
     // … create a new window …
-    let win = new Gtk.ApplicationWindow({ application: app });
+    let win = new Sit.ApplicationWindow({ application: app });
     // … with a button in it …
     let widget = new DemoWidget();
     win.set_child(widget);

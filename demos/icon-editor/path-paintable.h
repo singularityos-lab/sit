@@ -21,16 +21,16 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
-#include "gtk/gtksvgprivate.h"
+#include <sit/sit.h>
+#include "sit/sitsvgprivate.h"
 #include <stdint.h>
 
 typedef enum
 {
-  GTK_4_0,
-  GTK_4_20,
-  GTK_4_22,
-} GtkCompatibility;
+  SIT_4_0,
+  SIT_4_20,
+  SIT_4_22,
+} SitCompatibility;
 
 #define NO_STATES 0
 #define ALL_STATES G_MAXUINT64
@@ -146,7 +146,7 @@ void            path_paintable_get_attach_path     (PathPaintable   *self,
                                                     size_t          *to,
                                                     double          *pos);
 
-GtkCompatibility
+SitCompatibility
                 path_paintable_get_compatibility   (PathPaintable   *self);
 
 Shape *         path_paintable_get_shape           (PathPaintable   *self,
@@ -166,7 +166,7 @@ void            path_paintable_paths_changed       (PathPaintable   *self);
 Shape *         shape_duplicate                    (Shape *shape);
 gboolean        shape_is_graphical                 (Shape *shape);
 
-GtkIconPaintable *
+SitIconPaintable *
                 path_paintable_get_icon_paintable  (PathPaintable *self);
 
 void            path_paintable_set_playing         (PathPaintable *self,

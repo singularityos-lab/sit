@@ -26,7 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-image-tool.h"
 
 
@@ -98,7 +98,7 @@ main (int argc, const char *argv[])
 
   g_log_set_writer_func (log_writer_func, NULL, NULL);
 
-  gtk_init_check ();
+  sit_init_check ();
 
   if (argc < 2)
     usage ();

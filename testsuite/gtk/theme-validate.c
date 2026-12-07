@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 typedef struct _Theme Theme;
 
@@ -9,12 +9,12 @@ struct _Theme
 };
 
 static void
-theme_parsing_error (GtkCssProvider *provider,
-                     GtkCssSection  *section,
+theme_parsing_error (SitCssProvider *provider,
+                     SitCssSection  *section,
                      const GError   *error,
                      gpointer        unused)
 {
-  char *s = gtk_css_section_to_string (section);
+  char *s = sit_css_section_to_string (section);
 
   g_test_message ("Theme parsing error: %s: %s",
                   s,
@@ -29,12 +29,12 @@ static void
 test_theme (gconstpointer data)
 {
   const Theme *theme = data;
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
-  provider = gtk_css_provider_new ();
+  provider = sit_css_provider_new ();
   g_signal_connect (provider, "parsing-error",
                     G_CALLBACK (theme_parsing_error), NULL);
-  gtk_css_provider_load_named (provider, theme->name, theme->variant);
+  sit_css_provider_load_named (provider, theme->name, theme->variant);
   g_object_unref (provider);
 }
 
@@ -49,7 +49,7 @@ main (int argc, char *argv[])
   };
   guint i;
 
-  gtk_init ();
+  sit_init ();
   (g_test_init) (&argc, &argv, NULL);
 
   for (i = 0; i < G_N_ELEMENTS (themes); i++)

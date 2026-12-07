@@ -1,12 +1,12 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define DEMO2_TYPE_LAYOUT (demo2_layout_get_type ())
 
-G_DECLARE_FINAL_TYPE (Demo2Layout, demo2_layout, DEMO2, LAYOUT, GtkLayoutManager)
+G_DECLARE_FINAL_TYPE (Demo2Layout, demo2_layout, DEMO2, LAYOUT, SitLayoutManager)
 
-GtkLayoutManager * demo2_layout_new          (void);
+SitLayoutManager * demo2_layout_new          (void);
 
 void               demo2_layout_set_position (Demo2Layout *layout,
                                               float        position);

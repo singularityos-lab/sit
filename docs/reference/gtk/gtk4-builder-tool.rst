@@ -5,7 +5,7 @@ gtk4-builder-tool
 =================
 
 -----------------------
-GtkBuilder File Utility
+SitBuilder File Utility
 -----------------------
 
 :Version: GTK
@@ -26,7 +26,7 @@ SYNOPSIS
 DESCRIPTION
 -----------
 
-``gtk4-builder-tool`` can perform various operations on GtkBuilder UI definition
+``gtk4-builder-tool`` can perform various operations on SitBuilder UI definition
 files.
 
 COMMANDS
@@ -116,7 +116,7 @@ When the ``--3to4`` option is specified, the ``simplify`` command interprets the
 input as a GTK 3 UI definuition file and attempts to convert it to GTK 4
 equivalents. It performs various conversions, such as renaming properties,
 translating child properties to layout properties, rewriting the setup for
-GtkNotebook, GtkStack, GtkAssistant  or changing toolbars into boxes.
+SitNotebook, SitStack, SitAssistant  or changing toolbars into boxes.
 
 You should always test the modified UI definition files produced by
 gtk4-builder-tool before using them in production.

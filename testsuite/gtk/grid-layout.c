@@ -13,19 +13,19 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_TYPE_GIZMO                 (gtk_gizmo_get_type ())
-#define GTK_GIZMO(obj)                 (G_TYPE_CHECK_INSTANCE_CAST ((obj), GTK_TYPE_GIZMO, GtkGizmo))
-#define GTK_GIZMO_CLASS(klass)         (G_TYPE_CHECK_CLASS_CAST ((klass), GTK_TYPE_GIZMO, GtkGizmoClass))
-#define GTK_IS_GIZMO(obj)              (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GTK_TYPE_GIZMO))
-#define GTK_IS_GIZMO_CLASS(klass)      (G_TYPE_CHECK_CLASS_TYPE ((klass), GTK_TYPE_GIZMO))
-#define GTK_GIZMO_GET_CLASS(obj)       (G_TYPE_INSTANCE_GET_CLASS ((obj), GTK_TYPE_GIZMO, GtkGizmoClass))
+#define SIT_TYPE_GIZMO                 (sit_gizmo_get_type ())
+#define SIT_GIZMO(obj)                 (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_GIZMO, SitGizmo))
+#define SIT_GIZMO_CLASS(klass)         (G_TYPE_CHECK_CLASS_CAST ((klass), SIT_TYPE_GIZMO, SitGizmoClass))
+#define SIT_IS_GIZMO(obj)              (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_GIZMO))
+#define SIT_IS_GIZMO_CLASS(klass)      (G_TYPE_CHECK_CLASS_TYPE ((klass), SIT_TYPE_GIZMO))
+#define SIT_GIZMO_GET_CLASS(obj)       (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_GIZMO, SitGizmoClass))
 
-typedef struct _GtkGizmo GtkGizmo;
+typedef struct _SitGizmo SitGizmo;
 
-struct _GtkGizmo {
-  GtkWidget parent;
+struct _SitGizmo {
+  SitWidget parent;
 
   const char *name;
   int min_width;
@@ -36,22 +36,22 @@ struct _GtkGizmo {
   int height;
 };
 
-typedef GtkWidgetClass GtkGizmoClass;
+typedef SitWidgetClass SitGizmoClass;
 
-G_DEFINE_TYPE (GtkGizmo, gtk_gizmo, GTK_TYPE_WIDGET);
+G_DEFINE_TYPE (SitGizmo, sit_gizmo, SIT_TYPE_WIDGET);
 
 static void
-gtk_gizmo_measure (GtkWidget      *widget,
-                   GtkOrientation  orientation,
+sit_gizmo_measure (SitWidget      *widget,
+                   SitOrientation  orientation,
                    int             for_size,
                    int            *minimum,
                    int            *natural,
                    int            *minimum_baseline,
                    int            *natural_baseline)
 {
-  GtkGizmo *self = GTK_GIZMO (widget);
+  SitGizmo *self = SIT_GIZMO (widget);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       *minimum = self->min_width;
       *natural = self->nat_width;
@@ -64,28 +64,28 @@ gtk_gizmo_measure (GtkWidget      *widget,
 }
 
 static void
-gtk_gizmo_size_allocate (GtkWidget *widget,
+sit_gizmo_size_allocate (SitWidget *widget,
                          int        width,
                          int        height,
                          int        baseline)
 {
-  GtkGizmo *self = GTK_GIZMO (widget);
+  SitGizmo *self = SIT_GIZMO (widget);
 
   self->width = width;
   self->height = height;
 }
 
 static void
-gtk_gizmo_class_init (GtkGizmoClass *klass)
+sit_gizmo_class_init (SitGizmoClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  widget_class->measure = gtk_gizmo_measure;
-  widget_class->size_allocate = gtk_gizmo_size_allocate;
+  widget_class->measure = sit_gizmo_measure;
+  widget_class->size_allocate = sit_gizmo_size_allocate;
 }
 
 static void
-gtk_gizmo_init (GtkGizmo *self)
+sit_gizmo_init (SitGizmo *self)
 {
 }
 
@@ -103,25 +103,25 @@ gtk_gizmo_init (GtkGizmo *self)
 static void
 test_simple_row (void)
 {
-  GtkWidget *window;
-  GtkWidget *parent;
-  GtkLayoutManager *layout;
-  GtkGizmo *child1;
-  GtkGizmo *child2;
-  GtkGizmo *child3;
-  GtkLayoutChild *lc;
+  SitWidget *window;
+  SitWidget *parent;
+  SitLayoutManager *layout;
+  SitGizmo *child1;
+  SitGizmo *child2;
+  SitGizmo *child3;
+  SitLayoutChild *lc;
   int minimum, natural;
 
-  window = gtk_window_new ();
-  parent = g_object_new (GTK_TYPE_GIZMO, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), parent);
+  window = sit_window_new ();
+  parent = g_object_new (SIT_TYPE_GIZMO, NULL);
+  sit_window_set_child (SIT_WINDOW (window), parent);
 
-  layout = gtk_grid_layout_new ();
-  gtk_widget_set_layout_manager (parent, layout);
+  layout = sit_grid_layout_new ();
+  sit_widget_set_layout_manager (parent, layout);
 
-  child1 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child2 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child3 = g_object_new (GTK_TYPE_GIZMO, NULL);
+  child1 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child2 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child3 = g_object_new (SIT_TYPE_GIZMO, NULL);
 
   child1->name = "child1";
   child1->min_width = 10;
@@ -139,20 +139,20 @@ test_simple_row (void)
   child3->nat_width = 40;
   child3->nat_height = 40;
 
-  gtk_widget_set_parent (GTK_WIDGET (child1), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child2), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child3), parent);
+  sit_widget_set_parent (SIT_WIDGET (child1), parent);
+  sit_widget_set_parent (SIT_WIDGET (child2), parent);
+  sit_widget_set_parent (SIT_WIDGET (child3), parent);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child1));
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child2));
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child3));
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child1));
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child2));
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child3));
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_HORIZONTAL,
+                              SIT_ORIENTATION_HORIZONTAL,
                               -1,
                               &minimum,
                               &natural,
@@ -162,9 +162,9 @@ test_simple_row (void)
   g_assert_cmpint (minimum, ==, 10 + 20 + 30);
   g_assert_cmpint (natural, ==, 20 + 30 + 40);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_VERTICAL,
+                              SIT_ORIENTATION_VERTICAL,
                               -1,
                               &minimum,
                               &natural,
@@ -174,7 +174,7 @@ test_simple_row (void)
   g_assert_cmpint (minimum, ==, 30);
   g_assert_cmpint (natural, ==, 40);
 
-  gtk_layout_manager_allocate (layout, parent, 90, 40, 0);
+  sit_layout_manager_allocate (layout, parent, 90, 40, 0);
 
   g_assert_cmpint (child1->width, ==, 20);
   g_assert_cmpint (child2->width, ==, 30);
@@ -184,11 +184,11 @@ test_simple_row (void)
   g_assert_cmpint (child2->height, ==, 40);
   g_assert_cmpint (child3->height, ==, 40);
 
-  gtk_widget_unparent (GTK_WIDGET (child1));
-  gtk_widget_unparent (GTK_WIDGET (child2));
-  gtk_widget_unparent (GTK_WIDGET (child3));
+  sit_widget_unparent (SIT_WIDGET (child1));
+  sit_widget_unparent (SIT_WIDGET (child2));
+  sit_widget_unparent (SIT_WIDGET (child3));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 /* same as the previous test, with a column
@@ -196,25 +196,25 @@ test_simple_row (void)
 static void
 test_simple_column (void)
 {
-  GtkWidget *window;
-  GtkWidget *parent;
-  GtkLayoutManager *layout;
-  GtkGizmo *child1;
-  GtkGizmo *child2;
-  GtkGizmo *child3;
-  GtkLayoutChild *lc;
+  SitWidget *window;
+  SitWidget *parent;
+  SitLayoutManager *layout;
+  SitGizmo *child1;
+  SitGizmo *child2;
+  SitGizmo *child3;
+  SitLayoutChild *lc;
   int minimum, natural;
 
-  window = gtk_window_new ();
-  parent = g_object_new (GTK_TYPE_GIZMO, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), parent);
+  window = sit_window_new ();
+  parent = g_object_new (SIT_TYPE_GIZMO, NULL);
+  sit_window_set_child (SIT_WINDOW (window), parent);
 
-  layout = gtk_grid_layout_new ();
-  gtk_widget_set_layout_manager (parent, layout);
+  layout = sit_grid_layout_new ();
+  sit_widget_set_layout_manager (parent, layout);
 
-  child1 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child2 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child3 = g_object_new (GTK_TYPE_GIZMO, NULL);
+  child1 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child2 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child3 = g_object_new (SIT_TYPE_GIZMO, NULL);
 
   child1->name = "child1";
   child1->min_width = 10;
@@ -232,20 +232,20 @@ test_simple_column (void)
   child3->nat_width = 40;
   child3->nat_height = 40;
 
-  gtk_widget_set_parent (GTK_WIDGET (child1), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child2), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child3), parent);
+  sit_widget_set_parent (SIT_WIDGET (child1), parent);
+  sit_widget_set_parent (SIT_WIDGET (child2), parent);
+  sit_widget_set_parent (SIT_WIDGET (child3), parent);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child1));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child2));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child3));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child1));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child2));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child3));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_HORIZONTAL,
+                              SIT_ORIENTATION_HORIZONTAL,
                               -1,
                               &minimum,
                               &natural,
@@ -255,9 +255,9 @@ test_simple_column (void)
   g_assert_cmpint (minimum, ==, 30);
   g_assert_cmpint (natural, ==, 40);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_VERTICAL,
+                              SIT_ORIENTATION_VERTICAL,
                               -1,
                               &minimum,
                               &natural,
@@ -267,7 +267,7 @@ test_simple_column (void)
   g_assert_cmpint (minimum, ==, 10 + 20 + 30);
   g_assert_cmpint (natural, ==, 20 + 30 + 40);
 
-  gtk_layout_manager_allocate (layout, parent, 40, 90, 0);
+  sit_layout_manager_allocate (layout, parent, 40, 90, 0);
 
   g_assert_cmpint (child1->width, ==, 40);
   g_assert_cmpint (child2->width, ==, 40);
@@ -277,11 +277,11 @@ test_simple_column (void)
   g_assert_cmpint (child2->height, ==, 30);
   g_assert_cmpint (child3->height, ==, 40);
 
-  gtk_widget_unparent (GTK_WIDGET (child1));
-  gtk_widget_unparent (GTK_WIDGET (child2));
-  gtk_widget_unparent (GTK_WIDGET (child3));
+  sit_widget_unparent (SIT_WIDGET (child1));
+  sit_widget_unparent (SIT_WIDGET (child2));
+  sit_widget_unparent (SIT_WIDGET (child3));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 /* Create a grid with spanning children
@@ -299,27 +299,27 @@ test_simple_column (void)
 static void
 test_spans (void)
 {
-  GtkWidget *window;
-  GtkWidget *parent;
-  GtkLayoutManager *layout;
-  GtkGizmo *child1;
-  GtkGizmo *child2;
-  GtkGizmo *child3;
-  GtkGizmo *child4;
-  GtkLayoutChild *lc;
+  SitWidget *window;
+  SitWidget *parent;
+  SitLayoutManager *layout;
+  SitGizmo *child1;
+  SitGizmo *child2;
+  SitGizmo *child3;
+  SitGizmo *child4;
+  SitLayoutChild *lc;
   int minimum, natural;
 
-  window = gtk_window_new ();
-  parent = g_object_new (GTK_TYPE_GIZMO, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), parent);
+  window = sit_window_new ();
+  parent = g_object_new (SIT_TYPE_GIZMO, NULL);
+  sit_window_set_child (SIT_WINDOW (window), parent);
 
-  layout = gtk_grid_layout_new ();
-  gtk_widget_set_layout_manager (parent, layout);
+  layout = sit_grid_layout_new ();
+  sit_widget_set_layout_manager (parent, layout);
 
-  child1 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child2 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child3 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child4 = g_object_new (GTK_TYPE_GIZMO, NULL);
+  child1 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child2 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child3 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child4 = g_object_new (SIT_TYPE_GIZMO, NULL);
 
   child1->name = "child1";
   child1->min_width = 10;
@@ -342,32 +342,32 @@ test_spans (void)
   child4->nat_width = 40;
   child4->nat_height = 40;
 
-  gtk_widget_set_parent (GTK_WIDGET (child1), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child2), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child3), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child4), parent);
+  sit_widget_set_parent (SIT_WIDGET (child1), parent);
+  sit_widget_set_parent (SIT_WIDGET (child2), parent);
+  sit_widget_set_parent (SIT_WIDGET (child3), parent);
+  sit_widget_set_parent (SIT_WIDGET (child4), parent);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child1));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child1));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child2));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column_span (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child2));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column_span (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child3));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column_span (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child3));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column_span (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child4));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child4));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_HORIZONTAL,
+                              SIT_ORIENTATION_HORIZONTAL,
                               -1,
                               &minimum,
                               &natural,
@@ -377,9 +377,9 @@ test_spans (void)
   g_assert_cmpint (minimum, ==, 60);
   g_assert_cmpint (natural, ==, 80);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_VERTICAL,
+                              SIT_ORIENTATION_VERTICAL,
                               -1,
                               &minimum,
                               &natural,
@@ -389,7 +389,7 @@ test_spans (void)
   g_assert_cmpint (minimum, ==, 50);
   g_assert_cmpint (natural, ==, 70);
 
-  gtk_layout_manager_allocate (layout, parent, 80, 70, 0);
+  sit_layout_manager_allocate (layout, parent, 80, 70, 0);
 
   g_assert_cmpint (child1->width, ==, 30);
   g_assert_cmpint (child2->width, ==, 50);
@@ -401,12 +401,12 @@ test_spans (void)
   g_assert_cmpint (child3->height, ==, 40);
   g_assert_cmpint (child4->height, ==, 40);
 
-  gtk_widget_unparent (GTK_WIDGET (child1));
-  gtk_widget_unparent (GTK_WIDGET (child2));
-  gtk_widget_unparent (GTK_WIDGET (child3));
-  gtk_widget_unparent (GTK_WIDGET (child4));
+  sit_widget_unparent (SIT_WIDGET (child1));
+  sit_widget_unparent (SIT_WIDGET (child2));
+  sit_widget_unparent (SIT_WIDGET (child3));
+  sit_widget_unparent (SIT_WIDGET (child4));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 /* Create a 2x2 homogeneous grid and verify
@@ -415,29 +415,29 @@ test_spans (void)
 static void
 test_homogeneous (void)
 {
-  GtkWidget *window;
-  GtkWidget *parent;
-  GtkLayoutManager *layout;
-  GtkGizmo *child1;
-  GtkGizmo *child2;
-  GtkGizmo *child3;
-  GtkGizmo *child4;
-  GtkLayoutChild *lc;
+  SitWidget *window;
+  SitWidget *parent;
+  SitLayoutManager *layout;
+  SitGizmo *child1;
+  SitGizmo *child2;
+  SitGizmo *child3;
+  SitGizmo *child4;
+  SitLayoutChild *lc;
   int minimum, natural;
 
-  window = gtk_window_new ();
-  parent = g_object_new (GTK_TYPE_GIZMO, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), parent);
+  window = sit_window_new ();
+  parent = g_object_new (SIT_TYPE_GIZMO, NULL);
+  sit_window_set_child (SIT_WINDOW (window), parent);
 
-  layout = gtk_grid_layout_new ();
-  gtk_grid_layout_set_row_homogeneous (GTK_GRID_LAYOUT (layout), TRUE);
-  gtk_grid_layout_set_column_homogeneous (GTK_GRID_LAYOUT (layout), TRUE);
-  gtk_widget_set_layout_manager (parent, layout);
+  layout = sit_grid_layout_new ();
+  sit_grid_layout_set_row_homogeneous (SIT_GRID_LAYOUT (layout), TRUE);
+  sit_grid_layout_set_column_homogeneous (SIT_GRID_LAYOUT (layout), TRUE);
+  sit_widget_set_layout_manager (parent, layout);
 
-  child1 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child2 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child3 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child4 = g_object_new (GTK_TYPE_GIZMO, NULL);
+  child1 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child2 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child3 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child4 = g_object_new (SIT_TYPE_GIZMO, NULL);
 
   child1->name = "child1";
   child1->min_width = 10;
@@ -460,30 +460,30 @@ test_homogeneous (void)
   child4->nat_width = 40;
   child4->nat_height = 40;
 
-  gtk_widget_set_parent (GTK_WIDGET (child1), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child2), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child3), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child4), parent);
+  sit_widget_set_parent (SIT_WIDGET (child1), parent);
+  sit_widget_set_parent (SIT_WIDGET (child2), parent);
+  sit_widget_set_parent (SIT_WIDGET (child3), parent);
+  sit_widget_set_parent (SIT_WIDGET (child4), parent);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child1));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child1));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child2));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 1);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child2));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 1);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child3));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child3));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child4));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 1);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child4));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 1);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_HORIZONTAL,
+                              SIT_ORIENTATION_HORIZONTAL,
                               -1,
                               &minimum,
                               &natural,
@@ -493,9 +493,9 @@ test_homogeneous (void)
   g_assert_cmpint (minimum, ==, 60);
   g_assert_cmpint (natural, ==, 80);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_VERTICAL,
+                              SIT_ORIENTATION_VERTICAL,
                               -1,
                               &minimum,
                               &natural,
@@ -505,7 +505,7 @@ test_homogeneous (void)
   g_assert_cmpint (minimum, ==, 60);
   g_assert_cmpint (natural, ==, 80);
 
-  gtk_layout_manager_allocate (layout, parent, 80, 80, 0);
+  sit_layout_manager_allocate (layout, parent, 80, 80, 0);
 
   g_assert_cmpint (child1->width, ==, 40);
   g_assert_cmpint (child2->width, ==, 40);
@@ -517,12 +517,12 @@ test_homogeneous (void)
   g_assert_cmpint (child3->height, ==, 40);
   g_assert_cmpint (child4->height, ==, 40);
 
-  gtk_widget_unparent (GTK_WIDGET (child1));
-  gtk_widget_unparent (GTK_WIDGET (child2));
-  gtk_widget_unparent (GTK_WIDGET (child3));
-  gtk_widget_unparent (GTK_WIDGET (child4));
+  sit_widget_unparent (SIT_WIDGET (child1));
+  sit_widget_unparent (SIT_WIDGET (child2));
+  sit_widget_unparent (SIT_WIDGET (child3));
+  sit_widget_unparent (SIT_WIDGET (child4));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 /* Create a layout with three children
@@ -541,27 +541,27 @@ test_homogeneous (void)
 static void
 test_simple_layout (void)
 {
-  GtkWidget *window;
-  GtkWidget *parent;
-  GtkLayoutManager *layout;
-  GtkLayoutChild *lc;
-  GtkGizmo *child1;
-  GtkGizmo *child2;
-  GtkGizmo *child3;
+  SitWidget *window;
+  SitWidget *parent;
+  SitLayoutManager *layout;
+  SitLayoutChild *lc;
+  SitGizmo *child1;
+  SitGizmo *child2;
+  SitGizmo *child3;
   int minimum, natural;
 
-  window = gtk_window_new ();
-  parent = g_object_new (GTK_TYPE_GIZMO, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), parent);
+  window = sit_window_new ();
+  parent = g_object_new (SIT_TYPE_GIZMO, NULL);
+  sit_window_set_child (SIT_WINDOW (window), parent);
 
-  layout = gtk_grid_layout_new ();
-  gtk_grid_layout_set_row_homogeneous (GTK_GRID_LAYOUT (layout), TRUE);
-  gtk_grid_layout_set_column_homogeneous (GTK_GRID_LAYOUT (layout), TRUE);
-  gtk_widget_set_layout_manager (parent, layout);
+  layout = sit_grid_layout_new ();
+  sit_grid_layout_set_row_homogeneous (SIT_GRID_LAYOUT (layout), TRUE);
+  sit_grid_layout_set_column_homogeneous (SIT_GRID_LAYOUT (layout), TRUE);
+  sit_widget_set_layout_manager (parent, layout);
 
-  child1 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child2 = g_object_new (GTK_TYPE_GIZMO, NULL);
-  child3 = g_object_new (GTK_TYPE_GIZMO, NULL);
+  child1 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child2 = g_object_new (SIT_TYPE_GIZMO, NULL);
+  child3 = g_object_new (SIT_TYPE_GIZMO, NULL);
 
   child1->name = "child1";
   child1->min_width = 10;
@@ -579,26 +579,26 @@ test_simple_layout (void)
   child3->nat_width = 50;
   child3->nat_height = 50;
 
-  gtk_widget_set_parent (GTK_WIDGET (child1), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child2), parent);
-  gtk_widget_set_parent (GTK_WIDGET (child3), parent);
+  sit_widget_set_parent (SIT_WIDGET (child1), parent);
+  sit_widget_set_parent (SIT_WIDGET (child2), parent);
+  sit_widget_set_parent (SIT_WIDGET (child3), parent);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child1));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child1));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child2));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 1);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child2));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 1);
 
-  lc = gtk_layout_manager_get_layout_child (layout, GTK_WIDGET (child3));
-  gtk_grid_layout_child_set_row (GTK_GRID_LAYOUT_CHILD (lc), 1);
-  gtk_grid_layout_child_set_column (GTK_GRID_LAYOUT_CHILD (lc), 0);
-  gtk_grid_layout_child_set_column_span (GTK_GRID_LAYOUT_CHILD (lc), 2);
+  lc = sit_layout_manager_get_layout_child (layout, SIT_WIDGET (child3));
+  sit_grid_layout_child_set_row (SIT_GRID_LAYOUT_CHILD (lc), 1);
+  sit_grid_layout_child_set_column (SIT_GRID_LAYOUT_CHILD (lc), 0);
+  sit_grid_layout_child_set_column_span (SIT_GRID_LAYOUT_CHILD (lc), 2);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_HORIZONTAL,
+                              SIT_ORIENTATION_HORIZONTAL,
                               -1,
                               &minimum,
                               &natural,
@@ -608,9 +608,9 @@ test_simple_layout (void)
   g_assert_cmpint (minimum, ==, 50);
   g_assert_cmpint (natural, ==, 100);
 
-  gtk_layout_manager_measure (layout,
+  sit_layout_manager_measure (layout,
                               parent,
-                              GTK_ORIENTATION_VERTICAL,
+                              SIT_ORIENTATION_VERTICAL,
                               -1,
                               &minimum,
                               &natural,
@@ -620,7 +620,7 @@ test_simple_layout (void)
   g_assert_cmpint (minimum, ==, 40);
   g_assert_cmpint (natural, ==, 100);
 
-  gtk_layout_manager_allocate (layout, parent, 100, 100, 0);
+  sit_layout_manager_allocate (layout, parent, 100, 100, 0);
 
   g_assert_cmpint (child1->width, ==, 50);
   g_assert_cmpint (child2->width, ==, 50);
@@ -630,18 +630,18 @@ test_simple_layout (void)
   g_assert_cmpint (child2->height, ==, 50);
   g_assert_cmpint (child3->height, ==, 50);
 
-  gtk_widget_unparent (GTK_WIDGET (child1));
-  gtk_widget_unparent (GTK_WIDGET (child2));
-  gtk_widget_unparent (GTK_WIDGET (child3));
+  sit_widget_unparent (SIT_WIDGET (child1));
+  sit_widget_unparent (SIT_WIDGET (child2));
+  sit_widget_unparent (SIT_WIDGET (child3));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/grid-layout/row", test_simple_row);
   g_test_add_func ("/grid-layout/column", test_simple_column);

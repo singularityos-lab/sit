@@ -31,7 +31,7 @@
 #if defined(HAVE_GIO_UNIX) && !defined(__APPLE__)
 #include <gio/gdesktopappinfo.h>
 #endif
-#include <gtk.h>
+#include <sit.h>
 
 static gboolean show_version;
 static char **args = NULL;
@@ -62,7 +62,7 @@ main (int argc, char *argv[])
 
   setlocale (LC_ALL, "");
 
-  bindtextdomain (GETTEXT_PACKAGE, GTK_LOCALEDIR);
+  bindtextdomain (GETTEXT_PACKAGE, SIT_LOCALEDIR);
   textdomain (GETTEXT_PACKAGE);
 #ifdef HAVE_BIND_TEXTDOMAIN_CODESET
   bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
@@ -96,9 +96,9 @@ main (int argc, char *argv[])
   if (show_version)
     {
       g_print ("%d.%d.%d\n",
-               gtk_get_major_version (),
-               gtk_get_minor_version (),
-               gtk_get_micro_version ());
+               sit_get_major_version (),
+               sit_get_minor_version (),
+               sit_get_micro_version ());
       return 0;
     }
 
@@ -114,7 +114,7 @@ main (int argc, char *argv[])
     }
 
 
-  gtk_init ();
+  sit_init ();
 
   app_name = *args;
 #if defined(HAVE_GIO_UNIX) && !defined(__APPLE__)

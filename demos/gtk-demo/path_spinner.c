@@ -5,16 +5,16 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "paintable.h"
 
 #undef SHOW_CONTROLS
 
-#define GTK_TYPE_SPINNER_PAINTABLE (gtk_spinner_paintable_get_type ())
-G_DECLARE_FINAL_TYPE (GtkSpinnerPaintable, gtk_spinner_paintable, GTK, SPINNER_PAINTABLE, GObject)
+#define SIT_TYPE_SPINNER_PAINTABLE (sit_spinner_paintable_get_type ())
+G_DECLARE_FINAL_TYPE (SitSpinnerPaintable, sit_spinner_paintable, SIT, SPINNER_PAINTABLE, GObject)
 
-struct _GtkSpinnerPaintable
+struct _SitSpinnerPaintable
 {
   GObject parent_instance;
 
@@ -35,68 +35,68 @@ struct _GtkSpinnerPaintable
 #endif
 };
 
-struct _GtkSpinnerPaintableClass
+struct _SitSpinnerPaintableClass
 {
   GObjectClass parent_class;
 };
 
 static int
-gtk_spinner_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_spinner_paintable_get_intrinsic_width (GdkPaintable *paintable)
 {
-  GtkSpinnerPaintable *self = GTK_SPINNER_PAINTABLE (paintable);
+  SitSpinnerPaintable *self = SIT_SPINNER_PAINTABLE (paintable);
 
   return self->width;
 }
 
 static int
-gtk_spinner_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_spinner_paintable_get_intrinsic_height (GdkPaintable *paintable)
 {
-  GtkSpinnerPaintable *self = GTK_SPINNER_PAINTABLE (paintable);
+  SitSpinnerPaintable *self = SIT_SPINNER_PAINTABLE (paintable);
 
   return self->width;
 }
 
 static void
-gtk_spinner_paintable_snapshot (GdkPaintable *paintable,
+sit_spinner_paintable_snapshot (GdkPaintable *paintable,
                                 GdkSnapshot  *snapshot,
                                 double        width,
                                 double        height)
 {
-  GtkSpinnerPaintable *self = GTK_SPINNER_PAINTABLE (paintable);
+  SitSpinnerPaintable *self = SIT_SPINNER_PAINTABLE (paintable);
 
-  gtk_snapshot_append_stroke (snapshot, self->circle, self->stroke, &self->circle_color);
-  gtk_snapshot_append_stroke (snapshot, self->path, self->stroke, &self->color);
+  sit_snapshot_append_stroke (snapshot, self->circle, self->stroke, &self->circle_color);
+  sit_snapshot_append_stroke (snapshot, self->path, self->stroke, &self->color);
 #ifdef SHOW_CONTROLS
   GskStroke *stroke = gsk_stroke_new (1);
-  gtk_snapshot_append_stroke (snapshot, self->controls, stroke, &self->control_color);
+  sit_snapshot_append_stroke (snapshot, self->controls, stroke, &self->control_color);
   gsk_stroke_free (stroke);
 #endif
 }
 
 static GdkPaintableFlags
-gtk_spinner_paintable_get_flags (GdkPaintable *paintable)
+sit_spinner_paintable_get_flags (GdkPaintable *paintable)
 {
   return GDK_PAINTABLE_STATIC_SIZE;
 }
 
 static void
-gtk_spinner_paintable_paintable_init (GdkPaintableInterface *iface)
+sit_spinner_paintable_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->get_intrinsic_width = gtk_spinner_paintable_get_intrinsic_width;
-  iface->get_intrinsic_height = gtk_spinner_paintable_get_intrinsic_height;
-  iface->snapshot = gtk_spinner_paintable_snapshot;
-  iface->get_flags = gtk_spinner_paintable_get_flags;
+  iface->get_intrinsic_width = sit_spinner_paintable_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_spinner_paintable_get_intrinsic_height;
+  iface->snapshot = sit_spinner_paintable_snapshot;
+  iface->get_flags = sit_spinner_paintable_get_flags;
 }
 
 /* When defining the GType, we need to implement the GdkPaintable interface */
-G_DEFINE_TYPE_WITH_CODE (GtkSpinnerPaintable, gtk_spinner_paintable, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitSpinnerPaintable, sit_spinner_paintable, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_spinner_paintable_paintable_init))
+                                                sit_spinner_paintable_paintable_init))
 
 static void
-gtk_spinner_paintable_dispose (GObject *object)
+sit_spinner_paintable_dispose (GObject *object)
 {
-  GtkSpinnerPaintable *self = GTK_SPINNER_PAINTABLE (object);
+  SitSpinnerPaintable *self = SIT_SPINNER_PAINTABLE (object);
 
   gsk_path_unref (self->circle);
   gsk_path_unref (self->path);
@@ -106,29 +106,29 @@ gtk_spinner_paintable_dispose (GObject *object)
 
   gsk_stroke_free (self->stroke);
 
-  G_OBJECT_CLASS (gtk_spinner_paintable_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_spinner_paintable_parent_class)->dispose (object);
 }
 
 static void
-gtk_spinner_paintable_class_init (GtkSpinnerPaintableClass *klass)
+sit_spinner_paintable_class_init (SitSpinnerPaintableClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->dispose = gtk_spinner_paintable_dispose;
+  object_class->dispose = sit_spinner_paintable_dispose;
 }
 
 static void
-gtk_spinner_paintable_init (GtkSpinnerPaintable *self)
+sit_spinner_paintable_init (SitSpinnerPaintable *self)
 {
 }
 
 static GdkPaintable *
-gtk_spinner_paintable_new (void)
+sit_spinner_paintable_new (void)
 {
-  GtkSpinnerPaintable *self;
+  SitSpinnerPaintable *self;
   GskPathBuilder *builder;
 
-  self = g_object_new (GTK_TYPE_SPINNER_PAINTABLE, NULL);
+  self = g_object_new (SIT_TYPE_SPINNER_PAINTABLE, NULL);
 
   builder = gsk_path_builder_new ();
   gsk_path_builder_add_circle (builder, &GRAPHENE_POINT_INIT (50, 50), 40);
@@ -189,7 +189,7 @@ add_controls (GskPathOperation        op,
 #endif
 
 static void
-update_path (GtkSpinnerPaintable *self)
+update_path (SitSpinnerPaintable *self)
 {
   GskPathBuilder *builder;
   GskPathPoint start, end;
@@ -224,7 +224,7 @@ update_path (GtkSpinnerPaintable *self)
 }
 
 static void
-gtk_spinner_paintable_set_completion (GtkSpinnerPaintable *self,
+sit_spinner_paintable_set_completion (SitSpinnerPaintable *self,
                                    float             completion)
 {
   self->completion = CLAMP (completion, 0, 100);
@@ -232,13 +232,13 @@ gtk_spinner_paintable_set_completion (GtkSpinnerPaintable *self,
 }
 
 static float
-gtk_spinner_paintable_get_completion (GtkSpinnerPaintable *self)
+sit_spinner_paintable_get_completion (SitSpinnerPaintable *self)
 {
   return self->completion;
 }
 
 static void
-gtk_spinner_paintable_set_frame_time (GtkSpinnerPaintable *self,
+sit_spinner_paintable_set_frame_time (SitSpinnerPaintable *self,
                                       gint64            time)
 {
   double delta;
@@ -252,28 +252,28 @@ gtk_spinner_paintable_set_frame_time (GtkSpinnerPaintable *self,
 }
 
 static gboolean
-tick_cb (GtkWidget *widget,
+tick_cb (SitWidget *widget,
          GdkFrameClock *clock,
          gpointer data)
 {
-  GtkSpinnerPaintable *self = data;
+  SitSpinnerPaintable *self = data;
 
-  gtk_spinner_paintable_set_frame_time (self, gdk_frame_clock_get_frame_time (clock));
+  sit_spinner_paintable_set_frame_time (self, gdk_frame_clock_get_frame_time (clock));
   return G_SOURCE_CONTINUE;
 }
 
 static gboolean
 progress_timeout (gpointer data)
 {
-  GtkSpinnerPaintable *self = data;
+  SitSpinnerPaintable *self = data;
   static float progress_delta = 0.5;
   float progress;
 
-  progress = gtk_spinner_paintable_get_completion (self);
+  progress = sit_spinner_paintable_get_completion (self);
   if (progress >= 100 || progress <= 0)
     progress_delta = -progress_delta;
 
-  gtk_spinner_paintable_set_completion (self, progress + progress_delta);
+  sit_spinner_paintable_set_completion (self, progress + progress_delta);
 
   return G_SOURCE_CONTINUE;
 }
@@ -284,42 +284,42 @@ unset_timeout (gpointer data)
   g_source_remove (GPOINTER_TO_UINT (data));
 }
 
-GtkWidget *
-do_path_spinner (GtkWidget *do_widget)
+SitWidget *
+do_path_spinner (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *picture;
+      SitWidget *picture;
       GdkPaintable *paintable;
       guint timeout_id;
 
-      window = gtk_window_new ();
-      gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
-      gtk_window_set_title (GTK_WINDOW (window), "Spinner");
+      window = sit_window_new ();
+      sit_window_set_resizable (SIT_WINDOW (window), TRUE);
+      sit_window_set_title (SIT_WINDOW (window), "Spinner");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      paintable = gtk_spinner_paintable_new ();
-      picture = gtk_picture_new_for_paintable (paintable);
-      gtk_widget_set_halign (picture, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (picture, GTK_ALIGN_CENTER);
-      gtk_picture_set_content_fit (GTK_PICTURE (picture), GTK_CONTENT_FIT_CONTAIN);
-      gtk_picture_set_can_shrink (GTK_PICTURE (picture), FALSE);
+      paintable = sit_spinner_paintable_new ();
+      picture = sit_picture_new_for_paintable (paintable);
+      sit_widget_set_halign (picture, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (picture, SIT_ALIGN_CENTER);
+      sit_picture_set_content_fit (SIT_PICTURE (picture), SIT_CONTENT_FIT_CONTAIN);
+      sit_picture_set_can_shrink (SIT_PICTURE (picture), FALSE);
       g_object_unref (paintable);
 
-      gtk_widget_add_tick_callback (picture, tick_cb, paintable, NULL);
+      sit_widget_add_tick_callback (picture, tick_cb, paintable, NULL);
       timeout_id = g_timeout_add (100, progress_timeout, paintable);
 
       g_object_set_data_full (G_OBJECT (picture), "timeout", GUINT_TO_POINTER (timeout_id), unset_timeout);
 
-      gtk_window_set_child (GTK_WINDOW (window), picture);
+      sit_window_set_child (SIT_WINDOW (window), picture);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

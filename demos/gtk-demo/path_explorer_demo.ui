@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface domain="gtk40">
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <style>
       <class name="pathexplorer"/>
     </style>
@@ -8,26 +8,26 @@
     <property name="default-width">800</property>
     <property name="default-height">600</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="start">
-          <object class="GtkToggleButton" id="sidebar-toggle">
+          <object class="SitToggleButton" id="sidebar-toggle">
             <property name="icon-name">open-menu-symbolic</property>
           </object>
         </child>
       </object>
     </property>
     <property name="child">
-      <object class="GtkBox">
+      <object class="SitBox">
         <property name="orientation">horizontal</property>
         <child>
-          <object class="GtkGrid">
+          <object class="SitGrid">
             <style>
               <class name="view"/>
               <class name="menu"/>
             </style>
             <property name="visible" bind-source="sidebar-toggle" bind-property="active" bind-flags="sync-create"/>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Fill</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -37,18 +37,18 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="hexpand">0</property>
                 <child>
-                  <object class="GtkCheckButton">
+                  <object class="SitCheckButton">
                     <property name="active" bind-source="demo" bind-property="fill" bind-flags="bidirectional|sync-create"/>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkColorDialogButton">
+                  <object class="SitColorDialogButton">
                     <property name="hexpand">1</property>
                     <property name="dialog">
-                      <object class="GtkColorDialog">
+                      <object class="SitColorDialog">
                         <property name="modal">1</property>
                         <property name="with-alpha">1</property>
                       </object>
@@ -63,7 +63,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Stroke</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -73,18 +73,18 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="hexpand">0</property>
                 <child>
-                  <object class="GtkCheckButton" id="stroke_toggle">
+                  <object class="SitCheckButton" id="stroke_toggle">
                     <property name="active" bind-source="demo" bind-property="stroke" bind-flags="bidirectional|sync-create"/>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkColorDialogButton">
+                  <object class="SitColorDialogButton">
                     <property name="hexpand">1</property>
                     <property name="dialog">
-                      <object class="GtkColorDialog">
+                      <object class="SitColorDialog">
                         <property name="modal">1</property>
                         <property name="with-alpha">1</property>
                       </object>
@@ -99,7 +99,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Fill rule</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -109,10 +109,10 @@
               </object>
             </child>
             <child>
-              <object class="GtkDropDown">
+              <object class="SitDropDown">
                 <property name="selected" bind-source="demo" bind-property="fill-rule" bind-flags="bidirectional|sync-create"/>
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Winding</item>
                       <item>Even-Odd</item>
@@ -126,7 +126,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Line cap</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -136,9 +136,9 @@
               </object>
             </child>
             <child>
-              <object class="GtkDropDown">
+              <object class="SitDropDown">
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Butt</item>
                       <item>Round</item>
@@ -154,7 +154,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Line join</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -164,9 +164,9 @@
               </object>
             </child>
             <child>
-              <object class="GtkDropDown">
+              <object class="SitDropDown">
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Miter</item>
                       <item>Round</item>
@@ -182,7 +182,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Miter limit</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -192,9 +192,9 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton">
+              <object class="SitSpinButton">
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">0</property>
                     <property name="upper">10</property>
                     <property name="step-increment">1</property>
@@ -209,7 +209,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Stroke width</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -219,9 +219,9 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton">
+              <object class="SitSpinButton">
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">1</property>
                     <property name="upper">20</property>
                     <property name="step-increment">1</property>
@@ -236,7 +236,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Dash pattern</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -246,7 +246,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkEntry">
+              <object class="SitEntry">
                 <property name="text" bind-source="demo" bind-property="dashes" bind-flags="bidirectional|sync-create"/>
                 <layout>
                   <property name="column">1</property>
@@ -255,7 +255,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Dash offset</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -265,9 +265,9 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton">
+              <object class="SitSpinButton">
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-1000</property>
                     <property name="upper">1000</property>
                     <property name="step-increment">1</property>
@@ -282,7 +282,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Show points</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -292,7 +292,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkCheckButton">
+              <object class="SitCheckButton">
                 <property name="active" bind-source="demo" bind-property="show-points" bind-flags="bidirectional|sync-create"/>
                 <layout>
                   <property name="column">1</property>
@@ -301,7 +301,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="label">Show bounds</property>
                 <property name="xalign">1</property>
                 <layout>
@@ -311,7 +311,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkCheckButton">
+              <object class="SitCheckButton">
                 <property name="active" bind-source="demo" bind-property="show-bounds" bind-flags="bidirectional|sync-create"/>
                 <layout>
                   <property name="column">1</property>
@@ -322,16 +322,16 @@
           </object>
         </child>
         <child>
-          <object class="GtkSeparator">
+          <object class="SitSeparator">
             <property name="orientation">vertical</property>
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <style><class name="content"/></style>
             <property name="orientation">vertical</property>
             <child>
-              <object class="GtkScrolledWindow">
+              <object class="SitScrolledWindow">
                 <child>
                   <object class="PathExplorer" id="demo">
                     <property name="hexpand">1</property>
@@ -341,7 +341,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="entry">
+              <object class="SitEntry" id="entry">
                 <property name="hexpand">1</property>
               </object>
             </child>

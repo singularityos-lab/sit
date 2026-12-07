@@ -19,7 +19,7 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-path-tool.h"
 
 #include <glib/gi18n-lib.h>

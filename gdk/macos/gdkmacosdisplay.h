@@ -19,7 +19,7 @@
 
 #pragma once
 
-#if !defined (__GDKMACOS_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKMACOS_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/macos/gdkmacos.h> can be included directly."
 #endif
 
@@ -27,7 +27,7 @@
 
 G_BEGIN_DECLS
 
-#ifdef GTK_COMPILATION
+#ifdef SIT_COMPILATION
 typedef struct _GdkMacosDisplay GdkMacosDisplay;
 #else
 typedef GdkDisplay GdkMacosDisplay;

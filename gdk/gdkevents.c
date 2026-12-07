@@ -2471,7 +2471,7 @@ gdk_scroll_event_new_discrete (GdkSurface                 *surface,
 }
 
 /*< private >
- * gtk_scroll_event_new_value120:
+ * sit_scroll_event_new_value120:
  * @surface: the `GdkSurface` of the event
  * @device: the `GdkDevice` of the event
  * @tool: (nullable): the tool that generated to event

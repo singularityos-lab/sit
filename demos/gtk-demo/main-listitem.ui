@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkListItem">
+  <template class="SitListItem">
     <property name="focusable">0</property>
     <property name="child">
-      <object class="GtkTreeExpander" id="expander">
+      <object class="SitTreeExpander" id="expander">
         <binding name="list-row">
-          <lookup name="item">GtkListItem</lookup>
+          <lookup name="item">SitListItem</lookup>
         </binding>
         <property name="child">
-          <object class="GtkInscription">
+          <object class="SitInscription">
             <property name="hexpand">1</property>
             <property name="nat-chars">25</property>
             <property name="text-overflow">ellipsize-end</property>
             <binding name="text">
-              <lookup name="title" type="GtkDemo">
+              <lookup name="title" type="SitDemo">
                 <lookup name="item">expander</lookup>
               </lookup>
             </binding>

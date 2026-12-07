@@ -30,47 +30,47 @@ have grown into a shadowy, alternative rendering infrastructure
 that duplicates much of what widgets do, while duplicating the
 code and adding their own dose of bugs.
 
-In GTK 4, replacement widgets for `GtkTreeView`, `GtkIconView` and
-`GtkComboBox` have appeared: [class@Gtk.ListView], [class@Gtk.ColumnView], [class@Gtk.GridView]
-and [class@Gtk.DropDown]. For GTK 5, we will take the next step and remove
+In GTK 4, replacement widgets for `SitTreeView`, `SitIconView` and
+`SitComboBox` have appeared: [class@Sit.ListView], [class@Sit.ColumnView], [class@Sit.GridView]
+and [class@Sit.DropDown]. For GTK 5, we will take the next step and remove
 all cell renderer-based widgets.
 
 ## Themed rendering APIs are going away
 
 The old GTK 2 era rendering APIs for theme components like
-`gtk_render_frame()` or `gtk_render_check()` have not been used by
+`sit_render_frame()` or `sit_render_check()` have not been used by
 GTK itself even in later GTK 3, but they have been kept around
 for the benefit of “external drawing” users — applications that
 want their controls to look like GTK without using widgets.
 
 Supporting this is increasingly getting in the way of making
 the GTK CSS machinery fast and correct. One notable problem is
-that temporary style changes (using `gtk_style_context_save()`)
+that temporary style changes (using `sit_style_context_save()`)
 is breaking animations. Therefore, these APIs will be going away
-in GTK 5, together with their more modern [class@Gtk.Snapshot] variants
-like `gtk_snapshot_render_background()` or `gtk_snapshot_render_focus()`.
+in GTK 5, together with their more modern [class@Sit.Snapshot] variants
+like `sit_snapshot_render_background()` or `sit_snapshot_render_focus()`.
 
 The best way to render parts of your widget using CSS styling
 is to use subwidgets. For example, to show a piece of text with
 fonts, effects and shadows according to the current CSS style,
-use a [class@Gtk.Label].
+use a [class@Sit.Label].
 
 If you have a need for custom drawing that fits into the current
 (dark or light) theme, e.g. for rendering a graph, you can still
 get the current style foreground color, using
-[method@Gtk.Widget.get_color].
+[method@Sit.Widget.get_color].
 
 ## Local stylesheets are going away
 
 The cascading part of GTK’s CSS implementation is complicated by
 the existence of local stylesheets (i.e. those added with
-`gtk_style_context_add_provider()`). And local stylesheets are
+`sit_style_context_add_provider()`). And local stylesheets are
 unintuitive in that they do not apply to the whole subtree of
 widgets, but just to the one widget where the stylesheet was
 added.
 
 GTK 5 will no longer provide this functionality. The recommendation
-is to use a global stylesheet (i.e. [func@Gtk.StyleContext.add_provider_for_display])
+is to use a global stylesheet (i.e. [func@Sit.StyleContext.add_provider_for_display])
 and rely on style classes to make your CSS apply only where desired.
 
 ## Non-standard CSS extensions are going away
@@ -172,65 +172,65 @@ For more information about color-mix(), see the
 
 ## Chooser interfaces are going away
 
-The `GtkColorChooser`, `GtkFontChooser`, `GtkFileChooser` and `GtkAppChooser`
+The `SitColorChooser`, `SitFontChooser`, `SitFileChooser` and `SitAppChooser`
 interfaces and their implementations as dialogs, buttons and widgets
 are phased out. The are being replaced by a new family of async APIs
 that will be more convenient to use from language bindings, in particular
 for languages that have concepts like promises. The new APIs are
-[class@Gtk.ColorDialog], [class@Gtk.FontDialog] and [class@Gtk.FileDialog],
+[class@Sit.ColorDialog], [class@Sit.FontDialog] and [class@Sit.FileDialog],
 There are also equivalents for some of the “button” widgets:
-[class@Gtk.ColorDialogButton], [class@Gtk.FontDialogButton].
+[class@Sit.ColorDialogButton], [class@Sit.FontDialogButton].
 
-## GtkMessageDialog is going away
+## SitMessageDialog is going away
 
-Like the Chooser interfaces, `GtkMessageDialog` has been replaced by
+Like the Chooser interfaces, `SitMessageDialog` has been replaced by
 a new async API that will be more convenient, in particular for
-language binding. The new API is [class@Gtk.AlertDialog].
+language binding. The new API is [class@Sit.AlertDialog].
 
-## GtkDialog is going away
+## SitDialog is going away
 
-After `gtk_dialog_run()` was removed, the usefulness of `GtkDialog`
+After `sit_dialog_run()` was removed, the usefulness of `SitDialog`
 is much reduced, and it has awkward, archaic APIs. Therefore,
 it is dropped. The recommended replacement is to just create
 your own window and add buttons as required, either in the header
 or elsewhere.
 
-## GtkInfoBar is going away
+## SitInfoBar is going away
 
-`GtkInfoBar` had a dialog API, and with dialogs going away, it was time to
+`SitInfoBar` had a dialog API, and with dialogs going away, it was time to
 retire it. If you need such a widget, it is relatively trivial to create one
-using a [class@Gtk.Revealer] with labels and buttons.
+using a [class@Sit.Revealer] with labels and buttons.
 
 Other libraries, such as libadwaita, may provide replacements as well.
 
-## gtk_show_uri is being replaced
+## sit_show_uri is being replaced
 
-Instead of `gtk_show_uri()`, you should use [class@Gtk.UriLauncher]
-or [class@Gtk.FileLauncher].
+Instead of `sit_show_uri()`, you should use [class@Sit.UriLauncher]
+or [class@Sit.FileLauncher].
 
-## GtkStatusbar is going away
+## SitStatusbar is going away
 
 This is an old fashioned widget that does not do all that much any more, since
 it no longer has a resize handle for the window.
 
-## GtkLockButton and GtkVolumeButton are going away
+## SitLockButton and SitVolumeButton are going away
 
 These are very specialized widgets that should better live with the application
 where they are used.
 
 ## Widget size API changes
 
-The functions `gtk_widget_get_allocated_width()` and `gtk_widget_get_allocated_height()`
-are going away. In most cases, [method@Gtk.Widget.get_width] and [method@Gtk.Widget.get_height]
+The functions `sit_widget_get_allocated_width()` and `sit_widget_get_allocated_height()`
+are going away. In most cases, [method@Sit.Widget.get_width] and [method@Sit.Widget.get_height]
 are suitable replacements. Note that the semantics are slightly different though:
 the old functions return the size of the CSS border area, while the new functions return
 the size of the widgets content area. In places where this difference matters, you can
-use `gtk_widget_compute_bounds (widget, widget, &bounds)` instead.
+use `sit_widget_compute_bounds (widget, widget, &bounds)` instead.
 
-The function `gtk_widget_get_allocation()` is also going away. It does not have a direct
+The function `sit_widget_get_allocation()` is also going away. It does not have a direct
 replacement, but the previously mentioned alternatives can be used for it too.
 
-The function `gtk_widget_get_allocated_baseline()` has been renamed to [method@Gtk.Widget.get_baseline].
+The function `sit_widget_get_allocated_baseline()` has been renamed to [method@Sit.Widget.get_baseline].
 
 ## Stop using GdkPixbuf
 

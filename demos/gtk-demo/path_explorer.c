@@ -2,7 +2,7 @@
 
 struct _PathExplorer
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GskPath *path;
   GskPath *segment;
@@ -35,7 +35,7 @@ struct _PathExplorer
 
 struct _PathExplorerClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 enum
@@ -75,7 +75,7 @@ update_bounds (PathExplorer *self)
         graphene_rect_init (&self->bounds, 0, 0, 0, 0);
     }
 
-  gtk_widget_queue_resize (GTK_WIDGET (self));
+  sit_widget_queue_resize (SIT_WIDGET (self));
 }
 
 static void
@@ -100,7 +100,7 @@ update_closest_point (PathExplorer *self)
   else
     self->curvature = (c1 + c2) / 2;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
@@ -206,7 +206,7 @@ path_explorer_set_fill_rule (PathExplorer *self,
     return;
 
   self->fill_rule = fill_rule;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_FILL_RULE]);
 }
@@ -219,7 +219,7 @@ path_explorer_set_show_points (PathExplorer *self,
     return;
 
   self->show_points = show_points;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_SHOW_POINTS]);
 }
@@ -232,7 +232,7 @@ path_explorer_set_show_bounds (PathExplorer *self,
     return;
 
   self->show_bounds = show_bounds;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_SHOW_BOUNDS]);
 }
@@ -271,7 +271,7 @@ path_explorer_set_fill_color (PathExplorer *self,
     return;
 
   self->fill_color = *color;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_FILL_COLOR]);
 }
@@ -284,7 +284,7 @@ path_explorer_set_stroke_color (PathExplorer *self,
     return;
 
   self->stroke_color = *color;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_STROKE_COLOR]);
 }
@@ -335,7 +335,7 @@ path_explorer_set_dashes (PathExplorer *self,
     return;
 
   _gsk_stroke_set_dashes (self->stroke, dashes);
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_DASHES]);
 }
@@ -348,15 +348,15 @@ path_explorer_set_dash_offset (PathExplorer *self,
     return;
 
   gsk_stroke_set_dash_offset (self->stroke, dash_offset);
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), pspecs[PROP_DASH_OFFSET]);
 }
 
-G_DEFINE_TYPE (PathExplorer, path_explorer, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (PathExplorer, path_explorer, SIT_TYPE_WIDGET)
 
 static void
-motion (GtkEventControllerMotion *controller,
+motion (SitEventControllerMotion *controller,
         double                    x,
         double                    y,
         PathExplorer             *self)
@@ -395,7 +395,7 @@ get_initial_path (void)
 static void
 path_explorer_init (PathExplorer *self)
 {
-  GtkEventController *controller;
+  SitEventController *controller;
 
   self->path = get_initial_path ();
   self->segment = gsk_path_ref (self->path);
@@ -409,9 +409,9 @@ path_explorer_init (PathExplorer *self)
   self->fill_color = (GdkRGBA) { 1, 1, 0, 1 };
   self->stroke_color = (GdkRGBA) { 0, 0, 0, 1 };
 
-  controller = gtk_event_controller_motion_new ();
+  controller = sit_event_controller_motion_new ();
   g_signal_connect (controller, "motion", G_CALLBACK (motion), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 }
 
 static void
@@ -590,8 +590,8 @@ path_explorer_set_property (GObject      *object,
 }
 
 static void
-path_explorer_measure (GtkWidget      *widget,
-                       GtkOrientation  orientation,
+path_explorer_measure (SitWidget      *widget,
+                       SitOrientation  orientation,
                        int             for_size,
                        int            *minimum,
                        int            *natural,
@@ -601,7 +601,7 @@ path_explorer_measure (GtkWidget      *widget,
   PathExplorer *self = PATH_EXPLORER (widget);
   float size;
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     size = self->zoom * (self->bounds.origin.x + self->bounds.size.width);
   else
     size = self->zoom * (self->bounds.origin.y + self->bounds.size.height);
@@ -610,7 +610,7 @@ path_explorer_measure (GtkWidget      *widget,
 }
 
 static void
-draw_point (GtkSnapshot            *snapshot,
+draw_point (SitSnapshot            *snapshot,
             const graphene_point_t *pt)
 {
   graphene_rect_t bounds;
@@ -621,7 +621,7 @@ draw_point (GtkSnapshot            *snapshot,
   bounds.size.width = 4;
   bounds.size.height = 4;
 
-  gtk_snapshot_append_color (snapshot, &color, &bounds);
+  sit_snapshot_append_color (snapshot, &color, &bounds);
 }
 
 static gboolean
@@ -631,7 +631,7 @@ point_cb (GskPathOperation        op,
           float                   weight,
           gpointer                user_data)
 {
-  GtkSnapshot *snapshot = user_data;
+  SitSnapshot *snapshot = user_data;
 
   switch (op)
     {
@@ -664,8 +664,8 @@ point_cb (GskPathOperation        op,
 }
 
 static void
-path_explorer_snapshot (GtkWidget   *widget,
-                        GtkSnapshot *snapshot)
+path_explorer_snapshot (SitWidget   *widget,
+                        SitSnapshot *snapshot)
 {
   PathExplorer *self = PATH_EXPLORER (widget);
   int width, height;
@@ -673,28 +673,28 @@ path_explorer_snapshot (GtkWidget   *widget,
   if (!self->path)
     return;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_width (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_width (widget);
 
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_scale (snapshot, self->zoom, self->zoom);
+  sit_snapshot_save (snapshot);
+  sit_snapshot_scale (snapshot, self->zoom, self->zoom);
 
   if (self->do_fill)
     {
-      gtk_snapshot_push_fill (snapshot, self->segment, self->fill_rule);
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_push_fill (snapshot, self->segment, self->fill_rule);
+      sit_snapshot_append_color (snapshot,
                                  &self->fill_color,
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
     }
 
   if (self->do_stroke)
     {
-      gtk_snapshot_push_stroke (snapshot, self->segment, self->stroke);
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_push_stroke (snapshot, self->segment, self->stroke);
+      sit_snapshot_append_color (snapshot,
                                  &self->stroke_color,
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
     }
 
   if (self->show_bounds)
@@ -708,13 +708,13 @@ path_explorer_snapshot (GtkWidget   *widget,
       path = gsk_path_builder_free_to_path (builder);
 
       stroke = gsk_stroke_new (1.0);
-      gtk_snapshot_push_stroke (snapshot, path, stroke);
+      sit_snapshot_push_stroke (snapshot, path, stroke);
 
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_append_color (snapshot,
                                  &(GdkRGBA){ 0, 0, 0, 0.5},
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
 
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
       gsk_stroke_free (stroke);
       gsk_path_unref (path);
@@ -747,14 +747,14 @@ path_explorer_snapshot (GtkWidget   *widget,
       path = gsk_path_builder_free_to_path (builder);
 
       stroke = gsk_stroke_new (1.0);
-      gtk_snapshot_push_stroke (snapshot, path, stroke);
+      sit_snapshot_push_stroke (snapshot, path, stroke);
       gsk_stroke_free (stroke);
 
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_append_color (snapshot,
                                  &(GdkRGBA){ 0, 0, 0, 1},
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
 
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
       gsk_path_unref (path);
 
@@ -766,21 +766,21 @@ path_explorer_snapshot (GtkWidget   *widget,
 
       path = gsk_path_builder_free_to_path (builder);
 
-      gtk_snapshot_push_fill (snapshot, path, 0);
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_push_fill (snapshot, path, 0);
+      sit_snapshot_append_color (snapshot,
                                  &(GdkRGBA){ 1, 0, 0, 1},
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
       stroke = gsk_stroke_new (1.0);
-      gtk_snapshot_push_stroke (snapshot, path, stroke);
+      sit_snapshot_push_stroke (snapshot, path, stroke);
       gsk_stroke_free (stroke);
 
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_append_color (snapshot,
                                  &(GdkRGBA){ 0, 0, 0, 1},
                                  &GRAPHENE_RECT_INIT (0, 0, width, height ));
 
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
       gsk_path_unref (path);
 
@@ -793,27 +793,27 @@ path_explorer_snapshot (GtkWidget   *widget,
           path = gsk_path_builder_free_to_path (builder);
 
           stroke = gsk_stroke_new (1.0);
-          gtk_snapshot_push_stroke (snapshot, path, stroke);
+          sit_snapshot_push_stroke (snapshot, path, stroke);
           gsk_stroke_free (stroke);
 
-          gtk_snapshot_append_color (snapshot,
+          sit_snapshot_append_color (snapshot,
                                      &(GdkRGBA){ 1, 0, 1, 1},
                                      &GRAPHENE_RECT_INIT (0, 0, width, height ));
 
-          gtk_snapshot_pop (snapshot);
+          sit_snapshot_pop (snapshot);
 
           gsk_path_unref (path);
         }
     }
 
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 }
 
 static void
 path_explorer_class_init (PathExplorerClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = path_explorer_dispose;
   object_class->get_property = path_explorer_get_property;
@@ -889,7 +889,7 @@ path_explorer_class_init (PathExplorerClass *class)
   g_object_class_install_properties (object_class, NUM_PROPERTIES, pspecs);
 }
 
-GtkWidget *
+SitWidget *
 path_explorer_new (void)
 {
   return g_object_new (path_explorer_get_type (), NULL);

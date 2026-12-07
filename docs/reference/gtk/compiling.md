@@ -48,9 +48,9 @@ $ cc `pkg-config --cflags gtk4` -DGDK_VERSION_MAX_ALLOWED=GDK_VERSION_4_2 hello.
 ```
 The older deprecation mechanism of hiding deprecated interfaces
 entirely from the compiler by using the preprocessor symbol
-`GTK_DISABLE_DEPRECATED` is still used for deprecated macros,
+`SIT_DISABLE_DEPRECATED` is still used for deprecated macros,
 enumeration values, etc. To detect uses of these in your code,
-use the commandline option `-DGTK_DISABLE_DEPRECATED`.
+use the commandline option `-DSIT_DISABLE_DEPRECATED`.
 There are similar symbols `GDK_DISABLE_DEPRECATED`,
 `GDK_PIXBUF_DISABLE_DEPRECATED` and `G_DISABLE_DEPRECATED`
 for GDK, GdkPixbuf and GLib.

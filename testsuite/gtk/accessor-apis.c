@@ -19,7 +19,7 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static struct
 {
@@ -29,37 +29,37 @@ static struct
   /* keep this sorted please */
   { "gdk_device_get_tool", "gdk_device_get_device_tool" },
   { "gdk_display_get_input_shapes", "gdk_display_supports_input_shapes" },
-  { "gtk_constraint_guide_get_max_height", "gtk_constraint_guide_get_max_size" },
-  { "gtk_constraint_guide_get_max_width", "gtk_constraint_guide_get_max_size" },
-  { "gtk_constraint_guide_get_min_height", "gtk_constraint_guide_get_min_size" },
-  { "gtk_constraint_guide_get_min_width", "gtk_constraint_guide_get_min_size" },
-  { "gtk_constraint_guide_get_nat_height", "gtk_constraint_guide_get_nat_size" },
-  { "gtk_constraint_guide_get_nat_width", "gtk_constraint_guide_get_nat_size" },
-  { "gtk_constraint_guide_set_max_height", "gtk_constraint_guide_set_max_size" },
-  { "gtk_constraint_guide_set_max_width", "gtk_constraint_guide_set_max_size" },
-  { "gtk_constraint_guide_set_min_height", "gtk_constraint_guide_set_min_size" },
-  { "gtk_constraint_guide_set_min_width", "gtk_constraint_guide_set_min_size" },
-  { "gtk_constraint_guide_set_nat_height", "gtk_constraint_guide_set_nat_size" },
-  { "gtk_constraint_guide_set_nat_width", "gtk_constraint_guide_set_nat_size" },
-  { "gtk_tree_view_get_enable_grid_lines", "gtk_tree_view_get_grid_lines" },
-  { "gtk_tree_view_set_enable_grid_lines", "gtk_tree_view_set_grid_lines" },
-  { "gtk_widget_get_height_request", "gtk_widget_get_size_request" },
-  { "gtk_widget_get_width_request", "gtk_widget_get_size_request" },
-  { "gtk_widget_set_height_request", "gtk_widget_set_size_request" },
-  { "gtk_widget_set_width_request", "gtk_widget_set_size_request" },
-  { "gtk_window_get_default_height", "gtk_window_get_default_size" },
-  { "gtk_window_get_default_width", "gtk_window_get_default_size" },
-  { "gtk_window_set_default_height", "gtk_window_set_default_size" },
-  { "gtk_window_set_default_width", "gtk_window_set_default_size" },
-  { "gtk_window_get_display", "gtk_widget_get_display" },
-  { "gtk_window_get_focus_widget", "gtk_window_get_focus" },
-  { "gtk_window_set_focus_widget", "gtk_window_set_focus" },
+  { "sit_constraint_guide_get_max_height", "sit_constraint_guide_get_max_size" },
+  { "sit_constraint_guide_get_max_width", "sit_constraint_guide_get_max_size" },
+  { "sit_constraint_guide_get_min_height", "sit_constraint_guide_get_min_size" },
+  { "sit_constraint_guide_get_min_width", "sit_constraint_guide_get_min_size" },
+  { "sit_constraint_guide_get_nat_height", "sit_constraint_guide_get_nat_size" },
+  { "sit_constraint_guide_get_nat_width", "sit_constraint_guide_get_nat_size" },
+  { "sit_constraint_guide_set_max_height", "sit_constraint_guide_set_max_size" },
+  { "sit_constraint_guide_set_max_width", "sit_constraint_guide_set_max_size" },
+  { "sit_constraint_guide_set_min_height", "sit_constraint_guide_set_min_size" },
+  { "sit_constraint_guide_set_min_width", "sit_constraint_guide_set_min_size" },
+  { "sit_constraint_guide_set_nat_height", "sit_constraint_guide_set_nat_size" },
+  { "sit_constraint_guide_set_nat_width", "sit_constraint_guide_set_nat_size" },
+  { "sit_tree_view_get_enable_grid_lines", "sit_tree_view_get_grid_lines" },
+  { "sit_tree_view_set_enable_grid_lines", "sit_tree_view_set_grid_lines" },
+  { "sit_widget_get_height_request", "sit_widget_get_size_request" },
+  { "sit_widget_get_width_request", "sit_widget_get_size_request" },
+  { "sit_widget_set_height_request", "sit_widget_set_size_request" },
+  { "sit_widget_set_width_request", "sit_widget_set_size_request" },
+  { "sit_window_get_default_height", "sit_window_get_default_size" },
+  { "sit_window_get_default_width", "sit_window_get_default_size" },
+  { "sit_window_set_default_height", "sit_window_set_default_size" },
+  { "sit_window_set_default_width", "sit_window_set_default_size" },
+  { "sit_window_get_display", "sit_widget_get_display" },
+  { "sit_window_get_focus_widget", "sit_window_get_focus" },
+  { "sit_window_set_focus_widget", "sit_window_set_focus" },
 };
 
 static const char *type_exceptions[] = {
-  "GtkCellRenderer",
-  "GtkSettings",
-  "GtkTextTag",
+  "SitCellRenderer",
+  "SitSettings",
+  "SitTextTag",
 };
 
 static GModule *module;
@@ -87,7 +87,7 @@ function_exists (const char *function_name)
   return FALSE;
 }
 
-/* Keep in sync with gtkbuilder.c ! */
+/* Keep in sync with sitbuilder.c ! */
 static char *
 type_name_mangle (const char *name,
                   gboolean    split_first_cap)
@@ -322,12 +322,12 @@ main (int argc, char **argv)
   int result;
 
   /* initialize test program */
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types ();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types ();
 
   module = g_module_open (NULL, G_MODULE_BIND_LAZY);
 
-  all_types = gtk_test_list_all_types (&n_types);
+  all_types = sit_test_list_all_types (&n_types);
 
   for (i = 0; i < n_types; i++)
     {

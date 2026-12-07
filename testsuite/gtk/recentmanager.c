@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtkrecentmanager.c: a manager for the recently used resources
+ * sitrecentmanager.c: a manager for the recently used resources
  *
  * Copyright (C) 2006 Emmanuele Bassi
  *
@@ -18,7 +18,7 @@
  */
 
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 const char *uri = "file:///tmp/testrecentchooser.txt";
 const char *uri2 = "file:///tmp/testrecentchooser2.txt";
@@ -26,13 +26,13 @@ const char *uri2 = "file:///tmp/testrecentchooser2.txt";
 static void
 recent_manager_get_default (void)
 {
-  GtkRecentManager *manager;
-  GtkRecentManager *manager2;
+  SitRecentManager *manager;
+  SitRecentManager *manager2;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
   g_assert_nonnull (manager);
 
-  manager2 = gtk_recent_manager_get_default ();
+  manager2 = sit_recent_manager_get_default ();
   g_assert_true (manager == manager2);
 }
 
@@ -41,20 +41,20 @@ recent_manager_add_nomime (void)
 {
   if (g_test_subprocess ())
     {
-      GtkRecentManager *manager;
-      GtkRecentData *recent_data;
+      SitRecentManager *manager;
+      SitRecentData *recent_data;
       gboolean res;
 
-      manager = gtk_recent_manager_get_default ();
+      manager = sit_recent_manager_get_default ();
 
-      recent_data = g_new0 (GtkRecentData, 1);
+      recent_data = g_new0 (SitRecentData, 1);
 
       /* mime type is mandatory */
       recent_data->mime_type = NULL;
       recent_data->app_name = (char *)"testrecentchooser";
       recent_data->app_exec = (char *)"testrecentchooser %u";
 
-      res = gtk_recent_manager_add_full (manager, uri, recent_data);
+      res = sit_recent_manager_add_full (manager, uri, recent_data);
       g_assert_false (res);
 
       g_free (recent_data);
@@ -71,20 +71,20 @@ recent_manager_add_noapp (void)
 {
   if (g_test_subprocess ())
     {
-      GtkRecentManager *manager;
-      GtkRecentData *recent_data;
+      SitRecentManager *manager;
+      SitRecentData *recent_data;
       gboolean res;
 
-      manager = gtk_recent_manager_get_default ();
+      manager = sit_recent_manager_get_default ();
 
-      recent_data = g_new0 (GtkRecentData, 1);
+      recent_data = g_new0 (SitRecentData, 1);
 
       /* app name is mandatory */
       recent_data->mime_type = (char *)"text/plain";
       recent_data->app_name = NULL;
       recent_data->app_exec = (char *)"testrecentchooser %u";
 
-      res = gtk_recent_manager_add_full (manager, uri, recent_data);
+      res = sit_recent_manager_add_full (manager, uri, recent_data);
       g_assert_false (res);
 
       g_free (recent_data);
@@ -101,20 +101,20 @@ recent_manager_add_noexe (void)
 {
   if (g_test_subprocess ())
     {
-      GtkRecentManager *manager;
-      GtkRecentData *recent_data;
+      SitRecentManager *manager;
+      SitRecentData *recent_data;
       gboolean res;
 
-      manager = gtk_recent_manager_get_default ();
+      manager = sit_recent_manager_get_default ();
 
-      recent_data = g_new0 (GtkRecentData, 1);
+      recent_data = g_new0 (SitRecentData, 1);
 
       /* app exec is mandatory */
       recent_data->mime_type = (char *)"text/plain";
       recent_data->app_name = (char *)"testrecentchooser";
       recent_data->app_exec = NULL;
 
-      res = gtk_recent_manager_add_full (manager, uri, recent_data);
+      res = sit_recent_manager_add_full (manager, uri, recent_data);
       g_assert_false (res);
 
       g_free (recent_data);
@@ -129,31 +129,31 @@ recent_manager_add_noexe (void)
 static void
 recent_manager_add (void)
 {
-  GtkRecentManager *manager;
-  GtkRecentData *recent_data;
+  SitRecentManager *manager;
+  SitRecentData *recent_data;
   gboolean res;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
-  recent_data = g_new0 (GtkRecentData, 1);
+  recent_data = g_new0 (SitRecentData, 1);
 
   recent_data->mime_type = (char *)"text/plain";
   recent_data->app_name = (char *)"testrecentchooser";
   recent_data->app_exec = (char *)"testrecentchooser %u";
-  res = gtk_recent_manager_add_full (manager, uri, recent_data);
+  res = sit_recent_manager_add_full (manager, uri, recent_data);
   g_assert_true (res);
 
   g_free (recent_data);
 }
 
 typedef struct {
-  GtkRecentManager *manager;
+  SitRecentManager *manager;
   GMainLoop *main_loop;
   int counter;
 } AddManyClosure;
 
 static void
-check_bulk (GtkRecentManager *manager,
+check_bulk (SitRecentManager *manager,
             gpointer          data)
 {
   AddManyClosure *closure = data;
@@ -171,7 +171,7 @@ static gboolean
 add_bulk (gpointer data_)
 {
   AddManyClosure *closure = data_;
-  GtkRecentData *data = g_new0 (GtkRecentData, 1);
+  SitRecentData *data = g_new0 (SitRecentData, 1);
   int i;
 
   for (i = 0; i < 100; i++)
@@ -186,7 +186,7 @@ add_bulk (gpointer data_)
         g_print (G_STRLOC ": adding item %d\n", i);
 
       new_uri = g_strdup_printf ("file:///doesnotexist-%d.txt", i);
-      gtk_recent_manager_add_full (closure->manager, new_uri, data);
+      sit_recent_manager_add_full (closure->manager, new_uri, data);
       g_free (new_uri);
 
       closure->counter += 1;
@@ -200,7 +200,7 @@ add_bulk (gpointer data_)
 static void
 recent_manager_add_many (void)
 {
-  GtkRecentManager *manager = g_object_new (GTK_TYPE_RECENT_MANAGER,
+  SitRecentManager *manager = g_object_new (SIT_TYPE_RECENT_MANAGER,
                                             "filename", "recently-used.xbel",
                                             NULL);
   AddManyClosure *closure = g_new (AddManyClosure, 1);
@@ -225,126 +225,126 @@ recent_manager_add_many (void)
 static void
 recent_manager_has_item (void)
 {
-  GtkRecentManager *manager;
+  SitRecentManager *manager;
   gboolean res;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
-  res = gtk_recent_manager_has_item (manager, "file:///tmp/testrecentdoesnotexist.txt");
+  res = sit_recent_manager_has_item (manager, "file:///tmp/testrecentdoesnotexist.txt");
   g_assert_false (res);
 
-  res = gtk_recent_manager_has_item (manager, uri);
+  res = sit_recent_manager_has_item (manager, uri);
   g_assert_true (res);
 }
 
 static void
 recent_manager_move_item (void)
 {
-  GtkRecentManager *manager;
+  SitRecentManager *manager;
   gboolean res;
   GError *error;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
   error = NULL;
-  res = gtk_recent_manager_move_item (manager,
+  res = sit_recent_manager_move_item (manager,
                                       "file:///tmp/testrecentdoesnotexist.txt",
                                       uri2,
                                       &error);
   g_assert_false (res);
-  g_assert_error (error, GTK_RECENT_MANAGER_ERROR, GTK_RECENT_MANAGER_ERROR_NOT_FOUND);
+  g_assert_error (error, SIT_RECENT_MANAGER_ERROR, SIT_RECENT_MANAGER_ERROR_NOT_FOUND);
   g_error_free (error);
 
   error = NULL;
-  res = gtk_recent_manager_move_item (manager, uri, uri2, &error);
+  res = sit_recent_manager_move_item (manager, uri, uri2, &error);
   g_assert_true (res);
   g_assert_null (error);
 
-  res = gtk_recent_manager_has_item (manager, uri);
+  res = sit_recent_manager_has_item (manager, uri);
   g_assert_false (res);
 
-  res = gtk_recent_manager_has_item (manager, uri2);
+  res = sit_recent_manager_has_item (manager, uri2);
   g_assert_true (res);
 }
 
 static void
 recent_manager_lookup_item (void)
 {
-  GtkRecentManager *manager;
-  GtkRecentInfo *info;
+  SitRecentManager *manager;
+  SitRecentInfo *info;
   GError *error;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
   error = NULL;
-  info = gtk_recent_manager_lookup_item (manager,
+  info = sit_recent_manager_lookup_item (manager,
                                          "file:///tmp/testrecentdoesnotexist.txt",
                                          &error);
   g_assert_null (info);
-  g_assert_error (error, GTK_RECENT_MANAGER_ERROR, GTK_RECENT_MANAGER_ERROR_NOT_FOUND);
+  g_assert_error (error, SIT_RECENT_MANAGER_ERROR, SIT_RECENT_MANAGER_ERROR_NOT_FOUND);
   g_error_free (error);
 
   error = NULL;
-  info = gtk_recent_manager_lookup_item (manager, uri2, &error);
+  info = sit_recent_manager_lookup_item (manager, uri2, &error);
   g_assert_nonnull (info);
   g_assert_null (error);
 
-  g_assert_true (gtk_recent_info_has_application (info, "testrecentchooser"));
+  g_assert_true (sit_recent_info_has_application (info, "testrecentchooser"));
 
-  gtk_recent_info_unref (info);
+  sit_recent_info_unref (info);
 }
 
 static void
 recent_manager_remove_item (void)
 {
-  GtkRecentManager *manager;
+  SitRecentManager *manager;
   gboolean res;
   GError *error;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
   error = NULL;
-  res = gtk_recent_manager_remove_item (manager,
+  res = sit_recent_manager_remove_item (manager,
                                         "file:///tmp/testrecentdoesnotexist.txt",
                                         &error);
   g_assert_false (res);
-  g_assert_error (error, GTK_RECENT_MANAGER_ERROR, GTK_RECENT_MANAGER_ERROR_NOT_FOUND);
+  g_assert_error (error, SIT_RECENT_MANAGER_ERROR, SIT_RECENT_MANAGER_ERROR_NOT_FOUND);
   g_error_free (error);
 
   /* remove an item that's actually there */
   error = NULL;
-  res = gtk_recent_manager_remove_item (manager, uri2, &error);
+  res = sit_recent_manager_remove_item (manager, uri2, &error);
   g_assert_true (res);
   g_assert_null (error);
 
-  res = gtk_recent_manager_has_item (manager, uri2);
+  res = sit_recent_manager_has_item (manager, uri2);
   g_assert_false (res);
 }
 
 static void
 recent_manager_purge (void)
 {
-  GtkRecentManager *manager;
-  GtkRecentData *recent_data;
+  SitRecentManager *manager;
+  SitRecentData *recent_data;
   int n;
   GError *error;
 
-  manager = gtk_recent_manager_get_default ();
+  manager = sit_recent_manager_get_default ();
 
   /* purge, add 1, purge again and check that 1 item has been purged */
   error = NULL;
-  n = gtk_recent_manager_purge_items (manager, &error);
+  n = sit_recent_manager_purge_items (manager, &error);
   g_assert_null (error);
 
-  recent_data = g_new0 (GtkRecentData, 1);
+  recent_data = g_new0 (SitRecentData, 1);
   recent_data->mime_type = (char *)"text/plain";
   recent_data->app_name = (char *)"testrecentchooser";
   recent_data->app_exec = (char *)"testrecentchooser %u";
-  gtk_recent_manager_add_full (manager, uri, recent_data);
+  sit_recent_manager_add_full (manager, uri, recent_data);
   g_free (recent_data);
 
   error = NULL;
-  n = gtk_recent_manager_purge_items (manager, &error);
+  n = sit_recent_manager_purge_items (manager, &error);
   g_assert_null (error);
   g_assert_cmpint (n, ==, 1);
 }
@@ -353,9 +353,9 @@ int
 main (int    argc,
       char **argv)
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
-  g_object_set (gtk_settings_get_default (),
+  g_object_set (sit_settings_get_default (),
                 "gtk-recent-files-enabled", TRUE,
                 NULL);
 

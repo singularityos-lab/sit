@@ -26,7 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-image-tool.h"
 #include "gtk-tool-utils.h"
 
@@ -105,16 +105,16 @@ convert_svg (const char *filename,
   gsize size;
   GError *error = NULL;
   GBytes *bytes;
-  GtkSvg *svg;
+  SitSvg *svg;
 
   if (!g_file_get_contents (filename, &contents, &size, &error))
     g_error ("%s", error->message);
 
   bytes = g_bytes_new_take (contents, size);
-  svg = gtk_svg_new_from_bytes (bytes);
+  svg = sit_svg_new_from_bytes (bytes);
   g_bytes_unref (bytes);
 
-  bytes = gtk_svg_serialize (svg);
+  bytes = sit_svg_serialize (svg);
   if (!bytes)
     g_error ("Failed to serialize");
 

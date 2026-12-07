@@ -1,4 +1,4 @@
-project('gtk', 'c',
+project('sit', 'c',
         version: '4.22.4',
         default_options: [
           'buildtype=debugoptimized',
@@ -51,26 +51,26 @@ add_project_arguments([
 
 # Making releases:
 #  1. new development cycle:
-#    a. gtk_minor_version += 1
-#    b. gtk_micro_version = 0
+#    a. sit_minor_version += 1
+#    b. sit_micro_version = 0
 #  2. new stable cycle:
-#    a. gtk_minor_version += 1
-#    b. gtk_micro_version = 0
+#    a. sit_minor_version += 1
+#    b. sit_micro_version = 0
 #  3. every new release:
-#    a. gtk_micro_version += 1
-gtk_version       = meson.project_version()
-gtk_major_version = gtk_version.split('.')[0].to_int()
-gtk_minor_version = gtk_version.split('.')[1].to_int()
-gtk_micro_version = gtk_version.split('.')[2].to_int()
+#    a. sit_micro_version += 1
+sit_version       = meson.project_version()
+sit_major_version = sit_version.split('.')[0].to_int()
+sit_minor_version = sit_version.split('.')[1].to_int()
+sit_micro_version = sit_version.split('.')[2].to_int()
 
 # Interface age gets reset during development cycles, when
 # we add new API; new micro versions of the same minor
 # stable cycle will have the same interface age
 #
 # If new API is added during a stable cycle, reset to 0
-gtk_interface_age = gtk_minor_version.is_odd() ? 0 : gtk_micro_version
+sit_interface_age = sit_minor_version.is_odd() ? 0 : sit_micro_version
 
-add_project_arguments('-DGTK_VERSION="@0@"'.format(gtk_version), language: 'c')
+add_project_arguments('-DSIT_VERSION="@0@"'.format(sit_version), language: 'c')
 
 add_project_arguments('-D_GNU_SOURCE', language: 'c')
 
@@ -84,33 +84,33 @@ endif
 
 # Use debug/optimization flags to determine whether to enable debug or disable
 # cast checks
-gtk_debug_cflags = []
+sit_debug_cflags = []
 debug = get_option('debug')
 optimization = get_option('optimization')
 if debug
-  gtk_debug_cflags += '-DG_ENABLE_DEBUG'
+  sit_debug_cflags += '-DG_ENABLE_DEBUG'
   if optimization in ['0', 'g']
-    gtk_debug_cflags += '-DG_ENABLE_CONSISTENCY_CHECKS'
+    sit_debug_cflags += '-DG_ENABLE_CONSISTENCY_CHECKS'
   endif
 elif optimization in ['2', '3', 's']
-  gtk_debug_cflags += ['-DG_DISABLE_CAST_CHECKS', '-DG_DISABLE_ASSERT']
+  sit_debug_cflags += ['-DG_DISABLE_CAST_CHECKS', '-DG_DISABLE_ASSERT']
 endif
 
-add_project_arguments(gtk_debug_cflags, language: 'c')
+add_project_arguments(sit_debug_cflags, language: 'c')
 
 # Define a string for the earliest version that this release has
 # backwards binary compatibility with for all interfaces a module
 # might. Unless we add module-only API with lower stability
 # guarantees, this should be unchanged until we break binary compat
 # for GTK+.
-gtk_binary_version = '4.0.0'
+sit_binary_version = '4.0.0'
 
-gtk_binary_age = 100 * gtk_minor_version + gtk_micro_version
+sit_binary_age = 100 * sit_minor_version + sit_micro_version
 
-gtk_soversion = '1'
-gtk_library_version = '1.@0@.@1@'.format(gtk_binary_age - gtk_interface_age, gtk_interface_age)
+sit_soversion = '1'
+sit_library_version = '1.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit_interface_age)
 
-gtk_api_version = '4.0'
+sit_api_version = '4.0'
 
 x11_enabled      = get_option('x11-backend')
 wayland_enabled  = get_option('wayland-backend')
@@ -176,24 +176,24 @@ else
   android_enabled = false
 endif
 
-gtk_prefix = get_option('prefix')
-gtk_includedir = join_paths(gtk_prefix, get_option('includedir'))
-gtk_libdir = join_paths(gtk_prefix, get_option('libdir'))
-gtk_datadir = join_paths(gtk_prefix, get_option('datadir'))
-gtk_localedir = join_paths(gtk_prefix, get_option('localedir'))
-gtk_sysconfdir = join_paths(gtk_prefix, get_option('sysconfdir'))
-gtk_bindir = join_paths(gtk_prefix, get_option('bindir'))
-gtk_applicationsdir = join_paths(gtk_datadir, 'applications')
-gtk_schemasdir = join_paths(gtk_datadir, 'glib-2.0/schemas')
-gtk_appdatadir = join_paths(gtk_datadir, 'metainfo')
+sit_prefix = get_option('prefix')
+sit_includedir = join_paths(sit_prefix, get_option('includedir'))
+sit_libdir = join_paths(sit_prefix, get_option('libdir'))
+sit_datadir = join_paths(sit_prefix, get_option('datadir'))
+sit_localedir = join_paths(sit_prefix, get_option('localedir'))
+sit_sysconfdir = join_paths(sit_prefix, get_option('sysconfdir'))
+sit_bindir = join_paths(sit_prefix, get_option('bindir'))
+sit_applicationsdir = join_paths(sit_datadir, 'applications')
+sit_schemasdir = join_paths(sit_datadir, 'glib-2.0/schemas')
+sit_appdatadir = join_paths(sit_datadir, 'metainfo')
 
 cdata = configuration_data()
 cdata.set_quoted('PACKAGE_VERSION', meson.project_version())
-cdata.set_quoted('GTK_LOCALEDIR', gtk_localedir)
-cdata.set_quoted('GTK_DATADIR', gtk_datadir)
-cdata.set_quoted('GTK_LIBDIR', gtk_libdir)
-cdata.set_quoted('GTK_SYSCONFDIR', gtk_sysconfdir)
-cdata.set_quoted('GETTEXT_PACKAGE', 'gtk40')
+cdata.set_quoted('SIT_LOCALEDIR', sit_localedir)
+cdata.set_quoted('SIT_DATADIR', sit_datadir)
+cdata.set_quoted('SIT_LIBDIR', sit_libdir)
+cdata.set_quoted('SIT_SYSCONFDIR', sit_sysconfdir)
+cdata.set_quoted('GETTEXT_PACKAGE', 'sit1')
 
 check_headers = [
   'dev/evdev/input.h',
@@ -273,7 +273,7 @@ cdata.set('HAVE_BACKTRACE', cc.has_function('backtrace', prefix: '#include <exec
 #
 # We don't ever want to turn off deprecation warnings for development cycles,
 # however, because that's where we get rid of deprecated API we use.
-if gtk_minor_version.is_even()
+if sit_minor_version.is_even()
   cdata.set('GLIB_DISABLE_DEPRECATION_WARNINGS', 1)
 endif
 
@@ -398,7 +398,7 @@ elif cc.get_id() == 'gcc' or cc.get_id() == 'clang'
     test_cflags += ['-Wcast-align'] # This warns too much on clang
   endif
 
-  if not gtk_debug_cflags.contains('-DG_DISABLE_ASSERT')
+  if not sit_debug_cflags.contains('-DG_DISABLE_ASSERT')
     test_cflags += ['-Wnull-dereference'] # Too noisy when assertions are disabled
   endif
 else
@@ -425,7 +425,7 @@ common_ldflags = cc.get_supported_link_arguments([
 confinc = include_directories('.')
 gdkinc = include_directories('gdk')
 gskinc = include_directories('gsk')
-gtkinc = include_directories('gtk')
+gtkinc = include_directories('sit')
 testinc = include_directories('tests')
 
 harfbuzz_fallback_options = [
@@ -473,7 +473,7 @@ pangoft_dep    = dependency('pangoft2', version: pango_req,
                             required: wayland_enabled or x11_enabled)
 
 if win32_enabled
-  # for GTK_IM_CONTEXT_IME
+  # for SIT_IM_CONTEXT_IME
   pangowin32_dep = dependency('pangowin32')
 endif
 
@@ -888,7 +888,7 @@ gen_profile_conf = find_program('build-aux/meson/gen-profile-conf.py')
 
 profile = get_option('profile')
 if profile == 'auto'
-  if gtk_minor_version.is_even()
+  if sit_minor_version.is_even()
     profile = 'default'
   else
     profile = 'devel'
@@ -906,10 +906,10 @@ profile_conf_h = declare_dependency(
 )
 
 subdir('gdk/version')
-subdir('gtk/css')
+subdir('sit/css')
 subdir('gdk')
 subdir('gsk')
-subdir('gtk')
+subdir('sit')
 if host_machine.system() == 'linux'
   subdir('sitvfs')
 endif
@@ -928,6 +928,15 @@ if get_option('build-testsuite')
 endif
 if get_option('build-examples')
   subdir('examples')
+endif
+
+vapidir = get_option('datadir') / 'vala' / 'vapi'
+install_data('vapi/sit-1.vapi', 'vapi/sit-1.deps', install_dir: vapidir)
+if wayland_enabled
+  install_data('vapi/sit-1-wayland.vapi', 'vapi/sit-1-wayland.deps', install_dir: vapidir)
+endif
+if os_unix
+  install_data('vapi/sit-1-unix-print.vapi', 'vapi/sit-1-unix-print.deps', install_dir: vapidir)
 endif
 
 # config.h
@@ -954,7 +963,7 @@ if vulkan_pkg_found
 endif
 
 gsk_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
-gtk_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
+sit_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
 
 enabled_backends = []
 foreach backend: [ 'android', 'broadway', 'macos', 'wayland', 'win32', 'x11', ]
@@ -965,62 +974,54 @@ endforeach
 
 common_pc_variables = [
   'targets=@0@'.format(' '.join(enabled_backends)),
-  'gtk_binary_version=@0@'.format(gtk_binary_version),
-  'gtk_host=@0@-@1@'.format(host_machine.cpu_family(), host_machine.system()), # FIXME
+  'sit_binary_version=@0@'.format(sit_binary_version),
+  'sit_host=@0@-@1@'.format(host_machine.cpu_family(), host_machine.system()), # FIXME
 ]
 
 pkg_config.generate(libgtk,
-  filebase: 'gtk4',
+  filebase: 'sit-1',
   unescaped_variables: common_pc_variables,
-  name: 'GTK',
-  description: 'GTK Graphical UI Library',
-  requires: gdk_packages + gsk_packages + gtk_packages,
-  subdirs: ['gtk-@0@'.format(gtk_api_version)],
+  name: 'SIT',
+  description: 'Singularity Interface Toolkit',
+  requires: gdk_packages + gsk_packages + sit_packages,
+  subdirs: ['sit-1'],
 )
-meson.override_dependency('gtk4', libgtk_dep)
+meson.override_dependency('sit-1', libgtk_dep)
 
 foreach backend: enabled_backends
-  pkg = 'gtk4-@0@'.format(backend)
+  pkg = 'sit-1-@0@'.format(backend)
   pkg_config.generate(
     filebase: pkg,
     unescaped_variables: common_pc_variables,
-    name: 'GTK',
-    description: 'GTK Graphical UI Library',
-    requires: ['gtk4', get_variable('@0@_public_deps'.format(backend), [])],
+    name: 'SIT',
+    description: 'Singularity Interface Toolkit',
+    requires: ['sit-1', get_variable('@0@_public_deps'.format(backend), [])],
   )
   meson.override_dependency(pkg, libgtk_dep)
 endforeach
 
-pkg_config.generate(
-  filebase: 'sit-1.0',
-  name: 'SIT',
-  description: 'Singularity Interface Toolkit extensions',
-  requires: wayland_enabled ? 'gtk4-wayland' : 'gtk4',
-)
-meson.override_dependency('sit-1.0', libgtk_dep)
-
-foreach a11y_backend: gtk_a11y_backends
-  pkg = 'gtk4-@0@'.format(a11y_backend)
+foreach a11y_backend: sit_a11y_backends
+  pkg = 'sit-1-@0@'.format(a11y_backend)
   pkg_config.generate(
     filebase: pkg,
     unescaped_variables: common_pc_variables,
-    name: 'GTK',
-    description: gtk_a11y_backend_info[a11y_backend]['description'],
-    requires: ['gtk4', get_variable('@0@_public_deps'.format(a11y_backend), [])],
+    name: 'SIT',
+    description: sit_a11y_backend_info[a11y_backend]['description'],
+    requires: ['sit-1', get_variable('@0@_public_deps'.format(a11y_backend), [])],
   )
   meson.override_dependency(pkg, libgtk_dep)
 endforeach
 
 if os_unix
   pkg_config.generate(
-    filebase: 'gtk4-unix-print',
+    filebase: 'sit-1-unix-print',
     unescaped_variables: common_pc_variables,
-    name: 'GTK',
-    description: 'GTK Unix print support',
-    requires: 'gtk4',
-    subdirs: ['gtk-@0@/unix-print'.format(gtk_api_version)],
+    name: 'SIT',
+    description: 'SIT Unix print support',
+    requires: 'sit-1',
+    subdirs: ['sit-1/unix-print'],
   )
-  meson.override_dependency('gtk4-unix-print', libgtk_dep)
+  meson.override_dependency('sit-1-unix-print', libgtk_dep)
 endif
 
 
@@ -1042,7 +1043,7 @@ if host_machine.system() != 'windows'
   # Install Valgrind suppression files (except on Windows,
   # as Valgrind is currently not supported on Windows)
   install_data('gtk.supp',
-    install_dir : join_paths(gtk_datadir, 'gtk-4.0', 'valgrind'))
+    install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
 endif
 
 
@@ -1073,7 +1074,7 @@ summary('Tests', get_option('build-tests'), section: 'Build')
 summary('Demos', get_option('build-demos'), section: 'Build')
 summary('Examples', get_option('build-examples'), section: 'Build')
 
-summary('Prefix', gtk_prefix, section: 'Directories')
-summary('Includedir', gtk_includedir, section: 'Directories')
-summary('Libdir', gtk_libdir, section: 'Directories')
-summary('Datadir', gtk_datadir, section: 'Directories')
+summary('Prefix', sit_prefix, section: 'Directories')
+summary('Includedir', sit_includedir, section: 'Directories')
+summary('Libdir', sit_libdir, section: 'Directories')
+summary('Datadir', sit_datadir, section: 'Directories')

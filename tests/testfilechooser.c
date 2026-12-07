@@ -25,7 +25,7 @@
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #ifdef G_OS_WIN32
 #  include <io.h>
@@ -38,24 +38,24 @@
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 #if 0
-static GtkWidget *preview_label;
-static GtkWidget *preview_image;
+static SitWidget *preview_label;
+static SitWidget *preview_image;
 #endif
-static GtkFileChooserAction action;
+static SitFileChooserAction action;
 
 static void
-response_cb (GtkDialog *dialog,
+response_cb (SitDialog *dialog,
 	     int        response_id,
              gpointer   data)
 {
   gboolean *done = data;
 
-  if (response_id == GTK_RESPONSE_OK)
+  if (response_id == SIT_RESPONSE_OK)
     {
       GListModel *files;
       guint i, n;
 
-      files = gtk_file_chooser_get_files (GTK_FILE_CHOOSER (dialog));
+      files = sit_file_chooser_get_files (SIT_FILE_CHOOSER (dialog));
       n = g_list_model_get_n_items (files);
 
       g_print ("Selected files:\n");
@@ -79,7 +79,7 @@ response_cb (GtkDialog *dialog,
 }
 
 static void
-filter_changed (GtkFileChooserDialog *dialog,
+filter_changed (SitFileChooserDialog *dialog,
 		gpointer              data)
 {
   g_print ("file filter changed\n");
@@ -91,87 +91,87 @@ filter_changed (GtkFileChooserDialog *dialog,
 
 
 static void
-set_current_folder (GtkFileChooser *chooser,
+set_current_folder (SitFileChooser *chooser,
 		    const char     *name)
 {
   GFile *file = g_file_new_for_path (name);
-  if (!gtk_file_chooser_set_current_folder (chooser, file, NULL))
+  if (!sit_file_chooser_set_current_folder (chooser, file, NULL))
     {
-      GtkWidget *dialog;
+      SitWidget *dialog;
 
-      dialog = gtk_message_dialog_new (GTK_WINDOW (chooser),
-				       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-				       GTK_MESSAGE_ERROR,
-				       GTK_BUTTONS_CLOSE,
+      dialog = sit_message_dialog_new (SIT_WINDOW (chooser),
+				       SIT_DIALOG_MODAL | SIT_DIALOG_DESTROY_WITH_PARENT,
+				       SIT_MESSAGE_ERROR,
+				       SIT_BUTTONS_CLOSE,
 				       "Could not set the folder to %s",
 				       name);
-      gtk_window_present (GTK_WINDOW (dialog));
+      sit_window_present (SIT_WINDOW (dialog));
       g_signal_connect (dialog, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
     }
   g_object_unref (file);
 }
 
 static void
-set_folder_nonexistent_cb (GtkButton      *button,
-			   GtkFileChooser *chooser)
+set_folder_nonexistent_cb (SitButton      *button,
+			   SitFileChooser *chooser)
 {
   set_current_folder (chooser, "/nonexistent");
 }
 
 static void
-set_folder_existing_nonexistent_cb (GtkButton      *button,
-				    GtkFileChooser *chooser)
+set_folder_existing_nonexistent_cb (SitButton      *button,
+				    SitFileChooser *chooser)
 {
   set_current_folder (chooser, "/usr/nonexistent");
 }
 
 static void
-set_filename (GtkFileChooser *chooser,
+set_filename (SitFileChooser *chooser,
 	      const char     *name)
 {
   GFile *file = g_file_new_for_path (name);
-  if (!gtk_file_chooser_set_file (chooser, file, NULL))
+  if (!sit_file_chooser_set_file (chooser, file, NULL))
     {
-      GtkWidget *dialog;
+      SitWidget *dialog;
 
-      dialog = gtk_message_dialog_new (GTK_WINDOW (chooser),
-				       GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-				       GTK_MESSAGE_ERROR,
-				       GTK_BUTTONS_CLOSE,
+      dialog = sit_message_dialog_new (SIT_WINDOW (chooser),
+				       SIT_DIALOG_MODAL | SIT_DIALOG_DESTROY_WITH_PARENT,
+				       SIT_MESSAGE_ERROR,
+				       SIT_BUTTONS_CLOSE,
 				       "Could not select %s",
 				       name);
-      gtk_window_present (GTK_WINDOW (dialog));
+      sit_window_present (SIT_WINDOW (dialog));
       g_signal_connect (dialog, "response",
-                        G_CALLBACK (gtk_window_destroy),
+                        G_CALLBACK (sit_window_destroy),
                         NULL);
     }
   g_object_unref (file);
 }
 
 static void
-set_filename_nonexistent_cb (GtkButton      *button,
-			     GtkFileChooser *chooser)
+set_filename_nonexistent_cb (SitButton      *button,
+			     SitFileChooser *chooser)
 {
   set_filename (chooser, "/nonexistent");
 }
 
 static void
-set_filename_existing_nonexistent_cb (GtkButton      *button,
-				      GtkFileChooser *chooser)
+set_filename_existing_nonexistent_cb (SitButton      *button,
+				      SitFileChooser *chooser)
 {
   set_filename (chooser, "/usr/nonexistent");
 }
 
 static void
-get_selection_cb (GtkButton      *button,
-		  GtkFileChooser *chooser)
+get_selection_cb (SitButton      *button,
+		  SitFileChooser *chooser)
 {
   GListModel *selection;
   guint i, n;
 
-  selection = gtk_file_chooser_get_files (chooser);
+  selection = sit_file_chooser_get_files (chooser);
   n = g_list_model_get_n_items (selection);
 
   g_print ("Selection: ");
@@ -189,38 +189,38 @@ get_selection_cb (GtkButton      *button,
 }
 
 static void
-get_current_name_cb (GtkButton      *button,
-		     GtkFileChooser *chooser)
+get_current_name_cb (SitButton      *button,
+		     SitFileChooser *chooser)
 {
   char *name;
 
-  name = gtk_file_chooser_get_current_name (chooser);
+  name = sit_file_chooser_get_current_name (chooser);
   g_print ("Current name: %s\n", name ? name : "NULL");
   g_free (name);
 }
 
 static void
-unmap_and_remap_cb (GtkButton *button,
-		    GtkFileChooser *chooser)
+unmap_and_remap_cb (SitButton *button,
+		    SitFileChooser *chooser)
 {
-  gtk_widget_set_visible (GTK_WIDGET (chooser), FALSE);
-  gtk_widget_set_visible (GTK_WIDGET (chooser), TRUE);
+  sit_widget_set_visible (SIT_WIDGET (chooser), FALSE);
+  sit_widget_set_visible (SIT_WIDGET (chooser), TRUE);
 }
 
 static void
-kill_dependent (GtkWindow *win, GtkWidget *dep)
+kill_dependent (SitWindow *win, SitWidget *dep)
 {
-  gtk_window_destroy (GTK_WINDOW (dep));
+  sit_window_destroy (SIT_WINDOW (dep));
 }
 
 int
 main (int argc, char **argv)
 {
-  GtkWidget *control_window;
-  GtkWidget *vbbox;
-  GtkWidget *button;
-  GtkWidget *dialog;
-  GtkFileFilter *filter;
+  SitWidget *control_window;
+  SitWidget *vbbox;
+  SitWidget *button;
+  SitWidget *dialog;
+  SitFileFilter *filter;
   gboolean force_rtl = FALSE;
   gboolean multiple = FALSE;
   char *action_arg = NULL;
@@ -249,7 +249,7 @@ main (int argc, char **argv)
     }
   g_option_context_free (context);
 
-  gtk_init ();
+  sit_init ();
 
   if (initial_filename && initial_folder)
     {
@@ -258,18 +258,18 @@ main (int argc, char **argv)
     }
 
   if (force_rtl)
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_RTL);
+    sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
 
-  action = GTK_FILE_CHOOSER_ACTION_OPEN;
+  action = SIT_FILE_CHOOSER_ACTION_OPEN;
 
   if (action_arg != NULL)
     {
       if (! strcmp ("open", action_arg))
-	action = GTK_FILE_CHOOSER_ACTION_OPEN;
+	action = SIT_FILE_CHOOSER_ACTION_OPEN;
       else if (! strcmp ("save", action_arg))
-	action = GTK_FILE_CHOOSER_ACTION_SAVE;
+	action = SIT_FILE_CHOOSER_ACTION_SAVE;
       else if (! strcmp ("select_folder", action_arg))
-	action = GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER;
+	action = SIT_FILE_CHOOSER_ACTION_SELECT_FOLDER;
       else
 	{
 	  g_print ("--action must be one of \"open\", \"save\", \"select_folder\"\n");
@@ -279,140 +279,140 @@ main (int argc, char **argv)
       g_free (action_arg);
     }
 
-  dialog = g_object_new (GTK_TYPE_FILE_CHOOSER_DIALOG,
+  dialog = g_object_new (SIT_TYPE_FILE_CHOOSER_DIALOG,
 			 "action", action,
 			 "select-multiple", multiple,
 			 NULL);
 
   switch (action)
     {
-    case GTK_FILE_CHOOSER_ACTION_OPEN:
-    case GTK_FILE_CHOOSER_ACTION_SELECT_FOLDER:
-      gtk_window_set_title (GTK_WINDOW (dialog), "Select a file");
-      gtk_dialog_add_buttons (GTK_DIALOG (dialog),
-			      _("_Cancel"), GTK_RESPONSE_CANCEL,
-			      _("_Open"), GTK_RESPONSE_OK,
+    case SIT_FILE_CHOOSER_ACTION_OPEN:
+    case SIT_FILE_CHOOSER_ACTION_SELECT_FOLDER:
+      sit_window_set_title (SIT_WINDOW (dialog), "Select a file");
+      sit_dialog_add_buttons (SIT_DIALOG (dialog),
+			      _("_Cancel"), SIT_RESPONSE_CANCEL,
+			      _("_Open"), SIT_RESPONSE_OK,
 			      NULL);
       break;
-    case GTK_FILE_CHOOSER_ACTION_SAVE:
-      gtk_window_set_title (GTK_WINDOW (dialog), "Save a file");
-      gtk_dialog_add_buttons (GTK_DIALOG (dialog),
-			      _("_Cancel"), GTK_RESPONSE_CANCEL,
-			      _("_Save"), GTK_RESPONSE_OK,
+    case SIT_FILE_CHOOSER_ACTION_SAVE:
+      sit_window_set_title (SIT_WINDOW (dialog), "Save a file");
+      sit_dialog_add_buttons (SIT_DIALOG (dialog),
+			      _("_Cancel"), SIT_RESPONSE_CANCEL,
+			      _("_Save"), SIT_RESPONSE_OK,
 			      NULL);
       break;
     default:
       g_assert_not_reached ();
     }
-  gtk_dialog_set_default_response (GTK_DIALOG (dialog), GTK_RESPONSE_OK);
+  sit_dialog_set_default_response (SIT_DIALOG (dialog), SIT_RESPONSE_OK);
 
   g_signal_connect (dialog, "response",
 		    G_CALLBACK (response_cb), &done);
 
   /* Filters */
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "All Files");
-  gtk_file_filter_add_pattern (filter, "*");
-  gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (dialog), filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "All Files");
+  sit_file_filter_add_pattern (filter, "*");
+  sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
 
   /* Make this filter the default */
-  gtk_file_chooser_set_filter (GTK_FILE_CHOOSER (dialog), filter);
+  sit_file_chooser_set_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "Starts with D");
-  gtk_file_filter_add_pattern (filter, "D*");
-  gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (dialog), filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "Starts with D");
+  sit_file_filter_add_pattern (filter, "D*");
+  sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 
   g_signal_connect (dialog, "notify::filter",
 		    G_CALLBACK (filter_changed), NULL);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "PNG and JPEG");
-  gtk_file_filter_add_mime_type (filter, "image/jpeg");
-  gtk_file_filter_add_mime_type (filter, "image/png");
-  gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (dialog), filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "PNG and JPEG");
+  sit_file_filter_add_mime_type (filter, "image/jpeg");
+  sit_file_filter_add_mime_type (filter, "image/png");
+  sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "Images");
-  gtk_file_filter_add_pixbuf_formats (filter);
-  gtk_file_chooser_add_filter (GTK_FILE_CHOOSER (dialog), filter);
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "Images");
+  sit_file_filter_add_pixbuf_formats (filter);
+  sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 
   /* Choices */
 
-  gtk_file_chooser_add_choice (GTK_FILE_CHOOSER (dialog), "choice1",
+  sit_file_chooser_add_choice (SIT_FILE_CHOOSER (dialog), "choice1",
                                "Choose one:",
                                (const char *[]){"one", "two", "three", NULL},
                                (const char *[]){"One", "Two", "Three", NULL});
-  gtk_file_chooser_set_choice (GTK_FILE_CHOOSER (dialog), "choice1", "two");
+  sit_file_chooser_set_choice (SIT_FILE_CHOOSER (dialog), "choice1", "two");
 
   /* Shortcuts */
 
   file = g_file_new_for_uri ("file:///usr/share/pixmaps");
-  gtk_file_chooser_add_shortcut_folder (GTK_FILE_CHOOSER (dialog), file, NULL);
+  sit_file_chooser_add_shortcut_folder (SIT_FILE_CHOOSER (dialog), file, NULL);
   g_object_unref (file);
 
   file = g_file_new_for_path (g_get_user_special_dir (G_USER_DIRECTORY_MUSIC));
-  gtk_file_chooser_add_shortcut_folder (GTK_FILE_CHOOSER (dialog), file, NULL);
+  sit_file_chooser_add_shortcut_folder (SIT_FILE_CHOOSER (dialog), file, NULL);
   g_object_unref (file);
 
   /* Initial filename or folder */
 
   if (initial_filename)
-    set_filename (GTK_FILE_CHOOSER (dialog), initial_filename);
+    set_filename (SIT_FILE_CHOOSER (dialog), initial_filename);
 
   if (initial_folder)
-    set_current_folder (GTK_FILE_CHOOSER (dialog), initial_folder);
+    set_current_folder (SIT_FILE_CHOOSER (dialog), initial_folder);
 
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 
   /* Extra controls for manipulating the test environment
    */
 
-  control_window = gtk_window_new ();
+  control_window = sit_window_new ();
 
-  vbbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (control_window), vbbox);
+  vbbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (control_window), vbbox);
 
-  button = gtk_button_new_with_label ("set_current_folder (\"/nonexistent\")");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("set_current_folder (\"/nonexistent\")");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (set_folder_nonexistent_cb), dialog);
 
-  button = gtk_button_new_with_label ("set_current_folder (\"/usr/nonexistent\")");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("set_current_folder (\"/usr/nonexistent\")");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (set_folder_existing_nonexistent_cb), dialog);
 
-  button = gtk_button_new_with_label ("set_filename (\"/nonexistent\")");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("set_filename (\"/nonexistent\")");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (set_filename_nonexistent_cb), dialog);
 
-  button = gtk_button_new_with_label ("set_filename (\"/usr/nonexistent\")");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("set_filename (\"/usr/nonexistent\")");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (set_filename_existing_nonexistent_cb), dialog);
 
-  button = gtk_button_new_with_label ("Get selection");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("Get selection");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (get_selection_cb), dialog);
 
-  button = gtk_button_new_with_label ("Get current name");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("Get current name");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (get_current_name_cb), dialog);
 
-  button = gtk_button_new_with_label ("Unmap and remap");
-  gtk_box_append (GTK_BOX (vbbox), button);
+  button = sit_button_new_with_label ("Unmap and remap");
+  sit_box_append (SIT_BOX (vbbox), button);
   g_signal_connect (button, "clicked",
 		    G_CALLBACK (unmap_and_remap_cb), dialog);
 
-  gtk_widget_show (control_window);
+  sit_widget_show (control_window);
 
   g_signal_connect (dialog, "destroy",
 		    G_CALLBACK (kill_dependent), control_window);
@@ -423,7 +423,7 @@ main (int argc, char **argv)
   g_object_ref (dialog);
   while (!done)
     g_main_context_iteration (NULL, TRUE);
-  gtk_window_destroy (GTK_WINDOW (dialog));
+  sit_window_destroy (SIT_WINDOW (dialog));
   g_object_unref (dialog);
 
   return 0;

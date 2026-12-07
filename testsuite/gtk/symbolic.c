@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "../reftests/reftest-compare.h"
 
 static char *arg_output_dir = NULL;
@@ -124,8 +124,8 @@ static GdkTexture *
 svg_to_texture (const char *filename)
 {
   GFile *file;
-  GtkIconPaintable *icon;
-  GtkSnapshot *snapshot;
+  SitIconPaintable *icon;
+  SitSnapshot *snapshot;
   GdkRGBA colors[4] = {
     { 0, 0, 0, 1 },
     { 1, 0, 0, 1 },
@@ -138,15 +138,15 @@ svg_to_texture (const char *filename)
   GdkTexture *texture;
 
   file = g_file_new_for_commandline_arg (filename);
-  icon = gtk_icon_paintable_new_for_file (file, 16, 1);
+  icon = sit_icon_paintable_new_for_file (file, 16, 1);
 
-  snapshot = gtk_snapshot_new ();
-  gtk_symbolic_paintable_snapshot_symbolic (GTK_SYMBOLIC_PAINTABLE (icon),
+  snapshot = sit_snapshot_new ();
+  sit_symbolic_paintable_snapshot_symbolic (SIT_SYMBOLIC_PAINTABLE (icon),
                                             snapshot,
                                             16, 16,
                                             colors,
                                             G_N_ELEMENTS (colors));
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
 
   if (node == NULL)
     node = gsk_color_node_new (&(GdkRGBA) { 0, 0, 0, 0 }, &GRAPHENE_RECT_INIT (0, 0, 16, 16));
@@ -237,7 +237,7 @@ main (int argc, char *argv[])
   GList *files;
   GError *error = NULL;
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   context = g_option_context_new ("");
   g_option_context_add_main_entries (context, options, NULL);

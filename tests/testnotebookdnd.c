@@ -18,7 +18,7 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gconstpointer GROUP_A = "GROUP_A";
 static gconstpointer GROUP_B = "GROUP_B";
@@ -55,33 +55,33 @@ const char *tabs4 [] = {
   NULL
 };
 
-static GtkNotebook*
-window_creation_function (GtkNotebook *source_notebook,
-                          GtkWidget   *child,
+static SitNotebook*
+window_creation_function (SitNotebook *source_notebook,
+                          SitWidget   *child,
                           int          x,
                           int          y,
                           gpointer     data)
 {
-  GtkWidget *window, *notebook;
+  SitWidget *window, *notebook;
 
-  window = gtk_window_new ();
-  notebook = gtk_notebook_new ();
+  window = sit_window_new ();
+  notebook = sit_notebook_new ();
   g_signal_connect (notebook, "create-window",
                     G_CALLBACK (window_creation_function), NULL);
 
-  gtk_notebook_set_group_name (GTK_NOTEBOOK (notebook),
-                               gtk_notebook_get_group_name (source_notebook));
+  sit_notebook_set_group_name (SIT_NOTEBOOK (notebook),
+                               sit_notebook_get_group_name (source_notebook));
 
-  gtk_window_set_child (GTK_WINDOW (window), notebook);
+  sit_window_set_child (SIT_WINDOW (window), notebook);
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 300, 300);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_set_default_size (SIT_WINDOW (window), 300, 300);
+  sit_window_present (SIT_WINDOW (window));
 
-  return GTK_NOTEBOOK (notebook);
+  return SIT_NOTEBOOK (notebook);
 }
 
 static void
-on_page_reordered (GtkNotebook *notebook, GtkWidget *child, guint page_num, gpointer data)
+on_page_reordered (SitNotebook *notebook, SitWidget *child, guint page_num, gpointer data)
 {
   g_print ("page %d reordered\n", page_num);
 }
@@ -89,26 +89,26 @@ on_page_reordered (GtkNotebook *notebook, GtkWidget *child, guint page_num, gpoi
 static gboolean
 remove_in_idle (gpointer data)
 {
-  GtkNotebookPage *page = data;
-  GtkWidget *child = gtk_notebook_page_get_child (page);
-  GtkWidget *parent = gtk_widget_get_ancestor (child, GTK_TYPE_NOTEBOOK);
-  GtkWidget *tab_label;
+  SitNotebookPage *page = data;
+  SitWidget *child = sit_notebook_page_get_child (page);
+  SitWidget *parent = sit_widget_get_ancestor (child, SIT_TYPE_NOTEBOOK);
+  SitWidget *tab_label;
 
-  tab_label = gtk_notebook_get_tab_label (GTK_NOTEBOOK (parent), child);
-  g_print ("Removing tab: %s\n", gtk_label_get_text (GTK_LABEL (tab_label)));
-  gtk_box_remove (GTK_BOX (parent), child);
+  tab_label = sit_notebook_get_tab_label (SIT_NOTEBOOK (parent), child);
+  g_print ("Removing tab: %s\n", sit_label_get_text (SIT_LABEL (tab_label)));
+  sit_box_remove (SIT_BOX (parent), child);
 
   return G_SOURCE_REMOVE;
 }
 
 static gboolean
-on_button_drag_drop (GtkDropTarget *dest,
+on_button_drag_drop (SitDropTarget *dest,
                      const GValue  *value,
                      double         x,
                      double         y,
                      gpointer       user_data)
 {
-  GtkNotebookPage *page;
+  SitNotebookPage *page;
 
   page = g_value_get_object (value);
   g_idle_add (remove_in_idle, page);
@@ -117,164 +117,164 @@ on_button_drag_drop (GtkDropTarget *dest,
 }
 
 static void
-action_clicked_cb (GtkWidget *button,
-                   GtkWidget *notebook)
+action_clicked_cb (SitWidget *button,
+                   SitWidget *notebook)
 {
-  GtkWidget *page, *title;
+  SitWidget *page, *title;
 
-  page = gtk_entry_new ();
-  gtk_editable_set_text (GTK_EDITABLE (page), "Addition");
+  page = sit_entry_new ();
+  sit_editable_set_text (SIT_EDITABLE (page), "Addition");
 
-  title = gtk_label_new ("Addition");
+  title = sit_label_new ("Addition");
 
-  gtk_notebook_append_page (GTK_NOTEBOOK (notebook), page, title);
-  gtk_notebook_set_tab_reorderable (GTK_NOTEBOOK (notebook), page, TRUE);
-  gtk_notebook_set_tab_detachable (GTK_NOTEBOOK (notebook), page, TRUE);
+  sit_notebook_append_page (SIT_NOTEBOOK (notebook), page, title);
+  sit_notebook_set_tab_reorderable (SIT_NOTEBOOK (notebook), page, TRUE);
+  sit_notebook_set_tab_detachable (SIT_NOTEBOOK (notebook), page, TRUE);
 }
 
-static GtkWidget*
+static SitWidget*
 create_notebook (const char     **labels,
                  const char      *group,
-                 GtkPositionType   pos)
+                 SitPositionType   pos)
 {
-  GtkWidget *notebook, *title, *page, *action_widget;
+  SitWidget *notebook, *title, *page, *action_widget;
 
-  notebook = gtk_notebook_new ();
-  gtk_widget_set_vexpand (notebook, TRUE);
-  gtk_widget_set_hexpand (notebook, TRUE);
+  notebook = sit_notebook_new ();
+  sit_widget_set_vexpand (notebook, TRUE);
+  sit_widget_set_hexpand (notebook, TRUE);
 
-  action_widget = gtk_button_new_from_icon_name ("list-add-symbolic");
+  action_widget = sit_button_new_from_icon_name ("list-add-symbolic");
   g_signal_connect (action_widget, "clicked", G_CALLBACK (action_clicked_cb), notebook);
-  gtk_notebook_set_action_widget (GTK_NOTEBOOK (notebook), action_widget, GTK_PACK_END);
+  sit_notebook_set_action_widget (SIT_NOTEBOOK (notebook), action_widget, SIT_PACK_END);
 
   g_signal_connect (notebook, "create-window",
                     G_CALLBACK (window_creation_function), NULL);
 
-  gtk_notebook_set_tab_pos (GTK_NOTEBOOK (notebook), pos);
-  gtk_notebook_set_scrollable (GTK_NOTEBOOK (notebook), TRUE);
-  gtk_notebook_set_group_name (GTK_NOTEBOOK (notebook), group);
+  sit_notebook_set_tab_pos (SIT_NOTEBOOK (notebook), pos);
+  sit_notebook_set_scrollable (SIT_NOTEBOOK (notebook), TRUE);
+  sit_notebook_set_group_name (SIT_NOTEBOOK (notebook), group);
 
   while (*labels)
     {
-      page = gtk_entry_new ();
-      gtk_editable_set_text (GTK_EDITABLE (page), *labels);
+      page = sit_entry_new ();
+      sit_editable_set_text (SIT_EDITABLE (page), *labels);
 
-      title = gtk_label_new (*labels);
+      title = sit_label_new (*labels);
 
-      gtk_notebook_append_page (GTK_NOTEBOOK (notebook), page, title);
-      gtk_notebook_set_tab_reorderable (GTK_NOTEBOOK (notebook), page, TRUE);
-      gtk_notebook_set_tab_detachable (GTK_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_append_page (SIT_NOTEBOOK (notebook), page, title);
+      sit_notebook_set_tab_reorderable (SIT_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_set_tab_detachable (SIT_NOTEBOOK (notebook), page, TRUE);
 
       labels++;
     }
 
-  g_signal_connect (GTK_NOTEBOOK (notebook), "page-reordered",
+  g_signal_connect (SIT_NOTEBOOK (notebook), "page-reordered",
                     G_CALLBACK (on_page_reordered), NULL);
   return notebook;
 }
 
-static GtkWidget*
+static SitWidget*
 create_notebook_non_dragable_content (const char      **labels,
                                       const char       *group,
-                                      GtkPositionType   pos)
+                                      SitPositionType   pos)
 {
-  GtkWidget *notebook, *title, *page, *action_widget;
+  SitWidget *notebook, *title, *page, *action_widget;
 
-  notebook = gtk_notebook_new ();
-  gtk_widget_set_vexpand (notebook, TRUE);
-  gtk_widget_set_hexpand (notebook, TRUE);
+  notebook = sit_notebook_new ();
+  sit_widget_set_vexpand (notebook, TRUE);
+  sit_widget_set_hexpand (notebook, TRUE);
 
-  action_widget = gtk_button_new_from_icon_name ("list-add-symbolic");
+  action_widget = sit_button_new_from_icon_name ("list-add-symbolic");
   g_signal_connect (action_widget, "clicked", G_CALLBACK (action_clicked_cb), notebook);
-  gtk_notebook_set_action_widget (GTK_NOTEBOOK (notebook), action_widget, GTK_PACK_END);
+  sit_notebook_set_action_widget (SIT_NOTEBOOK (notebook), action_widget, SIT_PACK_END);
 
   g_signal_connect (notebook, "create-window",
                     G_CALLBACK (window_creation_function), NULL);
 
-  gtk_notebook_set_tab_pos (GTK_NOTEBOOK (notebook), pos);
-  gtk_notebook_set_scrollable (GTK_NOTEBOOK (notebook), TRUE);
-  gtk_notebook_set_group_name (GTK_NOTEBOOK (notebook), group);
+  sit_notebook_set_tab_pos (SIT_NOTEBOOK (notebook), pos);
+  sit_notebook_set_scrollable (SIT_NOTEBOOK (notebook), TRUE);
+  sit_notebook_set_group_name (SIT_NOTEBOOK (notebook), group);
 
   while (*labels)
     {
-      GtkWidget *button;
-      button = gtk_button_new_with_label ("example content");
-      /* Use GtkListBox since it bubbles up motion notify event, which can
-       * experience more issues than GtkBox. */
-      page = gtk_list_box_new ();
-      gtk_box_append (GTK_BOX (page), button);
+      SitWidget *button;
+      button = sit_button_new_with_label ("example content");
+      /* Use SitListBox since it bubbles up motion notify event, which can
+       * experience more issues than SitBox. */
+      page = sit_list_box_new ();
+      sit_box_append (SIT_BOX (page), button);
 
-      button = gtk_button_new_with_label ("row 2");
-      gtk_box_append (GTK_BOX (page), button);
+      button = sit_button_new_with_label ("row 2");
+      sit_box_append (SIT_BOX (page), button);
 
-      button = gtk_button_new_with_label ("third row");
-      gtk_box_append (GTK_BOX (page), button);
+      button = sit_button_new_with_label ("third row");
+      sit_box_append (SIT_BOX (page), button);
 
-      title = gtk_label_new (*labels);
+      title = sit_label_new (*labels);
 
-      gtk_notebook_append_page (GTK_NOTEBOOK (notebook), page, title);
-      gtk_notebook_set_tab_reorderable (GTK_NOTEBOOK (notebook), page, TRUE);
-      gtk_notebook_set_tab_detachable (GTK_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_append_page (SIT_NOTEBOOK (notebook), page, title);
+      sit_notebook_set_tab_reorderable (SIT_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_set_tab_detachable (SIT_NOTEBOOK (notebook), page, TRUE);
 
       labels++;
     }
 
-  g_signal_connect (GTK_NOTEBOOK (notebook), "page-reordered",
+  g_signal_connect (SIT_NOTEBOOK (notebook), "page-reordered",
                     G_CALLBACK (on_page_reordered), NULL);
   return notebook;
 }
 
-static GtkWidget*
+static SitWidget*
 create_notebook_with_notebooks (const char      **labels,
                                 const char       *group,
-                                GtkPositionType   pos)
+                                SitPositionType   pos)
 {
-  GtkWidget *notebook, *title, *page;
+  SitWidget *notebook, *title, *page;
 
-  notebook = gtk_notebook_new ();
+  notebook = sit_notebook_new ();
   g_signal_connect (notebook, "create-window",
                     G_CALLBACK (window_creation_function), NULL);
 
-  gtk_notebook_set_tab_pos (GTK_NOTEBOOK (notebook), pos);
-  gtk_notebook_set_scrollable (GTK_NOTEBOOK (notebook), TRUE);
-  gtk_notebook_set_group_name (GTK_NOTEBOOK (notebook), group);
+  sit_notebook_set_tab_pos (SIT_NOTEBOOK (notebook), pos);
+  sit_notebook_set_scrollable (SIT_NOTEBOOK (notebook), TRUE);
+  sit_notebook_set_group_name (SIT_NOTEBOOK (notebook), group);
 
   while (*labels)
     {
       page = create_notebook (labels, group, pos);
-      gtk_notebook_popup_enable (GTK_NOTEBOOK (page));
+      sit_notebook_popup_enable (SIT_NOTEBOOK (page));
 
-      title = gtk_label_new (*labels);
+      title = sit_label_new (*labels);
 
-      gtk_notebook_append_page (GTK_NOTEBOOK (notebook), page, title);
-      gtk_notebook_set_tab_reorderable (GTK_NOTEBOOK (notebook), page, TRUE);
-      gtk_notebook_set_tab_detachable (GTK_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_append_page (SIT_NOTEBOOK (notebook), page, title);
+      sit_notebook_set_tab_reorderable (SIT_NOTEBOOK (notebook), page, TRUE);
+      sit_notebook_set_tab_detachable (SIT_NOTEBOOK (notebook), page, TRUE);
 
       labels++;
     }
 
-  g_signal_connect (GTK_NOTEBOOK (notebook), "page-reordered",
+  g_signal_connect (SIT_NOTEBOOK (notebook), "page-reordered",
                     G_CALLBACK (on_page_reordered), NULL);
   return notebook;
 }
 
-static GtkWidget*
+static SitWidget*
 create_trash_button (void)
 {
-  GtkWidget *button;
-  GtkDropTarget *dest;
+  SitWidget *button;
+  SitDropTarget *dest;
 
-  button = gtk_button_new_with_mnemonic ("_Delete");
+  button = sit_button_new_with_mnemonic ("_Delete");
 
-  dest = gtk_drop_target_new (GTK_TYPE_NOTEBOOK_PAGE, GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (SIT_TYPE_NOTEBOOK_PAGE, GDK_ACTION_MOVE);
   g_signal_connect (dest, "drop", G_CALLBACK (on_button_drag_drop), NULL);
-  gtk_widget_add_controller (button, GTK_EVENT_CONTROLLER (dest));
+  sit_widget_add_controller (button, SIT_EVENT_CONTROLLER (dest));
 
   return button;
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -287,40 +287,40 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *grid;
+  SitWidget *window, *grid;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  grid = gtk_grid_new ();
+  window = sit_window_new ();
+  grid = sit_grid_new ();
 
-  gtk_grid_attach (GTK_GRID (grid),
-                   create_notebook_non_dragable_content (tabs1, GROUP_A, GTK_POS_TOP),
+  sit_grid_attach (SIT_GRID (grid),
+                   create_notebook_non_dragable_content (tabs1, GROUP_A, SIT_POS_TOP),
                    0, 0, 1, 1);
 
-  gtk_grid_attach (GTK_GRID (grid),
-                   create_notebook (tabs2, GROUP_B, GTK_POS_BOTTOM),
+  sit_grid_attach (SIT_GRID (grid),
+                   create_notebook (tabs2, GROUP_B, SIT_POS_BOTTOM),
                    0, 1, 1, 1);
 
-  gtk_grid_attach (GTK_GRID (grid),
-                   create_notebook (tabs3, GROUP_B, GTK_POS_LEFT),
+  sit_grid_attach (SIT_GRID (grid),
+                   create_notebook (tabs3, GROUP_B, SIT_POS_LEFT),
                    1, 0, 1, 1);
 
-  gtk_grid_attach (GTK_GRID (grid),
-                   create_notebook_with_notebooks (tabs4, GROUP_A, GTK_POS_RIGHT),
+  sit_grid_attach (SIT_GRID (grid),
+                   create_notebook_with_notebooks (tabs4, GROUP_A, SIT_POS_RIGHT),
                    1, 1, 1, 1);
 
-  gtk_grid_attach (GTK_GRID (grid),
+  sit_grid_attach (SIT_GRID (grid),
                    create_trash_button (),
                    1, 2, 1, 1);
 
-  gtk_window_set_child (GTK_WINDOW (window), grid);
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, 400);
+  sit_window_set_child (SIT_WINDOW (window), grid);
+  sit_window_set_default_size (SIT_WINDOW (window), 400, 400);
 
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

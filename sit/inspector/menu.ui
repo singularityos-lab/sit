@@ -1,0 +1,50 @@
+<interface domain="gtk40">
+  <object class="SitTreeStore" id="model">
+    <columns>
+      <column type="gchararray"/>
+      <column type="gchararray"/>
+      <column type="gchararray"/>
+      <column type="gchararray"/>
+      <column type="gchararray"/>
+    </columns>
+  </object>
+  <template class="SitInspectorMenu" parent="SitBox">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="SitScrolledWindow">
+        <property name="hexpand">1</property>
+        <property name="vexpand">1</property>
+        <property name="vscrollbar-policy">always</property>
+        <child>
+          <object class="SitColumnView" id="view">
+            <style>
+              <class name="data-table"/>
+              <class name="list"/>
+            </style>
+            <child>
+              <object class="SitColumnViewColumn">
+                <property name="title" translatable="yes">Label</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitColumnViewColumn">
+                <property name="title" translatable="yes">Action</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitColumnViewColumn">
+                <property name="title" translatable="yes">Target</property>
+              </object>
+            </child>
+            <child>
+              <object class="SitColumnViewColumn">
+                <property name="title" translatable="yes">Icon</property>
+                <property name="expand">1</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

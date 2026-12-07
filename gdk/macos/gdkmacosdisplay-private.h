@@ -36,7 +36,7 @@ G_BEGIN_DECLS
 #define TIC_INSERT_TEXT      "tic-insert-text"
 #define TIC_IN_KEY_DOWN      "tic-in-key-down"
 
-/* GtkIMContext */
+/* SitIMContext */
 #define GIC_CURSOR_RECT      "gic-cursor-rect"
 #define GIC_FILTER_KEY       "gic-filter-key"
 #define GIC_FILTER_PASSTHRU  0

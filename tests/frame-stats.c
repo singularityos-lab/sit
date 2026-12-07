@@ -1,6 +1,6 @@
 /* -*- mode: C; c-basic-offset: 2; indent-tabs-mode: nil; -*- */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -159,12 +159,12 @@ on_frame_clock_after_paint (GdkFrameClock *frame_clock,
 }
 
 static void
-on_window_realize (GtkWidget  *window,
+on_window_realize (SitWidget  *window,
                    FrameStats *frame_stats)
 {
-  frame_stats->frame_clock = gtk_widget_get_frame_clock (GTK_WIDGET (window));
+  frame_stats->frame_clock = sit_widget_get_frame_clock (SIT_WIDGET (window));
   if (frame_stats->frame_times)
-    g_print ("# renderer %s\n", G_OBJECT_TYPE_NAME (gtk_native_get_renderer (GTK_NATIVE (window))));
+    g_print ("# renderer %s\n", G_OBJECT_TYPE_NAME (sit_native_get_renderer (SIT_NATIVE (window))));
   g_signal_connect (frame_stats->frame_clock, "before-paint",
                     G_CALLBACK (on_frame_clock_before_paint), frame_stats);
   g_signal_connect (frame_stats->frame_clock, "after-paint",
@@ -172,7 +172,7 @@ on_window_realize (GtkWidget  *window,
 }
 
 static void
-on_window_unrealize (GtkWidget  *window,
+on_window_unrealize (SitWidget  *window,
                      FrameStats *frame_stats)
 {
   g_signal_handlers_disconnect_by_func (frame_stats->frame_clock,
@@ -184,7 +184,7 @@ on_window_unrealize (GtkWidget  *window,
 }
 
 static void
-on_window_destroy (GtkWidget  *window,
+on_window_destroy (SitWidget  *window,
                    FrameStats *stats)
 {
   if (stats->frame_times)
@@ -195,7 +195,7 @@ on_window_destroy (GtkWidget  *window,
 }
 
 void
-frame_stats_ensure (GtkWindow *window)
+frame_stats_ensure (SitWindow *window)
 {
   FrameStats *frame_stats;
 
@@ -231,6 +231,6 @@ frame_stats_ensure (GtkWindow *window)
   g_signal_connect (window, "destroy",
                     G_CALLBACK (on_window_destroy), frame_stats);
 
-  if (gtk_widget_get_realized (GTK_WIDGET (window)))
-    on_window_realize (GTK_WIDGET (window), frame_stats);
+  if (sit_widget_get_realized (SIT_WIDGET (window)))
+    on_window_realize (SIT_WIDGET (window), frame_stats);
 }

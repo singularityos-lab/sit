@@ -107,7 +107,7 @@ foreach t : internal_tests
   test_name = t.get('name')
   test_exe = executable(test_name,
     sources: [ '@0@.c'.format(test_name) ] + t.get('sources', []),
-    c_args: common_cflags + ['-DGTK_COMPILATION'],
+    c_args: common_cflags + ['-DSIT_COMPILATION'],
     dependencies: libgtk_static_dep,
     install: false,
   )
@@ -131,7 +131,7 @@ foreach t : internal_test_executables
   test_name = t.get('name')
   test_executable = executable(test_name,
     sources: [ '@0@.c'.format(test_name) ] + t.get('sources', []),
-    c_args: common_cflags + ['-DGTK_COMPILATION'],
+    c_args: common_cflags + ['-DSIT_COMPILATION'],
     dependencies: libgtk_static_dep,
     install: false,
   )

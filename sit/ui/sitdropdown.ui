@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface domain="gtk40">
+  <template class="SitDropDown" parent="SitWidget">
+    <accessibility>
+      <property name="has-popup">1</property>
+      <relation name="labelled-by">button_item</relation>
+      <state name="expanded">0</state>
+    </accessibility>
+    <child>
+      <object class="SitToggleButton" id="button">
+        <signal name="toggled" handler="button_toggled"/>
+        <property name="child">
+          <object class="SitBox">
+            <property name="can-focus">0</property>
+            <child>
+              <object class="SitStack" id="button_stack">
+                <property name="accessible-role">generic</property>
+                <property name="hexpand">1</property>
+                <property name="hhomogeneous">0</property>
+                <child>
+                  <object class="SitStackPage">
+                    <property name="name">empty</property>
+                    <property name="child">
+                      <object class="SitLabel">
+                        <property name="label" translatable="yes">(None)</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="SitStackPage">
+                    <property name="name">item</property>
+                    <property name="child">
+                      <object class="SitListItemWidget" id="button_item">
+                        <property name="accessible-role">generic</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="SitBuiltinIcon" id="arrow">
+                <property name="accessible-role">presentation</property>
+                <property name="css-name">arrow</property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="SitPopover" id="popup">
+        <property name="accessible-role">list-box</property>
+        <signal name="closed" handler="popover_closed"/>
+        <property name="halign">1</property>
+        <property name="has-arrow">0</property>
+        <style>
+          <class name="menu"/>
+        </style>
+        <property name="child">
+          <object class="SitBox">
+            <property name="orientation">1</property>
+            <child>
+              <object class="SitBox" id="search_box">
+                <property name="visible">0</property>
+                <style>
+                  <class name="dropdown-searchbar"/>
+                </style>
+                <child>
+                  <object class="SitSearchEntry" id="search_entry">
+                    <signal name="search-changed" handler="search_changed"/>
+                    <signal name="stop-search" handler="search_stop"/>
+                    <property name="hexpand">1</property>
+                    <property name="max-width-chars">6</property>
+                    <property name="width-chars">6</property>
+                    <property name="placeholder-text" translatable="yes">Search…</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="SitScrolledWindow">
+                <property name="hscrollbar-policy">2</property>
+                <property name="max-content-height">400</property>
+                <property name="propagate-natural-height">1</property>
+                <property name="child">
+                  <object class="SitListView" id="popup_list">
+                    <signal name="activate" handler="row_activated"/>
+                    <property name="single-click-activate">1</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+</interface>

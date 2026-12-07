@@ -428,13 +428,13 @@ When declaring a structure type use newlines to separate logical sections
 of the structure:
 
 ```c
-  struct _GtkWrapBoxPrivate
+  struct _SitWrapBoxPrivate
   {
-    GtkOrientation        orientation;
-    GtkWrapAllocationMode mode;
+    SitOrientation        orientation;
+    SitWrapAllocationMode mode;
 
-    GtkWrapBoxSpreading   horizontal_spreading;
-    GtkWrapBoxSpreading   vertical_spreading;
+    SitWrapBoxSpreading   horizontal_spreading;
+    SitWrapBoxSpreading   vertical_spreading;
 
     guint16               vertical_spacing;
     guint16               horizontal_spacing;
@@ -492,26 +492,26 @@ The maximum width of each column is given by the longest element in the
 column:
 
 ```c
-  void        gtk_type_set_property (GtkType      *type,
+  void        sit_type_set_property (SitType      *type,
                                      const char   *value,
                                      GError      **error);
-  const char *gtk_type_get_property (GtkType      *type);
+  const char *sit_type_get_property (SitType      *type);
 ```
 
 It is also possible to align the columns to the next tab:
 
 ```c
-  void          gtk_type_set_prop           (GtkType *type,
+  void          sit_type_set_prop           (SitType *type,
                                              float    value);
-  float         gtk_type_get_prop           (GtkType *type);
-  int           gtk_type_update_foobar      (GtkType *type);
+  float         sit_type_get_prop           (SitType *type);
+  int           sit_type_update_foobar      (SitType *type);
 ```
 
 Public headers should never be included directly:
 
 ```c
-  #if !defined (__GTK_H_INSIDE__) && !defined (GTK_COMPILATION)
-  #error "Only <gtk/gtk.h> can be included directly."
+  #if !defined (__SIT_H_INSIDE__) && !defined (SIT_COMPILATION)
+  #error "Only <sit/sit.h> can be included directly."
   #endif
 ```
 
@@ -526,7 +526,7 @@ Private headers should include the public header first, if one exists:
 
   ...
 
-  #endif /* __GTK_FOO_PRIVATE_H__ */
+  #endif /* __SIT_FOO_PRIVATE_H__ */
 ```
 
 All headers should use the `once` pragma to prevent multiple inclusion,
@@ -542,10 +542,10 @@ Additionally, public headers should use C++ guards around their declarations:
   G_BEGIN_DECLS
 
   GDK_AVAILABLE_IN_ALL
-  GType         gtk_foo_get_type        (void) G_GNUC_CONST;
+  GType         sit_foo_get_type        (void) G_GNUC_CONST;
 
   GDK_AVAILABLE_IN_ALL
-  GtkWidget *   gtk_foo_new             (void);
+  SitWidget *   sit_foo_new             (void);
 
   ...
 
@@ -579,8 +579,8 @@ directory:
 
   #include "gtkfooprivate.h"
 
-  #include "gtkbutton.h"
-  #include "gtkwidget.h"
+  #include "sitbutton.h"
+  #include "sitwidget.h"
 
   #include "a11y/gtkwidgetaccessible.h"
 
@@ -616,8 +616,8 @@ coding style notices.
 Typedef declarations should be placed at the beginning of the file:
 
 ```c
-  typedef struct _GtkFoo          GtkFoo;
-  typedef struct _GtkFooClass     GtkFooClass;
+  typedef struct _SitFoo          SitFoo;
+  typedef struct _SitFooClass     SitFooClass;
 ```
 
 This includes enumeration types:
@@ -625,24 +625,24 @@ This includes enumeration types:
 ```c
   typedef enum
   {
-    GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT,
-    GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH
-  } GtkSizeRequestMode;
+    SIT_SIZE_REQUEST_WIDTH_FOR_HEIGHT,
+    SIT_SIZE_REQUEST_HEIGHT_FOR_WIDTH
+  } SitSizeRequestMode;
 ```
 
 And callback types:
 
 ```c
-  typedef void (* GtkCallback) (GtkWidget *widget,
+  typedef void (* SitCallback) (SitWidget *widget,
                                 gpointer   user_data);
 ```
 
 Instance structures should only contain the parent type:
 
 ```c
-  struct _GtkFoo
+  struct _SitFoo
   {
-    GtkWidget parent_instance;
+    SitWidget parent_instance;
   };
 ```
 
@@ -670,23 +670,23 @@ function.
 Interface types should always have the dummy typedef for cast purposes:
 
 ```c
-        typedef struct _GtkFoo                  GtkFoo;
+        typedef struct _SitFoo                  SitFoo;
 ```
 
 The interface structure should have "Interface" postfixed to the dummy typedef:
 
 ```c
-        typedef struct _GtkFooInterface         GtkFooInterface;
+        typedef struct _SitFooInterface         SitFooInterface;
 ```
 
 Interfaces must have the following macros:
 
 | Macro                        | Expands to                      |
 |------------------------------|---------------------------------|
-| `GTK_TYPE_<iface_name>`      | `<iface_name>_get_type`         |
-| `GTK_<iface_name>`           | `G_TYPE_CHECK_INSTANCE_CAST`    |
-| `GTK_IS_<iface_name>`        | `G_TYPE_CHECK_INSTANCE_TYPE`    |
-| `GTK_<iface_name>_GET_IFACE` | `G_TYPE_INSTANCE_GET_INTERFACE` |
+| `SIT_TYPE_<iface_name>`      | `<iface_name>_get_type`         |
+| `SIT_<iface_name>`           | `G_TYPE_CHECK_INSTANCE_CAST`    |
+| `SIT_IS_<iface_name>`        | `G_TYPE_CHECK_INSTANCE_TYPE`    |
+| `SIT_<iface_name>_GET_IFACE` | `G_TYPE_INSTANCE_GET_INTERFACE` |
 
 The `G_DECLARE` macros define these as static inline functions instead.
 
@@ -738,8 +738,8 @@ be placed in the source file, directly above the function.
 ```c
   /* valid */
   /**
-   * gtk_get_flow:
-   * @widget: a `GtkWidget`
+   * sit_get_flow:
+   * @widget: a `SitWidget`
    *
    * Gets the flow of a widget.
    *
@@ -747,8 +747,8 @@ be placed in the source file, directly above the function.
    *
    * Returns: (transfer none): the flow of @widget
    */
-  GtkFlow *
-  gtk_get_flow (GtkWidget *widget)
+  SitFlow *
+  sit_get_flow (SitWidget *widget)
   {
 
     ...
@@ -763,7 +763,7 @@ The main content of the doc comments uses markdown, which can include
 inline formatting, sections, tables, images, links. For links to
 symbols/classes/etc, we use a markdown extension syntax like this:
 
-[class@Gtk.Widget], [method@Gtk.ListView.get_factory],...
+[class@Sit.Widget], [method@Sit.ListView.get_factory],...
 
 Every doc comment should start with a single-sentence paragraph that
 can serve as a summary of sorts (it will often be placed next to a
@@ -776,9 +776,9 @@ after the license header and includes:
 
 ```c
   /**
-   * GtkSizeRequest:
+   * SitSizeRequest:
    *
-   * The GtkSizeRequest interface is GTK's height-for-width geometry
+   * The SitSizeRequest interface is GTK's height-for-width geometry
    * geometry management system.
    *
    * # Geometry management

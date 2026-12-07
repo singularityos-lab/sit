@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="resizable">0</property>
     <property name="title">CSS Blend Modes</property>
     <property name="default-width">400</property>
     <property name="default-height">300</property>
     <property name="child">
-      <object class="GtkGrid">
+      <object class="SitGrid">
         <property name="margin-start">12</property>
         <property name="margin-end">12</property>
         <property name="margin-top">12</property>
@@ -14,7 +14,7 @@
         <property name="row-spacing">12</property>
         <property name="column-spacing">12</property>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="label" translatable="yes">Blend mode:</property>
             <property name="xalign">0</property>
             <style>
@@ -27,7 +27,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkScrolledWindow" id="scrolledwindow">
+          <object class="SitScrolledWindow" id="scrolledwindow">
             <property name="vexpand">1</property>
             <property name="has-frame">1</property>
             <property name="min-content-width">150</property>
@@ -38,7 +38,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkStackSwitcher">
+          <object class="SitStackSwitcher">
             <property name="halign">center</property>
             <property name="hexpand">1</property>
             <property name="stack">stack</property>
@@ -49,25 +49,25 @@
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="SitStack" id="stack">
             <property name="hexpand">1</property>
             <property name="vexpand">1</property>
             <property name="hhomogeneous">0</property>
             <property name="vhomogeneous">0</property>
             <property name="transition-type">crossfade</property>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">page0</property>
                 <property name="title" translatable="yes">Ducky</property>
                 <property name="child">
-                  <object class="GtkGrid">
+                  <object class="SitGrid">
                     <property name="halign">center</property>
                     <property name="valign">center</property>
                     <property name="vexpand">1</property>
                     <property name="row-spacing">12</property>
                     <property name="column-spacing">12</property>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Duck</property>
                         <layout>
                           <property name="column">0</property>
@@ -76,7 +76,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Background</property>
                         <layout>
                           <property name="column">1</property>
@@ -85,7 +85,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="duck"/>
                         </style>
@@ -96,7 +96,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="gradient"/>
                         </style>
@@ -107,7 +107,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">
 Blended picture</property>
                         <layout>
@@ -118,7 +118,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <property name="halign">center</property>
                         <style>
                           <class name="blend0"/>
@@ -135,18 +135,18 @@ Blended picture</property>
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">page1</property>
                 <property name="title" translatable="yes">Blends</property>
                 <property name="child">
-                  <object class="GtkGrid">
+                  <object class="SitGrid">
                     <property name="halign">center</property>
                     <property name="valign">center</property>
                     <property name="vexpand">1</property>
                     <property name="row-spacing">12</property>
                     <property name="column-spacing">12</property>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Red</property>
                         <layout>
                           <property name="column">0</property>
@@ -155,7 +155,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Blue</property>
                         <layout>
                           <property name="column">1</property>
@@ -164,7 +164,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="red"/>
                         </style>
@@ -175,7 +175,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="blue"/>
                         </style>
@@ -186,7 +186,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">
 Blended picture</property>
                         <layout>
@@ -197,7 +197,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <property name="halign">center</property>
                         <style>
                           <class name="blend1"/>
@@ -214,11 +214,11 @@ Blended picture</property>
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">page2</property>
                 <property name="title" translatable="yes">CMYK</property>
                 <property name="child">
-                  <object class="GtkGrid">
+                  <object class="SitGrid">
                     <property name="halign">center</property>
                     <property name="valign">center</property>
                     <property name="hexpand">1</property>
@@ -226,7 +226,7 @@ Blended picture</property>
                     <property name="row-spacing">6</property>
                     <property name="column-spacing">12</property>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="cyan"/>
                         </style>
@@ -237,7 +237,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="magenta"/>
                         </style>
@@ -248,7 +248,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <style>
                           <class name="yellow"/>
                         </style>
@@ -259,7 +259,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
+                      <object class="SitImage">
                         <property name="halign">center</property>
                         <style>
                           <class name="blend2"/>
@@ -271,7 +271,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Cyan</property>
                         <property name="xalign">0</property>
                         <style>
@@ -284,7 +284,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Magenta</property>
                         <property name="xalign">0</property>
                         <style>
@@ -297,7 +297,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Yellow</property>
                         <property name="xalign">0</property>
                         <style>
@@ -310,7 +310,7 @@ Blended picture</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">Blended picture</property>
                         <property name="xalign">0</property>
                         <property name="attributes">0 -1 weight bold</property>

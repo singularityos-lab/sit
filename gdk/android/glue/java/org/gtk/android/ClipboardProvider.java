@@ -37,7 +37,7 @@ public final class ClipboardProvider {
 			this.nativePtr = nativePtr;
 		}
 
-		@GlibContext.GtkThread
+		@GlibContext.SitThread
 		public native void notifyClipboardChange();
 
 		@Override

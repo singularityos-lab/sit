@@ -18,7 +18,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 static GQuark changes_quark;
@@ -58,7 +58,7 @@ section_model_to_string (GListModel *model)
   GString *string;
   guint i, s, e, n;
 
-  if (!GTK_IS_SECTION_MODEL (model))
+  if (!SIT_IS_SECTION_MODEL (model))
     return model_to_string (model);
 
   string = g_string_new (NULL);
@@ -67,7 +67,7 @@ section_model_to_string (GListModel *model)
   i = 0;
   while (i < n)
     {
-      gtk_section_model_get_section (GTK_SECTION_MODEL (model), i, &s, &e);
+      sit_section_model_get_section (SIT_SECTION_MODEL (model), i, &s, &e);
 
       if (i > 0)
         g_string_append (string, " ");
@@ -97,7 +97,7 @@ selection_to_string (GListModel *model)
 
   for (i = 0; i < g_list_model_get_n_items (model); i++)
     {
-      if (!gtk_selection_model_is_selected (GTK_SELECTION_MODEL (model), i))
+      if (!sit_selection_model_is_selected (SIT_SELECTION_MODEL (model), i))
         continue;
 
       if (string->len > 0)
@@ -310,13 +310,13 @@ free_changes (gpointer data)
   g_string_free (changes, TRUE);
 }
 
-static GtkSelectionModel *
+static SitSelectionModel *
 new_model (GListModel *store, gboolean autoselect, gboolean can_unselect)
 {
-  GtkSelectionModel *result;
+  SitSelectionModel *result;
   GString *changes;
 
-  result = GTK_SELECTION_MODEL (gtk_no_selection_new (g_object_ref (store)));
+  result = SIT_SELECTION_MODEL (sit_no_selection_new (g_object_ref (store)));
 
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT (result), changes_quark, changes, free_changes);
@@ -334,7 +334,7 @@ new_model (GListModel *store, gboolean autoselect, gboolean can_unselect)
 static void
 test_create (void)
 {
-  GtkSelectionModel *selection;
+  SitSelectionModel *selection;
   GListStore *store;
 
   if (glib_check_version (2, 59, 0) != NULL)
@@ -364,9 +364,9 @@ test_create (void)
 static void
 test_create_empty (void)
 {
-  GtkSingleSelection *selection;
+  SitSingleSelection *selection;
 
-  selection = gtk_single_selection_new (NULL);
+  selection = sit_single_selection_new (NULL);
   g_assert_cmpint (g_list_model_get_n_items (G_LIST_MODEL (selection)), ==, 0);
 
   g_object_unref (selection);
@@ -375,7 +375,7 @@ test_create_empty (void)
 static void
 test_changes (void)
 {
-  GtkSelectionModel *selection;
+  SitSelectionModel *selection;
   GListStore *store;
 
   if (glib_check_version (2, 58, 0) != NULL)
@@ -416,7 +416,7 @@ test_changes (void)
 static void
 test_selection (void)
 {
-  GtkSelectionModel *selection;
+  SitSelectionModel *selection;
   GListStore *store;
   gboolean ret;
 
@@ -431,37 +431,37 @@ test_selection (void)
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_select_item (selection, 3, FALSE);
+  ret = sit_selection_model_select_item (selection, 3, FALSE);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_unselect_item (selection, 3);
+  ret = sit_selection_model_unselect_item (selection, 3);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_select_item (selection, 1, FALSE);
+  ret = sit_selection_model_select_item (selection, 1, FALSE);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_select_range (selection, 3, 2, FALSE);
+  ret = sit_selection_model_select_range (selection, 3, 2, FALSE);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_unselect_range (selection, 4, 2);
+  ret = sit_selection_model_unselect_range (selection, 4, 2);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_select_all (selection);
+  ret = sit_selection_model_select_all (selection);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  ret = gtk_selection_model_unselect_all (selection);
+  ret = sit_selection_model_unselect_all (selection);
   g_assert_false (ret);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
@@ -471,49 +471,49 @@ test_selection (void)
 }
 
 static void
-check_get_selection (GtkSelectionModel *selection)
+check_get_selection (SitSelectionModel *selection)
 {
-  GtkBitset *set;
+  SitBitset *set;
   guint i, n_items;
 
-  set = gtk_selection_model_get_selection (selection);
+  set = sit_selection_model_get_selection (selection);
   
   n_items = g_list_model_get_n_items (G_LIST_MODEL (selection));
   if (n_items == 0)
     {
-      g_assert_true (gtk_bitset_is_empty (set));
+      g_assert_true (sit_bitset_is_empty (set));
     }
   else
     {
       for (i = 0; i < n_items; i++)
         {
-          g_assert_cmpint (gtk_bitset_contains (set, i), ==, gtk_selection_model_is_selected (selection, i));
+          g_assert_cmpint (sit_bitset_contains (set, i), ==, sit_selection_model_is_selected (selection, i));
         }
       
       /* check that out-of-range has no bits set */
-      g_assert_cmpint (gtk_bitset_get_maximum (set), <, g_list_model_get_n_items (G_LIST_MODEL (selection)));
+      g_assert_cmpint (sit_bitset_get_maximum (set), <, g_list_model_get_n_items (G_LIST_MODEL (selection)));
     }
 
-  gtk_bitset_unref (set);
+  sit_bitset_unref (set);
 }
 
 static void
 test_query_range (void)
 {
-  GtkSelectionModel *selection;
+  SitSelectionModel *selection;
   GListStore *store;
   
   store = new_store (1, 5, 1);
   selection = new_model (G_LIST_MODEL (store), TRUE, TRUE);
   check_get_selection (selection);
 
-  gtk_selection_model_unselect_item (selection, 0);
+  sit_selection_model_unselect_item (selection, 0);
   check_get_selection (selection);
 
-  gtk_selection_model_select_item (selection, 2,  TRUE);
+  sit_selection_model_select_item (selection, 2,  TRUE);
   check_get_selection (selection);
 
-  gtk_selection_model_select_item (selection, 4, TRUE);
+  sit_selection_model_select_item (selection, 4, TRUE);
   check_get_selection (selection);
 
   ignore_selection_changes (selection);
@@ -525,40 +525,40 @@ test_query_range (void)
 static void
 test_set_model (void)
 {
-  GtkSelectionModel *selection;
+  SitSelectionModel *selection;
   GListStore *store;
   GListModel *m1, *m2;
 
   store = new_store (1, 5, 1);
   m1 = G_LIST_MODEL (store);
-  m2 = G_LIST_MODEL (gtk_slice_list_model_new (g_object_ref (m1), 0, 3));
+  m2 = G_LIST_MODEL (sit_slice_list_model_new (g_object_ref (m1), 0, 3));
   selection = new_model (G_LIST_MODEL (store), TRUE, TRUE);
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
   /* we retain the selected item across model changes */
-  gtk_no_selection_set_model (GTK_NO_SELECTION (selection), m2);
+  sit_no_selection_set_model (SIT_NO_SELECTION (selection), m2);
   assert_changes (selection, "0-5+3*");
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  gtk_no_selection_set_model (GTK_NO_SELECTION (selection), m1);
+  sit_no_selection_set_model (SIT_NO_SELECTION (selection), m1);
   assert_changes (selection, "0-3+5*");
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  gtk_no_selection_set_model (GTK_NO_SELECTION (selection), m2);
+  sit_no_selection_set_model (SIT_NO_SELECTION (selection), m2);
   assert_changes (selection, "0-5+3*");
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
   /* we retain no selected item across model changes */
-  gtk_no_selection_set_model (GTK_NO_SELECTION (selection), m1);
+  sit_no_selection_set_model (SIT_NO_SELECTION (selection), m1);
   assert_changes (selection, "0-3+5*");
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
 
-  gtk_no_selection_set_model (GTK_NO_SELECTION (selection), m1);
+  sit_no_selection_set_model (SIT_NO_SELECTION (selection), m1);
   assert_changes (selection, "");
   assert_selection (selection, "");
   assert_selection_changes (selection, "");
@@ -571,18 +571,18 @@ test_set_model (void)
 static void
 test_empty (void)
 {
-  GtkNoSelection *selection;
+  SitNoSelection *selection;
   GListStore *store;
 
-  selection = gtk_no_selection_new (NULL);
+  selection = sit_no_selection_new (NULL);
 
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (selection)), ==, 0);
   g_assert_null (g_list_model_get_item (G_LIST_MODEL (selection), 11));
   g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (selection)) == G_TYPE_OBJECT);
-  g_assert_null (gtk_no_selection_get_model (GTK_NO_SELECTION (selection)));
+  g_assert_null (sit_no_selection_get_model (SIT_NO_SELECTION (selection)));
 
   store = g_list_store_new (G_TYPE_OBJECT);
-  gtk_no_selection_set_model (selection, G_LIST_MODEL (store));
+  sit_no_selection_set_model (selection, G_LIST_MODEL (store));
   g_object_unref (store);
 
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (selection)), ==, 0);
@@ -624,29 +624,29 @@ static void
 test_sections (void)
 {
   GListStore *store;
-  GtkSortListModel *sorted;
-  GtkSelectionModel *selection;
-  GtkSorter *sorter;
+  SitSortListModel *sorted;
+  SitSelectionModel *selection;
+  SitSorter *sorter;
 
   store = new_store (1, 10, 1);
-  sorted = gtk_sort_list_model_new (G_LIST_MODEL (store),
-                                    GTK_SORTER (gtk_custom_sorter_new (compare, NULL, NULL)));
+  sorted = sit_sort_list_model_new (G_LIST_MODEL (store),
+                                    SIT_SORTER (sit_custom_sorter_new (compare, NULL, NULL)));
   selection = new_model (G_LIST_MODEL (sorted), TRUE, TRUE);
   assert_model (selection, "1 2 3 4 5 6 7 8 9 10");
   assert_section_model (selection, "[1 2 3 4 5 6 7 8 9 10]");
   assert_changes (selection, "");
 
-  sorter = GTK_SORTER (gtk_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
-  gtk_sort_list_model_set_section_sorter (sorted, sorter);
+  sorter = SIT_SORTER (sit_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
+  sit_sort_list_model_set_section_sorter (sorted, sorter);
   g_object_unref (sorter);
 
   assert_section_model (selection, "[1 2] [3 4 5] [6 7 8] [9 10]");
   assert_changes (selection, "s0:10");
 
-  gtk_section_model_sections_changed (GTK_SECTION_MODEL (sorted), 0, 3);
+  sit_section_model_sections_changed (SIT_SECTION_MODEL (sorted), 0, 3);
   assert_changes (selection, "s0:3");
 
-  gtk_section_model_sections_changed (GTK_SECTION_MODEL (sorted), 5, 3);
+  sit_section_model_sections_changed (SIT_SECTION_MODEL (sorted), 5, 3);
   assert_changes (selection, "s5:3");
 
   g_object_unref (selection);

@@ -1,5 +1,5 @@
 #include <stdlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 
@@ -31,9 +31,9 @@ change_fullscreen_state (GSimpleAction *action,
                          gpointer       user_data)
 {
   if (g_variant_get_boolean (state))
-    gtk_window_fullscreen (user_data);
+    sit_window_fullscreen (user_data);
   else
-    gtk_window_unfullscreen (user_data);
+    sit_window_unfullscreen (user_data);
 
   g_simple_action_set_state (action, state);
 }
@@ -43,11 +43,11 @@ window_copy (GSimpleAction *action,
              GVariant      *parameter,
              gpointer       user_data)
 {
-  GtkWindow *window = GTK_WINDOW (user_data);
-  GtkTextView *text = g_object_get_data ((GObject*)window, "plugman-text");
+  SitWindow *window = SIT_WINDOW (user_data);
+  SitTextView *text = g_object_get_data ((GObject*)window, "plugman-text");
 
-  gtk_text_buffer_copy_clipboard (gtk_text_view_get_buffer (text),
-                                  gtk_widget_get_clipboard (GTK_WIDGET (text)));
+  sit_text_buffer_copy_clipboard (sit_text_view_get_buffer (text),
+                                  sit_widget_get_clipboard (SIT_WIDGET (text)));
 }
 
 static void
@@ -55,11 +55,11 @@ window_paste (GSimpleAction *action,
               GVariant      *parameter,
               gpointer       user_data)
 {
-  GtkWindow *window = GTK_WINDOW (user_data);
-  GtkTextView *text = g_object_get_data ((GObject*)window, "plugman-text");
+  SitWindow *window = SIT_WINDOW (user_data);
+  SitTextView *text = g_object_get_data ((GObject*)window, "plugman-text");
 
-  gtk_text_buffer_paste_clipboard (gtk_text_view_get_buffer (text),
-                                   gtk_widget_get_clipboard (GTK_WIDGET (text)),
+  sit_text_buffer_paste_clipboard (sit_text_view_get_buffer (text),
+                                   sit_widget_get_clipboard (SIT_WIDGET (text)),
                                    NULL,
                                    TRUE);
 
@@ -75,27 +75,27 @@ static void
 new_window (GApplication *app,
             GFile        *file)
 {
-  GtkWidget *window, *grid, *scrolled, *view;
+  SitWidget *window, *grid, *scrolled, *view;
 
-  window = gtk_application_window_new (GTK_APPLICATION (app));
-  gtk_window_set_default_size ((GtkWindow*)window, 640, 480);
+  window = sit_application_window_new (SIT_APPLICATION (app));
+  sit_window_set_default_size ((SitWindow*)window, 640, 480);
   g_action_map_add_action_entries (G_ACTION_MAP (window), win_entries, G_N_ELEMENTS (win_entries), window);
-  gtk_window_set_title (GTK_WINDOW (window), "Plugman");
-  gtk_application_window_set_show_menubar (GTK_APPLICATION_WINDOW (window), TRUE);
+  sit_window_set_title (SIT_WINDOW (window), "Plugman");
+  sit_application_window_set_show_menubar (SIT_APPLICATION_WINDOW (window), TRUE);
 
-  grid = gtk_grid_new ();
-  gtk_window_set_child (GTK_WINDOW (window), grid);
+  grid = sit_grid_new ();
+  sit_window_set_child (SIT_WINDOW (window), grid);
 
-  scrolled = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (scrolled, TRUE);
-  gtk_widget_set_vexpand (scrolled, TRUE);
-  view = gtk_text_view_new ();
+  scrolled = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (scrolled, TRUE);
+  sit_widget_set_vexpand (scrolled, TRUE);
+  view = sit_text_view_new ();
 
   g_object_set_data ((GObject*)window, "plugman-text", view);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), view);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), view);
 
-  gtk_grid_attach (GTK_GRID (grid), scrolled, 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), scrolled, 0, 0, 1, 1);
 
   if (file != NULL)
     {
@@ -104,15 +104,15 @@ new_window (GApplication *app,
 
       if (g_file_load_contents (file, NULL, &contents, &length, NULL, NULL))
         {
-          GtkTextBuffer *buffer;
+          SitTextBuffer *buffer;
 
-          buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (view));
-          gtk_text_buffer_set_text (buffer, contents, length);
+          buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (view));
+          sit_text_buffer_set_text (buffer, contents, length);
           g_free (contents);
         }
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
@@ -133,11 +133,11 @@ plug_man_open (GApplication  *application,
     new_window (application, files[i]);
 }
 
-typedef GtkApplication PlugMan;
-typedef GtkApplicationClass PlugManClass;
+typedef SitApplication PlugMan;
+typedef SitApplicationClass PlugManClass;
 
 static GType plug_man_get_type (void);
-G_DEFINE_TYPE (PlugMan, plug_man, GTK_TYPE_APPLICATION)
+G_DEFINE_TYPE (PlugMan, plug_man, SIT_TYPE_APPLICATION)
 
 static void
 plug_man_finalize (GObject *object)
@@ -150,7 +150,7 @@ show_about (GSimpleAction *action,
             GVariant      *parameter,
             gpointer       user_data)
 {
-  gtk_show_about_dialog (NULL,
+  sit_show_about_dialog (NULL,
                          "program-name", "Plugman",
                          "title", "About Plugman",
                          "comments", "A cheap Bloatpad clone.",
@@ -164,17 +164,17 @@ quit_app (GSimpleAction *action,
           gpointer       user_data)
 {
   GList *list, *next;
-  GtkWindow *win;
+  SitWindow *win;
 
   g_print ("Going down...\n");
 
-  list = gtk_application_get_windows (GTK_APPLICATION (g_application_get_default ()));
+  list = sit_application_get_windows (SIT_APPLICATION (g_application_get_default ()));
   while (list)
     {
       win = list->data;
       next = list->next;
 
-      gtk_window_destroy (GTK_WINDOW (win));
+      sit_window_destroy (SIT_WINDOW (win));
 
       list = next;
     }
@@ -205,7 +205,7 @@ plugin_action (GAction  *action,
 {
   const char *action_name;
   const char *css_to_load;
-  GtkCssProvider *css_provider;
+  SitCssProvider *css_provider;
 
   action_name = g_action_get_name (action);
   if (strcmp (action_name, "red") == 0)
@@ -220,11 +220,11 @@ plugin_action (GAction  *action,
 
   g_message ("Color: %s", g_action_get_name (action));
 
-  css_provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (css_provider, css_to_load);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (css_provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  css_provider = sit_css_provider_new ();
+  sit_css_provider_load_from_string (css_provider, css_to_load);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (css_provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
 static void
@@ -310,7 +310,7 @@ disable_plugin (const char *name)
 }
 
 static void
-enable_or_disable_plugin (GtkToggleButton *button,
+enable_or_disable_plugin (SitToggleButton *button,
                           const char      *name)
 {
   if (plugin_enabled (name))
@@ -325,28 +325,28 @@ configure_plugins (GSimpleAction *action,
                    GVariant      *parameter,
                    gpointer       user_data)
 {
-  GtkBuilder *builder;
-  GtkWidget *dialog;
-  GtkWidget *check;
+  SitBuilder *builder;
+  SitWidget *dialog;
+  SitWidget *check;
   GError *error = NULL;
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder,
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder,
                                "<interface>"
-                               "  <object class='GtkDialog' id='plugin-dialog'>"
+                               "  <object class='SitDialog' id='plugin-dialog'>"
                                "    <property name='title'>Plugins</property>"
                                "    <child internal-child='content_area'>"
-                               "      <object class='GtkBox' id='content-area'>"
+                               "      <object class='SitBox' id='content-area'>"
                                "        <property name='visible'>True</property>"
                                "        <property name='orientation'>vertical</property>"
                                "        <child>"
-                               "          <object class='GtkCheckButton' id='red-plugin'>"
+                               "          <object class='SitCheckButton' id='red-plugin'>"
                                "            <property name='label' translatable='yes'>Red Plugin - turn your text red</property>"
                                "            <property name='visible'>True</property>"
                                "          </object>"
                                "        </child>"
                                "        <child>"
-                               "          <object class='GtkCheckButton' id='black-plugin'>"
+                               "          <object class='SitCheckButton' id='black-plugin'>"
                                "            <property name='label' translatable='yes'>Black Plugin - turn your text black</property>"
                                "            <property name='visible'>True</property>"
                                "          </object>"
@@ -354,10 +354,10 @@ configure_plugins (GSimpleAction *action,
                                "      </object>"
                                "    </child>"
                                "    <child internal-child='action_area'>"
-                               "      <object class='GtkBox' id='action-area'>"
+                               "      <object class='SitBox' id='action-area'>"
                                "        <property name='visible'>True</property>"
                                "        <child>"
-                               "          <object class='GtkButton' id='close-button'>"
+                               "          <object class='SitButton' id='close-button'>"
                                "            <property name='label' translatable='yes'>Close</property>"
                                "            <property name='visible'>True</property>"
                                "          </object>"
@@ -376,17 +376,17 @@ configure_plugins (GSimpleAction *action,
       goto out;
     }
 
-  dialog = (GtkWidget *)gtk_builder_get_object (builder, "plugin-dialog");
-  check = (GtkWidget *)gtk_builder_get_object (builder, "red-plugin");
-  gtk_check_button_set_active (GTK_CHECK_BUTTON (check), plugin_enabled ("red"));
+  dialog = (SitWidget *)sit_builder_get_object (builder, "plugin-dialog");
+  check = (SitWidget *)sit_builder_get_object (builder, "red-plugin");
+  sit_check_button_set_active (SIT_CHECK_BUTTON (check), plugin_enabled ("red"));
   g_signal_connect (check, "toggled", G_CALLBACK (enable_or_disable_plugin), (char *) "red");
-  check = (GtkWidget *)gtk_builder_get_object (builder, "black-plugin");
-  gtk_check_button_set_active (GTK_CHECK_BUTTON (check), plugin_enabled ("black"));
+  check = (SitWidget *)sit_builder_get_object (builder, "black-plugin");
+  sit_check_button_set_active (SIT_CHECK_BUTTON (check), plugin_enabled ("black"));
   g_signal_connect (check, "toggled", G_CALLBACK (enable_or_disable_plugin), (char *) "black");
 
-  g_signal_connect (dialog, "response", G_CALLBACK (gtk_window_destroy), NULL);
+  g_signal_connect (dialog, "response", G_CALLBACK (sit_window_destroy), NULL);
 
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 
 out:
   g_object_unref (builder);
@@ -401,15 +401,15 @@ static GActionEntry app_entries[] = {
 static void
 plug_man_startup (GApplication *application)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
 
   G_APPLICATION_CLASS (plug_man_parent_class)
     ->startup (application);
 
   g_action_map_add_action_entries (G_ACTION_MAP (application), app_entries, G_N_ELEMENTS (app_entries), application);
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder,
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder,
                                "<interface>"
                                "  <menu id='menubar'>"
                                "    <submenu>"
@@ -460,8 +460,8 @@ plug_man_startup (GApplication *application)
                                "    </submenu>"
                                "  </menu>"
                                "</interface>", -1, NULL);
-  gtk_application_set_menubar (GTK_APPLICATION (application), G_MENU_MODEL (gtk_builder_get_object (builder, "menubar")));
-  g_object_set_data_full (G_OBJECT (application), "plugin-menu", gtk_builder_get_object (builder, "plugins"), g_object_unref);
+  sit_application_set_menubar (SIT_APPLICATION (application), G_MENU_MODEL (sit_builder_get_object (builder, "menubar")));
+  g_object_set_data_full (G_OBJECT (application), "plugin-menu", sit_builder_get_object (builder, "plugins"), g_object_unref);
   g_object_unref (builder);
 }
 
@@ -501,7 +501,7 @@ main (int argc, char **argv)
   const char *accels[] = { "F11", NULL };
 
   plug_man = plug_man_new ();
-  gtk_application_set_accels_for_action (GTK_APPLICATION (plug_man),
+  sit_application_set_accels_for_action (SIT_APPLICATION (plug_man),
                                          "win.fullscreen", accels);
   status = g_application_run (G_APPLICATION (plug_man), argc, argv);
   g_object_unref (plug_man);

@@ -1,16 +1,16 @@
-#include <gtk/sit.h>
+#include <sit/sitextras.h>
 #include <math.h>
 #include "gdk/gdksurfaceprivate.h"
 
-static GtkWidget *
-new_window (GtkWidget *child)
+static SitWidget *
+new_window (SitWidget *child)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *titlebar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_visible (titlebar, FALSE);
-  gtk_window_set_titlebar (GTK_WINDOW (window), titlebar);
-  gtk_window_set_default_size (GTK_WINDOW (window), 360, 260);
-  gtk_window_set_child (GTK_WINDOW (window), child);
+  SitWidget *window = sit_window_new ();
+  SitWidget *titlebar = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_visible (titlebar, FALSE);
+  sit_window_set_titlebar (SIT_WINDOW (window), titlebar);
+  sit_window_set_default_size (SIT_WINDOW (window), 360, 260);
+  sit_window_set_child (SIT_WINDOW (window), child);
   return window;
 }
 
@@ -19,31 +19,31 @@ binding_lifecycle (void)
 {
   for (int i = 0; i < 32; i++)
     {
-      GtkWidget *frame = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      GtkWidget *window = new_window (frame);
-      GtkWidget *other = gtk_label_new ("other");
-      GtkWidget *second = new_window (other);
+      SitWidget *frame = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      SitWidget *window = new_window (frame);
+      SitWidget *other = sit_label_new ("other");
+      SitWidget *second = new_window (other);
       gpointer weak = frame;
 
       g_object_add_weak_pointer (G_OBJECT (frame), &weak);
-      g_assert_false (sit_window_set_border_widget (GTK_WINDOW (window), window));
-      g_assert_false (sit_window_set_border_widget (GTK_WINDOW (window), other));
-      g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), frame));
-      g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), frame));
+      g_assert_false (sit_window_set_border_widget (SIT_WINDOW (window), window));
+      g_assert_false (sit_window_set_border_widget (SIT_WINDOW (window), other));
+      g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), frame));
+      g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), frame));
       if (i % 2 == 0)
         {
-          gtk_window_set_child (GTK_WINDOW (window), NULL);
+          sit_window_set_child (SIT_WINDOW (window), NULL);
           g_assert_null (weak);
         }
-      gtk_window_destroy (GTK_WINDOW (window));
-      gtk_window_destroy (GTK_WINDOW (second));
+      sit_window_destroy (SIT_WINDOW (window));
+      sit_window_destroy (SIT_WINDOW (second));
       g_assert_null (weak);
     }
 }
 
 static void
-check_geometry (GtkWidget *window,
-                GtkWidget *frame)
+check_geometry (SitWidget *window,
+                SitWidget *frame)
 {
   GskRoundedRect shape, actual;
   graphene_matrix_t matrix;
@@ -52,7 +52,7 @@ check_geometry (GtkWidget *window,
 
   sit_widget_get_border_box (frame, &shape);
   sit_widget_get_border_box (window, &actual);
-  g_assert_true (gtk_widget_compute_transform (frame, window, &matrix));
+  g_assert_true (sit_widget_compute_transform (frame, window, &matrix));
   g_assert_true (graphene_matrix_to_2d (&matrix, &xx, &yx, &xy, &yy, &dx, &dy));
   double x = shape.bounds.origin.x * xx + dx;
   double y = shape.bounds.origin.y * yy + dy;
@@ -73,9 +73,9 @@ check_geometry (GtkWidget *window,
   g_assert_nonnull (a);
   g_assert_nonnull (b);
   g_assert_true (cairo_region_equal (a, b));
-  GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (window));
+  GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (window));
   double offset_x, offset_y;
-  gtk_native_get_surface_transform (GTK_NATIVE (window), &offset_x, &offset_y);
+  sit_native_get_surface_transform (SIT_NATIVE (window), &offset_x, &offset_y);
   g_assert_nonnull (surface->input_region);
   for (int y = 0; y < gdk_surface_get_height (surface); y++)
     for (int x = 0; x < gdk_surface_get_width (surface); x++)
@@ -96,11 +96,11 @@ check_geometry (GtkWidget *window,
 static void
 border_geometry (void)
 {
-  GtkWidget *fixed = gtk_fixed_new ();
-  GtkWidget *frame = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *window = new_window (fixed);
-  gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
-  GtkCssProvider *css = gtk_css_provider_new ();
+  SitWidget *fixed = sit_fixed_new ();
+  SitWidget *frame = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitWidget *window = new_window (fixed);
+  sit_window_set_resizable (SIT_WINDOW (window), FALSE);
+  SitCssProvider *css = sit_css_provider_new ();
   graphene_point_t point = GRAPHENE_POINT_INIT (210.25, 130.75);
   GskTransform *transforms[] = {
     NULL,
@@ -111,79 +111,79 @@ border_geometry (void)
     gsk_transform_scale (gsk_transform_translate (NULL, &point), -1, -1),
   };
 
-  gtk_widget_add_css_class (frame, "test-border");
-  gtk_css_provider_load_from_string (css,
+  sit_widget_add_css_class (frame, "test-border");
+  sit_css_provider_load_from_string (css,
     ".test-border { border: 2px solid black; padding: 3px; border-radius: 44px 12px 26px 6px; border-top-left-radius: 44px 18px; transition: none; }");
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (css), GTK_STYLE_PROVIDER_PRIORITY_USER);
-  gtk_widget_set_size_request (frame, 200, 100);
-  gtk_fixed_put (GTK_FIXED (fixed), frame, 20, 30);
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), frame));
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (css), SIT_STYLE_PROVIDER_PRIORITY_USER);
+  sit_widget_set_size_request (frame, 200, 100);
+  sit_fixed_put (SIT_FIXED (fixed), frame, 20, 30);
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), frame));
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
 
   for (unsigned i = 0; i < G_N_ELEMENTS (transforms); i++)
     {
-      gtk_fixed_set_child_transform (GTK_FIXED (fixed), frame, transforms[i]);
-      gtk_test_widget_wait_for_draw (window);
+      sit_fixed_set_child_transform (SIT_FIXED (fixed), frame, transforms[i]);
+      sit_test_widget_wait_for_draw (window);
       check_geometry (window, frame);
       gsk_transform_unref (transforms[i]);
     }
 
-  gtk_fixed_set_child_transform (GTK_FIXED (fixed), frame, NULL);
-  gtk_test_widget_wait_for_draw (window);
+  sit_fixed_set_child_transform (SIT_FIXED (fixed), frame, NULL);
+  sit_test_widget_wait_for_draw (window);
   GskRoundedRect original, fallback;
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), NULL));
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), NULL));
   sit_widget_get_border_box (window, &original);
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), frame));
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), frame));
   GskTransform *rotation = gsk_transform_rotate (NULL, 15);
-  gtk_fixed_set_child_transform (GTK_FIXED (fixed), frame, rotation);
+  sit_fixed_set_child_transform (SIT_FIXED (fixed), frame, rotation);
   gsk_transform_unref (rotation);
-  gtk_test_widget_wait_for_draw (window);
+  sit_test_widget_wait_for_draw (window);
   sit_widget_get_border_box (window, &fallback);
   g_assert_true (graphene_rect_equal (&original.bounds, &fallback.bounds));
   for (int i = 0; i < 4; i++)
     g_assert_true (graphene_size_equal (&original.corner[i], &fallback.corner[i]));
 
-  gtk_window_destroy (GTK_WINDOW (window));
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (css));
+  sit_window_destroy (SIT_WINDOW (window));
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (css));
   g_object_unref (css);
 }
 
 static void
 source_unparented (void)
 {
-  GtkWidget *frame = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *window = new_window (frame);
+  SitWidget *frame = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitWidget *window = new_window (frame);
   GskRoundedRect own, fallback;
-  gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
+  sit_window_set_resizable (SIT_WINDOW (window), FALSE);
   g_object_ref (frame);
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
   sit_widget_get_border_box (window, &own);
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), frame));
-  gtk_widget_set_visible (frame, FALSE);
-  gtk_test_widget_wait_for_draw (window);
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), frame));
+  sit_widget_set_visible (frame, FALSE);
+  sit_test_widget_wait_for_draw (window);
   sit_widget_get_border_box (window, &fallback);
   g_assert_true (graphene_rect_equal (&own.bounds, &fallback.bounds));
-  gtk_widget_set_visible (frame, TRUE);
-  gtk_test_widget_wait_for_draw (window);
+  sit_widget_set_visible (frame, TRUE);
+  sit_test_widget_wait_for_draw (window);
   check_geometry (window, frame);
-  gtk_window_set_child (GTK_WINDOW (window), NULL);
-  gtk_test_widget_wait_for_draw (window);
+  sit_window_set_child (SIT_WINDOW (window), NULL);
+  sit_test_widget_wait_for_draw (window);
   sit_widget_get_border_box (window, &fallback);
   g_assert_true (graphene_rect_equal (&own.bounds, &fallback.bounds));
   for (int i = 0; i < 4; i++)
     g_assert_true (graphene_size_equal (&own.corner[i], &fallback.corner[i]));
   g_object_unref (frame);
-  gtk_test_widget_wait_for_draw (window);
-  g_assert_true (sit_window_set_border_widget (GTK_WINDOW (window), NULL));
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
+  g_assert_true (sit_window_set_border_widget (SIT_WINDOW (window), NULL));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
   g_test_add_func ("/sit/window/binding-lifecycle", binding_lifecycle);
   g_test_add_func ("/sit/window/border-geometry", border_geometry);
   g_test_add_func ("/sit/window/source-unparented", source_unparented);

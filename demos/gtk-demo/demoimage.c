@@ -2,103 +2,103 @@
 #include <glib/gi18n.h>
 
 struct _DemoImage {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
  
-  GtkWidget *image;
-  GtkWidget *popover;
+  SitWidget *image;
+  SitWidget *popover;
 };
 
 enum {
   PROP_ICON_NAME = 1
 };
 
-G_DEFINE_TYPE(DemoImage, demo_image, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE(DemoImage, demo_image, SIT_TYPE_WIDGET)
 
 static GdkPaintable *
-get_image_paintable (GtkImage *image)
+get_image_paintable (SitImage *image)
 {
   const char *icon_name;
-  GtkIconTheme *icon_theme;
-  GtkIconPaintable *icon;
+  SitIconTheme *icon_theme;
+  SitIconPaintable *icon;
 
-  switch (gtk_image_get_storage_type (image))
+  switch (sit_image_get_storage_type (image))
     {
-    case GTK_IMAGE_PAINTABLE:
-      return g_object_ref (gtk_image_get_paintable (image));
-    case GTK_IMAGE_ICON_NAME:
-      icon_name = gtk_image_get_icon_name (image);
-      icon_theme = gtk_icon_theme_get_for_display (gtk_widget_get_display (GTK_WIDGET (image)));
-      icon = gtk_icon_theme_lookup_icon (icon_theme,
+    case SIT_IMAGE_PAINTABLE:
+      return g_object_ref (sit_image_get_paintable (image));
+    case SIT_IMAGE_ICON_NAME:
+      icon_name = sit_image_get_icon_name (image);
+      icon_theme = sit_icon_theme_get_for_display (sit_widget_get_display (SIT_WIDGET (image)));
+      icon = sit_icon_theme_lookup_icon (icon_theme,
                                          icon_name,
                                          NULL,
                                          48, 1,
-                                         gtk_widget_get_direction (GTK_WIDGET (image)),
+                                         sit_widget_get_direction (SIT_WIDGET (image)),
                                          0);
       if (icon == NULL)
         return NULL;
       return GDK_PAINTABLE (icon);
 
-    case GTK_IMAGE_EMPTY:
-    case GTK_IMAGE_GICON:
+    case SIT_IMAGE_EMPTY:
+    case SIT_IMAGE_GICON:
     default:
       g_warning ("Image storage type %d not handled",
-                 gtk_image_get_storage_type (image));
+                 sit_image_get_storage_type (image));
       return NULL;
     }
 }
 
 static void
 update_drag_icon (DemoImage   *demo,
-                  GtkDragIcon *icon)
+                  SitDragIcon *icon)
 {
   const char *icon_name;
   GdkPaintable *paintable;
-  GtkWidget *image;
+  SitWidget *image;
 
-  switch (gtk_image_get_storage_type (GTK_IMAGE (demo->image)))
+  switch (sit_image_get_storage_type (SIT_IMAGE (demo->image)))
     {
-    case GTK_IMAGE_PAINTABLE:
-      paintable = gtk_image_get_paintable (GTK_IMAGE (demo->image));
-      image = gtk_image_new_from_paintable (paintable);
+    case SIT_IMAGE_PAINTABLE:
+      paintable = sit_image_get_paintable (SIT_IMAGE (demo->image));
+      image = sit_image_new_from_paintable (paintable);
       break;
-    case GTK_IMAGE_ICON_NAME:
-      icon_name = gtk_image_get_icon_name (GTK_IMAGE (demo->image));
-      image = gtk_image_new_from_icon_name (icon_name);
+    case SIT_IMAGE_ICON_NAME:
+      icon_name = sit_image_get_icon_name (SIT_IMAGE (demo->image));
+      image = sit_image_new_from_icon_name (icon_name);
       break;
-    case GTK_IMAGE_EMPTY:
-    case GTK_IMAGE_GICON:
+    case SIT_IMAGE_EMPTY:
+    case SIT_IMAGE_GICON:
     default:
       g_warning ("Image storage type %d not handled",
-                 gtk_image_get_storage_type (GTK_IMAGE (demo->image)));
+                 sit_image_get_storage_type (SIT_IMAGE (demo->image)));
       return;
     }
 
-  gtk_image_set_pixel_size (GTK_IMAGE (image),
-                            gtk_image_get_pixel_size (GTK_IMAGE (demo->image)));
+  sit_image_set_pixel_size (SIT_IMAGE (image),
+                            sit_image_get_pixel_size (SIT_IMAGE (demo->image)));
 
-  gtk_drag_icon_set_child (icon, image);
+  sit_drag_icon_set_child (icon, image);
 }
 
 static void
-drag_begin (GtkDragSource *source,
+drag_begin (SitDragSource *source,
             GdkDrag       *drag,
             gpointer       data)
 {
-  GtkWidget *widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (source));
+  SitWidget *widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source));
   DemoImage *demo = DEMO_IMAGE (widget);
 
-  update_drag_icon (demo, GTK_DRAG_ICON (gtk_drag_icon_get_for_drag (drag)));
+  update_drag_icon (demo, SIT_DRAG_ICON (sit_drag_icon_get_for_drag (drag)));
 }
 
 static GdkContentProvider *
-prepare_drag (GtkDragSource *source,
+prepare_drag (SitDragSource *source,
               double         x,
               double         y,
               gpointer       data)
 {
-  GtkWidget *widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (source));
+  SitWidget *widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source));
   DemoImage *demo = DEMO_IMAGE (widget);
-  GdkPaintable *paintable = get_image_paintable (GTK_IMAGE (demo->image));
+  GdkPaintable *paintable = get_image_paintable (SIT_IMAGE (demo->image));
 
   /* Textures can be serialized, paintables can't, so special case the textures */
   if (GDK_IS_TEXTURE (paintable))
@@ -108,29 +108,29 @@ prepare_drag (GtkDragSource *source,
 }
 
 static gboolean
-drag_drop (GtkDropTarget *dest,
+drag_drop (SitDropTarget *dest,
            const GValue  *value,
            double         x,
            double         y,
            gpointer       data)
 {
-  GtkWidget *widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (dest));
+  SitWidget *widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (dest));
   DemoImage *demo = DEMO_IMAGE (widget);
   GdkPaintable *paintable = g_value_get_object (value);
 
-  gtk_image_set_from_paintable (GTK_IMAGE (demo->image), paintable);
+  sit_image_set_from_paintable (SIT_IMAGE (demo->image), paintable);
 
   return TRUE;
 }
 
 static void
-copy_image (GtkWidget *widget,
+copy_image (SitWidget *widget,
             const char *action_name,
             GVariant *parameter)
 {
-  GdkClipboard *clipboard = gtk_widget_get_clipboard (widget);
+  GdkClipboard *clipboard = sit_widget_get_clipboard (widget);
   DemoImage *demo = DEMO_IMAGE (widget);
-  GdkPaintable *paintable = get_image_paintable (GTK_IMAGE (demo->image));
+  GdkPaintable *paintable = get_image_paintable (SIT_IMAGE (demo->image));
   GValue value = G_VALUE_INIT;
 
   /* Textures can be serialized, paintables can't, so special case the textures */
@@ -158,21 +158,21 @@ paste_image_cb (GObject      *source,
   value = gdk_clipboard_read_value_finish (clipboard, result, NULL);
   if (value == NULL)
     {
-      gtk_widget_error_bell (GTK_WIDGET (demo));
+      sit_widget_error_bell (SIT_WIDGET (demo));
       g_object_unref (demo);
       return;
     }
 
-  gtk_image_set_from_paintable (GTK_IMAGE (demo->image), g_value_get_object (value));
+  sit_image_set_from_paintable (SIT_IMAGE (demo->image), g_value_get_object (value));
   g_object_unref (demo);
 }
 
 static void
-paste_image (GtkWidget *widget,
+paste_image (SitWidget *widget,
              const char *action_name,
              GVariant *parameter)
 {
-  GdkClipboard *clipboard = gtk_widget_get_clipboard (widget);
+  GdkClipboard *clipboard = sit_widget_get_clipboard (widget);
   GType type;
 
   if (gdk_content_formats_contain_gtype (gdk_clipboard_get_formats (clipboard), GDK_TYPE_TEXTURE))
@@ -189,15 +189,15 @@ paste_image (GtkWidget *widget,
 }
 
 static void
-pressed_cb (GtkGesture *gesture,
+pressed_cb (SitGesture *gesture,
             int         n_press,
             double      x,
             double      y,
             gpointer    data)
 {
-  DemoImage *demo = DEMO_IMAGE (gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (gesture)));
+  DemoImage *demo = DEMO_IMAGE (sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture)));
 
-  gtk_popover_popup (GTK_POPOVER (demo->popover));
+  sit_popover_popup (SIT_POPOVER (demo->popover));
 }
 
 static void
@@ -205,13 +205,13 @@ demo_image_init (DemoImage *demo)
 {
   GMenu *menu;
   GMenuItem *item;
-  GtkDragSource *source;
-  GtkDropTarget *dest;
-  GtkGesture *gesture;
+  SitDragSource *source;
+  SitDropTarget *dest;
+  SitGesture *gesture;
 
-  demo->image = gtk_image_new ();
-  gtk_image_set_pixel_size (GTK_IMAGE (demo->image), 48);
-  gtk_widget_set_parent (demo->image, GTK_WIDGET (demo));
+  demo->image = sit_image_new ();
+  sit_image_set_pixel_size (SIT_IMAGE (demo->image), 48);
+  sit_widget_set_parent (demo->image, SIT_WIDGET (demo));
 
   menu = g_menu_new (); 
   item = g_menu_item_new (_("_Copy"), "clipboard.copy");
@@ -220,22 +220,22 @@ demo_image_init (DemoImage *demo)
   item = g_menu_item_new (_("_Paste"), "clipboard.paste");
   g_menu_append_item (menu, item);
 
-  demo->popover = gtk_popover_menu_new_from_model (G_MENU_MODEL (menu));
-  gtk_widget_set_parent (demo->popover, GTK_WIDGET (demo));
+  demo->popover = sit_popover_menu_new_from_model (G_MENU_MODEL (menu));
+  sit_widget_set_parent (demo->popover, SIT_WIDGET (demo));
 
-  source = gtk_drag_source_new ();
+  source = sit_drag_source_new ();
   g_signal_connect (source, "prepare", G_CALLBACK (prepare_drag), NULL);
   g_signal_connect (source, "drag-begin", G_CALLBACK (drag_begin), NULL);
-  gtk_widget_add_controller (GTK_WIDGET (demo), GTK_EVENT_CONTROLLER (source));
+  sit_widget_add_controller (SIT_WIDGET (demo), SIT_EVENT_CONTROLLER (source));
 
-  dest = gtk_drop_target_new (GDK_TYPE_PAINTABLE, GDK_ACTION_COPY);
+  dest = sit_drop_target_new (GDK_TYPE_PAINTABLE, GDK_ACTION_COPY);
   g_signal_connect (dest, "drop", G_CALLBACK (drag_drop), NULL);
-  gtk_widget_add_controller (GTK_WIDGET (demo), GTK_EVENT_CONTROLLER (dest));
+  sit_widget_add_controller (SIT_WIDGET (demo), SIT_EVENT_CONTROLLER (dest));
 
-  gesture = gtk_gesture_click_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  gesture = sit_gesture_click_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (pressed_cb), NULL);
-  gtk_widget_add_controller (GTK_WIDGET (demo), GTK_EVENT_CONTROLLER (gesture));
+  sit_widget_add_controller (SIT_WIDGET (demo), SIT_EVENT_CONTROLLER (gesture));
 }
 
 static void
@@ -243,8 +243,8 @@ demo_image_dispose (GObject *object)
 {
   DemoImage *demo = DEMO_IMAGE (object);
 
-  g_clear_pointer (&demo->image, gtk_widget_unparent);
-  g_clear_pointer (&demo->popover, gtk_widget_unparent);
+  g_clear_pointer (&demo->image, sit_widget_unparent);
+  g_clear_pointer (&demo->popover, sit_widget_unparent);
 
   G_OBJECT_CLASS (demo_image_parent_class)->dispose (object);
 }
@@ -260,7 +260,7 @@ demo_image_get_property (GObject    *object,
   switch (prop_id)
     {
     case PROP_ICON_NAME:
-      g_value_set_string (value, gtk_image_get_icon_name (GTK_IMAGE (demo->image)));
+      g_value_set_string (value, sit_image_get_icon_name (SIT_IMAGE (demo->image)));
       break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
@@ -279,7 +279,7 @@ demo_image_set_property (GObject      *object,
   switch (prop_id)
     {
     case PROP_ICON_NAME:
-      gtk_image_set_from_icon_name (GTK_IMAGE (demo->image),
+      sit_image_set_from_icon_name (SIT_IMAGE (demo->image),
                                     g_value_get_string (value));
       break;
     default:
@@ -292,7 +292,7 @@ static void
 demo_image_class_init (DemoImageClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = demo_image_dispose;
   object_class->get_property = demo_image_get_property;
@@ -302,13 +302,13 @@ demo_image_class_init (DemoImageClass *class)
       g_param_spec_string ("icon-name", "Icon name", "Icon name",
                            NULL, G_PARAM_READWRITE));
                        
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
 
-  gtk_widget_class_install_action (widget_class, "clipboard.copy", NULL, copy_image);
-  gtk_widget_class_install_action (widget_class, "clipboard.paste", NULL, paste_image);
+  sit_widget_class_install_action (widget_class, "clipboard.copy", NULL, copy_image);
+  sit_widget_class_install_action (widget_class, "clipboard.paste", NULL, paste_image);
 }
 
-GtkWidget *
+SitWidget *
 demo_image_new (const char *icon_name)
 {
   return g_object_new (DEMO_TYPE_IMAGE, "icon-name", icon_name, NULL);

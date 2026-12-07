@@ -17,9 +17,9 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#include "gtk/timsort/gtktimsortprivate.h"
+#include "sit/timsort/sittimsortprivate.h"
 
 #define assert_sort_equal(a, b, size, n) \
   g_assert_cmpmem (a, sizeof (size) * n, b, sizeof (size) * n)
@@ -75,7 +75,7 @@ run_comparison (gpointer         a,
   b = g_memdup2 (a, element_size * n);
 
   start = g_get_monotonic_time ();
-  gtk_tim_sort (a, n, element_size, compare_func, data);
+  sit_tim_sort (a, n, element_size, compare_func, data);
   mid = g_get_monotonic_time ();
   g_sort_array (b, n, element_size, compare_func, data);
   end = g_get_monotonic_time ();
@@ -201,8 +201,8 @@ test_pointers_huge (void)
 static void
 test_steps (void)
 {
-  GtkTimSortRun change;
-  GtkTimSort sort;
+  SitTimSortRun change;
+  SitTimSort sort;
   int *a, *b;
   gsize i, n;
   
@@ -213,10 +213,10 @@ test_steps (void)
     a[i] = g_test_rand_int ();
   b = g_memdup2 (a, sizeof (int) * n);
 
-  gtk_tim_sort_init (&sort, a, n, sizeof (int), compare_int, NULL);
-  gtk_tim_sort_set_max_merge_size (&sort, g_test_rand_int_range (512, 2048));
+  sit_tim_sort_init (&sort, a, n, sizeof (int), compare_int, NULL);
+  sit_tim_sort_set_max_merge_size (&sort, g_test_rand_int_range (512, 2048));
 
-  while (gtk_tim_sort_step (&sort, &change))
+  while (sit_tim_sort_step (&sort, &change))
     {
       if (change.len)
         {
@@ -233,7 +233,7 @@ test_steps (void)
   g_sort_array (b, n, sizeof (int), compare_int, NULL);
   assert_sort_equal (a, b, int, n);
 
-  gtk_tim_sort_finish (&sort);
+  sit_tim_sort_finish (&sort);
   g_free (b);
   g_free (a);
 }

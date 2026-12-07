@@ -8,36 +8,36 @@
  * and linked buttons.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_theming_style_classes (GtkWidget *do_widget)
+SitWidget *
+do_theming_style_classes (SitWidget *do_widget)
 {
-  GtkWidget *grid;
-  GtkBuilder *builder;
+  SitWidget *grid;
+  SitBuilder *builder;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Style Classes");
-      gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Style Classes");
+      sit_window_set_resizable (SIT_WINDOW (window), FALSE);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      builder = gtk_builder_new_from_resource ("/theming_style_classes/theming.ui");
+      builder = sit_builder_new_from_resource ("/theming_style_classes/theming.ui");
 
-      grid = (GtkWidget *)gtk_builder_get_object (builder, "grid");
-      gtk_window_set_child (GTK_WINDOW (window), grid);
+      grid = (SitWidget *)sit_builder_get_object (builder, "grid");
+      sit_window_set_child (SIT_WINDOW (window), grid);
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

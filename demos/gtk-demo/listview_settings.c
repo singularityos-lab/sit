@@ -1,25 +1,25 @@
 /* Lists/Settings
- * #Keywords: GtkListItemFactory, GListModel
+ * #Keywords: SitListItemFactory, GListModel
  *
  * This demo shows a settings viewer for GSettings.
  *
- * It demonstrates how to implement support for trees with GtkListView.
+ * It demonstrates how to implement support for trees with SitListView.
  * It also shows how to set up sorting and filtering for columns in a
- * GtkColumnView.
+ * SitColumnView.
  *
  * It also demonstrates different styles of list. The tree on the left
  * uses the ­.navigation-sidebar style class, the list on the right uses
  * the ­.data-table style class.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "settings-key.h"
 
 static void
-item_value_changed (GtkEditableLabel  *label,
+item_value_changed (SitEditableLabel  *label,
                     GParamSpec        *pspec,
-                    GtkColumnViewCell *cell)
+                    SitColumnViewCell *cell)
 {
   SettingsKey *self;
   GSettingsSchemaKey *key;
@@ -30,12 +30,12 @@ item_value_changed (GtkEditableLabel  *label,
   const char *name;
   char *value;
 
-  if (gtk_editable_label_get_editing (label))
+  if (sit_editable_label_get_editing (label))
     return;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (label));
+  text = sit_editable_get_text (SIT_EDITABLE (label));
 
-  self = gtk_column_view_cell_get_item (cell);
+  self = sit_column_view_cell_get_item (cell);
   key = settings_key_get_key (self);
 
   type = g_settings_schema_key_get_value_type (key);
@@ -60,10 +60,10 @@ item_value_changed (GtkEditableLabel  *label,
   return;
 
 revert:
-  gtk_widget_error_bell (GTK_WIDGET (label));
+  sit_widget_error_bell (SIT_WIDGET (label));
 
   g_object_get (self, "value", &value, NULL);
-  gtk_editable_set_text (GTK_EDITABLE (label), value);
+  sit_editable_set_text (SIT_EDITABLE (label), value);
   g_free (value);
 }
 
@@ -77,7 +77,7 @@ strvcmp (gconstpointer p1,
   return strcmp (*s1, *s2);
 }
 
-static GtkFilter *current_filter;
+static SitFilter *current_filter;
 
 static gboolean
 transform_settings_to_keys (GBinding     *binding,
@@ -85,20 +85,20 @@ transform_settings_to_keys (GBinding     *binding,
                             GValue       *to_value,
                             gpointer      data)
 {
-  GtkTreeListRow *treelistrow;
+  SitTreeListRow *treelistrow;
   GSettings *settings;
   GSettingsSchema *schema;
   GListStore *store;
-  GtkSortListModel *sort_model;
-  GtkFilterListModel *filter_model;
-  GtkFilter *filter;
+  SitSortListModel *sort_model;
+  SitFilterListModel *filter_model;
+  SitFilter *filter;
   char **keys;
   guint i;
 
   treelistrow = g_value_get_object (from_value);
   if (treelistrow == NULL)
     return TRUE;
-  settings = gtk_tree_list_row_get_item (treelistrow);
+  settings = sit_tree_list_row_get_item (treelistrow);
   g_object_get (settings, "settings-schema", &schema, NULL);
 
   store = g_list_store_new (SETTINGS_TYPE_KEY);
@@ -118,14 +118,14 @@ transform_settings_to_keys (GBinding     *binding,
   g_settings_schema_unref (schema);
   g_object_unref (settings);
 
-  sort_model = gtk_sort_list_model_new (G_LIST_MODEL (store),
-                                        g_object_ref (gtk_column_view_get_sorter (GTK_COLUMN_VIEW (data))));
+  sort_model = sit_sort_list_model_new (G_LIST_MODEL (store),
+                                        g_object_ref (sit_column_view_get_sorter (SIT_COLUMN_VIEW (data))));
 
-  filter = GTK_FILTER (gtk_string_filter_new (gtk_property_expression_new (SETTINGS_TYPE_KEY, NULL, "name")));
+  filter = SIT_FILTER (sit_string_filter_new (sit_property_expression_new (SETTINGS_TYPE_KEY, NULL, "name")));
   g_set_object (&current_filter, filter);
-  filter_model = gtk_filter_list_model_new (G_LIST_MODEL (sort_model), filter);
+  filter_model = sit_filter_list_model_new (G_LIST_MODEL (sort_model), filter);
 
-  g_value_take_object (to_value, gtk_no_selection_new (G_LIST_MODEL (filter_model)));
+  g_value_take_object (to_value, sit_no_selection_new (G_LIST_MODEL (filter_model)));
 
   return TRUE;
 }
@@ -179,78 +179,78 @@ create_settings_model (gpointer item,
 }
 
 static void
-search_enabled (GtkSearchEntry *entry)
+search_enabled (SitSearchEntry *entry)
 {
-  gtk_editable_set_text (GTK_EDITABLE (entry), "");
+  sit_editable_set_text (SIT_EDITABLE (entry), "");
 }
 
 static void
-search_changed (GtkSearchEntry *entry,
+search_changed (SitSearchEntry *entry,
                 gpointer data)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (entry));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (entry));
 
   if (current_filter)
-    gtk_string_filter_set_search (GTK_STRING_FILTER (current_filter), text);
+    sit_string_filter_set_search (SIT_STRING_FILTER (current_filter), text);
 }
 
 static void
-stop_search (GtkSearchEntry *entry,
+stop_search (SitSearchEntry *entry,
              gpointer data)
 {
-  gtk_editable_set_text (GTK_EDITABLE (entry), "");
+  sit_editable_set_text (SIT_EDITABLE (entry), "");
 
   if (current_filter)
-    gtk_string_filter_set_search (GTK_STRING_FILTER (current_filter), "");
+    sit_string_filter_set_search (SIT_STRING_FILTER (current_filter), "");
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_listview_settings (GtkWidget *do_widget)
+SitWidget *
+do_listview_settings (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkWidget *listview, *columnview;
+      SitWidget *listview, *columnview;
       GListModel *model;
-      GtkTreeListModel *treemodel;
-      GtkSingleSelection *selection;
-      GtkBuilderScope *scope;
-      GtkBuilder *builder;
-      GtkColumnViewColumn *name_column;
-      GtkColumnViewColumn *type_column;
-      GtkColumnViewColumn *default_column;
-      GtkColumnViewColumn *summary_column;
-      GtkColumnViewColumn *description_column;
-      GtkSorter *sorter;
+      SitTreeListModel *treemodel;
+      SitSingleSelection *selection;
+      SitBuilderScope *scope;
+      SitBuilder *builder;
+      SitColumnViewColumn *name_column;
+      SitColumnViewColumn *type_column;
+      SitColumnViewColumn *default_column;
+      SitColumnViewColumn *summary_column;
+      SitColumnViewColumn *description_column;
+      SitSorter *sorter;
       GActionGroup *actions;
       GAction *action;
 
       g_type_ensure (SETTINGS_TYPE_KEY);
 
-      scope = gtk_builder_cscope_new ();
-      gtk_builder_cscope_add_callback (scope, search_enabled);
-      gtk_builder_cscope_add_callback (scope, search_changed);
-      gtk_builder_cscope_add_callback (scope, stop_search);
-      gtk_builder_cscope_add_callback (scope, item_value_changed);
+      scope = sit_builder_cscope_new ();
+      sit_builder_cscope_add_callback (scope, search_enabled);
+      sit_builder_cscope_add_callback (scope, search_changed);
+      sit_builder_cscope_add_callback (scope, stop_search);
+      sit_builder_cscope_add_callback (scope, item_value_changed);
 
-      builder = gtk_builder_new ();
-      gtk_builder_set_scope (builder, scope);
+      builder = sit_builder_new ();
+      sit_builder_set_scope (builder, scope);
       g_object_unref (scope);
 
-      gtk_builder_add_from_resource (builder, "/listview_settings/listview_settings.ui", NULL);
+      sit_builder_add_from_resource (builder, "/listview_settings/listview_settings.ui", NULL);
 
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
-      listview = GTK_WIDGET (gtk_builder_get_object (builder, "listview"));
-      columnview = GTK_WIDGET (gtk_builder_get_object (builder, "columnview"));
-      type_column = GTK_COLUMN_VIEW_COLUMN (gtk_builder_get_object (builder, "type_column"));
-      default_column = GTK_COLUMN_VIEW_COLUMN (gtk_builder_get_object (builder, "default_column"));
-      summary_column = GTK_COLUMN_VIEW_COLUMN (gtk_builder_get_object (builder, "summary_column"));
-      description_column = GTK_COLUMN_VIEW_COLUMN (gtk_builder_get_object (builder, "description_column"));
+      listview = SIT_WIDGET (sit_builder_get_object (builder, "listview"));
+      columnview = SIT_WIDGET (sit_builder_get_object (builder, "columnview"));
+      type_column = SIT_COLUMN_VIEW_COLUMN (sit_builder_get_object (builder, "type_column"));
+      default_column = SIT_COLUMN_VIEW_COLUMN (sit_builder_get_object (builder, "default_column"));
+      summary_column = SIT_COLUMN_VIEW_COLUMN (sit_builder_get_object (builder, "summary_column"));
+      description_column = SIT_COLUMN_VIEW_COLUMN (sit_builder_get_object (builder, "description_column"));
 
       actions = G_ACTION_GROUP (g_simple_action_group_new ());
 
@@ -270,42 +270,42 @@ do_listview_settings (GtkWidget *do_widget)
       g_action_map_add_action (G_ACTION_MAP (actions), action);
       g_object_unref (action);
 
-      gtk_widget_insert_action_group (columnview, "columnview", actions);
+      sit_widget_insert_action_group (columnview, "columnview", actions);
       g_object_unref (actions);
 
       model = create_settings_model (NULL, NULL);
-      treemodel = gtk_tree_list_model_new (model,
+      treemodel = sit_tree_list_model_new (model,
                                            FALSE,
                                            TRUE,
                                            create_settings_model,
                                            NULL,
                                            NULL);
-      selection = gtk_single_selection_new (G_LIST_MODEL (treemodel));
+      selection = sit_single_selection_new (G_LIST_MODEL (treemodel));
       g_object_bind_property_full (selection, "selected-item",
                                    columnview, "model",
                                    G_BINDING_SYNC_CREATE,
                                    transform_settings_to_keys,
                                    NULL,
                                    columnview, NULL);
-      gtk_list_view_set_model (GTK_LIST_VIEW (listview), GTK_SELECTION_MODEL (selection));
+      sit_list_view_set_model (SIT_LIST_VIEW (listview), SIT_SELECTION_MODEL (selection));
       g_object_unref (selection);
 
-      name_column = GTK_COLUMN_VIEW_COLUMN (gtk_builder_get_object (builder, "name_column"));
-      sorter = GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (SETTINGS_TYPE_KEY, NULL, "name")));
-      gtk_column_view_column_set_sorter (name_column, sorter);
+      name_column = SIT_COLUMN_VIEW_COLUMN (sit_builder_get_object (builder, "name_column"));
+      sorter = SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SETTINGS_TYPE_KEY, NULL, "name")));
+      sit_column_view_column_set_sorter (name_column, sorter);
       g_object_unref (sorter);
 
-      sorter = GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (SETTINGS_TYPE_KEY, NULL, "type")));
-      gtk_column_view_column_set_sorter (type_column, sorter);
+      sorter = SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SETTINGS_TYPE_KEY, NULL, "type")));
+      sit_column_view_column_set_sorter (type_column, sorter);
       g_object_unref (sorter);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

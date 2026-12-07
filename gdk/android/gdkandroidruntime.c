@@ -219,7 +219,7 @@ gdk_android_runtime_path_of_dir (JNIEnv *env, jobject dir)
 
 void g_set_user_dirs (const char *first_dir_type, ...) G_GNUC_NULL_TERMINATED;
 
-static GThread *gtk_thread_s = NULL;
+static GThread *sit_thread_s = NULL;
 
 static void
 _gdk_android_application_start_runtime (JNIEnv  *env,
@@ -239,7 +239,7 @@ _gdk_android_application_start_runtime (JNIEnv  *env,
       return;
     }
 
-  if (gtk_thread_s)
+  if (sit_thread_s)
     return;
 
   __android_log_print (ANDROID_LOG_DEBUG,
@@ -330,11 +330,11 @@ _gdk_android_application_start_runtime (JNIEnv  *env,
 
   pthread_barrier_init (&data->application_available, NULL, 2);
 
-  gtk_thread_s = g_thread_new ("GTK Thread", (GThreadFunc)gdk_android_runtime_gtk_thread, data);
+  sit_thread_s = g_thread_new ("GTK Thread", (GThreadFunc)gdk_android_runtime_gtk_thread, data);
 
   rc = ALooper_addFd (ALooper_forThread(),
                       pipefd[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_HANGUP,
-                      (ALooper_callbackFunc)gdk_android_runtime_exit_looper_cb, gtk_thread_s);
+                      (ALooper_callbackFunc)gdk_android_runtime_exit_looper_cb, sit_thread_s);
   g_assert (rc >= 0);
 
   pthread_barrier_wait (&data->application_available);

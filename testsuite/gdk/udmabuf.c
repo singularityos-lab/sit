@@ -10,7 +10,7 @@
 #include <sys/ioctl.h>
 #include <linux/udmabuf.h>
 #include <errno.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gio/gio.h>
 #include "gdk/gdkdmabuffourccprivate.h"
 

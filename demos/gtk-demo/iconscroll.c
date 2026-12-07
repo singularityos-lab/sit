@@ -1,16 +1,16 @@
 /* Benchmark/Scrolling
- * #Keywords: GtkScrolledWindow
+ * #Keywords: SitScrolledWindow
  *
  * This demo scrolls a view with various content.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static guint tick_cb;
-static GtkAdjustment *hadjustment;
-static GtkAdjustment *vadjustment;
-static GtkWidget *window = NULL;
-static GtkWidget *scrolledwindow;
+static SitAdjustment *hadjustment;
+static SitAdjustment *vadjustment;
+static SitWidget *window = NULL;
+static SitWidget *scrolledwindow;
 static int selected;
 
 #define N_WIDGET_TYPES 12
@@ -20,60 +20,60 @@ static int hincrement = 5;
 static int vincrement = 5;
 
 static gboolean
-scroll_cb (GtkWidget *widget,
+scroll_cb (SitWidget *widget,
            GdkFrameClock *frame_clock,
            gpointer data)
 {
   double value;
 
-  value = gtk_adjustment_get_value (vadjustment);
-  if (value + vincrement <= gtk_adjustment_get_lower (vadjustment) ||
-     (value + vincrement >= gtk_adjustment_get_upper (vadjustment) - gtk_adjustment_get_page_size (vadjustment)))
+  value = sit_adjustment_get_value (vadjustment);
+  if (value + vincrement <= sit_adjustment_get_lower (vadjustment) ||
+     (value + vincrement >= sit_adjustment_get_upper (vadjustment) - sit_adjustment_get_page_size (vadjustment)))
     vincrement = - vincrement;
 
-  gtk_adjustment_set_value (vadjustment, value + vincrement);
+  sit_adjustment_set_value (vadjustment, value + vincrement);
 
-  value = gtk_adjustment_get_value (hadjustment);
-  if (value + hincrement <= gtk_adjustment_get_lower (hadjustment) ||
-     (value + hincrement >= gtk_adjustment_get_upper (hadjustment) - gtk_adjustment_get_page_size (hadjustment)))
+  value = sit_adjustment_get_value (hadjustment);
+  if (value + hincrement <= sit_adjustment_get_lower (hadjustment) ||
+     (value + hincrement >= sit_adjustment_get_upper (hadjustment) - sit_adjustment_get_page_size (hadjustment)))
     hincrement = - hincrement;
 
-  gtk_adjustment_set_value (hadjustment, value + hincrement);
+  sit_adjustment_set_value (hadjustment, value + hincrement);
 
   return G_SOURCE_CONTINUE;
 }
 
-extern GtkWidget *create_icon_by_id (gsize id);
+extern SitWidget *create_icon_by_id (gsize id);
 
 static void
 populate_icons (void)
 {
-  GtkWidget *grid;
+  SitWidget *grid;
   int top, left;
 
-  grid = gtk_grid_new ();
-  gtk_widget_set_halign (grid, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_start (grid, 10);
-  gtk_widget_set_margin_end (grid, 10);
-  gtk_widget_set_margin_top (grid, 10);
-  gtk_widget_set_margin_bottom (grid, 10);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+  grid = sit_grid_new ();
+  sit_widget_set_halign (grid, SIT_ALIGN_CENTER);
+  sit_widget_set_margin_start (grid, 10);
+  sit_widget_set_margin_end (grid, 10);
+  sit_widget_set_margin_top (grid, 10);
+  sit_widget_set_margin_bottom (grid, 10);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
   for (top = 0; top < 100; top++)
     for (left = 0; left < 15; left++)
-      gtk_grid_attach (GTK_GRID (grid), create_icon_by_id (top * 15 + left), left, top, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), create_icon_by_id (top * 15 + left), left, top, 1, 1);
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), grid);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), grid);
 }
 
-extern void fontify (const char *format, GtkTextBuffer *buffer);
+extern void fontify (const char *format, SitTextBuffer *buffer);
 
 enum {
   PLAIN_TEXT,
@@ -82,35 +82,35 @@ enum {
 };
 
 static void
-underlinify (GtkTextBuffer *buffer)
+underlinify (SitTextBuffer *buffer)
 {
-  GtkTextTagTable *tags;
-  GtkTextTag *tag[3];
-  GtkTextIter start, end;
+  SitTextTagTable *tags;
+  SitTextTag *tag[3];
+  SitTextIter start, end;
 
-  tags = gtk_text_buffer_get_tag_table (buffer);
-  tag[0] = gtk_text_tag_new ("error");
-  tag[1] = gtk_text_tag_new ("strikeout");
-  tag[2] = gtk_text_tag_new ("double");
+  tags = sit_text_buffer_get_tag_table (buffer);
+  tag[0] = sit_text_tag_new ("error");
+  tag[1] = sit_text_tag_new ("strikeout");
+  tag[2] = sit_text_tag_new ("double");
   g_object_set (tag[0], "underline", PANGO_UNDERLINE_ERROR, NULL);
   g_object_set (tag[1], "strikethrough", TRUE, NULL);
   g_object_set (tag[2],
                 "underline", PANGO_UNDERLINE_DOUBLE,
                 "underline-rgba", &(GdkRGBA){0., 1., 1., 1. },
                 NULL);
-  gtk_text_tag_table_add (tags, tag[0]);
-  gtk_text_tag_table_add (tags, tag[1]);
-  gtk_text_tag_table_add (tags, tag[2]);
+  sit_text_tag_table_add (tags, tag[0]);
+  sit_text_tag_table_add (tags, tag[1]);
+  sit_text_tag_table_add (tags, tag[2]);
 
-  gtk_text_buffer_get_start_iter (buffer, &end);
+  sit_text_buffer_get_start_iter (buffer, &end);
 
   while (TRUE)
     {
-      gtk_text_iter_forward_word_end (&end);
+      sit_text_iter_forward_word_end (&end);
       start = end;
-      gtk_text_iter_backward_word_start (&start);
-      gtk_text_buffer_apply_tag (buffer, tag[g_random_int_range (0, 3)], &start, &end);
-      if (!gtk_text_iter_forward_word_ends (&end, 3))
+      sit_text_iter_backward_word_start (&start);
+      sit_text_buffer_apply_tag (buffer, tag[g_random_int_range (0, 3)], &start, &end);
+      if (!sit_text_iter_forward_word_ends (&end, 3))
         break;
     }
 }
@@ -118,8 +118,8 @@ underlinify (GtkTextBuffer *buffer)
 static void
 populate_text (const char *resource, int kind)
 {
-  GtkWidget *textview;
-  GtkTextBuffer *buffer;
+  SitWidget *textview;
+  SitTextBuffer *buffer;
   char *content;
   gsize content_len;
   GBytes *bytes;
@@ -127,8 +127,8 @@ populate_text (const char *resource, int kind)
   bytes = g_resources_lookup_data (resource, 0, NULL);
   content = g_bytes_unref_to_data (bytes, &content_len);
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, content, (int)content_len);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, content, (int)content_len);
 
   switch (kind)
     {
@@ -145,25 +145,25 @@ populate_text (const char *resource, int kind)
       break;
     }
 
-  textview = gtk_text_view_new ();
-  gtk_text_view_set_buffer (GTK_TEXT_VIEW (textview), buffer);
+  textview = sit_text_view_new ();
+  sit_text_view_set_buffer (SIT_TEXT_VIEW (textview), buffer);
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), textview);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), textview);
 }
 
 static void
 populate_emoji_text (void)
 {
-  GtkWidget *textview;
-  GtkTextBuffer *buffer;
+  SitWidget *textview;
+  SitTextBuffer *buffer;
   GString *s;
-  GtkTextIter iter;
+  SitTextIter iter;
 
   s = g_string_sized_new (500 * 30 * 4);
 
@@ -179,99 +179,99 @@ populate_emoji_text (void)
       g_string_append (s, "\n");
     }
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert_markup (buffer, &iter, s->str, s->len);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert_markup (buffer, &iter, s->str, s->len);
 
   g_string_free (s, TRUE);
 
-  textview = gtk_text_view_new ();
-  gtk_text_view_set_buffer (GTK_TEXT_VIEW (textview), buffer);
+  textview = sit_text_view_new ();
+  sit_text_view_set_buffer (SIT_TEXT_VIEW (textview), buffer);
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), textview);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), textview);
 }
 
 static void
 populate_image (void)
 {
-  GtkWidget *image;
+  SitWidget *image;
 
-  image = gtk_picture_new_for_resource ("/sliding_puzzle/portland-rose.jpg");
-  gtk_picture_set_can_shrink (GTK_PICTURE (image), FALSE);
+  image = sit_picture_new_for_resource ("/sliding_puzzle/portland-rose.jpg");
+  sit_picture_set_can_shrink (SIT_PICTURE (image), FALSE);
 
   hincrement = 5;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_AUTOMATIC,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), image);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_AUTOMATIC,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), image);
 }
 
-extern GtkWidget *create_weather_view (void);
+extern SitWidget *create_weather_view (void);
 
 static void
 populate_list (void)
 {
-  GtkWidget *list;
+  SitWidget *list;
 
   list = create_weather_view ();
 
   hincrement = 5;
   vincrement = 0;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_AUTOMATIC,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), list);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_AUTOMATIC,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), list);
 }
 
-extern GtkWidget *create_color_grid (void);
-extern GListModel *gtk_color_list_new (guint size);
+extern SitWidget *create_color_grid (void);
+extern GListModel *sit_color_list_new (guint size);
 
 static void
 populate_grid (void)
 {
-  GtkWidget *list;
-  GtkNoSelection *selection;
+  SitWidget *list;
+  SitNoSelection *selection;
 
   list = create_color_grid ();
 
-  selection = gtk_no_selection_new (gtk_color_list_new (2097152));
-  gtk_grid_view_set_model (GTK_GRID_VIEW (list), GTK_SELECTION_MODEL (selection));
+  selection = sit_no_selection_new (sit_color_list_new (2097152));
+  sit_grid_view_set_model (SIT_GRID_VIEW (list), SIT_SELECTION_MODEL (selection));
   g_object_unref (selection);
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_AUTOMATIC,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), list);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_AUTOMATIC,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), list);
 }
 
-extern GtkWidget *create_ucd_view (GtkWidget *label);
+extern SitWidget *create_ucd_view (SitWidget *label);
 
 static void
 populate_list2 (void)
 {
-  GtkWidget *list;
+  SitWidget *list;
 
   list = create_ucd_view (NULL);
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_AUTOMATIC,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), list);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_AUTOMATIC,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), list);
 }
 
 struct {
@@ -396,10 +396,10 @@ struct {
   { "switch-on-symbolic.svg", NULL },
 };
 
-GtkWidget *
+SitWidget *
 create_symbolic (void)
 {
-  GtkWidget *image;
+  SitWidget *image;
   static int idx = 0;
 
   idx = (idx + 1) % G_N_ELEMENTS (symbolics);
@@ -410,14 +410,14 @@ create_symbolic (void)
 
       uri = g_strconcat ("resource:///org/gtk/libgtk/icons/", symbolics[idx].path, NULL);
       file = g_file_new_for_uri (uri);
-      symbolics[idx].paintable = GDK_PAINTABLE (gtk_icon_paintable_new_for_file (file, 16, 1));
+      symbolics[idx].paintable = GDK_PAINTABLE (sit_icon_paintable_new_for_file (file, 16, 1));
       g_object_unref (file);
       g_free (uri);
     }
 
-  image = gtk_image_new ();
-  gtk_image_set_icon_size (GTK_IMAGE (image), GTK_ICON_SIZE_LARGE);
-  gtk_image_set_from_paintable (GTK_IMAGE (image), symbolics[idx].paintable);
+  image = sit_image_new ();
+  sit_image_set_icon_size (SIT_IMAGE (image), SIT_ICON_SIZE_LARGE);
+  sit_image_set_from_paintable (SIT_IMAGE (image), symbolics[idx].paintable);
 
   return image;
 }
@@ -425,37 +425,37 @@ create_symbolic (void)
 static void
 populate_symbolics (void)
 {
-  GtkWidget *grid;
+  SitWidget *grid;
   int top, left;
 
-  grid = gtk_grid_new ();
-  gtk_widget_set_halign (grid, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_start (grid, 10);
-  gtk_widget_set_margin_end (grid, 10);
-  gtk_widget_set_margin_top (grid, 10);
-  gtk_widget_set_margin_bottom (grid, 10);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+  grid = sit_grid_new ();
+  sit_widget_set_halign (grid, SIT_ALIGN_CENTER);
+  sit_widget_set_margin_start (grid, 10);
+  sit_widget_set_margin_end (grid, 10);
+  sit_widget_set_margin_top (grid, 10);
+  sit_widget_set_margin_bottom (grid, 10);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
   for (top = 0; top < 100; top++)
     for (left = 0; left < 15; left++)
        {
-         gtk_grid_attach (GTK_GRID (grid), create_symbolic (), left, top, 1, 1);
+         sit_grid_attach (SIT_GRID (grid), create_symbolic (), left, top, 1, 1);
        }
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), grid);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), grid);
 }
 
-GtkWidget *
+SitWidget *
 create_svg (void)
 {
-  GtkWidget *image;
+  SitWidget *image;
   static int idx = 0;
 
   idx = (idx + 1) % G_N_ELEMENTS (symbolics);
@@ -464,13 +464,13 @@ create_svg (void)
       char *path;
 
       path = g_strconcat ("/org/gtk/libgtk/icons/", symbolics[idx].path, NULL);
-      symbolics[idx].paintable = GDK_PAINTABLE (gtk_svg_new_from_resource (path));
+      symbolics[idx].paintable = GDK_PAINTABLE (sit_svg_new_from_resource (path));
       g_free (path);
     }
 
-  image = gtk_image_new ();
-  gtk_image_set_icon_size (GTK_IMAGE (image), GTK_ICON_SIZE_LARGE);
-  gtk_image_set_from_paintable (GTK_IMAGE (image), symbolics[idx].paintable);
+  image = sit_image_new ();
+  sit_image_set_icon_size (SIT_IMAGE (image), SIT_ICON_SIZE_LARGE);
+  sit_image_set_from_paintable (SIT_IMAGE (image), symbolics[idx].paintable);
 
   return image;
 }
@@ -478,38 +478,38 @@ create_svg (void)
 static void
 populate_svg (void)
 {
-  GtkWidget *grid;
+  SitWidget *grid;
   int top, left;
 
-  grid = gtk_grid_new ();
-  gtk_widget_set_halign (grid, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_start (grid, 10);
-  gtk_widget_set_margin_end (grid, 10);
-  gtk_widget_set_margin_top (grid, 10);
-  gtk_widget_set_margin_bottom (grid, 10);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+  grid = sit_grid_new ();
+  sit_widget_set_halign (grid, SIT_ALIGN_CENTER);
+  sit_widget_set_margin_start (grid, 10);
+  sit_widget_set_margin_end (grid, 10);
+  sit_widget_set_margin_top (grid, 10);
+  sit_widget_set_margin_bottom (grid, 10);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
   for (top = 0; top < 100; top++)
     for (left = 0; left < 15; left++)
        {
-         gtk_grid_attach (GTK_GRID (grid), create_svg (), left, top, 1, 1);
+         sit_grid_attach (SIT_GRID (grid), create_svg (), left, top, 1, 1);
        }
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), grid);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), grid);
 }
 
-static GtkWidget *
+static SitWidget *
 create_squiggle (void)
 {
-  GtkWidget *image;
-  GtkSnapshot *snapshot;
+  SitWidget *image;
+  SitSnapshot *snapshot;
   GdkPaintable *paintable;
   GskStroke *stroke;
   GskPathBuilder *builder;
@@ -532,13 +532,13 @@ create_squiggle (void)
   path = gsk_path_builder_free_to_path (builder);
   stroke = gsk_stroke_new (1);
 
-  snapshot = gtk_snapshot_new ();
-  gtk_snapshot_append_stroke (snapshot, path, stroke, &(GdkRGBA) { 0, 0, 0, 1});
-  paintable = gtk_snapshot_free_to_paintable (snapshot, &GRAPHENE_SIZE_INIT (18, 18));
+  snapshot = sit_snapshot_new ();
+  sit_snapshot_append_stroke (snapshot, path, stroke, &(GdkRGBA) { 0, 0, 0, 1});
+  paintable = sit_snapshot_free_to_paintable (snapshot, &GRAPHENE_SIZE_INIT (18, 18));
 
-  image = gtk_image_new ();
-  gtk_image_set_icon_size (GTK_IMAGE (image), GTK_ICON_SIZE_LARGE);
-  gtk_image_set_from_paintable (GTK_IMAGE (image), paintable);
+  image = sit_image_new ();
+  sit_image_set_icon_size (SIT_IMAGE (image), SIT_ICON_SIZE_LARGE);
+  sit_image_set_from_paintable (SIT_IMAGE (image), paintable);
 
   g_object_unref (paintable);
   gsk_stroke_free (stroke);
@@ -550,103 +550,103 @@ create_squiggle (void)
 static void
 populate_squiggles (void)
 {
-  GtkWidget *grid;
+  SitWidget *grid;
   int top, left;
 
-  grid = gtk_grid_new ();
-  gtk_widget_set_halign (grid, GTK_ALIGN_CENTER);
-  gtk_widget_set_margin_start (grid, 10);
-  gtk_widget_set_margin_end (grid, 10);
-  gtk_widget_set_margin_top (grid, 10);
-  gtk_widget_set_margin_bottom (grid, 10);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+  grid = sit_grid_new ();
+  sit_widget_set_halign (grid, SIT_ALIGN_CENTER);
+  sit_widget_set_margin_start (grid, 10);
+  sit_widget_set_margin_end (grid, 10);
+  sit_widget_set_margin_top (grid, 10);
+  sit_widget_set_margin_bottom (grid, 10);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
   for (top = 0; top < 100; top++)
     for (left = 0; left < 15; left++)
        {
-         gtk_grid_attach (GTK_GRID (grid), create_squiggle (), left, top, 1, 1);
+         sit_grid_attach (SIT_GRID (grid), create_squiggle (), left, top, 1, 1);
        }
 
   hincrement = 0;
   vincrement = 5;
 
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), grid);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), grid);
 }
 
 static void
 set_widget_type (int type)
 {
   if (tick_cb)
-    gtk_widget_remove_tick_callback (window, tick_cb);
+    sit_widget_remove_tick_callback (window, tick_cb);
 
-  if (gtk_scrolled_window_get_child (GTK_SCROLLED_WINDOW (scrolledwindow)))
-    gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), NULL);
+  if (sit_scrolled_window_get_child (SIT_SCROLLED_WINDOW (scrolledwindow)))
+    sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), NULL);
 
   selected = type;
 
   switch (selected)
     {
     case 0:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling icons");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling icons");
       populate_icons ();
       break;
 
     case 1:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling plain text");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling plain text");
       populate_text ("/sources/font_features.c", PLAIN_TEXT);
       break;
 
     case 2:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling colored text");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling colored text");
       populate_text ("/sources/font_features.c", HIGHLIGHTED_TEXT);
       break;
 
     case 3:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling text with underlines");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling text with underlines");
       populate_text ("/org/gtk/Demo4/Moby-Dick.txt", UNDERLINED_TEXT);
       break;
 
     case 4:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling text with Emoji");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling text with Emoji");
       populate_emoji_text ();
       break;
 
     case 5:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling a big image");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling a big image");
       populate_image ();
       break;
 
     case 6:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling a list");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling a list");
       populate_list ();
       break;
 
     case 7:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling a columned list");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling a columned list");
       populate_list2 ();
       break;
 
     case 8:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling a grid");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling a grid");
       populate_grid ();
       break;
 
     case 9:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling symbolics");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling symbolics");
       populate_symbolics ();
       break;
 
     case 10:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling SVG");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling SVG");
       populate_svg ();
       break;
 
     case 11:
-      gtk_window_set_title (GTK_WINDOW (window), "Scrolling squiggles");
+      sit_window_set_title (SIT_WINDOW (window), "Scrolling squiggles");
       populate_squiggles ();
       break;
 
@@ -654,11 +654,11 @@ set_widget_type (int type)
       g_assert_not_reached ();
     }
 
-  tick_cb = gtk_widget_add_tick_callback (window, scroll_cb, NULL, NULL);
+  tick_cb = sit_widget_add_tick_callback (window, scroll_cb, NULL, NULL);
 }
 
 G_MODULE_EXPORT void
-iconscroll_next_clicked_cb (GtkButton *source,
+iconscroll_next_clicked_cb (SitButton *source,
                             gpointer   user_data)
 {
   int new_index;
@@ -673,7 +673,7 @@ iconscroll_next_clicked_cb (GtkButton *source,
 }
 
 G_MODULE_EXPORT void
-iconscroll_prev_clicked_cb (GtkButton *source,
+iconscroll_prev_clicked_cb (SitButton *source,
                             gpointer   user_data)
 {
   int new_index;
@@ -689,16 +689,16 @@ iconscroll_prev_clicked_cb (GtkButton *source,
 static gboolean
 update_fps (gpointer data)
 {
-  GtkWidget *label = data;
+  SitWidget *label = data;
   GdkFrameClock *frame_clock;
   double fps;
   char *str;
 
-  frame_clock = gtk_widget_get_frame_clock (label);
+  frame_clock = sit_widget_get_frame_clock (label);
 
   fps = gdk_frame_clock_get_fps (frame_clock);
   str = g_strdup_printf ("%.2f fps", fps);
-  gtk_label_set_label (GTK_LABEL (label), str);
+  sit_label_set_label (SIT_LABEL (label), str);
   g_free (str);
 
   return G_SOURCE_CONTINUE;
@@ -710,39 +710,39 @@ remove_timeout (gpointer data)
   g_source_remove (GPOINTER_TO_UINT (data));
 }
 
-G_MODULE_EXPORT GtkWidget *
-do_iconscroll (GtkWidget *do_widget)
+G_MODULE_EXPORT SitWidget *
+do_iconscroll (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkBuilder *builder;
-      GtkBuilderScope *scope;
-      GtkWidget *label;
+      SitBuilder *builder;
+      SitBuilderScope *scope;
+      SitWidget *label;
       guint id;
 
-      scope = gtk_builder_cscope_new ();
-      gtk_builder_cscope_add_callback (GTK_BUILDER_CSCOPE (scope), iconscroll_prev_clicked_cb);
-      gtk_builder_cscope_add_callback (GTK_BUILDER_CSCOPE (scope), iconscroll_next_clicked_cb);
+      scope = sit_builder_cscope_new ();
+      sit_builder_cscope_add_callback (SIT_BUILDER_CSCOPE (scope), iconscroll_prev_clicked_cb);
+      sit_builder_cscope_add_callback (SIT_BUILDER_CSCOPE (scope), iconscroll_next_clicked_cb);
 
-      builder = gtk_builder_new ();
-      gtk_builder_set_scope (builder, scope);
+      builder = sit_builder_new ();
+      sit_builder_set_scope (builder, scope);
 
-      gtk_builder_add_from_resource (builder, "/iconscroll/iconscroll.ui", NULL);
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+      sit_builder_add_from_resource (builder, "/iconscroll/iconscroll.ui", NULL);
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
 
-      scrolledwindow = GTK_WIDGET (gtk_builder_get_object (builder, "scrolledwindow"));
-      gtk_widget_realize (window);
-      hadjustment = GTK_ADJUSTMENT (gtk_builder_get_object (builder, "hadjustment"));
-      vadjustment = GTK_ADJUSTMENT (gtk_builder_get_object (builder, "vadjustment"));
+      scrolledwindow = SIT_WIDGET (sit_builder_get_object (builder, "scrolledwindow"));
+      sit_widget_realize (window);
+      hadjustment = SIT_ADJUSTMENT (sit_builder_get_object (builder, "hadjustment"));
+      vadjustment = SIT_ADJUSTMENT (sit_builder_get_object (builder, "vadjustment"));
       if (g_getenv ("ICONSCROLL"))
         set_widget_type (CLAMP (atoi (g_getenv ("ICONSCROLL")), 0, N_WIDGET_TYPES));
       else
         set_widget_type (0);
 
-      label = GTK_WIDGET (gtk_builder_get_object (builder, "fps_label"));
+      label = SIT_WIDGET (sit_builder_get_object (builder, "fps_label"));
       id = g_timeout_add_full (G_PRIORITY_HIGH, 500, update_fps, label, NULL);
       g_object_set_data_full (G_OBJECT (label), "timeout",
                               GUINT_TO_POINTER (id), remove_timeout);
@@ -751,10 +751,10 @@ do_iconscroll (GtkWidget *do_widget)
       g_object_unref (scope);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

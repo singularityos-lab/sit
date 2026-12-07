@@ -1,15 +1,15 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 action_activated (GSimpleAction *action,
                   GVariant      *parameter,
                   gpointer       user_data)
 {
-  GtkWindow *parent = user_data;
-  GtkAlertDialog *dialog;
+  SitWindow *parent = user_data;
+  SitAlertDialog *dialog;
 
-  dialog = gtk_alert_dialog_new ("Activated action `%s`", g_action_get_name (G_ACTION (action)));
-  gtk_alert_dialog_show (dialog, NULL);
+  dialog = sit_alert_dialog_new ("Activated action `%s`", g_action_get_name (G_ACTION (action)));
+  sit_alert_dialog_show (dialog, NULL);
   g_object_unref (dialog);
 }
 
@@ -60,20 +60,20 @@ static void
 activate (GApplication *app,
           gpointer      user_data)
 {
-  GtkWidget *win;
-  GtkWidget *button;
+  SitWidget *win;
+  SitWidget *button;
   GSimpleActionGroup *doc_actions;
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GMenuModel *doc_menu;
   GMenuModel *win_menu;
   GMenu *button_menu;
   GMenuItem *section;
 
-  if (gtk_application_get_windows (GTK_APPLICATION (app)) != NULL)
+  if (sit_application_get_windows (SIT_APPLICATION (app)) != NULL)
     return;
 
-  win = gtk_application_window_new (GTK_APPLICATION (app));
-  gtk_window_set_default_size (GTK_WINDOW (win), 200, 300);
+  win = sit_application_window_new (SIT_APPLICATION (app));
+  sit_window_set_default_size (SIT_WINDOW (win), 200, 300);
 
   doc_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (doc_actions), doc_entries, G_N_ELEMENTS (doc_entries), win);
@@ -81,11 +81,11 @@ activate (GApplication *app,
   g_action_map_add_action_entries (G_ACTION_MAP (win), win_entries,
                                    G_N_ELEMENTS (win_entries), win);
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, menu_ui, -1, NULL);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, menu_ui, -1, NULL);
 
-  doc_menu = G_MENU_MODEL (gtk_builder_get_object (builder, "doc-menu"));
-  win_menu = G_MENU_MODEL (gtk_builder_get_object (builder, "win-menu"));
+  doc_menu = G_MENU_MODEL (sit_builder_get_object (builder, "doc-menu"));
+  win_menu = G_MENU_MODEL (sit_builder_get_object (builder, "win-menu"));
 
   button_menu = g_menu_new ();
 
@@ -99,14 +99,14 @@ activate (GApplication *app,
   g_menu_append_item (button_menu, section);
   g_object_unref (section);
 
-  button = gtk_menu_button_new ();
-  gtk_button_set_label (GTK_BUTTON (button), "Menu");
-  gtk_widget_insert_action_group (button, "doc", G_ACTION_GROUP (doc_actions));
-  gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (button_menu));
-  gtk_widget_set_halign (GTK_WIDGET (button), GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (GTK_WIDGET (button), GTK_ALIGN_START);
-  gtk_window_set_child (GTK_WINDOW (window), button);
-  gtk_window_present (GTK_WINDOW (win));
+  button = sit_menu_button_new ();
+  sit_button_set_label (SIT_BUTTON (button), "Menu");
+  sit_widget_insert_action_group (button, "doc", G_ACTION_GROUP (doc_actions));
+  sit_menu_button_set_menu_model (SIT_MENU_BUTTON (button), G_MENU_MODEL (button_menu));
+  sit_widget_set_halign (SIT_WIDGET (button), SIT_ALIGN_CENTER);
+  sit_widget_set_valign (SIT_WIDGET (button), SIT_ALIGN_START);
+  sit_window_set_child (SIT_WINDOW (window), button);
+  sit_window_present (SIT_WINDOW (win));
 
   g_object_unref (button_menu);
   g_object_unref (doc_actions);
@@ -117,9 +117,9 @@ int
 main(int    argc,
      char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
 
-  app = gtk_application_new ("org.gtk.Example", 0);
+  app = sit_application_new ("org.gtk.Example", 0);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
 
   return g_application_run (G_APPLICATION (app), argc, argv);

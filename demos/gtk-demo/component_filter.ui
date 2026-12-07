@@ -1,20 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ComponentFilter" parent="GtkWidget">
+  <template class="ComponentFilter" parent="SitWidget">
     <property name="valign">baseline-center</property>
     <child>
-      <object class="GtkBox" id="box">
+      <object class="SitBox" id="box">
         <property name="spacing">10</property>
         <property name="hexpand">0</property>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="orientation">vertical</property>
             <property name="baseline-child">0</property>
             <property name="spacing">10</property>
             <child>
-              <object class="GtkDropDown" id="kind">
+              <object class="SitDropDown" id="kind">
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Identity</item>
                       <item>Levels</item>
@@ -29,28 +29,28 @@
               </object>
             </child>
             <child>
-              <object class="GtkStack" id="stack">
+              <object class="SitStack" id="stack">
                 <property name="vhomogeneous">0</property>
 
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="SitStackPage">
                     <property name="name">identity</property>
                     <property name="child">
-                      <object class="GtkBox">
+                      <object class="SitBox">
                       </object>
                     </property>
                   </object>
                 </child>
 
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="SitStackPage">
                     <property name="name">levels</property>
                     <property name="child">
-                      <object class="GtkGrid">
+                      <object class="SitGrid">
                         <property name="row-spacing">10</property>
                         <property name="column-spacing">10</property>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Levels</property>
@@ -61,11 +61,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="levels">
+                          <object class="SitSpinButton" id="levels">
                             <property name="halign">start</property>
                             <property name="numeric">1</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">1</property>
                                 <property name="upper">256</property>
                                 <property name="value">256</property>
@@ -85,14 +85,14 @@
                 </child>
 
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="SitStackPage">
                     <property name="name">linear</property>
                     <property name="child">
-                      <object class="GtkGrid">
+                      <object class="SitGrid">
                         <property name="row-spacing">10</property>
                         <property name="column-spacing">10</property>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Slope</property>
@@ -103,11 +103,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="linear_m">
+                          <object class="SitSpinButton" id="linear_m">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">-4</property>
                                 <property name="upper">4</property>
                                 <property name="value">1</property>
@@ -122,7 +122,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Intercept</property>
@@ -133,12 +133,12 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="linear_b">
+                          <object class="SitSpinButton" id="linear_b">
                             <property name="tooltip-text" translatable="yes">Intercept</property>
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">-1</property>
                                 <property name="upper">2</property>
                                 <property name="value">0</property>
@@ -158,14 +158,14 @@
                 </child>
 
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="SitStackPage">
                     <property name="name">gamma</property>
                     <property name="child">
-                      <object class="GtkGrid">
+                      <object class="SitGrid">
                         <property name="row-spacing">10</property>
                         <property name="column-spacing">10</property>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Amplitude</property>
@@ -176,11 +176,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="gamma_amp">
+                          <object class="SitSpinButton" id="gamma_amp">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">-2</property>
                                 <property name="upper">2</property>
                                 <property name="value">1</property>
@@ -195,7 +195,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Exponent</property>
@@ -206,11 +206,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="gamma_exp">
+                          <object class="SitSpinButton" id="gamma_exp">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">3</property>
                                 <property name="value">1</property>
@@ -225,7 +225,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Offset</property>
@@ -236,11 +236,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="gamma_ofs">
+                          <object class="SitSpinButton" id="gamma_ofs">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">-1</property>
                                 <property name="upper">2</property>
                                 <property name="value">0</property>
@@ -260,14 +260,14 @@
                 </child>
 
                 <child>
-                  <object class="GtkStackPage">
+                  <object class="SitStackPage">
                     <property name="name">discrete</property>
                     <property name="child">
-                      <object class="GtkGrid" id="discrete_grid">
+                      <object class="SitGrid" id="discrete_grid">
                         <property name="row-spacing">10</property>
                         <property name="column-spacing">10</property>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <style><class name="dim-label"/></style>
                             <property name="xalign">1</property>
                             <property name="label" translatable="yes">Size</property>
@@ -278,11 +278,11 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkSpinButton" id="discrete_size">
+                          <object class="SitSpinButton" id="discrete_size">
                             <property name="numeric">1</property>
                             <property name="digits">0</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">2</property>
                                 <property name="upper">6</property>
                                 <property name="value">2</property>
@@ -298,11 +298,11 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value0">
+                          <object class="SitSpinButton" id="discrete_value0">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>
@@ -318,11 +318,11 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value1">
+                          <object class="SitSpinButton" id="discrete_value1">
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>
@@ -338,12 +338,12 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value2">
+                          <object class="SitSpinButton" id="discrete_value2">
                             <property name="visible">0</property>
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>
@@ -359,12 +359,12 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value3">
+                          <object class="SitSpinButton" id="discrete_value3">
                             <property name="visible">0</property>
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>
@@ -380,12 +380,12 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value4">
+                          <object class="SitSpinButton" id="discrete_value4">
                             <property name="visible">0</property>
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>
@@ -401,12 +401,12 @@
                         </child>
 
                         <child>
-                          <object class="GtkSpinButton" id="discrete_value5">
+                          <object class="SitSpinButton" id="discrete_value5">
                             <property name="visible">0</property>
                             <property name="numeric">1</property>
                             <property name="digits">2</property>
                             <property name="adjustment">
-                              <object class="GtkAdjustment">
+                              <object class="SitAdjustment">
                                 <property name="lower">0</property>
                                 <property name="upper">1</property>
                                 <property name="value">0</property>

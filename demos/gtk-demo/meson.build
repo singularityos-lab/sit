@@ -174,7 +174,7 @@ foreach flag: common_cflags
   endif
 endforeach
 
-demo_cflags += [ '-DGTK_COMPILATION=1' ]
+demo_cflags += [ '-DSIT_COMPILATION=1' ]
 
 gtkdemo_deps += [ profile_conf_h ]
 
@@ -200,17 +200,17 @@ executable('gtk4-demo-application',
 )
 
 # icons
-icontheme_dir = join_paths(gtk_datadir, 'icons/hicolor')
+icontheme_dir = join_paths(sit_datadir, 'icons/hicolor')
 
 foreach size: ['scalable', 'symbolic']
   install_subdir('data/' + size, install_dir: icontheme_dir)
 endforeach
 
 # desktop file
-install_data('org.gtk.Demo4.desktop', install_dir: gtk_applicationsdir)
+install_data('org.gtk.Demo4.desktop', install_dir: sit_applicationsdir)
 
 # GSettings
-install_data('org.gtk.Demo4.gschema.xml', install_dir: gtk_schemasdir)
+install_data('org.gtk.Demo4.gschema.xml', install_dir: sit_schemasdir)
 gnome.compile_schemas()
 
 # appdata
@@ -218,7 +218,7 @@ configure_file(
   input: 'org.gtk.Demo4.appdata.xml.in',
   output: 'org.gtk.Demo4.appdata.xml',
   configuration: appdata_config,
-  install_dir: gtk_appdatadir
+  install_dir: sit_appdatadir
 )
 
 if bash.found()

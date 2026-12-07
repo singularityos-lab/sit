@@ -1,8 +1,8 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gstdio.h>
 
-#include "gtk/gtksearchengineprivate.h"
-#include "gtk/gtkquery.h"
+#include "sit/sitsearchengineprivate.h"
+#include "sit/sitquery.h"
 
 static char *root;
 
@@ -25,14 +25,14 @@ typedef struct
 } Collect;
 
 static void
-hits_added (GtkSearchEngine *engine,
+hits_added (SitSearchEngine *engine,
             GList           *hits,
             Collect         *c)
 {
   c->batches++;
   for (GList *l = hits; l; l = l->next)
     {
-      GtkSearchHit *hit = l->data;
+      SitSearchHit *hit = l->data;
 
       g_assert_nonnull (hit->info);
       g_assert_nonnull (g_file_info_get_display_name (hit->info));
@@ -41,7 +41,7 @@ hits_added (GtkSearchEngine *engine,
 }
 
 static void
-finished (GtkSearchEngine *engine,
+finished (SitSearchEngine *engine,
           gboolean         got_results,
           Collect         *c)
 {
@@ -59,18 +59,18 @@ static void
 run_query (const char *text,
            Collect    *c)
 {
-  GtkSearchEngine *engine = _gtk_search_engine_new ();
-  GtkQuery *query = gtk_query_new ();
+  SitSearchEngine *engine = _sit_search_engine_new ();
+  SitQuery *query = sit_query_new ();
   GFile *location = g_file_new_for_path (root);
   gint64 deadline = g_get_monotonic_time () + 20 * G_TIME_SPAN_SECOND;
 
   c->names = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
-  gtk_query_set_text (query, text);
-  gtk_query_set_location (query, location);
-  _gtk_search_engine_set_query (engine, query);
+  sit_query_set_text (query, text);
+  sit_query_set_location (query, location);
+  _sit_search_engine_set_query (engine, query);
   g_signal_connect (engine, "hits-added", G_CALLBACK (hits_added), c);
   g_signal_connect (engine, "finished", G_CALLBACK (finished), c);
-  _gtk_search_engine_start (engine);
+  _sit_search_engine_start (engine);
 
   while (!c->finished)
     {
@@ -142,18 +142,18 @@ test_empty (void)
 static void
 test_stop_restart (void)
 {
-  GtkSearchEngine *engine = _gtk_search_engine_new ();
-  GtkQuery *query = gtk_query_new ();
+  SitSearchEngine *engine = _sit_search_engine_new ();
+  SitQuery *query = sit_query_new ();
   GFile *location = g_file_new_for_path (root);
 
-  gtk_query_set_location (query, location);
-  _gtk_search_engine_set_query (engine, query);
+  sit_query_set_location (query, location);
+  _sit_search_engine_set_query (engine, query);
   for (guint i = 0; i < 20; i++)
     {
-      gtk_query_set_text (query, i % 2 ? "file" : "report");
-      _gtk_search_engine_start (engine);
+      sit_query_set_text (query, i % 2 ? "file" : "report");
+      _sit_search_engine_start (engine);
       g_main_context_iteration (NULL, FALSE);
-      _gtk_search_engine_stop (engine);
+      _sit_search_engine_stop (engine);
     }
   g_object_unref (engine);
 
@@ -170,7 +170,7 @@ main (int argc, char *argv[])
   char *cwd;
   int result;
 
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   cwd = g_get_current_dir ();
   root = g_build_filename (cwd, "sitsearch-XXXXXX", NULL);

@@ -5,9 +5,9 @@
  * cursors by name or from an image, with or without a fallback.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 static void
 on_destroy (gpointer data)
@@ -57,41 +57,41 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   return texture;
 }
 
-GtkWidget *
-do_cursors (GtkWidget *do_widget)
+SitWidget *
+do_cursors (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkBuilder *builder;
-      GtkWidget *logo_callback;
+      SitBuilder *builder;
+      SitWidget *logo_callback;
       GdkCursor *cursor;
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_resource (provider, "/cursors/cursors.css");
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_resource (provider, "/cursors/cursors.css");
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
                                                   800);
       g_object_unref (provider);
 
-      builder = gtk_builder_new_from_resource ("/cursors/cursors.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+      builder = sit_builder_new_from_resource ("/cursors/cursors.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_signal_connect (window, "destroy",
                         G_CALLBACK (on_destroy), NULL);
-      logo_callback = GTK_WIDGET (gtk_builder_get_object (builder, "logo_callback"));
+      logo_callback = SIT_WIDGET (sit_builder_get_object (builder, "logo_callback"));
       cursor = gdk_cursor_new_from_callback (cursor_callback, NULL, NULL, NULL);
-      gtk_widget_set_cursor (logo_callback, cursor);
+      sit_widget_set_cursor (logo_callback, cursor);
       g_object_unref (cursor);
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

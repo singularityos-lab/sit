@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #ifdef GDK_WINDOWING_BROADWAY
 #include <gdk/broadway/gdkbroadway.h>

@@ -1,7 +1,7 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#include "gtk/gtkatcontextprivate.h"
-#include "gtk/gtkaccessibletextprivate.h"
+#include "sit/sitatcontextprivate.h"
+#include "sit/sitaccessibletextprivate.h"
 
 typedef struct
 {
@@ -11,7 +11,7 @@ typedef struct
   guint update_selection_bound_count;
 
   guint update_text_contents_count;
-  GtkAccessibleTextContentChange change;
+  SitAccessibleTextContentChange change;
   guint start;
   guint end;
   GBytes *contents;
@@ -33,7 +33,7 @@ test_data_clear (TestData *td)
 }
 
 static void
-update_caret_pos (GtkATContext *context,
+update_caret_pos (SitATContext *context,
                   guint         caret_pos,
                   gpointer      data)
 {
@@ -44,7 +44,7 @@ update_caret_pos (GtkATContext *context,
 }
 
 static void
-update_selection_bound (GtkATContext *context,
+update_selection_bound (SitATContext *context,
                         gpointer      data)
 {
   TestData *td = data;
@@ -53,8 +53,8 @@ update_selection_bound (GtkATContext *context,
 }
 
 static void
-update_text_contents (GtkATContext                   *context,
-                      GtkAccessibleTextContentChange  change,
+update_text_contents (SitATContext                   *context,
+                      SitAccessibleTextContentChange  change,
                       guint                           start,
                       guint                           end,
                       GBytes                         *contents,
@@ -74,24 +74,24 @@ update_text_contents (GtkATContext                   *context,
 static void
 test_text_accessible_text (void)
 {
-  GtkWidget *text = gtk_text_new ();
+  SitWidget *text = sit_text_new ();
   GBytes *bytes;
   gsize len;
   gboolean res;
   gsize n_ranges;
-  GtkAccessibleTextRange *ranges = NULL;
+  SitAccessibleTextRange *ranges = NULL;
   char **attr_names, **attr_values;
   const char *string;
   PangoAttrList *attrs;
   PangoAttribute *attr;
-  GtkATContext *context;
+  SitATContext *context;
   TestData td = { 0, };
   unsigned int start, end;
 
   g_object_ref_sink (text);
 
-  context = gtk_accessible_get_at_context (GTK_ACCESSIBLE (text));
-  gtk_at_context_realize (context);
+  context = sit_accessible_get_at_context (SIT_ACCESSIBLE (text));
+  sit_at_context_realize (context);
 
   g_signal_connect (context, "update-caret-position", G_CALLBACK (update_caret_pos), &td);
   g_signal_connect (context, "update-selection-bound", G_CALLBACK (update_selection_bound), &td);
@@ -99,10 +99,10 @@ test_text_accessible_text (void)
 
   test_data_clear (&td);
 
-  gtk_editable_set_text (GTK_EDITABLE (text), "abc def");
+  sit_editable_set_text (SIT_EDITABLE (text), "abc def");
 
   g_assert_cmpuint (td.update_text_contents_count, ==, 1);
-  g_assert_cmpuint (td.change, ==, GTK_ACCESSIBLE_TEXT_CONTENT_CHANGE_INSERT);
+  g_assert_cmpuint (td.change, ==, SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_INSERT);
   g_assert_cmpuint (td.start, ==, 0);
   g_assert_cmpuint (td.end, ==, 7);
   g_assert_cmpstr ("abc def", ==, g_bytes_get_data (td.contents, NULL));
@@ -112,23 +112,23 @@ test_text_accessible_text (void)
   attr->start_index = 1;
   attr->end_index = 2;
   pango_attr_list_insert (attrs, attr);
-  gtk_text_set_attributes (GTK_TEXT (text), attrs);
+  sit_text_set_attributes (SIT_TEXT (text), attrs);
   pango_attr_list_unref (attrs);
 
   test_data_clear (&td);
 
-  gtk_editable_select_region (GTK_EDITABLE (text), 1, 2);
+  sit_editable_select_region (SIT_EDITABLE (text), 1, 2);
 
   g_assert_cmpuint (td.update_caret_pos_count, ==, 1);
   g_assert_cmpuint (td.caret_pos, ==, 2);
 
-  bytes = gtk_accessible_text_get_contents (GTK_ACCESSIBLE_TEXT (text), 0, G_MAXINT);
+  bytes = sit_accessible_text_get_contents (SIT_ACCESSIBLE_TEXT (text), 0, G_MAXINT);
   string = g_bytes_get_data (bytes, &len);
   g_assert_cmpint (len, ==, 8);
   g_assert_cmpstr (string, ==, "abc def");
   g_bytes_unref (bytes);
 
-  bytes = gtk_accessible_text_get_contents_at (GTK_ACCESSIBLE_TEXT (text), 1, GTK_ACCESSIBLE_TEXT_GRANULARITY_WORD, &start, &end);
+  bytes = sit_accessible_text_get_contents_at (SIT_ACCESSIBLE_TEXT (text), 1, SIT_ACCESSIBLE_TEXT_GRANULARITY_WORD, &start, &end);
   string = g_bytes_get_data (bytes, &len);
   g_assert_cmpint (len, ==, 5);
   g_assert_cmpint (start, ==, 0);
@@ -136,39 +136,39 @@ test_text_accessible_text (void)
   g_assert_cmpstr (string, ==, "abc ");
   g_bytes_unref (bytes);
 
-  g_assert_cmpint (gtk_accessible_text_get_caret_position (GTK_ACCESSIBLE_TEXT (text)), ==, 2);
+  g_assert_cmpint (sit_accessible_text_get_caret_position (SIT_ACCESSIBLE_TEXT (text)), ==, 2);
 
-  res = gtk_accessible_text_get_selection (GTK_ACCESSIBLE_TEXT (text), &n_ranges, &ranges);
+  res = sit_accessible_text_get_selection (SIT_ACCESSIBLE_TEXT (text), &n_ranges, &ranges);
   g_assert_true (res);
   g_assert_cmpint (n_ranges, ==, 1);
   g_assert_cmpuint (ranges[0].start, ==, 1);
   g_assert_cmpuint (ranges[0].length, ==, 1);
   g_free (ranges);
 
-  res = gtk_accessible_text_get_attributes (GTK_ACCESSIBLE_TEXT (text), 1, &n_ranges, &ranges, &attr_names, &attr_values);
+  res = sit_accessible_text_get_attributes (SIT_ACCESSIBLE_TEXT (text), 1, &n_ranges, &ranges, &attr_names, &attr_values);
   g_assert_true (res);
   g_assert_cmpint (n_ranges, ==, 1);
   g_assert_cmpuint (ranges[0].start, ==, 1);
   g_assert_cmpuint (ranges[0].length, ==, 1);
-  g_assert_cmpstr (attr_names[0], ==, GTK_ACCESSIBLE_ATTRIBUTE_UNDERLINE);
-  g_assert_cmpstr (attr_values[0], ==, GTK_ACCESSIBLE_ATTRIBUTE_UNDERLINE_DOUBLE);
+  g_assert_cmpstr (attr_names[0], ==, SIT_ACCESSIBLE_ATTRIBUTE_UNDERLINE);
+  g_assert_cmpstr (attr_values[0], ==, SIT_ACCESSIBLE_ATTRIBUTE_UNDERLINE_DOUBLE);
   g_free (ranges);
   g_strfreev (attr_names);
   g_strfreev (attr_values);
 
   test_data_clear (&td);
 
-  gtk_editable_delete_text (GTK_EDITABLE (text), 1, 2);
+  sit_editable_delete_text (SIT_EDITABLE (text), 1, 2);
 
   g_assert_cmpuint (td.update_text_contents_count, ==, 1);
-  g_assert_cmpuint (td.change, ==, GTK_ACCESSIBLE_TEXT_CONTENT_CHANGE_REMOVE);
+  g_assert_cmpuint (td.change, ==, SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_REMOVE);
   g_assert_cmpuint (td.start, ==, 1);
   g_assert_cmpuint (td.end, ==, 2);
   g_assert_cmpstr ("b", ==, g_bytes_get_data (td.contents, NULL));
 
   test_data_clear (&td);
 
-  gtk_at_context_unrealize (context);
+  sit_at_context_unrealize (context);
 
   g_object_unref (text);
 }
@@ -176,7 +176,7 @@ test_text_accessible_text (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/text/accessible-text", test_text_accessible_text);
 

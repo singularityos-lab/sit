@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
@@ -31,15 +31,15 @@ typedef struct _SuggestionEntry       SuggestionEntry;
 
 GType           suggestion_entry_get_type (void) G_GNUC_CONST;
 
-GtkWidget*      suggestion_entry_new                (void);
+SitWidget*      suggestion_entry_new                (void);
 
 void            suggestion_entry_set_model          (SuggestionEntry     *self,
                                                      GListModel          *model);
 GListModel *    suggestion_entry_get_model          (SuggestionEntry     *self);
 
 void            suggestion_entry_set_factory        (SuggestionEntry     *self,
-                                                     GtkListItemFactory  *factory);
-GtkListItemFactory *
+                                                     SitListItemFactory  *factory);
+SitListItemFactory *
                 suggestion_entry_get_factory        (SuggestionEntry     *self);
 
 void            suggestion_entry_set_use_filter     (SuggestionEntry     *self,
@@ -47,8 +47,8 @@ void            suggestion_entry_set_use_filter     (SuggestionEntry     *self,
 gboolean        suggestion_entry_get_use_filter     (SuggestionEntry     *self);
 
 void            suggestion_entry_set_expression     (SuggestionEntry     *self,
-                                                     GtkExpression       *expression);
-GtkExpression * suggestion_entry_get_expression     (SuggestionEntry     *self);
+                                                     SitExpression       *expression);
+SitExpression * suggestion_entry_get_expression     (SuggestionEntry     *self);
 
 void            suggestion_entry_set_show_arrow     (SuggestionEntry     *self,
                                                      gboolean             show_arrow);

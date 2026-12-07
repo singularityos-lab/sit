@@ -15,7 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -42,19 +42,19 @@ enum _SignalName
 };
 
 
-SignalMonitor *signal_monitor_new                     (GtkTreeModel  *client);
+SignalMonitor *signal_monitor_new                     (SitTreeModel  *client);
 void           signal_monitor_free                    (SignalMonitor *m);
 
 void           signal_monitor_assert_is_empty         (SignalMonitor *m);
 
 void           signal_monitor_append_signal_reordered (SignalMonitor *m,
                                                        SignalName     signal,
-                                                       GtkTreePath   *path,
+                                                       SitTreePath   *path,
                                                        int           *new_order,
                                                        int            len);
 void           signal_monitor_append_signal_path      (SignalMonitor *m,
                                                        SignalName     signal,
-                                                       GtkTreePath   *path);
+                                                       SitTreePath   *path);
 void           signal_monitor_append_signal           (SignalMonitor *m,
                                                        SignalName     signal,
                                                        const char    *path_string);

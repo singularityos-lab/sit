@@ -1,9 +1,9 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gsk/gskroundedrectprivate.h"
 #include "gsk/gskpathprivate.h"
 #include "gsk/gskcontourprivate.h"
 
-/* Keep in sync with gtksvg.c */
+/* Keep in sync with sitsvg.c */
 /* {{{ Path decomposition */
 
 typedef enum
@@ -832,7 +832,7 @@ main (int   argc,
   GskRoundedRect r;
   unsigned int i;
 
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   for (i = 0; i < G_N_ELEMENTS (tests); i++)
     add_test (i + 1, tests[i].path_str, tests[i].expected);

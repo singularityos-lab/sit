@@ -49,7 +49,7 @@ Examples of builders are
 
  - [class@Gdk.MemoryTextureBuilder]
  - [class@Gdk.DmabufTextureBuilder]
- - [class@Gtk.Snapshot]
+ - [class@Sit.Snapshot]
  - [struct@Gsk.PathBuilder]
 
 ## Patterns for Safe Use of Threads

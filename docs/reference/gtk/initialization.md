@@ -2,10 +2,10 @@ Title: Initializing GTK
 
 ## Library initialization and main loop
 
-Before using GTK, you need to initialize it using [func@Gtk.init]; this
+Before using GTK, you need to initialize it using [func@Sit.init]; this
 connects to the windowing system, sets up the locale and performs other
-initialization tasks. [func@Gtk.init] exits the application if errors occur;
-to avoid this, you can use [func@Gtk.init_check], which allows you to recover
+initialization tasks. [func@Sit.init] exits the application if errors occur;
+to avoid this, you can use [func@Sit.init_check], which allows you to recover
 from a failed GTK initialization; for instance, you might start up your
 application in text mode instead.
 
@@ -21,7 +21,7 @@ functions you’ve connected to the signal with [func@GObject.signal_connect].
 Functions connected to a signal are often called “callbacks”.
 
 When your callbacks are invoked, you would typically take some action - for
-example, when an Open button is clicked you might display a [class@Gtk.FileChooserDialog].
+example, when an Open button is clicked you might display a [class@Sit.FileChooserDialog].
 After a callback finishes, GTK will return to the main loop and await more
 user input.
 
@@ -31,23 +31,23 @@ user input.
 int
 main (int argc, char **argv)
 {
- GtkWidget *window;
+ SitWidget *window;
   // Initialize i18n support with bindtextdomain(), etc.
 
   // ...
 
   // Initialize the widget set
-  gtk_init ();
+  sit_init ();
 
   // Create the main window
-  window = gtk_window_new ();
+  window = sit_window_new ();
 
   // Set up our GUI elements
 
   // ...
 
   // Show the application window
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   // Enter the main event loop, and wait for user interaction
   while (!done)
@@ -58,7 +58,7 @@ main (int argc, char **argv)
 }
 ```
 
-It's important to note that if you use [class@Gtk.Application], the
+It's important to note that if you use [class@Sit.Application], the
 application class will take care of initializing GTK for you, as well
 as spinning the main loop.
 

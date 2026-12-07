@@ -1,0 +1,48 @@
+/* sitatspisocket.h: AT-SPI socket accessible object
+ *
+ * Copyright 2024 GNOME Foundation Inc.
+ *           2024 Igalia S.L.
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#if !defined (__GTKATSPI_H_INSIDE__) && !defined (SIT_COMPILATION)
+#error "Only <sit/a11y/sitatspi.h> can be included directly."
+#endif
+
+#include <sit/sitaccessible.h>
+
+G_BEGIN_DECLS
+
+#define SIT_TYPE_AT_SPI_SOCKET (sit_at_spi_socket_get_type())
+
+GDK_AVAILABLE_IN_4_14
+G_DECLARE_FINAL_TYPE (SitAtSpiSocket, sit_at_spi_socket, SIT, AT_SPI_SOCKET, GObject)
+
+GDK_AVAILABLE_IN_4_14
+SitAccessible * sit_at_spi_socket_new (const char  *bus_name,
+                                       const char  *object_path,
+                                       GError     **error);
+
+GDK_AVAILABLE_IN_4_14
+const char * sit_at_spi_socket_get_bus_name (SitAtSpiSocket *self);
+
+GDK_AVAILABLE_IN_4_14
+const char * sit_at_spi_socket_get_object_path (SitAtSpiSocket *self);
+
+G_END_DECLS

@@ -1,11 +1,11 @@
 /* Lists/Colors
- * #Keywords: GtkSortListModel, GtkMultiSelection
+ * #Keywords: SitSortListModel, SitMultiSelection
  *
  * This demo displays a grid of colors.
  *
- * It is using a GtkGridView, and shows how to display
+ * It is using a SitGridView, and shows how to display
  * and sort the data in various ways. The controls for
- * this are implemented using GtkDropDown.
+ * this are implemented using SitDropDown.
  *
  * The dataset used here has up to 16 777 216 items.
  *
@@ -15,16 +15,16 @@
  * extended times when used with sorting.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include <stdlib.h>
 
-#define GTK_TYPE_COLOR (gtk_color_get_type ())
-G_DECLARE_FINAL_TYPE (GtkColor, gtk_color, GTK, COLOR, GObject)
+#define SIT_TYPE_COLOR (sit_color_get_type ())
+G_DECLARE_FINAL_TYPE (SitColor, sit_color, SIT, COLOR, GObject)
 
 /* This is our object. It's just a color */
-typedef struct _GtkColor GtkColor;
-struct _GtkColor
+typedef struct _SitColor SitColor;
+struct _SitColor
 {
   GObject parent_instance;
 
@@ -48,43 +48,43 @@ enum {
 };
 
 static void
-gtk_color_snapshot (GdkPaintable *paintable,
+sit_color_snapshot (GdkPaintable *paintable,
                     GdkSnapshot  *snapshot,
                     double        width,
                     double        height)
 {
-  GtkColor *self = GTK_COLOR (paintable);
+  SitColor *self = SIT_COLOR (paintable);
 
-  gtk_snapshot_append_color (snapshot, &self->color, &GRAPHENE_RECT_INIT (0, 0, width, height));
+  sit_snapshot_append_color (snapshot, &self->color, &GRAPHENE_RECT_INIT (0, 0, width, height));
 }
 
 static int
-gtk_color_get_intrinsic_width (GdkPaintable *paintable)
+sit_color_get_intrinsic_width (GdkPaintable *paintable)
 {
   return 32;
 }
 
 static int
-gtk_color_get_intrinsic_height (GdkPaintable *paintable)
+sit_color_get_intrinsic_height (GdkPaintable *paintable)
 {
   return 32;
 }
 
 static void
-gtk_color_paintable_init (GdkPaintableInterface *iface)
+sit_color_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_color_snapshot;
-  iface->get_intrinsic_width = gtk_color_get_intrinsic_width;
-  iface->get_intrinsic_height = gtk_color_get_intrinsic_height;
+  iface->snapshot = sit_color_snapshot;
+  iface->get_intrinsic_width = sit_color_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_color_get_intrinsic_height;
 }
 
 /*
  * Finally, we define the type. The important part is adding the paintable
  * interface, so GTK knows that this object can indeed be drawn.
  */
-G_DEFINE_TYPE_WITH_CODE (GtkColor, gtk_color, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitColor, sit_color, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_color_paintable_init))
+                                                sit_color_paintable_init))
 
 static GParamSpec *color_properties[N_COLOR_PROPS] = { NULL, };
 
@@ -164,12 +164,12 @@ rgb_to_hsv (GdkRGBA *rgba,
 }
 
 static void
-gtk_color_get_property (GObject    *object,
+sit_color_get_property (GObject    *object,
                         guint       property_id,
                         GValue     *value,
                         GParamSpec *pspec)
 {
-  GtkColor *self = GTK_COLOR (object);
+  SitColor *self = SIT_COLOR (object);
 
   switch (property_id)
     {
@@ -212,12 +212,12 @@ gtk_color_get_property (GObject    *object,
 }
 
 static void
-gtk_color_set_property (GObject      *object,
+sit_color_set_property (GObject      *object,
                         guint         property_id,
                         const GValue *value,
                         GParamSpec   *pspec)
 {
-  GtkColor *self = GTK_COLOR (object);
+  SitColor *self = SIT_COLOR (object);
   double h, s, v;
 
   switch (property_id)
@@ -241,23 +241,23 @@ gtk_color_set_property (GObject      *object,
 }
 
 static void
-gtk_color_finalize (GObject *object)
+sit_color_finalize (GObject *object)
 {
-  GtkColor *self = GTK_COLOR (object);
+  SitColor *self = SIT_COLOR (object);
 
   g_free (self->name);
 
-  G_OBJECT_CLASS (gtk_color_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_color_parent_class)->finalize (object);
 }
 
 static void
-gtk_color_class_init (GtkColorClass *klass)
+sit_color_class_init (SitColorClass *klass)
 {
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  gobject_class->get_property = gtk_color_get_property;
-  gobject_class->set_property = gtk_color_set_property;
-  gobject_class->finalize = gtk_color_finalize;
+  gobject_class->get_property = sit_color_get_property;
+  gobject_class->set_property = sit_color_set_property;
+  gobject_class->finalize = sit_color_finalize;
 
   color_properties[PROP_NAME] =
     g_param_spec_string ("name", NULL, NULL, NULL, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
@@ -280,18 +280,18 @@ gtk_color_class_init (GtkColorClass *klass)
 }
 
 static void
-gtk_color_init (GtkColor *self)
+sit_color_init (SitColor *self)
 {
 }
 
-static GtkColor *
-gtk_color_new (const char *name,
+static SitColor *
+sit_color_new (const char *name,
                float r, float g, float b)
 {
-  GtkColor *result;
+  SitColor *result;
   GdkRGBA color = { r, g, b, 1.0 };
 
-  result = g_object_new (GTK_TYPE_COLOR,
+  result = g_object_new (SIT_TYPE_COLOR,
                          "name", name,
                          "color", &color,
                          NULL);
@@ -301,8 +301,8 @@ gtk_color_new (const char *name,
 
 #define N_COLORS (256 * 256 * 256)
 
-#define GTK_TYPE_COLOR_LIST (gtk_color_list_get_type ())
-G_DECLARE_FINAL_TYPE (GtkColorList, gtk_color_list, GTK, COLOR_LIST, GObject)
+#define SIT_TYPE_COLOR_LIST (sit_color_list_get_type ())
+G_DECLARE_FINAL_TYPE (SitColorList, sit_color_list, SIT, COLOR_LIST, GObject)
 
 enum {
   LIST_PROP_0,
@@ -311,26 +311,26 @@ enum {
   N_LIST_PROPS
 };
 
-typedef struct _GtkColorList GtkColorList;
-struct _GtkColorList
+typedef struct _SitColorList SitColorList;
+struct _SitColorList
 {
   GObject parent_instance;
 
-  GtkColor **colors; /* Always N_COLORS */
+  SitColor **colors; /* Always N_COLORS */
 
   guint size; /* How many colors we allow */
 };
 
 static GType
-gtk_color_list_get_item_type (GListModel *list)
+sit_color_list_get_item_type (GListModel *list)
 {
-  return GTK_TYPE_COLOR;
+  return SIT_TYPE_COLOR;
 }
 
 static guint
-gtk_color_list_get_n_items (GListModel *list)
+sit_color_list_get_n_items (GListModel *list)
 {
-  GtkColorList *self = GTK_COLOR_LIST (list);
+  SitColorList *self = SIT_COLOR_LIST (list);
 
   return self->size;
 }
@@ -362,10 +362,10 @@ position_to_color (guint position)
 }
 
 static gpointer
-gtk_color_list_get_item (GListModel *list,
+sit_color_list_get_item (GListModel *list,
                          guint       position)
 {
-  GtkColorList *self = GTK_COLOR_LIST (list);
+  SitColorList *self = SIT_COLOR_LIST (list);
 
   if (position >= self->size)
     return NULL;
@@ -380,33 +380,33 @@ gtk_color_list_get_item (GListModel *list,
       green = (position >> 8) & 0xFF;
       blue = position & 0xFF;
 
-      self->colors[position] = gtk_color_new ("", red / 255., green / 255., blue / 255.);
+      self->colors[position] = sit_color_new ("", red / 255., green / 255., blue / 255.);
     }
 
   return g_object_ref (self->colors[position]);
 }
 
 static void
-gtk_color_list_model_init (GListModelInterface *iface)
+sit_color_list_model_init (GListModelInterface *iface)
 {
-  iface->get_item_type = gtk_color_list_get_item_type;
-  iface->get_n_items = gtk_color_list_get_n_items;
-  iface->get_item = gtk_color_list_get_item;
+  iface->get_item_type = sit_color_list_get_item_type;
+  iface->get_n_items = sit_color_list_get_n_items;
+  iface->get_item = sit_color_list_get_item;
 }
 
-G_DEFINE_TYPE_WITH_CODE (GtkColorList, gtk_color_list, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitColorList, sit_color_list, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (G_TYPE_LIST_MODEL,
-                                                gtk_color_list_model_init))
+                                                sit_color_list_model_init))
 
 static GParamSpec *list_properties[N_LIST_PROPS] = { NULL, };
 
 static void
-gtk_color_list_get_property (GObject    *object,
+sit_color_list_get_property (GObject    *object,
                              guint       property_id,
                              GValue     *value,
                              GParamSpec *pspec)
 {
-  GtkColorList *self = GTK_COLOR_LIST (object);
+  SitColorList *self = SIT_COLOR_LIST (object);
 
   switch (property_id)
     {
@@ -421,7 +421,7 @@ gtk_color_list_get_property (GObject    *object,
 }
 
 static void
-gtk_color_list_set_size (GtkColorList *self,
+sit_color_list_set_size (SitColorList *self,
                          guint         size)
 {
   guint old_size = self->size;
@@ -436,17 +436,17 @@ gtk_color_list_set_size (GtkColorList *self,
 }
 
 static void
-gtk_color_list_set_property (GObject      *object,
+sit_color_list_set_property (GObject      *object,
                              guint         property_id,
                              const GValue *value,
                              GParamSpec   *pspec)
 {
-  GtkColorList *self = GTK_COLOR_LIST (object);
+  SitColorList *self = SIT_COLOR_LIST (object);
 
   switch (property_id)
     {
     case LIST_PROP_SIZE:
-      gtk_color_list_set_size (self, g_value_get_uint (value));
+      sit_color_list_set_size (self, g_value_get_uint (value));
       break;
 
     default:
@@ -456,9 +456,9 @@ gtk_color_list_set_property (GObject      *object,
 }
 
 static void
-gtk_color_list_dispose (GObject *object)
+sit_color_list_dispose (GObject *object)
 {
-  GtkColorList *self = GTK_COLOR_LIST (object);
+  SitColorList *self = SIT_COLOR_LIST (object);
   guint i;
 
   for (i = 0; i < N_COLORS; i++)
@@ -467,17 +467,17 @@ gtk_color_list_dispose (GObject *object)
     }
   g_free (self->colors);
 
-  G_OBJECT_CLASS (gtk_color_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_color_parent_class)->finalize (object);
 }
 
 static void
-gtk_color_list_class_init (GtkColorListClass *klass)
+sit_color_list_class_init (SitColorListClass *klass)
 {
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  gobject_class->get_property = gtk_color_list_get_property;
-  gobject_class->set_property = gtk_color_list_set_property;
-  gobject_class->dispose = gtk_color_list_dispose;
+  gobject_class->get_property = sit_color_list_get_property;
+  gobject_class->set_property = sit_color_list_set_property;
+  gobject_class->dispose = sit_color_list_dispose;
 
   list_properties[LIST_PROP_SIZE] =
     g_param_spec_uint ("size", NULL, NULL, 0, N_COLORS, 0, G_PARAM_READWRITE);
@@ -486,13 +486,13 @@ gtk_color_list_class_init (GtkColorListClass *klass)
 }
 
 static void
-gtk_color_list_init (GtkColorList *self)
+sit_color_list_init (SitColorList *self)
 {
   GBytes *data;
   char **lines;
   guint i;
 
-  self->colors = g_new0 (GtkColor *, N_COLORS);
+  self->colors = g_new0 (SitColor *, N_COLORS);
 
   data = g_resources_lookup_data ("/listview_colors/color.names.txt", 0, NULL);
   lines = g_strsplit (g_bytes_get_data (data, NULL), "\n", 0);
@@ -515,7 +515,7 @@ gtk_color_list_init (GtkColorList *self)
 
       pos = ((red & 0xFF) << 16) | ((green & 0xFF) << 8) | blue;
       if (self->colors[pos] == NULL)
-        self->colors[pos] = gtk_color_new (name, red / 255., green / 255., blue / 255.);
+        self->colors[pos] = sit_color_new (name, red / 255., green / 255., blue / 255.);
 
       g_strfreev (fields);
     }
@@ -525,16 +525,16 @@ gtk_color_list_init (GtkColorList *self)
 }
 
 GListModel *
-gtk_color_list_new (guint size)
+sit_color_list_new (guint size)
 {
-  return g_object_new (GTK_TYPE_COLOR_LIST,
+  return g_object_new (SIT_TYPE_COLOR_LIST,
                        "size", size,
                        NULL);
 }
 
 static char *
 get_rgb_markup (gpointer this,
-                GtkColor *color)
+                SitColor *color)
 {
   if (!color)
     return NULL;
@@ -547,7 +547,7 @@ get_rgb_markup (gpointer this,
 
 static char *
 get_hsv_markup (gpointer this,
-                GtkColor *color)
+                SitColor *color)
 {
   if (!color)
     return NULL;
@@ -559,90 +559,90 @@ get_hsv_markup (gpointer this,
 }
 
 static void
-setup_simple_listitem_cb (GtkListItemFactory *factory,
-                          GtkListItem        *list_item)
+setup_simple_listitem_cb (SitListItemFactory *factory,
+                          SitListItem        *list_item)
 {
-  GtkWidget *picture;
-  GtkExpression *color_expression, *expression;
+  SitWidget *picture;
+  SitExpression *color_expression, *expression;
 
-  expression = gtk_constant_expression_new (GTK_TYPE_LIST_ITEM, list_item);
-  color_expression = gtk_property_expression_new (GTK_TYPE_LIST_ITEM, expression, "item");
+  expression = sit_constant_expression_new (SIT_TYPE_LIST_ITEM, list_item);
+  color_expression = sit_property_expression_new (SIT_TYPE_LIST_ITEM, expression, "item");
 
-  picture = gtk_picture_new ();
-  gtk_widget_set_size_request (picture, 32, 32);
-  gtk_expression_bind (color_expression, picture, "paintable", NULL);
+  picture = sit_picture_new ();
+  sit_widget_set_size_request (picture, 32, 32);
+  sit_expression_bind (color_expression, picture, "paintable", NULL);
 
-  gtk_list_item_set_child (list_item, picture);
+  sit_list_item_set_child (list_item, picture);
 }
 
 static void
-setup_listitem_cb (GtkListItemFactory *factory,
-                   GtkListItem        *list_item)
+setup_listitem_cb (SitListItemFactory *factory,
+                   SitListItem        *list_item)
 {
-  GtkWidget *box, *picture, *name_label, *rgb_label, *hsv_label;
-  GtkExpression *color_expression, *expression;
-  GtkExpression *params[1];
+  SitWidget *box, *picture, *name_label, *rgb_label, *hsv_label;
+  SitExpression *color_expression, *expression;
+  SitExpression *params[1];
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_list_item_set_child (list_item, box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_list_item_set_child (list_item, box);
 
-  expression = gtk_constant_expression_new (GTK_TYPE_LIST_ITEM, list_item);
-  color_expression = gtk_property_expression_new (GTK_TYPE_LIST_ITEM, expression, "item");
+  expression = sit_constant_expression_new (SIT_TYPE_LIST_ITEM, list_item);
+  color_expression = sit_property_expression_new (SIT_TYPE_LIST_ITEM, expression, "item");
 
-  expression = gtk_property_expression_new (GTK_TYPE_COLOR,
-                                            gtk_expression_ref (color_expression),
+  expression = sit_property_expression_new (SIT_TYPE_COLOR,
+                                            sit_expression_ref (color_expression),
                                             "name");
-  name_label = gtk_label_new (NULL);
-  gtk_expression_bind (expression, name_label, "label", NULL);
-  gtk_box_append (GTK_BOX (box), name_label);
+  name_label = sit_label_new (NULL);
+  sit_expression_bind (expression, name_label, "label", NULL);
+  sit_box_append (SIT_BOX (box), name_label);
 
-  expression = gtk_expression_ref (color_expression);
-  picture = gtk_picture_new ();
-  gtk_expression_bind (expression, picture, "paintable", NULL);
-  gtk_box_append (GTK_BOX (box), picture);
+  expression = sit_expression_ref (color_expression);
+  picture = sit_picture_new ();
+  sit_expression_bind (expression, picture, "paintable", NULL);
+  sit_box_append (SIT_BOX (box), picture);
 
-  params[0] = gtk_expression_ref (color_expression);
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING,
+  params[0] = sit_expression_ref (color_expression);
+  expression = sit_cclosure_expression_new (G_TYPE_STRING,
                                             NULL,
                                             1, params,
                                             (GCallback)get_rgb_markup,
                                             NULL, NULL);
 
-  rgb_label = gtk_label_new (NULL);
-  gtk_label_set_use_markup (GTK_LABEL (rgb_label), TRUE);
-  gtk_expression_bind (expression, rgb_label, "label", NULL);
-  gtk_box_append (GTK_BOX (box), rgb_label);
+  rgb_label = sit_label_new (NULL);
+  sit_label_set_use_markup (SIT_LABEL (rgb_label), TRUE);
+  sit_expression_bind (expression, rgb_label, "label", NULL);
+  sit_box_append (SIT_BOX (box), rgb_label);
 
-  params[0] = gtk_expression_ref (color_expression);
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING,
+  params[0] = sit_expression_ref (color_expression);
+  expression = sit_cclosure_expression_new (G_TYPE_STRING,
                                             NULL,
                                             1, params,
                                             (GCallback)get_hsv_markup,
                                             NULL, NULL);
 
-  hsv_label = gtk_label_new (NULL);
-  gtk_label_set_use_markup (GTK_LABEL (hsv_label), TRUE);
-  gtk_expression_bind (expression, hsv_label, "label", NULL);
-  gtk_box_append (GTK_BOX (box), hsv_label);
+  hsv_label = sit_label_new (NULL);
+  sit_label_set_use_markup (SIT_LABEL (hsv_label), TRUE);
+  sit_expression_bind (expression, hsv_label, "label", NULL);
+  sit_box_append (SIT_BOX (box), hsv_label);
 
-  gtk_expression_unref (color_expression);
+  sit_expression_unref (color_expression);
 }
 
 static void
-setup_selection_listitem_cb (GtkListItemFactory *factory,
-                             GtkListItem        *list_item)
+setup_selection_listitem_cb (SitListItemFactory *factory,
+                             SitListItem        *list_item)
 {
-  GtkWidget *picture;
-  GtkExpression *color_expression, *expression;
+  SitWidget *picture;
+  SitExpression *color_expression, *expression;
 
-  expression = gtk_constant_expression_new (GTK_TYPE_LIST_ITEM, list_item);
-  color_expression = gtk_property_expression_new (GTK_TYPE_LIST_ITEM, expression, "item");
+  expression = sit_constant_expression_new (SIT_TYPE_LIST_ITEM, list_item);
+  color_expression = sit_property_expression_new (SIT_TYPE_LIST_ITEM, expression, "item");
 
-  picture = gtk_picture_new ();
-  gtk_widget_set_size_request (picture, 8, 8);
-  gtk_expression_bind (color_expression, picture, "paintable", NULL);
+  picture = sit_picture_new ();
+  sit_widget_set_size_request (picture, 8, 8);
+  sit_expression_bind (color_expression, picture, "paintable", NULL);
 
-  gtk_list_item_set_child (list_item, picture);
+  sit_list_item_set_child (list_item, picture);
 }
 
 static void
@@ -658,37 +658,37 @@ get_title (gpointer item)
   return g_strdup ((char *)g_object_get_data (G_OBJECT (item), "title"));
 }
 
-GtkWidget *
+SitWidget *
 create_color_grid (void)
 {
-  GtkWidget *gridview;
-  GtkListItemFactory *factory;
+  SitWidget *gridview;
+  SitListItemFactory *factory;
 
-  gridview = gtk_grid_view_new (NULL, NULL);
-  gtk_scrollable_set_hscroll_policy (GTK_SCROLLABLE (gridview), GTK_SCROLL_NATURAL);
-  gtk_scrollable_set_vscroll_policy (GTK_SCROLLABLE (gridview), GTK_SCROLL_NATURAL);
+  gridview = sit_grid_view_new (NULL, NULL);
+  sit_scrollable_set_hscroll_policy (SIT_SCROLLABLE (gridview), SIT_SCROLL_NATURAL);
+  sit_scrollable_set_vscroll_policy (SIT_SCROLLABLE (gridview), SIT_SCROLL_NATURAL);
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_simple_listitem_cb), NULL);
-  gtk_grid_view_set_factory (GTK_GRID_VIEW (gridview), factory);
+  sit_grid_view_set_factory (SIT_GRID_VIEW (gridview), factory);
   g_object_unref (factory);
 
-  gtk_grid_view_set_max_columns (GTK_GRID_VIEW (gridview), 24);
-  gtk_grid_view_set_enable_rubberband (GTK_GRID_VIEW (gridview), TRUE);
+  sit_grid_view_set_max_columns (SIT_GRID_VIEW (gridview), 24);
+  sit_grid_view_set_enable_rubberband (SIT_GRID_VIEW (gridview), TRUE);
 
   return gridview;
 }
 
 static gboolean
-add_colors (GtkWidget     *widget,
+add_colors (SitWidget     *widget,
             GdkFrameClock *clock,
             gpointer       data)
 {
-  GtkColorList *colors = data;
+  SitColorList *colors = data;
   guint limit;
 
   limit = GPOINTER_TO_UINT (g_object_get_data (data, "limit"));
-  gtk_color_list_set_size (colors, MIN (limit, colors->size + MAX (1, limit / 4096)));
+  sit_color_list_set_size (colors, MIN (limit, colors->size + MAX (1, limit / 4096)));
   
   if (colors->size >= limit)
     return G_SOURCE_REMOVE;
@@ -697,45 +697,45 @@ add_colors (GtkWidget     *widget,
 }
 
 static void
-refill (GtkWidget    *button,
-        GtkColorList *colors)
+refill (SitWidget    *button,
+        SitColorList *colors)
 {
-  gtk_color_list_set_size (colors, 0);
-  gtk_widget_add_tick_callback (button, add_colors, g_object_ref (colors), g_object_unref);
+  sit_color_list_set_size (colors, 0);
+  sit_widget_add_tick_callback (button, add_colors, g_object_ref (colors), g_object_unref);
 }
  
 static void
-limit_changed_cb (GtkDropDown  *dropdown,
+limit_changed_cb (SitDropDown  *dropdown,
                   GParamSpec   *pspec,
-                  GtkColorList *colors)
+                  SitColorList *colors)
 {
   guint new_limit, old_limit;
 
   old_limit = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (colors), "limit"));
-  new_limit = 1 << (3 * (gtk_drop_down_get_selected (dropdown) + 1));
+  new_limit = 1 << (3 * (sit_drop_down_get_selected (dropdown) + 1));
 
   g_object_set_data (G_OBJECT (colors), "limit", GUINT_TO_POINTER (new_limit));
 
   if (old_limit == colors->size)
-    gtk_color_list_set_size (colors, new_limit);
+    sit_color_list_set_size (colors, new_limit);
 }
 
 static void
-limit_changed_cb2 (GtkDropDown  *dropdown,
+limit_changed_cb2 (SitDropDown  *dropdown,
                    GParamSpec   *pspec,
-                   GtkLabel     *label)
+                   SitLabel     *label)
 {
   char *string;
   int len;
   guint limit;
 
-  limit = 1 << (3 * (gtk_drop_down_get_selected (dropdown) + 1));
+  limit = 1 << (3 * (sit_drop_down_get_selected (dropdown) + 1));
 
   string = g_strdup_printf ("%'u", limit);
   len = g_utf8_strlen (string, -1);
   g_free (string);
 
-  gtk_label_set_width_chars (label, len + 2); /* for " /" */
+  sit_label_set_width_chars (label, len + 2); /* for " /" */
 }
 
 static void
@@ -743,47 +743,47 @@ items_changed_cb (GListModel *model,
                   guint       position,
                   guint       removed,
                   guint       added,
-                  GtkWidget  *label)
+                  SitWidget  *label)
 {
   guint n = g_list_model_get_n_items (model);
   char *text;
 
   text = g_strdup_printf ("%'u /", n);
-  gtk_label_set_label (GTK_LABEL (label), text);
+  sit_label_set_label (SIT_LABEL (label), text);
   g_free (text);
 }
 
 static void
-setup_number_item (GtkSignalListItemFactory *factory,
-                   GtkListItem              *item)
+setup_number_item (SitSignalListItemFactory *factory,
+                   SitListItem              *item)
 {
-  GtkWidget *label;
+  SitWidget *label;
   PangoAttrList *attrs;
 
-  label = gtk_label_new ("");
-  gtk_label_set_xalign (GTK_LABEL (label), 1);
+  label = sit_label_new ("");
+  sit_label_set_xalign (SIT_LABEL (label), 1);
 
   attrs = pango_attr_list_new ();
   pango_attr_list_insert (attrs, pango_attr_font_features_new ("tnum"));
-  gtk_label_set_attributes (GTK_LABEL (label), attrs);
+  sit_label_set_attributes (SIT_LABEL (label), attrs);
   pango_attr_list_unref (attrs);
 
-  gtk_list_item_set_child (item, label);
+  sit_list_item_set_child (item, label);
 }
 
 static void
-bind_number_item (GtkSignalListItemFactory *factory,
-                  GtkListItem              *item)
+bind_number_item (SitSignalListItemFactory *factory,
+                  SitListItem              *item)
 {
-  GtkWidget *label;
+  SitWidget *label;
   guint limit;
   char *string;
 
-  label = gtk_list_item_get_child (item);
+  label = sit_list_item_get_child (item);
 
-  limit = 1 << (3 * (gtk_list_item_get_position (item) + 1));
+  limit = 1 << (3 * (sit_list_item_get_position (item) + 1));
   string = g_strdup_printf ("%'u", limit);
-  gtk_label_set_label (GTK_LABEL (label), string);
+  sit_label_set_label (SIT_LABEL (label), string);
   g_free (string);
 }
 
@@ -796,7 +796,7 @@ update_selection_count (GListModel *model,
 {
   char *text;
   text = g_strdup_printf ("%u", g_list_model_get_n_items (model));
-  gtk_label_set_label (GTK_LABEL (data), text);
+  sit_label_set_label (SIT_LABEL (data), text);
   g_free (text);
 }
 
@@ -810,7 +810,7 @@ update_selection_average (GListModel *model,
   guint n = g_list_model_get_n_items (model);
   GdkRGBA c = { 0, 0, 0, 1 };
   guint i;
-  GtkColor *color;
+  SitColor *color;
 
   for (i = 0; i < n; i++)
     {
@@ -823,310 +823,310 @@ update_selection_average (GListModel *model,
       g_object_unref (color);
     }
 
-  color = gtk_color_new ("", c.red / n, c.green / n, c.blue / n);
-  gtk_picture_set_paintable (GTK_PICTURE (data), GDK_PAINTABLE (color));
+  color = sit_color_new ("", c.red / n, c.green / n, c.blue / n);
+  sit_picture_set_paintable (SIT_PICTURE (data), GDK_PAINTABLE (color));
   g_object_unref (color);
 }
 
 static void
-update_progress_cb (GtkSortListModel *model,
+update_progress_cb (SitSortListModel *model,
                     GParamSpec       *pspec,
-                    GtkProgressBar   *progress)
+                    SitProgressBar   *progress)
 {
   guint total;
   guint pending;
 
   total = g_list_model_get_n_items (G_LIST_MODEL (model));
   total = MAX (total, 1); /* avoid div by 0 below */
-  pending = gtk_sort_list_model_get_pending (model);
+  pending = sit_sort_list_model_get_pending (model);
 
-  gtk_widget_set_visible (GTK_WIDGET (progress), pending != 0);
-  gtk_progress_bar_set_fraction (progress, (total - pending) / (double) total);
+  sit_widget_set_visible (SIT_WIDGET (progress), pending != 0);
+  sit_progress_bar_set_fraction (progress, (total - pending) / (double) total);
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_listview_colors (GtkWidget *do_widget)
+SitWidget *
+do_listview_colors (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkMultiSelection *selection;
-      GtkSortListModel *sort_model;
-      GtkWidget *header, *overlay, *gridview, *sw, *box, *dropdown;
-      GtkListItemFactory *factory;
+      SitMultiSelection *selection;
+      SitSortListModel *sort_model;
+      SitWidget *header, *overlay, *gridview, *sw, *box, *dropdown;
+      SitListItemFactory *factory;
       GListStore *factories;
-      GtkSorter *sorter;
-      GtkSorter *multi_sorter;
+      SitSorter *sorter;
+      SitSorter *multi_sorter;
       GListStore *sorters;
-      GtkExpression *expression;
-      GtkWidget *button;
-      GtkWidget *label;
+      SitExpression *expression;
+      SitWidget *button;
+      SitWidget *label;
       PangoAttrList *attrs;
       char *string;
       guint len;
-      GtkWidget *selection_view;
+      SitWidget *selection_view;
       GListModel *selection_filter;
-      GtkSelectionModel *no_selection;
-      GtkWidget *grid;
-      GtkWidget *selection_size_label;
-      GtkWidget *selection_average_picture;
-      GtkWidget *selection_info_toggle;
-      GtkWidget *selection_info_revealer;
-      GtkWidget *progress;
-      GtkCssProvider *provider;
+      SitSelectionModel *no_selection;
+      SitWidget *grid;
+      SitWidget *selection_size_label;
+      SitWidget *selection_average_picture;
+      SitWidget *selection_info_toggle;
+      SitWidget *selection_info_revealer;
+      SitWidget *progress;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_resource (provider, "/listview_colors/listview_colors.css");
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_resource (provider, "/listview_colors/listview_colors.css");
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
                                                   800);
       g_object_unref (provider);
 
-      sort_model = gtk_sort_list_model_new (gtk_color_list_new (0), NULL);
-      gtk_sort_list_model_set_incremental (sort_model, TRUE);
-      selection = gtk_multi_selection_new (G_LIST_MODEL (sort_model));
+      sort_model = sit_sort_list_model_new (sit_color_list_new (0), NULL);
+      sit_sort_list_model_set_incremental (sort_model, TRUE);
+      selection = sit_multi_selection_new (G_LIST_MODEL (sort_model));
 
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Colors");
-      header = gtk_header_bar_new ();
-      gtk_window_set_titlebar (GTK_WINDOW (window), header);
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Colors");
+      header = sit_header_bar_new ();
+      sit_window_set_titlebar (SIT_WINDOW (window), header);
 
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer*)&window);
 
-      overlay = gtk_overlay_new ();
-      gtk_window_set_child (GTK_WINDOW (window), overlay);
+      overlay = sit_overlay_new ();
+      sit_window_set_child (SIT_WINDOW (window), overlay);
 
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_overlay_set_child (GTK_OVERLAY (overlay), box);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_overlay_set_child (SIT_OVERLAY (overlay), box);
 
-      progress = gtk_progress_bar_new ();
-      gtk_widget_set_hexpand (progress, TRUE);
-      gtk_widget_set_valign (progress, GTK_ALIGN_START);
+      progress = sit_progress_bar_new ();
+      sit_widget_set_hexpand (progress, TRUE);
+      sit_widget_set_valign (progress, SIT_ALIGN_START);
       g_signal_connect (sort_model, "notify::pending", G_CALLBACK (update_progress_cb), progress);
-      gtk_overlay_add_overlay (GTK_OVERLAY (overlay), progress);
+      sit_overlay_add_overlay (SIT_OVERLAY (overlay), progress);
 
-      selection_info_revealer = gtk_revealer_new ();
-      gtk_box_append (GTK_BOX (box), selection_info_revealer);
+      selection_info_revealer = sit_revealer_new ();
+      sit_box_append (SIT_BOX (box), selection_info_revealer);
 
-      grid = gtk_grid_new ();
-      gtk_revealer_set_child (GTK_REVEALER (selection_info_revealer), grid);
-      gtk_widget_set_margin_start (grid, 10);
-      gtk_widget_set_margin_end (grid, 10);
-      gtk_widget_set_margin_top (grid, 10);
-      gtk_widget_set_margin_bottom (grid, 10);
-      gtk_grid_set_row_spacing (GTK_GRID (grid), 10);
-      gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+      grid = sit_grid_new ();
+      sit_revealer_set_child (SIT_REVEALER (selection_info_revealer), grid);
+      sit_widget_set_margin_start (grid, 10);
+      sit_widget_set_margin_end (grid, 10);
+      sit_widget_set_margin_top (grid, 10);
+      sit_widget_set_margin_bottom (grid, 10);
+      sit_grid_set_row_spacing (SIT_GRID (grid), 10);
+      sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
-      label = gtk_label_new ("Selection");
-      gtk_widget_set_hexpand (label, TRUE);
-      gtk_widget_add_css_class (label, "title-3");
-      gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 5, 1);
+      label = sit_label_new ("Selection");
+      sit_widget_set_hexpand (label, TRUE);
+      sit_widget_add_css_class (label, "title-3");
+      sit_grid_attach (SIT_GRID (grid), label, 0, 0, 5, 1);
 
-      gtk_grid_attach (GTK_GRID (grid), gtk_label_new ("Size:"), 0, 2, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), sit_label_new ("Size:"), 0, 2, 1, 1);
 
-      selection_size_label = gtk_label_new ("0");
-      gtk_grid_attach (GTK_GRID (grid), selection_size_label, 1, 2, 1, 1);
+      selection_size_label = sit_label_new ("0");
+      sit_grid_attach (SIT_GRID (grid), selection_size_label, 1, 2, 1, 1);
 
-      gtk_grid_attach (GTK_GRID (grid), gtk_label_new ("Average:"), 2, 2, 1, 1);
+      sit_grid_attach (SIT_GRID (grid), sit_label_new ("Average:"), 2, 2, 1, 1);
 
-      selection_average_picture = gtk_picture_new ();
-      gtk_widget_set_size_request (selection_average_picture, 32, 32);
-      gtk_grid_attach (GTK_GRID (grid), selection_average_picture, 3, 2, 1, 1);
+      selection_average_picture = sit_picture_new ();
+      sit_widget_set_size_request (selection_average_picture, 32, 32);
+      sit_grid_attach (SIT_GRID (grid), selection_average_picture, 3, 2, 1, 1);
 
-      label = gtk_label_new ("");
-      gtk_widget_set_hexpand (label, TRUE);
-      gtk_grid_attach (GTK_GRID (grid), label, 4, 2, 1, 1);
+      label = sit_label_new ("");
+      sit_widget_set_hexpand (label, TRUE);
+      sit_grid_attach (SIT_GRID (grid), label, 4, 2, 1, 1);
 
-      sw = gtk_scrolled_window_new ();
-      gtk_widget_set_hexpand (sw, TRUE);
+      sw = sit_scrolled_window_new ();
+      sit_widget_set_hexpand (sw, TRUE);
 
-      gtk_grid_attach (GTK_GRID (grid), sw, 0, 1, 5, 1);
-      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                      GTK_POLICY_NEVER,
-                                      GTK_POLICY_AUTOMATIC);
+      sit_grid_attach (SIT_GRID (grid), sw, 0, 1, 5, 1);
+      sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                      SIT_POLICY_NEVER,
+                                      SIT_POLICY_AUTOMATIC);
 
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_selection_listitem_cb), NULL);
-      selection_view = gtk_grid_view_new (NULL, factory);
-      gtk_widget_add_css_class (selection_view, "compact");
-      gtk_grid_view_set_max_columns (GTK_GRID_VIEW (selection_view), 200);
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), selection_view);
+      selection_view = sit_grid_view_new (NULL, factory);
+      sit_widget_add_css_class (selection_view, "compact");
+      sit_grid_view_set_max_columns (SIT_GRID_VIEW (selection_view), 200);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), selection_view);
 
-      sw = gtk_scrolled_window_new ();
-      gtk_box_append (GTK_BOX (box), sw);
+      sw = sit_scrolled_window_new ();
+      sit_box_append (SIT_BOX (box), sw);
 
       gridview = create_color_grid ();
-      gtk_grid_view_set_model (GTK_GRID_VIEW (gridview), GTK_SELECTION_MODEL (selection));
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), gridview);
-      gtk_widget_set_hexpand (sw, TRUE);
-      gtk_widget_set_vexpand (sw, TRUE);
+      sit_grid_view_set_model (SIT_GRID_VIEW (gridview), SIT_SELECTION_MODEL (selection));
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), gridview);
+      sit_widget_set_hexpand (sw, TRUE);
+      sit_widget_set_vexpand (sw, TRUE);
 
-      selection_filter = G_LIST_MODEL (gtk_selection_filter_model_new (GTK_SELECTION_MODEL (selection)));
+      selection_filter = G_LIST_MODEL (sit_selection_filter_model_new (SIT_SELECTION_MODEL (selection)));
       g_signal_connect (selection_filter, "items-changed", G_CALLBACK (update_selection_count), selection_size_label);
       g_signal_connect (selection_filter, "items-changed", G_CALLBACK (update_selection_average), selection_average_picture);
 
-      no_selection = GTK_SELECTION_MODEL (gtk_no_selection_new (selection_filter));
-      gtk_grid_view_set_model (GTK_GRID_VIEW (selection_view), no_selection);
+      no_selection = SIT_SELECTION_MODEL (sit_no_selection_new (selection_filter));
+      sit_grid_view_set_model (SIT_GRID_VIEW (selection_view), no_selection);
       g_object_unref (no_selection);
 
-      selection_info_toggle = gtk_toggle_button_new ();
-      gtk_button_set_icon_name (GTK_BUTTON (selection_info_toggle), "emblem-important-symbolic");
-      gtk_widget_set_tooltip_text (selection_info_toggle, "Show selection info");
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), selection_info_toggle);
+      selection_info_toggle = sit_toggle_button_new ();
+      sit_button_set_icon_name (SIT_BUTTON (selection_info_toggle), "emblem-important-symbolic");
+      sit_widget_set_tooltip_text (selection_info_toggle, "Show selection info");
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), selection_info_toggle);
 
       g_object_bind_property (selection_info_toggle, "active",
                               selection_info_revealer, "reveal-child",
                               G_BINDING_DEFAULT);
 
-      button = gtk_button_new_with_mnemonic ("_Refill");
+      button = sit_button_new_with_mnemonic ("_Refill");
       g_signal_connect (button, "clicked",
                         G_CALLBACK (refill),
-                        gtk_sort_list_model_get_model (sort_model));
+                        sit_sort_list_model_get_model (sort_model));
 
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), button);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), button);
 
-      label = gtk_label_new ("0 /");
+      label = sit_label_new ("0 /");
       attrs = pango_attr_list_new ();
       pango_attr_list_insert (attrs, pango_attr_font_features_new ("tnum"));
-      gtk_label_set_attributes (GTK_LABEL (label), attrs);
+      sit_label_set_attributes (SIT_LABEL (label), attrs);
       pango_attr_list_unref (attrs);
       string = g_strdup_printf ("%'u", 4096);
       len = g_utf8_strlen (string, -1);
       g_free (string);
-      gtk_label_set_width_chars (GTK_LABEL (label), len + 2);
-      gtk_label_set_xalign (GTK_LABEL (label), 1);
+      sit_label_set_width_chars (SIT_LABEL (label), len + 2);
+      sit_label_set_xalign (SIT_LABEL (label), 1);
 
       g_signal_connect (selection, "items-changed", G_CALLBACK (items_changed_cb), label);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), label);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), label);
 
-      dropdown = gtk_drop_down_new_from_strings  ((const char * const[]) { "8", "64", "512", "4096", "32768", "262144", "2097152", "16777216", NULL });
+      dropdown = sit_drop_down_new_from_strings  ((const char * const[]) { "8", "64", "512", "4096", "32768", "262144", "2097152", "16777216", NULL });
       g_signal_connect (dropdown, "notify::selected",
                         G_CALLBACK (limit_changed_cb), 
-                        gtk_sort_list_model_get_model (sort_model));
+                        sit_sort_list_model_get_model (sort_model));
       g_signal_connect (dropdown, "notify::selected",
                         G_CALLBACK (limit_changed_cb2), 
                         label);
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_number_item), NULL);
       g_signal_connect (factory, "bind", G_CALLBACK (bind_number_item), NULL);
-      gtk_drop_down_set_factory (GTK_DROP_DOWN (dropdown), factory);
+      sit_drop_down_set_factory (SIT_DROP_DOWN (dropdown), factory);
       g_object_unref (factory);
-      gtk_drop_down_set_selected (GTK_DROP_DOWN (dropdown), 3); /* 4096 */
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), dropdown);
+      sit_drop_down_set_selected (SIT_DROP_DOWN (dropdown), 3); /* 4096 */
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), dropdown);
 
-      sorters = g_list_store_new (GTK_TYPE_SORTER);
+      sorters = g_list_store_new (SIT_TYPE_SORTER);
 
       /* An empty multisorter doesn't do any sorting and the sortmodel is
        * smart enough to know that.
        */
-      sorter = GTK_SORTER (gtk_multi_sorter_new ());
+      sorter = SIT_SORTER (sit_multi_sorter_new ());
       set_title (sorter, "Unsorted");
       g_list_store_append (sorters, sorter);
       g_object_unref (sorter);
 
-      sorter = GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "name")));
+      sorter = SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "name")));
       set_title (sorter, "Name");
       g_list_store_append (sorters, sorter);
       g_object_unref (sorter);
 
-      multi_sorter = GTK_SORTER (gtk_multi_sorter_new ());
+      multi_sorter = SIT_SORTER (sit_multi_sorter_new ());
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "red")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "red")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Red");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "green")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "green")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Green");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "blue")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "blue")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Blue");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
       set_title (multi_sorter, "RGB");
       g_list_store_append (sorters, multi_sorter);
       g_object_unref (multi_sorter);
 
-      multi_sorter = GTK_SORTER (gtk_multi_sorter_new ());
+      multi_sorter = SIT_SORTER (sit_multi_sorter_new ());
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "hue")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "hue")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Hue");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "saturation")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "saturation")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Saturation");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (GTK_TYPE_COLOR, NULL, "value")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (SIT_TYPE_COLOR, NULL, "value")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
       set_title (sorter, "Value");
       g_list_store_append (sorters, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (multi_sorter), sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (multi_sorter), sorter);
 
       set_title (multi_sorter, "HSV");
       g_list_store_append (sorters, multi_sorter);
       g_object_unref (multi_sorter);
 
-      expression = gtk_cclosure_expression_new (G_TYPE_STRING,
+      expression = sit_cclosure_expression_new (G_TYPE_STRING,
                                                 NULL,
                                                 0, NULL,
                                                 (GCallback)get_title,
                                                 NULL, NULL);
 
-      dropdown = gtk_drop_down_new (G_LIST_MODEL (sorters), expression);
-      box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-      gtk_box_append (GTK_BOX (box), gtk_label_new ("Sort by:"));
-      gtk_box_append (GTK_BOX (box), dropdown);
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), box);
+      dropdown = sit_drop_down_new (G_LIST_MODEL (sorters), expression);
+      box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+      sit_box_append (SIT_BOX (box), sit_label_new ("Sort by:"));
+      sit_box_append (SIT_BOX (box), dropdown);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), box);
 
       g_object_bind_property (dropdown, "selected-item", sort_model, "sorter", G_BINDING_SYNC_CREATE);
 
-      factories = g_list_store_new (GTK_TYPE_LIST_ITEM_FACTORY);
+      factories = g_list_store_new (SIT_TYPE_LIST_ITEM_FACTORY);
 
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_simple_listitem_cb), NULL);
       set_title (factory, "Colors");
       g_list_store_append (factories, factory);
 
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_listitem_cb), NULL);
       set_title (factory, "Everything");
       g_list_store_append (factories, factory);
 
-      expression = gtk_cclosure_expression_new (G_TYPE_STRING,
+      expression = sit_cclosure_expression_new (G_TYPE_STRING,
                                                 NULL,
                                                 0, NULL,
                                                 (GCallback)get_title,
                                                 NULL, NULL);
-      dropdown = gtk_drop_down_new (G_LIST_MODEL (factories), expression);
-      box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-      gtk_box_append (GTK_BOX (box), gtk_label_new ("Show:"));
-      gtk_box_append (GTK_BOX (box), dropdown);
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), box);
+      dropdown = sit_drop_down_new (G_LIST_MODEL (factories), expression);
+      box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+      sit_box_append (SIT_BOX (box), sit_label_new ("Show:"));
+      sit_box_append (SIT_BOX (box), dropdown);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), box);
 
       g_object_bind_property (dropdown, "selected-item", gridview, "factory", G_BINDING_SYNC_CREATE);
 
       g_object_unref (selection);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

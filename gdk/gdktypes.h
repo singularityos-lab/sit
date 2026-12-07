@@ -24,7 +24,7 @@
 
 #pragma once
 
-#if !defined (__GDK_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDK_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/gdk.h> can be included directly."
 #endif
 
@@ -103,12 +103,12 @@ typedef struct _GdkDmabufTexture      GdkDmabufTexture;
 
 /*<private>
  * GDK_DECLARE_INTERNAL_TYPE:
- * @ModuleObjName: The name of the new type, in camel case (like GtkWidget)
+ * @ModuleObjName: The name of the new type, in camel case (like SitWidget)
  * @module_obj_name: The name of the new type in lowercase, with words
- *  separated by '_' (like 'gtk_widget')
+ *  separated by '_' (like 'sit_widget')
  * @MODULE: The name of the module, in all caps (like 'GTK')
  * @OBJ_NAME: The bare name of the type, in all caps (like 'WIDGET')
- * @ParentName: the name of the parent type, in camel case (like GtkWidget)
+ * @ParentName: the name of the parent type, in camel case (like SitWidget)
  *
  * A convenience macro for emitting the usual declarations in the
  * header file for a type which is intended to be subclassed only

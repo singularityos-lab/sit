@@ -16,7 +16,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gdk/gdkkeysyms.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,21 +25,21 @@
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 /* tests related to handling of the cell-area property in
- * GtkCellLayout implementations
+ * SitCellLayout implementations
  */
 
 /* test that we have a cell area after new() */
 static void
 test_iconview_new (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  view = gtk_icon_view_new ();
+  view = sit_icon_view_new ();
 
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
-  g_assert_true (gtk_orientable_get_orientation (GTK_ORIENTABLE (area)) == gtk_icon_view_get_item_orientation (GTK_ICON_VIEW (view)));
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
+  g_assert_true (sit_orientable_get_orientation (SIT_ORIENTABLE (area)) == sit_icon_view_get_item_orientation (SIT_ICON_VIEW (view)));
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -49,12 +49,12 @@ test_iconview_new (void)
 static void
 test_iconview_new_with_area (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  view = gtk_icon_view_new_with_area (area);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view)) == area);
+  area = sit_cell_area_box_new ();
+  view = sit_icon_view_new_with_area (area);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (view)) == area);
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -64,14 +64,14 @@ test_iconview_new_with_area (void)
 static void
 test_iconview_object_new (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_HORIZONTAL);
-  view = g_object_new (GTK_TYPE_ICON_VIEW, "cell-area", area, NULL);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view)) == area);
-  g_assert_true (gtk_orientable_get_orientation (GTK_ORIENTABLE (area)) == gtk_icon_view_get_item_orientation (GTK_ICON_VIEW (view)));
+  area = sit_cell_area_box_new ();
+  sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_HORIZONTAL);
+  view = g_object_new (SIT_TYPE_ICON_VIEW, "cell-area", area, NULL);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (view)) == area);
+  g_assert_true (sit_orientable_get_orientation (SIT_ORIENTABLE (area)) == sit_icon_view_get_item_orientation (SIT_ICON_VIEW (view)));
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -81,13 +81,13 @@ test_iconview_object_new (void)
 static void
 test_combobox_new (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  view = gtk_combo_box_new ();
+  view = sit_combo_box_new ();
 
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -95,12 +95,12 @@ test_combobox_new (void)
 
 static int subclass_init;
 
-typedef GtkComboBox MyComboBox;
-typedef GtkComboBoxClass MyComboBoxClass;
+typedef SitComboBox MyComboBox;
+typedef SitComboBoxClass MyComboBoxClass;
 
 GType my_combo_box_get_type (void);
 
-G_DEFINE_TYPE (MyComboBox, my_combo_box, GTK_TYPE_COMBO_BOX)
+G_DEFINE_TYPE (MyComboBox, my_combo_box, SIT_TYPE_COMBO_BOX)
 
 static void
 my_combo_box_class_init (MyComboBoxClass *klass)
@@ -110,7 +110,7 @@ my_combo_box_class_init (MyComboBoxClass *klass)
 static void
 my_combo_box_init (MyComboBox *view)
 {
-  GtkCellArea *area;
+  SitCellArea *area;
 
   if (subclass_init == 0)
     {
@@ -118,10 +118,10 @@ my_combo_box_init (MyComboBox *view)
     }
   else if (subclass_init == 1)
     {
-      area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-      g_assert_true (GTK_IS_CELL_AREA_BOX (area));
-      g_assert_cmpint (gtk_orientable_get_orientation (GTK_ORIENTABLE (area)), ==, GTK_ORIENTATION_HORIZONTAL);
-      gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_VERTICAL);
+      area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+      g_assert_true (SIT_IS_CELL_AREA_BOX (area));
+      g_assert_cmpint (sit_orientable_get_orientation (SIT_ORIENTABLE (area)), ==, SIT_ORIENTATION_HORIZONTAL);
+      sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_VERTICAL);
     }
 }
 
@@ -129,15 +129,15 @@ my_combo_box_init (MyComboBox *view)
 static void
 test_combobox_subclass0 (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
   subclass_init = 0;
 
   view = g_object_new (my_combo_box_get_type (), NULL);
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
-  g_assert_cmpint (gtk_orientable_get_orientation (GTK_ORIENTABLE (area)), ==, GTK_ORIENTATION_HORIZONTAL);
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
+  g_assert_cmpint (sit_orientable_get_orientation (SIT_ORIENTABLE (area)), ==, SIT_ORIENTATION_HORIZONTAL);
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -147,15 +147,15 @@ test_combobox_subclass0 (void)
 static void
 test_combobox_subclass2 (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
   subclass_init = 1;
 
   view = g_object_new (my_combo_box_get_type (), NULL);
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
-  g_assert_cmpint (gtk_orientable_get_orientation (GTK_ORIENTABLE (area)), ==, GTK_ORIENTATION_VERTICAL);
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
+  g_assert_cmpint (sit_orientable_get_orientation (SIT_ORIENTABLE (area)), ==, SIT_ORIENTATION_VERTICAL);
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -165,13 +165,13 @@ test_combobox_subclass2 (void)
 static void
 test_cellview_new (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  view = gtk_cell_view_new ();
+  view = sit_cell_view_new ();
 
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (view));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -181,14 +181,14 @@ test_cellview_new (void)
 static void
 test_cellview_new_with_context (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
-  GtkCellAreaContext *context;
+  SitWidget *view;
+  SitCellArea *area;
+  SitCellAreaContext *context;
 
-  area = gtk_cell_area_box_new ();
-  context = gtk_cell_area_create_context (area);
-  view = gtk_cell_view_new_with_context (area, context);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view)) == area);
+  area = sit_cell_area_box_new ();
+  context = sit_cell_area_create_context (area);
+  view = sit_cell_view_new_with_context (area, context);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (view)) == area);
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -198,13 +198,13 @@ test_cellview_new_with_context (void)
 static void
 test_cellview_object_new (void)
 {
-  GtkWidget *view;
-  GtkCellArea *area;
+  SitWidget *view;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_HORIZONTAL);
-  view = g_object_new (GTK_TYPE_CELL_VIEW, "cell-area", area, NULL);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (view)) == area);
+  area = sit_cell_area_box_new ();
+  sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_HORIZONTAL);
+  view = g_object_new (SIT_TYPE_CELL_VIEW, "cell-area", area, NULL);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (view)) == area);
 
   g_object_ref_sink (view);
   g_object_unref (view);
@@ -214,13 +214,13 @@ test_cellview_object_new (void)
 static void
 test_column_new (void)
 {
-  GtkTreeViewColumn *col;
-  GtkCellArea *area;
+  SitTreeViewColumn *col;
+  SitCellArea *area;
 
-  col = gtk_tree_view_column_new ();
+  col = sit_tree_view_column_new ();
 
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (col));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (col));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
 
   g_object_ref_sink (col);
   g_object_unref (col);
@@ -230,12 +230,12 @@ test_column_new (void)
 static void
 test_column_new_with_area (void)
 {
-  GtkTreeViewColumn *col;
-  GtkCellArea *area;
+  SitTreeViewColumn *col;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  col = gtk_tree_view_column_new_with_area (area);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (col)) == area);
+  area = sit_cell_area_box_new ();
+  col = sit_tree_view_column_new_with_area (area);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (col)) == area);
 
   g_object_ref_sink (col);
   g_object_unref (col);
@@ -245,13 +245,13 @@ test_column_new_with_area (void)
 static void
 test_column_object_new (void)
 {
-  GtkTreeViewColumn *col;
-  GtkCellArea *area;
+  SitTreeViewColumn *col;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_HORIZONTAL);
-  col = g_object_new (GTK_TYPE_TREE_VIEW_COLUMN, "cell-area", area, NULL);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (col)) == area);
+  area = sit_cell_area_box_new ();
+  sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_HORIZONTAL);
+  col = g_object_new (SIT_TYPE_TREE_VIEW_COLUMN, "cell-area", area, NULL);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (col)) == area);
 
   g_object_ref_sink (col);
   g_object_unref (col);
@@ -261,13 +261,13 @@ test_column_object_new (void)
 static void
 test_completion_new (void)
 {
-  GtkEntryCompletion *c;
-  GtkCellArea *area;
+  SitEntryCompletion *c;
+  SitCellArea *area;
 
-  c = gtk_entry_completion_new ();
+  c = sit_entry_completion_new ();
 
-  area = gtk_cell_layout_get_area (GTK_CELL_LAYOUT (c));
-  g_assert_true (GTK_IS_CELL_AREA_BOX (area));
+  area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (c));
+  g_assert_true (SIT_IS_CELL_AREA_BOX (area));
 
   g_object_ref_sink (c);
   g_object_unref (c);
@@ -277,12 +277,12 @@ test_completion_new (void)
 static void
 test_completion_new_with_area (void)
 {
-  GtkEntryCompletion *c;
-  GtkCellArea *area;
+  SitEntryCompletion *c;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  c = gtk_entry_completion_new_with_area (area);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (c)) == area);
+  area = sit_cell_area_box_new ();
+  c = sit_entry_completion_new_with_area (area);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (c)) == area);
 
   g_object_ref_sink (c);
   g_object_unref (c);
@@ -292,13 +292,13 @@ test_completion_new_with_area (void)
 static void
 test_completion_object_new (void)
 {
-  GtkEntryCompletion *c;
-  GtkCellArea *area;
+  SitEntryCompletion *c;
+  SitCellArea *area;
 
-  area = gtk_cell_area_box_new ();
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (area), GTK_ORIENTATION_HORIZONTAL);
-  c = g_object_new (GTK_TYPE_ENTRY_COMPLETION, "cell-area", area, NULL);
-  g_assert_true (gtk_cell_layout_get_area (GTK_CELL_LAYOUT (c)) == area);
+  area = sit_cell_area_box_new ();
+  sit_orientable_set_orientation (SIT_ORIENTABLE (area), SIT_ORIENTATION_HORIZONTAL);
+  c = g_object_new (SIT_TYPE_ENTRY_COMPLETION, "cell-area", area, NULL);
+  g_assert_true (sit_cell_layout_get_area (SIT_CELL_LAYOUT (c)) == area);
 
   g_object_ref_sink (c);
   g_object_unref (c);
@@ -307,8 +307,8 @@ test_completion_object_new (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types();
 
   g_test_add_func ("/tests/iconview-new", test_iconview_new);
   g_test_add_func ("/tests/iconview-new-with-area", test_iconview_new_with_area);

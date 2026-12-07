@@ -1,14 +1,14 @@
 /* Tree View/Tree Store
  *
- * The GtkTreeStore is used to store data in tree form, to be
- * used later on by a GtkTreeView to display it. This demo builds
- * a simple GtkTreeStore and displays it. If you're new to the
- * GtkTreeView widgets and associates, look into the GtkListStore
+ * The SitTreeStore is used to store data in tree form, to be
+ * used later on by a SitTreeView to display it. This demo builds
+ * a simple SitTreeStore and displays it. If you're new to the
+ * SitTreeView widgets and associates, look into the SitListStore
  * example first.
  *
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -161,15 +161,15 @@ static TreeItem toplevel[] =
 };
 
 
-static GtkTreeModel *
+static SitTreeModel *
 create_model (void)
 {
-  GtkTreeStore *model;
-  GtkTreeIter iter;
+  SitTreeStore *model;
+  SitTreeIter iter;
   TreeItem *month = toplevel;
 
   /* create tree store */
-  model = gtk_tree_store_new (NUM_COLUMNS,
+  model = sit_tree_store_new (NUM_COLUMNS,
                               G_TYPE_STRING,
                               G_TYPE_BOOLEAN,
                               G_TYPE_BOOLEAN,
@@ -184,8 +184,8 @@ create_model (void)
     {
       TreeItem *holiday = month->children;
 
-      gtk_tree_store_append (model, &iter, NULL);
-      gtk_tree_store_set (model, &iter,
+      sit_tree_store_append (model, &iter, NULL);
+      sit_tree_store_set (model, &iter,
                           HOLIDAY_NAME_COLUMN, month->label,
                           ALEX_COLUMN, FALSE,
                           HAVOC_COLUMN, FALSE,
@@ -199,10 +199,10 @@ create_model (void)
       /* add children */
       while (holiday->label)
         {
-          GtkTreeIter child_iter;
+          SitTreeIter child_iter;
 
-          gtk_tree_store_append (model, &child_iter, &iter);
-          gtk_tree_store_set (model, &child_iter,
+          sit_tree_store_append (model, &child_iter, &iter);
+          sit_tree_store_set (model, &child_iter,
                               HOLIDAY_NAME_COLUMN, holiday->label,
                               ALEX_COLUMN, holiday->alex,
                               HAVOC_COLUMN, holiday->havoc,
@@ -219,17 +219,17 @@ create_model (void)
       month++;
     }
 
-  return GTK_TREE_MODEL (model);
+  return SIT_TREE_MODEL (model);
 }
 
 static void
-item_toggled (GtkCellRendererToggle *cell,
+item_toggled (SitCellRendererToggle *cell,
               char                  *path_str,
               gpointer               data)
 {
-  GtkTreeModel *model = (GtkTreeModel *)data;
-  GtkTreePath *path = gtk_tree_path_new_from_string (path_str);
-  GtkTreeIter iter;
+  SitTreeModel *model = (SitTreeModel *)data;
+  SitTreePath *path = sit_tree_path_new_from_string (path_str);
+  SitTreeIter iter;
   gboolean toggle_item;
 
   int *column;
@@ -237,48 +237,48 @@ item_toggled (GtkCellRendererToggle *cell,
   column = g_object_get_data (G_OBJECT (cell), "column");
 
   /* get toggled iter */
-  gtk_tree_model_get_iter (model, &iter, path);
-  gtk_tree_model_get (model, &iter, column, &toggle_item, -1);
+  sit_tree_model_get_iter (model, &iter, path);
+  sit_tree_model_get (model, &iter, column, &toggle_item, -1);
 
   /* do something with the value */
   toggle_item ^= 1;
 
   /* set new value */
-  gtk_tree_store_set (GTK_TREE_STORE (model), &iter, column,
+  sit_tree_store_set (SIT_TREE_STORE (model), &iter, column,
                       toggle_item, -1);
 
   /* clean up */
-  gtk_tree_path_free (path);
+  sit_tree_path_free (path);
 }
 
 static void
-add_columns (GtkTreeView *treeview)
+add_columns (SitTreeView *treeview)
 {
   int col_offset;
-  GtkCellRenderer *renderer;
-  GtkTreeViewColumn *column;
-  GtkTreeModel *model = gtk_tree_view_get_model (treeview);
+  SitCellRenderer *renderer;
+  SitTreeViewColumn *column;
+  SitTreeModel *model = sit_tree_view_get_model (treeview);
 
   /* column for holiday names */
-  renderer = gtk_cell_renderer_text_new ();
+  renderer = sit_cell_renderer_text_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Holiday",
                                                             renderer, "text",
                                                             HOLIDAY_NAME_COLUMN,
                                                             NULL);
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 
   /* alex column */
-  renderer = gtk_cell_renderer_toggle_new ();
+  renderer = sit_cell_renderer_toggle_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
   g_object_set_data (G_OBJECT (renderer), "column", (int *)ALEX_COLUMN);
 
   g_signal_connect (renderer, "toggled", G_CALLBACK (item_toggled), model);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Alex",
                                                             renderer,
                                                             "active",
@@ -288,19 +288,19 @@ add_columns (GtkTreeView *treeview)
                                                             "activatable",
                                                             WORLD_COLUMN, NULL);
 
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_sizing (GTK_TREE_VIEW_COLUMN (column),
-                                   GTK_TREE_VIEW_COLUMN_FIXED);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_sizing (SIT_TREE_VIEW_COLUMN (column),
+                                   SIT_TREE_VIEW_COLUMN_FIXED);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 
   /* havoc column */
-  renderer = gtk_cell_renderer_toggle_new ();
+  renderer = sit_cell_renderer_toggle_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
   g_object_set_data (G_OBJECT (renderer), "column", (int *)HAVOC_COLUMN);
 
   g_signal_connect (renderer, "toggled", G_CALLBACK (item_toggled), model);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Havoc",
                                                             renderer,
                                                             "active",
@@ -309,19 +309,19 @@ add_columns (GtkTreeView *treeview)
                                                             VISIBLE_COLUMN,
                                                             NULL);
 
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_sizing (GTK_TREE_VIEW_COLUMN (column),
-                                   GTK_TREE_VIEW_COLUMN_FIXED);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_sizing (SIT_TREE_VIEW_COLUMN (column),
+                                   SIT_TREE_VIEW_COLUMN_FIXED);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 
   /* tim column */
-  renderer = gtk_cell_renderer_toggle_new ();
+  renderer = sit_cell_renderer_toggle_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
   g_object_set_data (G_OBJECT (renderer), "column", (int *)TIM_COLUMN);
 
   g_signal_connect (renderer, "toggled", G_CALLBACK (item_toggled), model);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Tim",
                                                             renderer,
                                                             "active",
@@ -331,19 +331,19 @@ add_columns (GtkTreeView *treeview)
                                                             "activatable",
                                                             WORLD_COLUMN, NULL);
 
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_sizing (GTK_TREE_VIEW_COLUMN (column),
-                                   GTK_TREE_VIEW_COLUMN_FIXED);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_sizing (SIT_TREE_VIEW_COLUMN (column),
+                                   SIT_TREE_VIEW_COLUMN_FIXED);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 
   /* owen column */
-  renderer = gtk_cell_renderer_toggle_new ();
+  renderer = sit_cell_renderer_toggle_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
   g_object_set_data (G_OBJECT (renderer), "column", (int *)OWEN_COLUMN);
 
   g_signal_connect (renderer, "toggled", G_CALLBACK (item_toggled), model);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Owen",
                                                             renderer,
                                                             "active",
@@ -352,19 +352,19 @@ add_columns (GtkTreeView *treeview)
                                                             VISIBLE_COLUMN,
                                                             NULL);
 
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_sizing (GTK_TREE_VIEW_COLUMN (column),
-                                   GTK_TREE_VIEW_COLUMN_FIXED);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_sizing (SIT_TREE_VIEW_COLUMN (column),
+                                   SIT_TREE_VIEW_COLUMN_FIXED);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 
   /* dave column */
-  renderer = gtk_cell_renderer_toggle_new ();
+  renderer = sit_cell_renderer_toggle_new ();
   g_object_set (renderer, "xalign", 0.0, NULL);
   g_object_set_data (G_OBJECT (renderer), "column", (int *)DAVE_COLUMN);
 
   g_signal_connect (renderer, "toggled", G_CALLBACK (item_toggled), model);
 
-  col_offset = gtk_tree_view_insert_column_with_attributes (GTK_TREE_VIEW (treeview),
+  col_offset = sit_tree_view_insert_column_with_attributes (SIT_TREE_VIEW (treeview),
                                                             -1, "Dave",
                                                             renderer,
                                                             "active",
@@ -373,72 +373,72 @@ add_columns (GtkTreeView *treeview)
                                                             VISIBLE_COLUMN,
                                                             NULL);
 
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), col_offset - 1);
-  gtk_tree_view_column_set_sizing (GTK_TREE_VIEW_COLUMN (column),
-                                   GTK_TREE_VIEW_COLUMN_FIXED);
-  gtk_tree_view_column_set_clickable (GTK_TREE_VIEW_COLUMN (column), TRUE);
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), col_offset - 1);
+  sit_tree_view_column_set_sizing (SIT_TREE_VIEW_COLUMN (column),
+                                   SIT_TREE_VIEW_COLUMN_FIXED);
+  sit_tree_view_column_set_clickable (SIT_TREE_VIEW_COLUMN (column), TRUE);
 }
 
-GtkWidget *
-do_tree_store (GtkWidget *do_widget)
+SitWidget *
+do_tree_store (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *vbox;
-      GtkWidget *sw;
-      GtkWidget *treeview;
-      GtkTreeModel *model;
+      SitWidget *vbox;
+      SitWidget *sw;
+      SitWidget *treeview;
+      SitTreeModel *model;
 
       /* create window, etc */
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Tree Store");
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Tree Store");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
-      gtk_widget_set_margin_start (vbox, 8);
-      gtk_widget_set_margin_end (vbox, 8);
-      gtk_widget_set_margin_top (vbox, 8);
-      gtk_widget_set_margin_bottom (vbox, 8);
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 8);
+      sit_widget_set_margin_start (vbox, 8);
+      sit_widget_set_margin_end (vbox, 8);
+      sit_widget_set_margin_top (vbox, 8);
+      sit_widget_set_margin_bottom (vbox, 8);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
-      gtk_box_append (GTK_BOX (vbox),
-                          gtk_label_new ("Jonathan's Holiday Card Planning Sheet"));
+      sit_box_append (SIT_BOX (vbox),
+                          sit_label_new ("Jonathan's Holiday Card Planning Sheet"));
 
-      sw = gtk_scrolled_window_new ();
-      gtk_scrolled_window_set_has_frame (GTK_SCROLLED_WINDOW (sw), TRUE);
-      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                      GTK_POLICY_AUTOMATIC,
-                                      GTK_POLICY_AUTOMATIC);
-      gtk_box_append (GTK_BOX (vbox), sw);
+      sw = sit_scrolled_window_new ();
+      sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
+      sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                      SIT_POLICY_AUTOMATIC,
+                                      SIT_POLICY_AUTOMATIC);
+      sit_box_append (SIT_BOX (vbox), sw);
 
       /* create model */
       model = create_model ();
 
       /* create tree view */
-      treeview = gtk_tree_view_new_with_model (model);
-      gtk_widget_set_vexpand (treeview, TRUE);
+      treeview = sit_tree_view_new_with_model (model);
+      sit_widget_set_vexpand (treeview, TRUE);
       g_object_unref (model);
-      gtk_tree_selection_set_mode (gtk_tree_view_get_selection (GTK_TREE_VIEW (treeview)),
-                                   GTK_SELECTION_MULTIPLE);
+      sit_tree_selection_set_mode (sit_tree_view_get_selection (SIT_TREE_VIEW (treeview)),
+                                   SIT_SELECTION_MULTIPLE);
 
-      add_columns (GTK_TREE_VIEW (treeview));
+      add_columns (SIT_TREE_VIEW (treeview));
 
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), treeview);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), treeview);
 
       /* expand all rows after the treeview widget has been realized */
       g_signal_connect (treeview, "realize",
-                        G_CALLBACK (gtk_tree_view_expand_all), NULL);
-      gtk_window_set_default_size (GTK_WINDOW (window), 650, 400);
+                        G_CALLBACK (sit_tree_view_expand_all), NULL);
+      sit_window_set_default_size (SIT_WINDOW (window), 650, 400);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gstdio.h>
 
 #include <string.h>
@@ -69,19 +69,19 @@ red_icon (int side)
 }
 
 static guint32
-center_of_icon (GtkIconTheme *theme,
+center_of_icon (SitIconTheme *theme,
                 int           size)
 {
-  GtkIconPaintable *icon;
-  GtkSnapshot *snapshot = gtk_snapshot_new ();
+  SitIconPaintable *icon;
+  SitSnapshot *snapshot = sit_snapshot_new ();
   GskRenderNode *node;
   cairo_surface_t *surface;
   cairo_t *cr;
   guint32 pixel;
 
-  icon = gtk_icon_theme_lookup_icon (theme, "probe", NULL, size, 1, GTK_TEXT_DIR_LTR, 0);
+  icon = sit_icon_theme_lookup_icon (theme, "probe", NULL, size, 1, SIT_TEXT_DIR_LTR, 0);
   gdk_paintable_snapshot (GDK_PAINTABLE (icon), snapshot, size, size);
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
   g_assert_nonnull (node);
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, size, size);
@@ -110,7 +110,7 @@ check_icon (GBytes  *iride,
   char *index = g_build_filename (theme, "index.theme", NULL);
   char *svg = g_build_filename (apps, "probe.svg", NULL);
   char *sibling = g_build_filename (apps, "probe.iride", NULL);
-  GtkIconTheme *icons;
+  SitIconTheme *icons;
   gboolean ok;
 
   g_assert_cmpint (g_mkdir_with_parents (apps, 0700), ==, 0);
@@ -128,9 +128,9 @@ check_icon (GBytes  *iride,
       g_assert_true (ok);
     }
 
-  icons = gtk_icon_theme_new ();
-  gtk_icon_theme_set_theme_name (icons, "test");
-  gtk_icon_theme_set_search_path (icons, (const char * const[]) { root, NULL });
+  icons = sit_icon_theme_new ();
+  sit_icon_theme_set_theme_name (icons, "test");
+  sit_icon_theme_set_search_path (icons, (const char * const[]) { root, NULL });
   g_assert_cmphex (center_of_icon (icons, size), ==, expected);
   g_object_unref (icons);
 
@@ -187,7 +187,7 @@ check_resource (GBytes  *iride,
 {
   char *svg = g_build_filename (overlay, "probe.svg", NULL);
   char *sibling = g_build_filename (overlay, "probe.iride", NULL);
-  GtkIconTheme *icons;
+  SitIconTheme *icons;
   gboolean ok;
 
   ok = g_file_set_contents (svg,
@@ -200,10 +200,10 @@ check_resource (GBytes  *iride,
       g_assert_true (ok);
     }
 
-  icons = gtk_icon_theme_new ();
-  gtk_icon_theme_set_theme_name (icons, "test");
-  gtk_icon_theme_set_search_path (icons, (const char * const[]) { NULL });
-  gtk_icon_theme_set_resource_path (icons, (const char * const[]) { RESOURCE_PATH, NULL });
+  icons = sit_icon_theme_new ();
+  sit_icon_theme_set_theme_name (icons, "test");
+  sit_icon_theme_set_search_path (icons, (const char * const[]) { NULL });
+  sit_icon_theme_set_resource_path (icons, (const char * const[]) { RESOURCE_PATH, NULL });
   g_assert_cmphex (center_of_icon (icons, size), ==, expected);
   g_object_unref (icons);
 
@@ -236,7 +236,7 @@ main (int argc, char *argv[])
   g_setenv ("G_RESOURCE_OVERLAYS", mapping, TRUE);
   g_free (mapping);
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/iride/sibling", test_sibling);
   g_test_add_func ("/iride/never-enlarged", test_never_enlarged);

@@ -1,4 +1,4 @@
-/* Gtk+ property notify tests
+/* Sit+ property notify tests
  * Copyright (C) 2014 Matthias Clasen
  *
  * This library is free software; you can redistribute it and/or
@@ -17,8 +17,8 @@
 
 #include <math.h>
 #include <string.h>
-#include <gtk/gtk.h>
-#include <gtk/gtkunixprint.h>
+#include <sit/sit.h>
+#include <sit/situnixprint.h>
 #ifdef GDK_WINDOWING_WAYLAND
 #include "gdk/wayland/gdkwayland.h"
 #endif
@@ -377,7 +377,7 @@ check_property (GObject *instance, GParamSpec *pspec)
       data.count = 0;
       id = g_signal_connect (instance, "notify", G_CALLBACK (count_notify), &data);
 
-      value = g_list_store_new (GTK_TYPE_WIDGET);
+      value = g_list_store_new (SIT_TYPE_WIDGET);
 
       g_object_set (instance, pspec->name, value, NULL);
       assert_notifies (instance, pspec->name, data.count, 1);
@@ -395,17 +395,17 @@ check_property (GObject *instance, GParamSpec *pspec)
 
       g_signal_handler_disconnect (instance, id);
     }
-  else if (pspec->value_type == GTK_TYPE_ADJUSTMENT)
+  else if (pspec->value_type == SIT_TYPE_ADJUSTMENT)
     {
       NotifyData data;
       gulong id;
-      GtkAdjustment *value;
+      SitAdjustment *value;
 
       data.name = pspec->name;
       data.count = 0;
       id = g_signal_connect (instance, "notify", G_CALLBACK (count_notify), &data);
 
-      value = gtk_adjustment_new (100, 0, 200, 1, 1, 10);
+      value = sit_adjustment_new (100, 0, 200, 1, 1, 10);
       g_object_ref_sink (value);
 
       g_object_set (instance, pspec->name, value, NULL);
@@ -421,17 +421,17 @@ check_property (GObject *instance, GParamSpec *pspec)
 
       g_signal_handler_disconnect (instance, id);
     }
-  else if (pspec->value_type == GTK_TYPE_WIDGET)
+  else if (pspec->value_type == SIT_TYPE_WIDGET)
     {
       NotifyData data;
       gulong id;
-      GtkWidget *value;
+      SitWidget *value;
 
       data.name = pspec->name;
       data.count = 0;
       id = g_signal_connect (instance, "notify", G_CALLBACK (count_notify), &data);
 
-      value = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+      value = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
       g_object_ref_sink (value);
 
       g_object_set (instance, pspec->name, value, NULL);
@@ -482,11 +482,11 @@ test_type (gconstpointer data)
     return;
 
   /* These can't be freely constructed/destroyed */
-  if (g_type_is_a (type, GTK_TYPE_APPLICATION) ||
+  if (g_type_is_a (type, SIT_TYPE_APPLICATION) ||
       g_type_is_a (type, GDK_TYPE_PIXBUF_LOADER) ||
-      g_type_is_a (type, GTK_TYPE_LAYOUT_CHILD) ||
+      g_type_is_a (type, SIT_TYPE_LAYOUT_CHILD) ||
 #ifdef G_OS_UNIX
-      g_type_is_a (type, GTK_TYPE_PRINT_JOB) ||
+      g_type_is_a (type, SIT_TYPE_PRINT_JOB) ||
 #endif
       g_type_is_a (type, gdk_pixbuf_simple_anim_iter_get_type ()) ||
       g_str_equal (g_type_name (type), "GdkX11DeviceManagerXI2") ||
@@ -497,32 +497,32 @@ test_type (gconstpointer data)
     return;
 
   /* These leak their GDBusConnections */
-  if (g_type_is_a (type, GTK_TYPE_FILE_CHOOSER_DIALOG) ||
-      g_type_is_a (type, GTK_TYPE_FILE_CHOOSER_WIDGET) ||
-      g_type_is_a (type, GTK_TYPE_FILE_CHOOSER_NATIVE))
+  if (g_type_is_a (type, SIT_TYPE_FILE_CHOOSER_DIALOG) ||
+      g_type_is_a (type, SIT_TYPE_FILE_CHOOSER_WIDGET) ||
+      g_type_is_a (type, SIT_TYPE_FILE_CHOOSER_NATIVE))
     return;
 
-  if (g_type_is_a (type, GTK_TYPE_STACK_PAGE))
+  if (g_type_is_a (type, SIT_TYPE_STACK_PAGE))
     return;
 
   /* these assert in constructed */
- if (g_type_is_a (type, GTK_TYPE_ALTERNATIVE_TRIGGER) ||
-     g_type_is_a (type, GTK_TYPE_SIGNAL_ACTION) ||
-     g_type_is_a (type, GTK_TYPE_NAMED_ACTION))
+ if (g_type_is_a (type, SIT_TYPE_ALTERNATIVE_TRIGGER) ||
+     g_type_is_a (type, SIT_TYPE_SIGNAL_ACTION) ||
+     g_type_is_a (type, SIT_TYPE_NAMED_ACTION))
     return;
 
   /* needs a surface */
-  if (g_type_is_a (type, GTK_TYPE_DRAG_ICON))
+  if (g_type_is_a (type, SIT_TYPE_DRAG_ICON))
     return;
 
   /* Needs debugging */
-  if (g_type_is_a (type, GTK_TYPE_SHORTCUTS_WINDOW))
+  if (g_type_is_a (type, SIT_TYPE_SHORTCUTS_WINDOW))
     return;
 
   klass = g_type_class_ref (type);
 
-  if (g_type_is_a (type, GTK_TYPE_SETTINGS))
-    instance = G_OBJECT (g_object_ref (gtk_settings_get_default ()));
+  if (g_type_is_a (type, SIT_TYPE_SETTINGS))
+    instance = G_OBJECT (g_object_ref (sit_settings_get_default ()));
   else if (g_type_is_a (type, GDK_TYPE_SURFACE))
     {
       instance = G_OBJECT (g_object_ref (gdk_surface_new_toplevel (display)));
@@ -564,10 +564,10 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
       g_bytes_unref (bytes);
 G_GNUC_END_IGNORE_DEPRECATIONS
     }
-  else if (g_type_is_a (type, GTK_TYPE_FILTER_LIST_MODEL) ||
-           g_type_is_a (type, GTK_TYPE_NO_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_SINGLE_SELECTION) ||
-           g_type_is_a (type, GTK_TYPE_MULTI_SELECTION))
+  else if (g_type_is_a (type, SIT_TYPE_FILTER_LIST_MODEL) ||
+           g_type_is_a (type, SIT_TYPE_NO_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_SINGLE_SELECTION) ||
+           g_type_is_a (type, SIT_TYPE_MULTI_SELECTION))
     {
       GListStore *list_store = g_list_store_new (G_TYPE_OBJECT);
       instance = g_object_new (type,
@@ -575,7 +575,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
                                NULL);
       g_object_unref (list_store);
     }
-  else if (g_type_is_a (type, GTK_TYPE_CALENDAR))
+  else if (g_type_is_a (type, SIT_TYPE_CALENDAR))
     {
       /* avoid day 30 and 31, since they don't exist in February */
       GDateTime *date;
@@ -584,14 +584,14 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       g_date_time_unref (date);
     }
   /* special casing for singletons */
-  else if (g_type_is_a (type, GTK_TYPE_NEVER_TRIGGER))
-    instance = (GObject *) g_object_ref (gtk_never_trigger_get ());
-  else if (g_type_is_a (type, GTK_TYPE_NOTHING_ACTION))
-    instance = (GObject *) g_object_ref (gtk_nothing_action_get ());
-  else if (g_type_is_a (type, GTK_TYPE_ACTIVATE_ACTION))
-    instance = (GObject *) g_object_ref (gtk_activate_action_get ());
-  else if (g_type_is_a (type, GTK_TYPE_MNEMONIC_ACTION))
-    instance = (GObject *) g_object_ref (gtk_mnemonic_action_get ());
+  else if (g_type_is_a (type, SIT_TYPE_NEVER_TRIGGER))
+    instance = (GObject *) g_object_ref (sit_never_trigger_get ());
+  else if (g_type_is_a (type, SIT_TYPE_NOTHING_ACTION))
+    instance = (GObject *) g_object_ref (sit_nothing_action_get ());
+  else if (g_type_is_a (type, SIT_TYPE_ACTIVATE_ACTION))
+    instance = (GObject *) g_object_ref (sit_activate_action_get ());
+  else if (g_type_is_a (type, SIT_TYPE_MNEMONIC_ACTION))
+    instance = (GObject *) g_object_ref (sit_mnemonic_action_get ());
   else
     instance = g_object_new (type, NULL);
 
@@ -623,7 +623,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         continue;
 
       /* These are special */
-      if (g_type_is_a (pspec->owner_type, GTK_TYPE_WIDGET) &&
+      if (g_type_is_a (pspec->owner_type, SIT_TYPE_WIDGET) &&
           (g_str_equal (pspec->name, "has-focus") ||
            g_str_equal (pspec->name, "has-default") ||
            g_str_equal (pspec->name, "focus-widget") ||
@@ -633,150 +633,150 @@ G_GNUC_END_IGNORE_DEPRECATIONS
            g_str_equal (pspec->name, "visible")))
         continue;
 
-      if (g_type_is_a (type, GTK_TYPE_ACCESSIBLE) &&
+      if (g_type_is_a (type, SIT_TYPE_ACCESSIBLE) &&
           g_str_equal (pspec->name, "accessible-role"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_ENTRY &&
+      if (pspec->owner_type == SIT_TYPE_ENTRY &&
           g_str_equal (pspec->name, "im-module"))
         continue;
 
-      if (type == GTK_TYPE_SETTINGS)
+      if (type == SIT_TYPE_SETTINGS)
         continue;
 
-      if (g_type_is_a (pspec->owner_type, GTK_TYPE_ENTRY_COMPLETION) &&
+      if (g_type_is_a (pspec->owner_type, SIT_TYPE_ENTRY_COMPLETION) &&
           g_str_equal (pspec->name, "text-column"))
         continue;
 
-      if (g_type_is_a (pspec->owner_type, GTK_TYPE_COLOR_CHOOSER) &&
+      if (g_type_is_a (pspec->owner_type, SIT_TYPE_COLOR_CHOOSER) &&
           g_str_equal (pspec->name, "show-editor"))
         continue;
 
-      if (g_type_is_a (pspec->owner_type, GTK_TYPE_NOTEBOOK) &&
+      if (g_type_is_a (pspec->owner_type, SIT_TYPE_NOTEBOOK) &&
           g_str_equal (pspec->name, "page"))
         continue;
 
       /* Too many special cases involving -set properties */
-      if (pspec->owner_type == GTK_TYPE_CELL_RENDERER_TEXT ||
-          pspec->owner_type == GTK_TYPE_TEXT_TAG)
+      if (pspec->owner_type == SIT_TYPE_CELL_RENDERER_TEXT ||
+          pspec->owner_type == SIT_TYPE_TEXT_TAG)
         continue;
 
       /* Most things assume a model is set */
-      if (pspec->owner_type == GTK_TYPE_COMBO_BOX)
+      if (pspec->owner_type == SIT_TYPE_COMBO_BOX)
         continue;
 
       /* Can only be set on unmapped windows */
-      if (pspec->owner_type == GTK_TYPE_WINDOW &&
+      if (pspec->owner_type == SIT_TYPE_WINDOW &&
           g_str_equal (pspec->name, "type-hint"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_ENTRY_COMPLETION &&
+      if (pspec->owner_type == SIT_TYPE_ENTRY_COMPLETION &&
           g_str_equal (pspec->name, "text-column"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_PRINT_OPERATION &&
+      if (pspec->owner_type == SIT_TYPE_PRINT_OPERATION &&
           (g_str_equal (pspec->name, "current-page") ||
            g_str_equal (pspec->name, "n-pages")))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_RANGE &&
+      if (pspec->owner_type == SIT_TYPE_RANGE &&
           g_str_equal (pspec->name, "fill-level"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_SPIN_BUTTON &&
+      if (pspec->owner_type == SIT_TYPE_SPIN_BUTTON &&
           g_str_equal (pspec->name, "value"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_STACK &&
+      if (pspec->owner_type == SIT_TYPE_STACK &&
           (g_str_equal (pspec->name, "visible-child-name") ||
            g_str_equal (pspec->name, "visible-child")))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_STACK_PAGE && /* Can't change position without a stack */
+      if (pspec->owner_type == SIT_TYPE_STACK_PAGE && /* Can't change position without a stack */
           g_str_equal (pspec->name, "position"))
         continue;
 
       /* Can't realize a popover without a parent */
-      if (g_type_is_a (type, GTK_TYPE_POPOVER) &&
+      if (g_type_is_a (type, SIT_TYPE_POPOVER) &&
           g_str_equal (pspec->name, "visible"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_POPOVER_MENU &&
+      if (pspec->owner_type == SIT_TYPE_POPOVER_MENU &&
           g_str_equal (pspec->name, "visible-submenu"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_TEXT_VIEW &&
+      if (pspec->owner_type == SIT_TYPE_TEXT_VIEW &&
           g_str_equal (pspec->name, "im-module"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_TREE_SELECTION &&
+      if (pspec->owner_type == SIT_TYPE_TREE_SELECTION &&
           g_str_equal (pspec->name, "mode")) /* requires a treeview */
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_TREE_VIEW &&
+      if (pspec->owner_type == SIT_TYPE_TREE_VIEW &&
           g_str_equal (pspec->name, "headers-clickable")) /* requires columns */
         continue;
 
       /* This one has a special-purpose default value */
-      if (g_type_is_a (type, GTK_TYPE_DIALOG) &&
+      if (g_type_is_a (type, SIT_TYPE_DIALOG) &&
           g_str_equal (pspec->name, "use-header-bar"))
         continue;
 
-      if (g_type_is_a (type, GTK_TYPE_ASSISTANT) &&
+      if (g_type_is_a (type, SIT_TYPE_ASSISTANT) &&
           g_str_equal (pspec->name, "use-header-bar"))
         continue;
 
-      if (g_type_is_a (type, GTK_TYPE_SHORTCUTS_SHORTCUT) &&
+      if (g_type_is_a (type, SIT_TYPE_SHORTCUTS_SHORTCUT) &&
           g_str_equal (pspec->name, "accelerator"))
         continue;
 
-      if (g_type_is_a (type, GTK_TYPE_SHORTCUT_LABEL) &&
+      if (g_type_is_a (type, SIT_TYPE_SHORTCUT_LABEL) &&
           g_str_equal (pspec->name, "accelerator"))
         continue;
 
-      if (g_type_is_a (type, GTK_TYPE_FONT_CHOOSER) &&
+      if (g_type_is_a (type, SIT_TYPE_FONT_CHOOSER) &&
           g_str_equal (pspec->name, "font"))
         continue;
 
       /* these depend on the min-content- properties in a way that breaks our test */
-      if (g_type_is_a (type, GTK_TYPE_SCROLLED_WINDOW) &&
+      if (g_type_is_a (type, SIT_TYPE_SCROLLED_WINDOW) &&
           (g_str_equal (pspec->name, "max-content-width") ||
            g_str_equal (pspec->name, "max-content-height")))
         continue;
 
       /* expanding only works if rows are expandable */
-      if (g_type_is_a (type, GTK_TYPE_TREE_LIST_ROW) &&
+      if (g_type_is_a (type, SIT_TYPE_TREE_LIST_ROW) &&
           g_str_equal (pspec->name, "expanded"))
         continue;
 
       /* can't select items without an underlying, populated model */
-      if (g_type_is_a (type, GTK_TYPE_SINGLE_SELECTION) &&
+      if (g_type_is_a (type, SIT_TYPE_SINGLE_SELECTION) &&
           (g_str_equal (pspec->name, "selected") ||
            g_str_equal (pspec->name, "selected-item")))
         continue;
 
       /* can't select items without an underlying, populated model */
-      if (g_type_is_a (type, GTK_TYPE_DROP_DOWN) &&
+      if (g_type_is_a (type, SIT_TYPE_DROP_DOWN) &&
           g_str_equal (pspec->name, "selected"))
         continue;
 
        /* can't set position without a notebook */
-      if (g_type_is_a (type, GTK_TYPE_NOTEBOOK_PAGE) &&
+      if (g_type_is_a (type, SIT_TYPE_NOTEBOOK_PAGE) &&
           g_str_equal (pspec->name, "position"))
         continue;
 
-      if (pspec->owner_type == GTK_TYPE_TREE_VIEW_COLUMN &&
+      if (pspec->owner_type == SIT_TYPE_TREE_VIEW_COLUMN &&
           g_str_equal (pspec->name, "widget"))
         continue;
 
       /* Interface does not do explicit notify, so we can't fix it */
-      if (pspec->owner_type == GTK_TYPE_SCROLLABLE &&
+      if (pspec->owner_type == SIT_TYPE_SCROLLABLE &&
           (g_str_equal (pspec->name, "hadjustment") ||
            g_str_equal (pspec->name, "vadjustment")))
         continue;
 
       /* deprecated, not getting fixed */
-      if (pspec->owner_type == GTK_TYPE_CELL_RENDERER_SPIN &&
+      if (pspec->owner_type == SIT_TYPE_CELL_RENDERER_SPIN &&
           g_str_equal (pspec->name, "adjustment"))
         continue;
 
@@ -802,10 +802,10 @@ main (int argc, char **argv)
   guint i;
   int result;
 
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types();
 
-  otypes = gtk_test_list_all_types (NULL);
+  otypes = sit_test_list_all_types (NULL);
   for (i = 0; otypes[i]; i++)
     {
       char *testname;

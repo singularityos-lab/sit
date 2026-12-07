@@ -7,10 +7,10 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_TYPE_PATH_SWEEP (gtk_path_sweep_get_type ())
-G_DECLARE_FINAL_TYPE (GtkPathSweep, gtk_path_sweep, GTK, PATH_SWEEP, GtkWidget)
+#define SIT_TYPE_PATH_SWEEP (sit_path_sweep_get_type ())
+G_DECLARE_FINAL_TYPE (SitPathSweep, sit_path_sweep, SIT, PATH_SWEEP, SitWidget)
 
 #define POINT_SIZE 8
 
@@ -20,9 +20,9 @@ enum {
   N_PROPS
 };
 
-struct _GtkPathSweep
+struct _SitPathSweep
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GskPath *path;
   graphene_rect_t bounds;
@@ -30,14 +30,14 @@ struct _GtkPathSweep
   gboolean in;
 };
 
-struct _GtkPathSweepClass
+struct _SitPathSweepClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
-G_DEFINE_TYPE (GtkPathSweep, gtk_path_sweep, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (SitPathSweep, sit_path_sweep, SIT_TYPE_WIDGET)
 
 static gboolean
 intersection_cb (GskPath             *path1,
@@ -68,20 +68,20 @@ get_intersection_path (GskPath *path1,
 }
 
 static void
-gtk_path_sweep_snapshot (GtkWidget   *widget,
-                        GtkSnapshot *snapshot)
+sit_path_sweep_snapshot (SitWidget   *widget,
+                        SitSnapshot *snapshot)
 {
-  GtkPathSweep *self = GTK_PATH_SWEEP (widget);
+  SitPathSweep *self = SIT_PATH_SWEEP (widget);
   GskStroke *stroke;
 
   if (self->path == NULL)
     return;
 
-  gtk_snapshot_save (snapshot);
+  sit_snapshot_save (snapshot);
 
   stroke = gsk_stroke_new (2.0);
 
-  gtk_snapshot_append_stroke (snapshot, self->path, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
+  sit_snapshot_append_stroke (snapshot, self->path, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
 
   if (self->in)
     {
@@ -96,12 +96,12 @@ gtk_path_sweep_snapshot (GtkWidget   *widget,
       gsk_path_builder_line_to (builder, bounds.origin.x + bounds.size.width, bounds.origin.y + self->y_pos);
       line = gsk_path_builder_free_to_path (builder);
 
-      gtk_snapshot_append_stroke (snapshot, line, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
+      sit_snapshot_append_stroke (snapshot, line, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
 
       isecs = get_intersection_path (self->path, line);
 
-      gtk_snapshot_append_fill (snapshot, isecs, GSK_FILL_RULE_WINDING, &(GdkRGBA) { 1, 0, 0, 1 });
-      gtk_snapshot_append_stroke (snapshot, isecs, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
+      sit_snapshot_append_fill (snapshot, isecs, GSK_FILL_RULE_WINDING, &(GdkRGBA) { 1, 0, 0, 1 });
+      sit_snapshot_append_stroke (snapshot, isecs, stroke, &(GdkRGBA) { 0, 0, 0, 1 });
 
       gsk_path_unref (isecs);
       gsk_path_unref (line);
@@ -109,28 +109,28 @@ gtk_path_sweep_snapshot (GtkWidget   *widget,
 
   gsk_stroke_free (stroke);
 
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 }
 
 static void
-gtk_path_sweep_measure (GtkWidget      *widget,
-                        GtkOrientation  orientation,
+sit_path_sweep_measure (SitWidget      *widget,
+                        SitOrientation  orientation,
                         int             for_size,
                         int            *minimum,
                         int            *natural,
                         int            *minimum_baseline,
                         int            *natural_baseline)
 {
-  GtkPathSweep *self = GTK_PATH_SWEEP (widget);
+  SitPathSweep *self = SIT_PATH_SWEEP (widget);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     *minimum = *natural = (int) ceilf (self->bounds.size.width);
   else
     *minimum = *natural = (int) ceilf (self->bounds.size.height);
 }
 
 static void
-gtk_path_sweep_set_path (GtkPathSweep *self,
+sit_path_sweep_set_path (SitPathSweep *self,
                         GskPath     *path)
 {
   if (self->path == path)
@@ -148,24 +148,24 @@ gtk_path_sweep_set_path (GtkPathSweep *self,
       gsk_stroke_free (stroke);
     }
 
-  gtk_widget_queue_resize (GTK_WIDGET (self));
+  sit_widget_queue_resize (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PATH]);
 }
 
 static void
-gtk_path_sweep_set_property (GObject      *object,
+sit_path_sweep_set_property (GObject      *object,
                             guint         prop_id,
                             const GValue *value,
                             GParamSpec   *pspec)
 
 {
-  GtkPathSweep *self = GTK_PATH_SWEEP (object);
+  SitPathSweep *self = SIT_PATH_SWEEP (object);
 
   switch (prop_id)
     {
     case PROP_PATH:
-      gtk_path_sweep_set_path (self, g_value_get_boxed (value));
+      sit_path_sweep_set_path (self, g_value_get_boxed (value));
       break;
 
     default:
@@ -175,12 +175,12 @@ gtk_path_sweep_set_property (GObject      *object,
 }
 
 static void
-gtk_path_sweep_get_property (GObject    *object,
+sit_path_sweep_get_property (GObject    *object,
                             guint       prop_id,
                             GValue     *value,
                             GParamSpec *pspec)
 {
-  GtkPathSweep *self = GTK_PATH_SWEEP (object);
+  SitPathSweep *self = SIT_PATH_SWEEP (object);
 
   switch (prop_id)
     {
@@ -195,27 +195,27 @@ gtk_path_sweep_get_property (GObject    *object,
 }
 
 static void
-gtk_path_sweep_dispose (GObject *object)
+sit_path_sweep_dispose (GObject *object)
 {
-  GtkPathSweep *self = GTK_PATH_SWEEP (object);
+  SitPathSweep *self = SIT_PATH_SWEEP (object);
 
   g_clear_pointer (&self->path, gsk_path_unref);
 
-  G_OBJECT_CLASS (gtk_path_sweep_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_path_sweep_parent_class)->dispose (object);
 }
 
 static void
-gtk_path_sweep_class_init (GtkPathSweepClass *klass)
+sit_path_sweep_class_init (SitPathSweepClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->dispose = gtk_path_sweep_dispose;
-  object_class->set_property = gtk_path_sweep_set_property;
-  object_class->get_property = gtk_path_sweep_get_property;
+  object_class->dispose = sit_path_sweep_dispose;
+  object_class->set_property = sit_path_sweep_set_property;
+  object_class->get_property = sit_path_sweep_get_property;
 
-  widget_class->snapshot = gtk_path_sweep_snapshot;
-  widget_class->measure = gtk_path_sweep_measure;
+  widget_class->snapshot = sit_path_sweep_snapshot;
+  widget_class->measure = sit_path_sweep_measure;
 
   properties[PROP_PATH] =
     g_param_spec_boxed ("path", NULL, NULL,
@@ -226,44 +226,44 @@ gtk_path_sweep_class_init (GtkPathSweepClass *klass)
 }
 
 static void
-motion_cb (GtkEventControllerMotion *controller,
+motion_cb (SitEventControllerMotion *controller,
            double                    x,
            double                    y,
            gpointer                  data)
 {
-  GtkPathSweep *self = data;
+  SitPathSweep *self = data;
 
   self->y_pos = y;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-enter_cb (GtkEventControllerMotion *controller,
+enter_cb (SitEventControllerMotion *controller,
           double                    x,
           double                    y,
           gpointer                  data)
 {
-  GtkPathSweep *self = data;
+  SitPathSweep *self = data;
 
   self->in = TRUE;
   self->y_pos = y;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-leave_cb (GtkEventControllerMotion *controller,
+leave_cb (SitEventControllerMotion *controller,
           gpointer                  data)
 {
-  GtkPathSweep *self = data;
+  SitPathSweep *self = data;
 
   self->in = FALSE;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-gtk_path_sweep_init (GtkPathSweep *self)
+sit_path_sweep_init (SitPathSweep *self)
 {
-  GtkEventController *controller;
+  SitEventController *controller;
 
   /* Data taken from
    * https://commons.wikimedia.org/wiki/Maps_of_the_world#/media/File:Simplified_blank_world_map_without_Antartica_(no_borders).svg
@@ -271,49 +271,49 @@ gtk_path_sweep_init (GtkPathSweep *self)
   GBytes *data = g_resources_lookup_data ("/path_sweep/path_world.txt", 0, NULL);
   GskPath *path = gsk_path_parse (g_bytes_get_data (data, NULL));
   g_bytes_unref (data);
-  gtk_path_sweep_set_path (self, path);
+  sit_path_sweep_set_path (self, path);
   gsk_path_unref (path);
 
-  controller = gtk_event_controller_motion_new ();
+  controller = sit_event_controller_motion_new ();
   g_signal_connect (controller, "motion", G_CALLBACK (motion_cb), self);
   g_signal_connect (controller, "enter", G_CALLBACK (enter_cb), self);
   g_signal_connect (controller, "leave", G_CALLBACK (leave_cb), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 }
 
-GtkWidget *
-gtk_path_sweep_new (void)
+SitWidget *
+sit_path_sweep_new (void)
 {
-  GtkPathSweep *self;
+  SitPathSweep *self;
 
-  self = g_object_new (GTK_TYPE_PATH_SWEEP, NULL);
+  self = g_object_new (SIT_TYPE_PATH_SWEEP, NULL);
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }
 
-GtkWidget *
-do_path_sweep (GtkWidget *do_widget)
+SitWidget *
+do_path_sweep (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkBuilder *builder;
+      SitBuilder *builder;
 
-      g_type_ensure (GTK_TYPE_PATH_SWEEP);
+      g_type_ensure (SIT_TYPE_PATH_SWEEP);
 
-      builder = gtk_builder_new_from_resource ("/path_sweep/path_sweep.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      builder = sit_builder_new_from_resource ("/path_sweep/path_sweep.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

@@ -1,25 +1,25 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-activate (GtkApplication* app,
+activate (SitApplication* app,
           gpointer        user_data)
 {
-  GtkWidget *window;
+  SitWidget *window;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Window");
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 200);
-  gtk_window_present (GTK_WINDOW (window));
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Window");
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 200);
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);

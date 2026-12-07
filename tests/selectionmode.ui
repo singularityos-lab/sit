@@ -11,30 +11,30 @@
       </item>
     </section>
   </menu>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="default-width">640</property>
     <property name="default-height">480</property>
     <child type="titlebar">
-      <object class="GtkHeaderBar" id="header">
+      <object class="SitHeaderBar" id="header">
         <child type="start">
-          <object class="GtkButton" id="headerbutton">
+          <object class="SitButton" id="headerbutton">
             <style>
               <class name="image-button"/>
             </style>
             <child>
-              <object class="GtkImage">
+              <object class="SitImage">
                 <property name="icon-name">emblem-system-symbolic</property>
               </object>
             </child>
           </object>
         </child>
         <child type="title">
-          <object class="GtkStack" id="titlestack">
+          <object class="SitStack" id="titlestack">
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">title</property>
                 <property name="child">
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="label">Docker Docker Docker</property>
                     <property name="ellipsize">end</property>
                   </object>
@@ -42,21 +42,21 @@
               </object>
             </child>
             <child>
-              <object class="GtkStackPage">
+              <object class="SitStackPage">
                 <property name="name">selection</property>
                 <property name="child">
-                  <object class="GtkMenuButton">
+                  <object class="SitMenuButton">
                     <property name="menu-model">selectionmenu</property>
                     <child>
-                      <object class="GtkBox">
+                      <object class="SitBox">
                         <property name="spacing">4</property>
                         <child>
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <property name="label">Click on items to select them</property>
                           </object>
                         </child>
                         <child>
-                          <object class="GtkImage">
+                          <object class="SitImage">
                             <property name="icon-name">pan-down-symbolic</property>
                           </object>
                         </child>
@@ -69,19 +69,19 @@
           </object>
         </child>
         <child type="end">
-          <object class="GtkButton" id="select-button">
+          <object class="SitButton" id="select-button">
             <style>
               <class name="image-button"/>
             </style>
             <child>
-              <object class="GtkImage">
+              <object class="SitImage">
                 <property name="icon-name">object-select-symbolic</property>
               </object>
             </child>
           </object>
         </child>
         <child type="end">
-          <object class="GtkButton" id="cancel-button">
+          <object class="SitButton" id="cancel-button">
             <property name="visible">0</property>
             <property name="label">Cancel</property>
           </object>
@@ -89,10 +89,10 @@
       </object>
     </child>
     <child>
-      <object class="GtkScrolledWindow">
+      <object class="SitScrolledWindow">
         <property name="hscrollbar-policy">never</property>
         <child>
-          <object class="GtkListBox" id="list">
+          <object class="SitListBox" id="list">
             <property name="selection-mode">none</property>
           </object>
         </child>

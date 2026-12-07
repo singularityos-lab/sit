@@ -244,7 +244,7 @@ static const char *allowed_backends;
  * You can also include a `*` in the list to try all remaining backends.
  *
  * This call must happen prior to functions that open a display, such
- * as [func@Gdk.Display.open], `gtk_init()`, or `gtk_init_check()`
+ * as [func@Gdk.Display.open], `sit_init()`, or `sit_init_check()`
  * in order to take effect.
  */
 void

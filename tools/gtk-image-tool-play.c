@@ -26,11 +26,11 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-image-tool.h"
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -41,29 +41,29 @@ quit_cb (GtkWidget *widget,
 }
 
 static void
-update_tooltip (GtkWidget    *widget,
+update_tooltip (SitWidget    *widget,
                 unsigned int  state)
 {
   char *text = g_strdup_printf ("State: %u", state);
-  gtk_widget_set_tooltip_text (widget, text);
+  sit_widget_set_tooltip_text (widget, text);
   g_free (text);
 }
 
 static void
-clicked (GtkGestureClick *click,
+clicked (SitGestureClick *click,
          int              n_press,
          double           x,
          double           y,
-         GtkSvg          *svg)
+         SitSvg          *svg)
 {
   unsigned int state;
-  GtkWidget *widget;
+  SitWidget *widget;
 
-  widget = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (click));
+  widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (click));
 
-  state = gtk_svg_get_state (svg);
+  state = sit_svg_get_state (svg);
 
-  if (gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (click)) == 1)
+  if (sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (click)) == 1)
     {
       if (state == 63)
         state = 0;
@@ -78,61 +78,61 @@ clicked (GtkGestureClick *click,
         state--;
     }
 
-  gtk_svg_set_state (svg, state);
+  sit_svg_set_state (svg, state);
   update_tooltip (widget, state);
 }
 
 static gboolean
-toggle_playing (GtkWidget *widget,
+toggle_playing (SitWidget *widget,
                 GVariant  *args,
                 gpointer   user_data)
 {
-  GtkSvg *svg;
+  SitSvg *svg;
   gboolean playing;
 
-  svg = GTK_SVG (gtk_picture_get_paintable (GTK_PICTURE (widget)));
+  svg = SIT_SVG (sit_picture_get_paintable (SIT_PICTURE (widget)));
   g_object_get (svg, "playing", &playing, NULL);
   g_object_set (svg, "playing", !playing, NULL);
   return TRUE;
 }
 
-static GtkSvg * load_animation_file (const char     *filename,
-                                     GtkSvgFeatures  features);
+static SitSvg * load_animation_file (const char     *filename,
+                                     SitSvgFeatures  features);
 
 static gboolean
-restart (GtkWidget *widget,
+restart (SitWidget *widget,
          GVariant  *args,
          gpointer   user_data)
 {
-  GtkSvg *svg;
+  SitSvg *svg;
   const char *filename;
-  GtkSvgFeatures features;
+  SitSvgFeatures features;
 
-  svg = GTK_SVG (gtk_picture_get_paintable (GTK_PICTURE (widget)));
-  features = gtk_svg_get_features (svg);
+  svg = SIT_SVG (sit_picture_get_paintable (SIT_PICTURE (widget)));
+  features = sit_svg_get_features (svg);
 
   filename = (const char *) g_object_get_data (G_OBJECT (widget), "filename");
 
   svg = load_animation_file (filename, features);
 
-  gtk_svg_set_frame_clock (svg, gtk_widget_get_frame_clock (widget));
+  sit_svg_set_frame_clock (svg, sit_widget_get_frame_clock (widget));
 
-  gtk_svg_play (svg);
-  gtk_picture_set_paintable (GTK_PICTURE (widget), GDK_PAINTABLE (svg));
+  sit_svg_play (svg);
+  sit_picture_set_paintable (SIT_PICTURE (widget), GDK_PAINTABLE (svg));
   g_object_unref (svg);
 
   return TRUE;
 }
 
 static void
-error_cb (GtkSvg *svg, GError *error)
+error_cb (SitSvg *svg, GError *error)
 {
-  if (error->domain == GTK_SVG_ERROR)
+  if (error->domain == SIT_SVG_ERROR)
     {
-      const GtkSvgLocation *start = gtk_svg_error_get_start (error);
-      const GtkSvgLocation *end = gtk_svg_error_get_end (error);
-      const char *element = gtk_svg_error_get_element (error);
-      const char *attribute = gtk_svg_error_get_attribute (error);
+      const SitSvgLocation *start = sit_svg_error_get_start (error);
+      const SitSvgLocation *end = sit_svg_error_get_end (error);
+      const char *element = sit_svg_error_get_element (error);
+      const char *attribute = sit_svg_error_get_attribute (error);
 
       if (start)
         {
@@ -153,15 +153,15 @@ error_cb (GtkSvg *svg, GError *error)
   g_print ("%s\n", error->message);
 }
 
-static GtkSvg *
+static SitSvg *
 load_animation_file (const char     *filename,
-                     GtkSvgFeatures  features)
+                     SitSvgFeatures  features)
 {
   char *contents;
   size_t length;
   GBytes *bytes;
   GError *error = NULL;
-  GtkSvg *svg;
+  SitSvg *svg;
 
   if (!g_file_get_contents (filename, &contents, &length, &error))
     {
@@ -171,10 +171,10 @@ load_animation_file (const char     *filename,
 
   bytes = g_bytes_new_take (contents, length);
 
-  svg = gtk_svg_new ();
-  gtk_svg_set_features (svg, features);
+  svg = sit_svg_new ();
+  sit_svg_set_features (svg, features);
   g_signal_connect (svg, "error", G_CALLBACK (error_cb), NULL);
-  gtk_svg_load_from_bytes (svg, bytes);
+  sit_svg_load_from_bytes (svg, bytes);
 
   g_bytes_unref (bytes);
 
@@ -185,18 +185,18 @@ static void
 show_files (char           **filenames,
             gboolean         decorated,
             int              size,
-            GtkSvgFeatures   features)
+            SitSvgFeatures   features)
 {
-  GtkWidget *sw;
-  GtkWidget *window;
+  SitWidget *sw;
+  SitWidget *window;
   gboolean done = FALSE;
   GString *title;
-  GtkWidget *box;
+  SitWidget *box;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  gtk_widget_realize (window);
+  sit_widget_realize (window);
 
   title = g_string_new ("");
   for (int i = 0; i < g_strv_length (filenames); i++)
@@ -210,83 +210,83 @@ show_files (char           **filenames,
       g_free (name);
     }
 
-  gtk_window_set_decorated (GTK_WINDOW (window), decorated);
-  gtk_window_set_resizable (GTK_WINDOW (window), decorated);
+  sit_window_set_decorated (SIT_WINDOW (window), decorated);
+  sit_window_set_resizable (SIT_WINDOW (window), decorated);
 
-  gtk_window_set_title (GTK_WINDOW (window), title->str);
+  sit_window_set_title (SIT_WINDOW (window), title->str);
   g_string_free (title, TRUE);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (sw), TRUE);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_propagate_natural_width (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (sw), TRUE);
 
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), box);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), box);
 
   for (int i = 0; i < g_strv_length (filenames); i++)
     {
-      GtkSvg *svg;
-      GtkWidget *picture;
-      GtkEventController *click;
-      GtkEventController *shortcuts;
-      GtkShortcutTrigger *trigger;
-      GtkShortcutAction *action;
+      SitSvg *svg;
+      SitWidget *picture;
+      SitEventController *click;
+      SitEventController *shortcuts;
+      SitShortcutTrigger *trigger;
+      SitShortcutAction *action;
 
       svg = load_animation_file (filenames[i], features);
 
-      gtk_svg_set_frame_clock (svg, gtk_widget_get_frame_clock (window));
+      sit_svg_set_frame_clock (svg, sit_widget_get_frame_clock (window));
 
-      gtk_svg_play (svg);
+      sit_svg_play (svg);
 
       if (size == 0)
         {
-          picture = gtk_picture_new_for_paintable (GDK_PAINTABLE (svg));
-          gtk_picture_set_can_shrink (GTK_PICTURE (picture), FALSE);
-          gtk_picture_set_content_fit (GTK_PICTURE (picture), GTK_CONTENT_FIT_CONTAIN);
-          gtk_widget_set_hexpand (picture, TRUE);
-          gtk_widget_set_vexpand (picture, TRUE);
+          picture = sit_picture_new_for_paintable (GDK_PAINTABLE (svg));
+          sit_picture_set_can_shrink (SIT_PICTURE (picture), FALSE);
+          sit_picture_set_content_fit (SIT_PICTURE (picture), SIT_CONTENT_FIT_CONTAIN);
+          sit_widget_set_hexpand (picture, TRUE);
+          sit_widget_set_vexpand (picture, TRUE);
         }
       else
         {
-          picture = gtk_image_new_from_paintable (GDK_PAINTABLE (svg));
-          gtk_image_set_pixel_size (GTK_IMAGE (picture), size);
+          picture = sit_image_new_from_paintable (GDK_PAINTABLE (svg));
+          sit_image_set_pixel_size (SIT_IMAGE (picture), size);
         }
 
       g_object_set_data_full (G_OBJECT (picture), "filename", g_strdup (filenames[i]), g_free);
 
-      click = GTK_EVENT_CONTROLLER (gtk_gesture_click_new ());
-      gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (click), 0);
+      click = SIT_EVENT_CONTROLLER (sit_gesture_click_new ());
+      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (click), 0);
       g_signal_connect (click, "pressed", G_CALLBACK (clicked), svg);
-      gtk_widget_add_controller (picture, click);
+      sit_widget_add_controller (picture, click);
 
-      shortcuts = gtk_shortcut_controller_new ();
-      gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (shortcuts), GTK_SHORTCUT_SCOPE_GLOBAL);
+      shortcuts = sit_shortcut_controller_new ();
+      sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (shortcuts), SIT_SHORTCUT_SCOPE_GLOBAL);
 
-      trigger = gtk_alternative_trigger_new (
-                  gtk_keyval_trigger_new (GDK_KEY_AudioPlay, 0),
-                  gtk_keyval_trigger_new (GDK_KEY_P, GDK_CONTROL_MASK));
-      action = gtk_callback_action_new (toggle_playing, NULL, NULL);
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (shortcuts), gtk_shortcut_new (trigger, action));
-      trigger = gtk_alternative_trigger_new (
-                  gtk_keyval_trigger_new (GDK_KEY_AudioRewind, 0),
-                  gtk_keyval_trigger_new (GDK_KEY_R, GDK_CONTROL_MASK));
-      action = gtk_callback_action_new (restart, NULL, NULL);
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (shortcuts), gtk_shortcut_new (trigger, action));
-      gtk_widget_add_controller (picture, shortcuts);
+      trigger = sit_alternative_trigger_new (
+                  sit_keyval_trigger_new (GDK_KEY_AudioPlay, 0),
+                  sit_keyval_trigger_new (GDK_KEY_P, GDK_CONTROL_MASK));
+      action = sit_callback_action_new (toggle_playing, NULL, NULL);
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (shortcuts), sit_shortcut_new (trigger, action));
+      trigger = sit_alternative_trigger_new (
+                  sit_keyval_trigger_new (GDK_KEY_AudioRewind, 0),
+                  sit_keyval_trigger_new (GDK_KEY_R, GDK_CONTROL_MASK));
+      action = sit_callback_action_new (restart, NULL, NULL);
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (shortcuts), sit_shortcut_new (trigger, action));
+      sit_widget_add_controller (picture, shortcuts);
 
       if (i > 0)
-        gtk_box_append (GTK_BOX (box), gtk_separator_new (GTK_ORIENTATION_VERTICAL));
-      gtk_box_append (GTK_BOX (box), picture);
+        sit_box_append (SIT_BOX (box), sit_separator_new (SIT_ORIENTATION_VERTICAL));
+      sit_box_append (SIT_BOX (box), picture);
 
-      update_tooltip (picture, gtk_svg_get_state (svg));
+      update_tooltip (picture, sit_svg_get_state (svg));
 
       g_object_unref (svg);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);
@@ -315,7 +315,7 @@ do_play (int          *argc,
     { NULL, }
   };
   GError *error = NULL;
-  GtkSvgFeatures features;
+  SitSvgFeatures features;
 
   g_set_prgname ("gtk4-image-tool play");
   context = g_option_context_new (NULL);
@@ -338,10 +338,10 @@ do_play (int          *argc,
       exit (1);
     }
 
-  features = (allow_animations ? GTK_SVG_ANIMATIONS : 0) |
-             (allow_system ? GTK_SVG_SYSTEM_RESOURCES : 0) |
-             (allow_external ? GTK_SVG_EXTERNAL_RESOURCES : 0) |
-             (allow_extensions ? GTK_SVG_EXTENSIONS : 0);
+  features = (allow_animations ? SIT_SVG_ANIMATIONS : 0) |
+             (allow_system ? SIT_SVG_SYSTEM_RESOURCES : 0) |
+             (allow_external ? SIT_SVG_EXTERNAL_RESOURCES : 0) |
+             (allow_extensions ? SIT_SVG_EXTENSIONS : 0);
 
   show_files (filenames, decorated, size, features);
 

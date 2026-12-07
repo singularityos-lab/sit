@@ -1,114 +1,114 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 static GdkContentProvider *
-prepare (GtkDragSource *source,
+prepare (SitDragSource *source,
          double         x,
          double         y,
-         GtkWidget     *row)
+         SitWidget     *row)
 {
-  return gdk_content_provider_new_typed (GTK_TYPE_LIST_BOX_ROW, row);
+  return gdk_content_provider_new_typed (SIT_TYPE_LIST_BOX_ROW, row);
 }
 
 static void
-drag_begin (GtkDragSource *source,
+drag_begin (SitDragSource *source,
             GdkDrag       *drag,
-            GtkWidget      *widget)
+            SitWidget      *widget)
 {
-  GtkWidget *row;
-  GtkAllocation alloc;
+  SitWidget *row;
+  SitAllocation alloc;
   GdkPaintable *paintable;
   double x, y;
 
-  row = gtk_widget_get_ancestor (widget, GTK_TYPE_LIST_BOX_ROW);
-  gtk_widget_get_allocation (row, &alloc);
+  row = sit_widget_get_ancestor (widget, SIT_TYPE_LIST_BOX_ROW);
+  sit_widget_get_allocation (row, &alloc);
 
-  paintable = gtk_widget_paintable_new (row);
-  gtk_widget_translate_coordinates (widget, row, 0, 0, &x, &y);
-  gtk_drag_source_set_icon (source, paintable, -x, -y);
+  paintable = sit_widget_paintable_new (row);
+  sit_widget_translate_coordinates (widget, row, 0, 0, &x, &y);
+  sit_drag_source_set_icon (source, paintable, -x, -y);
 
   g_object_unref (paintable);
 }
 
 static gboolean
-drag_drop (GtkDropTarget *dest,
+drag_drop (SitDropTarget *dest,
            const GValue  *value,
            double         x,
            double         y,
            gpointer       data)
 {
-  GtkWidget *target = data;
-  GtkWidget *source;
+  SitWidget *target = data;
+  SitWidget *source;
   int pos;
 
   source = g_value_get_object (value);
   if (source == NULL)
     return FALSE;
 
-  pos = gtk_list_box_row_get_index (GTK_LIST_BOX_ROW (target));
+  pos = sit_list_box_row_get_index (SIT_LIST_BOX_ROW (target));
   if (source == target)
     return FALSE;
 
   g_object_ref (source);
-  gtk_box_remove (GTK_BOX (gtk_widget_get_parent (source)), source);
-  gtk_list_box_insert (GTK_LIST_BOX (gtk_widget_get_parent (target)), source, pos);
+  sit_box_remove (SIT_BOX (sit_widget_get_parent (source)), source);
+  sit_list_box_insert (SIT_LIST_BOX (sit_widget_get_parent (target)), source, pos);
   g_object_unref (source);
 
   return TRUE;
 }
 
-static GtkWidget *
+static SitWidget *
 create_row (const char *text)
 {
-  GtkWidget *row, *box, *label, *image;
-  GtkDragSource *source;
-  GtkDropTarget *dest;
+  SitWidget *row, *box, *label, *image;
+  SitDragSource *source;
+  SitDropTarget *dest;
 
-  row = gtk_list_box_row_new (); 
-  image = gtk_image_new_from_icon_name ("open-menu-symbolic");
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  row = sit_list_box_row_new (); 
+  image = sit_image_new_from_icon_name ("open-menu-symbolic");
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
   g_object_set (box, "margin-start", 10, "margin-end", 10, NULL);
-  label = gtk_label_new (text);
-  gtk_list_box_row_set_child (GTK_LIST_BOX_ROW (row), box);
-  gtk_widget_set_hexpand (label, TRUE);
-  gtk_box_append (GTK_BOX (box), label);
-  gtk_box_append (GTK_BOX (box), image);
+  label = sit_label_new (text);
+  sit_list_box_row_set_child (SIT_LIST_BOX_ROW (row), box);
+  sit_widget_set_hexpand (label, TRUE);
+  sit_box_append (SIT_BOX (box), label);
+  sit_box_append (SIT_BOX (box), image);
 
-  source = gtk_drag_source_new ();
-  gtk_drag_source_set_actions (source, GDK_ACTION_MOVE);
+  source = sit_drag_source_new ();
+  sit_drag_source_set_actions (source, GDK_ACTION_MOVE);
   g_signal_connect (source, "drag-begin", G_CALLBACK (drag_begin), image);
   g_signal_connect (source, "prepare", G_CALLBACK (prepare), row);
-  gtk_widget_add_controller (image, GTK_EVENT_CONTROLLER (source));
+  sit_widget_add_controller (image, SIT_EVENT_CONTROLLER (source));
 
-  dest = gtk_drop_target_new (GTK_TYPE_LIST_BOX_ROW, GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (SIT_TYPE_LIST_BOX_ROW, GDK_ACTION_MOVE);
   g_signal_connect (dest, "drop", G_CALLBACK (drag_drop), row);
-  gtk_widget_add_controller (GTK_WIDGET (row), GTK_EVENT_CONTROLLER (dest));
+  sit_widget_add_controller (SIT_WIDGET (row), SIT_EVENT_CONTROLLER (dest));
 
   return row;
 }
 
 static void
-on_row_activated (GtkListBox *self,
-                  GtkWidget  *child)
+on_row_activated (SitListBox *self,
+                  SitWidget  *child)
 {
   const char *id;
-  id = g_object_get_data (G_OBJECT (gtk_list_box_row_get_child (GTK_LIST_BOX_ROW (child))), "id");
+  id = g_object_get_data (G_OBJECT (sit_list_box_row_get_child (SIT_LIST_BOX_ROW (child))), "id");
   g_message ("Row activated %p: %s", child, id);
 }
 
 static void
-on_selected_children_changed (GtkListBox *self)
+on_selected_children_changed (SitListBox *self)
 {
   g_message ("Selection changed");
 }
 
 static void
-selection_mode_changed (GtkComboBox *combo, gpointer data)
+selection_mode_changed (SitComboBox *combo, gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_list_box_set_selection_mode (list, gtk_combo_box_get_active (combo));
+  sit_list_box_set_selection_mode (list, sit_combo_box_get_active (combo));
 }
 
 static const char *css =
@@ -120,64 +120,64 @@ static const char *css =
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *list, *sw, *row;
-  GtkWidget *hbox, *vbox, *combo, *button;
+  SitWidget *window, *list, *sw, *row;
+  SitWidget *hbox, *vbox, *combo, *button;
   int i;
   char *text;
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (provider, css, -1);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (provider), 800);
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), -1, 300);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (provider, css, -1);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), -1, 300);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 12);
-  gtk_window_set_child (GTK_WINDOW (window), hbox);
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_widget_set_margin_start (vbox, 12);
-  gtk_widget_set_margin_end (vbox, 12);
-  gtk_widget_set_margin_top (vbox, 12);
-  gtk_widget_set_margin_bottom (vbox, 12);
-  gtk_box_append (GTK_BOX (hbox), vbox);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 12);
+  sit_window_set_child (SIT_WINDOW (window), hbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
+  sit_widget_set_margin_start (vbox, 12);
+  sit_widget_set_margin_end (vbox, 12);
+  sit_widget_set_margin_top (vbox, 12);
+  sit_widget_set_margin_bottom (vbox, 12);
+  sit_box_append (SIT_BOX (hbox), vbox);
 
-  list = gtk_list_box_new ();
-  gtk_list_box_set_selection_mode (GTK_LIST_BOX (list), GTK_SELECTION_NONE);
+  list = sit_list_box_new ();
+  sit_list_box_set_selection_mode (SIT_LIST_BOX (list), SIT_SELECTION_NONE);
 
   g_signal_connect (list, "row-activated", G_CALLBACK (on_row_activated), NULL);
   g_signal_connect (list, "selected-rows-changed", G_CALLBACK (on_selected_children_changed), NULL);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (sw, TRUE);
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw), GTK_POLICY_NEVER, GTK_POLICY_ALWAYS);
-  gtk_box_append (GTK_BOX (hbox), sw);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), list);
+  sw = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (sw, TRUE);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw), SIT_POLICY_NEVER, SIT_POLICY_ALWAYS);
+  sit_box_append (SIT_BOX (hbox), sw);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), list);
 
-  button = gtk_check_button_new_with_label ("Activate on single click");
+  button = sit_check_button_new_with_label ("Activate on single click");
   g_object_bind_property (list, "activate-on-single-click",
                           button, "active",
                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
-  gtk_box_append (GTK_BOX (vbox), button);
+  sit_box_append (SIT_BOX (vbox), button);
 
-  combo = gtk_combo_box_text_new ();
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "None");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Single");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Browse");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Multiple");
+  combo = sit_combo_box_text_new ();
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "None");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Single");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Browse");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Multiple");
   g_signal_connect (combo, "changed", G_CALLBACK (selection_mode_changed), list);
-  gtk_box_append (GTK_BOX (vbox), combo);
-  gtk_combo_box_set_active (GTK_COMBO_BOX (combo), gtk_list_box_get_selection_mode (GTK_LIST_BOX (list)));
+  sit_box_append (SIT_BOX (vbox), combo);
+  sit_combo_box_set_active (SIT_COMBO_BOX (combo), sit_list_box_get_selection_mode (SIT_LIST_BOX (list)));
 
   for (i = 0; i < 20; i++)
     {
       text = g_strdup_printf ("Row %d", i);
       row = create_row (text);
-      gtk_list_box_insert (GTK_LIST_BOX (list), row, -1);
+      sit_list_box_insert (SIT_LIST_BOX (list), row, -1);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (TRUE)
     g_main_context_iteration (NULL, TRUE);

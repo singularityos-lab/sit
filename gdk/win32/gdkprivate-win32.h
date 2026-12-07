@@ -312,7 +312,7 @@ void gdk_win32_surface_resize (GdkSurface *surface,
                                int         width,
                                int         height);
 
-BOOL WINAPI GtkShowSurfaceHWND (GdkSurface *surface,
+BOOL WINAPI SitShowSurfaceHWND (GdkSurface *surface,
                                 int        cmd_show);
 
 /* Session management */

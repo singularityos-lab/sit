@@ -20,7 +20,7 @@
 #include "config.h"
 #include <stdio.h>
 #include <string.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define DEF_PAD_SMALL 6
 
@@ -28,11 +28,11 @@
 
 typedef struct _CalendarData
 {
-  GtkWidget *calendar_widget;
-  GtkWidget *prev2_sig;
-  GtkWidget *prev_sig;
-  GtkWidget *last_sig;
-  GtkWidget *month;
+  SitWidget *calendar_widget;
+  SitWidget *prev2_sig;
+  SitWidget *prev_sig;
+  SitWidget *last_sig;
+  SitWidget *month;
 } CalendarData;
 
 enum
@@ -45,7 +45,7 @@ enum
 };
 
 /*
- * GtkCalendar
+ * SitCalendar
  */
 
 static char *
@@ -55,7 +55,7 @@ calendar_date_to_string (CalendarData *data,
   GDateTime *date;
   char *str;
 
-  date = gtk_calendar_get_date (GTK_CALENDAR (data->calendar_widget));
+  date = sit_calendar_get_date (SIT_CALENDAR (data->calendar_widget));
   str = g_date_time_format (date, format);
 
   g_date_time_unref (date);
@@ -69,16 +69,16 @@ calendar_set_signal_strings (char         *sig_str,
 {
   const char *prev_sig;
 
-  prev_sig = gtk_label_get_text (GTK_LABEL (data->prev_sig));
-  gtk_label_set_text (GTK_LABEL (data->prev2_sig), prev_sig);
+  prev_sig = sit_label_get_text (SIT_LABEL (data->prev_sig));
+  sit_label_set_text (SIT_LABEL (data->prev2_sig), prev_sig);
 
-  prev_sig = gtk_label_get_text (GTK_LABEL (data->last_sig));
-  gtk_label_set_text (GTK_LABEL (data->prev_sig), prev_sig);
-  gtk_label_set_text (GTK_LABEL (data->last_sig), sig_str);
+  prev_sig = sit_label_get_text (SIT_LABEL (data->last_sig));
+  sit_label_set_text (SIT_LABEL (data->prev_sig), prev_sig);
+  sit_label_set_text (SIT_LABEL (data->last_sig), sig_str);
 }
 
 static void
-calendar_day_selected (GtkWidget    *widget,
+calendar_day_selected (SitWidget    *widget,
                             CalendarData *data)
 {
   char *str = calendar_date_to_string (data, "day-selected: %c");
@@ -87,7 +87,7 @@ calendar_day_selected (GtkWidget    *widget,
 }
 
 static void
-calendar_prev_month (GtkWidget    *widget,
+calendar_prev_month (SitWidget    *widget,
                           CalendarData *data)
 {
   char *str = calendar_date_to_string (data, "prev-month: %c");
@@ -96,7 +96,7 @@ calendar_prev_month (GtkWidget    *widget,
 }
 
 static void
-calendar_next_month (GtkWidget    *widget,
+calendar_next_month (SitWidget    *widget,
                      CalendarData *data)
 {
   char *str = calendar_date_to_string (data, "next-month: %c");
@@ -106,7 +106,7 @@ calendar_next_month (GtkWidget    *widget,
 }
 
 static void
-calendar_prev_year (GtkWidget    *widget,
+calendar_prev_year (SitWidget    *widget,
                     CalendarData *data)
 {
   char *str = calendar_date_to_string (data, "prev-year: %c");
@@ -115,7 +115,7 @@ calendar_prev_year (GtkWidget    *widget,
 }
 
 static void
-calendar_next_year (GtkWidget    *widget,
+calendar_next_year (SitWidget    *widget,
                     CalendarData *data)
 {
   char *str = calendar_date_to_string (data, "next-year: %c");
@@ -124,28 +124,28 @@ calendar_next_year (GtkWidget    *widget,
 }
 
 static void
-flag_toggled_cb (GtkCheckButton *button,
+flag_toggled_cb (SitCheckButton *button,
                  gpointer        user_data)
 {
   struct {
     const char *prop_name;
     const char *label;
-    GtkWidget *calendar;
+    SitWidget *calendar;
   } *data = user_data;
 
   g_object_set (G_OBJECT (data->calendar), data->prop_name,
-                gtk_check_button_get_active (GTK_CHECK_BUTTON (button)),
+                sit_check_button_get_active (SIT_CHECK_BUTTON (button)),
                 NULL);
 }
 
-static GtkWidget*
+static SitWidget*
 create_frame (const char *caption,
-              GtkWidget  *child,
-              GtkAlign    halign,
-              GtkAlign    valign)
+              SitWidget  *child,
+              SitAlign    halign,
+              SitAlign    valign)
 {
-  GtkWidget *frame = gtk_frame_new ("");
-  GtkWidget *label = gtk_frame_get_label_widget (GTK_FRAME (frame));
+  SitWidget *frame = sit_frame_new ("");
+  SitWidget *label = sit_frame_get_label_widget (SIT_FRAME (frame));
 
   g_object_set (child,
                 "margin-top", 6,
@@ -155,15 +155,15 @@ create_frame (const char *caption,
                 "halign", halign,
                 "valign", valign,
                 NULL);
-  gtk_label_set_markup (GTK_LABEL (label), caption);
+  sit_label_set_markup (SIT_LABEL (label), caption);
 
-  gtk_frame_set_child (GTK_FRAME (frame), child);
+  sit_frame_set_child (SIT_FRAME (frame), child);
 
   return frame;
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -178,15 +178,15 @@ create_calendar(void)
 {
   static CalendarData calendar_data;
 
-  GtkWidget *window, *hpaned, *vbox, *rpane, *hbox;
-  GtkWidget *calendar = gtk_calendar_new ();
-  GtkWidget *button;
-  GtkWidget *frame, *label, *bbox;
+  SitWidget *window, *hpaned, *vbox, *rpane, *hbox;
+  SitWidget *calendar = sit_calendar_new ();
+  SitWidget *button;
+  SitWidget *frame, *label, *bbox;
   int i;
   struct {
     const char *prop_name;
     const char *label;
-    GtkWidget *calendar;
+    SitWidget *calendar;
   } flags[] = {
     { "show-heading", "Show Heading", calendar },
     { "show-day-names", "Show Day Names", calendar },
@@ -194,23 +194,23 @@ create_calendar(void)
   };
   gboolean done = FALSE;
 
-  window = gtk_window_new ();
-  gtk_window_set_hide_on_close (GTK_WINDOW (window), TRUE);
-  gtk_window_set_title (GTK_WINDOW (window), "GtkCalendar Example");
+  window = sit_window_new ();
+  sit_window_set_hide_on_close (SIT_WINDOW (window), TRUE);
+  sit_window_set_title (SIT_WINDOW (window), "SitCalendar Example");
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  hpaned = gtk_paned_new (GTK_ORIENTATION_HORIZONTAL);
-  gtk_widget_set_vexpand (hpaned, TRUE);
+  hpaned = sit_paned_new (SIT_ORIENTATION_HORIZONTAL);
+  sit_widget_set_vexpand (hpaned, TRUE);
 
   /* Calendar widget */
 
   calendar_data.calendar_widget = calendar;
-  frame = create_frame ("<b>Calendar</b>", calendar, GTK_ALIGN_CENTER, GTK_ALIGN_CENTER);
-  gtk_paned_set_start_child (GTK_PANED (hpaned), frame);
-  gtk_paned_set_resize_start_child (GTK_PANED (hpaned), TRUE);
-  gtk_paned_set_shrink_start_child (GTK_PANED (hpaned), FALSE);
+  frame = create_frame ("<b>Calendar</b>", calendar, SIT_ALIGN_CENTER, SIT_ALIGN_CENTER);
+  sit_paned_set_start_child (SIT_PANED (hpaned), frame);
+  sit_paned_set_resize_start_child (SIT_PANED (hpaned), TRUE);
+  sit_paned_set_shrink_start_child (SIT_PANED (hpaned), FALSE);
 
-  gtk_calendar_mark_day (GTK_CALENDAR (calendar), 19);	
+  sit_calendar_mark_day (SIT_CALENDAR (calendar), 19);	
 
   g_signal_connect (calendar, "day-selected", 
 		    G_CALLBACK (calendar_day_selected),
@@ -228,34 +228,34 @@ create_calendar(void)
 		    G_CALLBACK (calendar_next_year),
 		    &calendar_data);
 
-  rpane = gtk_box_new (GTK_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
-  gtk_paned_set_end_child (GTK_PANED (hpaned), rpane);
-  gtk_paned_set_resize_end_child (GTK_PANED (hpaned), FALSE);
-  gtk_paned_set_shrink_end_child (GTK_PANED (hpaned), FALSE);
+  rpane = sit_box_new (SIT_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
+  sit_paned_set_end_child (SIT_PANED (hpaned), rpane);
+  sit_paned_set_resize_end_child (SIT_PANED (hpaned), FALSE);
+  sit_paned_set_shrink_end_child (SIT_PANED (hpaned), FALSE);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
-  frame = create_frame ("<b>Options</b>", vbox, GTK_ALIGN_FILL, GTK_ALIGN_CENTER);
-  gtk_box_append (GTK_BOX (rpane), frame);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
+  frame = create_frame ("<b>Options</b>", vbox, SIT_ALIGN_FILL, SIT_ALIGN_CENTER);
+  sit_box_append (SIT_BOX (rpane), frame);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, DEF_PAD_SMALL);
-  gtk_widget_set_halign (hbox, GTK_ALIGN_START);
-  gtk_widget_set_valign (hbox, GTK_ALIGN_CENTER);
-  gtk_box_append (GTK_BOX (vbox), hbox);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, DEF_PAD_SMALL);
+  sit_widget_set_halign (hbox, SIT_ALIGN_START);
+  sit_widget_set_valign (hbox, SIT_ALIGN_CENTER);
+  sit_box_append (SIT_BOX (vbox), hbox);
 
   /* Build the Right frame with the flags in */
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_box_append (GTK_BOX (rpane), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_box_append (SIT_BOX (rpane), vbox);
 
   for (i = 0; i < G_N_ELEMENTS (flags); i++)
     {
-      GtkWidget *toggle = gtk_check_button_new_with_mnemonic (flags[i].label);
+      SitWidget *toggle = sit_check_button_new_with_mnemonic (flags[i].label);
       gboolean value;
 
-      gtk_box_append (GTK_BOX (vbox), toggle);
+      sit_box_append (SIT_BOX (vbox), toggle);
 
       g_object_get (G_OBJECT (calendar), flags[i].prop_name, &value, NULL);
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (toggle), value);
+      sit_check_button_set_active (SIT_CHECK_BUTTON (toggle), value);
 
       g_signal_connect (toggle, "toggled", G_CALLBACK (flag_toggled_cb), &flags[i]);
     }
@@ -264,57 +264,57 @@ create_calendar(void)
    *  Build the Signal-event part.
    */
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
-  gtk_box_set_homogeneous (GTK_BOX (vbox), TRUE);
-  frame = create_frame ("<b>Signal Events</b>", vbox, GTK_ALIGN_FILL, GTK_ALIGN_CENTER);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
+  sit_box_set_homogeneous (SIT_BOX (vbox), TRUE);
+  frame = create_frame ("<b>Signal Events</b>", vbox, SIT_ALIGN_FILL, SIT_ALIGN_CENTER);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
-  gtk_box_append (GTK_BOX (vbox), hbox);
-  label = gtk_label_new ("Signal:");
-  gtk_box_append (GTK_BOX (hbox), label);
-  calendar_data.last_sig = gtk_label_new ("");
-  gtk_box_append (GTK_BOX (hbox), calendar_data.last_sig);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 3);
+  sit_box_append (SIT_BOX (vbox), hbox);
+  label = sit_label_new ("Signal:");
+  sit_box_append (SIT_BOX (hbox), label);
+  calendar_data.last_sig = sit_label_new ("");
+  sit_box_append (SIT_BOX (hbox), calendar_data.last_sig);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
-  gtk_box_append (GTK_BOX (vbox), hbox);
-  label = gtk_label_new ("Previous signal:");
-  gtk_box_append (GTK_BOX (hbox), label);
-  calendar_data.prev_sig = gtk_label_new ("");
-  gtk_box_append (GTK_BOX (hbox), calendar_data.prev_sig);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 3);
+  sit_box_append (SIT_BOX (vbox), hbox);
+  label = sit_label_new ("Previous signal:");
+  sit_box_append (SIT_BOX (hbox), label);
+  calendar_data.prev_sig = sit_label_new ("");
+  sit_box_append (SIT_BOX (hbox), calendar_data.prev_sig);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 3);
-  gtk_box_append (GTK_BOX (vbox), hbox);
-  label = gtk_label_new ("Second previous signal:");
-  gtk_box_append (GTK_BOX (hbox), label);
-  calendar_data.prev2_sig = gtk_label_new ("");
-  gtk_box_append (GTK_BOX (hbox), calendar_data.prev2_sig);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 3);
+  sit_box_append (SIT_BOX (vbox), hbox);
+  label = sit_label_new ("Second previous signal:");
+  sit_box_append (SIT_BOX (hbox), label);
+  calendar_data.prev2_sig = sit_label_new ("");
+  sit_box_append (SIT_BOX (hbox), calendar_data.prev2_sig);
 
   /*
    *  Glue everything together
    */
 
-  bbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_halign (bbox, GTK_ALIGN_END);
+  bbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_halign (bbox, SIT_ALIGN_END);
 
-  button = gtk_button_new_with_label ("Close");
+  button = sit_button_new_with_label ("Close");
   g_signal_connect (button, "clicked", G_CALLBACK (quit_cb), &done);
-  gtk_box_append (GTK_BOX (bbox), button);
+  sit_box_append (SIT_BOX (bbox), button);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, DEF_PAD_SMALL);
 
-  gtk_box_append (GTK_BOX (vbox), hpaned);
-  gtk_box_append (GTK_BOX (vbox), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
-  gtk_box_append (GTK_BOX (vbox), frame);
-  gtk_box_append (GTK_BOX (vbox), gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
-  gtk_box_append (GTK_BOX (vbox), bbox);
+  sit_box_append (SIT_BOX (vbox), hpaned);
+  sit_box_append (SIT_BOX (vbox), sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
+  sit_box_append (SIT_BOX (vbox), frame);
+  sit_box_append (SIT_BOX (vbox), sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
+  sit_box_append (SIT_BOX (vbox), bbox);
 
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
 
-  gtk_window_set_default_widget (GTK_WINDOW (window), button);
+  sit_window_set_default_widget (SIT_WINDOW (window), button);
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 600, 0);
+  sit_window_set_default_size (SIT_WINDOW (window), 600, 0);
   g_signal_connect (window, "close-request", G_CALLBACK (quit_cb), &done);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);
@@ -324,10 +324,10 @@ create_calendar(void)
 int main(int   argc,
          char *argv[] )
 {
-  gtk_init ();
+  sit_init ();
 
-  if (g_getenv ("GTK_RTL"))
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_RTL);
+  if (g_getenv ("SIT_RTL"))
+    sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
 
   create_calendar();
 

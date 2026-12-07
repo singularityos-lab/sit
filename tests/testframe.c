@@ -15,7 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <math.h>
 
 /* Function to normalize rounding errors in FP arithmetic to
@@ -35,16 +35,16 @@ double_normalize (double n)
 }
 
 static void
-spin_xalign_cb (GtkSpinButton *spin, GtkFrame *frame)
+spin_xalign_cb (SitSpinButton *spin, SitFrame *frame)
 {
   double xalign;
 
-  xalign = double_normalize (gtk_spin_button_get_value (spin));
-  gtk_frame_set_label_align (frame, xalign);
+  xalign = double_normalize (sit_spin_button_get_value (spin));
+  sit_frame_set_label_align (frame, xalign);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -56,51 +56,51 @@ quit_cb (GtkWidget *widget,
 
 int main (int argc, char **argv)
 {
-  GtkWidget *window, *widget;
-  GtkBox *vbox;
-  GtkFrame *frame;
-  GtkGrid *grid;
+  SitWidget *window, *widget;
+  SitBox *vbox;
+  SitFrame *frame;
+  SitGrid *grid;
   float xalign;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 300, 300);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 300, 300);
 
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  vbox = GTK_BOX (gtk_box_new (GTK_ORIENTATION_VERTICAL, 5));
-  gtk_widget_set_margin_start (GTK_WIDGET (vbox), 12);
-  gtk_widget_set_margin_end (GTK_WIDGET (vbox), 12);
-  gtk_widget_set_margin_top (GTK_WIDGET (vbox), 12);
-  gtk_widget_set_margin_bottom (GTK_WIDGET (vbox), 12);
-  gtk_window_set_child (GTK_WINDOW (window), GTK_WIDGET (vbox));
+  vbox = SIT_BOX (sit_box_new (SIT_ORIENTATION_VERTICAL, 5));
+  sit_widget_set_margin_start (SIT_WIDGET (vbox), 12);
+  sit_widget_set_margin_end (SIT_WIDGET (vbox), 12);
+  sit_widget_set_margin_top (SIT_WIDGET (vbox), 12);
+  sit_widget_set_margin_bottom (SIT_WIDGET (vbox), 12);
+  sit_window_set_child (SIT_WINDOW (window), SIT_WIDGET (vbox));
 
-  frame = GTK_FRAME (gtk_frame_new ("Test GtkFrame"));
-  gtk_widget_set_vexpand (GTK_WIDGET (frame), TRUE);
-  gtk_box_append (GTK_BOX (vbox), GTK_WIDGET (frame));
+  frame = SIT_FRAME (sit_frame_new ("Test SitFrame"));
+  sit_widget_set_vexpand (SIT_WIDGET (frame), TRUE);
+  sit_box_append (SIT_BOX (vbox), SIT_WIDGET (frame));
 
-  widget = gtk_button_new_with_label ("Hello!");
-  gtk_frame_set_child (GTK_FRAME (frame), widget);
+  widget = sit_button_new_with_label ("Hello!");
+  sit_frame_set_child (SIT_FRAME (frame), widget);
 
-  grid = GTK_GRID (gtk_grid_new ());
-  gtk_grid_set_row_spacing (grid, 12);
-  gtk_grid_set_column_spacing (grid, 6);
-  gtk_box_append (GTK_BOX (vbox), GTK_WIDGET (grid));
+  grid = SIT_GRID (sit_grid_new ());
+  sit_grid_set_row_spacing (grid, 12);
+  sit_grid_set_column_spacing (grid, 6);
+  sit_box_append (SIT_BOX (vbox), SIT_WIDGET (grid));
 
-  xalign = gtk_frame_get_label_align (frame);
+  xalign = sit_frame_get_label_align (frame);
 
   /* Spin to control :label-xalign */
-  widget = gtk_label_new ("label xalign:");
-  gtk_grid_attach (grid, widget, 0, 0, 1, 1);
+  widget = sit_label_new ("label xalign:");
+  sit_grid_attach (grid, widget, 0, 0, 1, 1);
 
-  widget = gtk_spin_button_new_with_range (0.0, 1.0, 0.1);
-  gtk_spin_button_set_value (GTK_SPIN_BUTTON (widget), xalign);
+  widget = sit_spin_button_new_with_range (0.0, 1.0, 0.1);
+  sit_spin_button_set_value (SIT_SPIN_BUTTON (widget), xalign);
   g_signal_connect (widget, "value-changed", G_CALLBACK (spin_xalign_cb), frame);
-  gtk_grid_attach (grid, widget, 1, 0, 1, 1);
+  sit_grid_attach (grid, widget, 1, 0, 1, 1);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

@@ -1,18 +1,18 @@
-#include <gtk/gtk.h>
-#include "gtk/gtkaccessibleprivate.h"
+#include <sit/sit.h>
+#include "sit/sitaccessibleprivate.h"
 
 static void
 test_role_to_name (void)
 {
   GEnumClass *class;
 
-  class = g_type_class_ref (GTK_TYPE_ACCESSIBLE_ROLE);
+  class = g_type_class_ref (SIT_TYPE_ACCESSIBLE_ROLE);
 
   for (unsigned int i = 0; i < class->n_values; i++)
     {
-      GtkAccessibleRole role = class->values[i].value;
+      SitAccessibleRole role = class->values[i].value;
 
-      g_assert_nonnull (gtk_accessible_role_to_name (role, "gtk40"));
+      g_assert_nonnull (sit_accessible_role_to_name (role, "gtk40"));
     }
 
   g_type_class_unref (class);

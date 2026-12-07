@@ -6,7 +6,7 @@
  * be hazardous to photosensitive viewers.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static guint tick_cb;
 
@@ -25,21 +25,21 @@ static Theme themes[] = {
 static int theme;
 
 static gboolean
-change_theme (GtkWidget     *widget,
+change_theme (SitWidget     *widget,
               GdkFrameClock *frame_clock,
               gpointer       data)
 {
-  GtkWidget *label = data;
+  SitWidget *label = data;
   Theme next = themes[theme++ % G_N_ELEMENTS (themes)];
   char *name;
 
-  g_object_set (gtk_settings_get_default (),
+  g_object_set (sit_settings_get_default (),
                 "gtk-theme-name", next.name,
                 "gtk-application-prefer-dark-theme", next.dark,
                 NULL);
 
   name = g_strconcat (next.name, next.dark ? " (dark)" : NULL, NULL);
-  gtk_window_set_title (GTK_WINDOW (widget), name);
+  sit_window_set_title (SIT_WINDOW (widget), name);
   g_free (name);
 
   if (frame_clock)
@@ -47,11 +47,11 @@ change_theme (GtkWidget     *widget,
       char *fps;
 
       fps = g_strdup_printf ("%.2f fps", gdk_frame_clock_get_fps (frame_clock));
-      gtk_label_set_label (GTK_LABEL (label), fps);
+      sit_label_set_label (SIT_LABEL (label), fps);
       g_free (fps);
     }
   else
-    gtk_label_set_label (GTK_LABEL (label), "");
+    sit_label_set_label (SIT_LABEL (label), "");
 
   return G_SOURCE_CONTINUE;
 }
@@ -61,78 +61,78 @@ toggle_cycle (GObject    *button,
               GParamSpec *pspec,
               gpointer    data)
 {
-  GtkWidget *warning = data;
+  SitWidget *warning = data;
   gboolean active;
-  GtkWidget *window;
+  SitWidget *window;
 
   g_object_get (button, "active", &active, NULL);
 
-  window = gtk_widget_get_ancestor (GTK_WIDGET (button), GTK_TYPE_WINDOW);
+  window = sit_widget_get_ancestor (SIT_WIDGET (button), SIT_TYPE_WINDOW);
 
   if (active && !tick_cb)
     {
-      gtk_window_present (GTK_WINDOW (warning));
+      sit_window_present (SIT_WINDOW (warning));
     }
   else if (!active && tick_cb)
     {
-      gtk_widget_remove_tick_callback (window, tick_cb);
+      sit_widget_remove_tick_callback (window, tick_cb);
       tick_cb = 0;
     }
 }
 
 static void
-warning_closed (GtkDialog *warning,
+warning_closed (SitDialog *warning,
                 int        response_id,
                 gpointer   data)
 {
-  GtkWidget *window;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *button;
 
-  gtk_widget_set_visible (GTK_WIDGET (warning), FALSE);
+  sit_widget_set_visible (SIT_WIDGET (warning), FALSE);
 
-  window = gtk_widget_get_ancestor (GTK_WIDGET (data), GTK_TYPE_WINDOW);
-  button = GTK_WIDGET (g_object_get_data (G_OBJECT (window), "button"));
+  window = sit_widget_get_ancestor (SIT_WIDGET (data), SIT_TYPE_WINDOW);
+  button = SIT_WIDGET (g_object_get_data (G_OBJECT (window), "button"));
 
-  if (response_id == GTK_RESPONSE_OK)
-    tick_cb = gtk_widget_add_tick_callback (window, change_theme, data, NULL);
+  if (response_id == SIT_RESPONSE_OK)
+    tick_cb = sit_widget_add_tick_callback (window, change_theme, data, NULL);
   else
-    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (button), FALSE);
+    sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), FALSE);
 }
 
-GtkWidget *
-do_themes (GtkWidget *do_widget)
+SitWidget *
+do_themes (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkBuilder *builder;
-      GtkWidget *button;
-      GtkWidget *label;
-      GtkWidget *warning;
+      SitBuilder *builder;
+      SitWidget *button;
+      SitWidget *label;
+      SitWidget *warning;
 
-      builder = gtk_builder_new_from_resource ("/themes/themes.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+      builder = sit_builder_new_from_resource ("/themes/themes.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
 
-      label = GTK_WIDGET (gtk_builder_get_object (builder, "fps"));
-      warning = GTK_WIDGET (gtk_builder_get_object (builder, "warning"));
+      label = SIT_WIDGET (sit_builder_get_object (builder, "fps"));
+      warning = SIT_WIDGET (sit_builder_get_object (builder, "warning"));
       g_signal_connect (warning, "response", G_CALLBACK (warning_closed), label);
 
-      button = GTK_WIDGET (gtk_builder_get_object (builder, "toggle"));
+      button = SIT_WIDGET (sit_builder_get_object (builder, "toggle"));
       g_object_set_data (G_OBJECT (window), "button", button);
       g_signal_connect (button, "notify::active", G_CALLBACK (toggle_cycle), warning);
-      gtk_widget_realize (window);
+      sit_widget_realize (window);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

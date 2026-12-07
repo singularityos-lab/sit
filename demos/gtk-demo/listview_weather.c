@@ -1,69 +1,69 @@
 /* Lists/Weather
  *
- * This demo shows a few of the rarer features of GtkListView and
+ * This demo shows a few of the rarer features of SitListView and
  * how they can be used to display weather information.
  *
  * The hourly weather info uses a horizontal listview. This is easy
- * to achieve because GtkListView implements the GtkOrientable interface.
+ * to achieve because SitListView implements the SitOrientable interface.
  * To make the items in the list stand out more, the listview uses
  * separators.
  *
- * A GtkNoSelectionModel is used to make sure no item in the list can be
+ * A SitNoSelectionModel is used to make sure no item in the list can be
  * selected. All other interactions with the items is still possible.
  *
  * The dataset used here has 70 000 items.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_TYPE_WEATHER_INFO (gtk_weather_info_get_type ())
+#define SIT_TYPE_WEATHER_INFO (sit_weather_info_get_type ())
 
-G_DECLARE_FINAL_TYPE (GtkWeatherInfo, gtk_weather_info, GTK, WEATHER_INFO, GObject)
+G_DECLARE_FINAL_TYPE (SitWeatherInfo, sit_weather_info, SIT, WEATHER_INFO, GObject)
 
 typedef enum {
-  GTK_WEATHER_CLEAR,
-  GTK_WEATHER_FEW_CLOUDS,
-  GTK_WEATHER_FOG,
-  GTK_WEATHER_OVERCAST,
-  GTK_WEATHER_SCATTERED_SHOWERS,
-  GTK_WEATHER_SHOWERS,
-  GTK_WEATHER_SNOW,
-  GTK_WEATHER_STORM
-} GtkWeatherType;
+  SIT_WEATHER_CLEAR,
+  SIT_WEATHER_FEW_CLOUDS,
+  SIT_WEATHER_FOG,
+  SIT_WEATHER_OVERCAST,
+  SIT_WEATHER_SCATTERED_SHOWERS,
+  SIT_WEATHER_SHOWERS,
+  SIT_WEATHER_SNOW,
+  SIT_WEATHER_STORM
+} SitWeatherType;
 
-struct _GtkWeatherInfo
+struct _SitWeatherInfo
 {
   GObject parent_instance;
 
   gint64 timestamp;
   int temperature;
-  GtkWeatherType weather_type;
+  SitWeatherType weather_type;
 };
 
-struct _GtkWeatherInfoClass
+struct _SitWeatherInfoClass
 {
   GObjectClass parent_class;
 };
 
-G_DEFINE_TYPE (GtkWeatherInfo, gtk_weather_info, G_TYPE_OBJECT)
+G_DEFINE_TYPE (SitWeatherInfo, sit_weather_info, G_TYPE_OBJECT)
 
 static void
-gtk_weather_info_class_init (GtkWeatherInfoClass *klass)
+sit_weather_info_class_init (SitWeatherInfoClass *klass)
 {
 }
 
 static void
-gtk_weather_info_init (GtkWeatherInfo *self)
+sit_weather_info_init (SitWeatherInfo *self)
 {
 }
 
-static GtkWeatherInfo *
-gtk_weather_info_new (GDateTime      *timestamp,
-                      GtkWeatherInfo *copy_from)
+static SitWeatherInfo *
+sit_weather_info_new (GDateTime      *timestamp,
+                      SitWeatherInfo *copy_from)
 {
-  GtkWeatherInfo *result;
+  SitWeatherInfo *result;
 
-  result = g_object_new (GTK_TYPE_WEATHER_INFO, NULL);
+  result = g_object_new (SIT_TYPE_WEATHER_INFO, NULL);
 
   result->timestamp = g_date_time_to_unix (timestamp);
   if (copy_from)
@@ -89,25 +89,25 @@ parse_timestamp (const char *string,
   return result;
 }
 
-static GtkWeatherType
+static SitWeatherType
 parse_weather_type (const char     *clouds,
                     const char     *precip,
-                    GtkWeatherType  fallback)
+                    SitWeatherType  fallback)
 {
   if (strstr (precip, "SN"))
-    return GTK_WEATHER_SNOW;
+    return SIT_WEATHER_SNOW;
 
   if (strstr (precip, "TS"))
-    return GTK_WEATHER_STORM;
+    return SIT_WEATHER_STORM;
 
   if (strstr (precip, "DZ"))
-    return GTK_WEATHER_SCATTERED_SHOWERS;
+    return SIT_WEATHER_SCATTERED_SHOWERS;
 
   if (strstr (precip, "SH") || strstr (precip, "RA"))
-    return GTK_WEATHER_SHOWERS;
+    return SIT_WEATHER_SHOWERS;
 
   if (strstr (precip, "FG"))
-    return GTK_WEATHER_FOG;
+    return SIT_WEATHER_FOG;
 
   if (g_str_equal (clouds, "M") ||
       g_str_equal (clouds, ""))
@@ -115,16 +115,16 @@ parse_weather_type (const char     *clouds,
 
   if (strstr (clouds, "OVC") ||
       strstr (clouds, "BKN"))
-    return GTK_WEATHER_OVERCAST;
+    return SIT_WEATHER_OVERCAST;
 
   if (strstr (clouds, "BKN") ||
       strstr (clouds, "SCT"))
-    return GTK_WEATHER_FEW_CLOUDS;
+    return SIT_WEATHER_FEW_CLOUDS;
 
   if (strstr (clouds, "VV"))
-    return GTK_WEATHER_FOG;
+    return SIT_WEATHER_FOG;
 
-  return GTK_WEATHER_CLEAR;
+  return SIT_WEATHER_CLEAR;
 }
 
 static double
@@ -147,18 +147,18 @@ create_weather_model (void)
   GListStore *store;
   GTimeZone *utc;
   GDateTime *timestamp;
-  GtkWeatherInfo *info;
+  SitWeatherInfo *info;
   GBytes *data;
   char **lines;
   guint i;
 
-  store = g_list_store_new (GTK_TYPE_WEATHER_INFO);
+  store = g_list_store_new (SIT_TYPE_WEATHER_INFO);
   data = g_resources_lookup_data ("/listview_weather/listview_weather.txt", 0, NULL);
   lines = g_strsplit (g_bytes_get_data (data, NULL), "\n", 0);
 
   utc = g_time_zone_new_utc ();
   timestamp = g_date_time_new (utc, 2011, 1, 1, 0, 0, 0);
-  info = gtk_weather_info_new (timestamp, NULL);
+  info = sit_weather_info_new (timestamp, NULL);
   g_list_store_append (store, info);
   g_object_unref (info);
 
@@ -174,7 +174,7 @@ create_weather_model (void)
           GDateTime *new_timestamp = g_date_time_add_hours (timestamp, 1);
           g_date_time_unref (timestamp);
           timestamp = new_timestamp;
-          info = gtk_weather_info_new (timestamp, info);
+          info = sit_weather_info_new (timestamp, info);
           g_list_store_append (store, info);
           g_object_unref (info);
         }
@@ -194,132 +194,132 @@ create_weather_model (void)
 }
 
 static void
-setup_widget (GtkSignalListItemFactory *factory,
-              GtkListItem              *list_item)
+setup_widget (SitSignalListItemFactory *factory,
+              SitListItem              *list_item)
 {
-  GtkWidget *box, *child;
+  SitWidget *box, *child;
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_list_item_set_child (list_item, box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_list_item_set_child (list_item, box);
 
-  child = gtk_label_new (NULL);
-  gtk_label_set_width_chars (GTK_LABEL (child), 5);
-  gtk_box_append (GTK_BOX (box), child);
+  child = sit_label_new (NULL);
+  sit_label_set_width_chars (SIT_LABEL (child), 5);
+  sit_box_append (SIT_BOX (box), child);
 
-  child = gtk_image_new ();
-  gtk_image_set_icon_size (GTK_IMAGE (child), GTK_ICON_SIZE_LARGE);
-  gtk_box_append (GTK_BOX (box), child);
+  child = sit_image_new ();
+  sit_image_set_icon_size (SIT_IMAGE (child), SIT_ICON_SIZE_LARGE);
+  sit_box_append (SIT_BOX (box), child);
 
-  child = gtk_label_new (NULL);
-  gtk_widget_set_vexpand (child, TRUE);
-  gtk_widget_set_valign (child, GTK_ALIGN_END);
-  gtk_label_set_width_chars (GTK_LABEL (child), 4);
-  gtk_box_append (GTK_BOX (box), child);
+  child = sit_label_new (NULL);
+  sit_widget_set_vexpand (child, TRUE);
+  sit_widget_set_valign (child, SIT_ALIGN_END);
+  sit_label_set_width_chars (SIT_LABEL (child), 4);
+  sit_box_append (SIT_BOX (box), child);
 }
 
 static void
-bind_widget (GtkSignalListItemFactory *factory,
-             GtkListItem              *list_item)
+bind_widget (SitSignalListItemFactory *factory,
+             SitListItem              *list_item)
 {
-  GtkWidget *box, *child;
-  GtkWeatherInfo *info;
+  SitWidget *box, *child;
+  SitWeatherInfo *info;
   GDateTime *timestamp;
   char *s;
 
-  box = gtk_list_item_get_child (list_item);
-  info = gtk_list_item_get_item (list_item);
+  box = sit_list_item_get_child (list_item);
+  info = sit_list_item_get_item (list_item);
 
-  child = gtk_widget_get_first_child (box);
+  child = sit_widget_get_first_child (box);
   timestamp = g_date_time_new_from_unix_utc (info->timestamp);
   s = g_date_time_format (timestamp, "%R");
-  gtk_label_set_text (GTK_LABEL (child), s);
+  sit_label_set_text (SIT_LABEL (child), s);
   g_free (s);
   g_date_time_unref (timestamp);
 
-  child = gtk_widget_get_next_sibling (child);
+  child = sit_widget_get_next_sibling (child);
   switch (info->weather_type)
   {
-  case GTK_WEATHER_CLEAR:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-clear-symbolic");
+  case SIT_WEATHER_CLEAR:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-clear-symbolic");
     break;
-  case GTK_WEATHER_FEW_CLOUDS:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-few-clouds-symbolic");
+  case SIT_WEATHER_FEW_CLOUDS:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-few-clouds-symbolic");
     break;
-  case GTK_WEATHER_FOG:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-fog-symbolic");
+  case SIT_WEATHER_FOG:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-fog-symbolic");
     break;
-  case GTK_WEATHER_OVERCAST:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-overcast-symbolic");
+  case SIT_WEATHER_OVERCAST:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-overcast-symbolic");
     break;
-  case GTK_WEATHER_SCATTERED_SHOWERS:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-showers-scattered-symbolic");
+  case SIT_WEATHER_SCATTERED_SHOWERS:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-showers-scattered-symbolic");
     break;
-  case GTK_WEATHER_SHOWERS:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-showers-symbolic");
+  case SIT_WEATHER_SHOWERS:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-showers-symbolic");
     break;
-  case GTK_WEATHER_SNOW:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-snow-symbolic");
+  case SIT_WEATHER_SNOW:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-snow-symbolic");
     break;
-  case GTK_WEATHER_STORM:
-    gtk_image_set_from_icon_name (GTK_IMAGE (child), "weather-storm-symbolic");
+  case SIT_WEATHER_STORM:
+    sit_image_set_from_icon_name (SIT_IMAGE (child), "weather-storm-symbolic");
     break;
   default:
-    gtk_image_clear (GTK_IMAGE (child));
+    sit_image_clear (SIT_IMAGE (child));
     break;
   }
 
 
-  child = gtk_widget_get_next_sibling (child);
+  child = sit_widget_get_next_sibling (child);
   s = g_strdup_printf ("%d°", info->temperature);
-  gtk_label_set_text (GTK_LABEL (child), s);
+  sit_label_set_text (SIT_LABEL (child), s);
   g_free (s);
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
+SitWidget *
 create_weather_view (void)
 {
-  GtkWidget *listview;
-  GtkSelectionModel *model;
-  GtkListItemFactory *factory;
+  SitWidget *listview;
+  SitSelectionModel *model;
+  SitListItemFactory *factory;
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_widget), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_widget), NULL);
-  model = GTK_SELECTION_MODEL (gtk_no_selection_new (create_weather_model ()));
-  listview = gtk_list_view_new (model, factory);
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (listview), GTK_ORIENTATION_HORIZONTAL);
-  gtk_list_view_set_show_separators (GTK_LIST_VIEW (listview), TRUE);
+  model = SIT_SELECTION_MODEL (sit_no_selection_new (create_weather_model ()));
+  listview = sit_list_view_new (model, factory);
+  sit_orientable_set_orientation (SIT_ORIENTABLE (listview), SIT_ORIENTATION_HORIZONTAL);
+  sit_list_view_set_show_separators (SIT_LIST_VIEW (listview), TRUE);
 
   return listview;
 }
 
-GtkWidget *
-do_listview_weather (GtkWidget *do_widget)
+SitWidget *
+do_listview_weather (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkWidget *listview, *sw;
+      SitWidget *listview, *sw;
 
-      window = gtk_window_new ();
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-      gtk_window_set_title (GTK_WINDOW (window), "Weather");
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Weather");
+      window = sit_window_new ();
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+      sit_window_set_title (SIT_WINDOW (window), "Weather");
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Weather");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
-      sw = gtk_scrolled_window_new ();
-      gtk_window_set_child (GTK_WINDOW (window), sw);
+      sw = sit_scrolled_window_new ();
+      sit_window_set_child (SIT_WINDOW (window), sw);
       listview = create_weather_view ();
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), listview);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), listview);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

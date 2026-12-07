@@ -1,0 +1,69 @@
+/*
+ * Copyright © 2019 Benjamin Otte
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
+ *
+ * Authors: Benjamin Otte <otte@gnome.org>
+ */
+
+#pragma once
+
+#if !defined (__SIT_H_INSIDE__) && !defined (SIT_COMPILATION)
+#error "Only <sit/sit.h> can be included directly."
+#endif
+
+#include <sit/sittreelistmodel.h>
+#include <sit/sitwidget.h>
+
+G_BEGIN_DECLS
+
+#define SIT_TYPE_TREE_EXPANDER         (sit_tree_expander_get_type ())
+
+GDK_AVAILABLE_IN_ALL
+G_DECLARE_FINAL_TYPE (SitTreeExpander, sit_tree_expander, SIT, TREE_EXPANDER, SitWidget)
+
+GDK_AVAILABLE_IN_ALL
+SitWidget *             sit_tree_expander_new                  (void);
+
+GDK_AVAILABLE_IN_ALL
+SitWidget *             sit_tree_expander_get_child            (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_ALL
+void                    sit_tree_expander_set_child            (SitTreeExpander        *self,
+                                                                SitWidget              *child);
+
+GDK_AVAILABLE_IN_ALL
+gpointer                sit_tree_expander_get_item             (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_ALL
+SitTreeListRow *        sit_tree_expander_get_list_row         (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_ALL
+void                    sit_tree_expander_set_list_row         (SitTreeExpander        *self,
+                                                                SitTreeListRow         *list_row);
+GDK_AVAILABLE_IN_4_10
+gboolean                sit_tree_expander_get_indent_for_depth (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_4_10
+void                    sit_tree_expander_set_indent_for_depth (SitTreeExpander        *self,
+                                                                gboolean                indent_for_depth);
+GDK_AVAILABLE_IN_4_6
+gboolean                sit_tree_expander_get_indent_for_icon  (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_4_6
+void                    sit_tree_expander_set_indent_for_icon  (SitTreeExpander        *self,
+                                                                gboolean               indent_for_icon);
+GDK_AVAILABLE_IN_4_10
+gboolean                sit_tree_expander_get_hide_expander    (SitTreeExpander        *self);
+GDK_AVAILABLE_IN_4_10
+void                    sit_tree_expander_set_hide_expander    (SitTreeExpander        *self,
+                                                                gboolean                hide_expander);
+
+G_END_DECLS
+

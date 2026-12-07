@@ -1,16 +1,16 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-typedef struct _GtkFocusWidget      GtkFocusWidget;
-typedef struct _GtkFocusWidgetClass GtkFocusWidgetClass;
+typedef struct _SitFocusWidget      SitFocusWidget;
+typedef struct _SitFocusWidgetClass SitFocusWidgetClass;
 
-#define GTK_TYPE_FOCUS_WIDGET           (gtk_focus_widget_get_type ())
-#define GTK_FOCUS_WIDGET(obj)           (G_TYPE_CHECK_INSTANCE_CAST(obj, GTK_TYPE_FOCUS_WIDGET, GtkFocusWidget))
-#define GTK_FOCUS_WIDGET_CLASS(cls)     (G_TYPE_CHECK_CLASS_CAST(cls, GTK_TYPE_FOCUS_WIDGET, GtkFocusWidgetClass))
-#define GTK_IS_FOCUS_WIDGET(obj)        (G_TYPE_CHECK_INSTANCE_TYPE(obj, GTK_TYPE_FOCUS_WIDGET))
-#define GTK_IS_FOCUS_WIDGET_CLASS(cls)   (G_TYPE_CHECK_CLASS_TYPE(cls, GTK_TYPE_FOCUS_WIDGET))
-#define GTK_FOCUS_WIDGET_GET_CLASS(obj) (G_TYPE_INSTANCE_GET_CLASS(obj, GTK_TYPE_FOCUS_WIDGET, GtkFocusWidgetClass))
+#define SIT_TYPE_FOCUS_WIDGET           (sit_focus_widget_get_type ())
+#define SIT_FOCUS_WIDGET(obj)           (G_TYPE_CHECK_INSTANCE_CAST(obj, SIT_TYPE_FOCUS_WIDGET, SitFocusWidget))
+#define SIT_FOCUS_WIDGET_CLASS(cls)     (G_TYPE_CHECK_CLASS_CAST(cls, SIT_TYPE_FOCUS_WIDGET, SitFocusWidgetClass))
+#define SIT_IS_FOCUS_WIDGET(obj)        (G_TYPE_CHECK_INSTANCE_TYPE(obj, SIT_TYPE_FOCUS_WIDGET))
+#define SIT_IS_FOCUS_WIDGET_CLASS(cls)   (G_TYPE_CHECK_CLASS_TYPE(cls, SIT_TYPE_FOCUS_WIDGET))
+#define SIT_FOCUS_WIDGET_GET_CLASS(obj) (G_TYPE_INSTANCE_GET_CLASS(obj, SIT_TYPE_FOCUS_WIDGET, SitFocusWidgetClass))
 
 const char *css =
 "* {"
@@ -60,74 +60,74 @@ const char *css =
 "}"
 ;
 
-struct _GtkFocusWidget
+struct _SitFocusWidget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
   double mouse_x;
   double mouse_y;
 
   union {
     struct {
-      GtkWidget *child1;
-      GtkWidget *child2;
-      GtkWidget *child3;
-      GtkWidget *child4;
+      SitWidget *child1;
+      SitWidget *child2;
+      SitWidget *child3;
+      SitWidget *child4;
     };
-    GtkWidget* children[4];
+    SitWidget* children[4];
   };
 };
 
-struct _GtkFocusWidgetClass
+struct _SitFocusWidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-GType gtk_focus_widget_get_type (void) G_GNUC_CONST;
+GType sit_focus_widget_get_type (void) G_GNUC_CONST;
 
 
-G_DEFINE_TYPE(GtkFocusWidget, gtk_focus_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE(SitFocusWidget, sit_focus_widget, SIT_TYPE_WIDGET)
 
 static void
-gtk_focus_widget_size_allocate (GtkWidget *widget,
+sit_focus_widget_size_allocate (SitWidget *widget,
                                 int        width,
                                 int        height,
                                 int        baseline)
 {
-  GtkFocusWidget *self = GTK_FOCUS_WIDGET (widget);
+  SitFocusWidget *self = SIT_FOCUS_WIDGET (widget);
   int child_width  = width  / 2;
   int child_height = height / 2;
-  GtkAllocation child_alloc;
+  SitAllocation child_alloc;
 
   child_alloc.x = 0;
   child_alloc.y = 0;
   child_alloc.width = child_width;
   child_alloc.height = child_height;
 
-  gtk_widget_size_allocate (self->child1, &child_alloc, -1);
+  sit_widget_size_allocate (self->child1, &child_alloc, -1);
 
   child_alloc.x += child_width;
 
-  gtk_widget_size_allocate (self->child2, &child_alloc, -1);
+  sit_widget_size_allocate (self->child2, &child_alloc, -1);
 
   child_alloc.y += child_height;
 
-  gtk_widget_size_allocate (self->child4, &child_alloc, -1);
+  sit_widget_size_allocate (self->child4, &child_alloc, -1);
 
   child_alloc.x -= child_width;
 
-  gtk_widget_size_allocate (self->child3, &child_alloc, -1);
+  sit_widget_size_allocate (self->child3, &child_alloc, -1);
 }
 
 static void
-gtk_focus_widget_measure (GtkWidget      *widget,
-                          GtkOrientation  orientation,
+sit_focus_widget_measure (SitWidget      *widget,
+                          SitOrientation  orientation,
                           int             for_size,
                           int            *minimum,
                           int            *natural,
                           int            *minimum_baseline,
                           int            *natural_baseline)
 {
-  GtkFocusWidget *self = GTK_FOCUS_WIDGET (widget);
+  SitFocusWidget *self = SIT_FOCUS_WIDGET (widget);
   int min, nat;
   int i;
 
@@ -136,7 +136,7 @@ gtk_focus_widget_measure (GtkWidget      *widget,
 
   for (i = 0; i < 4; i ++)
     {
-      gtk_widget_measure (self->children[i], orientation, for_size,
+      sit_widget_measure (self->children[i], orientation, for_size,
                           &min, &nat, NULL, NULL);
 
       *minimum = MAX (*minimum, min);
@@ -148,24 +148,24 @@ gtk_focus_widget_measure (GtkWidget      *widget,
 }
 
 static void
-gtk_focus_widget_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
+sit_focus_widget_snapshot (SitWidget *widget, SitSnapshot *snapshot)
 {
-  GtkFocusWidget *self = GTK_FOCUS_WIDGET (widget);
+  SitFocusWidget *self = SIT_FOCUS_WIDGET (widget);
 
-  gtk_widget_snapshot_child (widget, self->child1, snapshot);
-  gtk_widget_snapshot_child (widget, self->child2, snapshot);
-  gtk_widget_snapshot_child (widget, self->child3, snapshot);
-  gtk_widget_snapshot_child (widget, self->child4, snapshot);
+  sit_widget_snapshot_child (widget, self->child1, snapshot);
+  sit_widget_snapshot_child (widget, self->child2, snapshot);
+  sit_widget_snapshot_child (widget, self->child3, snapshot);
+  sit_widget_snapshot_child (widget, self->child4, snapshot);
 
   if (self->mouse_x != G_MININT && self->mouse_y != G_MININT)
     {
       PangoLayout *layout;
       char *text;
-      GtkAllocation alloc;
+      SitAllocation alloc;
       graphene_rect_t bounds;
       GdkRGBA black = {0, 0, 0, 1};
 
-      gtk_widget_get_allocation (widget, &alloc);
+      sit_widget_get_allocation (widget, &alloc);
 
       /* Since event coordinates and drawing is supposed to happen in the
        * same coordinates space, this should all work out just fine. */
@@ -173,7 +173,7 @@ gtk_focus_widget_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
       bounds.origin.y = -30;
       bounds.size.width = 1;
       bounds.size.height = alloc.height;
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_append_color (snapshot,
                                  &black,
                                  &bounds);
 
@@ -181,16 +181,16 @@ gtk_focus_widget_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
       bounds.origin.y = self->mouse_y;
       bounds.size.width = alloc.width;
       bounds.size.height = 1;
-      gtk_snapshot_append_color (snapshot,
+      sit_snapshot_append_color (snapshot,
                                  &black,
                                  &bounds);
 
-      layout = gtk_widget_create_pango_layout (widget, NULL);
+      layout = sit_widget_create_pango_layout (widget, NULL);
       text = g_strdup_printf ("%.2f×%.2f", self->mouse_x, self->mouse_y);
       pango_layout_set_text (layout, text, -1);
 
-      gtk_snapshot_render_layout (snapshot,
-                                  gtk_widget_get_style_context (widget),
+      sit_snapshot_render_layout (snapshot,
+                                  sit_widget_get_style_context (widget),
                                   self->mouse_x + 2,
                                   self->mouse_y - 15, /* *shrug* */
                                   layout);
@@ -201,72 +201,72 @@ gtk_focus_widget_snapshot (GtkWidget *widget, GtkSnapshot *snapshot)
 }
 
 static void
-motion_cb (GtkEventControllerMotion *controller,
+motion_cb (SitEventControllerMotion *controller,
            double                    x,
            double                    y,
-           GtkWidget                *widget)
+           SitWidget                *widget)
 {
-  GtkFocusWidget *self = GTK_FOCUS_WIDGET (widget);
+  SitFocusWidget *self = SIT_FOCUS_WIDGET (widget);
 
   self->mouse_x = x;
   self->mouse_y = y;
 
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 }
 
 static void
-gtk_focus_widget_finalize (GObject *object)
+sit_focus_widget_finalize (GObject *object)
 {
-  GtkFocusWidget *self = GTK_FOCUS_WIDGET (object);
+  SitFocusWidget *self = SIT_FOCUS_WIDGET (object);
 
-  gtk_widget_unparent (self->child1);
-  gtk_widget_unparent (self->child2);
-  gtk_widget_unparent (self->child3);
-  gtk_widget_unparent (self->child4);
+  sit_widget_unparent (self->child1);
+  sit_widget_unparent (self->child2);
+  sit_widget_unparent (self->child3);
+  sit_widget_unparent (self->child4);
 
-  G_OBJECT_CLASS (gtk_focus_widget_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_focus_widget_parent_class)->finalize (object);
 }
 
 static void
-gtk_focus_widget_init (GtkFocusWidget *self)
+sit_focus_widget_init (SitFocusWidget *self)
 {
-  GtkEventController *controller;
+  SitEventController *controller;
 
-  self->child1 = gtk_button_new_with_label ("1");
-  gtk_widget_set_parent (self->child1, GTK_WIDGET (self));
-  self->child2 = gtk_button_new_with_label ("2");
-  gtk_widget_set_parent (self->child2, GTK_WIDGET (self));
-  self->child3 = gtk_button_new_with_label ("3");
-  gtk_widget_set_parent (self->child3, GTK_WIDGET (self));
-  self->child4 = gtk_button_new_with_label ("4");
-  gtk_widget_set_parent (self->child4, GTK_WIDGET (self));
+  self->child1 = sit_button_new_with_label ("1");
+  sit_widget_set_parent (self->child1, SIT_WIDGET (self));
+  self->child2 = sit_button_new_with_label ("2");
+  sit_widget_set_parent (self->child2, SIT_WIDGET (self));
+  self->child3 = sit_button_new_with_label ("3");
+  sit_widget_set_parent (self->child3, SIT_WIDGET (self));
+  self->child4 = sit_button_new_with_label ("4");
+  sit_widget_set_parent (self->child4, SIT_WIDGET (self));
 
   self->mouse_x = G_MININT;
   self->mouse_y = G_MININT;
 
-  controller = gtk_event_controller_motion_new ();
+  controller = sit_event_controller_motion_new ();
   g_signal_connect (controller, "motion",
 		    G_CALLBACK (motion_cb), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 }
 
 static void
-gtk_focus_widget_class_init (GtkFocusWidgetClass *klass)
+sit_focus_widget_class_init (SitFocusWidgetClass *klass)
 {
   GObjectClass   *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  object_class->finalize = gtk_focus_widget_finalize;
+  object_class->finalize = sit_focus_widget_finalize;
 
-  widget_class->snapshot = gtk_focus_widget_snapshot;
-  widget_class->measure = gtk_focus_widget_measure;
-  widget_class->size_allocate = gtk_focus_widget_size_allocate;
+  widget_class->snapshot = sit_focus_widget_snapshot;
+  widget_class->measure = sit_focus_widget_measure;
+  widget_class->size_allocate = sit_focus_widget_size_allocate;
 
-  gtk_widget_class_set_css_name (widget_class, "focuswidget");
+  sit_widget_class_set_css_name (widget_class, "focuswidget");
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -279,28 +279,28 @@ quit_cb (GtkWidget *widget,
 int
 main(int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *widget;
-  GtkCssProvider *provider;
+  SitWidget *window;
+  SitWidget *widget;
+  SitCssProvider *provider;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (provider, css, -1);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (provider, css, -1);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
-  window = gtk_window_new ();
-  widget = g_object_new (GTK_TYPE_FOCUS_WIDGET, NULL);
+  window = sit_window_new ();
+  widget = g_object_new (SIT_TYPE_FOCUS_WIDGET, NULL);
 
-  gtk_window_set_decorated (GTK_WINDOW (window), FALSE);
+  sit_window_set_decorated (SIT_WINDOW (window), FALSE);
 
-  gtk_window_set_child (GTK_WINDOW (window), widget);
+  sit_window_set_child (SIT_WINDOW (window), widget);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

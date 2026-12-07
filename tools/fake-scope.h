@@ -1,8 +1,8 @@
 #pragma once
 
-#include <gtk.h>
+#include <sit.h>
 
-G_DECLARE_FINAL_TYPE (FakeScope, fake_scope, FAKE, SCOPE, GtkBuilderCScope)
+G_DECLARE_FINAL_TYPE (FakeScope, fake_scope, FAKE, SCOPE, SitBuilderCScope)
 
 FakeScope * fake_scope_new           (void);
 GPtrArray * fake_scope_get_types     (FakeScope *self);

@@ -1,10 +1,10 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_COMPILATION
+#define SIT_COMPILATION
 #include "gdk/gdkeventsprivate.h"
 
 typedef struct {
-  GtkWidget *widget;
+  SitWidget *widget;
   int x;
   int y;
   guint state;
@@ -21,13 +21,13 @@ static PointState touch_state[10]; /* touchpoint 0 gets pointer emulation,
 #define EVENT_SEQUENCE(point) (GdkEventSequence*) ((point) - touch_state + 1)
 
 static void
-show_toplevel (GtkWindow *window)
+show_toplevel (SitWindow *window)
 {
   GdkSurface *surface;
 
-  gtk_window_present (window);
+  sit_window_present (window);
 
-  surface = gtk_native_get_surface (GTK_NATIVE (window));
+  surface = sit_native_get_surface (SIT_NATIVE (window));
 
   while (gdk_surface_get_width (surface) <= 1 ||
          gdk_surface_get_height (surface) <= 1)
@@ -35,13 +35,13 @@ show_toplevel (GtkWindow *window)
 }
 
 static void
-show_popover (GtkPopover *popover)
+show_popover (SitPopover *popover)
 {
   GdkSurface *surface;
 
-  gtk_popover_popup (popover);
+  sit_popover_popup (popover);
 
-  surface = gtk_native_get_surface (GTK_NATIVE (popover));
+  surface = sit_native_get_surface (SIT_NATIVE (popover));
 
   while (gdk_surface_get_width (surface) <= 1 ||
          gdk_surface_get_height (surface) <= 1)
@@ -61,7 +61,7 @@ inject_event (GdkEvent *event)
 
 static void
 point_press (PointState *point,
-             GtkWidget  *widget,
+             SitWidget  *widget,
              guint       button)
 {
   GdkDisplay *display;
@@ -70,10 +70,10 @@ point_press (PointState *point,
   GdkSurface *surface;
   GdkEvent *ev;
 
-  display = gtk_widget_get_display (widget);
+  display = sit_widget_get_display (widget);
   seat = gdk_display_get_default_seat (display);
   device = gdk_seat_get_pointer (seat);
-  surface = gtk_native_get_surface (gtk_widget_get_native (widget));
+  surface = sit_native_get_surface (sit_widget_get_native (widget));
 
   if (point == &mouse_state)
     {
@@ -122,7 +122,7 @@ point_press (PointState *point,
 
 static void
 point_update (PointState *point,
-              GtkWidget  *widget,
+              SitWidget  *widget,
               double      x,
               double      y)
 {
@@ -132,10 +132,10 @@ point_update (PointState *point,
   GdkSurface *surface;
   GdkEvent *ev;
 
-  display = gtk_widget_get_display (widget);
+  display = sit_widget_get_display (widget);
   seat = gdk_display_get_default_seat (display);
   device = gdk_seat_get_pointer (seat);
-  surface = gtk_native_get_surface (gtk_widget_get_native (widget));
+  surface = sit_native_get_surface (sit_widget_get_native (widget));
 
   point->x = x;
   point->y = y;
@@ -196,10 +196,10 @@ point_release (PointState *point,
   if (point->widget == NULL)
     return;
 
-  display = gtk_widget_get_display (point->widget);
+  display = sit_widget_get_display (point->widget);
   seat = gdk_display_get_default_seat (display);
   device = gdk_seat_get_pointer (seat);
-  surface = gtk_native_get_surface (gtk_widget_get_native (point->widget));
+  surface = sit_native_get_surface (sit_widget_get_native (point->widget));
 
   if (!point->widget)
     return;
@@ -251,12 +251,12 @@ point_release (PointState *point,
 }
 
 static const char *
-phase_nick (GtkPropagationPhase phase)
+phase_nick (SitPropagationPhase phase)
 {
  GTypeClass *class;
  GEnumValue *value;
 
- class = g_type_class_ref (GTK_TYPE_PROPAGATION_PHASE);
+ class = g_type_class_ref (SIT_TYPE_PROPAGATION_PHASE);
  value = g_enum_get_value ((GEnumClass*)class, phase);
  g_type_class_unref (class);
 
@@ -264,12 +264,12 @@ phase_nick (GtkPropagationPhase phase)
 }
 
 static const char *
-state_nick (GtkEventSequenceState state)
+state_nick (SitEventSequenceState state)
 {
  GTypeClass *class;
  GEnumValue *value;
 
- class = g_type_class_ref (GTK_TYPE_EVENT_SEQUENCE_STATE);
+ class = g_type_class_ref (SIT_TYPE_EVENT_SEQUENCE_STATE);
  value = g_enum_get_value ((GEnumClass*)class, state);
  g_type_class_unref (class);
 
@@ -277,24 +277,24 @@ state_nick (GtkEventSequenceState state)
 }
 
 typedef struct {
-  GtkEventController *controller;
+  SitEventController *controller;
   GString *str;
   gboolean exit;
 } LegacyData;
 
 static gboolean
-legacy_cb (GtkEventControllerLegacy *c, GdkEvent *button, gpointer data)
+legacy_cb (SitEventControllerLegacy *c, GdkEvent *button, gpointer data)
 {
   if (gdk_event_get_event_type (button) == GDK_BUTTON_PRESS)
     {
       LegacyData *ld = data;
-      GtkWidget *w;
+      SitWidget *w;
 
-      w = gtk_event_controller_get_widget (ld->controller);
+      w = sit_event_controller_get_widget (ld->controller);
 
       if (ld->str->len > 0)
         g_string_append (ld->str, ", ");
-      g_string_append_printf (ld->str, "legacy %s", gtk_widget_get_name (w));
+      g_string_append_printf (ld->str, "legacy %s", sit_widget_get_name (w));
 
       return ld->exit;
     }
@@ -304,36 +304,36 @@ legacy_cb (GtkEventControllerLegacy *c, GdkEvent *button, gpointer data)
 
 typedef struct {
   GString *str;
-  GtkEventSequenceState state;
+  SitEventSequenceState state;
 } GestureData;
 
 static void
-press_cb (GtkGesture *g, int n_press, double x, double y, gpointer data)
+press_cb (SitGesture *g, int n_press, double x, double y, gpointer data)
 {
-  GtkEventController *c = GTK_EVENT_CONTROLLER (g);
+  SitEventController *c = SIT_EVENT_CONTROLLER (g);
   GdkEventSequence *sequence;
-  GtkPropagationPhase phase;
+  SitPropagationPhase phase;
   GestureData *gd = data;
   const char *name;
 
   name = g_object_get_data (G_OBJECT (g), "name");
-  phase = gtk_event_controller_get_propagation_phase (c);
+  phase = sit_event_controller_get_propagation_phase (c);
 
   if (gd->str->len > 0)
     g_string_append (gd->str, ", ");
   g_string_append_printf (gd->str, "%s %s", phase_nick (phase), name);
 
-  sequence = gtk_gesture_get_last_updated_sequence (g);
+  sequence = sit_gesture_get_last_updated_sequence (g);
 
   if (sequence)
     g_string_append_printf (gd->str, " (%x)", GPOINTER_TO_UINT (sequence));
 
-  if (gd->state != GTK_EVENT_SEQUENCE_NONE)
-    gtk_gesture_set_state (g, gd->state);
+  if (gd->state != SIT_EVENT_SEQUENCE_NONE)
+    sit_gesture_set_state (g, gd->state);
 }
 
 static void
-cancel_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
+cancel_cb (SitGesture *g, GdkEventSequence *sequence, gpointer data)
 {
   GestureData *gd = data;
   const char *name;
@@ -346,7 +346,7 @@ cancel_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
 }
 
 static void
-begin_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
+begin_cb (SitGesture *g, GdkEventSequence *sequence, gpointer data)
 {
   GestureData *gd = data;
   const char *name;
@@ -357,12 +357,12 @@ begin_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
     g_string_append (gd->str, ", ");
   g_string_append_printf (gd->str, "%s began", name);
 
-  if (gd->state != GTK_EVENT_SEQUENCE_NONE)
-    gtk_gesture_set_state (g, gd->state);
+  if (gd->state != SIT_EVENT_SEQUENCE_NONE)
+    sit_gesture_set_state (g, gd->state);
 }
 
 static void
-end_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
+end_cb (SitGesture *g, GdkEventSequence *sequence, gpointer data)
 {
   GestureData *gd = data;
   const char *name;
@@ -375,7 +375,7 @@ end_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
 }
 
 static void
-update_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
+update_cb (SitGesture *g, GdkEventSequence *sequence, gpointer data)
 {
   GestureData *gd = data;
   const char *name;
@@ -388,7 +388,7 @@ update_cb (GtkGesture *g, GdkEventSequence *sequence, gpointer data)
 }
 
 static void
-state_changed_cb (GtkGesture *g, GdkEventSequence *sequence, GtkEventSequenceState state, gpointer data)
+state_changed_cb (SitGesture *g, GdkEventSequence *sequence, SitEventSequenceState state, gpointer data)
 {
   GestureData *gd = data;
   const char *name;
@@ -404,10 +404,10 @@ state_changed_cb (GtkGesture *g, GdkEventSequence *sequence, GtkEventSequenceSta
 }
 
 
-static GtkGesture *
-add_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GString *str, GtkEventSequenceState state)
+static SitGesture *
+add_gesture (SitWidget *w, const char *name, SitPropagationPhase phase, GString *str, SitEventSequenceState state)
 {
-  GtkGesture *g;
+  SitGesture *g;
   GestureData *data;
   GList *gestures;
 
@@ -415,11 +415,11 @@ add_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GString 
   data->str = str;
   data->state = state;
 
-  g = gtk_gesture_click_new ();
-  gtk_gesture_single_set_touch_only (GTK_GESTURE_SINGLE (g), FALSE);
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (g), 1);
-  gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (g), phase);
-  gtk_widget_add_controller (w, GTK_EVENT_CONTROLLER (g));
+  g = sit_gesture_click_new ();
+  sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (g), FALSE);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (g), 1);
+  sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (g), phase);
+  sit_widget_add_controller (w, SIT_EVENT_CONTROLLER (g));
 
   g_object_set_data (G_OBJECT (g), "name", (gpointer)name);
 
@@ -436,10 +436,10 @@ add_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GString 
   return g;
 }
 
-static GtkGesture *
-add_mt_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GString *str, GtkEventSequenceState state)
+static SitGesture *
+add_mt_gesture (SitWidget *w, const char *name, SitPropagationPhase phase, GString *str, SitEventSequenceState state)
 {
-  GtkGesture *g;
+  SitGesture *g;
   GestureData *data;
   GList *gestures;
 
@@ -447,9 +447,9 @@ add_mt_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GStri
   data->str = str;
   data->state = state;
 
-  g = gtk_gesture_rotate_new ();
-  gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (g), phase);
-  gtk_widget_add_controller (w, GTK_EVENT_CONTROLLER (g));
+  g = sit_gesture_rotate_new ();
+  sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (g), phase);
+  sit_widget_add_controller (w, SIT_EVENT_CONTROLLER (g));
 
   g_object_set_data (G_OBJECT (g), "name", (gpointer)name);
 
@@ -467,22 +467,22 @@ add_mt_gesture (GtkWidget *w, const char *name, GtkPropagationPhase phase, GStri
 }
 
 static void
-add_legacy (GtkWidget *w, GString *str, gboolean exit)
+add_legacy (SitWidget *w, GString *str, gboolean exit)
 {
   LegacyData *data;
 
   data = g_new (LegacyData, 1);
-  data->controller = gtk_event_controller_legacy_new ();
+  data->controller = sit_event_controller_legacy_new ();
   data->str = str;
   data->exit = exit;
 
-  gtk_event_controller_set_propagation_phase (data->controller, GTK_PHASE_BUBBLE);
-  gtk_widget_add_controller (w, data->controller);
+  sit_event_controller_set_propagation_phase (data->controller, SIT_PHASE_BUBBLE);
+  sit_widget_add_controller (w, data->controller);
   g_signal_connect (data->controller, "event", G_CALLBACK (legacy_cb), data);
 }
 
 static void
-assert_gesture_state (GtkWidget *w, const char *name, GdkEventSequence *seq, GtkEventSequenceState state)
+assert_gesture_state (SitWidget *w, const char *name, GdkEventSequence *seq, SitEventSequenceState state)
 {
   GList *gestures, *l;
 
@@ -496,7 +496,7 @@ assert_gesture_state (GtkWidget *w, const char *name, GdkEventSequence *seq, Gtk
       if (g_strcmp0 (n, name) != 0)
         continue;
 
-      g_assert_cmpint (gtk_gesture_get_sequence_state (l->data, seq), ==, state);
+      g_assert_cmpint (sit_gesture_get_sequence_state (l->data, seq), ==, state);
       return;
     }
 
@@ -506,46 +506,46 @@ assert_gesture_state (GtkWidget *w, const char *name, GdkEventSequence *seq, Gtk
 static void
 test_phases (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -561,7 +561,7 @@ test_phases (void)
                    "bubble b3, "
                    "bubble a3");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -569,32 +569,32 @@ test_phases (void)
 static void
 test_mixed (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
@@ -602,17 +602,17 @@ test_mixed (void)
   add_legacy (B, str, GDK_EVENT_PROPAGATE);
   add_legacy (C, str, GDK_EVENT_PROPAGATE);
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -631,7 +631,7 @@ test_mixed (void)
                    "bubble a3, "
                    "legacy A");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -639,32 +639,32 @@ test_mixed (void)
 static void
 test_early_exit (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
@@ -672,15 +672,15 @@ test_early_exit (void)
   add_legacy (B, str, GDK_EVENT_STOP);
   add_legacy (C, str, GDK_EVENT_PROPAGATE);
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -697,7 +697,7 @@ test_early_exit (void)
                    "bubble b3, "
                    "legacy B");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -705,44 +705,44 @@ test_early_exit (void)
 static void
 test_claim_capture (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -757,15 +757,15 @@ test_claim_capture (void)
                    "a1 cancelled, "
                    "c1 state claimed");
 
-  assert_gesture_state (A, "a1", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (B, "b1", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (C, "c1", NULL, GTK_EVENT_SEQUENCE_CLAIMED);
-  assert_gesture_state (C, "c2", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (C, "c3", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (B, "b3", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (A, "a3", NULL, GTK_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (A, "a1", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (B, "b1", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (C, "c1", NULL, SIT_EVENT_SEQUENCE_CLAIMED);
+  assert_gesture_state (C, "c2", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (C, "c3", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (B, "b3", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (A, "a3", NULL, SIT_EVENT_SEQUENCE_NONE);
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -773,44 +773,44 @@ test_claim_capture (void)
 static void
 test_claim_target (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
                 allocation.origin.y + allocation.size.height / 2);
@@ -826,15 +826,15 @@ test_claim_target (void)
                    "a1 state denied, "
                    "c2 state claimed");
 
-  assert_gesture_state (A, "a1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (B, "b1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (C, "c1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (C, "c2", NULL, GTK_EVENT_SEQUENCE_CLAIMED);
-  assert_gesture_state (C, "c3", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (B, "b3", NULL, GTK_EVENT_SEQUENCE_NONE);
-  assert_gesture_state (A, "a3", NULL, GTK_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (A, "a1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (B, "b1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (C, "c1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (C, "c2", NULL, SIT_EVENT_SEQUENCE_CLAIMED);
+  assert_gesture_state (C, "c3", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (B, "b3", NULL, SIT_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (A, "a3", NULL, SIT_EVENT_SEQUENCE_NONE);
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -842,44 +842,44 @@ test_claim_target (void)
 static void
 test_claim_bubble (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -900,15 +900,15 @@ test_claim_bubble (void)
                    "a1 state denied, "
                    "b3 state claimed");
 
-  assert_gesture_state (A, "a1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (B, "b1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (C, "c1", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (C, "c2", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (C, "c3", NULL, GTK_EVENT_SEQUENCE_DENIED);
-  assert_gesture_state (B, "b3", NULL, GTK_EVENT_SEQUENCE_CLAIMED);
-  assert_gesture_state (A, "a3", NULL, GTK_EVENT_SEQUENCE_NONE);
+  assert_gesture_state (A, "a1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (B, "b1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (C, "c1", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (C, "c2", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (C, "c3", NULL, SIT_EVENT_SEQUENCE_DENIED);
+  assert_gesture_state (B, "b3", NULL, SIT_EVENT_SEQUENCE_CLAIMED);
+  assert_gesture_state (A, "a3", NULL, SIT_EVENT_SEQUENCE_NONE);
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -916,45 +916,45 @@ test_claim_bubble (void)
 static void
 test_early_claim_capture (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
-  GtkGesture *g;
+  SitGesture *g;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  g = add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  g = add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -970,7 +970,7 @@ test_early_claim_capture (void)
   /* Reset the string */
   g_string_erase (str, 0, str->len);
 
-  gtk_gesture_set_state (g, GTK_EVENT_SEQUENCE_DENIED);
+  sit_gesture_set_state (g, SIT_EVENT_SEQUENCE_DENIED);
 
   g_assert_cmpstr (str->str, ==,
                    "capture a1, "
@@ -981,7 +981,7 @@ test_early_claim_capture (void)
                    "b1 state denied");
 
   point_release (&mouse_state, 1);
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -989,45 +989,45 @@ test_early_claim_capture (void)
 static void
 test_late_claim_capture (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
-  GtkGesture *g;
+  SitGesture *g;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  g = add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  g = add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -1047,12 +1047,12 @@ test_late_claim_capture (void)
   /* Reset the string */
   g_string_erase (str, 0, str->len);
 
-  gtk_gesture_set_state (g, GTK_EVENT_SEQUENCE_CLAIMED);
+  sit_gesture_set_state (g, SIT_EVENT_SEQUENCE_CLAIMED);
 
   g_assert_cmpstr (str->str, ==, "");
 
   point_release (&mouse_state, 1);
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1060,47 +1060,47 @@ test_late_claim_capture (void)
 static void
 test_group (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
-  GtkGesture *g1, *g2;
+  SitGesture *g1, *g2;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  g1 = add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_NONE);
-  g2 = add_gesture (C, "c3", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  gtk_gesture_group (g1, g2);
-  add_gesture (A, "a3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b3", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c4", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  g1 = add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_NONE);
+  g2 = add_gesture (C, "c3", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  sit_gesture_group (g1, g2);
+  add_gesture (A, "a3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b3", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c4", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -1119,7 +1119,7 @@ test_group (void)
                    "c2 state claimed, "
                    "target c2");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1127,51 +1127,51 @@ test_group (void)
 G_GNUC_UNUSED static void
 test_gestures_outside_grab (void)
 {
-  GtkWidget *A, *B, *C, *D, *E;
+  SitWidget *A, *B, *C, *D, *E;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
-  D = gtk_popover_new ();
-  gtk_widget_set_name (D, "D");
-  gtk_widget_set_parent (D, C);
+  D = sit_popover_new ();
+  sit_widget_set_name (D, "D");
+  sit_widget_set_parent (D, C);
 
-  E = gtk_image_new ();
-  gtk_widget_set_name (E, "E");
-  gtk_popover_set_child (GTK_POPOVER (D), E);
+  E = sit_image_new ();
+  sit_widget_set_name (E, "E");
+  sit_popover_set_child (SIT_POPOVER (D), E);
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (B, "b2", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a2", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (B, "b2", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a2", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -1188,7 +1188,7 @@ test_gestures_outside_grab (void)
 
   /* Set a grab on another window */
   g_string_erase (str, 0, str->len);
-  show_popover (GTK_POPOVER (D));
+  show_popover (SIT_POPOVER (D));
 
   g_assert_cmpstr (str->str, ==,
                    "c1 cancelled, "
@@ -1196,7 +1196,7 @@ test_gestures_outside_grab (void)
                    "b1 cancelled, "
                    "a1 cancelled");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1204,44 +1204,44 @@ test_gestures_outside_grab (void)
 G_GNUC_UNUSED static void
 test_gestures_inside_grab (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_popover_new ();
-  gtk_widget_set_name (B, "B");
-  gtk_widget_set_parent (B, A);
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
-  gtk_popover_set_child (GTK_POPOVER (B), C);
+  sit_widget_set_name (A, "A");
+  B = sit_popover_new ();
+  sit_widget_set_name (B, "B");
+  sit_widget_set_parent (B, A);
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
+  sit_popover_set_child (SIT_POPOVER (B), C);
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
 
-  show_toplevel (GTK_WINDOW (A));
-  show_popover (GTK_POPOVER (B));
+  show_toplevel (SIT_WINDOW (A));
+  show_popover (SIT_POPOVER (B));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (C, "c2", GTK_PHASE_TARGET, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_gesture (B, "b2", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (A, "a2", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (C, "c2", SIT_PHASE_TARGET, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (B, "b2", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (A, "a2", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_NONE);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   point_update (&mouse_state, A,
                 allocation.origin.x + allocation.size.width / 2 ,
@@ -1267,7 +1267,7 @@ test_gestures_inside_grab (void)
                    "c1 updated, "
                    "c2 updated");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1275,39 +1275,39 @@ test_gestures_inside_grab (void)
 G_GNUC_UNUSED static void
 test_multitouch_on_single (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_NONE);
-  add_gesture (B, "b1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_CLAIMED);
+  add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_NONE);
+  add_gesture (B, "b1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_CLAIMED);
 
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   /* First touch down */
   point_update (&touch_state[0], A,
@@ -1332,7 +1332,7 @@ test_multitouch_on_single (void)
                    "capture a1 (2), "
                    "b1 state denied (2)");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1340,37 +1340,37 @@ test_multitouch_on_single (void)
 G_GNUC_UNUSED static void
 test_multitouch_activation (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  add_mt_gesture (C, "c1", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  add_mt_gesture (C, "c1", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   /* First touch down */
   point_update (&touch_state[0], A,
@@ -1422,7 +1422,7 @@ test_multitouch_activation (void)
 
   g_assert_cmpstr (str->str, ==, "");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1430,39 +1430,39 @@ test_multitouch_activation (void)
 G_GNUC_UNUSED static void
 test_multitouch_interaction (void)
 {
-  GtkWidget *A, *B, *C;
+  SitWidget *A, *B, *C;
   GdkDisplay *display;
-  GtkGesture *g;
+  SitGesture *g;
   GString *str;
   graphene_rect_t allocation;
 
-  A = gtk_window_new ();
-  display = gtk_widget_get_display (A);
+  A = sit_window_new ();
+  display = sit_widget_get_display (A);
   if (gdk_display_get_default_seat (display) == NULL)
     {
       g_test_skip ("Display has no seat");
       return;
     }
 
-  gtk_widget_set_name (A, "A");
-  B = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_name (B, "B");
-  C = gtk_image_new ();
-  gtk_widget_set_hexpand (C, TRUE);
-  gtk_widget_set_vexpand (C, TRUE);
-  gtk_widget_set_name (C, "C");
+  sit_widget_set_name (A, "A");
+  B = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_name (B, "B");
+  C = sit_image_new ();
+  sit_widget_set_hexpand (C, TRUE);
+  sit_widget_set_vexpand (C, TRUE);
+  sit_widget_set_name (C, "C");
 
-  gtk_window_set_default_size (GTK_WINDOW (A), 400, 400);
-  gtk_window_set_child (GTK_WINDOW (A), B);
-  gtk_box_append (GTK_BOX (B), C);
+  sit_window_set_default_size (SIT_WINDOW (A), 400, 400);
+  sit_window_set_child (SIT_WINDOW (A), B);
+  sit_box_append (SIT_BOX (B), C);
 
-  show_toplevel (GTK_WINDOW (A));
+  show_toplevel (SIT_WINDOW (A));
 
   str = g_string_new ("");
 
-  g = add_gesture (A, "a1", GTK_PHASE_CAPTURE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  add_mt_gesture (C, "c1", GTK_PHASE_BUBBLE, str, GTK_EVENT_SEQUENCE_CLAIMED);
-  g_assert_true (gtk_widget_compute_bounds (B, B, &allocation));
+  g = add_gesture (A, "a1", SIT_PHASE_CAPTURE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  add_mt_gesture (C, "c1", SIT_PHASE_BUBBLE, str, SIT_EVENT_SEQUENCE_CLAIMED);
+  g_assert_true (sit_widget_compute_bounds (B, B, &allocation));
 
   /* First touch down, a1 claims the sequence */
   point_update (&touch_state[0], A,
@@ -1482,7 +1482,7 @@ test_multitouch_interaction (void)
   point_press (&touch_state[1], A, 1);
 
   /* Denying sequences in touch-excess situation is a responsibility of the caller */
-  gtk_gesture_set_state (g, GTK_EVENT_SEQUENCE_DENIED);
+  sit_gesture_set_state (g, SIT_EVENT_SEQUENCE_DENIED);
 
   g_assert_cmpstr (str->str, ==,
                    "a1 state denied (2), "
@@ -1530,7 +1530,7 @@ test_multitouch_interaction (void)
 
   g_assert_cmpstr (str->str, ==, "");
 
-  gtk_window_destroy (GTK_WINDOW (A));
+  sit_window_destroy (SIT_WINDOW (A));
 
   g_string_free (str, TRUE);
 }
@@ -1542,7 +1542,7 @@ typedef struct {
 } SwipeData;
 
 static void
-swipe_cb (GtkGestureSwipe *gesture,
+swipe_cb (SitGestureSwipe *gesture,
           double           velocity_x,
           double           velocity_y,
           SwipeData       *data)
@@ -1556,21 +1556,21 @@ static void
 test_swipe_cancel (gconstpointer data)
 {
   guint mode = GPOINTER_TO_UINT (data);
-  GtkWidget *window = gtk_window_new ();
-  GtkGesture *swipe = gtk_gesture_swipe_new ();
-  GtkGesture *drag = gtk_gesture_drag_new ();
+  SitWidget *window = sit_window_new ();
+  SitGesture *swipe = sit_gesture_swipe_new ();
+  SitGesture *drag = sit_gesture_drag_new ();
   PointState *point = mode & 2 ? &mouse_state : &touch_state[0];
   SwipeData result = { 0 };
 
   *point = (PointState) { 0 };
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_widget_add_controller (window, GTK_EVENT_CONTROLLER (swipe));
-  gtk_widget_add_controller (window, GTK_EVENT_CONTROLLER (drag));
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_widget_add_controller (window, SIT_EVENT_CONTROLLER (swipe));
+  sit_widget_add_controller (window, SIT_EVENT_CONTROLLER (drag));
   if (mode & 1)
-    gtk_gesture_group (swipe, drag);
+    sit_gesture_group (swipe, drag);
   g_signal_connect (swipe, "swipe", G_CALLBACK (swipe_cb), &result);
-  show_toplevel (GTK_WINDOW (window));
-  g_test_message ("renderer: %s", G_OBJECT_TYPE_NAME (gtk_native_get_renderer (GTK_NATIVE (window))));
+  show_toplevel (SIT_WINDOW (window));
+  g_test_message ("renderer: %s", G_OBJECT_TYPE_NAME (sit_native_get_renderer (SIT_NATIVE (window))));
 
   event_time = 1000;
   point_update (point, window, 80, 80);
@@ -1579,7 +1579,7 @@ test_swipe_cancel (gconstpointer data)
   point_update (point, window, 120, 80);
   event_time += 16;
   point_update (point, window, 160, 80);
-  gtk_gesture_set_state (drag, mode & 1 ? GTK_EVENT_SEQUENCE_DENIED : GTK_EVENT_SEQUENCE_CLAIMED);
+  sit_gesture_set_state (drag, mode & 1 ? SIT_EVENT_SEQUENCE_DENIED : SIT_EVENT_SEQUENCE_CLAIMED);
   g_test_message ("cancelled swipe signals: %u", result.count);
   g_assert_cmpuint (result.count, ==, 0);
   event_time += 16;
@@ -1611,7 +1611,7 @@ test_swipe_cancel (gconstpointer data)
 
   event_time = 0;
   *point = (PointState) { 0 };
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 typedef struct {
@@ -1621,19 +1621,19 @@ typedef struct {
 } HoldData;
 
 static void
-hold_pressed_cb (GtkGestureClick *gesture, int n_press, double x, double y, HoldData *data)
+hold_pressed_cb (SitGestureClick *gesture, int n_press, double x, double y, HoldData *data)
 {
   data->secondary_pressed++;
 }
 
 static void
-hold_released_cb (GtkGestureClick *gesture, int n_press, double x, double y, HoldData *data)
+hold_released_cb (SitGestureClick *gesture, int n_press, double x, double y, HoldData *data)
 {
   data->secondary_released++;
 }
 
 static void
-tap_released_cb (GtkGestureClick *gesture, int n_press, double x, double y, HoldData *data)
+tap_released_cb (SitGestureClick *gesture, int n_press, double x, double y, HoldData *data)
 {
   data->primary_released++;
 }
@@ -1658,22 +1658,22 @@ wait_ms (guint ms)
 static void
 test_touch_hold_secondary (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkGesture *menu = gtk_gesture_click_new ();
-  GtkGesture *tap = gtk_gesture_click_new ();
+  SitWidget *window = sit_window_new ();
+  SitGesture *menu = sit_gesture_click_new ();
+  SitGesture *tap = sit_gesture_click_new ();
   PointState *point = &touch_state[0];
   HoldData data = { 0 };
   guint long_press_time;
 
-  g_object_get (gtk_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_widget_add_controller (window, GTK_EVENT_CONTROLLER (menu));
-  gtk_widget_add_controller (window, GTK_EVENT_CONTROLLER (tap));
+  g_object_get (sit_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_widget_add_controller (window, SIT_EVENT_CONTROLLER (menu));
+  sit_widget_add_controller (window, SIT_EVENT_CONTROLLER (tap));
   g_signal_connect (menu, "pressed", G_CALLBACK (hold_pressed_cb), &data);
   g_signal_connect (menu, "released", G_CALLBACK (hold_released_cb), &data);
   g_signal_connect (tap, "released", G_CALLBACK (tap_released_cb), &data);
-  show_toplevel (GTK_WINDOW (window));
+  show_toplevel (SIT_WINDOW (window));
 
   *point = (PointState) { 0 };
   point_update (point, window, 80, 80);
@@ -1710,26 +1710,26 @@ test_touch_hold_secondary (void)
 
   *point = (PointState) { 0 };
   mouse_state = (PointState) { 0 };
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static guint
-probe_hold (GtkWidget *window, GtkWidget *target, double jitter)
+probe_hold (SitWidget *window, SitWidget *target, double jitter)
 {
-  GtkGesture *menu = gtk_gesture_click_new ();
+  SitGesture *menu = sit_gesture_click_new ();
   PointState *point = &touch_state[0];
   HoldData data = { 0 };
   guint long_press_time;
   graphene_point_t center, at;
 
-  g_object_get (gtk_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
-  gtk_widget_add_controller (target, GTK_EVENT_CONTROLLER (menu));
+  g_object_get (sit_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
+  sit_widget_add_controller (target, SIT_EVENT_CONTROLLER (menu));
   g_signal_connect (menu, "pressed", G_CALLBACK (hold_pressed_cb), &data);
-  show_toplevel (GTK_WINDOW (window));
+  show_toplevel (SIT_WINDOW (window));
   wait_ms (100);
-  center = GRAPHENE_POINT_INIT (gtk_widget_get_width (target) / 2.0, gtk_widget_get_height (target) / 2.0);
-  g_assert_true (gtk_widget_compute_point (target, window, &center, &at));
+  center = GRAPHENE_POINT_INIT (sit_widget_get_width (target) / 2.0, sit_widget_get_height (target) / 2.0);
+  g_assert_true (sit_widget_compute_point (target, window, &center, &at));
   *point = (PointState) { 0 };
   point_update (point, window, at.x, at.y);
   point_press (point, window, 1);
@@ -1743,131 +1743,131 @@ probe_hold (GtkWidget *window, GtkWidget *target, double jitter)
   wait_ms (long_press_time + 150);
   point_release (point, 1);
   *point = (PointState) { 0 };
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   return data.secondary_pressed;
 }
 
 static void
 test_touch_hold_over_button (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *button = gtk_button_new_with_label ("Item");
+  SitWidget *window = sit_window_new ();
+  SitWidget *box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitWidget *button = sit_button_new_with_label ("Item");
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_widget_set_size_request (button, 160, 60);
-  gtk_box_append (GTK_BOX (box), button);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_widget_set_size_request (button, 160, 60);
+  sit_box_append (SIT_BOX (box), button);
+  sit_window_set_child (SIT_WINDOW (window), box);
   g_assert_cmpuint (probe_hold (window, box, 0), ==, 1);
 }
 
 static void
 test_touch_hold_list_row (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *scroll = gtk_scrolled_window_new ();
-  GtkWidget *list = gtk_list_box_new ();
-  GtkWidget *label = NULL;
+  SitWidget *window = sit_window_new ();
+  SitWidget *scroll = sit_scrolled_window_new ();
+  SitWidget *list = sit_list_box_new ();
+  SitWidget *label = NULL;
   int i;
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
   for (i = 0; i < 20; i++)
     {
-      GtkWidget *l = gtk_label_new ("Row");
-      gtk_widget_set_size_request (l, -1, 48);
-      gtk_list_box_append (GTK_LIST_BOX (list), l);
+      SitWidget *l = sit_label_new ("Row");
+      sit_widget_set_size_request (l, -1, 48);
+      sit_list_box_append (SIT_LIST_BOX (list), l);
       if (i == 1)
         label = l;
     }
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), list);
-  gtk_window_set_child (GTK_WINDOW (window), scroll);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scroll), list);
+  sit_window_set_child (SIT_WINDOW (window), scroll);
   g_assert_cmpuint (probe_hold (window, label, 0), ==, 1);
 }
 
 static void
-probe_setup_item (GtkSignalListItemFactory *f, GtkListItem *item, gpointer data)
+probe_setup_item (SitSignalListItemFactory *f, SitListItem *item, gpointer data)
 {
-  GtkWidget *l = gtk_label_new ("Item");
-  gtk_widget_set_size_request (l, -1, 48);
-  gtk_list_item_set_child (item, l);
+  SitWidget *l = sit_label_new ("Item");
+  sit_widget_set_size_request (l, -1, 48);
+  sit_list_item_set_child (item, l);
 }
 
 static void
 test_touch_hold_list_view (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *scroll = gtk_scrolled_window_new ();
-  GtkStringList *model = gtk_string_list_new (NULL);
-  GtkListItemFactory *factory = gtk_signal_list_item_factory_new ();
-  GtkWidget *view;
+  SitWidget *window = sit_window_new ();
+  SitWidget *scroll = sit_scrolled_window_new ();
+  SitStringList *model = sit_string_list_new (NULL);
+  SitListItemFactory *factory = sit_signal_list_item_factory_new ();
+  SitWidget *view;
   int i;
 
   for (i = 0; i < 20; i++)
-    gtk_string_list_append (model, "x");
+    sit_string_list_append (model, "x");
   g_signal_connect (factory, "setup", G_CALLBACK (probe_setup_item), NULL);
-  view = gtk_list_view_new (GTK_SELECTION_MODEL (gtk_single_selection_new (G_LIST_MODEL (model))), factory);
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scroll), view);
-  gtk_window_set_child (GTK_WINDOW (window), scroll);
+  view = sit_list_view_new (SIT_SELECTION_MODEL (sit_single_selection_new (G_LIST_MODEL (model))), factory);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scroll), view);
+  sit_window_set_child (SIT_WINDOW (window), scroll);
   g_assert_cmpuint (probe_hold (window, view, 0), ==, 1);
 }
 
 static void
 test_touch_hold_jitter (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
+  SitWidget *window = sit_window_new ();
+  SitWidget *box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
 
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_widget_set_size_request (box, 200, 150);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_widget_set_size_request (box, 200, 150);
+  sit_window_set_child (SIT_WINDOW (window), box);
   g_assert_cmpuint (probe_hold (window, box, 9), ==, 1);
 
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_default_size (GTK_WINDOW (window), 240, 200);
-  gtk_widget_set_size_request (box, 200, 150);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_default_size (SIT_WINDOW (window), 240, 200);
+  sit_widget_set_size_request (box, 200, 150);
+  sit_window_set_child (SIT_WINDOW (window), box);
   g_assert_cmpuint (probe_hold (window, box, 24), ==, 0);
 }
 
 typedef struct {
-  GtkWidget *popover;
+  SitWidget *popover;
   guint first_clicked;
   guint second_clicked;
 } SlideData;
 
 static void
-slide_first_cb (GtkButton *button, SlideData *data)
+slide_first_cb (SitButton *button, SlideData *data)
 {
   data->first_clicked++;
 }
 
 static void
-slide_second_cb (GtkButton *button, SlideData *data)
+slide_second_cb (SitButton *button, SlideData *data)
 {
   data->second_clicked++;
 }
 
 static void
-slide_open_cb (GtkGestureClick *gesture, int n_press, double x, double y, SlideData *data)
+slide_open_cb (SitGestureClick *gesture, int n_press, double x, double y, SlideData *data)
 {
   GdkRectangle rect = { (int) x, (int) y, 1, 1 };
 
-  gtk_popover_set_pointing_to (GTK_POPOVER (data->popover), &rect);
-  gtk_popover_popup (GTK_POPOVER (data->popover));
+  sit_popover_set_pointing_to (SIT_POPOVER (data->popover), &rect);
+  sit_popover_popup (SIT_POPOVER (data->popover));
 }
 
 static void
-wait_popover_shown (GtkWidget *popover)
+wait_popover_shown (SitWidget *popover)
 {
   GdkSurface *surface;
   int i;
 
   for (i = 0; i < 400; i++)
     {
-      surface = gtk_native_get_surface (GTK_NATIVE (popover));
-      if (gtk_widget_get_mapped (popover) && surface != NULL &&
+      surface = sit_native_get_surface (SIT_NATIVE (popover));
+      if (sit_widget_get_mapped (popover) && surface != NULL &&
           gdk_surface_get_width (surface) > 1 && gdk_surface_get_height (surface) > 1)
         break;
       wait_ms (5);
@@ -1876,18 +1876,18 @@ wait_popover_shown (GtkWidget *popover)
 }
 
 static void
-popover_point_in_parent (GtkWidget *popover,
-                         GtkWidget *target,
+popover_point_in_parent (SitWidget *popover,
+                         SitWidget *target,
                          double    *x,
                          double    *y)
 {
   graphene_point_t center, local;
-  GdkSurface *surface = gtk_native_get_surface (GTK_NATIVE (popover));
+  GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (popover));
   double tx, ty;
 
-  center = GRAPHENE_POINT_INIT (gtk_widget_get_width (target) / 2.0, gtk_widget_get_height (target) / 2.0);
-  g_assert_true (gtk_widget_compute_point (target, popover, &center, &local));
-  gtk_native_get_surface_transform (GTK_NATIVE (popover), &tx, &ty);
+  center = GRAPHENE_POINT_INIT (sit_widget_get_width (target) / 2.0, sit_widget_get_height (target) / 2.0);
+  g_assert_true (sit_widget_compute_point (target, popover, &center, &local));
+  sit_native_get_surface_transform (SIT_NATIVE (popover), &tx, &ty);
   *x = gdk_popup_get_position_x (GDK_POPUP (surface)) + tx + local.x;
   *y = gdk_popup_get_position_y (GDK_POPUP (surface)) + ty + local.y;
 }
@@ -1895,46 +1895,46 @@ popover_point_in_parent (GtkWidget *popover,
 static void
 test_touch_hold_slide (void)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkGesture *menu = gtk_gesture_click_new ();
-  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkWidget *first = gtk_button_new_with_label ("First");
-  GtkWidget *second = gtk_button_new_with_label ("Second");
+  SitWidget *window = sit_window_new ();
+  SitGesture *menu = sit_gesture_click_new ();
+  SitWidget *box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitWidget *first = sit_button_new_with_label ("First");
+  SitWidget *second = sit_button_new_with_label ("Second");
   PointState *point = &touch_state[0];
   SlideData data = { 0 };
   guint long_press_time;
   double x, y;
 
-  g_object_get (gtk_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
-  gtk_window_set_default_size (GTK_WINDOW (window), 320, 320);
-  data.popover = gtk_popover_new ();
-  gtk_popover_set_has_arrow (GTK_POPOVER (data.popover), FALSE);
-  gtk_popover_set_position (GTK_POPOVER (data.popover), GTK_POS_BOTTOM);
-  gtk_widget_set_size_request (first, 160, 48);
-  gtk_widget_set_size_request (second, 160, 48);
-  gtk_box_append (GTK_BOX (box), first);
-  gtk_box_append (GTK_BOX (box), second);
-  gtk_popover_set_child (GTK_POPOVER (data.popover), box);
-  gtk_widget_set_parent (data.popover, window);
+  g_object_get (sit_widget_get_settings (window), "gtk-long-press-time", &long_press_time, NULL);
+  sit_window_set_default_size (SIT_WINDOW (window), 320, 320);
+  data.popover = sit_popover_new ();
+  sit_popover_set_has_arrow (SIT_POPOVER (data.popover), FALSE);
+  sit_popover_set_position (SIT_POPOVER (data.popover), SIT_POS_BOTTOM);
+  sit_widget_set_size_request (first, 160, 48);
+  sit_widget_set_size_request (second, 160, 48);
+  sit_box_append (SIT_BOX (box), first);
+  sit_box_append (SIT_BOX (box), second);
+  sit_popover_set_child (SIT_POPOVER (data.popover), box);
+  sit_widget_set_parent (data.popover, window);
   g_signal_connect (first, "clicked", G_CALLBACK (slide_first_cb), &data);
   g_signal_connect (second, "clicked", G_CALLBACK (slide_second_cb), &data);
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
-  gtk_widget_add_controller (window, GTK_EVENT_CONTROLLER (menu));
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (menu), GDK_BUTTON_SECONDARY);
+  sit_widget_add_controller (window, SIT_EVENT_CONTROLLER (menu));
   g_signal_connect (menu, "pressed", G_CALLBACK (slide_open_cb), &data);
-  show_toplevel (GTK_WINDOW (window));
+  show_toplevel (SIT_WINDOW (window));
 
   *point = (PointState) { 0 };
   point_update (point, window, 60, 40);
   point_press (point, window, 1);
   wait_ms (long_press_time + 100);
   wait_popover_shown (data.popover);
-  g_assert_true (gtk_widget_get_mapped (data.popover));
+  g_assert_true (sit_widget_get_mapped (data.popover));
   point_release (point, 1);
   wait_ms (400);
   g_assert_cmpuint (data.first_clicked, ==, 0);
   g_assert_cmpuint (data.second_clicked, ==, 0);
-  g_assert_true (gtk_widget_get_visible (data.popover));
-  gtk_popover_popdown (GTK_POPOVER (data.popover));
+  g_assert_true (sit_widget_get_visible (data.popover));
+  sit_popover_popdown (SIT_POPOVER (data.popover));
   wait_ms (50);
 
   *point = (PointState) { 0 };
@@ -1944,37 +1944,37 @@ test_touch_hold_slide (void)
   wait_popover_shown (data.popover);
   popover_point_in_parent (data.popover, second, &x, &y);
   point_update (point, window, x, y);
-  g_assert_true (gtk_widget_get_state_flags (second) & GTK_STATE_FLAG_PRELIGHT);
-  g_assert_false (gtk_widget_get_state_flags (first) & GTK_STATE_FLAG_PRELIGHT);
+  g_assert_true (sit_widget_get_state_flags (second) & SIT_STATE_FLAG_PRELIGHT);
+  g_assert_false (sit_widget_get_state_flags (first) & SIT_STATE_FLAG_PRELIGHT);
   point_release (point, 1);
   wait_ms (400);
   g_assert_cmpuint (data.first_clicked, ==, 0);
   g_assert_cmpuint (data.second_clicked, ==, 1);
-  g_assert_false (gtk_widget_get_state_flags (second) & GTK_STATE_FLAG_PRELIGHT);
+  g_assert_false (sit_widget_get_state_flags (second) & SIT_STATE_FLAG_PRELIGHT);
 
   *point = (PointState) { 0 };
-  gtk_widget_unparent (data.popover);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_widget_unparent (data.popover);
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
-count_clicked_cb (GtkButton *button, guint *count)
+count_clicked_cb (SitButton *button, guint *count)
 {
   (*count)++;
 }
 
 static void
-button_center (GtkWidget *button, double *x, double *y)
+button_center (SitWidget *button, double *x, double *y)
 {
-  GtkNative *native = gtk_widget_get_native (button);
+  SitNative *native = sit_widget_get_native (button);
   graphene_point_t p;
   double nx, ny;
 
-  g_assert_true (gtk_widget_compute_point (button, GTK_WIDGET (native),
-                                           &GRAPHENE_POINT_INIT (gtk_widget_get_width (button) / 2.0,
-                                                                 gtk_widget_get_height (button) / 2.0),
+  g_assert_true (sit_widget_compute_point (button, SIT_WIDGET (native),
+                                           &GRAPHENE_POINT_INIT (sit_widget_get_width (button) / 2.0,
+                                                                 sit_widget_get_height (button) / 2.0),
                                            &p));
-  gtk_native_get_surface_transform (native, &nx, &ny);
+  sit_native_get_surface_transform (native, &nx, &ny);
   *x = p.x + nx;
   *y = p.y + ny;
 }
@@ -1984,28 +1984,28 @@ test_rolling_touch_buttons (gconstpointer data)
 {
   gboolean with_capture = GPOINTER_TO_UINT (data) & 1;
   gboolean release_second_first = GPOINTER_TO_UINT (data) & 2;
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  GtkWidget *a = gtk_button_new_with_label ("a");
-  GtkWidget *b = gtk_button_new_with_label ("b");
+  SitWidget *window = sit_window_new ();
+  SitWidget *box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+  SitWidget *a = sit_button_new_with_label ("a");
+  SitWidget *b = sit_button_new_with_label ("b");
   guint a_count = 0, b_count = 0;
   double ax, ay, bx, by;
 
-  gtk_widget_set_size_request (a, 80, 60);
-  gtk_widget_set_size_request (b, 80, 60);
-  gtk_box_append (GTK_BOX (box), a);
-  gtk_box_append (GTK_BOX (box), b);
+  sit_widget_set_size_request (a, 80, 60);
+  sit_widget_set_size_request (b, 80, 60);
+  sit_box_append (SIT_BOX (box), a);
+  sit_box_append (SIT_BOX (box), b);
   if (with_capture)
     {
-      GtkGesture *haptic = gtk_gesture_click_new ();
-      gtk_event_controller_set_propagation_phase (GTK_EVENT_CONTROLLER (haptic), GTK_PHASE_CAPTURE);
-      gtk_widget_add_controller (box, GTK_EVENT_CONTROLLER (haptic));
+      SitGesture *haptic = sit_gesture_click_new ();
+      sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (haptic), SIT_PHASE_CAPTURE);
+      sit_widget_add_controller (box, SIT_EVENT_CONTROLLER (haptic));
     }
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_child (SIT_WINDOW (window), box);
   g_signal_connect (a, "clicked", G_CALLBACK (count_clicked_cb), &a_count);
   g_signal_connect (b, "clicked", G_CALLBACK (count_clicked_cb), &b_count);
-  show_toplevel (GTK_WINDOW (window));
-  while (gtk_widget_get_width (b) <= 0)
+  show_toplevel (SIT_WINDOW (window));
+  while (sit_widget_get_width (b) <= 0)
     g_main_context_iteration (NULL, TRUE);
   button_center (a, &ax, &ay);
   button_center (b, &bx, &by);
@@ -2032,13 +2032,13 @@ test_rolling_touch_buttons (gconstpointer data)
 
   touch_state[0] = (PointState) { 0 };
   touch_state[1] = (PointState) { 0 };
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/gestures/propagation/phases", test_phases);
   g_test_add_func ("/gestures/propagation/mixed", test_mixed);

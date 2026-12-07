@@ -1,6 +1,6 @@
 /* Entry/Password Entry
  *
- * GtkPasswordEntry provides common functionality of
+ * SitPasswordEntry provides common functionality of
  * entries that are used to enter passwords and other
  * secrets.
  *
@@ -9,96 +9,96 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
-static GtkWidget *entry;
-static GtkWidget *entry2;
-static GtkWidget *button;
+static SitWidget *entry;
+static SitWidget *entry2;
+static SitWidget *button;
 
 static void
 update_button (GObject    *object,
                GParamSpec *pspec,
                gpointer    data)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (entry));
-  const char *text2 = gtk_editable_get_text (GTK_EDITABLE (entry2));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (entry));
+  const char *text2 = sit_editable_get_text (SIT_EDITABLE (entry2));
 
-  gtk_widget_set_sensitive (button,
+  sit_widget_set_sensitive (button,
                             text[0] != '\0' && g_str_equal (text, text2));
 }
 
 static void
-button_pressed (GtkButton *widget,
-                GtkWidget *window)
+button_pressed (SitButton *widget,
+                SitWidget *window)
 {
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
-GtkWidget *
-do_password_entry (GtkWidget *do_widget)
+SitWidget *
+do_password_entry (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *box;
-  GtkWidget *header;
+  static SitWidget *window = NULL;
+  SitWidget *box;
+  SitWidget *header;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      header = gtk_header_bar_new ();
-      gtk_header_bar_set_show_title_buttons (GTK_HEADER_BAR (header), FALSE);
-      gtk_window_set_titlebar (GTK_WINDOW (window), header);
-      gtk_window_set_title (GTK_WINDOW (window), "Choose a Password");
-      gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
-      gtk_window_set_deletable (GTK_WINDOW (window), FALSE);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      header = sit_header_bar_new ();
+      sit_header_bar_set_show_title_buttons (SIT_HEADER_BAR (header), FALSE);
+      sit_window_set_titlebar (SIT_WINDOW (window), header);
+      sit_window_set_title (SIT_WINDOW (window), "Choose a Password");
+      sit_window_set_resizable (SIT_WINDOW (window), FALSE);
+      sit_window_set_deletable (SIT_WINDOW (window), FALSE);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-      gtk_widget_set_margin_start (box, 18);
-      gtk_widget_set_margin_end (box, 18);
-      gtk_widget_set_margin_top (box, 18);
-      gtk_widget_set_margin_bottom (box, 18);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
+      sit_widget_set_margin_start (box, 18);
+      sit_widget_set_margin_end (box, 18);
+      sit_widget_set_margin_top (box, 18);
+      sit_widget_set_margin_bottom (box, 18);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
-      entry = gtk_password_entry_new ();
-      gtk_password_entry_set_show_peek_icon (GTK_PASSWORD_ENTRY (entry), TRUE);
+      entry = sit_password_entry_new ();
+      sit_password_entry_set_show_peek_icon (SIT_PASSWORD_ENTRY (entry), TRUE);
       g_object_set (entry,
                     "placeholder-text", "Password",
                     "activates-default", TRUE,
                     NULL);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (entry),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Password",
+      sit_accessible_update_property (SIT_ACCESSIBLE (entry),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Password",
                                       -1);
       g_signal_connect (entry, "notify::text", G_CALLBACK (update_button), NULL);
-      gtk_box_append (GTK_BOX (box), entry);
+      sit_box_append (SIT_BOX (box), entry);
 
-      entry2 = gtk_password_entry_new ();
-      gtk_password_entry_set_show_peek_icon (GTK_PASSWORD_ENTRY (entry2), TRUE);
+      entry2 = sit_password_entry_new ();
+      sit_password_entry_set_show_peek_icon (SIT_PASSWORD_ENTRY (entry2), TRUE);
       g_object_set (entry2,
                     "placeholder-text", "Confirm",
                     "activates-default", TRUE,
                     NULL);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (entry2),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Confirm",
+      sit_accessible_update_property (SIT_ACCESSIBLE (entry2),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Confirm",
                                       -1);
       g_signal_connect (entry2, "notify::text", G_CALLBACK (update_button), NULL);
-      gtk_box_append (GTK_BOX (box), entry2);
+      sit_box_append (SIT_BOX (box), entry2);
 
-      button = gtk_button_new_with_mnemonic ("_Done");
-      gtk_widget_add_css_class (button, "suggested-action");
+      button = sit_button_new_with_mnemonic ("_Done");
+      sit_widget_add_css_class (button, "suggested-action");
       g_signal_connect (button, "clicked", G_CALLBACK (button_pressed), window);
-      gtk_widget_set_sensitive (button, FALSE);
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), button);
+      sit_widget_set_sensitive (button, FALSE);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), button);
 
-      gtk_window_set_default_widget (GTK_WINDOW (window), button);
+      sit_window_set_default_widget (SIT_WINDOW (window), button);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

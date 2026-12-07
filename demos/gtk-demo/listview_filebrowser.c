@@ -2,14 +2,14 @@
  * #Keywords: GListModel
  *
  * This demo shows off the different layouts that are quickly achievable
- * with GtkListview and GtkGridView by implementing a file browser with
+ * with SitListview and SitGridView by implementing a file browser with
  * different views.
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 /* Create a simple object that holds the data for the different views */
 typedef struct _FileBrowserView FileBrowserView;
@@ -17,10 +17,10 @@ struct _FileBrowserView
 {
   GObject parent_instance;
 
-  GtkListItemFactory *factory;
+  SitListItemFactory *factory;
   char *icon_name;
   char *title;
-  GtkOrientation orientation;
+  SitOrientation orientation;
 };
 
 enum {
@@ -131,7 +131,7 @@ file_browser_view_class_init (FileBrowserViewClass *klass)
     g_param_spec_object ("factory",
                          "factory",
                          "factory to use in the main view",
-                         GTK_TYPE_LIST_ITEM_FACTORY,
+                         SIT_TYPE_LIST_ITEM_FACTORY,
                          G_PARAM_READWRITE);
   properties[PROP_ICON_NAME] =
     g_param_spec_string ("icon-name",
@@ -149,8 +149,8 @@ file_browser_view_class_init (FileBrowserViewClass *klass)
     g_param_spec_enum ("orientation",
                        "orientation",
                        "orientation of the view",
-                       GTK_TYPE_ORIENTATION,
-                       GTK_ORIENTATION_VERTICAL,
+                       SIT_TYPE_ORIENTATION,
+                       SIT_ORIENTATION_VERTICAL,
                        G_PARAM_READWRITE);
 
   g_object_class_install_properties (gobject_class, N_PROPS, properties);
@@ -208,76 +208,76 @@ filebrowser_get_icon (GObject *object,
 }
 
 G_MODULE_EXPORT void
-filebrowser_up_clicked_cb (GtkButton        *button,
-                           GtkDirectoryList *list)
+filebrowser_up_clicked_cb (SitButton        *button,
+                           SitDirectoryList *list)
 {
   GFile *file;
 
-  file = g_file_get_parent (gtk_directory_list_get_file (list));
+  file = g_file_get_parent (sit_directory_list_get_file (list));
   if (file == NULL)
     return;
 
-  gtk_directory_list_set_file (list, file);
+  sit_directory_list_set_file (list, file);
 }
 
 G_MODULE_EXPORT void
-filebrowser_view_activated_cb (GtkGridView      *view,
+filebrowser_view_activated_cb (SitGridView      *view,
                                guint             pos,
-                               GtkDirectoryList *list)
+                               SitDirectoryList *list)
 {
   GFileInfo *info;
 
-  info = g_list_model_get_item (G_LIST_MODEL (gtk_grid_view_get_model (view)), pos);
+  info = g_list_model_get_item (G_LIST_MODEL (sit_grid_view_get_model (view)), pos);
   if (g_file_info_get_file_type (info) == G_FILE_TYPE_DIRECTORY)
-    gtk_directory_list_set_file (list, G_FILE (g_file_info_get_attribute_object (info, "standard::file")));
+    sit_directory_list_set_file (list, G_FILE (g_file_info_get_attribute_object (info, "standard::file")));
 
   g_object_unref (info);
 }
 
-GtkWidget *
-do_listview_filebrowser (GtkWidget *do_widget)
+SitWidget *
+do_listview_filebrowser (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkWidget *view;
-      GtkBuilder *builder;
-      GtkDirectoryList *dirlist;
+      SitWidget *view;
+      SitBuilder *builder;
+      SitDirectoryList *dirlist;
       GFile *file;
       char *cwd;
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_resource (provider, "/listview_filebrowser/listview_filebrowser.css");
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_resource (provider, "/listview_filebrowser/listview_filebrowser.css");
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
                                                   800);
       g_object_unref (provider);
 
-      builder = gtk_builder_new_from_resource ("/listview_filebrowser/listview_filebrowser.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      builder = sit_builder_new_from_resource ("/listview_filebrowser/listview_filebrowser.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
       /* Create the model and fill it with the contents of the current directory */
       cwd = g_get_current_dir ();
       file = g_file_new_for_path (cwd);
       g_free (cwd);
-      dirlist = GTK_DIRECTORY_LIST (gtk_builder_get_object (builder, "dirlist"));
-      gtk_directory_list_set_file (dirlist, file);
+      dirlist = SIT_DIRECTORY_LIST (sit_builder_get_object (builder, "dirlist"));
+      sit_directory_list_set_file (dirlist, file);
       g_object_unref (file);
 
       /* grab focus in the view */
-      view = GTK_WIDGET (gtk_builder_get_object (builder, "view"));
-      gtk_widget_grab_focus (view);
+      view = SIT_WIDGET (sit_builder_get_object (builder, "view"));
+      sit_widget_grab_focus (view);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

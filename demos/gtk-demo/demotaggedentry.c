@@ -22,47 +22,47 @@
 
 #include "demotaggedentry.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 struct _DemoTaggedEntry
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
-  GtkWidget *text;
+  SitWidget *text;
 };
 
 struct _DemoTaggedEntryClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-static void demo_tagged_entry_editable_init (GtkEditableInterface *iface);
+static void demo_tagged_entry_editable_init (SitEditableInterface *iface);
 
-G_DEFINE_TYPE_WITH_CODE (DemoTaggedEntry, demo_tagged_entry, GTK_TYPE_WIDGET,
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_EDITABLE, demo_tagged_entry_editable_init))
+G_DEFINE_TYPE_WITH_CODE (DemoTaggedEntry, demo_tagged_entry, SIT_TYPE_WIDGET,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_EDITABLE, demo_tagged_entry_editable_init))
 
 static void
 demo_tagged_entry_init (DemoTaggedEntry *entry)
 {
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
-  entry->text = gtk_text_new ();
-  gtk_widget_set_hexpand (entry->text, TRUE);
-  gtk_widget_set_vexpand (entry->text, TRUE);
-  gtk_widget_set_parent (entry->text, GTK_WIDGET (entry));
-  gtk_editable_init_delegate (GTK_EDITABLE (entry));
-  gtk_editable_set_width_chars (GTK_EDITABLE (entry->text), 6);
-  gtk_editable_set_max_width_chars (GTK_EDITABLE (entry->text), 6);
-  gtk_widget_add_css_class (GTK_WIDGET (entry), "tagged");
+  entry->text = sit_text_new ();
+  sit_widget_set_hexpand (entry->text, TRUE);
+  sit_widget_set_vexpand (entry->text, TRUE);
+  sit_widget_set_parent (entry->text, SIT_WIDGET (entry));
+  sit_editable_init_delegate (SIT_EDITABLE (entry));
+  sit_editable_set_width_chars (SIT_EDITABLE (entry->text), 6);
+  sit_editable_set_max_width_chars (SIT_EDITABLE (entry->text), 6);
+  sit_widget_add_css_class (SIT_WIDGET (entry), "tagged");
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_resource (provider, "/tagged_entry/tagstyle.css");
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_resource (provider, "/tagged_entry/tagstyle.css");
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
                                               800);
 
-  gtk_accessible_update_property (GTK_ACCESSIBLE (entry),
-                                  GTK_ACCESSIBLE_PROPERTY_LABEL, "Tagged Entry",
+  sit_accessible_update_property (SIT_ACCESSIBLE (entry),
+                                  SIT_ACCESSIBLE_PROPERTY_LABEL, "Tagged Entry",
                                   -1);
 
   g_object_unref (provider);
@@ -72,13 +72,13 @@ static void
 demo_tagged_entry_dispose (GObject *object)
 {
   DemoTaggedEntry *entry = DEMO_TAGGED_ENTRY (object);
-  GtkWidget *child;
+  SitWidget *child;
 
   if (entry->text)
-    gtk_editable_finish_delegate (GTK_EDITABLE (entry));
+    sit_editable_finish_delegate (SIT_EDITABLE (entry));
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (entry))))
-    gtk_widget_unparent (child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (entry))))
+    sit_widget_unparent (child);
 
   entry->text = NULL;
 
@@ -91,7 +91,7 @@ demo_tagged_entry_set_property (GObject      *object,
                                 const GValue *value,
                                 GParamSpec   *pspec)
 {
-  if (gtk_editable_delegate_set_property (object, prop_id, value, pspec))
+  if (sit_editable_delegate_set_property (object, prop_id, value, pspec))
     return;
 
   G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
@@ -103,25 +103,25 @@ demo_tagged_entry_get_property (GObject    *object,
                                 GValue     *value,
                                 GParamSpec *pspec)
 {
-  if (gtk_editable_delegate_get_property (object, prop_id, value, pspec))
+  if (sit_editable_delegate_get_property (object, prop_id, value, pspec))
     return;
 
   G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
 }
 
 static gboolean
-demo_tagged_entry_grab_focus (GtkWidget *widget)
+demo_tagged_entry_grab_focus (SitWidget *widget)
 {
   DemoTaggedEntry *entry = DEMO_TAGGED_ENTRY (widget);
 
-  return gtk_widget_grab_focus (entry->text);
+  return sit_widget_grab_focus (entry->text);
 }
 
 static void
 demo_tagged_entry_class_init (DemoTaggedEntryClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
   object_class->dispose = demo_tagged_entry_dispose;
   object_class->get_property = demo_tagged_entry_get_property;
@@ -129,66 +129,66 @@ demo_tagged_entry_class_init (DemoTaggedEntryClass *klass)
 
   widget_class->grab_focus = demo_tagged_entry_grab_focus;
 
-  gtk_editable_install_properties (object_class, 1);
+  sit_editable_install_properties (object_class, 1);
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BOX_LAYOUT);
-  gtk_widget_class_set_css_name (widget_class, "entry");
-  gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_TEXT_BOX);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BOX_LAYOUT);
+  sit_widget_class_set_css_name (widget_class, "entry");
+  sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_TEXT_BOX);
 }
 
-static GtkEditable *
-demo_tagged_entry_get_delegate (GtkEditable *editable)
+static SitEditable *
+demo_tagged_entry_get_delegate (SitEditable *editable)
 {
-  return GTK_EDITABLE (DEMO_TAGGED_ENTRY (editable)->text);
+  return SIT_EDITABLE (DEMO_TAGGED_ENTRY (editable)->text);
 }
 
 static void
-demo_tagged_entry_editable_init (GtkEditableInterface *iface)
+demo_tagged_entry_editable_init (SitEditableInterface *iface)
 {
   iface->get_delegate = demo_tagged_entry_get_delegate;
 }
 
-GtkWidget *
+SitWidget *
 demo_tagged_entry_new (void)
 {
-  return GTK_WIDGET (g_object_new (DEMO_TYPE_TAGGED_ENTRY, NULL));
+  return SIT_WIDGET (g_object_new (DEMO_TYPE_TAGGED_ENTRY, NULL));
 }
 
 void
 demo_tagged_entry_add_tag (DemoTaggedEntry *entry,
-                           GtkWidget       *tag)
+                           SitWidget       *tag)
 {
   g_return_if_fail (DEMO_IS_TAGGED_ENTRY (entry));
 
-  gtk_widget_set_parent (tag, GTK_WIDGET (entry));
+  sit_widget_set_parent (tag, SIT_WIDGET (entry));
 }
 
 void
 demo_tagged_entry_insert_tag_after (DemoTaggedEntry *entry,
-                                    GtkWidget       *tag,
-                                    GtkWidget       *sibling)
+                                    SitWidget       *tag,
+                                    SitWidget       *sibling)
 {
   g_return_if_fail (DEMO_IS_TAGGED_ENTRY (entry));
 
-  gtk_widget_insert_after (tag, GTK_WIDGET (entry), sibling);
+  sit_widget_insert_after (tag, SIT_WIDGET (entry), sibling);
 }
 
 void
 demo_tagged_entry_remove_tag (DemoTaggedEntry *entry,
-                              GtkWidget       *tag)
+                              SitWidget       *tag)
 {
   g_return_if_fail (DEMO_IS_TAGGED_ENTRY (entry));
 
-  gtk_widget_unparent (tag);
+  sit_widget_unparent (tag);
 }
 
 struct _DemoTaggedEntryTag
 {
-  GtkWidget parent;
+  SitWidget parent;
 
-  GtkWidget *box;
-  GtkWidget *label;
-  GtkWidget *button;
+  SitWidget *box;
+  SitWidget *label;
+  SitWidget *button;
 
   gboolean has_close_button;
   char *style;
@@ -196,7 +196,7 @@ struct _DemoTaggedEntryTag
 
 struct _DemoTaggedEntryTagClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 enum {
@@ -213,10 +213,10 @@ enum {
 
 static guint signals[LAST_SIGNAL] = { 0, };
 
-G_DEFINE_TYPE (DemoTaggedEntryTag, demo_tagged_entry_tag, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (DemoTaggedEntryTag, demo_tagged_entry_tag, SIT_TYPE_WIDGET)
 
 static void
-on_released (GtkGestureClick    *gesture,
+on_released (SitGestureClick    *gesture,
              int                 n_press,
              double              x,
              double              y,
@@ -228,16 +228,16 @@ on_released (GtkGestureClick    *gesture,
 static void
 demo_tagged_entry_tag_init (DemoTaggedEntryTag *tag)
 {
-  GtkGesture *gesture;
+  SitGesture *gesture;
 
-  tag->box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_set_parent (tag->box, GTK_WIDGET (tag));
-  tag->label = gtk_label_new ("");
-  gtk_box_append (GTK_BOX (tag->box), tag->label);
+  tag->box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_set_parent (tag->box, SIT_WIDGET (tag));
+  tag->label = sit_label_new ("");
+  sit_box_append (SIT_BOX (tag->box), tag->label);
 
-  gesture = gtk_gesture_click_new ();
+  gesture = sit_gesture_click_new ();
   g_signal_connect (gesture, "released", G_CALLBACK (on_released), tag);
-  gtk_widget_add_controller (GTK_WIDGET (tag), GTK_EVENT_CONTROLLER (gesture));
+  sit_widget_add_controller (SIT_WIDGET (tag), SIT_EVENT_CONTROLLER (gesture));
 }
 
 static void
@@ -245,7 +245,7 @@ demo_tagged_entry_tag_dispose (GObject *object)
 {
   DemoTaggedEntryTag *tag = DEMO_TAGGED_ENTRY_TAG (object);
 
-  g_clear_pointer (&tag->box, gtk_widget_unparent);
+  g_clear_pointer (&tag->box, sit_widget_unparent);
 
   G_OBJECT_CLASS (demo_tagged_entry_tag_parent_class)->dispose (object);
 }
@@ -255,7 +255,7 @@ demo_tagged_entry_tag_finalize (GObject *object)
 {
   DemoTaggedEntryTag *tag = DEMO_TAGGED_ENTRY_TAG (object);
 
-  g_clear_pointer (&tag->box, gtk_widget_unparent);
+  g_clear_pointer (&tag->box, sit_widget_unparent);
   g_clear_pointer (&tag->style, g_free);
 
   G_OBJECT_CLASS (demo_tagged_entry_tag_parent_class)->finalize (object);
@@ -310,8 +310,8 @@ demo_tagged_entry_tag_get_property (GObject    *object,
 }
 
 static void
-demo_tagged_entry_tag_measure (GtkWidget      *widget,
-                               GtkOrientation  orientation,
+demo_tagged_entry_tag_measure (SitWidget      *widget,
+                               SitOrientation  orientation,
                                int             for_size,
                                int            *minimum,
                                int            *natural,
@@ -320,21 +320,21 @@ demo_tagged_entry_tag_measure (GtkWidget      *widget,
 {
   DemoTaggedEntryTag *tag = DEMO_TAGGED_ENTRY_TAG (widget);
 
-  gtk_widget_measure (tag->box, orientation, for_size,
+  sit_widget_measure (tag->box, orientation, for_size,
                       minimum, natural,
                       minimum_baseline, natural_baseline);
 }
 
 static void
-demo_tagged_entry_tag_size_allocate (GtkWidget *widget,
+demo_tagged_entry_tag_size_allocate (SitWidget *widget,
                                      int        width,
                                      int        height,
                                      int        baseline)
 {
   DemoTaggedEntryTag *tag = DEMO_TAGGED_ENTRY_TAG (widget);
 
-  gtk_widget_size_allocate (tag->box,
-                            &(GtkAllocation) { 0, 0, width, height },
+  sit_widget_size_allocate (tag->box,
+                            &(SitAllocation) { 0, 0, width, height },
                             baseline);
 }
 
@@ -342,7 +342,7 @@ static void
 demo_tagged_entry_tag_class_init (DemoTaggedEntryTagClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = demo_tagged_entry_tag_dispose;
   object_class->finalize = demo_tagged_entry_tag_finalize;
@@ -372,7 +372,7 @@ demo_tagged_entry_tag_class_init (DemoTaggedEntryTagClass *class)
       g_param_spec_boolean ("has-close-button", "Has close button", "Whether this tag has a close button",
                             FALSE, G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
-  gtk_widget_class_set_css_name (widget_class, "tag");
+  sit_widget_class_set_css_name (widget_class, "tag");
 }
 
 DemoTaggedEntryTag *
@@ -388,7 +388,7 @@ demo_tagged_entry_tag_get_label (DemoTaggedEntryTag *tag)
 {
   g_return_val_if_fail (DEMO_IS_TAGGED_ENTRY_TAG (tag), NULL);
 
-  return gtk_label_get_label (GTK_LABEL (tag->label));
+  return sit_label_get_label (SIT_LABEL (tag->label));
 }
 
 void
@@ -397,11 +397,11 @@ demo_tagged_entry_tag_set_label (DemoTaggedEntryTag *tag,
 {
   g_return_if_fail (DEMO_IS_TAGGED_ENTRY_TAG (tag));
 
-  gtk_label_set_label (GTK_LABEL (tag->label), label);
+  sit_label_set_label (SIT_LABEL (tag->label), label);
 }
 
 static void
-on_button_clicked (GtkButton          *button,
+on_button_clicked (SitButton          *button,
                    DemoTaggedEntryTag *tag)
 {
   g_signal_emit (tag, signals[SIGNAL_BUTTON_CLICKED], 0);
@@ -418,24 +418,24 @@ demo_tagged_entry_tag_set_has_close_button (DemoTaggedEntryTag *tag,
 
   if (!has_close_button && tag->button)
     {
-      gtk_box_remove (GTK_BOX (tag->box), tag->button);
+      sit_box_remove (SIT_BOX (tag->box), tag->button);
       tag->button = NULL;
     }
   else if (has_close_button && tag->button == NULL)
     {
-      GtkWidget *image;
+      SitWidget *image;
 
-      image = gtk_image_new_from_icon_name ("window-close-symbolic");
-      g_object_set (image, "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, NULL);
-      tag->button = gtk_button_new ();
-      gtk_accessible_update_property (GTK_ACCESSIBLE (tag->button),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Close",
+      image = sit_image_new_from_icon_name ("window-close-symbolic");
+      g_object_set (image, "accessible-role", SIT_ACCESSIBLE_ROLE_PRESENTATION, NULL);
+      tag->button = sit_button_new ();
+      sit_accessible_update_property (SIT_ACCESSIBLE (tag->button),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Close",
                                       -1);
-      gtk_button_set_child (GTK_BUTTON (tag->button), image);
-      gtk_widget_set_halign (tag->button, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (tag->button, GTK_ALIGN_CENTER);
-      gtk_button_set_has_frame (GTK_BUTTON (tag->button), FALSE);
-      gtk_box_append (GTK_BOX (tag->box), tag->button);
+      sit_button_set_child (SIT_BUTTON (tag->button), image);
+      sit_widget_set_halign (tag->button, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (tag->button, SIT_ALIGN_CENTER);
+      sit_button_set_has_frame (SIT_BUTTON (tag->button), FALSE);
+      sit_box_append (SIT_BOX (tag->box), tag->button);
       g_signal_connect (tag->button, "clicked", G_CALLBACK (on_button_clicked), tag);
     }
 

@@ -589,7 +589,7 @@ show_surface_internal (GdkSurface *surface,
       !already_mapped &&
       (surface->state & GDK_TOPLEVEL_STATE_MINIMIZED))
     {
-      GtkShowSurfaceHWND (surface, SW_SHOWMINNOACTIVE);
+      SitShowSurfaceHWND (surface, SW_SHOWMINNOACTIVE);
       return;
     }
 
@@ -731,26 +731,26 @@ show_surface_internal (GdkSurface *surface,
 
   if (surface->state & GDK_TOPLEVEL_STATE_MAXIMIZED)
     {
-      GtkShowSurfaceHWND (surface, SW_MAXIMIZE);
+      SitShowSurfaceHWND (surface, SW_MAXIMIZE);
     }
   else if (surface->state & GDK_TOPLEVEL_STATE_MINIMIZED)
     {
-      GtkShowSurfaceHWND (surface, SW_RESTORE);
+      SitShowSurfaceHWND (surface, SW_RESTORE);
     }
   else if (GDK_IS_DRAG_SURFACE (surface))
     {
       if (!IsWindowVisible (GDK_SURFACE_HWND (surface)))
-        GtkShowSurfaceHWND (surface, SW_SHOWNOACTIVATE);
+        SitShowSurfaceHWND (surface, SW_SHOWNOACTIVATE);
       else
-        GtkShowSurfaceHWND (surface, SW_SHOWNA);
+        SitShowSurfaceHWND (surface, SW_SHOWNA);
     }
   else if (!IsWindowVisible (GDK_SURFACE_HWND (surface)))
     {
-      GtkShowSurfaceHWND (surface, SW_SHOWNORMAL);
+      SitShowSurfaceHWND (surface, SW_SHOWNORMAL);
     }
   else
     {
-      GtkShowSurfaceHWND (surface, SW_SHOW);
+      SitShowSurfaceHWND (surface, SW_SHOW);
     }
 
   exstyle = GetWindowLong (GDK_SURFACE_HWND (surface), GWL_EXSTYLE);
@@ -791,7 +791,7 @@ gdk_win32_surface_hide (GdkSurface *surface)
 
   _gdk_surface_clear_update_area (surface);
 
-  GtkShowSurfaceHWND (surface, SW_HIDE);
+  SitShowSurfaceHWND (surface, SW_HIDE);
 }
 
 static void
@@ -1115,7 +1115,7 @@ gdk_win32_surface_raise (GdkSurface *surface)
       else
         /* Do not wrap this in an API_CALL macro as SetForegroundWindow might
          * fail when for example dragging a surface belonging to a different
-         * application at the time of a gtk_window_present() call due to focus
+         * application at the time of a sit_window_present() call due to focus
          * stealing prevention. */
         SetForegroundWindow (GDK_SURFACE_HWND (surface));
     }
@@ -2301,7 +2301,7 @@ gdk_win32_surface_minimize (GdkSurface *surface)
   if (GDK_SURFACE_IS_MAPPED (surface))
     {
       old_active_hwnd = GetActiveWindow ();
-      GtkShowSurfaceHWND (surface, SW_MINIMIZE);
+      SitShowSurfaceHWND (surface, SW_MINIMIZE);
       if (old_active_hwnd != GDK_SURFACE_HWND (surface))
 	SetActiveWindow (old_active_hwnd);
     }
@@ -2332,7 +2332,7 @@ gdk_win32_surface_maximize (GdkSurface *surface)
   impl->force_recompute_size = FALSE;
 
   if (GDK_SURFACE_IS_MAPPED (surface))
-    GtkShowSurfaceHWND (surface, SW_MAXIMIZE);
+    SitShowSurfaceHWND (surface, SW_MAXIMIZE);
   else
     gdk_synthesize_surface_state (surface,
 				 0,
@@ -2354,7 +2354,7 @@ gdk_win32_surface_unmaximize (GdkSurface *surface)
 			   _gdk_win32_surface_state_to_string (surface->state)));
 
   if (GDK_SURFACE_IS_MAPPED (surface))
-    GtkShowSurfaceHWND (surface, SW_RESTORE);
+    SitShowSurfaceHWND (surface, SW_RESTORE);
   else
     gdk_synthesize_surface_state (surface,
 				 GDK_TOPLEVEL_STATE_MAXIMIZED,
@@ -2479,13 +2479,13 @@ gdk_win32_surface_focus (GdkSurface *surface,
 			   _gdk_win32_surface_state_to_string (surface->state)));
 
   if (surface->state & GDK_TOPLEVEL_STATE_MAXIMIZED)
-    GtkShowSurfaceHWND (surface, SW_SHOWMAXIMIZED);
+    SitShowSurfaceHWND (surface, SW_SHOWMAXIMIZED);
   else if (surface->state & GDK_TOPLEVEL_STATE_MINIMIZED)
-    GtkShowSurfaceHWND (surface, SW_RESTORE);
+    SitShowSurfaceHWND (surface, SW_RESTORE);
   else if (!IsWindowVisible (GDK_SURFACE_HWND (surface)))
-    GtkShowSurfaceHWND (surface, SW_SHOWNORMAL);
+    SitShowSurfaceHWND (surface, SW_SHOWNORMAL);
   else
-    GtkShowSurfaceHWND (surface, SW_SHOW);
+    SitShowSurfaceHWND (surface, SW_SHOW);
 
   SetFocus (GDK_SURFACE_HWND (surface));
 }
@@ -2568,7 +2568,7 @@ gdk_win32_surface_get_impl_hwnd (GdkSurface *surface)
 }
 
 BOOL WINAPI
-GtkShowSurfaceHWND (GdkSurface *surface,
+SitShowSurfaceHWND (GdkSurface *surface,
                     int         cmd_show)
 {
   GdkWin32Surface *impl = GDK_WIN32_SURFACE (surface);

@@ -17,47 +17,47 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
-#define GTK_TYPE_TREE_MODEL_REF_COUNT              (gtk_tree_model_ref_count_get_type ())
-#define GTK_TREE_MODEL_REF_COUNT(obj)              (G_TYPE_CHECK_INSTANCE_CAST ((obj), GTK_TYPE_TREE_MODEL_REF_COUNT, GtkTreeModelRefCount))
-#define GTK_TREE_MODEL_REF_COUNT_CLASS(vtable)     (G_TYPE_CHECK_CLASS_CAST ((vtable), GTK_TYPE_TREE_MODEL_REF_COUNT, GtkTreeModelRefCountClass))
-#define GTK_IS_TREE_MODEL_REF_COUNT(obj)           (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GTK_TYPE_TREE_MODEL_REF_COUNT))
-#define GTK_IS_TREE_MODEL_REF_COUNT_CLASS(vtable)  (G_TYPE_CHECK_CLASS_TYPE ((vtable), GTK_TYPE_TREE_MODEL_REF_COUNT))
-#define GTK_TREE_MODEL_REF_COUNT_GET_CLASS(obj)    (G_TYPE_INSTANCE_GET_CLASS ((obj), GTK_TYPE_TREE_MODEL_REF_COUNT, GtkTreeModelRefCountClass))
+#define SIT_TYPE_TREE_MODEL_REF_COUNT              (sit_tree_model_ref_count_get_type ())
+#define SIT_TREE_MODEL_REF_COUNT(obj)              (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_TREE_MODEL_REF_COUNT, SitTreeModelRefCount))
+#define SIT_TREE_MODEL_REF_COUNT_CLASS(vtable)     (G_TYPE_CHECK_CLASS_CAST ((vtable), SIT_TYPE_TREE_MODEL_REF_COUNT, SitTreeModelRefCountClass))
+#define SIT_IS_TREE_MODEL_REF_COUNT(obj)           (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_TREE_MODEL_REF_COUNT))
+#define SIT_IS_TREE_MODEL_REF_COUNT_CLASS(vtable)  (G_TYPE_CHECK_CLASS_TYPE ((vtable), SIT_TYPE_TREE_MODEL_REF_COUNT))
+#define SIT_TREE_MODEL_REF_COUNT_GET_CLASS(obj)    (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_TREE_MODEL_REF_COUNT, SitTreeModelRefCountClass))
 
 
-typedef struct _GtkTreeModelRefCount        GtkTreeModelRefCount;
-typedef struct _GtkTreeModelRefCountClass   GtkTreeModelRefCountClass;
-typedef struct _GtkTreeModelRefCountPrivate GtkTreeModelRefCountPrivate;
+typedef struct _SitTreeModelRefCount        SitTreeModelRefCount;
+typedef struct _SitTreeModelRefCountClass   SitTreeModelRefCountClass;
+typedef struct _SitTreeModelRefCountPrivate SitTreeModelRefCountPrivate;
 
-struct _GtkTreeModelRefCount
+struct _SitTreeModelRefCount
 {
-  GtkTreeStore parent;
+  SitTreeStore parent;
 
   /* < private > */
-  GtkTreeModelRefCountPrivate *priv;
+  SitTreeModelRefCountPrivate *priv;
 };
 
-struct _GtkTreeModelRefCountClass
+struct _SitTreeModelRefCountClass
 {
-  GtkTreeStoreClass parent_class;
+  SitTreeStoreClass parent_class;
 };
 
 
-GType         gtk_tree_model_ref_count_get_type    (void) G_GNUC_CONST;
-GtkTreeModel *gtk_tree_model_ref_count_new         (void);
+GType         sit_tree_model_ref_count_get_type    (void) G_GNUC_CONST;
+SitTreeModel *sit_tree_model_ref_count_new         (void);
 
-void          gtk_tree_model_ref_count_dump        (GtkTreeModelRefCount *ref_model);
-gboolean      gtk_tree_model_ref_count_check_level (GtkTreeModelRefCount *ref_model,
-                                                    GtkTreeIter          *parent,
+void          sit_tree_model_ref_count_dump        (SitTreeModelRefCount *ref_model);
+gboolean      sit_tree_model_ref_count_check_level (SitTreeModelRefCount *ref_model,
+                                                    SitTreeIter          *parent,
                                                     int                   expected_ref_count,
                                                     gboolean              recurse,
                                                     gboolean              may_assert);
-gboolean      gtk_tree_model_ref_count_check_node  (GtkTreeModelRefCount *ref_model,
-                                                    GtkTreeIter          *iter,
+gboolean      sit_tree_model_ref_count_check_node  (SitTreeModelRefCount *ref_model,
+                                                    SitTreeIter          *iter,
                                                     int                   expected_ref_count,
                                                     gboolean              may_assert);
 
@@ -67,62 +67,62 @@ gboolean      gtk_tree_model_ref_count_check_node  (GtkTreeModelRefCount *ref_mo
  */
 
 static inline void
-assert_entire_model_unreferenced (GtkTreeModelRefCount *ref_model)
+assert_entire_model_unreferenced (SitTreeModelRefCount *ref_model)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, NULL, 0, TRUE, TRUE);
+  sit_tree_model_ref_count_check_level (ref_model, NULL, 0, TRUE, TRUE);
 }
 
 static inline void
-assert_root_level_unreferenced (GtkTreeModelRefCount *ref_model)
+assert_root_level_unreferenced (SitTreeModelRefCount *ref_model)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, NULL, 0, FALSE, TRUE);
+  sit_tree_model_ref_count_check_level (ref_model, NULL, 0, FALSE, TRUE);
 }
 
 static inline void
-assert_level_unreferenced (GtkTreeModelRefCount *ref_model,
-                           GtkTreeIter          *iter)
+assert_level_unreferenced (SitTreeModelRefCount *ref_model,
+                           SitTreeIter          *iter)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, iter, 0, FALSE, TRUE);
+  sit_tree_model_ref_count_check_level (ref_model, iter, 0, FALSE, TRUE);
 }
 
 static inline void
-assert_entire_model_referenced (GtkTreeModelRefCount *ref_model,
+assert_entire_model_referenced (SitTreeModelRefCount *ref_model,
                                 int                   ref_count)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, NULL, ref_count, TRUE, TRUE);
+  sit_tree_model_ref_count_check_level (ref_model, NULL, ref_count, TRUE, TRUE);
 }
 
 static inline void
-assert_not_entire_model_referenced (GtkTreeModelRefCount *ref_model,
+assert_not_entire_model_referenced (SitTreeModelRefCount *ref_model,
                                     int                   ref_count)
 {
-  g_assert_cmpint (gtk_tree_model_ref_count_check_level (ref_model, NULL,
+  g_assert_cmpint (sit_tree_model_ref_count_check_level (ref_model, NULL,
                                                          ref_count,
                                                          TRUE, FALSE),
                    ==, FALSE);
 }
 
 static inline void
-assert_root_level_referenced (GtkTreeModelRefCount *ref_model,
+assert_root_level_referenced (SitTreeModelRefCount *ref_model,
                               int                   ref_count)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, NULL, ref_count,
+  sit_tree_model_ref_count_check_level (ref_model, NULL, ref_count,
                                         FALSE, TRUE);
 }
 
 static inline void
-assert_level_referenced (GtkTreeModelRefCount *ref_model,
+assert_level_referenced (SitTreeModelRefCount *ref_model,
                          int                   ref_count,
-                         GtkTreeIter          *iter)
+                         SitTreeIter          *iter)
 {
-  gtk_tree_model_ref_count_check_level (ref_model, iter, ref_count,
+  sit_tree_model_ref_count_check_level (ref_model, iter, ref_count,
                                         FALSE, TRUE);
 }
 
 static inline void
-assert_node_ref_count (GtkTreeModelRefCount *ref_model,
-                       GtkTreeIter          *iter,
+assert_node_ref_count (SitTreeModelRefCount *ref_model,
+                       SitTreeIter          *iter,
                        int                   ref_count)
 {
-  gtk_tree_model_ref_count_check_node (ref_model, iter, ref_count, TRUE);
+  sit_tree_model_ref_count_check_node (ref_model, iter, ref_count, TRUE);
 }

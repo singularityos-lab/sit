@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 GskRenderNode *load_node_file (const char *filename);

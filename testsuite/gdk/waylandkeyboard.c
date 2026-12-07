@@ -1,5 +1,5 @@
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gdk/wayland/gdkwayland.h>
 
 #include "gdk/gdkdisplayprivate.h"
@@ -144,7 +144,7 @@ main (int argc, char **argv)
     "pending-sync", "active-key-release", "focus-leave", "repeat-disabled"
   };
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   for (unsigned int i = 0; i < G_N_ELEMENTS (names); i++)
     {
       char *path = g_strdup_printf ("/wayland/keyboard/repeat/%s", names[i]);

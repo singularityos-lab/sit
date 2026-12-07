@@ -1,5 +1,5 @@
 /* Layout Manager/Transition
- * #Keywords: GtkLayoutManager
+ * #Keywords: SitLayoutManager
  *
  * This demo shows a simple example of a custom layout manager
  * and a widget using it. The layout manager places the children
@@ -10,21 +10,21 @@
  * Click to start the transition.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "demowidget.h"
 #include "demochild.h"
 
 
-GtkWidget *
-do_layoutmanager (GtkWidget *parent)
+SitWidget *
+do_layoutmanager (SitWidget *parent)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *widget;
-      GtkWidget *child;
+      SitWidget *widget;
+      SitWidget *child;
       const char *color[] = {
         "red", "orange", "yellow", "green",
         "blue", "grey", "magenta", "lime",
@@ -33,9 +33,9 @@ do_layoutmanager (GtkWidget *parent)
       };
       int i;
 
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Layout Manager — Transition");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 600);
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Layout Manager — Transition");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 600);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       widget = demo_widget_new ();
@@ -43,20 +43,20 @@ do_layoutmanager (GtkWidget *parent)
       for (i = 0; i < 16; i++)
         {
           child = demo_child_new (color[i]);
-          gtk_widget_set_margin_start (child, 4);
-          gtk_widget_set_margin_end (child, 4);
-          gtk_widget_set_margin_top (child, 4);
-          gtk_widget_set_margin_bottom (child, 4);
+          sit_widget_set_margin_start (child, 4);
+          sit_widget_set_margin_end (child, 4);
+          sit_widget_set_margin_top (child, 4);
+          sit_widget_set_margin_bottom (child, 4);
           demo_widget_add_child (DEMO_WIDGET (widget), child);
         }
 
-      gtk_window_set_child (GTK_WINDOW (window), widget);
+      sit_window_set_child (SIT_WINDOW (window), widget);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 
