@@ -37,6 +37,7 @@ c_token = re.compile(r'\b_{0,2}(?:gtk_|Gtk|GTK_)\w*')
 zig_include = re.compile(r'@cInclude\("((?:gtk4-layer-shell/)?(?:gtk/(?:\w+/)*gtk\w*|gtk4-layer-shell)\.h)"\)')
 zig_library = re.compile(r'(linkSystemLibrary\(")gtk4("|-)')
 include_gtk = re.compile(r'#include\s*[<"]gtk/((?:\w+/)*)gtk(\w*)\.h[>"]')
+meson_vala_pkg = re.compile(r'(--pkg[= ])gtk4(-wayland|-unix-print|-x11)?(?![\w-])')
 include_layer = re.compile(r'#include\s*[<"](?:gtk4-layer-shell/)?gtk4-layer-shell\.h[>"]')
 vala_layer = re.compile(r'(?<![\w.])GtkLayerShell\.')
 vala_ns = re.compile(r'(?<![\w.])Gtk\.')
@@ -99,6 +100,7 @@ def migrate_foundation(text):
 
 
 def migrate_meson(text):
+    text = meson_vala_pkg.sub(lambda m: m.group(1) + 'sit-1' + (m.group(2) or ''), text)
     text = meson_layer.sub("dependency('sit-1'", text)
     text = meson_dep.sub(lambda m: "dependency('sit-1" + (m.group(1) or '') + "'", text)
     text = quoted_layer.sub(r'\1sit-1\2', text)
