@@ -1,0 +1,191 @@
+package sit.gtk
+
+import sit.glib
+
+
+export c var nativeLookups usize as sit_gtk_native_lookups = 0
+
+export c var nativeBorderBox usize as sit_gtk_native_border_box = 0
+
+export c var nativeVisualTransform usize as sit_gtk_native_visual_transform = 0
+
+export c var nativeVisualOpacity usize as sit_gtk_native_visual_opacity = 0
+
+export c var nativeVisualClip usize as sit_gtk_native_visual_clip = 0
+
+export c var nativeWidgetGlass usize as sit_gtk_native_widget_glass = 0
+
+export c var nativeSnapshotGlass usize as sit_gtk_native_snapshot_glass = 0
+
+export c var nativeGlassAccelerated usize as sit_gtk_native_glass_fast = 0
+
+export c var nativeBorderWidget usize as sit_gtk_native_border_widget = 0
+
+fn lookupNative(name String) usize {
+    glib.ProgramSymbol(name)
+}
+
+fn loadNatives() void {
+    // SAFETY: main thread only; the lookups run once.
+    unsafe {
+        if nativeLookups != 0 return
+        nativeLookups = 1
+        nativeBorderBox = lookupNative("sit_widget_get_border_box")
+        nativeVisualTransform = lookupNative("sit_widget_set_visual_transform")
+        nativeVisualOpacity = lookupNative("sit_widget_set_visual_opacity")
+        nativeVisualClip = lookupNative("sit_widget_set_visual_clip")
+        nativeWidgetGlass = lookupNative("sit_widget_set_glass")
+        nativeSnapshotGlass = lookupNative("sit_snapshot_append_glass")
+        nativeGlassAccelerated = lookupNative(
+            "sit_widget_get_glass_accelerated"
+        )
+        nativeBorderWidget = lookupNative("sit_window_set_border_widget")
+    }
+}
+
+fn nativeAddress(slot usize) usize {
+    loadNatives()
+    // SAFETY: main thread only; the slots are written once above.
+    unsafe {
+        if slot == 0 return nativeBorderBox
+        if slot == 1 return nativeVisualTransform
+        if slot == 2 return nativeVisualOpacity
+        if slot == 3 return nativeVisualClip
+        if slot == 4 return nativeWidgetGlass
+        if slot == 5 return nativeSnapshotGlass
+        if slot == 6 return nativeGlassAccelerated
+        return nativeBorderWidget
+    }
+}
+
+// Fills box, a GskRoundedRect of twelve floats, with the border box of a
+// widget as the GTK of Sinty computes it, and tells whether that GTK is
+// running; a stock GTK leaves box alone.
+//
+// SAFETY: widget must be live and box must hold twelve floats.
+fn BorderBox(widget *void, box *f32) bool {
+    const address = nativeAddress(0)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, *f32) void>(address)
+        call(widget, box)
+    }
+    true
+}
+
+// Draws a widget through a transform without moving its layout or
+// input, and tells whether the GTK of Sinty did it; null clears it.
+//
+// SAFETY: widget must be live; transform is a GskTransform or null and
+// stays owned by the caller.
+fn SetVisualTransform(widget *void, transform *void) bool {
+    const address = nativeAddress(1)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, *void) i32>(address)
+        return call(widget, transform) != 0
+    }
+}
+
+// Draws a widget with an extra opacity without a new render node, and
+// tells whether the GTK of Sinty did it.
+//
+// SAFETY: widget must be live.
+fn SetVisualOpacity(widget *void, opacity f64) bool {
+    const address = nativeAddress(2)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, f64) i32>(address)
+        return call(widget, opacity) != 0
+    }
+}
+
+// Clips the drawing of a widget to a GskRoundedRect, or clears the clip
+// with null, and tells whether the GTK of Sinty did it.
+//
+// SAFETY: widget must be live; clip is null or twelve floats.
+fn SetVisualClip(widget *void, clip *const f32) bool {
+    const address = nativeAddress(3)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, *const f32) i32>(
+            address
+        )
+        return call(widget, clip) != 0
+    }
+}
+
+// Tells whether the GTK of Sinty can draw glass.
+fn GlassSupported() bool {
+    nativeAddress(4) != 0 && nativeAddress(5) != 0
+}
+
+// Tells whether glass under a widget is drawn by the GPU.
+//
+// SAFETY: widget must be live.
+fn GlassAccelerated(widget *void) bool {
+    if nativeAddress(4) == 0 return false
+    const address = nativeAddress(6)
+    if address == 0 return true
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void) i32>(address)
+        return call(widget) != 0
+    }
+}
+
+// Puts glass behind a widget, or removes it with a null glass, and tells
+// whether the GTK of Sinty did it. glass holds blur, refraction, bezel,
+// zoom, saturation and opacity.
+//
+// SAFETY: widget must be live; glass is null or six floats.
+fn SetWidgetGlass(widget *void, glass *const f32) bool {
+    const address = nativeAddress(4)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, *const f32) i32>(
+            address
+        )
+        return call(widget, glass) != 0
+    }
+}
+
+// Draws glass inside a GskRoundedRect of a snapshot and tells whether
+// the GTK of Sinty did it. glass holds six floats as in SetWidgetGlass.
+//
+// SAFETY: snapshot must be live; shape holds twelve floats, glass six.
+fn SnapshotAppendGlass(
+    snapshot *void,
+    shape *const f32,
+    glass *const f32
+) bool {
+    const address = nativeAddress(5)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<
+        extern c fn(*void, *const f32, *const f32) void
+        >(address)
+        call(snapshot, shape, glass)
+    }
+    true
+}
+
+// Makes a widget the one whose border the window draws, and tells
+// whether the GTK of Sinty did it.
+//
+// SAFETY: window and frame must be live.
+fn SetBorderWidget(window *void, frame *void) bool {
+    const address = nativeAddress(7)
+    if address == 0 return false
+    // SAFETY: the symbol has this signature in the GTK of Sinty.
+    unsafe {
+        const call = pointerFromAddress<extern c fn(*void, *void) i32>(address)
+        return call(window, frame) != 0
+    }
+}

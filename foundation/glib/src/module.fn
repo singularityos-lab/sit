@@ -1,0 +1,23 @@
+package sit.glib
+
+extern c fn nativeModuleOpen(name *const u8, flags i32) *void as g_module_open
+extern c fn nativeModuleSymbol(
+    module *void,
+    name *const u8,
+    found *usize
+) i32 as g_module_symbol
+
+// Returns the address of a symbol that the running program or a library it
+// has loaded exports, or 0 when there is none.
+fn ProgramSymbol(name String) usize {
+    const symbol = NewCText(name)
+    var found usize = 0
+    // A null name opens the main program, whose handle stays valid for the run.
+    // SAFETY: the name is NUL-terminated and found outlives the call.
+    unsafe {
+        const program = nativeModuleOpen(null<*const u8>(), 0)
+        if isNull(program) return 0
+        if nativeModuleSymbol(program, symbol.Pointer(), addressOf(found)) == 0 return 0
+    }
+    found
+}
