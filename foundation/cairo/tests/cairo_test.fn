@@ -1,0 +1,25 @@
+package sit.cairo
+
+test "an image surface draws and reads back" {
+    const surface = NewImageSurface(4, 4)
+    expect(surface.IsValid())
+    const cr = NewContext(surface)
+    cr.SetSourceRgba(1.0, 0.0, 0.0, 1.0)
+    cr.Rectangle(0.0, 0.0, 2.0, 4.0)
+    cr.Fill()
+    const pixels = surface.Pixels() else {
+        expect(false)
+        return
+    }
+    const red = pixels.At(2) else {
+        expect(false)
+        return
+    }
+    const right = pixels.At(14) else {
+        expect(false)
+        return
+    }
+    expect(red == 255)
+    expect(right == 0)
+    expect(surface.Stride() == 16)
+}

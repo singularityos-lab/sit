@@ -1,0 +1,566 @@
+package sit.cairo
+
+extern c fn cairoMoveTo(cairo *void, x f64, y f64) void as cairo_move_to
+
+extern c fn cairoLineTo(cairo *void, x f64, y f64) void as cairo_line_to
+
+extern c fn cairoCurveTo(
+    cairo *void,
+    x1 f64,
+    y1 f64,
+    x2 f64,
+    y2 f64,
+    x3 f64,
+    y3 f64
+) void as cairo_curve_to
+
+extern c fn cairoClosePath(cairo *void) void as cairo_close_path
+
+extern c fn cairoNewPath(cairo *void) void as cairo_new_path
+
+extern c fn cairoNewSubPath(cairo *void) void as cairo_new_sub_path
+
+extern c fn cairoRectangle(
+    cairo *void,
+    x f64,
+    y f64,
+    width f64,
+    height f64
+) void as cairo_rectangle
+
+extern c fn cairoArc(
+    cairo *void,
+    x f64,
+    y f64,
+    radius f64,
+    from f64,
+    to f64
+) void as cairo_arc
+
+extern c fn cairoArcNegative(
+    cairo *void,
+    x f64,
+    y f64,
+    radius f64,
+    from f64,
+    to f64
+) void as cairo_arc_negative
+
+extern c fn cairoTranslate(cairo *void, x f64, y f64) void as cairo_translate
+
+extern c fn cairoScale(cairo *void, x f64, y f64) void as cairo_scale
+
+extern c fn cairoRotate(cairo *void, angle f64) void as cairo_rotate
+
+extern c fn cairoSave(cairo *void) void as cairo_save
+
+extern c fn cairoRestore(cairo *void) void as cairo_restore
+
+extern c fn cairoSetSourceRgba(
+    cairo *void,
+    red f64,
+    green f64,
+    blue f64,
+    alpha f64
+) void as cairo_set_source_rgba
+
+extern c fn cairoSetSourceRgb(
+    cairo *void,
+    red f64,
+    green f64,
+    blue f64
+) void as cairo_set_source_rgb
+
+extern c fn cairoSetLineWidth(
+    cairo *void,
+    width f64
+) void as cairo_set_line_width
+
+extern c fn cairoSetMiterLimit(
+    cairo *void,
+    limit f64
+) void as cairo_set_miter_limit
+
+extern c fn cairoFill(cairo *void) void as cairo_fill
+
+extern c fn cairoFillPreserve(cairo *void) void as cairo_fill_preserve
+
+extern c fn cairoStroke(cairo *void) void as cairo_stroke
+
+extern c fn cairoStrokePreserve(cairo *void) void as cairo_stroke_preserve
+
+extern c fn cairoPaint(cairo *void) void as cairo_paint
+
+extern c fn cairoPaintWithAlpha(
+    cairo *void,
+    alpha f64
+) void as cairo_paint_with_alpha
+
+extern c fn cairoClip(cairo *void) void as cairo_clip
+
+extern c fn cairoClipPreserve(cairo *void) void as cairo_clip_preserve
+
+extern c fn cairoResetClip(cairo *void) void as cairo_reset_clip
+
+extern c fn cairoShowPage(cairo *void) void as cairo_show_page
+
+extern c fn cairoIdentityMatrix(cairo *void) void as cairo_identity_matrix
+
+extern c fn cairoSetLineJoin(cairo *void, join i32) void as cairo_set_line_join
+
+extern c fn cairoSetLineCap(cairo *void, cap i32) void as cairo_set_line_cap
+
+extern c fn cairoSetFillRule(cairo *void, rule i32) void as cairo_set_fill_rule
+
+extern c fn cairoSetOperator(
+    cairo *void,
+    operator i32
+) void as cairo_set_operator
+
+extern c fn cairoSetAntialias(cairo *void, mode i32) void as cairo_set_antialias
+
+extern c fn cairoSetDash(
+    cairo *void,
+    dashes *const f64,
+    count i32,
+    offset f64
+) void as cairo_set_dash
+
+extern c fn cairoCreate(surface *void) *void as cairo_create
+
+extern c fn cairoDestroy(cairo *void) void as cairo_destroy
+
+extern c fn cairoStatus(cairo *void) i32 as cairo_status
+
+extern c fn cairoSetSourceSurface(
+    cairo *void,
+    surface *void,
+    x f64,
+    y f64
+) void as cairo_set_source_surface
+
+// How stroked corners meet.
+enum LineJoin {
+    // Meets in a sharp point.
+    Miter
+    // Rounds the corner.
+    Round
+    // Cuts the corner straight.
+    Bevel
+}
+
+fn lineJoinCode(value LineJoin) i32 {
+    match value {
+        Miter: 0
+        Round: 1
+        Bevel: 2
+    }
+}
+
+// How the ends of a stroke look.
+enum LineCap {
+    // Stops at the end point.
+    Butt
+    // Rounds past the end point.
+    Round
+    // Squares off past the end point.
+    Square
+}
+
+fn lineCapCode(value LineCap) i32 {
+    match value {
+        Butt: 0
+        Round: 1
+        Square: 2
+    }
+}
+
+// Which parts of a crossing path count as inside.
+enum FillRule {
+    // Counts the winding direction.
+    Winding
+    // Alternates inside and outside.
+    EvenOdd
+}
+
+fn fillRuleCode(value FillRule) i32 {
+    match value {
+        Winding: 0
+        EvenOdd: 1
+    }
+}
+
+// How drawing combines with what is already there.
+enum Operator {
+    // Erases.
+    Clear
+    // Replaces.
+    Source
+    // Draws on top.
+    Over
+}
+
+fn operatorCode(value Operator) i32 {
+    match value {
+        Clear: 0
+        Source: 1
+        Over: 2
+    }
+}
+
+// How edges are smoothed.
+enum Antialias {
+    // Uses the surface default.
+    Default
+    // Keeps hard edges.
+    None
+    // Smooths with grey levels.
+    Gray
+}
+
+fn antialiasCode(value Antialias) i32 {
+    match value {
+        Default: 0
+        None: 1
+        Gray: 2
+    }
+}
+
+// A drawing context on a surface or on a widget being drawn.
+struct Context {
+    handle *void
+    owned bool
+
+    // Starts a new piece of the path at a point.
+    fn MoveTo(self, x f64, y f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoMoveTo(self.handle, x, y)
+        }
+    }
+
+    // Adds a straight line to a point.
+    fn LineTo(self, x f64, y f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoLineTo(self.handle, x, y)
+        }
+    }
+
+    // Adds a cubic Bezier curve through two control points.
+    fn CurveTo(self, x1 f64, y1 f64, x2 f64, y2 f64, x3 f64, y3 f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoCurveTo(self.handle, x1, y1, x2, y2, x3, y3)
+        }
+    }
+
+    // Closes the current piece of the path.
+    fn ClosePath(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoClosePath(self.handle)
+        }
+    }
+
+    // Clears the path.
+    fn NewPath(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoNewPath(self.handle)
+        }
+    }
+
+    // Starts a piece of the path without a current point.
+    fn NewSubPath(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoNewSubPath(self.handle)
+        }
+    }
+
+    // Adds a rectangle to the path.
+    fn Rectangle(self, x f64, y f64, width f64, height f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoRectangle(self.handle, x, y, width, height)
+        }
+    }
+
+    // Adds an arc around a centre, angles in radians, clockwise on screen.
+    fn Arc(self, x f64, y f64, radius f64, from f64, to f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoArc(self.handle, x, y, radius, from, to)
+        }
+    }
+
+    // Adds an arc around a centre, angles in radians, counter-clockwise.
+    fn ArcNegative(self, x f64, y f64, radius f64, from f64, to f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoArcNegative(self.handle, x, y, radius, from, to)
+        }
+    }
+
+    // Moves the origin.
+    fn Translate(self, x f64, y f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoTranslate(self.handle, x, y)
+        }
+    }
+
+    // Scales the user space.
+    fn Scale(self, x f64, y f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoScale(self.handle, x, y)
+        }
+    }
+
+    // Rotates the user space, in radians.
+    fn Rotate(self, angle f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoRotate(self.handle, angle)
+        }
+    }
+
+    // Saves the drawing state.
+    fn Save(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSave(self.handle)
+        }
+    }
+
+    // Restores the last saved drawing state.
+    fn Restore(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoRestore(self.handle)
+        }
+    }
+
+    // Sets a solid colour, each part from 0 to 1.
+    fn SetSourceRgba(self, red f64, green f64, blue f64, alpha f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetSourceRgba(self.handle, red, green, blue, alpha)
+        }
+    }
+
+    // Sets an opaque colour, each part from 0 to 1.
+    fn SetSourceRgb(self, red f64, green f64, blue f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetSourceRgb(self.handle, red, green, blue)
+        }
+    }
+
+    // Sets the stroke width.
+    fn SetLineWidth(self, width f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetLineWidth(self.handle, width)
+        }
+    }
+
+    // Sets how far a mitred join may reach.
+    fn SetMiterLimit(self, limit f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetMiterLimit(self.handle, limit)
+        }
+    }
+
+    // Fills the path and clears it.
+    fn Fill(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoFill(self.handle)
+        }
+    }
+
+    // Fills the path and keeps it.
+    fn FillPreserve(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoFillPreserve(self.handle)
+        }
+    }
+
+    // Strokes the path and clears it.
+    fn Stroke(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoStroke(self.handle)
+        }
+    }
+
+    // Strokes the path and keeps it.
+    fn StrokePreserve(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoStrokePreserve(self.handle)
+        }
+    }
+
+    // Paints the source everywhere inside the clip.
+    fn Paint(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoPaint(self.handle)
+        }
+    }
+
+    // Paints the source everywhere inside the clip, faded.
+    fn PaintWithAlpha(self, alpha f64) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoPaintWithAlpha(self.handle, alpha)
+        }
+    }
+
+    // Limits drawing to the path and clears it.
+    fn Clip(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoClip(self.handle)
+        }
+    }
+
+    // Limits drawing to the path and keeps it.
+    fn ClipPreserve(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoClipPreserve(self.handle)
+        }
+    }
+
+    // Removes the clip.
+    fn ResetClip(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoResetClip(self.handle)
+        }
+    }
+
+    // Ends the page on surfaces with pages.
+    fn ShowPage(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoShowPage(self.handle)
+        }
+    }
+
+    // Resets the user space to device space.
+    fn IdentityMatrix(self) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoIdentityMatrix(self.handle)
+        }
+    }
+
+    // Sets how stroked corners meet.
+    fn SetLineJoin(self, join LineJoin) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetLineJoin(self.handle, lineJoinCode(join))
+        }
+    }
+
+    // Sets how stroke ends look.
+    fn SetLineCap(self, cap LineCap) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetLineCap(self.handle, lineCapCode(cap))
+        }
+    }
+
+    // Sets which parts of a crossing path are inside.
+    fn SetFillRule(self, rule FillRule) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetFillRule(self.handle, fillRuleCode(rule))
+        }
+    }
+
+    // Sets how drawing combines with what is already there.
+    fn SetOperator(self, operator Operator) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetOperator(self.handle, operatorCode(operator))
+        }
+    }
+
+    // Sets how edges are smoothed.
+    fn SetAntialias(self, mode Antialias) void {
+        // SAFETY: the context stays alive for the lifetime of this value.
+        unsafe {
+            cairoSetAntialias(self.handle, antialiasCode(mode))
+        }
+    }
+
+    // Sets a dash pattern of count on and off lengths read from native
+    // storage, starting at an offset.
+    //
+    // SAFETY: dashes must point at count numbers that stay valid for the
+    // call; cairo copies them.
+    fn SetDash(self, dashes *const f64, count i32, offset f64) void {
+        // SAFETY: the caller vouches for the storage, cairo copies it.
+        unsafe {
+            cairoSetDash(self.handle, dashes, count, offset)
+        }
+    }
+
+    // Draws solid lines again after a dash pattern.
+    fn SetSolid(self) void {
+        // SAFETY: a zero count never reads the pointer.
+        unsafe {
+            cairoSetDash(self.handle, null<*const f64>(), 0, 0.0)
+        }
+    }
+
+    // Uses a surface as the source, its origin at a point.
+    fn SetSourceSurface(self, surface Surface, x f64, y f64) void {
+        // SAFETY: both handles stay alive for the call.
+        unsafe {
+            cairoSetSourceSurface(self.handle, surface.handle, x, y)
+        }
+    }
+
+    // Reports whether the context is in a working state.
+    fn IsValid(self) bool {
+        if isNull(self.handle) return false
+        // SAFETY: the handle is a live context.
+        unsafe {
+            return cairoStatus(self.handle) == 0
+        }
+    }
+
+    fn drop(&self) void {
+        if !self.owned || isNull(self.handle) return
+        // SAFETY: the context was created here and is released once.
+        unsafe {
+            cairoDestroy(self.handle)
+        }
+    }
+}
+
+// Makes a context that draws on a surface.
+fn NewContext(surface Surface) own Context {
+    // SAFETY: cairo_create accepts any surface and always returns a context.
+    unsafe {
+        return own Context { handle = cairoCreate(surface.handle) owned = true }
+    }
+}
+
+// Wraps a context lent by a drawing callback; it is not released here.
+//
+// SAFETY: the pointer must be a live cairo context for as long as the
+// returned value is used.
+fn BorrowContext(handle *void) Context {
+    Context { handle = handle owned = false }
+}
