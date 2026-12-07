@@ -1,0 +1,19 @@
+package sit.glib
+
+extern c fn nativeDgettext(
+    domain *const u8,
+    message *const u8
+) *const u8 as g_dgettext
+
+// Returns the translation of a message in a text domain for the current
+// language, or the message itself when there is none.
+fn Dgettext(domain String, message String) String {
+    const nativeDomain = NewCText(domain)
+    const nativeMessage = NewCText(message)
+    // SAFETY: both texts live for the call and the result is copied.
+    unsafe {
+        return TextFromPointer(
+            nativeDgettext(nativeDomain.Pointer(), nativeMessage.Pointer())
+        )
+    }
+}
