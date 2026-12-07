@@ -71,11 +71,12 @@ if os.path.isdir(os.path.join(root, 'unix-print')):
     with open(os.path.join(compat_include, 'gtkunixprint.h'), 'w', encoding='utf-8') as out:
         out.write('#pragma once\n\n#include <sit/sit.h>\n#include <sit/situnixprint.h>\n#include <gtk/gtksitcompat.h>\n')
 
-packages = {
-    'gtk4': 'sit-1',
-    'gtk4-wayland': 'gtk4 sit-1-wayland',
-    'gtk4-unix-print': 'gtk4 sit-1-unix-print',
-}
+packages = {'gtk4': 'sit-1'}
+pkgconfig = os.path.join(destdir_prefix, libdir, 'pkgconfig')
+for name in sorted(os.listdir(pkgconfig)):
+    match = re.fullmatch(r'sit-1-([\w-]+)\.pc', name)
+    if match:
+        packages['gtk4-' + match.group(1)] = 'gtk4 sit-1-' + match.group(1)
 
 os.makedirs(compat_pc, exist_ok=True)
 for name, requires in packages.items():

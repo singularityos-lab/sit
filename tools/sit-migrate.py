@@ -11,7 +11,7 @@ parser = argparse.ArgumentParser(prog='sit-migrate',
 parser.add_argument('--defs', help='gtksitcompat.h with the GTK to SIT names')
 parser.add_argument('--git', action='store_true', help='only touch files tracked by git')
 parser.add_argument('--list', action='store_true', help='print the changed files')
-parser.add_argument('root')
+parser.add_argument('roots', nargs='+', metavar='PATH')
 args = parser.parse_args()
 
 defs_path = args.defs
@@ -32,6 +32,7 @@ layer_c = {
     'GtkLayerShell': 'SitLayerShell',
 }
 
+gettext_domain = re.compile(r'(["\'])gtk40(["\'])')
 c_token = re.compile(r'\b_{0,2}(?:gtk_|Gtk|GTK_)\w*')
 include_gtk = re.compile(r'#include\s*[<"]gtk/gtk\.h[>"]')
 include_unix = re.compile(r'#include\s*[<"]gtk/gtkunixprint\.h[>"]')
@@ -72,11 +73,8 @@ def migrate_vala(text):
     text = vala_using.sub('using Sit;', text)
     text = vala_using_layer.sub('using Sit.LayerShell;', text)
     text = vala_layer.sub('Sit.LayerShell.', text)
-    return vala_ns.sub('Sit.', text)
-
-
-def migrate_vapi(text):
-    text = migrate_vala(text)
+    text = gettext_domain.sub(r'\1sit1\2', text)
+    text = vala_ns.sub('Sit.', text)
     text = cheader.sub(lambda m: 'cheader_filename = "' + sit_header(m.group(1)) + '"', text)
     return ccode_name.sub(lambda m: m.group(1) + ' = "' + c_token.sub(c_name, m.group(2)) + '"', text)
 
@@ -85,6 +83,7 @@ def migrate_c(text):
     text = include_gtk.sub('#include <sit/sit.h>', text)
     text = include_unix.sub('#include <sit/situnixprint.h>', text)
     text = include_layer.sub('#include <sit/sit.h>', text)
+    text = gettext_domain.sub(r'\1sit1\2', text)
     return c_token.sub(c_name, text)
 
 
@@ -111,7 +110,7 @@ def migrator(path):
     if ext in ('.vala', '.gs'):
         return migrate_vala
     if ext == '.vapi':
-        return migrate_vapi
+        return migrate_vala
     if ext in ('.c', '.h', '.cc', '.cpp', '.cxx', '.hh', '.hpp', '.m'):
         return migrate_c
     if name in ('meson.build', 'meson_options.txt', 'meson.options'):
@@ -124,6 +123,8 @@ def migrator(path):
 
 
 def tracked(root):
+    if os.path.isfile(root):
+        return [root]
     if args.git:
         listing = subprocess.check_output(['git', '-C', root, 'ls-files', '-z'])
         return [os.path.join(root, f) for f in listing.decode().split('\0') if f]
@@ -135,23 +136,25 @@ def tracked(root):
 
 
 changed = []
-for path in tracked(args.root):
-    if os.path.islink(path) or not os.path.isfile(path):
-        continue
-    convert = migrator(path)
-    if not convert:
-        continue
-    try:
-        with open(path, encoding='utf-8') as source:
-            text = source.read()
-    except UnicodeDecodeError:
-        continue
-    result = convert(text)
-    if result == text:
-        continue
-    with open(path, 'w', encoding='utf-8') as target:
-        target.write(result)
-    changed.append(os.path.relpath(path, args.root))
+for root in args.roots:
+    base = root if os.path.isdir(root) else os.path.dirname(root)
+    for path in tracked(root):
+        if os.path.islink(path) or not os.path.isfile(path):
+            continue
+        convert = migrator(path)
+        if not convert:
+            continue
+        try:
+            with open(path, encoding='utf-8') as source:
+                text = source.read()
+        except UnicodeDecodeError:
+            continue
+        result = convert(text)
+        if result == text:
+            continue
+        with open(path, 'w', encoding='utf-8') as target:
+            target.write(result)
+        changed.append(os.path.relpath(path, base))
 
 if args.list:
     for path in changed:
