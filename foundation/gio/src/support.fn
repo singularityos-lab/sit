@@ -37,3 +37,36 @@ fn SchemaHasKey(id String, key String) bool {
         return found
     }
 }
+
+extern c fn nativeSchemaKey(
+    schema *void,
+    key *const u8
+) *void as g_settings_schema_get_key
+
+extern c fn nativeSchemaKeyType(
+    key *void
+) *const void as g_settings_schema_key_get_value_type
+
+extern c fn nativeSchemaKeyUnref(key *void) void as g_settings_schema_key_unref
+
+extern c fn nativeTypeString(kind *const void) *u8 as g_variant_type_dup_string
+
+// Returns the GVariant type of a settings key, such as b, or an empty text
+// when the schema or the key is not installed.
+fn SchemaKeyType(id String, key String) String {
+    if !SchemaHasKey(id, key) return ""
+    const name = glib.NewCText(id)
+    const wanted = glib.NewCText(key)
+    // SAFETY: the schema and key are looked up here and released once.
+    unsafe {
+        const source = nativeSchemaSource()
+        const schema = nativeSchemaLookup(source, name.Pointer(), 1)
+        if isNull(schema) return ""
+        const entry = nativeSchemaKey(schema, wanted.Pointer())
+        const raw = nativeTypeString(nativeSchemaKeyType(entry))
+        const kind = glib.TextFromFull(raw)
+        nativeSchemaKeyUnref(entry)
+        nativeSchemaUnref(schema)
+        return kind
+    }
+}
