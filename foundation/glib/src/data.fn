@@ -1,0 +1,103 @@
+package sit.glib
+
+import std.bytes
+
+extern c fn nativeBytesNewTake(
+    data *u8,
+    size usize
+) *void as g_bytes_new_take
+
+extern c fn nativeBytesUnref(block *void) void as g_bytes_unref
+
+extern c fn nativeComputeChecksumForData(
+    kind i32,
+    data *const u8,
+    length usize
+) *u8 as g_compute_checksum_for_data
+
+// Holds a reference to a native GBytes block.
+struct NativeBytes {
+    pointer *void
+
+    // Returns the GBytes for native calls.
+    //
+    // SAFETY: the pointer is valid only while this value is alive.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeBytesUnref(self.pointer)
+        }
+    }
+}
+
+// Copies bytes into a new native GBytes block.
+fn NewNativeBytes(data bytes.Bytes) Result<NativeBytes, bytes.Error> {
+    const length = data.Len() else error {
+        return .Err(error)
+    }
+    const size = usize.From(length)
+    // SAFETY: the buffer holds length bytes and is handed to the GBytes.
+    unsafe {
+        const target = nativeMalloc0(size)
+        data.CopyToRaw(target, length) else error {
+            nativeFree(target)
+            return .Err(error)
+        }
+        return .Ok(NativeBytes { pointer = nativeBytesNewTake(target, size) })
+    }
+}
+
+// Names a digest computed by GLib.
+enum ChecksumType {
+    // Uses MD5.
+    Md5
+    // Uses SHA-1.
+    Sha1
+    // Uses SHA-256.
+    Sha256
+    // Uses SHA-512.
+    Sha512
+    // Uses SHA-384.
+    Sha384
+}
+
+fn checksumCode(value ChecksumType) i32 {
+    match value {
+        Md5: 0
+        Sha1: 1
+        Sha256: 2
+        Sha512: 3
+        Sha384: 4
+    }
+}
+
+// Returns the lowercase hexadecimal digest of some bytes.
+fn ComputeChecksum(
+    kind ChecksumType,
+    data bytes.Bytes
+) Result<String, bytes.Error> {
+    const length = data.Len() else error {
+        return .Err(error)
+    }
+    const size = usize.From(length)
+    // SAFETY: the copy lives until the digest is computed and freed.
+    unsafe {
+        const target = nativeMalloc0(size + 1)
+        data.CopyToRaw(target, length) else error {
+            nativeFree(target)
+            return .Err(error)
+        }
+        const digest = nativeComputeChecksumForData(
+            checksumCode(kind),
+            target,
+            size
+        )
+        nativeFree(target)
+        return .Ok(TextFromFull(digest))
+    }
+}

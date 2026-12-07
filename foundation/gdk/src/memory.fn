@@ -1,0 +1,179 @@
+package sit.gdk
+
+import sit.glib
+
+extern c fn nativeMemoryTextureNew(
+    width i32,
+    height i32,
+    format i32,
+    block *void,
+    stride usize
+) *void as gdk_memory_texture_new
+
+extern c fn nativeDownloaderNew(
+    texture *void
+) *void as gdk_texture_downloader_new
+
+extern c fn nativeDownloaderFree(
+    downloader *void
+) void as gdk_texture_downloader_free
+
+extern c fn nativeDownloaderSetFormat(
+    downloader *void,
+    format i32
+) void as gdk_texture_downloader_set_format
+
+extern c fn nativeDownloaderDownloadInto(
+    downloader *const void,
+    data *u8,
+    stride usize
+) void as gdk_texture_downloader_download_into
+
+// Describes how pixels are laid out in memory.
+enum MemoryFormat {
+    // Holds 8 bit blue, green, red and premultiplied alpha.
+    B8G8R8A8Premultiplied
+    // Holds 8 bit alpha and premultiplied red, green, blue.
+    A8R8G8B8Premultiplied
+    // Holds 8 bit red, green, blue and premultiplied alpha.
+    R8G8B8A8Premultiplied
+    // Holds 8 bit blue, green, red and alpha.
+    B8G8R8A8
+    // Holds 8 bit alpha, red, green and blue.
+    A8R8G8B8
+    // Holds 8 bit red, green, blue and alpha.
+    R8G8B8A8
+    // Holds 8 bit alpha, blue, green and red.
+    A8B8G8R8
+    // Holds 8 bit red, green and blue.
+    R8G8B8
+    // Holds 8 bit blue, green and red.
+    B8G8R8
+    // Holds 16 bit red, green and blue.
+    R16G16B16
+    // Holds 16 bit red, green, blue and premultiplied alpha.
+    R16G16B16A16Premultiplied
+    // Holds 16 bit red, green, blue and alpha.
+    R16G16B16A16
+    // Holds half float red, green and blue.
+    R16G16B16Float
+    // Holds half float red, green, blue and premultiplied alpha.
+    R16G16B16A16FloatPremultiplied
+    // Holds half float red, green, blue and alpha.
+    R16G16B16A16Float
+    // Holds float red, green and blue.
+    R32G32B32Float
+    // Holds float red, green, blue and premultiplied alpha.
+    R32G32B32A32FloatPremultiplied
+    // Holds float red, green, blue and alpha.
+    R32G32B32A32Float
+    // Holds 8 bit grey and premultiplied alpha.
+    G8A8Premultiplied
+    // Holds 8 bit grey and alpha.
+    G8A8
+    // Holds 8 bit grey.
+    G8
+    // Holds 16 bit grey and premultiplied alpha.
+    G16A16Premultiplied
+    // Holds 16 bit grey and alpha.
+    G16A16
+    // Holds 16 bit grey.
+    G16
+    // Holds 8 bit alpha.
+    A8
+    // Holds 16 bit alpha.
+    A16
+    // Holds half float alpha.
+    A16Float
+    // Holds float alpha.
+    A32Float
+    // Holds 8 bit premultiplied alpha, blue, green and red.
+    A8B8G8R8Premultiplied
+    // Holds 8 bit blue, green, red and padding.
+    B8G8R8X8
+    // Holds 8 bit padding, red, green and blue.
+    X8R8G8B8
+    // Holds 8 bit red, green, blue and padding.
+    R8G8B8X8
+    // Holds 8 bit padding, blue, green and red.
+    X8B8G8R8
+}
+
+fn memoryFormatCode(value MemoryFormat) i32 {
+    match value {
+        B8G8R8A8Premultiplied: 0
+        A8R8G8B8Premultiplied: 1
+        R8G8B8A8Premultiplied: 2
+        B8G8R8A8: 3
+        A8R8G8B8: 4
+        R8G8B8A8: 5
+        A8B8G8R8: 6
+        R8G8B8: 7
+        B8G8R8: 8
+        R16G16B16: 9
+        R16G16B16A16Premultiplied: 10
+        R16G16B16A16: 11
+        R16G16B16Float: 12
+        R16G16B16A16FloatPremultiplied: 13
+        R16G16B16A16Float: 14
+        R32G32B32Float: 15
+        R32G32B32A32FloatPremultiplied: 16
+        R32G32B32A32Float: 17
+        G8A8Premultiplied: 18
+        G8A8: 19
+        G8: 20
+        G16A16Premultiplied: 21
+        G16A16: 22
+        G16: 23
+        A8: 24
+        A16: 25
+        A16Float: 26
+        A32Float: 27
+        A8B8G8R8Premultiplied: 28
+        B8G8R8X8: 29
+        X8R8G8B8: 30
+        R8G8B8X8: 31
+        X8B8G8R8: 32
+    }
+}
+
+// Makes a texture from rows of pixels in a memory format.
+fn NewMemoryTexture(
+    width i32,
+    height i32,
+    format MemoryFormat,
+    data glib.NativeBytes,
+    stride u64
+) Texture {
+    const native = usize.From(stride)
+    // SAFETY: the GBytes is alive and holds height rows of stride bytes.
+    unsafe {
+        const pointer = nativeMemoryTextureNew(
+            width,
+            height,
+            memoryFormatCode(format),
+            data.Pointer(),
+            native
+        )
+        return TextureFrom(pointer, true)
+    }
+}
+
+// Copies the pixels of a texture into memory in a format, row by row.
+//
+// SAFETY: the destination must hold height rows of stride bytes.
+fn TextureDownloadInto(
+    texture IsTexture,
+    format MemoryFormat,
+    destination *u8,
+    stride u64
+) void {
+    const native = usize.From(stride)
+    // SAFETY: the texture is alive and the caller sized the destination.
+    unsafe {
+        const downloader = nativeDownloaderNew(texture.Pointer())
+        nativeDownloaderSetFormat(downloader, memoryFormatCode(format))
+        nativeDownloaderDownloadInto(downloader, destination, native)
+        nativeDownloaderFree(downloader)
+    }
+}
