@@ -1,0 +1,81 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+
+extern c fn nativeSystemFsType(kind *const u8) i32 as g_unix_is_system_fs_type
+
+extern c fn nativeSystemDevicePath(
+    path *const u8
+) i32 as g_unix_is_system_device_path
+
+extern c fn nativeSystemMountPath(
+    path *const u8
+) i32 as g_unix_is_mount_path_system_internal
+
+extern c fn nativeQueryFilesystem(
+    file *void,
+    attributes *const u8,
+    cancellable *void,
+    error **void
+) *void as g_file_query_filesystem_info
+
+extern c fn nativeAttributeUint64(
+    info *void,
+    name *const u8
+) u64 as g_file_info_get_attribute_uint64
+
+// Tells whether a mount is part of the system rather than a place for
+// files, by its file system type, device and mount point.
+fn IsSystemMount(kind String, device String, mountPoint String) bool {
+    const typeText = glib.NewCText(kind)
+    const deviceText = glib.NewCText(device)
+    const pathText = glib.NewCText(mountPoint)
+    // SAFETY: the texts outlive the calls.
+    unsafe {
+        if nativeSystemFsType(typeText.Pointer()) != 0 return true
+        if nativeSystemDevicePath(deviceText.Pointer()) != 0 return true
+        return nativeSystemMountPath(pathText.Pointer()) != 0
+    }
+}
+
+// Holds the size and used bytes of a file system.
+struct FilesystemUsage {
+    // Holds the size in bytes.
+    Size u64
+    // Holds the used bytes.
+    Used u64
+}
+
+// Reads the size and use of the file system holding a path; nothing when
+// it cannot be read. It blocks while the file system answers.
+fn ReadFilesystemUsage(path String) Option<FilesystemUsage> {
+    const pathText = glib.NewCText(path)
+    const attributes = glib.NewCText("filesystem::size,filesystem::used")
+    const sizeName = glib.NewCText("filesystem::size")
+    const usedName = glib.NewCText("filesystem::used")
+    // SAFETY: file, info and error are owned here and released once.
+    unsafe {
+        const file = nativeGFileNewForPath(pathText.Pointer())
+        const error = pointerCast<**void>(glib.ZeroedMemory(8))
+        const info = nativeQueryFilesystem(
+            file,
+            attributes.Pointer(),
+            null<*void>(),
+            error
+        )
+        gobject.Unref(file)
+        if isNull(info) {
+            discard glib.ErrorFrom(*error)
+            glib.FreeMemory(pointerCast<*void>(error))
+            return .None
+        }
+        glib.FreeMemory(pointerCast<*void>(error))
+        const usage = FilesystemUsage {
+            Size = nativeAttributeUint64(info, sizeName.Pointer())
+            Used = nativeAttributeUint64(info, usedName.Pointer())
+        }
+        gobject.Unref(info)
+        return .Some(usage)
+    }
+}
