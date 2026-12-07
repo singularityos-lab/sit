@@ -1,0 +1,310 @@
+button.pill {
+    border-radius: 999px;
+    padding: 8px 20px;
+    font-weight: 600;
+}
+entry {
+    background-color: alpha(@text_color, 0.06);
+    color: @text_color;
+    border: none;
+    border-radius: 8px;
+    padding: 8px;
+    box-shadow: none;
+    caret-color: @accent_color;
+    outline: none;
+}
+entry:focus,
+entry:focus-within {
+    background-color: alpha(@text_color, 0.09);
+    box-shadow: inset 0 0 0 2px @focus_ring_color;
+}
+entry.error,
+entry.error:focus-within {
+    box-shadow: inset 0 0 0 2px @error_color;
+}
+entry selection {
+    background-color: @accent_color;
+    color: @accent_fg_color;
+}
+entry:not(:focus-within) selection {
+    background-color: transparent;
+    color: inherit;
+}
+spinbutton {
+    background-color: alpha(@text_color, 0.06);
+    color: @text_color;
+    border: none;
+    border-radius: 8px;
+    padding: 0;
+    box-shadow: none;
+}
+spinbutton:focus-within {
+    box-shadow: inset 0 0 0 2px @focus_ring_color;
+}
+spinbutton text {
+    background-color: transparent;
+    color: @text_color;
+    padding: 8px;
+}
+spinbutton button {
+    background-color: transparent;
+    color: @text_color;
+    border-radius: 4px;
+    margin: 2px;
+    padding: 2px 6px;
+    min-height: 24px;
+    min-width: 24px;
+}
+spinbutton button:hover {
+    background-color: alpha(@text_color, 0.1);
+}
+spinbutton button:active {
+    background-color: @accent_color;
+}
+combobox {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    outline: none;
+}
+combobox button.combo {
+    background-color: @card_bg;
+    color: @text_color;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    padding-right: 20px;
+}
+combobox button.combo:hover {
+    background-color: @card_hover_bg;
+}
+combobox window {
+    background-color: @window_tint;
+    color: @text_color;
+    border: 1px solid alpha(@text_color, 0.1);
+}
+switch {
+    border: none;
+    background-color: alpha(@text_color, 0.1);
+    border-radius: 999px;
+    color: transparent;
+    outline: none;
+}
+switch:checked {
+    background-color: @accent_color;
+}
+switch slider {
+    background-color: white;
+    border-radius: 999px;
+    margin: 2px;
+    min-width: 20px;
+    min-height: 20px;
+    box-shadow: 0 2px 4px alpha(@shadow_color, 0.2);
+    border: none;
+    outline: none;
+}
+check,
+radio {
+    background-color: alpha(@text_color, 0.1);
+    border: 1.5px solid alpha(@text_color, 0.35);
+    color: @accent_fg;
+    min-width: 18px;
+    min-height: 18px;
+    margin: 2px;
+    transition: background-color var(--motion-duration-small) var(--motion-curve-standard),
+                border-color var(--motion-duration-small) var(--motion-curve-standard),
+                -gtk-icon-transform var(--motion-duration-small) var(--motion-curve-standard),
+                -gtk-icon-filter var(--motion-duration-small) var(--motion-curve-standard);
+}
+check { border-radius: 5px;
+}
+radio { border-radius: 100%;
+}
+check:hover,
+radio:hover { border-color: @accent_color;
+}
+check:checked,
+check:indeterminate,
+radio:checked {
+    background-color: @accent_color;
+    border-color: @accent_color;
+    color: @accent_fg;
+}
+scale trough {
+    background-color: alpha(@text_color, 0.1);
+    border-radius: 999px;
+    min-height: 6px;
+    border: none;
+    outline: none;
+}
+scale highlight {
+    background-color: @accent_color;
+    border-radius: 999px;
+    border: none;
+    outline: none;
+    min-height: 6px;
+    min-width: 6px;
+}
+scale slider {
+    background-color: white;
+    border-radius: 999px;
+    min-width: 16px;
+    min-height: 16px;
+    margin: -5px;
+    box-shadow: 0 2px 4px alpha(@shadow_color, 0.2);
+    border: none;
+    outline: none;
+}
+popover {
+    background-color: @surface_raised;
+    border: 1px solid alpha(@text_color, 0.1);
+    border-radius: 12px;
+    box-shadow: 0 8px 24px alpha(@shadow_color, 0.5);
+    padding: 0;
+}
+modelbutton {
+    border-radius: 6px;
+    padding: 5px 10px;
+    min-height: 0;
+    color: @text_color;
+    transition: background-color 0.1s;
+    border: none;
+    box-shadow: none;
+    outline: none;
+}
+modelbutton:hover,
+modelbutton:focus,
+modelbutton:focus-visible {
+    background-color: alpha(@text_color, 0.1);
+    box-shadow: none;
+    outline: none;
+    border: none;
+}
+modelbutton:checked {
+    background-color: alpha(@text_color, 0.08);
+    box-shadow: none;
+    border: none;
+}
+popover separator,
+popover.menu separator {
+    background-color: alpha(@text_color, 0.08);
+    min-height: 1px;
+    margin: 3px 8px;
+    border: none;
+    box-shadow: none;
+}
+separator {
+    background-color: alpha(@text_color, 0.08);
+    min-height: 1px;
+    border: none;
+}
+scrollbar trough {
+    background-color: transparent;
+    border: none;
+}
+scrollbar slider {
+    background-color: alpha(@text_color, 0.2);
+    border-radius: 999px;
+    min-width: 6px;
+    min-height: 6px;
+    margin: 2px;
+    border: none;
+}
+scrollbar slider:hover {
+    background-color: alpha(@text_color, 0.4);
+}
+.suggested-action {
+    background-color: @accent_color;
+    color: @accent_fg_color;
+}
+.suggested-action:hover {
+    background-color: alpha(@accent_color, 0.9);
+}
+popover arrow {
+    background-color: transparent;
+    border: none;
+}
+.flat {
+    background-color: transparent;
+}
+columnview header button {
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+    border: none;
+    min-height: 24px;
+    padding: 4px 8px;
+    margin: 0;
+}
+columnview header button:hover {
+    background-color: alpha(@text_color, 0.05);
+}
+columnview header {
+    border-bottom: 1px solid @border_color;
+    background-color: transparent;
+    color: alpha(@text_color, 0.7);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 0;
+    margin: 0;
+}
+gridview,
+listview,
+columnview,
+.view {
+    background-color: @window_bg;
+    color: @text_color;
+}
+scrolledwindow > viewport {
+    background-color: transparent;
+    color: @text_color;
+}
+gridview>child:selected {
+    background: none;
+    box-shadow: none;
+    outline: none;
+}
+columnview row:selected > *,
+columnview row:selected > * > *,
+columnview row:selected > * > * > * {
+    background: none;
+    box-shadow: none;
+    outline: none;
+    border: none;
+}
+columnview row:selected entry,
+columnview row:selected entry:focus-within {
+    background-color: @window_bg;
+}
+columnview row:selected entry:focus-within {
+    box-shadow: inset 0 0 0 2px @focus_ring_color;
+}
+.heading {
+    font-weight: bold;
+    font-size: 14px;
+    margin-bottom: 4px;
+    opacity: 0.9;
+}
+button:focus:focus-visible,
+entry:focus:focus-visible,
+spinbutton:focus:focus-visible,
+switch:focus:focus-visible,
+checkbutton:focus:focus-visible,
+scale:focus:focus-visible,
+combobox:focus:focus-visible,
+dropdown:focus:focus-visible,
+modelbutton:focus:focus-visible,
+listbox > row:focus:focus-visible,
+gridview > child:focus:focus-visible,
+columnview row:focus:focus-visible,
+flowbox > flowboxchild:focus:focus-visible {
+    outline: 2px solid @accent_color;
+    outline-offset: 2px;
+}
+.suggested-action label,
+.suggested-action image {
+    color: @accent_fg_color;
+}
+switch slider {
+    transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
+}

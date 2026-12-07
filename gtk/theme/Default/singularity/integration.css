@@ -1,0 +1,153 @@
+selection,
+text > selection,
+label > selection {
+    background-color: @accent_color;
+    color: @accent_fg_color;
+}
+
+levelbar block.filled,
+progressbar progress,
+scale highlight {
+    background-color: @accent_color;
+    background-image: none;
+}
+
+progressbar trough {
+    background-color: alpha(@text_color, 0.1);
+    border-radius: 99px;
+    min-height: 6px;
+    border: none;
+}
+
+progressbar progress {
+    border-radius: 99px;
+    min-height: 6px;
+    border: none;
+}
+
+switch:checked {
+    background-color: @accent_color;
+    border-color: @accent_color;
+}
+
+window.csd {
+    border-radius: 12px;
+    box-shadow:
+        0 0 0 1px @border_color,
+        0 1px 2px alpha(@shadow_color, 0.30),
+        0 6px 14px alpha(@shadow_color, 0.42);
+}
+
+window.csd:backdrop {
+    box-shadow:
+        0 0 0 1px @border_color,
+        0 1px 2px alpha(@shadow_color, 0.20),
+        0 4px 10px alpha(@shadow_color, 0.28);
+}
+
+window.csd.maximized,
+window.csd.fullscreen,
+window.csd.tiled,
+window.csd.tiled-left,
+window.csd.tiled-right,
+window.csd.tiled-top,
+window.csd.tiled-bottom {
+    border-radius: 0;
+    box-shadow: none;
+}
+
+window.csd > .titlebar,
+window.csd > headerbar {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+}
+
+window.csd.maximized > .titlebar,
+window.csd.fullscreen > .titlebar,
+window.csd.tiled > .titlebar,
+window.csd.maximized > headerbar,
+window.csd.fullscreen > headerbar,
+window.csd.tiled > headerbar {
+    border-radius: 0;
+}
+
+headerbar {
+    min-height: 46px;
+    padding: 0 6px;
+}
+
+headerbar:backdrop {
+    background-color: @toolbar_bg;
+}
+
+headerbar button:not(.suggested-action):not(.destructive-action) {
+    border-radius: 8px;
+    padding: 4px 8px;
+    min-height: 24px;
+}
+
+headerbar button.image-button:not(.suggested-action):not(.destructive-action) {
+    padding: 4px;
+    min-width: 24px;
+}
+
+popover > contents,
+popover.menu > contents {
+    background-color: @surface_raised;
+    color: @text_color;
+    border: 1px solid @border_color;
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 4px 14px alpha(@shadow_color, 0.35);
+}
+
+popover > arrow {
+    background-color: @surface_raised;
+    border: 1px solid @border_color;
+}
+
+popover.menu modelbutton {
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 24px;
+}
+
+popover.menu modelbutton:hover {
+    background-color: @card_hover_bg;
+}
+
+tooltip,
+tooltip.background {
+    background-color: @surface_raised;
+    color: @text_color;
+    border: 1px solid @border_color;
+    border-radius: 6px;
+    box-shadow: none;
+}
+
+notebook > header > tabs > tab {
+    border-radius: 8px;
+    padding: 4px 12px;
+    min-height: 24px;
+}
+
+notebook > header > tabs > tab:checked {
+    background-color: @card_bg;
+}
+
+columnview row:selected,
+listview row:selected,
+gridview child:selected,
+treeview:selected {
+    background-color: mix(@accent_color, @window_bg, 0.25);
+    color: @text_color;
+}
+
+.navigation-sidebar row:selected {
+    background-color: alpha(@accent_color, 0.15);
+    color: @text_color;
+}
+
+*:focus-visible {
+    outline-color: alpha(@accent_color, 0.6);
+}
