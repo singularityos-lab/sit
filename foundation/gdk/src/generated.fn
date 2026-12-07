@@ -53,6 +53,56 @@ fn ClipboardFromNullable(pointer *void) Clipboard {
     ClipboardFrom(pointer, false)
 }
 
+// Represents an input device, such as a keyboard, mouse or touchpad.
+contract IsDevice extends gobject.IsObject {
+}
+
+// Holds one reference to a native Device.
+struct Device implements IsDevice {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Device, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Device instance.
+fn DeviceFrom(pointer *void, full bool) Device {
+    Device { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Device that may be null.
+//
+// SAFETY: the pointer must be null or a live Device.
+fn DeviceFromOptional(pointer *void, full bool) Option<Device> {
+    if isNull(pointer) return .None
+    .Some(DeviceFrom(pointer, full))
+}
+
+// Wraps a borrowed native Device that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Device.
+fn DeviceFromNullable(pointer *void) Device {
+    if isNull(pointer) return Device { handle = pointer }
+    DeviceFrom(pointer, false)
+}
+
 // A representation of a workstation.
 contract IsDisplay extends gobject.IsObject {
 
@@ -227,6 +277,56 @@ fn PaintableFromNullable(pointer *void) Paintable {
     PaintableFrom(pointer, false)
 }
 
+// Represents a rectangular region on the screen.
+contract IsSurface extends gobject.IsObject {
+}
+
+// Holds one reference to a native Surface.
+struct Surface implements IsSurface {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Surface, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Surface instance.
+fn SurfaceFrom(pointer *void, full bool) Surface {
+    Surface { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Surface that may be null.
+//
+// SAFETY: the pointer must be null or a live Surface.
+fn SurfaceFromOptional(pointer *void, full bool) Option<Surface> {
+    if isNull(pointer) return .None
+    .Some(SurfaceFrom(pointer, full))
+}
+
+// Wraps a borrowed native Surface that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Surface.
+fn SurfaceFromNullable(pointer *void) Surface {
+    if isNull(pointer) return Surface { handle = pointer }
+    SurfaceFrom(pointer, false)
+}
+
 // Refers to pixel data in various forms.
 contract IsTexture extends gobject.IsObject, IsPaintable {
 
@@ -295,6 +395,78 @@ fn TextureFromNullable(pointer *void) Texture {
     TextureFrom(pointer, false)
 }
 
+// A freestanding toplevel surface.
+contract IsToplevel extends gobject.IsObject {
+
+    // Begins an interactive move operation.
+    fn BeginMove(
+        self,
+        device IsDevice,
+        button i32,
+        x f64,
+        y f64,
+        timestamp u32
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGdkToplevelBeginMove(
+                self.Pointer(),
+                device.Pointer(),
+                button,
+                x,
+                y,
+                timestamp
+            )
+        }
+    }
+}
+
+// Holds one reference to a native Toplevel.
+struct Toplevel implements IsToplevel {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Toplevel, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Toplevel instance.
+fn ToplevelFrom(pointer *void, full bool) Toplevel {
+    Toplevel { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Toplevel that may be null.
+//
+// SAFETY: the pointer must be null or a live Toplevel.
+fn ToplevelFromOptional(pointer *void, full bool) Option<Toplevel> {
+    if isNull(pointer) return .None
+    .Some(ToplevelFrom(pointer, full))
+}
+
+// Wraps a borrowed native Toplevel that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Toplevel.
+fn ToplevelFromNullable(pointer *void) Toplevel {
+    if isNull(pointer) return Toplevel { handle = pointer }
+    ToplevelFrom(pointer, false)
+}
+
 // Gets the default `GdkDisplay`.
 fn DisplayGetDefault() Option<Display> {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -328,6 +500,15 @@ extern c fn nativeGdkDisplayGetClipboard(
 extern c fn nativeGdkTextureGetHeight(p0 *void) i32 as gdk_texture_get_height
 
 extern c fn nativeGdkTextureGetWidth(p0 *void) i32 as gdk_texture_get_width
+
+extern c fn nativeGdkToplevelBeginMove(
+    p0 *void,
+    p1 *void,
+    p2 i32,
+    p3 f64,
+    p4 f64,
+    p5 u32
+) void as gdk_toplevel_begin_move
 
 extern c fn nativeGdkDisplayGetDefault() *void as gdk_display_get_default
 

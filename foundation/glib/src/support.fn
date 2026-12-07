@@ -224,3 +224,38 @@ fn NewQueue() Queue {
         return Queue { pointer = nativeQueueNew() }
     }
 }
+
+extern c fn nativeNowLocal() *void as g_date_time_new_now_local
+
+extern c fn nativeDateHour(moment *void) i32 as g_date_time_get_hour
+
+extern c fn nativeDateMinute(moment *void) i32 as g_date_time_get_minute
+
+extern c fn nativeDateSecond(moment *void) i32 as g_date_time_get_second
+
+extern c fn nativeDateUnref(moment *void) void as g_date_time_unref
+
+// Holds the local wall clock time of day.
+struct ClockTime {
+    // Minutes since local midnight.
+    Minutes i32
+    // Seconds into the current minute.
+    Seconds i32
+}
+
+// Reads the local wall clock time of day.
+fn LocalClock() ClockTime {
+    // SAFETY: the date time is created here and released before returning.
+    unsafe {
+        const moment = nativeNowLocal()
+        if isNull(moment) {
+            return ClockTime { Minutes = 0 Seconds = 0 }
+        }
+        const clock = ClockTime {
+            Minutes = nativeDateHour(moment) * 60 + nativeDateMinute(moment)
+            Seconds = nativeDateSecond(moment)
+        }
+        nativeDateUnref(moment)
+        return clock
+    }
+}

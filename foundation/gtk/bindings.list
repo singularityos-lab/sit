@@ -227,6 +227,7 @@ signal GestureLongPress pressed
 call gtk_event_controller_key_new
 call gtk_event_controller_set_propagation_phase
 signal EventControllerKey key-pressed
+signal GestureDrag drag-begin
 call gtk_css_provider_new
 call gtk_css_provider_load_from_string
 call gtk_style_context_add_provider_for_display
@@ -251,6 +252,14 @@ call gtk_center_box_new
 call gtk_center_box_set_start_widget
 call gtk_center_box_set_center_widget
 call gtk_center_box_set_end_widget
+call gtk_gesture_drag_new
+call gtk_gesture_get_device
+call gtk_widget_get_native
+call gtk_native_get_surface
+call gtk_settings_get_default
 type PropagationPhase
 type StackPage
 type NaturalWrapMode
+type GestureDrag
+type Native
+type Settings

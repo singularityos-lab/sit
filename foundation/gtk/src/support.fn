@@ -61,3 +61,23 @@ fn TextBufferText(buffer IsTextBuffer) String {
         )
     }
 }
+
+extern c fn nativeSettingsType() usize as gtk_settings_get_type
+
+extern c fn nativeClassRef(kind usize) *void as g_type_class_ref
+
+extern c fn nativeFindProperty(
+    klass *void,
+    name *const u8
+) *void as g_object_class_find_property
+
+// Tells whether the toolkit settings have a property.
+fn SettingsHasProperty(name String) bool {
+    const key = glib.NewCText(name)
+    // SAFETY: the settings class stays referenced for the process lifetime.
+    unsafe {
+        const klass = nativeClassRef(nativeSettingsType())
+        if isNull(klass) return false
+        return !isNull(nativeFindProperty(klass, key.Pointer()))
+    }
+}

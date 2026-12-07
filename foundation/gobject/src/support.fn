@@ -94,3 +94,124 @@ fn Disconnect(instance *void, handler u64) void {
         nativeDisconnect(instance, handler)
     }
 }
+
+// Connects a handler that ignores the arguments of a signal.
+//
+// Fits signals with one argument such as notify and a detailed changed.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectNotice(instance *void, signal String, $handler fn() void) u64 {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(source *void, argument *void) void capture($handler) {
+            handler()
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    Connect(
+        instance,
+        signal,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
+
+// Mirrors the native GValue storage.
+@layout(c)
+struct Value {
+    // Holds the native type.
+    A u64
+    // Holds opaque native state.
+    B u64
+    // Holds opaque native state.
+    C u64
+}
+
+extern c fn nativeValueInit(target *Value, kind usize) *Value as g_value_init
+
+extern c fn nativeValueUnset(target *Value) void as g_value_unset
+
+extern c fn nativeValueSetString(
+    target *Value,
+    text *const u8
+) void as g_value_set_string
+
+extern c fn nativeValueGetString(target *Value) *const u8 as g_value_get_string
+
+extern c fn nativeValueSetBoolean(
+    target *Value,
+    flag i32
+) void as g_value_set_boolean
+
+extern c fn nativeSetProperty(
+    instance *void,
+    name *const u8,
+    source *Value
+) void as g_object_set_property
+
+extern c fn nativeGetProperty(
+    instance *void,
+    name *const u8,
+    target *Value
+) void as g_object_get_property
+
+fn emptyValue() Value {
+    Value { A = 0 B = 0 C = 0 }
+}
+
+fn stringType() usize {
+    64
+}
+
+fn booleanType() usize {
+    20
+}
+
+// Sets a string property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that string property.
+fn SetStringProperty(instance *void, name String, text String) void {
+    const key = glib.NewCText(name)
+    const native = glib.NewCText(text)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), stringType())
+        nativeValueSetString(addressOf(holder), native.Pointer())
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Reads a string property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that string property.
+fn GetStringProperty(instance *void, name String) String {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, read and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), stringType())
+        nativeGetProperty(instance, key.Pointer(), addressOf(holder))
+        const raw = nativeValueGetString(addressOf(holder))
+        const found = glib.TextFromPointer(raw)
+        nativeValueUnset(addressOf(holder))
+        return found
+    }
+}
+
+// Sets a boolean property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that boolean property.
+fn SetBoolProperty(instance *void, name String, flag bool) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), booleanType())
+        nativeValueSetBoolean(addressOf(holder), glib.FromBool(flag))
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}

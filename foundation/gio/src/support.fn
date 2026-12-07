@@ -1,0 +1,39 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeSchemaSource() *void as g_settings_schema_source_get_default
+
+extern c fn nativeSchemaLookup(
+    source *void,
+    id *const u8,
+    recursive i32
+) *void as g_settings_schema_source_lookup
+
+extern c fn nativeSchemaHasKey(
+    schema *void,
+    key *const u8
+) i32 as g_settings_schema_has_key
+
+extern c fn nativeSchemaUnref(schema *void) void as g_settings_schema_unref
+
+// Tells whether a settings schema is installed and has a key.
+//
+// An empty key only asks whether the schema is installed.
+fn SchemaHasKey(id String, key String) bool {
+    const name = glib.NewCText(id)
+    const wanted = glib.NewCText(key)
+    // SAFETY: the source is owned by GIO, the looked up schema is released.
+    unsafe {
+        const source = nativeSchemaSource()
+        if isNull(source) return false
+        const schema = nativeSchemaLookup(source, name.Pointer(), 1)
+        if isNull(schema) return false
+        var found = true
+        if key != "" {
+            found = nativeSchemaHasKey(schema, wanted.Pointer()) != 0
+        }
+        nativeSchemaUnref(schema)
+        return found
+    }
+}

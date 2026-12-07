@@ -1119,6 +1119,15 @@ fn FileFilterFromNullable(pointer *void) FileFilter {
 
 // The base class for gesture recognition.
 contract IsGesture extends IsEventController {
+
+    // Returns the logical `GdkDevice` that is currently operating on @gesture.
+    fn GetDevice(self) Option<gdk.Device> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkGestureGetDevice(self.Pointer())
+            return gdk.DeviceFromOptional(raw, false)
+        }
+    }
 }
 
 // Holds one reference to a native Gesture.
@@ -1261,6 +1270,79 @@ fn GestureClickFromOptional(pointer *void, full bool) Option<GestureClick> {
 fn GestureClickFromNullable(pointer *void) GestureClick {
     if isNull(pointer) return GestureClick { handle = pointer }
     GestureClickFrom(pointer, false)
+}
+
+// Recognizes drag gestures.
+contract IsGestureDrag extends IsGestureSingle {
+
+    // Emitted whenever dragging starts.
+    fn ConnectDragBegin(
+        self,
+        $handler fn(f64, f64) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, f64, f64, *void) void
+        >(
+            fn(instance *void, a0 f64, a1 f64) void capture($handler) {
+                handler(a0, a1)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "drag-begin",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native GestureDrag.
+struct GestureDrag implements IsGestureDrag {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native GestureDrag, taking its reference when full.
+//
+// SAFETY: the pointer must be a live GestureDrag instance.
+fn GestureDragFrom(pointer *void, full bool) GestureDrag {
+    GestureDrag { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native GestureDrag that may be null.
+//
+// SAFETY: the pointer must be null or a live GestureDrag.
+fn GestureDragFromOptional(pointer *void, full bool) Option<GestureDrag> {
+    if isNull(pointer) return .None
+    .Some(GestureDragFrom(pointer, full))
+}
+
+// Wraps a borrowed native GestureDrag that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live GestureDrag.
+fn GestureDragFromNullable(pointer *void) GestureDrag {
+    if isNull(pointer) return GestureDrag { handle = pointer }
+    GestureDragFrom(pointer, false)
 }
 
 // Recognizes long press gestures.
@@ -2068,6 +2150,65 @@ fn ListBoxRowFromNullable(pointer *void) ListBoxRow {
     ListBoxRowFrom(pointer, false)
 }
 
+// An interface for widgets that have their own [class@Gdk.Surface].
+contract IsNative extends gobject.IsObject {
+
+    // Returns the surface of this `GtkNative`.
+    fn GetSurface(self) Option<gdk.Surface> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkNativeGetSurface(self.Pointer())
+            return gdk.SurfaceFromOptional(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native Native.
+struct Native implements IsNative {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Native, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Native instance.
+fn NativeFrom(pointer *void, full bool) Native {
+    Native { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Native that may be null.
+//
+// SAFETY: the pointer must be null or a live Native.
+fn NativeFromOptional(pointer *void, full bool) Option<Native> {
+    if isNull(pointer) return .None
+    .Some(NativeFrom(pointer, full))
+}
+
+// Wraps a borrowed native Native that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Native.
+fn NativeFromNullable(pointer *void) Native {
+    if isNull(pointer) return Native { handle = pointer }
+    NativeFrom(pointer, false)
+}
+
 // Options for selecting a different wrap mode for natural size requests.
 enum NaturalWrapMode {
     // The Inherit value.
@@ -2340,7 +2481,7 @@ fn PolicyTypeFrom(value i32) PolicyType {
 }
 
 // Presents a bubble-like popup.
-contract IsPopover extends IsWidget {
+contract IsPopover extends IsWidget, IsNative {
 
     // Pops @popover down.
     fn Popdown(self) void {
@@ -3032,6 +3173,56 @@ fn SeparatorFromOptional(pointer *void, full bool) Option<Separator> {
 fn SeparatorFromNullable(pointer *void) Separator {
     if isNull(pointer) return Separator { handle = pointer }
     SeparatorFrom(pointer, false)
+}
+
+// Provides a mechanism to share global settings between applications.
+contract IsSettings extends gobject.IsObject, IsStyleProvider {
+}
+
+// Holds one reference to a native Settings.
+struct Settings implements IsSettings {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Settings, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Settings instance.
+fn SettingsFrom(pointer *void, full bool) Settings {
+    Settings { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Settings that may be null.
+//
+// SAFETY: the pointer must be null or a live Settings.
+fn SettingsFromOptional(pointer *void, full bool) Option<Settings> {
+    if isNull(pointer) return .None
+    .Some(SettingsFrom(pointer, full))
+}
+
+// Wraps a borrowed native Settings that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Settings.
+fn SettingsFromNullable(pointer *void) Settings {
+    if isNull(pointer) return Settings { handle = pointer }
+    SettingsFrom(pointer, false)
 }
 
 // Shows one of its children at a time.
@@ -3771,6 +3962,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Returns the nearest `GtkNative` ancestor of the widget.
+    fn GetNative(self) Option<Native> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetNative(self.Pointer())
+            return NativeFromOptional(raw, false)
+        }
+    }
+
     // Returns the widget’s next sibling.
     fn GetNextSibling(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4094,7 +4294,7 @@ fn WidgetFromNullable(pointer *void) Widget {
 }
 
 // A toplevel window which can contain other widgets.
-contract IsWindow extends IsWidget {
+contract IsWindow extends IsWidget, IsNative {
 
     // Requests that the window is closed.
     fn Close(self) void {
@@ -4489,6 +4689,15 @@ fn NewGestureClick() GestureClick {
     }
 }
 
+// Returns a newly created `GtkGesture` that recognizes drags.
+fn NewGestureDrag() GestureDrag {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkGestureDragNew()
+        return GestureDragFrom(raw, true)
+    }
+}
+
 // Returns a newly created `GtkGesture` that recognizes long presses.
 fn NewGestureLongPress() GestureLongPress {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4614,6 +4823,16 @@ fn NewSeparator(orientation Orientation) Separator {
     unsafe {
         const raw = nativeGtkSeparatorNew(OrientationValue(orientation))
         return SeparatorFrom(raw, false)
+    }
+}
+
+// Gets the `GtkSettings` object for the default display, creating it if
+// necessary.
+fn SettingsGetDefault() Option<Settings> {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkSettingsGetDefault()
+        return SettingsFromOptional(raw, false)
     }
 }
 
@@ -4883,6 +5102,8 @@ extern c fn nativeGtkFileFilterSetName(
     p1 *const u8
 ) void as gtk_file_filter_set_name
 
+extern c fn nativeGtkGestureGetDevice(p0 *void) *void as gtk_gesture_get_device
+
 extern c fn nativeGtkGestureSingleSetButton(
     p0 *void,
     p1 u32
@@ -5033,6 +5254,8 @@ extern c fn nativeGtkListBoxRowSetSelectable(
     p0 *void,
     p1 i32
 ) void as gtk_list_box_row_set_selectable
+
+extern c fn nativeGtkNativeGetSurface(p0 *void) *void as gtk_native_get_surface
 
 extern c fn nativeGtkOverlayAddOverlay(
     p0 *void,
@@ -5249,6 +5472,8 @@ extern c fn nativeGtkWidgetGetMapped(p0 *void) i32 as gtk_widget_get_mapped
 
 extern c fn nativeGtkWidgetGetName(p0 *void) *const u8 as gtk_widget_get_name
 
+extern c fn nativeGtkWidgetGetNative(p0 *void) *void as gtk_widget_get_native
+
 extern c fn nativeGtkWidgetGetNextSibling(
     p0 *void
 ) *void as gtk_widget_get_next_sibling
@@ -5458,6 +5683,8 @@ extern c fn nativeGtkFileFilterNew() *void as gtk_file_filter_new
 
 extern c fn nativeGtkGestureClickNew() *void as gtk_gesture_click_new
 
+extern c fn nativeGtkGestureDragNew() *void as gtk_gesture_drag_new
+
 extern c fn nativeGtkGestureLongPressNew() *void as gtk_gesture_long_press_new
 
 extern c fn nativeGtkImageNew() *void as gtk_image_new
@@ -5491,6 +5718,8 @@ extern c fn nativeGtkScrolledWindowNew() *void as gtk_scrolled_window_new
 extern c fn nativeGtkSearchEntryNew() *void as gtk_search_entry_new
 
 extern c fn nativeGtkSeparatorNew(p0 i32) *void as gtk_separator_new
+
+extern c fn nativeGtkSettingsGetDefault() *void as gtk_settings_get_default
 
 extern c fn nativeGtkStackNew() *void as gtk_stack_new
 
