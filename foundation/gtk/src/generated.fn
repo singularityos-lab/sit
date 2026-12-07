@@ -4245,6 +4245,30 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
             nativeGtkWidgetUnparent(self.Pointer())
         }
     }
+
+    // Signals that all holders of a reference to the widget should release the
+    // reference that they hold.
+    fn ConnectDestroy(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "destroy",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
 }
 
 // Holds one reference to a native Widget.

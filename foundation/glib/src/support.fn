@@ -259,3 +259,57 @@ fn LocalClock() ClockTime {
         return clock
     }
 }
+
+// Refers to a native number cell without owning it.
+//
+// It is a plain value, so callbacks can capture it and update the number.
+struct CellRef {
+    pointer *u32
+
+    // Returns the number.
+    fn Get(self) u32 {
+        // SAFETY: the cell outlives every callback that captures it.
+        unsafe {
+            return *self.pointer
+        }
+    }
+
+    // Replaces the number.
+    fn Set(self, value u32) void {
+        // SAFETY: the cell outlives every callback that captures it.
+        unsafe {
+            *self.pointer = value
+        }
+    }
+}
+
+// Owns a native number shared with the callbacks that hold a CellRef.
+struct Cell {
+    pointer *u32
+
+    // Returns a reference callbacks can capture.
+    fn Ref(self) CellRef {
+        CellRef { pointer = self.pointer }
+    }
+
+    // Returns the number.
+    fn Get(self) u32 {
+        self.Ref().Get()
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the storage came from g_malloc0 and is released once.
+        unsafe {
+            nativeFree(pointerCast<*void>(self.pointer))
+        }
+    }
+}
+
+// Creates a cell holding zero.
+fn NewCell() Cell {
+    const size usize = 4
+    // SAFETY: g_malloc0 returns zeroed storage the cell owns.
+    unsafe {
+        return Cell { pointer = pointerCast<*u32>(nativeMalloc0(size)) }
+    }
+}
