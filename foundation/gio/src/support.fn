@@ -49,8 +49,6 @@ extern c fn nativeSchemaKeyType(
 
 extern c fn nativeSchemaKeyUnref(key *void) void as g_settings_schema_key_unref
 
-extern c fn nativeTypeString(kind *const void) *u8 as g_variant_type_dup_string
-
 // Returns the GVariant type of a settings key, such as b, or an empty text
 // when the schema or the key is not installed.
 fn SchemaKeyType(id String, key String) String {
@@ -63,8 +61,7 @@ fn SchemaKeyType(id String, key String) String {
         const schema = nativeSchemaLookup(source, name.Pointer(), 1)
         if isNull(schema) return ""
         const entry = nativeSchemaKey(schema, wanted.Pointer())
-        const raw = nativeTypeString(nativeSchemaKeyType(entry))
-        const kind = glib.TextFromFull(raw)
+        const kind = glib.VariantTypeText(nativeSchemaKeyType(entry))
         nativeSchemaKeyUnref(entry)
         nativeSchemaUnref(schema)
         return kind
