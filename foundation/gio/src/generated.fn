@@ -3,6 +3,500 @@ package sit.gio
 import sit.glib
 import sit.gobject
 
+// `GAction` represents a single named action.
+contract IsAction extends gobject.IsObject {
+}
+
+// Holds one reference to a native Action.
+struct Action implements IsAction {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Action, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Action instance.
+fn ActionFrom(pointer *void, full bool) Action {
+    Action { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Action that may be null.
+//
+// SAFETY: the pointer must be null or a live Action.
+fn ActionFromOptional(pointer *void, full bool) Option<Action> {
+    if isNull(pointer) return .None
+    .Some(ActionFrom(pointer, full))
+}
+
+// Wraps a borrowed native Action that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Action.
+fn ActionFromNullable(pointer *void) Action {
+    if isNull(pointer) return Action { handle = pointer }
+    ActionFrom(pointer, false)
+}
+
+// `GActionGroup` represents a group of actions.
+contract IsActionGroup extends gobject.IsObject {
+}
+
+// Holds one reference to a native ActionGroup.
+struct ActionGroup implements IsActionGroup {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ActionGroup, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ActionGroup instance.
+fn ActionGroupFrom(pointer *void, full bool) ActionGroup {
+    ActionGroup { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ActionGroup that may be null.
+//
+// SAFETY: the pointer must be null or a live ActionGroup.
+fn ActionGroupFromOptional(pointer *void, full bool) Option<ActionGroup> {
+    if isNull(pointer) return .None
+    .Some(ActionGroupFrom(pointer, full))
+}
+
+// Wraps a borrowed native ActionGroup that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ActionGroup.
+fn ActionGroupFromNullable(pointer *void) ActionGroup {
+    if isNull(pointer) return ActionGroup { handle = pointer }
+    ActionGroupFrom(pointer, false)
+}
+
+// `GActionMap` is an interface for action containers.
+contract IsActionMap extends gobject.IsObject {
+
+    // Adds an action to the @action_map.
+    fn AddAction(self, actionValue IsAction) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGActionMapAddAction(self.Pointer(), actionValue.Pointer())
+        }
+    }
+}
+
+// Holds one reference to a native ActionMap.
+struct ActionMap implements IsActionMap {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ActionMap, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ActionMap instance.
+fn ActionMapFrom(pointer *void, full bool) ActionMap {
+    ActionMap { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ActionMap that may be null.
+//
+// SAFETY: the pointer must be null or a live ActionMap.
+fn ActionMapFromOptional(pointer *void, full bool) Option<ActionMap> {
+    if isNull(pointer) return .None
+    .Some(ActionMapFrom(pointer, full))
+}
+
+// Wraps a borrowed native ActionMap that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ActionMap.
+fn ActionMapFromNullable(pointer *void) ActionMap {
+    if isNull(pointer) return ActionMap { handle = pointer }
+    ActionMapFrom(pointer, false)
+}
+
+// `GApplication` is the core class for application support.
+contract IsApplication extends gobject.IsObject, IsActionGroup, IsActionMap {
+
+    // Activates the application.
+    fn Activate(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGApplicationActivate(self.Pointer())
+        }
+    }
+
+    // Gets the unique identifier for @application.
+    fn GetApplicationId(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGApplicationGetApplicationId(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the #GDBusConnection being used by the application, or null.
+    fn GetDbusConnection(self) Option<DBusConnection> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGApplicationGetDbusConnection(self.Pointer())
+            return DBusConnectionFromOptional(raw, false)
+        }
+    }
+
+    // Gets the D-Bus object path being used by the application, or null.
+    fn GetDbusObjectPath(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGApplicationGetDbusObjectPath(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Checks if @application is remote.
+    fn GetIsRemote(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGApplicationGetIsRemote(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Increases the use count of @application.
+    fn Hold(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGApplicationHold(self.Pointer())
+        }
+    }
+
+    // Immediately quits the application.
+    fn Quit(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGApplicationQuit(self.Pointer())
+        }
+    }
+
+    // Attempts registration of the application.
+    fn Register(self, cancellable IsCancellable) Result<bool, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeGApplicationRegister(
+                self.Pointer(),
+                cancellable.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+
+    // Decrease the use count of @application.
+    fn Release(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGApplicationRelease(self.Pointer())
+        }
+    }
+
+    // The ::activate signal is emitted on the primary instance when an
+    // activation occurs.
+    fn ConnectActivate(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "activate",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // The ::command-line signal is emitted on the primary instance when a
+    // commandline is not handled locally.
+    fn ConnectCommandLine(
+        self,
+        $handler fn(ApplicationCommandLine) i32
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void) i32
+        >(
+            fn(instance *void, a0 *void) i32 capture($handler) {
+                handler(ApplicationCommandLineFrom(a0, false))
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "command-line",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // The ::startup signal is emitted on the primary instance immediately after
+    // registration.
+    fn ConnectStartup(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "startup",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native Application.
+struct Application implements IsApplication {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Application, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Application instance.
+fn ApplicationFrom(pointer *void, full bool) Application {
+    Application { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Application that may be null.
+//
+// SAFETY: the pointer must be null or a live Application.
+fn ApplicationFromOptional(pointer *void, full bool) Option<Application> {
+    if isNull(pointer) return .None
+    .Some(ApplicationFrom(pointer, full))
+}
+
+// Wraps a borrowed native Application that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Application.
+fn ApplicationFromNullable(pointer *void) Application {
+    if isNull(pointer) return Application { handle = pointer }
+    ApplicationFrom(pointer, false)
+}
+
+// `GApplicationCommandLine` represents a command-line invocation of an
+// application.
+contract IsApplicationCommandLine extends gobject.IsObject {
+
+    // Gets the working directory of the command line invocation.
+    fn GetCwd(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGApplicationCommandLineGetCwd(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Sets the exit status that will be used when the invoking process exits.
+    fn SetExitStatus(self, exitStatus i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGApplicationCommandLineSetExitStatus(
+                self.Pointer(),
+                exitStatus
+            )
+        }
+    }
+}
+
+// Holds one reference to a native ApplicationCommandLine.
+struct ApplicationCommandLine implements IsApplicationCommandLine {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ApplicationCommandLine, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ApplicationCommandLine instance.
+fn ApplicationCommandLineFrom(pointer *void, full bool) ApplicationCommandLine {
+    ApplicationCommandLine { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ApplicationCommandLine that may be null.
+//
+// SAFETY: the pointer must be null or a live ApplicationCommandLine.
+fn ApplicationCommandLineFromOptional(
+    pointer *void,
+    full bool
+) Option<ApplicationCommandLine> {
+    if isNull(pointer) return .None
+    .Some(ApplicationCommandLineFrom(pointer, full))
+}
+
+// Wraps a borrowed native ApplicationCommandLine that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ApplicationCommandLine.
+fn ApplicationCommandLineFromNullable(pointer *void) ApplicationCommandLine {
+    if isNull(pointer) return ApplicationCommandLine { handle = pointer }
+    ApplicationCommandLineFrom(pointer, false)
+}
+
+// The FlagsNone flag of ApplicationFlags.
+fn ApplicationFlagsFlagsNone() u32 {
+    0
+}
+
+// The DefaultFlags flag of ApplicationFlags.
+fn ApplicationFlagsDefaultFlags() u32 {
+    0
+}
+
+// The IsService flag of ApplicationFlags.
+fn ApplicationFlagsIsService() u32 {
+    1
+}
+
+// The IsLauncher flag of ApplicationFlags.
+fn ApplicationFlagsIsLauncher() u32 {
+    2
+}
+
+// The HandlesOpen flag of ApplicationFlags.
+fn ApplicationFlagsHandlesOpen() u32 {
+    4
+}
+
+// The HandlesCommandLine flag of ApplicationFlags.
+fn ApplicationFlagsHandlesCommandLine() u32 {
+    8
+}
+
+// The SendEnvironment flag of ApplicationFlags.
+fn ApplicationFlagsSendEnvironment() u32 {
+    16
+}
+
+// The NonUnique flag of ApplicationFlags.
+fn ApplicationFlagsNonUnique() u32 {
+    32
+}
+
+// The CanOverrideAppId flag of ApplicationFlags.
+fn ApplicationFlagsCanOverrideAppId() u32 {
+    64
+}
+
+// The AllowReplacement flag of ApplicationFlags.
+fn ApplicationFlagsAllowReplacement() u32 {
+    128
+}
+
+// The Replace flag of ApplicationFlags.
+fn ApplicationFlagsReplace() u32 {
+    256
+}
+
 // `GAsyncResult` provides a base class for implementing asynchronous function
 // results.
 contract IsAsyncResult extends gobject.IsObject {
@@ -113,6 +607,57 @@ fn CancellableFromNullable(pointer *void) Cancellable {
     CancellableFrom(pointer, false)
 }
 
+// The `GDBusConnection` type is used for D-Bus connections to remote peers such
+// as a message buses.
+contract IsDBusConnection extends gobject.IsObject {
+}
+
+// Holds one reference to a native DBusConnection.
+struct DBusConnection implements IsDBusConnection {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native DBusConnection, taking its reference when full.
+//
+// SAFETY: the pointer must be a live DBusConnection instance.
+fn DBusConnectionFrom(pointer *void, full bool) DBusConnection {
+    DBusConnection { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native DBusConnection that may be null.
+//
+// SAFETY: the pointer must be null or a live DBusConnection.
+fn DBusConnectionFromOptional(pointer *void, full bool) Option<DBusConnection> {
+    if isNull(pointer) return .None
+    .Some(DBusConnectionFrom(pointer, full))
+}
+
+// Wraps a borrowed native DBusConnection that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live DBusConnection.
+fn DBusConnectionFromNullable(pointer *void) DBusConnection {
+    if isNull(pointer) return DBusConnection { handle = pointer }
+    DBusConnectionFrom(pointer, false)
+}
+
 // `GFile` is a high level abstraction for manipulating files on a virtual file
 // system.
 contract IsFile extends gobject.IsObject {
@@ -182,6 +727,211 @@ fn FileFromNullable(pointer *void) File {
     FileFrom(pointer, false)
 }
 
+// `GIcon` is a very minimal interface for icons.
+contract IsIcon extends gobject.IsObject {
+
+    // Generates a textual representation of @icon that can be used for
+    // serialization such as when passing @icon to a different process or saving
+    // it to persistent storage.
+    fn ToString(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGIconToString(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+}
+
+// Holds one reference to a native Icon.
+struct Icon implements IsIcon {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Icon, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Icon instance.
+fn IconFrom(pointer *void, full bool) Icon {
+    Icon { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Icon that may be null.
+//
+// SAFETY: the pointer must be null or a live Icon.
+fn IconFromOptional(pointer *void, full bool) Option<Icon> {
+    if isNull(pointer) return .None
+    .Some(IconFrom(pointer, full))
+}
+
+// Wraps a borrowed native Icon that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Icon.
+fn IconFromNullable(pointer *void) Icon {
+    if isNull(pointer) return Icon { handle = pointer }
+    IconFrom(pointer, false)
+}
+
+// `GMenu` is a simple implementation of [class@Gio.MenuModel].
+contract IsMenu extends IsMenuModel {
+
+    // Convenience function for appending a normal menu item to the end of
+    // @menu.
+    fn Append(self, label String, detailedAction String) void {
+        const labelText = glib.NewCTextOrNull(label)
+        const detailedActionText = glib.NewCTextOrNull(detailedAction)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGMenuAppend(
+                self.Pointer(),
+                labelText.Pointer(),
+                detailedActionText.Pointer()
+            )
+        }
+    }
+
+    // Convenience function for appending a section menu item to the end of
+    // @menu.
+    fn AppendSection(self, label String, section IsMenuModel) void {
+        const labelText = glib.NewCTextOrNull(label)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGMenuAppendSection(
+                self.Pointer(),
+                labelText.Pointer(),
+                section.Pointer()
+            )
+        }
+    }
+
+    // Convenience function for appending a submenu menu item to the end of
+    // @menu.
+    fn AppendSubmenu(self, label String, submenu IsMenuModel) void {
+        const labelText = glib.NewCTextOrNull(label)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGMenuAppendSubmenu(
+                self.Pointer(),
+                labelText.Pointer(),
+                submenu.Pointer()
+            )
+        }
+    }
+}
+
+// Holds one reference to a native Menu.
+struct Menu implements IsMenu {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Menu, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Menu instance.
+fn MenuFrom(pointer *void, full bool) Menu {
+    Menu { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Menu that may be null.
+//
+// SAFETY: the pointer must be null or a live Menu.
+fn MenuFromOptional(pointer *void, full bool) Option<Menu> {
+    if isNull(pointer) return .None
+    .Some(MenuFrom(pointer, full))
+}
+
+// Wraps a borrowed native Menu that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Menu.
+fn MenuFromNullable(pointer *void) Menu {
+    if isNull(pointer) return Menu { handle = pointer }
+    MenuFrom(pointer, false)
+}
+
+// `GMenuModel` represents the contents of a menu — an ordered list of menu
+// items.
+contract IsMenuModel extends gobject.IsObject {
+}
+
+// Holds one reference to a native MenuModel.
+struct MenuModel implements IsMenuModel {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native MenuModel, taking its reference when full.
+//
+// SAFETY: the pointer must be a live MenuModel instance.
+fn MenuModelFrom(pointer *void, full bool) MenuModel {
+    MenuModel { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native MenuModel that may be null.
+//
+// SAFETY: the pointer must be null or a live MenuModel.
+fn MenuModelFromOptional(pointer *void, full bool) Option<MenuModel> {
+    if isNull(pointer) return .None
+    .Some(MenuModelFrom(pointer, full))
+}
+
+// Wraps a borrowed native MenuModel that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live MenuModel.
+fn MenuModelFromNullable(pointer *void) MenuModel {
+    if isNull(pointer) return MenuModel { handle = pointer }
+    MenuModelFrom(pointer, false)
+}
+
 // The `GSettings` class provides a convenient API for storing and retrieving
 // application settings.
 contract IsSettings extends gobject.IsObject {
@@ -213,6 +963,16 @@ contract IsSettings extends gobject.IsObject {
     }
 
     // Gets the value that is stored at @key in @settings.
+    fn GetInt(self, key String) i32 {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsGetInt(self.Pointer(), keyText.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the value that is stored at @key in @settings.
     fn GetString(self, key String) String {
         const keyText = glib.NewCText(key)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -222,6 +982,58 @@ contract IsSettings extends gobject.IsObject {
                 keyText.Pointer()
             )
             return glib.TextFromFull(raw)
+        }
+    }
+
+    // Resets @key to its default value.
+    fn Reset(self, key String) void {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGSettingsReset(self.Pointer(), keyText.Pointer())
+        }
+    }
+
+    // Sets @key in @settings to @value.
+    fn SetBoolean(self, key String, valueValue bool) bool {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSetBoolean(
+                self.Pointer(),
+                keyText.Pointer(),
+                glib.FromBool(valueValue)
+            )
+            return raw != 0
+        }
+    }
+
+    // Sets @key in @settings to @value.
+    fn SetInt(self, key String, valueValue i32) bool {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSetInt(
+                self.Pointer(),
+                keyText.Pointer(),
+                valueValue
+            )
+            return raw != 0
+        }
+    }
+
+    // Sets @key in @settings to @value.
+    fn SetString(self, key String, valueValue String) bool {
+        const keyText = glib.NewCText(key)
+        const valueValueText = glib.NewCText(valueValue)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSetString(
+                self.Pointer(),
+                keyText.Pointer(),
+                valueValueText.Pointer()
+            )
+            return raw != 0
         }
     }
 }
@@ -272,6 +1084,174 @@ fn SettingsFromNullable(pointer *void) Settings {
     SettingsFrom(pointer, false)
 }
 
+// A `GSimpleAction` is the obvious simple implementation of the
+// [iface@Gio.Action] interface.
+contract IsSimpleAction extends gobject.IsObject, IsAction {
+
+    // Sets the action as enabled or not.
+    fn SetEnabled(self, enabled bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGSimpleActionSetEnabled(
+                self.Pointer(),
+                glib.FromBool(enabled)
+            )
+        }
+    }
+}
+
+// Holds one reference to a native SimpleAction.
+struct SimpleAction implements IsSimpleAction {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native SimpleAction, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SimpleAction instance.
+fn SimpleActionFrom(pointer *void, full bool) SimpleAction {
+    SimpleAction { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native SimpleAction that may be null.
+//
+// SAFETY: the pointer must be null or a live SimpleAction.
+fn SimpleActionFromOptional(pointer *void, full bool) Option<SimpleAction> {
+    if isNull(pointer) return .None
+    .Some(SimpleActionFrom(pointer, full))
+}
+
+// Wraps a borrowed native SimpleAction that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SimpleAction.
+fn SimpleActionFromNullable(pointer *void) SimpleAction {
+    if isNull(pointer) return SimpleAction { handle = pointer }
+    SimpleActionFrom(pointer, false)
+}
+
+// `GSimpleActionGroup` is a hash table filled with [iface@Gio.Action] objects,
+// implementing the [iface@Gio.ActionGroup] and [iface@Gio.ActionMap]
+// interfaces.
+contract IsSimpleActionGroup extends gobject.IsObject, IsActionGroup, IsActionMap {
+}
+
+// Holds one reference to a native SimpleActionGroup.
+struct SimpleActionGroup implements IsSimpleActionGroup {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native SimpleActionGroup, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SimpleActionGroup instance.
+fn SimpleActionGroupFrom(pointer *void, full bool) SimpleActionGroup {
+    SimpleActionGroup { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native SimpleActionGroup that may be null.
+//
+// SAFETY: the pointer must be null or a live SimpleActionGroup.
+fn SimpleActionGroupFromOptional(
+    pointer *void,
+    full bool
+) Option<SimpleActionGroup> {
+    if isNull(pointer) return .None
+    .Some(SimpleActionGroupFrom(pointer, full))
+}
+
+// Wraps a borrowed native SimpleActionGroup that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SimpleActionGroup.
+fn SimpleActionGroupFromNullable(pointer *void) SimpleActionGroup {
+    if isNull(pointer) return SimpleActionGroup { handle = pointer }
+    SimpleActionGroupFrom(pointer, false)
+}
+
+// `GThemedIcon` is an implementation of [iface@Gio.Icon] that supports icon
+// themes.
+contract IsThemedIcon extends gobject.IsObject, IsIcon {
+}
+
+// Holds one reference to a native ThemedIcon.
+struct ThemedIcon implements IsThemedIcon {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ThemedIcon, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ThemedIcon instance.
+fn ThemedIconFrom(pointer *void, full bool) ThemedIcon {
+    ThemedIcon { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ThemedIcon that may be null.
+//
+// SAFETY: the pointer must be null or a live ThemedIcon.
+fn ThemedIconFromOptional(pointer *void, full bool) Option<ThemedIcon> {
+    if isNull(pointer) return .None
+    .Some(ThemedIconFrom(pointer, full))
+}
+
+// Wraps a borrowed native ThemedIcon that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ThemedIcon.
+fn ThemedIconFromNullable(pointer *void) ThemedIcon {
+    if isNull(pointer) return ThemedIcon { handle = pointer }
+    ThemedIconFrom(pointer, false)
+}
+
 // Creates a new #GCancellable object.
 fn NewCancellable() Cancellable {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -291,6 +1271,15 @@ fn FileNewForPath(path String) File {
     }
 }
 
+// Creates a new #GMenu.
+fn NewMenu() Menu {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGMenuNew()
+        return MenuFrom(raw, true)
+    }
+}
+
 // Creates a new [class@Gio.Settings] object with the schema specified by
 // @schema_id.
 fn NewSettings(schemaId String) Settings {
@@ -302,11 +1291,102 @@ fn NewSettings(schemaId String) Settings {
     }
 }
 
+// Ensures that all pending operations are complete for the default backend.
+fn SettingsSync() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGSettingsSync()
+    }
+}
+
+// Creates a new, empty, #GSimpleActionGroup.
+fn NewSimpleActionGroup() SimpleActionGroup {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSimpleActionGroupNew()
+        return SimpleActionGroupFrom(raw, true)
+    }
+}
+
+// Creates a new themed icon for @iconname.
+fn NewThemedIcon(iconname String) ThemedIcon {
+    const iconnameText = glib.NewCText(iconname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGThemedIconNew(iconnameText.Pointer())
+        return ThemedIconFrom(raw, true)
+    }
+}
+
+extern c fn nativeGActionMapAddAction(
+    p0 *void,
+    p1 *void
+) void as g_action_map_add_action
+
+extern c fn nativeGApplicationActivate(p0 *void) void as g_application_activate
+
+extern c fn nativeGApplicationGetApplicationId(
+    p0 *void
+) *const u8 as g_application_get_application_id
+
+extern c fn nativeGApplicationGetDbusConnection(
+    p0 *void
+) *void as g_application_get_dbus_connection
+
+extern c fn nativeGApplicationGetDbusObjectPath(
+    p0 *void
+) *const u8 as g_application_get_dbus_object_path
+
+extern c fn nativeGApplicationGetIsRemote(
+    p0 *void
+) i32 as g_application_get_is_remote
+
+extern c fn nativeGApplicationHold(p0 *void) void as g_application_hold
+
+extern c fn nativeGApplicationQuit(p0 *void) void as g_application_quit
+
+extern c fn nativeGApplicationRegister(
+    p0 *void,
+    p1 *void,
+    error **void
+) i32 as g_application_register
+
+extern c fn nativeGApplicationRelease(p0 *void) void as g_application_release
+
+extern c fn nativeGApplicationCommandLineGetCwd(
+    p0 *void
+) *const u8 as g_application_command_line_get_cwd
+
+extern c fn nativeGApplicationCommandLineSetExitStatus(
+    p0 *void,
+    p1 i32
+) void as g_application_command_line_set_exit_status
+
 extern c fn nativeGCancellableCancel(p0 *void) void as g_cancellable_cancel
 
 extern c fn nativeGFileGetBasename(p0 *void) *u8 as g_file_get_basename
 
 extern c fn nativeGFileGetPath(p0 *void) *u8 as g_file_get_path
+
+extern c fn nativeGIconToString(p0 *void) *u8 as g_icon_to_string
+
+extern c fn nativeGMenuAppend(
+    p0 *void,
+    p1 *const u8,
+    p2 *const u8
+) void as g_menu_append
+
+extern c fn nativeGMenuAppendSection(
+    p0 *void,
+    p1 *const u8,
+    p2 *void
+) void as g_menu_append_section
+
+extern c fn nativeGMenuAppendSubmenu(
+    p0 *void,
+    p1 *const u8,
+    p2 *void
+) void as g_menu_append_submenu
 
 extern c fn nativeGSettingsGetBoolean(
     p0 *void,
@@ -318,13 +1398,54 @@ extern c fn nativeGSettingsGetDouble(
     p1 *const u8
 ) f64 as g_settings_get_double
 
+extern c fn nativeGSettingsGetInt(
+    p0 *void,
+    p1 *const u8
+) i32 as g_settings_get_int
+
 extern c fn nativeGSettingsGetString(
     p0 *void,
     p1 *const u8
 ) *u8 as g_settings_get_string
 
+extern c fn nativeGSettingsReset(
+    p0 *void,
+    p1 *const u8
+) void as g_settings_reset
+
+extern c fn nativeGSettingsSetBoolean(
+    p0 *void,
+    p1 *const u8,
+    p2 i32
+) i32 as g_settings_set_boolean
+
+extern c fn nativeGSettingsSetInt(
+    p0 *void,
+    p1 *const u8,
+    p2 i32
+) i32 as g_settings_set_int
+
+extern c fn nativeGSettingsSetString(
+    p0 *void,
+    p1 *const u8,
+    p2 *const u8
+) i32 as g_settings_set_string
+
+extern c fn nativeGSimpleActionSetEnabled(
+    p0 *void,
+    p1 i32
+) void as g_simple_action_set_enabled
+
 extern c fn nativeGCancellableNew() *void as g_cancellable_new
 
 extern c fn nativeGFileNewForPath(p0 *const u8) *void as g_file_new_for_path
 
+extern c fn nativeGMenuNew() *void as g_menu_new
+
 extern c fn nativeGSettingsNew(p0 *const u8) *void as g_settings_new
+
+extern c fn nativeGSettingsSync() void as g_settings_sync
+
+extern c fn nativeGSimpleActionGroupNew() *void as g_simple_action_group_new
+
+extern c fn nativeGThemedIconNew(p0 *const u8) *void as g_themed_icon_new

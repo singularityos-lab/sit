@@ -2,9 +2,60 @@ package sit.gdk
 
 import sit.glib
 import sit.gobject
+import sit.gio
 
 // Represents data shared between applications or inside an application.
 contract IsClipboard extends gobject.IsObject {
+
+    // Asynchronously request the @clipboard contents converted to a
+    // `GdkPixbuf`.
+    fn ReadTextureAsync(
+        self,
+        cancellable gio.IsCancellable,
+        $callbackValue fn(gobject.Object, gio.AsyncResult) void
+    ) void {
+        const callback2 = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(a0 *void, a1 *void) void capture($callbackValue) {
+                callbackValue(
+                    gobject.ObjectFromNullable(a0),
+                    gio.AsyncResultFrom(a1, false)
+                )
+            },
+            userData = 3
+        )
+        const callback2Native = $callback2.IntoNativeOnce()
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGdkClipboardReadTextureAsync(
+                self.Pointer(),
+                cancellable.Pointer(),
+                callback2Native.Function,
+                callback2Native.Data
+            )
+        }
+    }
+
+    // Finishes an asynchronous clipboard read.
+    fn ReadTextureFinish(
+        self,
+        resultValue gio.IsAsyncResult
+    ) Result<Option<Texture>, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeGdkClipboardReadTextureFinish(
+                self.Pointer(),
+                resultValue.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(TextureFromOptional(raw, true))
+        }
+    }
 }
 
 // Holds one reference to a native Clipboard.
@@ -51,6 +102,60 @@ fn ClipboardFromOptional(pointer *void, full bool) Option<Clipboard> {
 fn ClipboardFromNullable(pointer *void) Clipboard {
     if isNull(pointer) return Clipboard { handle = pointer }
     ClipboardFrom(pointer, false)
+}
+
+// Provides content for the clipboard or for drag-and-drop operations in a
+// number of formats.
+contract IsContentProvider extends gobject.IsObject {
+}
+
+// Holds one reference to a native ContentProvider.
+struct ContentProvider implements IsContentProvider {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ContentProvider, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ContentProvider instance.
+fn ContentProviderFrom(pointer *void, full bool) ContentProvider {
+    ContentProvider { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ContentProvider that may be null.
+//
+// SAFETY: the pointer must be null or a live ContentProvider.
+fn ContentProviderFromOptional(
+    pointer *void,
+    full bool
+) Option<ContentProvider> {
+    if isNull(pointer) return .None
+    .Some(ContentProviderFrom(pointer, full))
+}
+
+// Wraps a borrowed native ContentProvider that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ContentProvider.
+fn ContentProviderFromNullable(pointer *void) ContentProvider {
+    if isNull(pointer) return ContentProvider { handle = pointer }
+    ContentProviderFrom(pointer, false)
 }
 
 // Represents an input device, such as a keyboard, mouse or touchpad.
@@ -160,6 +265,81 @@ fn DisplayFromOptional(pointer *void, full bool) Option<Display> {
 fn DisplayFromNullable(pointer *void) Display {
     if isNull(pointer) return Display { handle = pointer }
     DisplayFrom(pointer, false)
+}
+
+// Represents the source of an ongoing DND operation.
+contract IsDrag extends gobject.IsObject {
+}
+
+// Holds one reference to a native Drag.
+struct Drag implements IsDrag {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Drag, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Drag instance.
+fn DragFrom(pointer *void, full bool) Drag {
+    Drag { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Drag that may be null.
+//
+// SAFETY: the pointer must be null or a live Drag.
+fn DragFromOptional(pointer *void, full bool) Option<Drag> {
+    if isNull(pointer) return .None
+    .Some(DragFrom(pointer, full))
+}
+
+// Wraps a borrowed native Drag that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Drag.
+fn DragFromNullable(pointer *void) Drag {
+    if isNull(pointer) return Drag { handle = pointer }
+    DragFrom(pointer, false)
+}
+
+// The None flag of DragAction.
+fn DragActionNone() u32 {
+    0
+}
+
+// The Copy flag of DragAction.
+fn DragActionCopy() u32 {
+    1
+}
+
+// The Move flag of DragAction.
+fn DragActionMove() u32 {
+    2
+}
+
+// The Link flag of DragAction.
+fn DragActionLink() u32 {
+    4
+}
+
+// The Ask flag of DragAction.
+fn DragActionAsk() u32 {
+    8
 }
 
 // The NoModifierMask flag of ModifierType.
@@ -328,7 +508,7 @@ fn SurfaceFromNullable(pointer *void) Surface {
 }
 
 // Refers to pixel data in various forms.
-contract IsTexture extends gobject.IsObject, IsPaintable {
+contract IsTexture extends gobject.IsObject, IsPaintable, gio.IsIcon {
 
     // Returns the height of the @texture, in pixels.
     fn GetHeight(self) i32 {
@@ -345,6 +525,19 @@ contract IsTexture extends gobject.IsObject, IsPaintable {
         unsafe {
             const raw = nativeGdkTextureGetWidth(self.Pointer())
             return raw
+        }
+    }
+
+    // Store the given @texture to the @filename as a PNG file.
+    fn SaveToPng(self, filename String) bool {
+        const filenameText = glib.NewCText(filename)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGdkTextureSaveToPng(
+                self.Pointer(),
+                filenameText.Pointer()
+            )
+            return raw != 0
         }
     }
 }
@@ -493,6 +686,28 @@ fn NewTextureFromFilename(path String) Result<Texture, glib.Error> {
     }
 }
 
+// Converts a key value to lower case, if applicable.
+fn KeyvalToLower(keyval u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGdkKeyvalToLower(keyval)
+        return raw
+    }
+}
+
+extern c fn nativeGdkClipboardReadTextureAsync(
+    p0 *void,
+    p1 *void,
+    p2 extern c fn(*void, *void, *void) void,
+    p3 *void
+) void as gdk_clipboard_read_texture_async
+
+extern c fn nativeGdkClipboardReadTextureFinish(
+    p0 *void,
+    p1 *void,
+    error **void
+) *void as gdk_clipboard_read_texture_finish
+
 extern c fn nativeGdkDisplayGetClipboard(
     p0 *void
 ) *void as gdk_display_get_clipboard
@@ -500,6 +715,11 @@ extern c fn nativeGdkDisplayGetClipboard(
 extern c fn nativeGdkTextureGetHeight(p0 *void) i32 as gdk_texture_get_height
 
 extern c fn nativeGdkTextureGetWidth(p0 *void) i32 as gdk_texture_get_width
+
+extern c fn nativeGdkTextureSaveToPng(
+    p0 *void,
+    p1 *const u8
+) i32 as gdk_texture_save_to_png
 
 extern c fn nativeGdkToplevelBeginMove(
     p0 *void,
@@ -516,3 +736,5 @@ extern c fn nativeGdkTextureNewFromFilename(
     p0 *const u8,
     error **void
 ) *void as gdk_texture_new_from_filename
+
+extern c fn nativeGdkKeyvalToLower(p0 u32) u32 as gdk_keyval_to_lower

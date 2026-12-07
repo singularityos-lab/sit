@@ -264,3 +264,99 @@ type NaturalWrapMode
 type GestureDrag
 type Native
 type Settings
+type Paned
+type Application
+type ApplicationWindow
+type PopoverMenu
+type DragSource
+type DropTarget
+type WidgetPaintable
+type SpinButton
+type PasswordEntry
+type EventControllerMotion
+type EventControllerFocus
+type EventSequenceState
+type Root
+type ScrolledWindow
+call gtk_paned_new
+call gtk_paned_set_start_child
+call gtk_paned_set_end_child
+call gtk_paned_get_start_child
+call gtk_paned_get_end_child
+call gtk_paned_set_position
+call gtk_paned_get_position
+call gtk_paned_set_resize_start_child
+call gtk_paned_set_resize_end_child
+call gtk_paned_set_shrink_start_child
+call gtk_paned_set_shrink_end_child
+call gtk_application_new
+call gtk_application_set_menubar
+call gtk_application_set_accels_for_action
+call gtk_application_add_window
+call gtk_application_remove_window
+call gtk_application_get_active_window
+call gtk_application_window_new
+call gtk_application_window_set_show_menubar
+call gtk_application_window_get_id
+call gtk_window_set_application
+call gtk_window_fullscreen
+call gtk_window_unfullscreen
+call gtk_window_is_fullscreen
+call gtk_window_set_transient_for
+call gtk_window_set_modal
+call gtk_window_set_resizable
+call gtk_window_is_active
+call gtk_popover_menu_new_from_model
+call gtk_popover_set_pointing_to
+call gtk_popover_set_offset
+call gtk_drag_source_new
+call gtk_drag_source_set_actions
+call gtk_drag_source_set_content
+call gtk_drag_source_set_icon
+signal DragSource prepare
+signal DragSource drag-begin
+signal DragSource drag-end
+call gtk_drop_target_new
+call gtk_drop_target_set_preload
+call gtk_drop_target_get_value
+signal DropTarget drop
+signal DropTarget motion
+signal DropTarget leave
+call gtk_widget_paintable_new
+call gtk_widget_has_focus
+call gtk_widget_is_focus
+call gtk_widget_get_root
+call gtk_widget_get_last_child
+call gtk_widget_get_prev_sibling
+call gtk_widget_insert_action_group
+call gtk_widget_get_allocated_width
+call gtk_widget_set_focus_on_click
+call gtk_widget_activate_action_variant
+call gtk_spin_button_new_with_range
+call gtk_spin_button_get_value
+call gtk_spin_button_set_value
+call gtk_spin_button_set_digits
+signal SpinButton value-changed
+call gtk_password_entry_new
+call gtk_password_entry_set_show_peek_icon
+call gtk_stack_remove
+call gtk_stack_set_visible_child
+call gtk_stack_get_visible_child
+call gtk_stack_set_hhomogeneous
+call gtk_stack_set_vhomogeneous
+call gtk_box_reorder_child_after
+call gtk_label_set_markup
+call gtk_label_set_use_markup
+call gtk_scrolled_window_set_max_content_height
+call gtk_overlay_remove_overlay
+call gtk_event_controller_motion_new
+signal EventControllerMotion enter
+signal EventControllerMotion leave
+signal EventControllerMotion motion
+call gtk_event_controller_focus_new
+signal EventControllerFocus enter
+signal EventControllerFocus leave
+call gtk_gesture_set_state
+call gtk_gesture_drag_get_offset
+signal GestureDrag drag-update
+signal GestureDrag drag-end

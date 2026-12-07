@@ -73,6 +73,26 @@ fn UriEscapeString(
     }
 }
 
+// Converts an absolute filename to an escaped ASCII-encoded URI, with the path
+// component following Section 3.3.
+fn FilenameToUri(filename String, hostname String) Result<String, Error> {
+    const filenameText = NewCText(filename)
+    const hostnameText = NewCTextOrNull(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGFilenameToUri(
+            filenameText.Pointer(),
+            hostnameText.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(TextFromFull(raw))
+    }
+}
+
 // Gets the current user's home directory.
 fn GetHomeDir() String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -91,12 +111,49 @@ fn GetMonotonicTime() i64 {
     }
 }
 
+// Queries the system wall-clock time.
+fn GetRealTime() i64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetRealTime()
+        return raw
+    }
+}
+
+// Gets the directory to use for temporary files.
+fn GetTmpDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetTmpDir()
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a base directory in which to store user-specific application
+// configuration information such as user preferences and settings.
+fn GetUserConfigDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserConfigDir()
+        return TextFromPointer(raw)
+    }
+}
+
 // Returns a base directory in which to access application data such as icons
 // that is customized for a particular user.
 fn GetUserDataDir() String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGGetUserDataDir()
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a directory that is unique to the current user on the local system.
+fn GetUserRuntimeDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserRuntimeDir()
         return TextFromPointer(raw)
     }
 }
@@ -137,6 +194,16 @@ fn IdleAddFull(priority i32, $function fn() bool) u32 {
     }
 }
 
+// Escapes text so that the markup parser will parse it verbatim.
+fn MarkupEscapeText(textValue String, length isize) String {
+    const textValueText = NewCText(textValue)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGMarkupEscapeText(textValueText.Pointer(), length)
+        return TextFromFull(raw)
+    }
+}
+
 // Sets a human-readable name for the application.
 fn SetApplicationName(applicationName String) void {
     const applicationNameText = NewCText(applicationName)
@@ -152,6 +219,17 @@ fn SetPrgname(prgname String) void {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         nativeGSetPrgname(prgnameText.Pointer())
+    }
+}
+
+// Quotes a string so that the shell (/bin/sh) will interpret the quoted string
+// to mean @unquoted_string.
+fn ShellQuote(unquotedString String) String {
+    const unquotedStringText = NewCText(unquotedString)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGShellQuote(unquotedStringText.Pointer())
+        return TextFromFull(raw)
     }
 }
 
@@ -244,11 +322,25 @@ extern c fn nativeGUriEscapeString(
     p2 i32
 ) *u8 as g_uri_escape_string
 
+extern c fn nativeGFilenameToUri(
+    p0 *const u8,
+    p1 *const u8,
+    error **void
+) *u8 as g_filename_to_uri
+
 extern c fn nativeGGetHomeDir() *const u8 as g_get_home_dir
 
 extern c fn nativeGGetMonotonicTime() i64 as g_get_monotonic_time
 
+extern c fn nativeGGetRealTime() i64 as g_get_real_time
+
+extern c fn nativeGGetTmpDir() *const u8 as g_get_tmp_dir
+
+extern c fn nativeGGetUserConfigDir() *const u8 as g_get_user_config_dir
+
 extern c fn nativeGGetUserDataDir() *const u8 as g_get_user_data_dir
+
+extern c fn nativeGGetUserRuntimeDir() *const u8 as g_get_user_runtime_dir
 
 extern c fn nativeGGetenv(p0 *const u8) *const u8 as g_getenv
 
@@ -259,11 +351,18 @@ extern c fn nativeGIdleAddFull(
     p3 extern c fn(*void) void
 ) u32 as g_idle_add_full
 
+extern c fn nativeGMarkupEscapeText(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_markup_escape_text
+
 extern c fn nativeGSetApplicationName(
     p0 *const u8
 ) void as g_set_application_name
 
 extern c fn nativeGSetPrgname(p0 *const u8) void as g_set_prgname
+
+extern c fn nativeGShellQuote(p0 *const u8) *u8 as g_shell_quote
 
 extern c fn nativeGTimeoutAddFull(
     p0 i32,

@@ -47,6 +47,171 @@ fn AlignFrom(value i32) Align {
     .Fill
 }
 
+// A high-level API for writing applications.
+contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActionMap {
+
+    // Adds a window to the application.
+    fn AddWindow(self, window IsWindow) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkApplicationAddWindow(self.Pointer(), window.Pointer())
+        }
+    }
+
+    // Gets the “active” window for the application.
+    fn GetActiveWindow(self) Option<Window> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkApplicationGetActiveWindow(self.Pointer())
+            return WindowFromOptional(raw, false)
+        }
+    }
+
+    // Remove a window from the application.
+    fn RemoveWindow(self, window IsWindow) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkApplicationRemoveWindow(self.Pointer(), window.Pointer())
+        }
+    }
+
+    // Sets or unsets the menubar for windows of the application.
+    fn SetMenubar(self, menubar gio.IsMenuModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkApplicationSetMenubar(self.Pointer(), menubar.Pointer())
+        }
+    }
+
+    // Sets or unsets the menubar for windows of the application.
+    fn UnsetMenubar(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkApplicationSetMenubar(self.Pointer(), null<*void>())
+        }
+    }
+}
+
+// Holds one reference to a native Application.
+struct Application implements IsApplication {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Application, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Application instance.
+fn ApplicationFrom(pointer *void, full bool) Application {
+    Application { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Application that may be null.
+//
+// SAFETY: the pointer must be null or a live Application.
+fn ApplicationFromOptional(pointer *void, full bool) Option<Application> {
+    if isNull(pointer) return .None
+    .Some(ApplicationFrom(pointer, full))
+}
+
+// Wraps a borrowed native Application that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Application.
+fn ApplicationFromNullable(pointer *void) Application {
+    if isNull(pointer) return Application { handle = pointer }
+    ApplicationFrom(pointer, false)
+}
+
+// A `GtkWindow` subclass that integrates with `GtkApplication`.
+contract IsApplicationWindow extends IsWindow, gio.IsActionGroup, gio.IsActionMap, IsNative, IsRoot {
+
+    // Returns the unique ID of the window.
+    fn GetId(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkApplicationWindowGetId(self.Pointer())
+            return raw
+        }
+    }
+
+    // Sets whether the window will display a menubar for the app menu and
+    // menubar as needed.
+    fn SetShowMenubar(self, showMenubar bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkApplicationWindowSetShowMenubar(
+                self.Pointer(),
+                glib.FromBool(showMenubar)
+            )
+        }
+    }
+}
+
+// Holds one reference to a native ApplicationWindow.
+struct ApplicationWindow implements IsApplicationWindow {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ApplicationWindow, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ApplicationWindow instance.
+fn ApplicationWindowFrom(pointer *void, full bool) ApplicationWindow {
+    ApplicationWindow { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ApplicationWindow that may be null.
+//
+// SAFETY: the pointer must be null or a live ApplicationWindow.
+fn ApplicationWindowFromOptional(
+    pointer *void,
+    full bool
+) Option<ApplicationWindow> {
+    if isNull(pointer) return .None
+    .Some(ApplicationWindowFrom(pointer, full))
+}
+
+// Wraps a borrowed native ApplicationWindow that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ApplicationWindow.
+fn ApplicationWindowFromNullable(pointer *void) ApplicationWindow {
+    if isNull(pointer) return ApplicationWindow { handle = pointer }
+    ApplicationWindowFrom(pointer, false)
+}
+
 // Arranges child widgets into a single row or column.
 contract IsBox extends IsWidget {
 
@@ -83,6 +248,18 @@ contract IsBox extends IsWidget {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkBoxRemove(self.Pointer(), child.Pointer())
+        }
+    }
+
+    // Moves a child to a different position.
+    fn ReorderChildAfter(self, child IsWidget, sibling IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkBoxReorderChildAfter(
+                self.Pointer(),
+                child.Pointer(),
+                sibling.Pointer()
+            )
         }
     }
 
@@ -458,6 +635,236 @@ fn CssProviderFromNullable(pointer *void) CssProvider {
     CssProviderFrom(pointer, false)
 }
 
+// An event controller to initiate Drag-And-Drop operations.
+contract IsDragSource extends IsGestureSingle {
+
+    // Sets the actions on the `GtkDragSource`.
+    fn SetActions(self, actions u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDragSourceSetActions(self.Pointer(), actions)
+        }
+    }
+
+    // Sets a content provider on a `GtkDragSource`.
+    fn SetContent(self, content gdk.IsContentProvider) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDragSourceSetContent(self.Pointer(), content.Pointer())
+        }
+    }
+
+    // Sets a content provider on a `GtkDragSource`.
+    fn UnsetContent(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDragSourceSetContent(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets a paintable to use as icon during DND operations.
+    fn SetIcon(self, paintable gdk.IsPaintable, hotX i32, hotY i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDragSourceSetIcon(
+                self.Pointer(),
+                paintable.Pointer(),
+                hotX,
+                hotY
+            )
+        }
+    }
+
+    // Sets a paintable to use as icon during DND operations.
+    fn UnsetIcon(self, hotX i32, hotY i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDragSourceSetIcon(
+                self.Pointer(),
+                null<*void>(),
+                hotX,
+                hotY
+            )
+        }
+    }
+
+    // Emitted on the drag source when a drag is started.
+    fn ConnectDragBegin(
+        self,
+        $handler fn(gdk.Drag) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(instance *void, a0 *void) void capture($handler) {
+                handler(gdk.DragFrom(a0, false))
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "drag-begin",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted on the drag source when a drag is finished.
+    fn ConnectDragEnd(
+        self,
+        $handler fn(gdk.Drag, bool) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, i32, *void) void
+        >(
+            fn(instance *void, a0 *void, a1 i32) void capture($handler) {
+                handler(gdk.DragFrom(a0, false), a1 != 0)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "drag-end",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native DragSource.
+struct DragSource implements IsDragSource {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native DragSource, taking its reference when full.
+//
+// SAFETY: the pointer must be a live DragSource instance.
+fn DragSourceFrom(pointer *void, full bool) DragSource {
+    DragSource { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native DragSource that may be null.
+//
+// SAFETY: the pointer must be null or a live DragSource.
+fn DragSourceFromOptional(pointer *void, full bool) Option<DragSource> {
+    if isNull(pointer) return .None
+    .Some(DragSourceFrom(pointer, full))
+}
+
+// Wraps a borrowed native DragSource that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live DragSource.
+fn DragSourceFromNullable(pointer *void) DragSource {
+    if isNull(pointer) return DragSource { handle = pointer }
+    DragSourceFrom(pointer, false)
+}
+
+// An event controller to receive Drag-and-Drop operations.
+contract IsDropTarget extends IsEventController {
+
+    // Sets whether data should be preloaded on hover.
+    fn SetPreload(self, preload bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkDropTargetSetPreload(
+                self.Pointer(),
+                glib.FromBool(preload)
+            )
+        }
+    }
+
+    // Emitted on the drop site when the pointer leaves the widget.
+    fn ConnectLeave(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "leave",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native DropTarget.
+struct DropTarget implements IsDropTarget {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native DropTarget, taking its reference when full.
+//
+// SAFETY: the pointer must be a live DropTarget instance.
+fn DropTargetFrom(pointer *void, full bool) DropTarget {
+    DropTarget { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native DropTarget that may be null.
+//
+// SAFETY: the pointer must be null or a live DropTarget.
+fn DropTargetFromOptional(pointer *void, full bool) Option<DropTarget> {
+    if isNull(pointer) return .None
+    .Some(DropTargetFrom(pointer, full))
+}
+
+// Wraps a borrowed native DropTarget that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live DropTarget.
+fn DropTargetFromNullable(pointer *void) DropTarget {
+    if isNull(pointer) return DropTarget { handle = pointer }
+    DropTargetFrom(pointer, false)
+}
+
 // Interface for single-line text editing widgets.
 contract IsEditable extends gobject.IsObject {
 
@@ -751,6 +1158,107 @@ fn EventControllerFromNullable(pointer *void) EventController {
     EventControllerFrom(pointer, false)
 }
 
+// Tracks keyboard focus.
+contract IsEventControllerFocus extends IsEventController {
+
+    // Emitted whenever the focus enters into the widget or one of its
+    // descendents.
+    fn ConnectEnter(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "enter",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted whenever the focus leaves the widget hierarchy that is rooted at
+    // the widget that the controller is attached to.
+    fn ConnectLeave(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "leave",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native EventControllerFocus.
+struct EventControllerFocus implements IsEventControllerFocus {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native EventControllerFocus, taking its reference when full.
+//
+// SAFETY: the pointer must be a live EventControllerFocus instance.
+fn EventControllerFocusFrom(pointer *void, full bool) EventControllerFocus {
+    EventControllerFocus { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native EventControllerFocus that may be null.
+//
+// SAFETY: the pointer must be null or a live EventControllerFocus.
+fn EventControllerFocusFromOptional(
+    pointer *void,
+    full bool
+) Option<EventControllerFocus> {
+    if isNull(pointer) return .None
+    .Some(EventControllerFocusFrom(pointer, full))
+}
+
+// Wraps a borrowed native EventControllerFocus that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live EventControllerFocus.
+fn EventControllerFocusFromNullable(pointer *void) EventControllerFocus {
+    if isNull(pointer) return EventControllerFocus { handle = pointer }
+    EventControllerFocusFrom(pointer, false)
+}
+
 // Provides access to key events.
 contract IsEventControllerKey extends IsEventController {
 
@@ -827,6 +1335,154 @@ fn EventControllerKeyFromOptional(
 fn EventControllerKeyFromNullable(pointer *void) EventControllerKey {
     if isNull(pointer) return EventControllerKey { handle = pointer }
     EventControllerKeyFrom(pointer, false)
+}
+
+// Tracks the pointer position.
+contract IsEventControllerMotion extends IsEventController {
+
+    // Signals that the pointer has entered the widget.
+    fn ConnectEnter(
+        self,
+        $handler fn(f64, f64) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, f64, f64, *void) void
+        >(
+            fn(instance *void, a0 f64, a1 f64) void capture($handler) {
+                handler(a0, a1)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "enter",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Signals that the pointer has left the widget.
+    fn ConnectLeave(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "leave",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted when the pointer moves inside the widget.
+    fn ConnectMotion(
+        self,
+        $handler fn(f64, f64) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, f64, f64, *void) void
+        >(
+            fn(instance *void, a0 f64, a1 f64) void capture($handler) {
+                handler(a0, a1)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "motion",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native EventControllerMotion.
+struct EventControllerMotion implements IsEventControllerMotion {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native EventControllerMotion, taking its reference when full.
+//
+// SAFETY: the pointer must be a live EventControllerMotion instance.
+fn EventControllerMotionFrom(pointer *void, full bool) EventControllerMotion {
+    EventControllerMotion { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native EventControllerMotion that may be null.
+//
+// SAFETY: the pointer must be null or a live EventControllerMotion.
+fn EventControllerMotionFromOptional(
+    pointer *void,
+    full bool
+) Option<EventControllerMotion> {
+    if isNull(pointer) return .None
+    .Some(EventControllerMotionFrom(pointer, full))
+}
+
+// Wraps a borrowed native EventControllerMotion that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live EventControllerMotion.
+fn EventControllerMotionFromNullable(pointer *void) EventControllerMotion {
+    if isNull(pointer) return EventControllerMotion { handle = pointer }
+    EventControllerMotionFrom(pointer, false)
+}
+
+// Describes the state of a [struct@Gdk.EventSequence] in a [class@Gesture].
+enum EventSequenceState {
+    // The None value.
+    None
+    // The Claimed value.
+    Claimed
+    // The Denied value.
+    Denied
+}
+
+// Returns the native value of a EventSequenceState.
+fn EventSequenceStateValue(value EventSequenceState) i32 {
+    match value {
+        None: 0
+        Claimed: 1
+        Denied: 2
+    }
+}
+
+// Returns the EventSequenceState for a native value.
+fn EventSequenceStateFrom(value i32) EventSequenceState {
+    if value == 1 return .Claimed
+    if value == 2 return .Denied
+    .None
 }
 
 // Asynchronous API to present a file chooser dialog.
@@ -1128,6 +1784,19 @@ contract IsGesture extends IsEventController {
             return gdk.DeviceFromOptional(raw, false)
         }
     }
+
+    // Sets the state of all sequences that @gesture is currently interacting
+    // with.
+    fn SetState(self, state EventSequenceState) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkGestureSetState(
+                self.Pointer(),
+                EventSequenceStateValue(state)
+            )
+            return raw != 0
+        }
+    }
 }
 
 // Holds one reference to a native Gesture.
@@ -1292,6 +1961,52 @@ contract IsGestureDrag extends IsGestureSingle {
         gobject.Connect(
             self.Pointer(),
             "drag-begin",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted whenever the dragging is finished.
+    fn ConnectDragEnd(
+        self,
+        $handler fn(f64, f64) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, f64, f64, *void) void
+        >(
+            fn(instance *void, a0 f64, a1 f64) void capture($handler) {
+                handler(a0, a1)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "drag-end",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted whenever the dragging point moves.
+    fn ConnectDragUpdate(
+        self,
+        $handler fn(f64, f64) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, f64, f64, *void) void
+        >(
+            fn(instance *void, a0 f64, a1 f64) void capture($handler) {
+                handler(a0, a1)
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "drag-update",
             pointerAddress(native.Function),
             native.Data,
             pointerAddress(native.Destroy)
@@ -1698,6 +2413,15 @@ contract IsLabel extends IsWidget {
         }
     }
 
+    // Sets the labels text and attributes from markup.
+    fn SetMarkup(self, str String) void {
+        const strText = glib.NewCText(str)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkLabelSetMarkup(self.Pointer(), strText.Pointer())
+        }
+    }
+
     // Sets the maximum width of the label in characters.
     fn SetMaxWidthChars(self, nChars i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -1731,6 +2455,14 @@ contract IsLabel extends IsWidget {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkLabelSetText(self.Pointer(), strText.Pointer())
+        }
+    }
+
+    // Sets whether the text of the label contains markup.
+    fn SetUseMarkup(self, setting bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkLabelSetUseMarkup(self.Pointer(), glib.FromBool(setting))
         }
     }
 
@@ -2290,6 +3022,14 @@ contract IsOverlay extends IsWidget {
         }
     }
 
+    // Removes an overlay that was added with gtk_overlay_add_overlay().
+    fn RemoveOverlay(self, widget IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkOverlayRemoveOverlay(self.Pointer(), widget.Pointer())
+        }
+    }
+
     // Sets the child widget of @overlay.
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2375,6 +3115,229 @@ fn OverlayFromOptional(pointer *void, full bool) Option<Overlay> {
 fn OverlayFromNullable(pointer *void) Overlay {
     if isNull(pointer) return Overlay { handle = pointer }
     OverlayFrom(pointer, false)
+}
+
+// Arranges its children in two panes, horizontally or vertically.
+contract IsPaned extends IsWidget {
+
+    // Retrieves the end child of the given `GtkPaned`.
+    fn GetEndChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkPanedGetEndChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
+    // Obtains the position of the divider between the two panes.
+    fn GetPosition(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkPanedGetPosition(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the start child of the given `GtkPaned`.
+    fn GetStartChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkPanedGetStartChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
+    // Sets the end child of @paned to @child.
+    fn SetEndChild(self, child IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetEndChild(self.Pointer(), child.Pointer())
+        }
+    }
+
+    // Sets the end child of @paned to @child.
+    fn UnsetEndChild(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetEndChild(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets the position of the divider between the two panes.
+    fn SetPosition(self, position i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetPosition(self.Pointer(), position)
+        }
+    }
+
+    // Sets whether the [property@Gtk.Paned:end-child] can be resized.
+    fn SetResizeEndChild(self, resize bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetResizeEndChild(
+                self.Pointer(),
+                glib.FromBool(resize)
+            )
+        }
+    }
+
+    // Sets whether the [property@Gtk.Paned:start-child] can be resized.
+    fn SetResizeStartChild(self, resize bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetResizeStartChild(
+                self.Pointer(),
+                glib.FromBool(resize)
+            )
+        }
+    }
+
+    // Sets whether the [property@Gtk.Paned:end-child] can shrink.
+    fn SetShrinkEndChild(self, resize bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetShrinkEndChild(
+                self.Pointer(),
+                glib.FromBool(resize)
+            )
+        }
+    }
+
+    // Sets whether the [property@Gtk.Paned:start-child] can shrink.
+    fn SetShrinkStartChild(self, resize bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetShrinkStartChild(
+                self.Pointer(),
+                glib.FromBool(resize)
+            )
+        }
+    }
+
+    // Sets the start child of @paned to @child.
+    fn SetStartChild(self, child IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetStartChild(self.Pointer(), child.Pointer())
+        }
+    }
+
+    // Sets the start child of @paned to @child.
+    fn UnsetStartChild(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPanedSetStartChild(self.Pointer(), null<*void>())
+        }
+    }
+}
+
+// Holds one reference to a native Paned.
+struct Paned implements IsPaned {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Paned, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Paned instance.
+fn PanedFrom(pointer *void, full bool) Paned {
+    Paned { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Paned that may be null.
+//
+// SAFETY: the pointer must be null or a live Paned.
+fn PanedFromOptional(pointer *void, full bool) Option<Paned> {
+    if isNull(pointer) return .None
+    .Some(PanedFrom(pointer, full))
+}
+
+// Wraps a borrowed native Paned that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Paned.
+fn PanedFromNullable(pointer *void) Paned {
+    if isNull(pointer) return Paned { handle = pointer }
+    PanedFrom(pointer, false)
+}
+
+// A single-line text entry widget for entering passwords and other secrets.
+contract IsPasswordEntry extends IsWidget, IsEditable {
+
+    // Sets whether the entry should have a clickable icon to reveal the
+    // contents.
+    fn SetShowPeekIcon(self, showPeekIcon bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPasswordEntrySetShowPeekIcon(
+                self.Pointer(),
+                glib.FromBool(showPeekIcon)
+            )
+        }
+    }
+}
+
+// Holds one reference to a native PasswordEntry.
+struct PasswordEntry implements IsPasswordEntry {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native PasswordEntry, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PasswordEntry instance.
+fn PasswordEntryFrom(pointer *void, full bool) PasswordEntry {
+    PasswordEntry { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native PasswordEntry that may be null.
+//
+// SAFETY: the pointer must be null or a live PasswordEntry.
+fn PasswordEntryFromOptional(pointer *void, full bool) Option<PasswordEntry> {
+    if isNull(pointer) return .None
+    .Some(PasswordEntryFrom(pointer, full))
+}
+
+// Wraps a borrowed native PasswordEntry that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PasswordEntry.
+fn PasswordEntryFromNullable(pointer *void) PasswordEntry {
+    if isNull(pointer) return PasswordEntry { handle = pointer }
+    PasswordEntryFrom(pointer, false)
 }
 
 // Displays a `GdkPaintable`.
@@ -2532,6 +3495,14 @@ contract IsPopover extends IsWidget, IsNative {
         }
     }
 
+    // Sets the offset to use when calculating the position of the popover.
+    fn SetOffset(self, xOffset i32, yOffset i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkPopoverSetOffset(self.Pointer(), xOffset, yOffset)
+        }
+    }
+
     // Sets the preferred position for @popover to appear.
     fn SetPosition(self, position PositionType) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2611,6 +3582,56 @@ fn PopoverFromOptional(pointer *void, full bool) Option<Popover> {
 fn PopoverFromNullable(pointer *void) Popover {
     if isNull(pointer) return Popover { handle = pointer }
     PopoverFrom(pointer, false)
+}
+
+// A subclass of `GtkPopover` that implements menu behavior.
+contract IsPopoverMenu extends IsPopover, IsNative {
+}
+
+// Holds one reference to a native PopoverMenu.
+struct PopoverMenu implements IsPopoverMenu {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native PopoverMenu, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PopoverMenu instance.
+fn PopoverMenuFrom(pointer *void, full bool) PopoverMenu {
+    PopoverMenu { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native PopoverMenu that may be null.
+//
+// SAFETY: the pointer must be null or a live PopoverMenu.
+fn PopoverMenuFromOptional(pointer *void, full bool) Option<PopoverMenu> {
+    if isNull(pointer) return .None
+    .Some(PopoverMenuFrom(pointer, full))
+}
+
+// Wraps a borrowed native PopoverMenu that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PopoverMenu.
+fn PopoverMenuFromNullable(pointer *void) PopoverMenu {
+    if isNull(pointer) return PopoverMenu { handle = pointer }
+    PopoverMenuFrom(pointer, false)
 }
 
 // Describes which edge of a widget a certain feature is positioned at.
@@ -2858,6 +3879,56 @@ fn revealerTransitionTypeFrom3(value i32) RevealerTransitionType {
     .None
 }
 
+// An interface for widgets that can act as the root of a widget hierarchy.
+contract IsRoot extends gobject.IsObject {
+}
+
+// Holds one reference to a native Root.
+struct Root implements IsRoot {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Root, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Root instance.
+fn RootFrom(pointer *void, full bool) Root {
+    Root { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Root that may be null.
+//
+// SAFETY: the pointer must be null or a live Root.
+fn RootFromOptional(pointer *void, full bool) Option<Root> {
+    if isNull(pointer) return .None
+    .Some(RootFrom(pointer, full))
+}
+
+// Wraps a borrowed native Root that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Root.
+fn RootFromNullable(pointer *void) Root {
+    if isNull(pointer) return Root { handle = pointer }
+    RootFrom(pointer, false)
+}
+
 // Makes its child scrollable.
 contract IsScrolledWindow extends IsWidget {
 
@@ -2874,6 +3945,14 @@ contract IsScrolledWindow extends IsWidget {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkScrolledWindowSetChild(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets the maximum height that @scrolled_window should keep visible.
+    fn SetMaxContentHeight(self, height i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkScrolledWindowSetMaxContentHeight(self.Pointer(), height)
         }
     }
 
@@ -3225,6 +4304,104 @@ fn SettingsFromNullable(pointer *void) Settings {
     SettingsFrom(pointer, false)
 }
 
+// Allows to enter or change numeric values.
+contract IsSpinButton extends IsWidget, IsEditable {
+
+    // Get the value in the @spin_button.
+    fn GetValue(self) f64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkSpinButtonGetValue(self.Pointer())
+            return raw
+        }
+    }
+
+    // Set the precision to be displayed by @spin_button.
+    fn SetDigits(self, digits u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkSpinButtonSetDigits(self.Pointer(), digits)
+        }
+    }
+
+    // Sets the value of @spin_button.
+    fn SetValue(self, valueValue f64) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkSpinButtonSetValue(self.Pointer(), valueValue)
+        }
+    }
+
+    // Emitted when the value is changed.
+    fn ConnectValueChanged(
+        self,
+        $handler fn() void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void) void
+        >(
+            fn(instance *void) void capture($handler) {
+                handler()
+            },
+            userData = 2
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "value-changed",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native SpinButton.
+struct SpinButton implements IsSpinButton {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native SpinButton, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SpinButton instance.
+fn SpinButtonFrom(pointer *void, full bool) SpinButton {
+    SpinButton { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native SpinButton that may be null.
+//
+// SAFETY: the pointer must be null or a live SpinButton.
+fn SpinButtonFromOptional(pointer *void, full bool) Option<SpinButton> {
+    if isNull(pointer) return .None
+    .Some(SpinButtonFrom(pointer, full))
+}
+
+// Wraps a borrowed native SpinButton that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SpinButton.
+fn SpinButtonFromNullable(pointer *void) SpinButton {
+    if isNull(pointer) return SpinButton { handle = pointer }
+    SpinButtonFrom(pointer, false)
+}
+
 // Shows one of its children at a time.
 contract IsStack extends IsWidget {
 
@@ -3242,12 +4419,40 @@ contract IsStack extends IsWidget {
         }
     }
 
+    // Gets the currently visible child of @stack.
+    fn GetVisibleChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkStackGetVisibleChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
     // Returns the name of the currently visible child of @stack.
     fn GetVisibleChildName(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             const raw = nativeGtkStackGetVisibleChildName(self.Pointer())
             return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Removes a child widget from @stack.
+    fn Remove(self, child IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkStackRemove(self.Pointer(), child.Pointer())
+        }
+    }
+
+    // Sets the `GtkStack` to be horizontally homogeneous or not.
+    fn SetHhomogeneous(self, hhomogeneous bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkStackSetHhomogeneous(
+                self.Pointer(),
+                glib.FromBool(hhomogeneous)
+            )
         }
     }
 
@@ -3268,6 +4473,25 @@ contract IsStack extends IsWidget {
                 self.Pointer(),
                 StackTransitionTypeValue(transition)
             )
+        }
+    }
+
+    // Sets the `GtkStack` to be vertically homogeneous or not.
+    fn SetVhomogeneous(self, vhomogeneous bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkStackSetVhomogeneous(
+                self.Pointer(),
+                glib.FromBool(vhomogeneous)
+            )
+        }
+    }
+
+    // Makes @child the visible child of @stack.
+    fn SetVisibleChild(self, child IsWidget) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkStackSetVisibleChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3899,6 +5123,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Returns the width that has currently been allocated to the widget.
+    fn GetAllocatedWidth(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetAllocatedWidth(self.Pointer())
+            return raw
+        }
+    }
+
     // Gets the value set with [method@Gtk.Widget.set_child_visible].
     fn GetChildVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -3941,6 +5174,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         unsafe {
             const raw = nativeGtkWidgetGetHeight(self.Pointer())
             return raw
+        }
+    }
+
+    // Returns the widget’s last child.
+    fn GetLastChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetLastChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
         }
     }
 
@@ -3989,6 +5231,24 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Returns the widget’s previous sibling.
+    fn GetPrevSibling(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetPrevSibling(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
+    // Returns the `GtkRoot` widget of the widget.
+    fn GetRoot(self) Option<Root> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetRoot(self.Pointer())
+            return RootFromOptional(raw, false)
+        }
+    }
+
     // Determines whether the widget is visible.
     fn GetVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4026,6 +5286,37 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
                 self.Pointer(),
                 cssClassText.Pointer()
             )
+            return raw != 0
+        }
+    }
+
+    // Determines if the widget has the global input focus.
+    fn HasFocus(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetHasFocus(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Inserts an action group into the widget's actions.
+    fn InsertActionGroup(self, name String, group gio.IsActionGroup) void {
+        const nameText = glib.NewCText(name)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWidgetInsertActionGroup(
+                self.Pointer(),
+                nameText.Pointer(),
+                group.Pointer()
+            )
+        }
+    }
+
+    // Determines if the widget is the focus widget within its toplevel.
+    fn IsFocus(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetIsFocus(self.Pointer())
             return raw != 0
         }
     }
@@ -4075,6 +5366,18 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkWidgetSetCursorFromName(self.Pointer(), nameText.Pointer())
+        }
+    }
+
+    // Sets whether the widget should grab focus when it is clicked with the
+    // mouse.
+    fn SetFocusOnClick(self, focusOnClick bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWidgetSetFocusOnClick(
+                self.Pointer(),
+                glib.FromBool(focusOnClick)
+            )
         }
     }
 
@@ -4317,8 +5620,61 @@ fn WidgetFromNullable(pointer *void) Widget {
     WidgetFrom(pointer, false)
 }
 
+// A `GdkPaintable` that displays the contents of a widget.
+contract IsWidgetPaintable extends gobject.IsObject, gdk.IsPaintable {
+}
+
+// Holds one reference to a native WidgetPaintable.
+struct WidgetPaintable implements IsWidgetPaintable {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native WidgetPaintable, taking its reference when full.
+//
+// SAFETY: the pointer must be a live WidgetPaintable instance.
+fn WidgetPaintableFrom(pointer *void, full bool) WidgetPaintable {
+    WidgetPaintable { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native WidgetPaintable that may be null.
+//
+// SAFETY: the pointer must be null or a live WidgetPaintable.
+fn WidgetPaintableFromOptional(
+    pointer *void,
+    full bool
+) Option<WidgetPaintable> {
+    if isNull(pointer) return .None
+    .Some(WidgetPaintableFrom(pointer, full))
+}
+
+// Wraps a borrowed native WidgetPaintable that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live WidgetPaintable.
+fn WidgetPaintableFromNullable(pointer *void) WidgetPaintable {
+    if isNull(pointer) return WidgetPaintable { handle = pointer }
+    WidgetPaintableFrom(pointer, false)
+}
+
 // A toplevel window which can contain other widgets.
-contract IsWindow extends IsWidget, IsNative {
+contract IsWindow extends IsWidget, IsNative, IsRoot {
 
     // Requests that the window is closed.
     fn Close(self) void {
@@ -4333,6 +5689,32 @@ contract IsWindow extends IsWidget, IsNative {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkWindowDestroy(self.Pointer())
+        }
+    }
+
+    // Asks to place the window in the fullscreen state.
+    fn Fullscreen(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowFullscreen(self.Pointer())
+        }
+    }
+
+    // Returns whether the window is part of the current active toplevel.
+    fn IsActive(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWindowIsActive(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Retrieves the current fullscreen state of the window.
+    fn IsFullscreen(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWindowIsFullscreen(self.Pointer())
+            return raw != 0
         }
     }
 
@@ -4366,6 +5748,22 @@ contract IsWindow extends IsWidget, IsNative {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkWindowPresent(self.Pointer())
+        }
+    }
+
+    // Sets or unsets the application object associated with the window.
+    fn SetApplication(self, application IsApplication) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetApplication(self.Pointer(), application.Pointer())
+        }
+    }
+
+    // Sets or unsets the application object associated with the window.
+    fn UnsetApplication(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetApplication(self.Pointer(), null<*void>())
         }
     }
 
@@ -4410,6 +5808,25 @@ contract IsWindow extends IsWidget, IsNative {
         }
     }
 
+    // Sets a window modal or non-modal.
+    fn SetModal(self, modal bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetModal(self.Pointer(), glib.FromBool(modal))
+        }
+    }
+
+    // Sets whether the user can resize a window.
+    fn SetResizable(self, resizable bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetResizable(
+                self.Pointer(),
+                glib.FromBool(resizable)
+            )
+        }
+    }
+
     // Sets the title of the window.
     fn SetTitle(self, title String) void {
         const titleText = glib.NewCTextOrNull(title)
@@ -4432,6 +5849,31 @@ contract IsWindow extends IsWidget, IsNative {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkWindowSetTitlebar(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets a transient parent for the window.
+    fn SetTransientFor(self, parent IsWindow) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetTransientFor(self.Pointer(), parent.Pointer())
+        }
+    }
+
+    // Sets a transient parent for the window.
+    fn UnsetTransientFor(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowSetTransientFor(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Asks to remove the fullscreen state for the window, and return to its
+    // previous state.
+    fn Unfullscreen(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWindowUnfullscreen(self.Pointer())
         }
     }
 
@@ -4611,6 +6053,25 @@ fn WrapModeFrom(value i32) WrapMode {
     .None
 }
 
+// Creates a new application instance.
+fn NewApplication(applicationId String, flags u32) Application {
+    const applicationIdText = glib.NewCTextOrNull(applicationId)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkApplicationNew(applicationIdText.Pointer(), flags)
+        return ApplicationFrom(raw, true)
+    }
+}
+
+// Creates a new `GtkApplicationWindow`.
+fn NewApplicationWindow(application IsApplication) ApplicationWindow {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkApplicationWindowNew(application.Pointer())
+        return ApplicationWindowFrom(raw, false)
+    }
+}
+
 // Creates a new box.
 fn NewBox(orientation Orientation, spacing i32) Box {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4667,6 +6128,24 @@ fn NewCssProvider() CssProvider {
     }
 }
 
+// Creates a new `GtkDragSource` object.
+fn NewDragSource() DragSource {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkDragSourceNew()
+        return DragSourceFrom(raw, true)
+    }
+}
+
+// Creates a new `GtkDropTarget` object.
+fn NewDropTarget(typeValue usize, actions u32) DropTarget {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkDropTargetNew(typeValue, actions)
+        return DropTargetFrom(raw, true)
+    }
+}
+
 // Creates a new entry.
 fn NewEntry() Entry {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4676,12 +6155,30 @@ fn NewEntry() Entry {
     }
 }
 
+// Creates a new event controller that will handle focus events.
+fn NewEventControllerFocus() EventControllerFocus {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkEventControllerFocusNew()
+        return EventControllerFocusFrom(raw, true)
+    }
+}
+
 // Creates a new event controller that will handle key events.
 fn NewEventControllerKey() EventControllerKey {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGtkEventControllerKeyNew()
         return EventControllerKeyFrom(raw, true)
+    }
+}
+
+// Creates a new event controller that will handle motion events.
+fn NewEventControllerMotion() EventControllerMotion {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkEventControllerMotionNew()
+        return EventControllerMotionFrom(raw, true)
     }
 }
 
@@ -4796,6 +6293,24 @@ fn NewOverlay() Overlay {
     }
 }
 
+// Creates a new `GtkPaned` widget.
+fn NewPaned(orientation Orientation) Paned {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkPanedNew(OrientationValue(orientation))
+        return PanedFrom(raw, false)
+    }
+}
+
+// Creates a `GtkPasswordEntry`.
+fn NewPasswordEntry() PasswordEntry {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkPasswordEntryNew()
+        return PasswordEntryFrom(raw, false)
+    }
+}
+
 // Creates a new `GtkPicture` displaying @paintable.
 fn NewPictureForPaintable(paintable gdk.IsPaintable) Picture {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4811,6 +6326,15 @@ fn NewPopover() Popover {
     unsafe {
         const raw = nativeGtkPopoverNew()
         return PopoverFrom(raw, false)
+    }
+}
+
+// Creates a `GtkPopoverMenu` and populates it according to @model.
+fn NewPopoverMenuFromModel(model gio.IsMenuModel) PopoverMenu {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkPopoverMenuNewFromModel(model.Pointer())
+        return PopoverMenuFrom(raw, false)
     }
 }
 
@@ -4857,6 +6381,15 @@ fn SettingsGetDefault() Option<Settings> {
     unsafe {
         const raw = nativeGtkSettingsGetDefault()
         return SettingsFromOptional(raw, false)
+    }
+}
+
+// Creates a new `GtkSpinButton` with the given properties.
+fn NewSpinButtonWithRange(min f64, max f64, step f64) SpinButton {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkSpinButtonNewWithRange(min, max, step)
+        return SpinButtonFrom(raw, false)
     }
 }
 
@@ -4919,6 +6452,15 @@ fn NewUriLauncher(uri String) UriLauncher {
     }
 }
 
+// Creates a new widget paintable observing the given widget.
+fn NewWidgetPaintable(widget IsWidget) WidgetPaintable {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGtkWidgetPaintableNew(widget.Pointer())
+        return WidgetPaintableFrom(raw, true)
+    }
+}
+
 // Creates a new `GtkWindow`.
 fn NewWindow() Window {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4954,6 +6496,34 @@ fn Init() void {
     }
 }
 
+extern c fn nativeGtkApplicationAddWindow(
+    p0 *void,
+    p1 *void
+) void as gtk_application_add_window
+
+extern c fn nativeGtkApplicationGetActiveWindow(
+    p0 *void
+) *void as gtk_application_get_active_window
+
+extern c fn nativeGtkApplicationRemoveWindow(
+    p0 *void,
+    p1 *void
+) void as gtk_application_remove_window
+
+extern c fn nativeGtkApplicationSetMenubar(
+    p0 *void,
+    p1 *void
+) void as gtk_application_set_menubar
+
+extern c fn nativeGtkApplicationWindowGetId(
+    p0 *void
+) u32 as gtk_application_window_get_id
+
+extern c fn nativeGtkApplicationWindowSetShowMenubar(
+    p0 *void,
+    p1 i32
+) void as gtk_application_window_set_show_menubar
+
 extern c fn nativeGtkBoxAppend(p0 *void, p1 *void) void as gtk_box_append
 
 extern c fn nativeGtkBoxInsertChildAfter(
@@ -4965,6 +6535,12 @@ extern c fn nativeGtkBoxInsertChildAfter(
 extern c fn nativeGtkBoxPrepend(p0 *void, p1 *void) void as gtk_box_prepend
 
 extern c fn nativeGtkBoxRemove(p0 *void, p1 *void) void as gtk_box_remove
+
+extern c fn nativeGtkBoxReorderChildAfter(
+    p0 *void,
+    p1 *void,
+    p2 *void
+) void as gtk_box_reorder_child_after
 
 extern c fn nativeGtkBoxSetHomogeneous(
     p0 *void,
@@ -5012,6 +6588,28 @@ extern c fn nativeGtkCssProviderLoadFromString(
     p0 *void,
     p1 *const u8
 ) void as gtk_css_provider_load_from_string
+
+extern c fn nativeGtkDragSourceSetActions(
+    p0 *void,
+    p1 u32
+) void as gtk_drag_source_set_actions
+
+extern c fn nativeGtkDragSourceSetContent(
+    p0 *void,
+    p1 *void
+) void as gtk_drag_source_set_content
+
+extern c fn nativeGtkDragSourceSetIcon(
+    p0 *void,
+    p1 *void,
+    p2 i32,
+    p3 i32
+) void as gtk_drag_source_set_icon
+
+extern c fn nativeGtkDropTargetSetPreload(
+    p0 *void,
+    p1 i32
+) void as gtk_drop_target_set_preload
 
 extern c fn nativeGtkEditableGetText(
     p0 *void
@@ -5128,6 +6726,11 @@ extern c fn nativeGtkFileFilterSetName(
 
 extern c fn nativeGtkGestureGetDevice(p0 *void) *void as gtk_gesture_get_device
 
+extern c fn nativeGtkGestureSetState(
+    p0 *void,
+    p1 i32
+) i32 as gtk_gesture_set_state
+
 extern c fn nativeGtkGestureSingleSetButton(
     p0 *void,
     p1 u32
@@ -5162,6 +6765,11 @@ extern c fn nativeGtkLabelSetJustify(
 
 extern c fn nativeGtkLabelSetLines(p0 *void, p1 i32) void as gtk_label_set_lines
 
+extern c fn nativeGtkLabelSetMarkup(
+    p0 *void,
+    p1 *const u8
+) void as gtk_label_set_markup
+
 extern c fn nativeGtkLabelSetMaxWidthChars(
     p0 *void,
     p1 i32
@@ -5181,6 +6789,11 @@ extern c fn nativeGtkLabelSetText(
     p0 *void,
     p1 *const u8
 ) void as gtk_label_set_text
+
+extern c fn nativeGtkLabelSetUseMarkup(
+    p0 *void,
+    p1 i32
+) void as gtk_label_set_use_markup
 
 extern c fn nativeGtkLabelSetWidthChars(
     p0 *void,
@@ -5286,6 +6899,11 @@ extern c fn nativeGtkOverlayAddOverlay(
     p1 *void
 ) void as gtk_overlay_add_overlay
 
+extern c fn nativeGtkOverlayRemoveOverlay(
+    p0 *void,
+    p1 *void
+) void as gtk_overlay_remove_overlay
+
 extern c fn nativeGtkOverlaySetChild(
     p0 *void,
     p1 *void
@@ -5302,6 +6920,54 @@ extern c fn nativeGtkOverlaySetMeasureOverlay(
     p1 *void,
     p2 i32
 ) void as gtk_overlay_set_measure_overlay
+
+extern c fn nativeGtkPanedGetEndChild(p0 *void) *void as gtk_paned_get_end_child
+
+extern c fn nativeGtkPanedGetPosition(p0 *void) i32 as gtk_paned_get_position
+
+extern c fn nativeGtkPanedGetStartChild(
+    p0 *void
+) *void as gtk_paned_get_start_child
+
+extern c fn nativeGtkPanedSetEndChild(
+    p0 *void,
+    p1 *void
+) void as gtk_paned_set_end_child
+
+extern c fn nativeGtkPanedSetPosition(
+    p0 *void,
+    p1 i32
+) void as gtk_paned_set_position
+
+extern c fn nativeGtkPanedSetResizeEndChild(
+    p0 *void,
+    p1 i32
+) void as gtk_paned_set_resize_end_child
+
+extern c fn nativeGtkPanedSetResizeStartChild(
+    p0 *void,
+    p1 i32
+) void as gtk_paned_set_resize_start_child
+
+extern c fn nativeGtkPanedSetShrinkEndChild(
+    p0 *void,
+    p1 i32
+) void as gtk_paned_set_shrink_end_child
+
+extern c fn nativeGtkPanedSetShrinkStartChild(
+    p0 *void,
+    p1 i32
+) void as gtk_paned_set_shrink_start_child
+
+extern c fn nativeGtkPanedSetStartChild(
+    p0 *void,
+    p1 *void
+) void as gtk_paned_set_start_child
+
+extern c fn nativeGtkPasswordEntrySetShowPeekIcon(
+    p0 *void,
+    p1 i32
+) void as gtk_password_entry_set_show_peek_icon
 
 extern c fn nativeGtkPictureSetCanShrink(
     p0 *void,
@@ -5331,6 +6997,12 @@ extern c fn nativeGtkPopoverSetHasArrow(
     p0 *void,
     p1 i32
 ) void as gtk_popover_set_has_arrow
+
+extern c fn nativeGtkPopoverSetOffset(
+    p0 *void,
+    p1 i32,
+    p2 i32
+) void as gtk_popover_set_offset
 
 extern c fn nativeGtkPopoverSetPosition(
     p0 *void,
@@ -5366,6 +7038,11 @@ extern c fn nativeGtkScrolledWindowSetChild(
     p1 *void
 ) void as gtk_scrolled_window_set_child
 
+extern c fn nativeGtkScrolledWindowSetMaxContentHeight(
+    p0 *void,
+    p1 i32
+) void as gtk_scrolled_window_set_max_content_height
+
 extern c fn nativeGtkScrolledWindowSetPolicy(
     p0 *void,
     p1 i32,
@@ -5387,15 +7064,40 @@ extern c fn nativeGtkSearchEntrySetPlaceholderText(
     p1 *const u8
 ) void as gtk_search_entry_set_placeholder_text
 
+extern c fn nativeGtkSpinButtonGetValue(
+    p0 *void
+) f64 as gtk_spin_button_get_value
+
+extern c fn nativeGtkSpinButtonSetDigits(
+    p0 *void,
+    p1 u32
+) void as gtk_spin_button_set_digits
+
+extern c fn nativeGtkSpinButtonSetValue(
+    p0 *void,
+    p1 f64
+) void as gtk_spin_button_set_value
+
 extern c fn nativeGtkStackAddNamed(
     p0 *void,
     p1 *void,
     p2 *const u8
 ) *void as gtk_stack_add_named
 
+extern c fn nativeGtkStackGetVisibleChild(
+    p0 *void
+) *void as gtk_stack_get_visible_child
+
 extern c fn nativeGtkStackGetVisibleChildName(
     p0 *void
 ) *const u8 as gtk_stack_get_visible_child_name
+
+extern c fn nativeGtkStackRemove(p0 *void, p1 *void) void as gtk_stack_remove
+
+extern c fn nativeGtkStackSetHhomogeneous(
+    p0 *void,
+    p1 i32
+) void as gtk_stack_set_hhomogeneous
 
 extern c fn nativeGtkStackSetTransitionDuration(
     p0 *void,
@@ -5406,6 +7108,16 @@ extern c fn nativeGtkStackSetTransitionType(
     p0 *void,
     p1 i32
 ) void as gtk_stack_set_transition_type
+
+extern c fn nativeGtkStackSetVhomogeneous(
+    p0 *void,
+    p1 i32
+) void as gtk_stack_set_vhomogeneous
+
+extern c fn nativeGtkStackSetVisibleChild(
+    p0 *void,
+    p1 *void
+) void as gtk_stack_set_visible_child
 
 extern c fn nativeGtkStackSetVisibleChildName(
     p0 *void,
@@ -5476,6 +7188,10 @@ extern c fn nativeGtkWidgetAddCssClass(
     p1 *const u8
 ) void as gtk_widget_add_css_class
 
+extern c fn nativeGtkWidgetGetAllocatedWidth(
+    p0 *void
+) i32 as gtk_widget_get_allocated_width
+
 extern c fn nativeGtkWidgetGetChildVisible(
     p0 *void
 ) i32 as gtk_widget_get_child_visible
@@ -5492,6 +7208,10 @@ extern c fn nativeGtkWidgetGetFirstChild(
 
 extern c fn nativeGtkWidgetGetHeight(p0 *void) i32 as gtk_widget_get_height
 
+extern c fn nativeGtkWidgetGetLastChild(
+    p0 *void
+) *void as gtk_widget_get_last_child
+
 extern c fn nativeGtkWidgetGetMapped(p0 *void) i32 as gtk_widget_get_mapped
 
 extern c fn nativeGtkWidgetGetName(p0 *void) *const u8 as gtk_widget_get_name
@@ -5504,6 +7224,12 @@ extern c fn nativeGtkWidgetGetNextSibling(
 
 extern c fn nativeGtkWidgetGetParent(p0 *void) *void as gtk_widget_get_parent
 
+extern c fn nativeGtkWidgetGetPrevSibling(
+    p0 *void
+) *void as gtk_widget_get_prev_sibling
+
+extern c fn nativeGtkWidgetGetRoot(p0 *void) *void as gtk_widget_get_root
+
 extern c fn nativeGtkWidgetGetVisible(p0 *void) i32 as gtk_widget_get_visible
 
 extern c fn nativeGtkWidgetGetWidth(p0 *void) i32 as gtk_widget_get_width
@@ -5514,6 +7240,16 @@ extern c fn nativeGtkWidgetHasCssClass(
     p0 *void,
     p1 *const u8
 ) i32 as gtk_widget_has_css_class
+
+extern c fn nativeGtkWidgetHasFocus(p0 *void) i32 as gtk_widget_has_focus
+
+extern c fn nativeGtkWidgetInsertActionGroup(
+    p0 *void,
+    p1 *const u8,
+    p2 *void
+) void as gtk_widget_insert_action_group
+
+extern c fn nativeGtkWidgetIsFocus(p0 *void) i32 as gtk_widget_is_focus
 
 extern c fn nativeGtkWidgetQueueResize(p0 *void) void as gtk_widget_queue_resize
 
@@ -5536,6 +7272,11 @@ extern c fn nativeGtkWidgetSetCursorFromName(
     p0 *void,
     p1 *const u8
 ) void as gtk_widget_set_cursor_from_name
+
+extern c fn nativeGtkWidgetSetFocusOnClick(
+    p0 *void,
+    p1 i32
+) void as gtk_widget_set_focus_on_click
 
 extern c fn nativeGtkWidgetSetFocusable(
     p0 *void,
@@ -5634,6 +7375,14 @@ extern c fn nativeGtkWindowClose(p0 *void) void as gtk_window_close
 
 extern c fn nativeGtkWindowDestroy(p0 *void) void as gtk_window_destroy
 
+extern c fn nativeGtkWindowFullscreen(p0 *void) void as gtk_window_fullscreen
+
+extern c fn nativeGtkWindowIsActive(p0 *void) i32 as gtk_window_is_active
+
+extern c fn nativeGtkWindowIsFullscreen(
+    p0 *void
+) i32 as gtk_window_is_fullscreen
+
 extern c fn nativeGtkWindowIsMaximized(p0 *void) i32 as gtk_window_is_maximized
 
 extern c fn nativeGtkWindowMaximize(p0 *void) void as gtk_window_maximize
@@ -5641,6 +7390,11 @@ extern c fn nativeGtkWindowMaximize(p0 *void) void as gtk_window_maximize
 extern c fn nativeGtkWindowMinimize(p0 *void) void as gtk_window_minimize
 
 extern c fn nativeGtkWindowPresent(p0 *void) void as gtk_window_present
+
+extern c fn nativeGtkWindowSetApplication(
+    p0 *void,
+    p1 *void
+) void as gtk_window_set_application
 
 extern c fn nativeGtkWindowSetChild(
     p0 *void,
@@ -5663,6 +7417,16 @@ extern c fn nativeGtkWindowSetIconName(
     p1 *const u8
 ) void as gtk_window_set_icon_name
 
+extern c fn nativeGtkWindowSetModal(
+    p0 *void,
+    p1 i32
+) void as gtk_window_set_modal
+
+extern c fn nativeGtkWindowSetResizable(
+    p0 *void,
+    p1 i32
+) void as gtk_window_set_resizable
+
 extern c fn nativeGtkWindowSetTitle(
     p0 *void,
     p1 *const u8
@@ -5673,12 +7437,30 @@ extern c fn nativeGtkWindowSetTitlebar(
     p1 *void
 ) void as gtk_window_set_titlebar
 
+extern c fn nativeGtkWindowSetTransientFor(
+    p0 *void,
+    p1 *void
+) void as gtk_window_set_transient_for
+
+extern c fn nativeGtkWindowUnfullscreen(
+    p0 *void
+) void as gtk_window_unfullscreen
+
 extern c fn nativeGtkWindowUnmaximize(p0 *void) void as gtk_window_unmaximize
 
 extern c fn nativeGtkWindowHandleSetChild(
     p0 *void,
     p1 *void
 ) void as gtk_window_handle_set_child
+
+extern c fn nativeGtkApplicationNew(
+    p0 *const u8,
+    p1 u32
+) *void as gtk_application_new
+
+extern c fn nativeGtkApplicationWindowNew(
+    p0 *void
+) *void as gtk_application_window_new
 
 extern c fn nativeGtkBoxNew(p0 i32, p1 i32) *void as gtk_box_new
 
@@ -5696,10 +7478,23 @@ extern c fn nativeGtkCenterBoxNew() *void as gtk_center_box_new
 
 extern c fn nativeGtkCssProviderNew() *void as gtk_css_provider_new
 
+extern c fn nativeGtkDragSourceNew() *void as gtk_drag_source_new
+
+extern c fn nativeGtkDropTargetNew(
+    p0 usize,
+    p1 u32
+) *void as gtk_drop_target_new
+
 extern c fn nativeGtkEntryNew() *void as gtk_entry_new
+
+extern c fn nativeGtkEventControllerFocusNew(
+) *void as gtk_event_controller_focus_new
 
 extern c fn nativeGtkEventControllerKeyNew(
 ) *void as gtk_event_controller_key_new
+
+extern c fn nativeGtkEventControllerMotionNew(
+) *void as gtk_event_controller_motion_new
 
 extern c fn nativeGtkFileDialogNew() *void as gtk_file_dialog_new
 
@@ -5729,11 +7524,19 @@ extern c fn nativeGtkListBoxRowNew() *void as gtk_list_box_row_new
 
 extern c fn nativeGtkOverlayNew() *void as gtk_overlay_new
 
+extern c fn nativeGtkPanedNew(p0 i32) *void as gtk_paned_new
+
+extern c fn nativeGtkPasswordEntryNew() *void as gtk_password_entry_new
+
 extern c fn nativeGtkPictureNewForPaintable(
     p0 *void
 ) *void as gtk_picture_new_for_paintable
 
 extern c fn nativeGtkPopoverNew() *void as gtk_popover_new
+
+extern c fn nativeGtkPopoverMenuNewFromModel(
+    p0 *void
+) *void as gtk_popover_menu_new_from_model
 
 extern c fn nativeGtkRevealerNew() *void as gtk_revealer_new
 
@@ -5744,6 +7547,12 @@ extern c fn nativeGtkSearchEntryNew() *void as gtk_search_entry_new
 extern c fn nativeGtkSeparatorNew(p0 i32) *void as gtk_separator_new
 
 extern c fn nativeGtkSettingsGetDefault() *void as gtk_settings_get_default
+
+extern c fn nativeGtkSpinButtonNewWithRange(
+    p0 f64,
+    p1 f64,
+    p2 f64
+) *void as gtk_spin_button_new_with_range
 
 extern c fn nativeGtkStackNew() *void as gtk_stack_new
 
@@ -5761,6 +7570,10 @@ extern c fn nativeGtkStyleContextRemoveProviderForDisplay(
 extern c fn nativeGtkTextViewNew() *void as gtk_text_view_new
 
 extern c fn nativeGtkUriLauncherNew(p0 *const u8) *void as gtk_uri_launcher_new
+
+extern c fn nativeGtkWidgetPaintableNew(
+    p0 *void
+) *void as gtk_widget_paintable_new
 
 extern c fn nativeGtkWindowNew() *void as gtk_window_new
 
