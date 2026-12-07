@@ -67,3 +67,41 @@ fn SchemaKeyType(id String, key String) String {
         return kind
     }
 }
+
+extern c fn nativeSettingsGetValue(
+    settings *void,
+    key *const u8
+) *void as g_settings_get_value
+
+extern c fn nativeSettingsSetValue(
+    settings *void,
+    key *const u8,
+    value *void
+) i32 as g_settings_set_value
+
+// Returns the GVariant of a settings key, owned by the caller.
+//
+// SAFETY: the caller releases the returned value with g_variant_unref.
+fn SettingsValue(settings Settings, key String) *void {
+    const name = glib.NewCText(key)
+    // SAFETY: the settings object is alive for the call.
+    unsafe {
+        return nativeSettingsGetValue(settings.Pointer(), name.Pointer())
+    }
+}
+
+// Sets a settings key to a GVariant; tells whether it was written.
+//
+// SAFETY: the value must be a live GVariant of the key type; a floating
+// value is consumed, a held one gains a reference.
+fn SetSettingsValue(settings Settings, key String, value *void) bool {
+    const name = glib.NewCText(key)
+    // SAFETY: the settings object and the value are alive for the call.
+    unsafe {
+        return nativeSettingsSetValue(
+            settings.Pointer(),
+            name.Pointer(),
+            value
+        ) != 0
+    }
+}
