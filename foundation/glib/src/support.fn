@@ -156,6 +156,8 @@ extern c fn nativeQueuePop(queue *void) *void as g_async_queue_try_pop
 
 extern c fn nativeQueueUnref(queue *void) void as g_async_queue_unref
 
+extern c fn nativeObjectUnref(instance *void) void as g_object_unref
+
 extern c fn nativeWakeup(context *void) void as g_main_context_wakeup
 
 // Carries one queued message: a code and an optional native instance.
@@ -210,8 +212,17 @@ struct Queue {
     }
 
     fn drop(&self) void {
-        // SAFETY: the owner releases its single reference once.
+        // SAFETY: pending messages own their storage and item reference.
         unsafe {
+            var pending = nativeQueuePop(self.pointer)
+            while !isNull(pending) {
+                const message = *pointerCast<*Message>(pending)
+                if !isNull(message.Item) {
+                    nativeObjectUnref(message.Item)
+                }
+                nativeFree(pending)
+                pending = nativeQueuePop(self.pointer)
+            }
             nativeQueueUnref(self.pointer)
         }
     }
