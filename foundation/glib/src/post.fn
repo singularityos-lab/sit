@@ -1,0 +1,27 @@
+package sit.glib
+
+// Posts messages to a queue from any thread.
+//
+// It holds only the address of the queue, so a task running on a worker
+// thread can carry it. The queue must outlive every task that posts.
+struct QueuePost {
+    address usize
+
+    // Posts a message without an instance and wakes the main loop.
+    fn Push(self, code u64) void {
+        // SAFETY: the owner keeps the queue alive while tasks post to it.
+        unsafe {
+            const queue = QueueRef {
+                pointer = pointerFromAddress<*void>(self.address)
+            }
+            queue.Push(code, null<*void>())
+        }
+    }
+}
+
+methods QueueRef {
+    // Returns a handle worker tasks can carry to post messages.
+    fn Post(self) QueuePost {
+        QueuePost { address = pointerAddress(self.pointer) }
+    }
+}
