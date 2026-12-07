@@ -1,0 +1,337 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn callableNamespace(item callable) String {
+    if text.Contains(item.owner, ".") return namespaceOf(item.owner)
+    text.Copy(item.owner)
+}
+
+fn emitEnum(&out output, world universe, home String, index i32) void {
+    const fq = world.typeNames.At(index)
+    const name = shortName(fq)
+    const members = texts.Split(world.typeMembers.At(index), 44)
+    out.lines.Append("")
+    const fallback = "Values of " + name + "."
+    docLines(&out.lines, "", world.typeDocs.At(index), fallback)
+    out.lines.Append("enum " + name + " {")
+    var seen = texts.NewList()
+    var position = 0
+    while position < members.Len() {
+        const variant = memberName(members.At(position))
+        position += 1
+        if seen.Contains(variant) continue
+        out.lines.Append("    // The " + variant + " value.")
+        out.lines.Append("    " + variant)
+        seen.Append(text.Copy(variant))
+    }
+    out.lines.Append("}")
+    emitEnumValue(&out, name, members)
+    emitEnumFrom(&out, name, members)
+}
+
+fn memberName(member String) String {
+    const halves = texts.Cut(member, "=")
+    pascal(halves.Before)
+}
+
+fn memberValue(member String) String {
+    const halves = texts.Cut(member, "=")
+    text.Copy(halves.After)
+}
+
+fn emitEnumValue(&out output, name String, members texts.List) void {
+    out.lines.Append("")
+    out.lines.Append("// Returns the native value of a " + name + ".")
+    out.lines.Append("fn " + name + "Value(value " + name + ") i32 {")
+    out.lines.Append("    match value {")
+    var seen = texts.NewList()
+    var position = 0
+    while position < members.Len() {
+        const member = members.At(position)
+        position += 1
+        const variant = memberName(member)
+        if seen.Contains(variant) continue
+        seen.Append(text.Copy(variant))
+        out.lines.Append("        " + variant + ": " + memberValue(member))
+    }
+    out.lines.Append("    }")
+    out.lines.Append("}")
+}
+
+fn emitEnumFrom(&out output, name String, members texts.List) void {
+    out.lines.Append("")
+    out.lines.Append("// Returns the " + name + " for a native value.")
+    out.lines.Append("fn " + name + "From(value i32) " + name + " {")
+    var values = texts.NewList()
+    values.Append(memberValue(members.At(0)))
+    var position = 1
+    var checks = 0
+    var chunk = 1
+    while position < members.Len() {
+        const member = members.At(position)
+        position += 1
+        if values.Contains(memberValue(member)) continue
+        values.Append(memberValue(member))
+        if checks == 6 {
+            chunk += 1
+            const helperName = lowerFirst(name) + "From" + number(chunk)
+            out.lines.Append("    " + helperName + "(value)")
+            out.lines.Append("}")
+            out.lines.Append("")
+            out.lines.Append(
+                "fn " + helperName + "(value i32) " + name + " {"
+            )
+            checks = 0
+        }
+        checks += 1
+        out.lines.Append(
+            "    if value == " + memberValue(member) + " return ." +
+            memberName(member)
+        )
+    }
+    out.lines.Append("    ." + memberName(members.At(0)))
+    out.lines.Append("}")
+}
+
+fn emitFlags(&out output, world universe, index i32) void {
+    const name = shortName(world.typeNames.At(index))
+    const members = texts.Split(world.typeMembers.At(index), 44)
+    var position = 0
+    while position < members.Len() {
+        const member = members.At(position)
+        position += 1
+        out.lines.Append("")
+        out.lines.Append(
+            "// The " + memberName(member) + " flag of " + name + "."
+        )
+        out.lines.Append(
+            "fn " + name + memberName(member) + "() u32 {"
+        )
+        out.lines.Append("    " + memberValue(member))
+        out.lines.Append("}")
+    }
+}
+
+fn parentContracts(world universe, home String, index i32) texts.List {
+    var out = texts.NewList()
+    const fq = world.typeNames.At(index)
+    const parent = world.typeParents.At(index)
+    if parent != "" && isWanted(world, parent) {
+        out.Append(contractName(world, home, parent))
+    }
+    if world.typeKinds.Is(index, "interface") {
+        out.Append(contractName(world, home, "GObject.Object"))
+    }
+    const interfaces = texts.Split(world.typeInterfaces.At(index), 44)
+    var position = 0
+    while position < interfaces.Len() {
+        const name = interfaces.At(position)
+        position += 1
+        if name != "" && isWanted(world, name) && name != fq {
+            out.Append(contractName(world, home, name))
+        }
+    }
+    out
+}
+
+fn emitContract(&out output, world universe, home String, index i32) void {
+    const fq = world.typeNames.At(index)
+    const name = shortName(fq)
+    const parents = parentContracts(world, home, index)
+    out.lines.Append("")
+    docLines(
+        &out.lines,
+        "",
+        world.typeDocs.At(index),
+        "Operations of " + name + "."
+    )
+    var head = "contract Is" + name
+    if parents.Len() > 0 {
+        head = head + " extends " + texts.Join(parents, ", ")
+    }
+    out.lines.Append(head + " {")
+    if parents.Len() == 0 {
+        out.lines.Append("    // Returns the native instance.")
+        out.lines.Append("    fn Pointer(self) *void")
+    }
+    emitMembers(&out, world, home, fq)
+    out.lines.Append("}")
+    emitWrapper(&out, world, home, name)
+}
+
+fn emitMembers(&out output, world universe, home String, fq String) void {
+    var position = 0
+    while position < world.callables.Len() {
+        const item = decodeCallable(world.callables.At(position))
+        position += 1
+        if item.owner != fq continue
+        if item.kind == "method" && world.wantedCalls.Contains(item.cName) {
+            emitCallable(&out, world, home, "    ", item, pascal(item.name))
+            continue
+        }
+        const signal = fq + "::" + item.name
+        if item.kind == "signal" && world.wantedSignals.Contains(signal) {
+            emitSignal(&out, world, home, item)
+        }
+    }
+}
+
+fn emitWrapper(
+    &out output,
+    world universe,
+    home String,
+    name String
+) void {
+    const unref = helper(world, home, "GObject", "Unref")
+    const owning = helper(world, home, "GObject", "Own")
+    out.lines.Append("")
+    out.lines.Append("// Holds one reference to a native " + name + ".")
+    out.lines.Append("struct " + name + " implements Is" + name + " {")
+    out.lines.Append("    handle *void")
+    out.lines.Append("")
+    out.lines.Append("    // Returns the native instance.")
+    out.lines.Append("    //")
+    out.lines.Append(
+        "    // SAFETY: the pointer is valid while this wrapper is alive."
+    )
+    out.lines.Append("    fn Pointer(self) *void {")
+    out.lines.Append("        self.handle")
+    out.lines.Append("    }")
+    out.lines.Append("")
+    out.lines.Append("    // Tells that the wrapper holds no instance.")
+    out.lines.Append("    fn IsNull(self) bool {")
+    out.lines.Append("        isNull(self.handle)")
+    out.lines.Append("    }")
+    out.lines.Append("")
+    out.lines.Append("    fn drop(&self) void {")
+    out.lines.Append("        " + unref + "(self.handle)")
+    out.lines.Append("    }")
+    out.lines.Append("}")
+    out.lines.Append("")
+    out.lines.Append(
+        "// Wraps a native " +
+        name +
+        ", taking its reference when full."
+    )
+    out.lines.Append("//")
+    out.lines.Append(
+        "// SAFETY: the pointer must be a live " +
+        name +
+        " instance."
+    )
+    out.lines.Append(
+        "fn " +
+        name +
+        "From(pointer *void, full bool) " +
+        name +
+        " {"
+    )
+    out.lines.Append(
+        "    " +
+        name +
+        " { handle = " +
+        owning +
+        "(pointer, full) }"
+    )
+    out.lines.Append("}")
+    emitOptional(&out, name)
+}
+
+fn emitOptional(&out output, name String) void {
+    out.lines.Append("")
+    out.lines.Append("// Wraps a native " + name + " that may be null.")
+    out.lines.Append("//")
+    out.lines.Append(
+        "// SAFETY: the pointer must be null or a live " +
+        name +
+        "."
+    )
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "FromOptional",
+        pointerParams(),
+        " Option<" + name + "> {"
+    )
+    out.lines.Append("    if isNull(pointer) return .None")
+    out.lines.Append("    .Some(" + name + "From(pointer, full))")
+    out.lines.Append("}")
+    out.lines.Append("")
+    out.lines.Append(
+        "// Wraps a borrowed native " +
+        name +
+        " that may be null."
+    )
+    out.lines.Append("//")
+    out.lines.Append(
+        "// A null pointer gives a wrapper whose IsNull answers true."
+    )
+    out.lines.Append("//")
+    out.lines.Append(
+        "// SAFETY: the pointer must be null or a live " +
+        name +
+        "."
+    )
+    out.lines.Append(
+        "fn " +
+        name +
+        "FromNullable(pointer *void) " +
+        name +
+        " {"
+    )
+    out.lines.Append(
+        "    if isNull(pointer) return " +
+        name +
+        " { handle = pointer }"
+    )
+    out.lines.Append("    " + name + "From(pointer, false)")
+    out.lines.Append("}")
+}
+
+fn pointerParams() texts.List {
+    var out = texts.NewList()
+    out.Append("pointer *void")
+    out.Append("full bool")
+    out
+}
+
+fn emitSignal(
+    &out output,
+    world universe,
+    home String,
+    item callable
+) void {
+    const shape = buildTrampoline(world, home, item, .Some("*void"))
+    if !shape.ok {
+        out.skipped.Append(item.owner + "::" + item.name)
+        return
+    }
+    const connect = helper(world, home, "GObject", "Connect")
+    out.lines.Append("")
+    docLines(&out.lines, "    ", item.doc, "Connects " + item.name + ".")
+    out.lines.Append(
+        "    fn Connect" + pascal(item.name) + "("
+    )
+    out.lines.Append("        self,")
+    out.lines.Append("        $handler " + shape.handlerType)
+    out.lines.Append("    ) u64 {")
+    trampolineLines(&out.lines, "        ", "callback", "handler", shape)
+    out.lines.Append("        const native = $callback.IntoNative()")
+    out.lines.Append("        " + connect + "(")
+    out.lines.Append("            self.Pointer(),")
+    out.lines.Append("            \"" + item.name + "\",")
+    out.lines.Append("            pointerAddress(native.Function),")
+    out.lines.Append("            native.Data,")
+    out.lines.Append("            pointerAddress(native.Destroy)")
+    out.lines.Append("        )")
+    out.lines.Append("    }")
+}
+
+fn lowerFirst(value String) String {
+    const first = texts.ByteAt(value, 0)
+    if first < 65 || first > 90 return text.Copy(value)
+    texts.FromCode(first + 32) +
+        texts.Slice(value, 1, text.ByteLen(value))
+}

@@ -1,0 +1,122 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct universe {
+    namespaces texts.List
+    packages texts.List
+    typeNames texts.List
+    typeKinds texts.List
+    typeCTypes texts.List
+    typeParents texts.List
+    typeInterfaces texts.List
+    typeMembers texts.List
+    typeDocs texts.List
+    callables texts.List
+    wantedTypes texts.List
+    wantedCalls texts.List
+    wantedSignals texts.List
+    libraries texts.List
+}
+
+fn newUniverse() universe {
+    universe {
+        namespaces = texts.NewList()
+        packages = texts.NewList()
+        typeNames = texts.NewList()
+        typeKinds = texts.NewList()
+        typeCTypes = texts.NewList()
+        typeParents = texts.NewList()
+        typeInterfaces = texts.NewList()
+        typeMembers = texts.NewList()
+        typeDocs = texts.NewList()
+        callables = texts.NewList()
+        wantedTypes = texts.NewList()
+        wantedCalls = texts.NewList()
+        wantedSignals = texts.NewList()
+        libraries = texts.NewList()
+    }
+}
+
+fn appendAll(&target texts.List, source texts.List) void {
+    var index = 0
+    while index < source.Len() {
+        target.Append(source.At(index))
+        index += 1
+    }
+}
+
+fn merge(&world universe, source repository, packageName String) void {
+    world.namespaces.Append(text.Copy(source.namespace))
+    world.packages.Append(text.Copy(packageName))
+    appendAll(&world.typeNames, source.typeNames)
+    appendAll(&world.typeKinds, source.typeKinds)
+    appendAll(&world.typeCTypes, source.typeCTypes)
+    appendAll(&world.typeParents, source.typeParents)
+    appendAll(&world.typeInterfaces, source.typeInterfaces)
+    appendAll(&world.typeMembers, source.typeMembers)
+    appendAll(&world.typeDocs, source.typeDocs)
+    appendAll(&world.callables, source.callables)
+}
+
+fn typeIndex(world universe, fq String) i32 {
+    world.typeNames.Find(fq)
+}
+
+fn kindOf(world universe, fq String) String {
+    const index = typeIndex(world, fq)
+    if index < 0 return ""
+    world.typeKinds.At(index)
+}
+
+fn isWanted(world universe, fq String) bool {
+    world.wantedTypes.Contains(fq)
+}
+
+fn isObjectType(world universe, fq String) bool {
+    if !isWanted(world, fq) return false
+    const kind = kindOf(world, fq)
+    kind == "class" || kind == "interface"
+}
+
+fn isEnumType(world universe, fq String) bool {
+    isWanted(world, fq) && kindOf(world, fq) == "enumeration"
+}
+
+fn isFlagsType(world universe, fq String) bool {
+    kindOf(world, fq) == "bitfield"
+}
+
+fn packageOf(world universe, namespace String) String {
+    const index = world.namespaces.Find(namespace)
+    if index < 0 return ""
+    world.packages.At(index)
+}
+
+fn reference(world universe, home String, fq String) String {
+    const namespace = namespaceOf(fq)
+    if namespace == home return shortName(fq)
+    packageOf(world, namespace) + "." + shortName(fq)
+}
+
+fn helper(world universe, home String, namespace String, name String) String {
+    if namespace == home return text.Copy(name)
+    packageOf(world, namespace) + "." + name
+}
+
+fn parentTypeOf(world universe, fq String) String {
+    const index = typeIndex(world, fq)
+    if index < 0 return ""
+    world.typeParents.At(index)
+}
+
+fn findCallback(world universe, fq String) Option<callable> {
+    var index = 0
+    while index < world.callables.Len() {
+        const item = decodeCallable(world.callables.At(index))
+        index += 1
+        if item.kind == "callback" && item.owner == fq return .Some(item)
+    }
+    .None
+}

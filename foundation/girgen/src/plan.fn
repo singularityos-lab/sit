@@ -1,0 +1,169 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct plan {
+    ok bool
+    unset bool
+    reason String
+    apiParams texts.List
+    externParams texts.List
+    prelude texts.List
+    arguments texts.List
+}
+
+fn emptyPlan() plan {
+    plan {
+        ok = true
+        unset = false
+        reason = ""
+        apiParams = texts.NewList()
+        externParams = texts.NewList()
+        prelude = texts.NewList()
+        arguments = texts.NewList()
+    }
+}
+
+fn hasInstance(item callable) bool {
+    item.kind == "method"
+}
+
+fn offset(item callable) i32 {
+    if hasInstance(item) return 1
+    0
+}
+
+fn roles(world universe, item callable) texts.List {
+    var out = texts.NewList()
+    var index = 0
+    while index < item.params.Len() {
+        out.Append("")
+        index += 1
+    }
+    index = 0
+    while index < item.params.Len() {
+        const entry = paramAt(item, index)
+        if kindOf(world, entry.typeName) == "callback" {
+            markRole(&out, entry.closure + offset(item), "data")
+            markRole(&out, entry.destroy + offset(item), "destroy")
+        }
+        index += 1
+    }
+    out
+}
+
+fn markRole(&out texts.List, index i32, role String) void {
+    if index < 0 || index >= out.Len() return
+    out.Set(index, text.Copy(role))
+}
+
+fn fail(&target plan, reason String) void {
+    target.ok = false
+    target.reason = text.Copy(reason)
+}
+
+fn planCallable(
+    world universe,
+    home String,
+    item callable,
+    unset bool
+) plan {
+    var target = emptyPlan()
+    target.unset = unset
+    const kinds = roles(world, item)
+    var index = 0
+    while index < item.params.Len() {
+        target.arguments.Append("")
+        index += 1
+    }
+    index = 0
+    while index < item.params.Len() && target.ok {
+        const entry = paramAt(item, index)
+        planParam(&target, world, home, item, entry, index, kinds.At(index))
+        index += 1
+    }
+    if item.throws {
+        target.externParams.Append("error **void")
+    }
+    if !supportedValue(world, item.result) {
+        fail(&target, "result " + item.result.typeName)
+    }
+    target
+}
+
+fn externName(index i32) String {
+    "p" + number(index)
+}
+
+fn planParam(
+    &target plan,
+    world universe,
+    home String,
+    item callable,
+    entry param,
+    index i32,
+    role String
+) void {
+    const slot = externName(index)
+    if index == 0 && hasInstance(item) {
+        target.externParams.Append(slot + " *void")
+        target.arguments.Set(0, "self.Pointer()")
+        return
+    }
+    if role == "data" {
+        target.externParams.Append(slot + " *void")
+        return
+    }
+    if role == "destroy" {
+        target.externParams.Append(slot + " extern c fn(*void) void")
+        return
+    }
+    if entry.direction != "in" {
+        fail(&target, "direction " + entry.direction)
+        return
+    }
+    if kindOf(world, entry.typeName) == "callback" {
+        planCallback(&target, world, home, item, entry, index)
+        return
+    }
+    planValue(&target, world, home, entry, index)
+}
+
+fn planValue(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    if !supportedValue(world, entry) || entry.typeName == "none" {
+        fail(&target, "parameter " + entry.typeName)
+        return
+    }
+    target.externParams.Append(externName(index) + " " + abiType(world, entry))
+    if target.unset && entry.nullable && isObjectType(world, entry.typeName) {
+        target.arguments.Set(index, "null<*void>()")
+        return
+    }
+    const name = camel(entry.name)
+    target.apiParams.Append(name + " " + apiType(world, home, entry, true))
+    target.arguments.Set(index, argumentExpression(world, home, entry, name))
+    if isText(entry) {
+        target.prelude.Append(textPrelude(world, home, entry, name))
+    }
+}
+
+fn textPrelude(
+    world universe,
+    home String,
+    entry param,
+    name String
+) String {
+    var function = "NewCText"
+    if entry.nullable {
+        function = "NewCTextOrNull"
+    }
+    "const " + name + "Text = " + helper(world, home, "GLib", function) +
+        "(" + name + ")"
+}

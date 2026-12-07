@@ -1,0 +1,96 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn nativeRefSink(instance *void) *void as g_object_ref_sink
+
+extern c fn nativeRef(instance *void) *void as g_object_ref
+
+extern c fn nativeUnref(instance *void) void as g_object_unref
+
+extern c fn nativeIsFloating(instance *void) i32 as g_object_is_floating
+
+extern c fn nativeConnect(
+    instance *void,
+    signal *const u8,
+    handler *void,
+    data *void,
+    destroy *void,
+    flags u32
+) u64 as g_signal_connect_data
+
+extern c fn nativeDisconnect(
+    instance *void,
+    handler u64
+) void as g_signal_handler_disconnect
+
+// Takes a reference on a native instance for a wrapper.
+//
+// A transfer-none instance is referenced, a floating one is sunk, and a
+// transfer-full instance is adopted.
+//
+// SAFETY: the pointer must be a live GObject instance.
+fn Own(pointer *void, full bool) *void {
+    // SAFETY: the caller passes a live GObject instance.
+    unsafe {
+        if !full return nativeRefSink(pointer)
+        if nativeIsFloating(pointer) != 0 return nativeRefSink(pointer)
+        return pointer
+    }
+}
+
+// Adds a reference for a call that takes ownership of an instance.
+//
+// SAFETY: the pointer must be a live GObject instance.
+fn Ref(pointer *void) *void {
+    // SAFETY: the caller passes a live GObject instance.
+    unsafe {
+        return nativeRef(pointer)
+    }
+}
+
+// Releases the reference a wrapper holds.
+//
+// SAFETY: the pointer must be a live GObject instance owned by the caller.
+fn Unref(pointer *void) void {
+    if isNull(pointer) return
+    // SAFETY: the caller owns one reference.
+    unsafe {
+        nativeUnref(pointer)
+    }
+}
+
+// Connects a native trampoline to a signal and returns the handler id.
+//
+// SAFETY: function and destroy must be the addresses of a trampoline and
+// its release function for data, as produced by cCallback.
+fn Connect(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize
+) u64 {
+    const name = glib.NewCText(signal)
+    // SAFETY: GObject calls destroy once for the transferred cCallback.
+    unsafe {
+        return nativeConnect(
+            instance,
+            name.Pointer(),
+            pointerFromAddress<*void>(function),
+            data,
+            pointerFromAddress<*void>(destroy),
+            0
+        )
+    }
+}
+
+// Disconnects a signal handler.
+//
+// SAFETY: the pointer must be the live instance the handler belongs to.
+fn Disconnect(instance *void, handler u64) void {
+    // SAFETY: the caller passes the live instance and its handler id.
+    unsafe {
+        nativeDisconnect(instance, handler)
+    }
+}

@@ -1,0 +1,337 @@
+package sit.gdk
+
+import sit.glib
+import sit.gobject
+
+// Represents data shared between applications or inside an application.
+contract IsClipboard extends gobject.IsObject {
+}
+
+// Holds one reference to a native Clipboard.
+struct Clipboard implements IsClipboard {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Clipboard, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Clipboard instance.
+fn ClipboardFrom(pointer *void, full bool) Clipboard {
+    Clipboard { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Clipboard that may be null.
+//
+// SAFETY: the pointer must be null or a live Clipboard.
+fn ClipboardFromOptional(pointer *void, full bool) Option<Clipboard> {
+    if isNull(pointer) return .None
+    .Some(ClipboardFrom(pointer, full))
+}
+
+// Wraps a borrowed native Clipboard that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Clipboard.
+fn ClipboardFromNullable(pointer *void) Clipboard {
+    if isNull(pointer) return Clipboard { handle = pointer }
+    ClipboardFrom(pointer, false)
+}
+
+// A representation of a workstation.
+contract IsDisplay extends gobject.IsObject {
+
+    // Gets the clipboard used for copy/paste operations.
+    fn GetClipboard(self) Clipboard {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGdkDisplayGetClipboard(self.Pointer())
+            return ClipboardFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native Display.
+struct Display implements IsDisplay {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Display, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Display instance.
+fn DisplayFrom(pointer *void, full bool) Display {
+    Display { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Display that may be null.
+//
+// SAFETY: the pointer must be null or a live Display.
+fn DisplayFromOptional(pointer *void, full bool) Option<Display> {
+    if isNull(pointer) return .None
+    .Some(DisplayFrom(pointer, full))
+}
+
+// Wraps a borrowed native Display that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Display.
+fn DisplayFromNullable(pointer *void) Display {
+    if isNull(pointer) return Display { handle = pointer }
+    DisplayFrom(pointer, false)
+}
+
+// The NoModifierMask flag of ModifierType.
+fn ModifierTypeNoModifierMask() u32 {
+    0
+}
+
+// The ShiftMask flag of ModifierType.
+fn ModifierTypeShiftMask() u32 {
+    1
+}
+
+// The LockMask flag of ModifierType.
+fn ModifierTypeLockMask() u32 {
+    2
+}
+
+// The ControlMask flag of ModifierType.
+fn ModifierTypeControlMask() u32 {
+    4
+}
+
+// The AltMask flag of ModifierType.
+fn ModifierTypeAltMask() u32 {
+    8
+}
+
+// The Button1Mask flag of ModifierType.
+fn ModifierTypeButton1Mask() u32 {
+    256
+}
+
+// The Button2Mask flag of ModifierType.
+fn ModifierTypeButton2Mask() u32 {
+    512
+}
+
+// The Button3Mask flag of ModifierType.
+fn ModifierTypeButton3Mask() u32 {
+    1024
+}
+
+// The Button4Mask flag of ModifierType.
+fn ModifierTypeButton4Mask() u32 {
+    2048
+}
+
+// The Button5Mask flag of ModifierType.
+fn ModifierTypeButton5Mask() u32 {
+    4096
+}
+
+// The SuperMask flag of ModifierType.
+fn ModifierTypeSuperMask() u32 {
+    67108864
+}
+
+// The HyperMask flag of ModifierType.
+fn ModifierTypeHyperMask() u32 {
+    134217728
+}
+
+// The MetaMask flag of ModifierType.
+fn ModifierTypeMetaMask() u32 {
+    268435456
+}
+
+// An interface for content that can be painted.
+contract IsPaintable extends gobject.IsObject {
+}
+
+// Holds one reference to a native Paintable.
+struct Paintable implements IsPaintable {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Paintable, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Paintable instance.
+fn PaintableFrom(pointer *void, full bool) Paintable {
+    Paintable { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Paintable that may be null.
+//
+// SAFETY: the pointer must be null or a live Paintable.
+fn PaintableFromOptional(pointer *void, full bool) Option<Paintable> {
+    if isNull(pointer) return .None
+    .Some(PaintableFrom(pointer, full))
+}
+
+// Wraps a borrowed native Paintable that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Paintable.
+fn PaintableFromNullable(pointer *void) Paintable {
+    if isNull(pointer) return Paintable { handle = pointer }
+    PaintableFrom(pointer, false)
+}
+
+// Refers to pixel data in various forms.
+contract IsTexture extends gobject.IsObject, IsPaintable {
+
+    // Returns the height of the @texture, in pixels.
+    fn GetHeight(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGdkTextureGetHeight(self.Pointer())
+            return raw
+        }
+    }
+
+    // Returns the width of @texture, in pixels.
+    fn GetWidth(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGdkTextureGetWidth(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native Texture.
+struct Texture implements IsTexture {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Texture, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Texture instance.
+fn TextureFrom(pointer *void, full bool) Texture {
+    Texture { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Texture that may be null.
+//
+// SAFETY: the pointer must be null or a live Texture.
+fn TextureFromOptional(pointer *void, full bool) Option<Texture> {
+    if isNull(pointer) return .None
+    .Some(TextureFrom(pointer, full))
+}
+
+// Wraps a borrowed native Texture that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Texture.
+fn TextureFromNullable(pointer *void) Texture {
+    if isNull(pointer) return Texture { handle = pointer }
+    TextureFrom(pointer, false)
+}
+
+// Gets the default `GdkDisplay`.
+fn DisplayGetDefault() Option<Display> {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGdkDisplayGetDefault()
+        return DisplayFromOptional(raw, false)
+    }
+}
+
+// Creates a new texture by loading an image from a file.
+fn NewTextureFromFilename(path String) Result<Texture, glib.Error> {
+    const pathText = glib.NewCText(path)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGdkTextureNewFromFilename(
+            pathText.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        return .Ok(TextureFrom(raw, true))
+    }
+}
+
+extern c fn nativeGdkDisplayGetClipboard(
+    p0 *void
+) *void as gdk_display_get_clipboard
+
+extern c fn nativeGdkTextureGetHeight(p0 *void) i32 as gdk_texture_get_height
+
+extern c fn nativeGdkTextureGetWidth(p0 *void) i32 as gdk_texture_get_width
+
+extern c fn nativeGdkDisplayGetDefault() *void as gdk_display_get_default
+
+extern c fn nativeGdkTextureNewFromFilename(
+    p0 *const u8,
+    error **void
+) *void as gdk_texture_new_from_filename

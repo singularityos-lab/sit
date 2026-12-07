@@ -1,0 +1,151 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct param {
+    name String
+    typeName String
+    cType String
+    direction String
+    transfer String
+    nullable bool
+    closure i32
+    destroy i32
+    scope String
+    array bool
+    varargs bool
+}
+
+struct callable {
+    kind String
+    owner String
+    name String
+    cName String
+    throws bool
+    doc String
+    result param
+    params texts.List
+}
+
+fn fieldSeparator() u64 {
+    31
+}
+
+fn recordSeparator() u64 {
+    30
+}
+
+fn emptyParam() param {
+    param {
+        name = ""
+        typeName = ""
+        cType = ""
+        direction = "in"
+        transfer = "none"
+        nullable = false
+        closure = -1
+        destroy = -1
+        scope = ""
+        array = false
+        varargs = false
+    }
+}
+
+fn flag(value bool) String {
+    if value return "1"
+    "0"
+}
+
+fn number(value i32) String {
+    const widened = u64.From(value) else {
+        return "-1"
+    }
+    texts.FormatUnsigned(widened, 10)
+}
+
+fn parsed(value String) i32 {
+    if value == "" || value == "-1" return -1
+    const decoded = texts.ParseUnsigned(value, 10, 31) else {
+        return -1
+    }
+    const narrowed = i32.From(decoded) else {
+        return -1
+    }
+    narrowed
+}
+
+fn encodeParam(item param) String {
+    var fields = texts.NewList()
+    fields.Append(text.Copy(item.name))
+    fields.Append(text.Copy(item.typeName))
+    fields.Append(text.Copy(item.cType))
+    fields.Append(text.Copy(item.direction))
+    fields.Append(text.Copy(item.transfer))
+    fields.Append(flag(item.nullable))
+    fields.Append(number(item.closure))
+    fields.Append(number(item.destroy))
+    fields.Append(text.Copy(item.scope))
+    fields.Append(flag(item.array))
+    fields.Append(flag(item.varargs))
+    texts.Join(fields, texts.FromCode(fieldSeparator()))
+}
+
+fn decodeParam(value String) param {
+    const fields = texts.Split(value, fieldSeparator())
+    if fields.Len() < 11 return emptyParam()
+    param {
+        name = fields.At(0)
+        typeName = fields.At(1)
+        cType = fields.At(2)
+        direction = fields.At(3)
+        transfer = fields.At(4)
+        nullable = fields.Is(5, "1")
+        closure = parsed(fields.At(6))
+        destroy = parsed(fields.At(7))
+        scope = fields.At(8)
+        array = fields.Is(9, "1")
+        varargs = fields.Is(10, "1")
+    }
+}
+
+fn encodeCallable(item callable) String {
+    var fields = texts.NewList()
+    fields.Append(text.Copy(item.kind))
+    fields.Append(text.Copy(item.owner))
+    fields.Append(text.Copy(item.name))
+    fields.Append(text.Copy(item.cName))
+    fields.Append(flag(item.throws))
+    fields.Append(text.Copy(item.doc))
+    fields.Append(encodeParam(item.result))
+    var index = 0
+    while index < item.params.Len() {
+        fields.Append(item.params.At(index))
+        index += 1
+    }
+    texts.Join(fields, texts.FromCode(recordSeparator()))
+}
+
+fn decodeCallable(value String) callable {
+    const fields = texts.Split(value, recordSeparator())
+    var params = texts.NewList()
+    var index = 7
+    while index < fields.Len() {
+        params.Append(fields.At(index))
+        index += 1
+    }
+    callable {
+        kind = fields.At(0)
+        owner = fields.At(1)
+        name = fields.At(2)
+        cName = fields.At(3)
+        throws = fields.Is(4, "1")
+        doc = fields.At(5)
+        result = decodeParam(fields.At(6))
+        params = params
+    }
+}
+
+fn paramAt(item callable, index i32) param {
+    decodeParam(item.params.At(index))
+}

@@ -1,0 +1,212 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+
+// `GAsyncResult` provides a base class for implementing asynchronous function
+// results.
+contract IsAsyncResult extends gobject.IsObject {
+}
+
+// Holds one reference to a native AsyncResult.
+struct AsyncResult implements IsAsyncResult {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native AsyncResult, taking its reference when full.
+//
+// SAFETY: the pointer must be a live AsyncResult instance.
+fn AsyncResultFrom(pointer *void, full bool) AsyncResult {
+    AsyncResult { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native AsyncResult that may be null.
+//
+// SAFETY: the pointer must be null or a live AsyncResult.
+fn AsyncResultFromOptional(pointer *void, full bool) Option<AsyncResult> {
+    if isNull(pointer) return .None
+    .Some(AsyncResultFrom(pointer, full))
+}
+
+// Wraps a borrowed native AsyncResult that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live AsyncResult.
+fn AsyncResultFromNullable(pointer *void) AsyncResult {
+    if isNull(pointer) return AsyncResult { handle = pointer }
+    AsyncResultFrom(pointer, false)
+}
+
+// `GCancellable` allows operations to be cancelled.
+contract IsCancellable extends gobject.IsObject {
+
+    // Will set @cancellable to cancelled, and will emit the
+    // #GCancellable::cancelled signal.
+    fn Cancel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGCancellableCancel(self.Pointer())
+        }
+    }
+}
+
+// Holds one reference to a native Cancellable.
+struct Cancellable implements IsCancellable {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Cancellable, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Cancellable instance.
+fn CancellableFrom(pointer *void, full bool) Cancellable {
+    Cancellable { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Cancellable that may be null.
+//
+// SAFETY: the pointer must be null or a live Cancellable.
+fn CancellableFromOptional(pointer *void, full bool) Option<Cancellable> {
+    if isNull(pointer) return .None
+    .Some(CancellableFrom(pointer, full))
+}
+
+// Wraps a borrowed native Cancellable that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Cancellable.
+fn CancellableFromNullable(pointer *void) Cancellable {
+    if isNull(pointer) return Cancellable { handle = pointer }
+    CancellableFrom(pointer, false)
+}
+
+// `GFile` is a high level abstraction for manipulating files on a virtual file
+// system.
+contract IsFile extends gobject.IsObject {
+
+    // Gets the base name (the last component of the path) for a given #GFile.
+    fn GetBasename(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGFileGetBasename(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Gets the local pathname for #GFile, if one exists.
+    fn GetPath(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGFileGetPath(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+}
+
+// Holds one reference to a native File.
+struct File implements IsFile {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native File, taking its reference when full.
+//
+// SAFETY: the pointer must be a live File instance.
+fn FileFrom(pointer *void, full bool) File {
+    File { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native File that may be null.
+//
+// SAFETY: the pointer must be null or a live File.
+fn FileFromOptional(pointer *void, full bool) Option<File> {
+    if isNull(pointer) return .None
+    .Some(FileFrom(pointer, full))
+}
+
+// Wraps a borrowed native File that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live File.
+fn FileFromNullable(pointer *void) File {
+    if isNull(pointer) return File { handle = pointer }
+    FileFrom(pointer, false)
+}
+
+// Creates a new #GCancellable object.
+fn NewCancellable() Cancellable {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGCancellableNew()
+        return CancellableFrom(raw, true)
+    }
+}
+
+// Constructs a #GFile for a given path.
+fn FileNewForPath(path String) File {
+    const pathText = glib.NewCText(path)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFileNewForPath(pathText.Pointer())
+        return FileFrom(raw, true)
+    }
+}
+
+extern c fn nativeGCancellableCancel(p0 *void) void as g_cancellable_cancel
+
+extern c fn nativeGFileGetBasename(p0 *void) *u8 as g_file_get_basename
+
+extern c fn nativeGFileGetPath(p0 *void) *u8 as g_file_get_path
+
+extern c fn nativeGCancellableNew() *void as g_cancellable_new
+
+extern c fn nativeGFileNewForPath(p0 *const u8) *void as g_file_new_for_path

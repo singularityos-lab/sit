@@ -1,0 +1,63 @@
+package sit.gtk
+
+import sit.glib
+
+extern c fn nativeBufferBounds(
+    buffer *void,
+    start *TextIter,
+    end *TextIter
+) void as gtk_text_buffer_get_bounds
+
+extern c fn nativeBufferText(
+    buffer *void,
+    start *TextIter,
+    end *TextIter,
+    hidden i32
+) *u8 as gtk_text_buffer_get_text
+
+// Mirrors the native GtkTextIter storage.
+@layout(c)
+struct TextIter {
+    // Holds opaque native state.
+    A u64
+    // Holds opaque native state.
+    B u64
+    // Holds opaque native state.
+    C u64
+    // Holds opaque native state.
+    D u64
+    // Holds opaque native state.
+    E u64
+    // Holds opaque native state.
+    F u64
+    // Holds opaque native state.
+    G u64
+    // Holds opaque native state.
+    H u64
+    // Holds opaque native state.
+    I u64
+    // Holds opaque native state.
+    J u64
+}
+
+fn emptyIter() TextIter {
+    TextIter { A = 0 B = 0 C = 0 D = 0 E = 0 F = 0 G = 0 H = 0 I = 0 J = 0 }
+}
+
+// Returns the whole text of a buffer.
+fn TextBufferText(buffer IsTextBuffer) String {
+    var start = emptyIter()
+    var end = emptyIter()
+    // SAFETY: both iterators are 80 bytes, the size of a GtkTextIter.
+    unsafe {
+        nativeBufferBounds(buffer.Pointer(), addressOf(start), addressOf(end))
+        return glib.TextFromFull(
+            nativeBufferText(
+                buffer.Pointer(),
+                addressOf(start),
+                addressOf(end),
+                0
+            )
+        )
+    }
+}

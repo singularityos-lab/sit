@@ -1,0 +1,226 @@
+package sit.glib
+
+import std.bytes
+import std.text
+
+extern c fn nativeMalloc0(size usize) *u8 as g_malloc0
+
+extern c fn nativeFree(pointer *void) void as g_free
+
+extern c fn nativeLength(pointer *const u8) usize as strlen
+
+extern c fn nativeErrorFree(error *void) void as g_error_free
+
+extern c fn nativeIteration(
+    context *void,
+    block i32
+) i32 as g_main_context_iteration
+
+// Mirrors the native GError layout.
+@layout(c)
+struct NativeError {
+    // Identifies the error domain.
+    Domain u32
+    // Holds the code within the domain.
+    Code i32
+    // Points at the message text.
+    Message *const u8
+}
+
+// Holds a NUL-terminated copy of a String for native calls.
+struct CText {
+    pointer *u8
+
+    // Returns the text, or null for an absent value.
+    //
+    // SAFETY: the pointer is valid only while this CText is alive.
+    fn Pointer(self) *const u8 {
+        self.pointer
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the storage came from g_malloc0 and is released once.
+        unsafe {
+            nativeFree(self.pointer)
+        }
+    }
+}
+
+// Describes a failure reported by a native call.
+struct Error {
+    // Identifies the error domain.
+    Domain u32
+    // Holds the code within the domain.
+    Code i32
+    // Holds the human readable message.
+    Message String
+}
+
+// Copies a String into native storage for one call.
+fn NewCText(value String) CText {
+    const length = text.ByteLen(value)
+    const size = usize.From(length + 1)
+    const data = bytes.FromText(value)
+    // SAFETY: the buffer holds length + 1 zeroed bytes.
+    unsafe {
+        const target = nativeMalloc0(size)
+        data.CopyToRaw(target, length + 1) else {
+            panic("text copy failed")
+        }
+        return CText { pointer = target }
+    }
+}
+
+// Copies a String for a call where an empty value means null.
+fn NewCTextOrNull(value String) CText {
+    if value != "" return NewCText(value)
+    // SAFETY: a null pointer is never dereferenced or released.
+    unsafe {
+        return CText { pointer = null<*u8>() }
+    }
+}
+
+// Copies a NUL-terminated native string; null gives an empty String.
+//
+// SAFETY: the pointer must be null or a valid NUL-terminated string.
+fn TextFromPointer(pointer *const u8) String {
+    if isNull(pointer) return ""
+    // SAFETY: the caller passes a valid NUL-terminated string.
+    unsafe {
+        const length = u64.From(nativeLength(pointer))
+        const copied = bytes.CopyFromRaw(pointer, length) else {
+            return ""
+        }
+        const decoded = copied.Text() else {
+            return ""
+        }
+        return text.Copy(decoded)
+    }
+}
+
+// Copies a native string and releases it with g_free.
+//
+// SAFETY: the pointer must be null or a g_malloc string owned by the caller.
+fn TextFromFull(pointer *u8) String {
+    const value = TextFromPointer(pointer)
+    if isNull(pointer) return value
+    // SAFETY: the caller transfers the string, released exactly once.
+    unsafe {
+        nativeFree(pointer)
+    }
+    value
+}
+
+// Returns the native gboolean for a bool.
+fn FromBool(value bool) i32 {
+    if value return 1
+    0
+}
+
+// Converts and releases a GError.
+//
+// SAFETY: the pointer must be a GError owned by the caller.
+fn ErrorFrom(pointer *void) Error {
+    // SAFETY: the caller owns a live GError, freed after copying.
+    unsafe {
+        const native = pointerCast<*NativeError>(pointer)
+        const result = Error {
+            Domain = (*native).Domain
+            Code = (*native).Code
+            Message = TextFromPointer((*native).Message)
+        }
+        nativeErrorFree(pointer)
+        return result
+    }
+}
+
+// Runs one iteration of the default main context.
+//
+// Waits for an event when block is true. Returns true when something ran.
+fn Iterate(block bool) bool {
+    // SAFETY: the default context is selected by a null pointer.
+    unsafe {
+        return nativeIteration(null<*void>(), FromBool(block)) != 0
+    }
+}
+
+extern c fn nativeQueueNew() *void as g_async_queue_new
+
+extern c fn nativeQueuePush(
+    queue *void,
+    data *void
+) void as g_async_queue_push
+
+extern c fn nativeQueuePop(queue *void) *void as g_async_queue_try_pop
+
+extern c fn nativeQueueUnref(queue *void) void as g_async_queue_unref
+
+extern c fn nativeWakeup(context *void) void as g_main_context_wakeup
+
+// Carries one queued message: a code and an optional native instance.
+@layout(c)
+struct Message {
+    // Identifies the message.
+    Code u64
+    // Points at an instance the receiver adopts, or null.
+    Item *void
+}
+
+// Refers to a message queue without owning it.
+//
+// It is a plain value, so callbacks can capture it and post messages.
+struct QueueRef {
+    pointer *void
+
+    // Posts a message with an optional instance and wakes the main loop.
+    //
+    // SAFETY: item must be null or a reference the receiver adopts.
+    fn Push(self, code u64, item *void) void {
+        const size usize = 16
+        // SAFETY: the queue outlives every callback that captures it.
+        unsafe {
+            const storage = pointerCast<*Message>(nativeMalloc0(size))
+            *storage = Message { Code = code Item = item }
+            nativeQueuePush(self.pointer, pointerCast<*void>(storage))
+            nativeWakeup(null<*void>())
+        }
+    }
+}
+
+// Owns a queue of messages.
+struct Queue {
+    pointer *void
+
+    // Returns a reference callbacks can capture.
+    fn Ref(self) QueueRef {
+        QueueRef { pointer = self.pointer }
+    }
+
+    // Takes the next message, if one is waiting.
+    fn Pop(self) Option<Message> {
+        // SAFETY: the queue is alive while its owner is.
+        unsafe {
+            const item = nativeQueuePop(self.pointer)
+            if isNull(item) return .None
+            const message = *pointerCast<*Message>(item)
+            nativeFree(item)
+            return .Some(message)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the owner releases its single reference once.
+        unsafe {
+            nativeQueueUnref(self.pointer)
+        }
+    }
+}
+
+// Creates an empty message queue.
+fn NewQueue() Queue {
+    // SAFETY: g_async_queue_new returns a new owned queue.
+    unsafe {
+        return Queue { pointer = nativeQueueNew() }
+    }
+}

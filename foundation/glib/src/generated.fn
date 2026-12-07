@@ -1,0 +1,288 @@
+package sit.glib
+
+// Defines how a Unicode string is transformed in a canonical form,
+// standardizing such issues as whether a character with an accent is
+// represented as a base character and combining accent or as a single
+// precomposed character.
+enum NormalizeMode {
+    // The Default value.
+    Default
+    // The Nfd value.
+    Nfd
+    // The DefaultCompose value.
+    DefaultCompose
+    // The Nfc value.
+    Nfc
+    // The All value.
+    All
+    // The Nfkd value.
+    Nfkd
+    // The AllCompose value.
+    AllCompose
+    // The Nfkc value.
+    Nfkc
+}
+
+// Returns the native value of a NormalizeMode.
+fn NormalizeModeValue(value NormalizeMode) i32 {
+    match value {
+        Default: 0
+        Nfd: 0
+        DefaultCompose: 1
+        Nfc: 1
+        All: 2
+        Nfkd: 2
+        AllCompose: 3
+        Nfkc: 3
+    }
+}
+
+// Returns the NormalizeMode for a native value.
+fn NormalizeModeFrom(value i32) NormalizeMode {
+    if value == 1 return .DefaultCompose
+    if value == 2 return .All
+    if value == 3 return .AllCompose
+    .Default
+}
+
+// Removes the source with the given ID from the default main context.
+fn SourceRemove(tag u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSourceRemove(tag)
+        return raw != 0
+    }
+}
+
+// Escapes a string for use in a URI.
+fn UriEscapeString(
+    unescaped String,
+    reservedCharsAllowed String,
+    allowUtf8 bool
+) String {
+    const unescapedText = NewCText(unescaped)
+    const reservedCharsAllowedText = NewCTextOrNull(reservedCharsAllowed)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUriEscapeString(
+            unescapedText.Pointer(),
+            reservedCharsAllowedText.Pointer(),
+            FromBool(allowUtf8)
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// Gets the current user's home directory.
+fn GetHomeDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetHomeDir()
+        return TextFromPointer(raw)
+    }
+}
+
+// Queries the system monotonic time in microseconds.
+fn GetMonotonicTime() i64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetMonotonicTime()
+        return raw
+    }
+}
+
+// Returns a base directory in which to access application data such as icons
+// that is customized for a particular user.
+fn GetUserDataDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserDataDir()
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns the value of an environment variable.
+fn Getenv(variable String) String {
+    const variableText = NewCText(variable)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetenv(variableText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Adds a function to be called whenever there are no higher priority events
+// pending.
+fn IdleAddFull(priority i32, $function fn() bool) u32 {
+    const callback1 = cCallback<
+    extern c fn(*void) i32
+    >(
+        fn() i32 capture($function) {
+            const answer = function()
+            if answer return 1
+            0
+        },
+        userData = 1
+    )
+    const callback1Native = $callback1.IntoNative()
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGIdleAddFull(
+            priority,
+            callback1Native.Function,
+            callback1Native.Data,
+            callback1Native.Destroy
+        )
+        return raw
+    }
+}
+
+// Sets a human-readable name for the application.
+fn SetApplicationName(applicationName String) void {
+    const applicationNameText = NewCText(applicationName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGSetApplicationName(applicationNameText.Pointer())
+    }
+}
+
+// Sets the name of the program.
+fn SetPrgname(prgname String) void {
+    const prgnameText = NewCText(prgname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGSetPrgname(prgnameText.Pointer())
+    }
+}
+
+// Sets a function to be called at regular intervals, with the given priority.
+fn TimeoutAddFull(priority i32, interval u32, $function fn() bool) u32 {
+    const callback2 = cCallback<
+    extern c fn(*void) i32
+    >(
+        fn() i32 capture($function) {
+            const answer = function()
+            if answer return 1
+            0
+        },
+        userData = 1
+    )
+    const callback2Native = $callback2.IntoNative()
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTimeoutAddFull(
+            priority,
+            interval,
+            callback2Native.Function,
+            callback2Native.Data,
+            callback2Native.Destroy
+        )
+        return raw
+    }
+}
+
+// Converts a string into a form that is independent of case.
+fn Utf8Casefold(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Casefold(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Converts a string into canonical form, standardizing such issues as whether a
+// character with an accent is represented as a base character and combining
+// accent or as a single precomposed character.
+fn Utf8Normalize(str String, len isize, mode NormalizeMode) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Normalize(
+            strText.Pointer(),
+            len,
+            NormalizeModeValue(mode)
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// Converts all Unicode characters in the string that have a case to lowercase.
+fn Utf8Strdown(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strdown(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Converts all Unicode characters in the string that have a case to uppercase.
+fn Utf8Strup(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strup(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Generates a random UUID (RFC 4122 version 4) as a string.
+fn UuidStringRandom() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUuidStringRandom()
+        return TextFromFull(raw)
+    }
+}
+
+extern c fn nativeGSourceRemove(p0 u32) i32 as g_source_remove
+
+extern c fn nativeGUriEscapeString(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32
+) *u8 as g_uri_escape_string
+
+extern c fn nativeGGetHomeDir() *const u8 as g_get_home_dir
+
+extern c fn nativeGGetMonotonicTime() i64 as g_get_monotonic_time
+
+extern c fn nativeGGetUserDataDir() *const u8 as g_get_user_data_dir
+
+extern c fn nativeGGetenv(p0 *const u8) *const u8 as g_getenv
+
+extern c fn nativeGIdleAddFull(
+    p0 i32,
+    p1 extern c fn(*void) i32,
+    p2 *void,
+    p3 extern c fn(*void) void
+) u32 as g_idle_add_full
+
+extern c fn nativeGSetApplicationName(
+    p0 *const u8
+) void as g_set_application_name
+
+extern c fn nativeGSetPrgname(p0 *const u8) void as g_set_prgname
+
+extern c fn nativeGTimeoutAddFull(
+    p0 i32,
+    p1 u32,
+    p2 extern c fn(*void) i32,
+    p3 *void,
+    p4 extern c fn(*void) void
+) u32 as g_timeout_add_full
+
+extern c fn nativeGUtf8Casefold(p0 *const u8, p1 isize) *u8 as g_utf8_casefold
+
+extern c fn nativeGUtf8Normalize(
+    p0 *const u8,
+    p1 isize,
+    p2 i32
+) *u8 as g_utf8_normalize
+
+extern c fn nativeGUtf8Strdown(p0 *const u8, p1 isize) *u8 as g_utf8_strdown
+
+extern c fn nativeGUtf8Strup(p0 *const u8, p1 isize) *u8 as g_utf8_strup
+
+extern c fn nativeGUuidStringRandom() *u8 as g_uuid_string_random

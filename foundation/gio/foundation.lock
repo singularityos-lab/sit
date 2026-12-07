@@ -1,0 +1,9 @@
+format foundation.lock/v1
+root sit.gio 0.1.0
+target linux
+native c sit_gio - sha256:98a632b80dfd8f40a1de37ae786327257ba58a35e3ced0e99112e813a46e6dd0
+package sit.glib 0.1.0 sha256:f7cc0fee21ec2fdec79c0ac04fe4b0cf90946c73d3f78442e6cbf23c2d10f322 path ../glib
+package sit.gobject 0.1.0 sha256:76597fa7936a93fe69480308d61e444ffdc2e66528f111e112f81098f7de9a2c path ../gobject
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib

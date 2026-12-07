@@ -1,0 +1,237 @@
+package sit.girgen
+
+import std.fs
+import std.text
+import texts
+
+struct listing {
+    namespace String
+    version String
+    packageName String
+}
+
+fn readListing(
+    &world universe,
+    root String,
+    packageName String
+) Result<listing, String> {
+    const path = root + "/" + packageName + "/bindings.list"
+    const body = fs.ReadTextSync(path, 1048576) else {
+        return .Err("cannot read " + path)
+    }
+    var found = listing {
+        namespace = ""
+        version = ""
+        packageName = text.Copy(packageName)
+    }
+    const lines = texts.Lines(body)
+    var index = 0
+    while index < lines.Len() {
+        const fields = texts.Fields(lines.At(index))
+        index += 1
+        if fields.Len() < 2 continue
+        applyEntry(&world, &found, fields)
+    }
+    .Ok(found)
+}
+
+fn applyEntry(&world universe, &found listing, fields texts.List) void {
+    const key = fields.At(0)
+    const value = fields.At(1)
+    if key == "namespace" {
+        found.namespace = value
+        if fields.Len() > 2 {
+            found.version = fields.At(2)
+        }
+        return
+    }
+    if key == "type" {
+        world.wantedTypes.Append(found.namespace + "." + value)
+        return
+    }
+    if key == "call" {
+        world.wantedCalls.Append(text.Copy(value))
+        return
+    }
+    if key == "signal" && fields.Len() > 2 {
+        world.wantedSignals.Append(
+            found.namespace + "." + value + "::" + fields.At(2)
+        )
+    }
+}
+
+fn emitPackage(
+    world universe,
+    found listing,
+    root String
+) Result<void, String> {
+    const home = text.Copy(found.namespace)
+    var out = newOutput()
+    emitTypes(&out, world, home)
+    emitFunctions(&out, world, home)
+    var body = texts.Join(out.lines, "\n") + "\n" +
+        texts.Join(out.externs, "\n") + "\n"
+    const header = "package sit." + found.packageName + "\n" +
+        importsFor(world, found.packageName, body)
+    const path = root + "/" + found.packageName + "/src/generated.fn"
+    fs.WriteTextAtomic(path, header + body, 67108864) else {
+        return .Err("cannot write " + path)
+    }
+    var index = 0
+    while index < out.skipped.Len() {
+        print(found.packageName + ": skipped " + out.skipped.At(index))
+        index += 1
+    }
+    .Ok
+}
+
+fn importsFor(world universe, home String, body String) String {
+    var lines = texts.NewList()
+    var index = 0
+    while index < world.packages.Len() {
+        const name = world.packages.At(index)
+        index += 1
+        if name == home continue
+        if text.Contains(body, name + ".") {
+            lines.Append("import sit." + name)
+        }
+    }
+    if lines.Len() == 0 return ""
+    "\n" + texts.Join(lines, "\n") + "\n"
+}
+
+fn emitTypes(&out output, world universe, home String) void {
+    var index = 0
+    while index < world.typeNames.Len() {
+        const fq = world.typeNames.At(index)
+        const kind = world.typeKinds.At(index)
+        if namespaceOf(fq) == home && isWanted(world, fq) {
+            emitType(&out, world, home, index, kind)
+        }
+        index += 1
+    }
+}
+
+fn emitType(
+    &out output,
+    world universe,
+    home String,
+    index i32,
+    kind String
+) void {
+    if kind == "enumeration" {
+        emitEnum(&out, world, home, index)
+        return
+    }
+    if kind == "bitfield" {
+        emitFlags(&out, world, index)
+        return
+    }
+    if kind == "class" || kind == "interface" {
+        emitContract(&out, world, home, index)
+    }
+}
+
+fn emitFunctions(&out output, world universe, home String) void {
+    var index = 0
+    while index < world.callables.Len() {
+        const item = decodeCallable(world.callables.At(index))
+        index += 1
+        if callableNamespace(item) != home continue
+        if !world.wantedCalls.Contains(item.cName) continue
+        if item.kind == "method" continue
+        emitCallable(&out, world, home, "", item, functionName(item))
+    }
+}
+
+fn functionName(item callable) String {
+    if !text.Contains(item.owner, ".") return pascal(item.name)
+    const owner = shortName(item.owner)
+    if item.kind == "constructor" {
+        return "New" + owner + texts.Replace(pascal(item.name), "New", "")
+    }
+    owner + pascal(item.name)
+}
+
+fn main(args [String]) i32 {
+    if len(args) < 3 {
+        print("usage: girgen <gir-directories> <root> <package>...")
+        return 2
+    }
+    var world = newUniverse()
+    var names = texts.NewList()
+    var index usize = 2
+    while index < len(args) {
+        names.Append(text.Copy(args[index]))
+        index += 1
+    }
+    generate(&world, args[0], args[1], names)
+}
+
+fn generate(
+    &world universe,
+    girs String,
+    root String,
+    names texts.List
+) i32 {
+    var index = 0
+    while index < names.Len() {
+        const failed = loadOne(&world, girs, root, names.At(index))
+        if failed != "" {
+            print(failed)
+            return 1
+        }
+        index += 1
+    }
+    index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const found = listingFor(world, name)
+        emitPackage(world, found, root) else error {
+            print(error)
+            return 1
+        }
+    }
+    0
+}
+
+fn loadOne(
+    &world universe,
+    girs String,
+    root String,
+    name String
+) String {
+    const entry = readListing(&world, root, name) else error {
+        return error
+    }
+    const path = locate(girs, entry.namespace + "-" + entry.version + ".gir")
+    const source = readRepository(path) else error {
+        return error
+    }
+    merge(&world, source, entry.packageName)
+    ""
+}
+
+fn listingFor(world universe, name String) listing {
+    const index = world.packages.Find(name)
+    listing {
+        namespace = world.namespaces.At(index)
+        version = ""
+        packageName = text.Copy(name)
+    }
+}
+
+fn locate(girs String, file String) String {
+    const directories = texts.Split(girs, 58)
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/" + file
+        index += 1
+        const present = fs.Exists(path) else {
+            continue
+        }
+        if present return path
+    }
+    text.Copy(file)
+}

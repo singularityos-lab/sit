@@ -1,0 +1,107 @@
+package sit.gobject
+
+// A type for objects that have an initially floating reference.
+contract IsInitiallyUnowned extends IsObject {
+}
+
+// Holds one reference to a native InitiallyUnowned.
+struct InitiallyUnowned implements IsInitiallyUnowned {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        Unref(self.handle)
+    }
+}
+
+// Wraps a native InitiallyUnowned, taking its reference when full.
+//
+// SAFETY: the pointer must be a live InitiallyUnowned instance.
+fn InitiallyUnownedFrom(pointer *void, full bool) InitiallyUnowned {
+    InitiallyUnowned { handle = Own(pointer, full) }
+}
+
+// Wraps a native InitiallyUnowned that may be null.
+//
+// SAFETY: the pointer must be null or a live InitiallyUnowned.
+fn InitiallyUnownedFromOptional(
+    pointer *void,
+    full bool
+) Option<InitiallyUnowned> {
+    if isNull(pointer) return .None
+    .Some(InitiallyUnownedFrom(pointer, full))
+}
+
+// Wraps a borrowed native InitiallyUnowned that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live InitiallyUnowned.
+fn InitiallyUnownedFromNullable(pointer *void) InitiallyUnowned {
+    if isNull(pointer) return InitiallyUnowned { handle = pointer }
+    InitiallyUnownedFrom(pointer, false)
+}
+
+// The base object type.
+contract IsObject {
+    // Returns the native instance.
+    fn Pointer(self) *void
+}
+
+// Holds one reference to a native Object.
+struct Object implements IsObject {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        Unref(self.handle)
+    }
+}
+
+// Wraps a native Object, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Object instance.
+fn ObjectFrom(pointer *void, full bool) Object {
+    Object { handle = Own(pointer, full) }
+}
+
+// Wraps a native Object that may be null.
+//
+// SAFETY: the pointer must be null or a live Object.
+fn ObjectFromOptional(pointer *void, full bool) Option<Object> {
+    if isNull(pointer) return .None
+    .Some(ObjectFrom(pointer, full))
+}
+
+// Wraps a borrowed native Object that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Object.
+fn ObjectFromNullable(pointer *void) Object {
+    if isNull(pointer) return Object { handle = pointer }
+    ObjectFrom(pointer, false)
+}
+

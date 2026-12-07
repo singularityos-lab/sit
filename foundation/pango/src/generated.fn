@@ -1,0 +1,64 @@
+package sit.pango
+
+// `PangoEllipsizeMode` describes what sort of ellipsization should be applied
+// to text.
+enum EllipsizeMode {
+    // The None value.
+    None
+    // The Start value.
+    Start
+    // The Middle value.
+    Middle
+    // The End value.
+    End
+}
+
+// Returns the native value of a EllipsizeMode.
+fn EllipsizeModeValue(value EllipsizeMode) i32 {
+    match value {
+        None: 0
+        Start: 1
+        Middle: 2
+        End: 3
+    }
+}
+
+// Returns the EllipsizeMode for a native value.
+fn EllipsizeModeFrom(value i32) EllipsizeMode {
+    if value == 1 return .Start
+    if value == 2 return .Middle
+    if value == 3 return .End
+    .None
+}
+
+// `PangoWrapMode` describes how to wrap the lines of a `PangoLayout` to the
+// desired width.
+enum WrapMode {
+    // The Word value.
+    Word
+    // The Char value.
+    Char
+    // The WordChar value.
+    WordChar
+    // The None value.
+    None
+}
+
+// Returns the native value of a WrapMode.
+fn WrapModeValue(value WrapMode) i32 {
+    match value {
+        Word: 0
+        Char: 1
+        WordChar: 2
+        None: 3
+    }
+}
+
+// Returns the WrapMode for a native value.
+fn WrapModeFrom(value i32) WrapMode {
+    if value == 1 return .Char
+    if value == 2 return .WordChar
+    if value == 3 return .None
+    .Word
+}
+

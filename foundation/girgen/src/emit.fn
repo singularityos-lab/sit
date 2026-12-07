@@ -1,0 +1,215 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct output {
+    emitted texts.List
+    lines texts.List
+    externs texts.List
+    skipped texts.List
+}
+
+fn newOutput() output {
+    output {
+        emitted = texts.NewList()
+        lines = texts.NewList()
+        externs = texts.NewList()
+        skipped = texts.NewList()
+    }
+}
+
+fn safety() String {
+    "// SAFETY: wrapped handles stay alive and every pointer is GIR-checked."
+}
+
+fn emitExtern(
+    &out output,
+    world universe,
+    item callable,
+    shape plan
+) void {
+    out.externs.Append("")
+    signatureLines(
+        &out.externs,
+        "",
+        "extern c fn " + nativeName(item.cName),
+        shape.externParams,
+        " " + resultAbiFor(world, item) + " as " + item.cName
+    )
+}
+
+fn resultAbi(item callable) String {
+    if item.result.typeName == "none" return "void"
+    if item.result.typeName == "gboolean" return "i32"
+    const scalar = scalarType(item.result.typeName)
+    if scalar != "" return scalar
+    if isText(item.result) && item.result.transfer == "full" return "*u8"
+    if isText(item.result) return "*const u8"
+    "*void"
+}
+
+fn resultAbiFor(world universe, item callable) String {
+    if isEnumType(world, item.result.typeName) return "i32"
+    if isFlagsType(world, item.result.typeName) return "u32"
+    resultAbi(item)
+}
+
+fn apiResult(world universe, home String, item callable) String {
+    var result = apiType(world, home, item.result, false)
+    if item.kind == "constructor" {
+        result = reference(world, home, item.owner)
+    }
+    if !item.throws return result
+    "Result<" + result + ", " + helper(world, home, "GLib", "Error") + ">"
+}
+
+fn emitBody(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String,
+    item callable,
+    shape plan
+) void {
+    var index = 0
+    while index < shape.prelude.Len() {
+        lines.Append(indent + shape.prelude.At(index))
+        index += 1
+    }
+    lines.Append(indent + safety())
+    lines.Append(indent + "unsafe {")
+    const inner = indent + "    "
+    if item.throws {
+        lines.Append(inner + "var error = null<*void>()")
+    }
+    var arguments = texts.NewList()
+    appendAll(&arguments, shape.arguments)
+    if item.throws {
+        arguments.Append("addressOf(error)")
+    }
+    if item.result.typeName == "none" {
+        callLines(&lines, inner, nativeName(item.cName), arguments, "")
+        emitThrowsVoid(&lines, world, home, inner, item)
+        lines.Append(indent + "}")
+        return
+    }
+    callLines(
+        &lines,
+        inner,
+        "const raw = " + nativeName(item.cName),
+        arguments,
+        ""
+    )
+    emitReturn(&lines, world, home, inner, item)
+    lines.Append(indent + "}")
+}
+
+fn emitThrowsVoid(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String,
+    item callable
+) void {
+    if !item.throws return
+    emitErrorCheck(&lines, world, home, indent)
+    lines.Append(indent + "return .Ok")
+}
+
+fn emitErrorCheck(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String
+) void {
+    lines.Append(indent + "if !isNull(error) {")
+    lines.Append(
+        indent + "    return .Err(" + helper(world, home, "GLib", "ErrorFrom") +
+        "(error))"
+    )
+    lines.Append(indent + "}")
+}
+
+fn emitReturn(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String,
+    item callable
+) void {
+    var result = decodeParam(encodeParam(item.result))
+    if item.kind == "constructor" {
+        result.typeName = text.Copy(item.owner)
+        result.nullable = false
+    }
+    const expression = resultExpression(world, home, result, "raw")
+    if item.throws {
+        emitErrorCheck(&lines, world, home, indent)
+        lines.Append(indent + "return .Ok(" + expression + ")")
+        return
+    }
+    lines.Append(indent + "return " + expression)
+}
+
+fn emitCallable(
+    &out output,
+    world universe,
+    home String,
+    indent String,
+    item callable,
+    name String
+) void {
+    if out.emitted.Contains(item.cName) return
+    out.emitted.Append(text.Copy(item.cName))
+    const shape = planCallable(world, home, item, false)
+    if !shape.ok {
+        out.skipped.Append(item.cName + ": " + shape.reason)
+        return
+    }
+    emitExtern(&out, world, item, shape)
+    emitWrapperFunction(&out, world, home, indent, item, name, shape)
+    if !text.StartsWith(item.name, "set_") return
+    if !hasNullableObject(world, item) return
+    const unset = planCallable(world, home, item, true)
+    if !unset.ok return
+    const unsetName = "Unset" + texts.Replace(name, "Set", "")
+    emitWrapperFunction(&out, world, home, indent, item, unsetName, unset)
+}
+
+fn hasNullableObject(world universe, item callable) bool {
+    var index = 0
+    while index < item.params.Len() {
+        const entry = paramAt(item, index)
+        index += 1
+        if entry.nullable && isObjectType(world, entry.typeName) return true
+    }
+    false
+}
+
+fn emitWrapperFunction(
+    &out output,
+    world universe,
+    home String,
+    indent String,
+    item callable,
+    name String,
+    shape plan
+) void {
+    out.lines.Append("")
+    docLines(&out.lines, indent, item.doc, "Calls " + item.cName + ".")
+    var receiver = texts.NewList()
+    if hasInstance(item) {
+        receiver.Append("self")
+    }
+    appendAll(&receiver, shape.apiParams)
+    signatureLines(
+        &out.lines,
+        indent,
+        "fn " + name,
+        receiver,
+        " " + apiResult(world, home, item) + " {"
+    )
+    emitBody(&out.lines, world, home, indent + "    ", item, shape)
+    out.lines.Append(indent + "}")
+}
