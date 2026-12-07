@@ -81,3 +81,38 @@ fn SettingsHasProperty(name String) bool {
         return !isNull(nativeFindProperty(klass, key.Pointer()))
     }
 }
+
+extern c fn nativeAddTickCallback(
+    widget *void,
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as gtk_widget_add_tick_callback
+
+extern c fn nativeRemoveTickCallback(
+    widget *void,
+    id u32
+) void as gtk_widget_remove_tick_callback
+
+// Runs callback at every frame of the widget's frame clock until it returns
+// false or is removed, and returns its id. destroy receives data once the
+// callback is gone.
+fn AddTickCallback(
+    widget *void,
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 {
+    // SAFETY: the caller keeps data valid until destroy runs.
+    unsafe {
+        return nativeAddTickCallback(widget, callback, data, destroy)
+    }
+}
+
+// Removes a callback added with AddTickCallback.
+fn RemoveTickCallback(widget *void, id u32) void {
+    // SAFETY: GTK ignores ids that are no longer attached.
+    unsafe {
+        nativeRemoveTickCallback(widget, id)
+    }
+}
