@@ -1,0 +1,137 @@
+package sit.gtk
+
+import sit.glib
+
+extern c fn nativeWidgetColor(
+    widget *void,
+    color *f32
+) void as gtk_widget_get_color
+
+extern c fn nativeComputeBounds(
+    widget *void,
+    target *void,
+    bounds *f32
+) i32 as gtk_widget_compute_bounds
+
+extern c fn nativeQueueAllocate(widget *void) void as gtk_widget_queue_allocate
+
+extern c fn nativeTransformScale(
+    transform *void,
+    x f32,
+    y f32
+) *void as gsk_transform_scale
+
+extern c fn nativeStackPages(stack *void) *void as gtk_stack_get_pages
+
+extern c fn nativeModelItemCount(model *void) u32 as g_list_model_get_n_items
+
+extern c fn nativeModelItem(
+    model *void,
+    index u32
+) *void as g_list_model_get_item
+
+extern c fn nativePageName(page *void) *const u8 as gtk_stack_page_get_name
+
+extern c fn nativePageTitle(page *void) *const u8 as gtk_stack_page_get_title
+
+extern c fn nativeUnrefObject(instance *void) void as g_object_unref
+
+// Fills color, four floats, with the foreground colour of the widget.
+//
+// SAFETY: widget must be live and color must hold four floats.
+fn WidgetColor(widget *void, color *f32) void {
+    // SAFETY: the caller passes a live widget and four floats.
+    unsafe {
+        nativeWidgetColor(widget, color)
+    }
+}
+
+// Fills bounds, four floats, with where widget is drawn relative to
+// target, and tells whether both share an ancestor.
+//
+// SAFETY: both widgets must be live and bounds must hold four floats.
+fn ComputeBounds(widget *void, target *void, bounds *f32) bool {
+    // SAFETY: the caller passes live widgets and four floats.
+    unsafe {
+        return nativeComputeBounds(widget, target, bounds) != 0
+    }
+}
+
+// Asks GTK to allocate the widget again without measuring it.
+//
+// SAFETY: widget must be live.
+fn QueueAllocate(widget *void) void {
+    // SAFETY: the caller passes a live widget.
+    unsafe {
+        nativeQueueAllocate(widget)
+    }
+}
+
+// Scales a GSK transform, consuming it, and returns the new one.
+//
+// SAFETY: transform must be a GskTransform or null; it is consumed.
+fn TransformScale(transform *void, x f32, y f32) *void {
+    // SAFETY: the caller hands over the transform.
+    unsafe {
+        return nativeTransformScale(transform, x, y)
+    }
+}
+
+// Returns how many pages a stack holds.
+//
+// SAFETY: stack must be a live GtkStack.
+fn StackPageCount(stack *void) u32 {
+    // SAFETY: the model is a new reference released below.
+    unsafe {
+        const pages = nativeStackPages(stack)
+        const count = nativeModelItemCount(pages)
+        nativeUnrefObject(pages)
+        return count
+    }
+}
+
+// Returns the name of a page of a stack, or an empty text.
+//
+// SAFETY: stack must be a live GtkStack.
+fn StackPageNameAt(stack *void, index u32) String {
+    stackPageText(stack, index, false)
+}
+
+// Returns the title of a page of a stack, or an empty text.
+//
+// SAFETY: stack must be a live GtkStack.
+fn StackPageTitleAt(stack *void, index u32) String {
+    stackPageText(stack, index, true)
+}
+
+fn stackPageText(stack *void, index u32, title bool) String {
+    // SAFETY: both references are released after the text is copied.
+    unsafe {
+        const pages = nativeStackPages(stack)
+        const page = nativeModelItem(pages, index)
+        nativeUnrefObject(pages)
+        if isNull(page) return ""
+        var value = nativePageName(page)
+        if title {
+            value = nativePageTitle(page)
+        }
+        var copied = ""
+        if !isNull(pointerCast<*void>(value)) {
+            copied = glib.TextFromPointer(value)
+        }
+        nativeUnrefObject(page)
+        return copied
+    }
+}
+
+// Returns the page model of a stack, owned by the stack.
+//
+// SAFETY: stack must be a live GtkStack; the model lives as long.
+fn StackPagesModel(stack *void) *void {
+    // SAFETY: the stack keeps the model alive after this reference goes.
+    unsafe {
+        const pages = nativeStackPages(stack)
+        nativeUnrefObject(pages)
+        return pages
+    }
+}
