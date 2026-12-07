@@ -1024,6 +1024,14 @@ contract IsEntry extends IsWidget, IsEditable {
         }
     }
 
+    // Sets whether the contents of the entry are visible or not.
+    fn SetVisibility(self, visible bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkEntrySetVisibility(self.Pointer(), glib.FromBool(visible))
+        }
+    }
+
     // Emitted when the entry is activated.
     fn ConnectActivate(
         self,
@@ -2404,6 +2412,15 @@ contract IsLabel extends IsWidget {
         }
     }
 
+    // Sets the text of the label.
+    fn SetLabel(self, str String) void {
+        const strText = glib.NewCText(str)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkLabelSetLabel(self.Pointer(), strText.Pointer())
+        }
+    }
+
     // Sets the number of lines to which an ellipsized, wrapping label should be
     // limited.
     fn SetLines(self, lines i32) void {
@@ -2762,6 +2779,15 @@ fn ListBoxFromNullable(pointer *void) ListBox {
 // The kind of widget that can be added to a `GtkListBox`.
 contract IsListBoxRow extends IsWidget {
 
+    // Returns the current header of the @row.
+    fn GetHeader(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkListBoxRowGetHeader(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
     // Gets the current index of the @row in its `GtkListBox` container.
     fn GetIndex(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -3019,6 +3045,15 @@ contract IsOverlay extends IsWidget {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkOverlayAddOverlay(self.Pointer(), widget.Pointer())
+        }
+    }
+
+    // Gets the child widget of @overlay.
+    fn GetChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkOverlayGetChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
         }
     }
 
@@ -5132,6 +5167,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Gets the first ancestor of the widget with type @widget_type.
+    fn GetAncestor(self, widgetType usize) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetAncestor(self.Pointer(), widgetType)
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
     // Gets the value set with [method@Gtk.Widget.set_child_visible].
     fn GetChildVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -5168,6 +5212,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Returns the focus child of the widget.
+    fn GetFocusChild(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetFocusChild(self.Pointer())
+            return WidgetFromOptional(raw, false)
+        }
+    }
+
     // Returns the content height of the widget.
     fn GetHeight(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -5192,6 +5245,24 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         unsafe {
             const raw = nativeGtkWidgetGetMapped(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Gets the start margin of the widget.
+    fn GetMarginStart(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetMarginStart(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the top margin of the widget.
+    fn GetMarginTop(self) i32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetGetMarginTop(self.Pointer())
+            return raw
         }
     }
 
@@ -5312,12 +5383,32 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Determines whether the widget is a descendent of @ancestor.
+    fn IsAncestor(self, ancestor IsWidget) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWidgetIsAncestor(
+                self.Pointer(),
+                ancestor.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
     // Determines if the widget is the focus widget within its toplevel.
     fn IsFocus(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             const raw = nativeGtkWidgetIsFocus(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Schedules this widget to be redrawn.
+    fn QueueDraw(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWidgetQueueDraw(self.Pointer())
         }
     }
 
@@ -5356,6 +5447,17 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
             nativeGtkWidgetSetCanTarget(
                 self.Pointer(),
                 glib.FromBool(canTarget)
+            )
+        }
+    }
+
+    // Sets whether the widget should be mapped along with its parent.
+    fn SetChildVisible(self, childVisible bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGtkWidgetSetChildVisible(
+                self.Pointer(),
+                glib.FromBool(childVisible)
             )
         }
     }
@@ -5697,6 +5799,15 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeGtkWindowFullscreen(self.Pointer())
+        }
+    }
+
+    // Retrieves the current focused widget within the window.
+    fn GetFocus(self) Option<Widget> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGtkWindowGetFocus(self.Pointer())
+            return WidgetFromOptional(raw, false)
         }
     }
 
@@ -6656,6 +6767,11 @@ extern c fn nativeGtkEntrySetPlaceholderText(
     p1 *const u8
 ) void as gtk_entry_set_placeholder_text
 
+extern c fn nativeGtkEntrySetVisibility(
+    p0 *void,
+    p1 i32
+) void as gtk_entry_set_visibility
+
 extern c fn nativeGtkEventControllerSetPropagationPhase(
     p0 *void,
     p1 i32
@@ -6763,6 +6879,11 @@ extern c fn nativeGtkLabelSetJustify(
     p1 i32
 ) void as gtk_label_set_justify
 
+extern c fn nativeGtkLabelSetLabel(
+    p0 *void,
+    p1 *const u8
+) void as gtk_label_set_label
+
 extern c fn nativeGtkLabelSetLines(p0 *void, p1 i32) void as gtk_label_set_lines
 
 extern c fn nativeGtkLabelSetMarkup(
@@ -6864,6 +6985,10 @@ extern c fn nativeGtkListBoxUnselectAll(
     p0 *void
 ) void as gtk_list_box_unselect_all
 
+extern c fn nativeGtkListBoxRowGetHeader(
+    p0 *void
+) *void as gtk_list_box_row_get_header
+
 extern c fn nativeGtkListBoxRowGetIndex(
     p0 *void
 ) i32 as gtk_list_box_row_get_index
@@ -6898,6 +7023,8 @@ extern c fn nativeGtkOverlayAddOverlay(
     p0 *void,
     p1 *void
 ) void as gtk_overlay_add_overlay
+
+extern c fn nativeGtkOverlayGetChild(p0 *void) *void as gtk_overlay_get_child
 
 extern c fn nativeGtkOverlayRemoveOverlay(
     p0 *void,
@@ -7192,6 +7319,11 @@ extern c fn nativeGtkWidgetGetAllocatedWidth(
     p0 *void
 ) i32 as gtk_widget_get_allocated_width
 
+extern c fn nativeGtkWidgetGetAncestor(
+    p0 *void,
+    p1 usize
+) *void as gtk_widget_get_ancestor
+
 extern c fn nativeGtkWidgetGetChildVisible(
     p0 *void
 ) i32 as gtk_widget_get_child_visible
@@ -7206,6 +7338,10 @@ extern c fn nativeGtkWidgetGetFirstChild(
     p0 *void
 ) *void as gtk_widget_get_first_child
 
+extern c fn nativeGtkWidgetGetFocusChild(
+    p0 *void
+) *void as gtk_widget_get_focus_child
+
 extern c fn nativeGtkWidgetGetHeight(p0 *void) i32 as gtk_widget_get_height
 
 extern c fn nativeGtkWidgetGetLastChild(
@@ -7213,6 +7349,14 @@ extern c fn nativeGtkWidgetGetLastChild(
 ) *void as gtk_widget_get_last_child
 
 extern c fn nativeGtkWidgetGetMapped(p0 *void) i32 as gtk_widget_get_mapped
+
+extern c fn nativeGtkWidgetGetMarginStart(
+    p0 *void
+) i32 as gtk_widget_get_margin_start
+
+extern c fn nativeGtkWidgetGetMarginTop(
+    p0 *void
+) i32 as gtk_widget_get_margin_top
 
 extern c fn nativeGtkWidgetGetName(p0 *void) *const u8 as gtk_widget_get_name
 
@@ -7249,7 +7393,14 @@ extern c fn nativeGtkWidgetInsertActionGroup(
     p2 *void
 ) void as gtk_widget_insert_action_group
 
+extern c fn nativeGtkWidgetIsAncestor(
+    p0 *void,
+    p1 *void
+) i32 as gtk_widget_is_ancestor
+
 extern c fn nativeGtkWidgetIsFocus(p0 *void) i32 as gtk_widget_is_focus
+
+extern c fn nativeGtkWidgetQueueDraw(p0 *void) void as gtk_widget_queue_draw
 
 extern c fn nativeGtkWidgetQueueResize(p0 *void) void as gtk_widget_queue_resize
 
@@ -7267,6 +7418,11 @@ extern c fn nativeGtkWidgetSetCanTarget(
     p0 *void,
     p1 i32
 ) void as gtk_widget_set_can_target
+
+extern c fn nativeGtkWidgetSetChildVisible(
+    p0 *void,
+    p1 i32
+) void as gtk_widget_set_child_visible
 
 extern c fn nativeGtkWidgetSetCursorFromName(
     p0 *void,
@@ -7376,6 +7532,8 @@ extern c fn nativeGtkWindowClose(p0 *void) void as gtk_window_close
 extern c fn nativeGtkWindowDestroy(p0 *void) void as gtk_window_destroy
 
 extern c fn nativeGtkWindowFullscreen(p0 *void) void as gtk_window_fullscreen
+
+extern c fn nativeGtkWindowGetFocus(p0 *void) *void as gtk_window_get_focus
 
 extern c fn nativeGtkWindowIsActive(p0 *void) i32 as gtk_window_is_active
 
