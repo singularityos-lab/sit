@@ -12,6 +12,7 @@ def token(value):
     value = re.sub(r'\b(_?_?)GTK_', r'\1SIT_', value)
     value = re.sub(r'\bgtk/gtkunixprint\.h\b', 'sit/situnixprint.h', value)
     value = re.sub(r'\bgtk/gtk\.h\b', 'sit/sit.h', value)
+    value = re.sub(r'\bgtk/gtk(\w+\.h)\b', r'sit/sit\1', value)
     value = re.sub(r'\bgtk/', 'sit/', value)
     return value
 

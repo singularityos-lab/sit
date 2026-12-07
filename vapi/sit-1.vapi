@@ -9516,7 +9516,7 @@ namespace Sit {
 		public bool show_title_buttons { get; set; }
 		public Sit.Widget title_widget { get; set; }
 	}
-	[CCode (cheader_filename = "sit/sit.h,sit/gtkimmodule.h", type_id = "sit_im_context_get_type ()")]
+	[CCode (cheader_filename = "sit/sit.h,sit/sitimmodule.h", type_id = "sit_im_context_get_type ()")]
 	public abstract class IMContext : GLib.Object {
 		[CCode (has_construct_function = false)]
 		protected IMContext ();
