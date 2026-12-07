@@ -1,0 +1,11 @@
+package sit.glib
+
+extern c fn nativeUnicharIsupper(c u32) i32 as g_unichar_isupper
+
+// Reports whether a character is an upper case letter.
+fn UnicharIsupper(c u32) bool {
+    // SAFETY: the call reads only its argument.
+    unsafe {
+        return nativeUnicharIsupper(c) != 0
+    }
+}
