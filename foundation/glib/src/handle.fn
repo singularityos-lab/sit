@@ -1,0 +1,14 @@
+package sit.glib
+
+extern c fn nativeVariantNewHandle(index i32) *void as g_variant_new_handle
+
+// Makes a floating GVariant handle, an index into the file descriptors
+// sent with a D-Bus call.
+//
+// SAFETY: the caller sinks or passes on the floating reference.
+fn VariantHandle(index i32) *void {
+    // SAFETY: g_variant_new_handle takes a plain integer.
+    unsafe {
+        return nativeVariantNewHandle(index)
+    }
+}
