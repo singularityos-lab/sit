@@ -1002,7 +1002,7 @@ gdk_wayland_surface_configure (GdkSurface *surface)
   memset (&impl->pending, 0, sizeof (impl->pending));
 }
 
-static void
+void
 gdk_wayland_surface_handle_configure (GdkWaylandSurface *impl,
                                       uint32_t           serial)
 {

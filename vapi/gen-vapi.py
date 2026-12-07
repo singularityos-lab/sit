@@ -25,4 +25,7 @@ text = re.sub(r'\bGtk\.', 'Sit.', text)
 text = re.sub(r'\bnamespace Gtk\b', 'namespace Sit', text)
 text = text.replace('gir_namespace = "Sit", gir_version = "4.0"', 'gir_namespace = "Sit", gir_version = "1"')
 
+for extra in sys.argv[3:]:
+    text += '\n' + open(extra, encoding='utf-8').read()
+
 open(target, 'w', encoding='utf-8').write(text)

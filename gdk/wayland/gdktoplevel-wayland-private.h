@@ -18,6 +18,44 @@
 #pragma once
 
 #include "gdksurfaceprivate.h"
+#include "gdkwaylandtoplevel.h"
+
+typedef enum
+{
+  GDK_WAYLAND_LAYER_EDGE_LEFT,
+  GDK_WAYLAND_LAYER_EDGE_RIGHT,
+  GDK_WAYLAND_LAYER_EDGE_TOP,
+  GDK_WAYLAND_LAYER_EDGE_BOTTOM,
+  GDK_WAYLAND_LAYER_N_EDGES
+} GdkWaylandLayerEdge;
+
+typedef struct
+{
+  guint layer;
+  gboolean anchor[GDK_WAYLAND_LAYER_N_EDGES];
+  int margin[GDK_WAYLAND_LAYER_N_EDGES];
+  int exclusive_zone;
+  gboolean auto_exclusive_zone;
+  guint keyboard_mode;
+  char *name_space;
+  GdkMonitor *monitor;
+} GdkWaylandLayerConfig;
+
+gboolean gdk_wayland_display_has_layer_shell      (GdkDisplay *display);
+guint    gdk_wayland_display_get_layer_shell_version
+                                                  (GdkDisplay *display);
+gboolean gdk_wayland_toplevel_set_layer_config    (GdkToplevel                 *toplevel,
+                                                   const GdkWaylandLayerConfig *config);
+gboolean gdk_wayland_toplevel_is_layer            (GdkToplevel *toplevel);
+gpointer gdk_wayland_toplevel_get_layer_surface   (GdkToplevel *toplevel);
+int      gdk_wayland_toplevel_get_layer_exclusive_zone
+                                                  (GdkToplevel *toplevel);
+void     gdk_wayland_surface_set_layer_focus      (GdkSurface *surface,
+                                                   gboolean    focused);
+void     gdk_wayland_toplevel_set_layer_closed_func
+                                                  (GdkToplevel   *toplevel,
+                                                   GCallback      func,
+                                                   gpointer       data);
 
 void gdk_wayland_toplevel_set_geometry_hints      (GdkWaylandToplevel *toplevel,
                                                    const GdkGeometry  *geometry,

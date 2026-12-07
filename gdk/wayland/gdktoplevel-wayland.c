@@ -38,6 +38,7 @@
 #include <wayland/xdg-foreign-unstable-v2-client-protocol.h>
 #include <wayland/xdg-dialog-v1-client-protocol.h>
 #include <wayland/xx-session-management-v1-client-protocol.h>
+#include <wayland/wlr-layer-shell-unstable-v1-client-protocol.h>
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -60,6 +61,9 @@ static void gdk_wayland_surface_create_xdg_toplevel      (GdkWaylandToplevel *to
 static void gdk_wayland_toplevel_sync_title              (GdkWaylandToplevel *toplevel);
 static void unset_transient_for_exported                 (GdkWaylandToplevel *toplevel);
 static gboolean gdk_wayland_toplevel_supports_titlebar_gestures (GdkWaylandToplevel *wayland_toplevel);
+static gboolean gdk_wayland_toplevel_compute_layer_size  (GdkWaylandToplevel *toplevel);
+static void gdk_wayland_toplevel_handle_layer_configure  (GdkWaylandToplevel *toplevel);
+static void gdk_wayland_toplevel_destroy_layer_surface   (GdkWaylandToplevel *toplevel);
 
 /* {{{ GdkWaylandToplevel definition */
 
@@ -169,6 +173,22 @@ struct _GdkWaylandToplevel
   GHashTable *shortcuts_inhibitors;
 
   GList *icons;
+
+  struct {
+    gboolean enabled;
+    GdkWaylandLayerConfig config;
+    struct zwlr_layer_surface_v1 *surface;
+    int pending_width;
+    int pending_height;
+    int configured_width;
+    int configured_height;
+    int sent_width;
+    int sent_height;
+    int sent_exclusive_zone;
+    gboolean focused;
+    GCallback closed_func;
+    gpointer closed_data;
+  } layer;
 };
 
 typedef struct
@@ -262,6 +282,7 @@ gdk_wayland_toplevel_hide_surface (GdkWaylandSurface *wayland_surface)
   g_clear_pointer (&toplevel->display_server.xdg_toplevel, xdg_toplevel_destroy);
   g_clear_pointer (&toplevel->display_server.zxdg_toplevel_v6, zxdg_toplevel_v6_destroy);
   g_clear_pointer (&toplevel->display_server.xdg_dialog, xdg_dialog_v1_destroy);
+  gdk_wayland_toplevel_destroy_layer_surface (toplevel);
 
   if (toplevel->display_server.gtk_surface)
     {
@@ -455,6 +476,9 @@ gdk_wayland_toplevel_compute_size (GdkSurface *surface)
   if (!wayland_surface->next_layout.surface_geometry_dirty)
     return FALSE;
 
+  if (wayland_toplevel->layer.surface)
+    return gdk_wayland_toplevel_compute_layer_size (wayland_toplevel);
+
   if (wayland_toplevel->has_bounds)
     {
       bounds_width = wayland_toplevel->bounds_width;
@@ -612,6 +636,12 @@ gdk_wayland_toplevel_handle_configure (GdkWaylandSurface *wayland_surface)
   gboolean fixed_size;
   gboolean was_fixed_size;
   gboolean saved_size;
+
+  if (wayland_toplevel->layer.surface)
+    {
+      gdk_wayland_toplevel_handle_layer_configure (wayland_toplevel);
+      return;
+    }
 
   new_state = wayland_toplevel->pending.state;
   wayland_toplevel->pending.state = 0;
@@ -968,6 +998,449 @@ attempt_restore_toplevel (GdkWaylandToplevel *wayland_toplevel)
                                         wayland_toplevel->display_server.xdg_toplevel,
                                         wayland_toplevel->session_id);
     }
+}
+
+static guint
+layer_anchor_bits (const GdkWaylandLayerConfig *config)
+{
+  guint bits = 0;
+
+  if (config->anchor[GDK_WAYLAND_LAYER_EDGE_TOP])
+    bits |= ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP;
+  if (config->anchor[GDK_WAYLAND_LAYER_EDGE_BOTTOM])
+    bits |= ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM;
+  if (config->anchor[GDK_WAYLAND_LAYER_EDGE_LEFT])
+    bits |= ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
+  if (config->anchor[GDK_WAYLAND_LAYER_EDGE_RIGHT])
+    bits |= ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
+
+  return bits;
+}
+
+static guint
+layer_keyboard_interactivity (GdkWaylandToplevel *toplevel)
+{
+  guint mode = toplevel->layer.config.keyboard_mode;
+
+  if (mode == ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND &&
+      zwlr_layer_surface_v1_get_version (toplevel->layer.surface) <
+      ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND_SINCE_VERSION)
+    return ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE;
+
+  return mode;
+}
+
+static void
+layer_bounds (GdkWaylandToplevel *toplevel,
+              int                *width,
+              int                *height)
+{
+  GdkDisplay *display = gdk_surface_get_display (GDK_SURFACE (toplevel));
+  GListModel *monitors;
+  GdkRectangle geometry, bounds = { 0 };
+
+  if (toplevel->layer.config.monitor)
+    {
+      gdk_monitor_get_geometry (toplevel->layer.config.monitor, &bounds);
+      *width = bounds.width;
+      *height = bounds.height;
+      return;
+    }
+
+  monitors = gdk_display_get_monitors (display);
+  for (guint i = 0; i < g_list_model_get_n_items (monitors); i++)
+    {
+      GdkMonitor *monitor = g_list_model_get_item (monitors, i);
+
+      gdk_monitor_get_geometry (monitor, &geometry);
+      gdk_rectangle_union (&bounds, &geometry, &bounds);
+      g_object_unref (monitor);
+    }
+
+  *width = bounds.width;
+  *height = bounds.height;
+}
+
+static int
+layer_auto_exclusive_zone (GdkWaylandToplevel *toplevel,
+                           int                 width,
+                           int                 height)
+{
+  const gboolean *anchor = toplevel->layer.config.anchor;
+  gboolean horizontal = anchor[GDK_WAYLAND_LAYER_EDGE_LEFT] == anchor[GDK_WAYLAND_LAYER_EDGE_RIGHT];
+  gboolean vertical = anchor[GDK_WAYLAND_LAYER_EDGE_TOP] == anchor[GDK_WAYLAND_LAYER_EDGE_BOTTOM];
+
+  if (anchor[GDK_WAYLAND_LAYER_EDGE_TOP] != anchor[GDK_WAYLAND_LAYER_EDGE_BOTTOM] && horizontal)
+    return height;
+
+  if (anchor[GDK_WAYLAND_LAYER_EDGE_LEFT] != anchor[GDK_WAYLAND_LAYER_EDGE_RIGHT] && vertical)
+    return width;
+
+  return 0;
+}
+
+static void
+layer_sync_size (GdkWaylandToplevel *toplevel)
+{
+  GdkSurface *surface = GDK_SURFACE (toplevel);
+  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+  const gboolean *anchor = toplevel->layer.config.anchor;
+  int width, height, request_width, request_height, zone;
+
+  width = surface->width - wayland_surface->shadow_left - wayland_surface->shadow_right;
+  height = surface->height - wayland_surface->shadow_top - wayland_surface->shadow_bottom;
+
+  request_width = (anchor[GDK_WAYLAND_LAYER_EDGE_LEFT] && anchor[GDK_WAYLAND_LAYER_EDGE_RIGHT]) ? 0 : width;
+  request_height = (anchor[GDK_WAYLAND_LAYER_EDGE_TOP] && anchor[GDK_WAYLAND_LAYER_EDGE_BOTTOM]) ? 0 : height;
+
+  if (request_width != toplevel->layer.sent_width ||
+      request_height != toplevel->layer.sent_height)
+    {
+      zwlr_layer_surface_v1_set_size (toplevel->layer.surface, request_width, request_height);
+      toplevel->layer.sent_width = request_width;
+      toplevel->layer.sent_height = request_height;
+    }
+
+  if (!toplevel->layer.config.auto_exclusive_zone)
+    return;
+
+  zone = layer_auto_exclusive_zone (toplevel, width, height);
+  if (zone == toplevel->layer.sent_exclusive_zone)
+    return;
+
+  zwlr_layer_surface_v1_set_exclusive_zone (toplevel->layer.surface, zone);
+  toplevel->layer.sent_exclusive_zone = zone;
+}
+
+static void
+layer_apply_state (GdkWaylandToplevel *toplevel)
+{
+  const GdkWaylandLayerConfig *config = &toplevel->layer.config;
+
+  zwlr_layer_surface_v1_set_anchor (toplevel->layer.surface, layer_anchor_bits (config));
+  zwlr_layer_surface_v1_set_margin (toplevel->layer.surface,
+                                    config->margin[GDK_WAYLAND_LAYER_EDGE_TOP],
+                                    config->margin[GDK_WAYLAND_LAYER_EDGE_RIGHT],
+                                    config->margin[GDK_WAYLAND_LAYER_EDGE_BOTTOM],
+                                    config->margin[GDK_WAYLAND_LAYER_EDGE_LEFT]);
+  zwlr_layer_surface_v1_set_keyboard_interactivity (toplevel->layer.surface,
+                                                    layer_keyboard_interactivity (toplevel));
+
+  if (config->auto_exclusive_zone)
+    return;
+
+  zwlr_layer_surface_v1_set_exclusive_zone (toplevel->layer.surface, config->exclusive_zone);
+  toplevel->layer.sent_exclusive_zone = config->exclusive_zone;
+}
+
+static void
+layer_surface_configure (void                         *data,
+                         struct zwlr_layer_surface_v1 *layer_surface,
+                         uint32_t                      serial,
+                         uint32_t                      width,
+                         uint32_t                      height)
+{
+  GdkWaylandToplevel *toplevel = GDK_WAYLAND_TOPLEVEL (data);
+
+  toplevel->layer.pending_width = width;
+  toplevel->layer.pending_height = height;
+
+  gdk_wayland_surface_handle_configure (GDK_WAYLAND_SURFACE (toplevel), serial);
+}
+
+static void
+layer_surface_closed (void                         *data,
+                      struct zwlr_layer_surface_v1 *layer_surface)
+{
+  GdkWaylandToplevel *toplevel = GDK_WAYLAND_TOPLEVEL (data);
+
+  if (toplevel->layer.closed_func)
+    {
+      ((void (*) (GdkToplevel *, gpointer)) toplevel->layer.closed_func) (GDK_TOPLEVEL (toplevel),
+                                                                          toplevel->layer.closed_data);
+      return;
+    }
+
+  gdk_wayland_surface_handle_close (GDK_SURFACE (data));
+}
+
+static const struct zwlr_layer_surface_v1_listener layer_surface_listener = {
+  layer_surface_configure,
+  layer_surface_closed,
+};
+
+static void
+gdk_wayland_toplevel_handle_layer_configure (GdkWaylandToplevel *toplevel)
+{
+  GdkSurface *surface = GDK_SURFACE (toplevel);
+  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+  GdkToplevelState state;
+
+  toplevel->layer.configured_width = toplevel->layer.pending_width;
+  toplevel->layer.configured_height = toplevel->layer.pending_height;
+
+  wayland_surface->next_layout.surface_geometry_dirty = TRUE;
+  gdk_surface_request_layout (surface);
+
+  state = toplevel->layer.focused ? GDK_TOPLEVEL_STATE_FOCUSED : 0;
+  gdk_surface_queue_state_change (surface, ~0 & ~state, state);
+
+  zwlr_layer_surface_v1_ack_configure (toplevel->layer.surface, wayland_surface->pending.serial);
+}
+
+static gboolean
+gdk_wayland_toplevel_compute_layer_size (GdkWaylandToplevel *toplevel)
+{
+  GdkSurface *surface = GDK_SURFACE (toplevel);
+  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+  GdkToplevelSize size;
+  int bounds_width, bounds_height;
+  int width, height;
+
+  layer_bounds (toplevel, &bounds_width, &bounds_height);
+
+  if (toplevel->layer.configured_width > 0)
+    bounds_width = toplevel->layer.configured_width;
+  if (toplevel->layer.configured_height > 0)
+    bounds_height = toplevel->layer.configured_height;
+
+  gdk_toplevel_size_init (&size, bounds_width, bounds_height);
+  gdk_toplevel_notify_compute_size (GDK_TOPLEVEL (surface), &size);
+
+  if (size.shadow.is_valid)
+    {
+      wayland_surface->shadow_left = size.shadow.left;
+      wayland_surface->shadow_right = size.shadow.right;
+      wayland_surface->shadow_top = size.shadow.top;
+      wayland_surface->shadow_bottom = size.shadow.bottom;
+    }
+
+  width = size.width;
+  height = size.height;
+
+  if (toplevel->layer.configured_width > 0)
+    width = toplevel->layer.configured_width +
+      wayland_surface->shadow_left + wayland_surface->shadow_right;
+  if (toplevel->layer.configured_height > 0)
+    height = toplevel->layer.configured_height +
+      wayland_surface->shadow_top + wayland_surface->shadow_bottom;
+
+  width = MAX (width, size.min_width);
+  height = MAX (height, size.min_height);
+
+  gdk_wayland_toplevel_update_size (surface, width, height, &wayland_surface->scale);
+  layer_sync_size (toplevel);
+
+  wayland_surface->next_layout.surface_geometry_dirty = FALSE;
+
+  return FALSE;
+}
+
+static void
+gdk_wayland_toplevel_destroy_layer_surface (GdkWaylandToplevel *toplevel)
+{
+  GdkSurface *surface = GDK_SURFACE (toplevel);
+  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+
+  if (!toplevel->layer.surface)
+    return;
+
+  if (zwlr_layer_surface_v1_get_version (toplevel->layer.surface) >=
+      ZWLR_LAYER_SURFACE_V1_DESTROY_SINCE_VERSION)
+    zwlr_layer_surface_v1_destroy (toplevel->layer.surface);
+  else
+    wl_proxy_destroy ((struct wl_proxy *) toplevel->layer.surface);
+  toplevel->layer.surface = NULL;
+
+  if (!wayland_surface->initial_configure_received)
+    gdk_surface_thaw_updates (surface);
+  else
+    wayland_surface->initial_configure_received = FALSE;
+
+  toplevel->layer.configured_width = 0;
+  toplevel->layer.configured_height = 0;
+  toplevel->layer.sent_width = -1;
+  toplevel->layer.sent_height = -1;
+  toplevel->layer.sent_exclusive_zone = 0;
+  toplevel->layer.focused = FALSE;
+}
+
+static gboolean
+gdk_wayland_toplevel_create_layer_surface (GdkWaylandToplevel *toplevel)
+{
+  GdkSurface *surface = GDK_SURFACE (toplevel);
+  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+  GdkWaylandDisplay *display_wayland = GDK_WAYLAND_DISPLAY (gdk_surface_get_display (surface));
+  const GdkWaylandLayerConfig *config = &toplevel->layer.config;
+  struct wl_output *output = NULL;
+
+  if (!toplevel->layer.enabled)
+    return FALSE;
+
+  if (!display_wayland->layer_shell)
+    {
+      g_warning ("The compositor does not support the layer shell, showing a regular window instead");
+      return FALSE;
+    }
+
+  if (config->monitor)
+    output = gdk_wayland_monitor_get_wl_output (config->monitor);
+
+  gdk_surface_freeze_updates (surface);
+
+  toplevel->layer.surface =
+    zwlr_layer_shell_v1_get_layer_surface (display_wayland->layer_shell,
+                                           wayland_surface->display_server.wl_surface,
+                                           output,
+                                           config->layer,
+                                           config->name_space ? config->name_space : "sit");
+  wl_proxy_set_queue ((struct wl_proxy *) toplevel->layer.surface, wayland_surface->event_queue);
+  zwlr_layer_surface_v1_add_listener (toplevel->layer.surface, &layer_surface_listener, toplevel);
+
+  toplevel->layer.sent_width = -1;
+  toplevel->layer.sent_height = -1;
+  layer_apply_state (toplevel);
+
+  wayland_surface->next_layout.surface_geometry_dirty = TRUE;
+  gdk_wayland_toplevel_compute_layer_size (toplevel);
+
+  gdk_profiler_add_mark (GDK_PROFILER_CURRENT_TIME, 0, "Wayland surface commit", NULL);
+  wl_surface_commit (wayland_surface->display_server.wl_surface);
+
+  return TRUE;
+}
+
+gboolean
+gdk_wayland_display_has_layer_shell (GdkDisplay *display)
+{
+  return GDK_IS_WAYLAND_DISPLAY (display) &&
+         GDK_WAYLAND_DISPLAY (display)->layer_shell != NULL;
+}
+
+guint
+gdk_wayland_display_get_layer_shell_version (GdkDisplay *display)
+{
+  if (!gdk_wayland_display_has_layer_shell (display))
+    return 0;
+
+  return zwlr_layer_shell_v1_get_version (GDK_WAYLAND_DISPLAY (display)->layer_shell);
+}
+
+gboolean
+gdk_wayland_toplevel_set_layer_config (GdkToplevel                 *toplevel,
+                                       const GdkWaylandLayerConfig *config)
+{
+  GdkWaylandToplevel *wayland_toplevel;
+  GdkWaylandSurface *wayland_surface;
+  GdkWaylandLayerConfig *current;
+  gboolean remap;
+
+  g_return_val_if_fail (GDK_IS_WAYLAND_TOPLEVEL (toplevel), FALSE);
+
+  wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
+  wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
+  current = &wayland_toplevel->layer.config;
+
+  remap = wayland_toplevel->layer.surface &&
+          (g_strcmp0 (current->name_space, config->name_space) != 0 ||
+           current->monitor != config->monitor ||
+           (current->layer != config->layer &&
+            zwlr_layer_surface_v1_get_version (wayland_toplevel->layer.surface) <
+            ZWLR_LAYER_SURFACE_V1_SET_LAYER_SINCE_VERSION));
+
+  remap = remap || (wayland_surface->mapped && !wayland_toplevel->layer.enabled);
+
+  if (wayland_toplevel->layer.surface && !remap && current->layer != config->layer)
+    zwlr_layer_surface_v1_set_layer (wayland_toplevel->layer.surface, config->layer);
+
+  g_free (current->name_space);
+  g_clear_object (&current->monitor);
+  *current = *config;
+  current->name_space = g_strdup (config->name_space);
+  current->monitor = config->monitor ? g_object_ref (config->monitor) : NULL;
+  wayland_toplevel->layer.enabled = TRUE;
+
+  if (!wayland_toplevel->layer.surface || remap)
+    return remap;
+
+  layer_apply_state (wayland_toplevel);
+  wayland_toplevel->layer.sent_width = -1;
+  wayland_toplevel->layer.sent_height = -1;
+  wayland_toplevel->layer.sent_exclusive_zone = config->auto_exclusive_zone ? -1 : config->exclusive_zone;
+  layer_sync_size (wayland_toplevel);
+
+  wayland_surface->next_layout.surface_geometry_dirty = TRUE;
+  gdk_surface_request_layout (GDK_SURFACE (toplevel));
+
+  if (wayland_surface->initial_configure_received)
+    wl_surface_commit (wayland_surface->display_server.wl_surface);
+
+  return FALSE;
+}
+
+gboolean
+gdk_wayland_toplevel_is_layer (GdkToplevel *toplevel)
+{
+  return GDK_IS_WAYLAND_TOPLEVEL (toplevel) &&
+         GDK_WAYLAND_TOPLEVEL (toplevel)->layer.enabled;
+}
+
+gpointer
+gdk_wayland_toplevel_get_layer_surface (GdkToplevel *toplevel)
+{
+  if (!GDK_IS_WAYLAND_TOPLEVEL (toplevel))
+    return NULL;
+
+  return GDK_WAYLAND_TOPLEVEL (toplevel)->layer.surface;
+}
+
+int
+gdk_wayland_toplevel_get_layer_exclusive_zone (GdkToplevel *toplevel)
+{
+  GdkWaylandToplevel *wayland_toplevel;
+
+  if (!GDK_IS_WAYLAND_TOPLEVEL (toplevel))
+    return 0;
+
+  wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
+  if (!wayland_toplevel->layer.config.auto_exclusive_zone)
+    return wayland_toplevel->layer.config.exclusive_zone;
+
+  return MAX (wayland_toplevel->layer.sent_exclusive_zone, 0);
+}
+
+void
+gdk_wayland_toplevel_set_layer_closed_func (GdkToplevel *toplevel,
+                                            GCallback    func,
+                                            gpointer     data)
+{
+  GdkWaylandToplevel *wayland_toplevel;
+
+  g_return_if_fail (GDK_IS_WAYLAND_TOPLEVEL (toplevel));
+
+  wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
+  wayland_toplevel->layer.closed_func = func;
+  wayland_toplevel->layer.closed_data = data;
+}
+
+void
+gdk_wayland_surface_set_layer_focus (GdkSurface *surface,
+                                     gboolean    focused)
+{
+  GdkWaylandToplevel *toplevel;
+
+  if (!GDK_IS_WAYLAND_TOPLEVEL (surface))
+    return;
+
+  toplevel = GDK_WAYLAND_TOPLEVEL (surface);
+  if (!toplevel->layer.surface || toplevel->layer.focused == focused)
+    return;
+
+  toplevel->layer.focused = focused;
+  if (focused)
+    gdk_synthesize_surface_state (surface, 0, GDK_TOPLEVEL_STATE_FOCUSED);
+  else
+    gdk_synthesize_surface_state (surface, GDK_TOPLEVEL_STATE_FOCUSED, 0);
 }
 
 static void
@@ -1594,6 +2067,9 @@ gdk_wayland_toplevel_finalize (GObject *object)
 
   unset_transient_for_exported (self);
 
+  g_free (self->layer.config.name_space);
+  g_clear_object (&self->layer.config.monitor);
+
   g_free (self->application.application_id);
   g_free (self->application.app_menu_path);
   g_free (self->application.menubar_path);
@@ -1808,7 +2284,8 @@ gdk_wayland_toplevel_show (GdkWaylandToplevel *toplevel)
   if (impl->mapped)
     return;
 
-  gdk_wayland_surface_create_xdg_toplevel (toplevel);
+  if (!gdk_wayland_toplevel_create_layer_surface (toplevel))
+    gdk_wayland_surface_create_xdg_toplevel (toplevel);
 
   impl->mapped = TRUE;
 }

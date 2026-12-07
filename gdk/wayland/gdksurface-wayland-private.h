@@ -125,6 +125,8 @@ void gdk_wayland_surface_create_xdg_surface_resources (GdkSurface *surface);
 void _gdk_wayland_surface_save_size (GdkSurface *surface);
 
 void gdk_wayland_surface_hide_surface (GdkSurface *surface);
+void gdk_wayland_surface_handle_configure (GdkWaylandSurface *impl,
+                                           uint32_t           serial);
 void gdk_wayland_surface_move_resize (GdkSurface *surface,
                                       int         x,
                                       int         y,

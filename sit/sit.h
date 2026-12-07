@@ -173,6 +173,7 @@
 #include <sit/deprecated/sitinfobar.h>
 #include <sit/sitinscription.h>
 #include <sit/sitlabel.h>
+#include <sit/sitlayershell.h>
 #include <sit/sitlayoutmanager.h>
 #include <sit/sitlayoutchild.h>
 #include <sit/sitlevelbar.h>

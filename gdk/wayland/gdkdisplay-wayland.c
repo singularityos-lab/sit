@@ -754,6 +754,13 @@ gdk_registry_handle_global (void               *data,
                           MIN (version, 5));
       display_wayland->background_effect_manager_id = id;
     }
+  else if (match_global (display_wayland, interface, version, zwlr_layer_shell_v1_interface.name, 0))
+    {
+      display_wayland->layer_shell =
+        wl_registry_bind (registry, id, &zwlr_layer_shell_v1_interface,
+                          MIN (version, 4));
+      display_wayland->layer_shell_id = id;
+    }
 
   g_hash_table_insert (display_wayland->known_globals,
                        GUINT_TO_POINTER (id), g_strdup (interface));
@@ -793,6 +800,12 @@ gdk_registry_handle_global_remove (void               *data,
     {
       g_clear_pointer (&display_wayland->background_effect_manager, zsingularity_blur_manager_v1_destroy);
       display_wayland->background_effect_manager_id = 0;
+    }
+
+  if (id == display_wayland->layer_shell_id)
+    {
+      g_clear_pointer (&display_wayland->layer_shell, zwlr_layer_shell_v1_destroy);
+      display_wayland->layer_shell_id = 0;
     }
 
   gdk_wayland_display_remove_seat (display_wayland, id);
@@ -955,6 +968,7 @@ gdk_wayland_display_dispose (GObject *object)
   g_clear_list (&display_wayland->on_has_globals_closures, g_free);
 
   g_clear_pointer (&display_wayland->background_effect_manager, zsingularity_blur_manager_v1_destroy);
+  g_clear_pointer (&display_wayland->layer_shell, zwlr_layer_shell_v1_destroy);
   g_clear_pointer (&display_wayland->compositor, wl_compositor_destroy);
   g_clear_pointer (&display_wayland->xdg_wm_base, xdg_wm_base_destroy);
   g_clear_pointer (&display_wayland->zxdg_shell_v6, zxdg_shell_v6_destroy);

@@ -64,6 +64,11 @@ proto_sources = [
     'version': 1,
   },
   {
+    'name': 'wlr-layer-shell-unstable',
+    'stability': 'private',
+    'version': 1,
+  },
+  {
     'name': 'gtk-shell',
     'stability': 'private',
   },
