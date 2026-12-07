@@ -158,6 +158,15 @@ fn GetUserDataDir() String {
     }
 }
 
+// Gets the user name of the current user.
+fn GetUserName() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserName()
+        return TextFromPointer(raw)
+    }
+}
+
 // Returns a directory that is unique to the current user on the local system.
 fn GetUserRuntimeDir() String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -403,6 +412,8 @@ extern c fn nativeGGetTmpDir() *const u8 as g_get_tmp_dir
 extern c fn nativeGGetUserConfigDir() *const u8 as g_get_user_config_dir
 
 extern c fn nativeGGetUserDataDir() *const u8 as g_get_user_data_dir
+
+extern c fn nativeGGetUserName() *const u8 as g_get_user_name
 
 extern c fn nativeGGetUserRuntimeDir() *const u8 as g_get_user_runtime_dir
 
