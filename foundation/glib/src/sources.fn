@@ -1,0 +1,40 @@
+package sit.glib
+
+// Runs a C callback when the main loop is idle until it returns zero;
+// destroy receives data once the source is gone.
+//
+// SAFETY: data must stay valid until destroy runs.
+fn AddIdleCallback(
+    priority i32,
+    callback extern c fn(*void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 {
+    // SAFETY: the caller keeps data valid until destroy runs.
+    unsafe {
+        return nativeGIdleAddFull(priority, callback, data, destroy)
+    }
+}
+
+// Runs a C callback every interval milliseconds until it returns zero;
+// destroy receives data once the source is gone.
+//
+// SAFETY: data must stay valid until destroy runs.
+fn AddTimeoutCallback(
+    priority i32,
+    interval u32,
+    callback extern c fn(*void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 {
+    // SAFETY: the caller keeps data valid until destroy runs.
+    unsafe {
+        return nativeGTimeoutAddFull(
+            priority,
+            interval,
+            callback,
+            data,
+            destroy
+        )
+    }
+}

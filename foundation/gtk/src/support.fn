@@ -97,6 +97,8 @@ extern c fn nativeRemoveTickCallback(
 // Runs callback at every frame of the widget's frame clock until it returns
 // false or is removed, and returns its id. destroy receives data once the
 // callback is gone.
+//
+// SAFETY: widget must be live and data valid until destroy runs.
 fn AddTickCallback(
     widget *void,
     callback extern c fn(*void, *void, *void) i32,
@@ -110,6 +112,8 @@ fn AddTickCallback(
 }
 
 // Removes a callback added with AddTickCallback.
+//
+// SAFETY: widget must be live.
 fn RemoveTickCallback(widget *void, id u32) void {
     // SAFETY: GTK ignores ids that are no longer attached.
     unsafe {

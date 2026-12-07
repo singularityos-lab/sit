@@ -1,0 +1,25 @@
+package sit.gdk
+
+extern c fn nativeFrameTime(clock *void) i64 as gdk_frame_clock_get_frame_time
+
+extern c fn nativeRgbaParse(rgba *f32, spec *const u8) i32 as gdk_rgba_parse
+
+// Returns the time of the frame a frame clock is drawing, in microseconds.
+//
+// SAFETY: clock must be a live GdkFrameClock.
+fn FrameTime(clock *void) i64 {
+    // SAFETY: the caller passes a live frame clock.
+    unsafe {
+        return nativeFrameTime(clock)
+    }
+}
+
+// Parses a CSS colour into a GdkRGBA of four floats.
+//
+// SAFETY: rgba must hold four floats; spec must be NUL-terminated.
+fn ParseRgba(rgba *f32, spec *const u8) bool {
+    // SAFETY: the caller passes four floats and a valid text.
+    unsafe {
+        return nativeRgbaParse(rgba, spec) != 0
+    }
+}
