@@ -34,8 +34,9 @@ layer_c = {
 
 gettext_domain = re.compile(r'(["\'])gtk40(["\'])')
 c_token = re.compile(r'\b_{0,2}(?:gtk_|Gtk|GTK_)\w*')
-include_gtk = re.compile(r'#include\s*[<"]gtk/gtk\.h[>"]')
-include_unix = re.compile(r'#include\s*[<"]gtk/gtkunixprint\.h[>"]')
+zig_include = re.compile(r'@cInclude\("((?:gtk4-layer-shell/)?(?:gtk/(?:\w+/)*gtk\w*|gtk4-layer-shell)\.h)"\)')
+zig_library = re.compile(r'(linkSystemLibrary\(")gtk4("|-)')
+include_gtk = re.compile(r'#include\s*[<"]gtk/((?:\w+/)*)gtk(\w*)\.h[>"]')
 include_layer = re.compile(r'#include\s*[<"](?:gtk4-layer-shell/)?gtk4-layer-shell\.h[>"]')
 vala_layer = re.compile(r'(?<![\w.])GtkLayerShell\.')
 vala_ns = re.compile(r'(?<![\w.])Gtk\.')
@@ -48,7 +49,7 @@ quoted_gir = re.compile(r"(['\"])Gtk-4\.0(['\"])")
 quoted_layer = re.compile(r"(['\"])gtk4-layer-shell-0(['\"])")
 deps_line = re.compile(r'^gtk4(-wayland|-unix-print)?$', re.M)
 deps_layer = re.compile(r'^gtk4-layer-shell-0\n?', re.M)
-pc_requires = re.compile(r'\bgtk4(-wayland|-unix-print)?\b')
+pc_requires = re.compile(r'(?<![\w-])gtk4(-wayland|-unix-print|-x11|-broadway)?(?![\w-])')
 cheader = re.compile(r'cheader_filename\s*=\s*"([^"]*)"')
 ccode_name = re.compile(r'\b(cname|type_id|cprefix|lower_case_cprefix|ref_function|unref_function|free_function|copy_function|type_cname)\s*=\s*"([^"]*)"')
 
@@ -64,8 +65,7 @@ def c_name(match):
 
 
 def sit_header(value):
-    value = re.sub(r'\bgtk/gtk\.h\b', 'sit/sit.h', value)
-    value = re.sub(r'\bgtk/gtkunixprint\.h\b', 'sit/situnixprint.h', value)
+    value = re.sub(r'\bgtk/((?:\w+/)*)gtk(\w*)\.h\b', r'sit/\1sit\2.h', value)
     return re.sub(r'\b(?:gtk4-layer-shell/)?gtk4-layer-shell\.h\b', 'sit/sit.h', value)
 
 
@@ -80,9 +80,20 @@ def migrate_vala(text):
 
 
 def migrate_c(text):
-    text = include_gtk.sub('#include <sit/sit.h>', text)
-    text = include_unix.sub('#include <sit/situnixprint.h>', text)
+    text = include_gtk.sub(lambda m: '#include <sit/' + m.group(1) + 'sit' + m.group(2) + '.h>', text)
     text = include_layer.sub('#include <sit/sit.h>', text)
+    text = gettext_domain.sub(r'\1sit1\2', text)
+    return c_token.sub(c_name, text)
+
+
+def migrate_zig(text):
+    text = zig_include.sub(lambda m: '@cInclude("' + sit_header(m.group(1)) + '")', text)
+    text = zig_library.sub(r'\1sit-1\2', text)
+    text = gettext_domain.sub(r'\1sit1\2', text)
+    return c_token.sub(c_name, text)
+
+
+def migrate_foundation(text):
     text = gettext_domain.sub(r'\1sit1\2', text)
     return c_token.sub(c_name, text)
 
@@ -101,7 +112,11 @@ def migrate_deps(text):
 
 
 def migrate_pc(text):
-    return pc_requires.sub(lambda m: 'sit-1' + (m.group(1) or ''), text)
+    lines = text.split('\n')
+    for index, line in enumerate(lines):
+        if re.match(r'Requires(?:\.private)?\s*:', line):
+            lines[index] = pc_requires.sub(lambda m: 'sit-1' + (m.group(1) or ''), line)
+    return '\n'.join(lines)
 
 
 def migrator(path):
@@ -113,6 +128,10 @@ def migrator(path):
         return migrate_vala
     if ext in ('.c', '.h', '.cc', '.cpp', '.cxx', '.hh', '.hpp', '.m'):
         return migrate_c
+    if ext == '.zig':
+        return migrate_zig
+    if ext == '.fn':
+        return migrate_foundation
     if name in ('meson.build', 'meson_options.txt', 'meson.options'):
         return migrate_meson
     if ext == '.deps':
