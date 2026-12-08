@@ -6,6 +6,7 @@
 #include "gdk/loaders/gdkgifprivate.h"
 #include "gdk/loaders/gdkbmpprivate.h"
 #include "gdk/loaders/gdkicoprivate.h"
+#include "gdk/loaders/gdkxpmprivate.h"
 
 static void
 assert_texture_equal (GdkTexture *t1,
@@ -66,6 +67,8 @@ test_load_image (gconstpointer data)
     texture = gdk_load_bmp (bytes, &error);
   else if (g_str_has_suffix (filename, ".ico"))
     texture = gdk_load_ico (bytes, &error);
+  else if (g_str_has_suffix (filename, ".xpm"))
+    texture = gdk_load_xpm (bytes, &error);
   else
     g_assert_not_reached ();
 
@@ -192,6 +195,10 @@ static const char *compared_images[][2] = {
   { "loader-alpha-32-v4.bmp", "loader-alpha.png" },
   { "loader-alpha-png.ico", "loader-alpha.png" },
   { "loader-alpha-dib.ico", "loader-alpha.png" },
+  { "loader-opaque.xpm", "loader-opaque.png" },
+  { "loader-alpha.xpm", "loader-alpha.png" },
+  { "loader-alpha-xpm2.xpm", "loader-alpha.png" },
+  { "loader-names.xpm", "loader-names.png" },
 };
 
 int

@@ -81,6 +81,7 @@ gdk_public_sources = files([
   'loaders/gdkgif.c',
   'loaders/gdkbmp.c',
   'loaders/gdkico.c',
+  'loaders/gdkxpm.c',
 ])
 
 gdk_public_headers = files([

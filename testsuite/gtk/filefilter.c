@@ -127,8 +127,8 @@ test_image_formats (void)
 {
   const char *accepted[] = { "image/png", "image/jpeg", "image/tiff", "image/webp",
                              "image/gif", "image/bmp", "image/vnd.microsoft.icon",
-                             "image/svg+xml" };
-  const char *rejected[] = { "text/plain", "application/pdf", "image/x-xpixmap" };
+                             "image/x-xpixmap", "image/svg+xml" };
+  const char *rejected[] = { "text/plain", "application/pdf", "image/x-portable-pixmap" };
   SitFileFilter *filter;
   char *content_type;
   GFileInfo *info;

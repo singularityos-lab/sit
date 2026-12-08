@@ -30,6 +30,7 @@ static const char * const image_mime_types[] = {
   "image/x-ms-bmp",
   "image/vnd.microsoft.icon",
   "image/x-icon",
+  "image/x-xpixmap",
   "image/svg+xml",
   NULL,
 };

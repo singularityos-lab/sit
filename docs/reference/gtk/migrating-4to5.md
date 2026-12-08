@@ -235,8 +235,8 @@ The function `sit_widget_get_allocated_baseline()` has been renamed to [method@S
 ## GdkPixbuf is gone
 
 SIT does not depend on gdk-pixbuf. Image data is carried by [class@Gdk.Texture]
-and displayed through [iface@Gdk.Paintable]. PNG, JPEG, TIFF, WebP, GIF, BMP, ICO
-and SVG are decoded natively.
+and displayed through [iface@Gdk.Paintable]. PNG, JPEG, TIFF, WebP, GIF, BMP, ICO,
+XPM and SVG are decoded natively.
 
 | Removed API | Replacement |
 | ----------- | ----------- |

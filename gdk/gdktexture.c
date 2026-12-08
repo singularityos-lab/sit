@@ -66,6 +66,7 @@
 #include "loaders/gdkwebpprivate.h"
 #include "loaders/gdkgifprivate.h"
 #include "loaders/gdkbmpprivate.h"
+#include "loaders/gdkxpmprivate.h"
 #include "loaders/gdkicoprivate.h"
 
 /**
@@ -532,7 +533,8 @@ gdk_texture_can_load (GBytes *bytes)
          gdk_is_webp (bytes) ||
          gdk_is_gif (bytes) ||
          gdk_is_bmp (bytes) ||
-         gdk_is_ico (bytes);
+         gdk_is_ico (bytes) ||
+         gdk_is_xpm (bytes);
 }
 
 GdkTexture *
@@ -572,6 +574,10 @@ gdk_texture_new_from_raster_bytes (GBytes  *bytes,
   else if (gdk_is_ico (bytes))
     {
       return gdk_load_ico (bytes, error);
+    }
+  else if (gdk_is_xpm (bytes))
+    {
+      return gdk_load_xpm (bytes, error);
     }
   else
     {
