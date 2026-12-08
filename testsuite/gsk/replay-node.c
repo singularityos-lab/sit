@@ -1,5 +1,5 @@
 #include <sit/sit.h>
-#include <sit/sitsnapshotprivate.h>
+#include "gsk/gsksnapshotprivate.h"
 #include <gsk/gskarithmeticnodeprivate.h>
 #include <gsk/gskblendnodeprivate.h>
 #include <gsk/gskbordernodeprivate.h>
@@ -10,7 +10,7 @@
 #include <gsk/gskoutsetshadownodeprivate.h>
 #include <gsk/gskrendernodeprivate.h>
 #include <gsk/gskrepeatnodeprivate.h>
-#include <sit/sitsnapshotprivate.h>
+#include "gsk/gsksnapshotprivate.h"
 #include "../gdk/udmabuf.h"
 
 void

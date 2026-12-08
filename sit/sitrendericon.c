@@ -29,7 +29,7 @@
 #include "sitcsstransformvalueprivate.h"
 #include "sitcssnumbervalueprivate.h"
 #include "siticonthemeprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitsymbolicpaintable.h"
 #include "gsktransform.h"
 

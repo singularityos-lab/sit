@@ -22,7 +22,7 @@
 #include "sitcolorchooserprivate.h"
 #include "sittypebuiltins.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "gdk/gdkrgbaprivate.h"
 
 /**

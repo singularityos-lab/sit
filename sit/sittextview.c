@@ -51,7 +51,7 @@
 #include "sitrenderborderprivate.h"
 #include "sitscrollable.h"
 #include "sitsettings.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittextiterprivate.h"
 #include "sittexthandleprivate.h"
 #include "sittextviewchildprivate.h"

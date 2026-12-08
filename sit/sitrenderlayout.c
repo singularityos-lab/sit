@@ -22,7 +22,8 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssshadowvalueprivate.h"
 #include "sitpangoprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gskpangoprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "sittypebuiltins.h"
 #include "sitsettings.h"
 #include "gdkcairoprivate.h"
@@ -77,7 +78,7 @@ sit_css_style_snapshot_layout (SitCssBoxes *boxes,
           if (radius != 0)
             sit_snapshot_push_blur (snapshot, radius);
 
-          if (sit_pango_layout_has_color_glyphs (layout))
+          if (gsk_pango_layout_has_color_glyphs (layout))
             {
               GdkColor black = GDK_COLOR_SRGB (0, 0, 0, 1);
               graphene_rect_t bounds;

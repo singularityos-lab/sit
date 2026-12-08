@@ -19,9 +19,9 @@
 
 #include "config.h"
 
-#include "sitrendernodepaintableprivate.h"
+#include "gsk/gskrendernodepaintableprivate.h"
 
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 
 struct _SitRenderNodePaintable
 {

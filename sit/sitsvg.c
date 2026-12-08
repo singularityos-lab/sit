@@ -29,7 +29,7 @@
 #include "sittypebuiltins.h"
 #include "sit/css/sitcssparserprivate.h"
 #include "sit/css/sitcssdataurlprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "gsk/gskarithmeticnodeprivate.h"
 #include "gsk/gskblendnodeprivate.h"
 #include "gsk/gskcolormatrixnodeprivate.h"

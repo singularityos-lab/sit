@@ -17,13 +17,11 @@
 
 #include "config.h"
 
-#include "sitsnapshot.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshot.h"
+#include "gsk/gsksnapshotprivate.h"
 
-#include "sitcsscolorvalueprivate.h"
-#include "sitcssshadowvalueprivate.h"
-#include "sitdebug.h"
-#include "sitrendernodepaintableprivate.h"
+#include "gsk/gskdebugprivate.h"
+#include "gsk/gskrendernodepaintableprivate.h"
 #include "gsktransformprivate.h"
 
 #include "gdk/gdkrgbaprivate.h"
@@ -44,7 +42,6 @@
 #include "gsk/gsktextnodeprivate.h"
 #include "gsk/gskrectprivate.h"
 
-#include "sit/gskpangoprivate.h"
 
 #define GDK_ARRAY_NAME sit_snapshot_nodes
 #define GDK_ARRAY_TYPE_NAME SitSnapshotNodes
@@ -465,7 +462,7 @@ sit_snapshot_push_debug (SitSnapshot *snapshot,
 {
   SitSnapshotState *current_state = sit_snapshot_get_current_state (snapshot);
 
-  if (SIT_DEBUG_CHECK (SNAPSHOT))
+  if (GSK_DEBUG_CHECK (SNAPSHOT))
     {
       va_list args;
       SitSnapshotState *state;

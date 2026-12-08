@@ -30,7 +30,7 @@
 #include "siticonthemeprivate.h"
 #include "sitrendericonprivate.h"
 #include "sitscalerprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "gdk/gdkprofilerprivate.h"
 #include "sitsymbolicpaintable.h"

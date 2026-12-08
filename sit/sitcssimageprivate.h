@@ -28,7 +28,7 @@
 #include "sit/sitcsstypesprivate.h"
 #include "sit/sitcssvariablesetprivate.h"
 #include "sit/sitcssvalueprivate.h"
-#include "sit/sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sit/sitstyleprovider.h"
 
 G_BEGIN_DECLS

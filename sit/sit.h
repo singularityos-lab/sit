@@ -243,7 +243,7 @@
 #include <sit/sitsignallistitemfactory.h>
 #include <sit/sitsingleselection.h>
 #include <sit/sitslicelistmodel.h>
-#include <sit/sitsnapshot.h>
+#include <gsk/gsksnapshot.h>
 #include <sit/sitsorter.h>
 #include <sit/sitsortlistmodel.h>
 #include <sit/sitstacksidebar.h>

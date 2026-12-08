@@ -28,7 +28,7 @@
 #include "sitborder.h"
 #include "sittypes.h"
 #include "sitcssvalueprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "gdk/gdkcolorprivate.h"
 
 G_BEGIN_DECLS

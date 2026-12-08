@@ -27,7 +27,7 @@
 #include "sitcssshadowvalueprivate.h"
 #include "sit/css/sitcssdataurlprivate.h"
 #include "sitsvgprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 #include "gsk/gskcairoblurprivate.h"
 

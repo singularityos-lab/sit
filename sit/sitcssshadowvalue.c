@@ -24,7 +24,7 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "sitpangoprivate.h"
 #include "sitcssnodeprivate.h"
 

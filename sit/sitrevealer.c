@@ -31,7 +31,7 @@
 #include "sitwidgetprivate.h"
 #include "sitbuildable.h"
 #include "sitbuilderprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 /**
  * SitRevealer:

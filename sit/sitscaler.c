@@ -21,7 +21,7 @@
 
 #include "sitscalerprivate.h"
 
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 
 struct _SitScaler
 {

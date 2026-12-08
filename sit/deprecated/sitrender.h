@@ -27,7 +27,7 @@
 
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
-#include <sit/sitsnapshot.h>
+#include <gsk/gsksnapshot.h>
 
 G_BEGIN_DECLS
 

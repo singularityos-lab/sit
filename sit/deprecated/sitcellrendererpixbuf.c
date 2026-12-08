@@ -21,7 +21,7 @@
 
 #include "siticonhelperprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitstylecontextprivate.h"
 #include "sittypebuiltins.h"
 

@@ -35,7 +35,7 @@
 #include "sitcolorswatchprivate.h"
 #include "sitimage.h"
 #include "sitlabel.h"
-#include "sitrendernodepaintableprivate.h"
+#include "gsk/gskrendernodepaintableprivate.h"
 #include "sittextutilprivate.h"
 
 

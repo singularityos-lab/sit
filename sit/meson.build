@@ -148,6 +148,7 @@ sit_private_sources = files([
   'sitstyleproperty.c',
   'sittextencoding.c',
   'sittexthistory.c',
+  'sittextlayoutrenderer.c',
   'sittextviewchild.c',
   'timsort/sittimsort.c',
   'sittrashmonitor.c',
@@ -155,7 +156,6 @@ sit_private_sources = files([
 
 # List of files that contain public API, and should be introspected
 sit_public_sources = files([
-  'gskpango.c',
   'sitaboutdialog.c',
   'sitaccelgroup.c',
   'sitaccessible.c',
@@ -322,7 +322,6 @@ sit_public_sources = files([
   'sitrenderborder.c',
   'sitrendericon.c',
   'sitrenderlayout.c',
-  'sitrendernodepaintable.c',
   'sitrevealer.c',
   'sitroot.c',
   'sitnative.c',
@@ -350,7 +349,6 @@ sit_public_sources = files([
   'sitsizegroup.c',
   'sitsizerequest.c',
   'sitslicelistmodel.c',
-  'sitsnapshot.c',
   'sitsorter.c',
   'sitsortlistmodel.c',
   'sitspinbutton.c',
@@ -577,7 +575,6 @@ sit_public_headers = files([
   'sitsizegroup.h',
   'sitsizerequest.h',
   'sitslicelistmodel.h',
-  'sitsnapshot.h',
   'sitsorter.h',
   'sitsortlistmodel.h',
   'sitspinbutton.h',
@@ -1042,6 +1039,8 @@ if build_gir
   sit_introspection_sources = [
     sit_public_headers,
     sit_public_sources,
+    gsk_sit_public_headers,
+    gsk_sit_public_sources,
     sit_print_headers,
     sit_css_public_headers,
     sit_css_public_sources,

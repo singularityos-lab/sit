@@ -27,7 +27,7 @@
 
 #include <gdk/gdk.h>
 #include <gsk/gsk.h>
-#include <sit/sitsnapshot.h>
+#include <gsk/gsksnapshot.h>
 #include <sit/sitenums.h>
 
 G_BEGIN_DECLS

@@ -43,7 +43,7 @@
 #include "sitorientable.h"
 #include "sitprivate.h"
 #include "sitscale.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 

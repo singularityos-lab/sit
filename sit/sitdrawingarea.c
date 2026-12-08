@@ -27,7 +27,7 @@
 #include "sitmarshalers.h"
 #include "gdk/gdkmarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 
 typedef struct _SitDrawingAreaPrivate SitDrawingAreaPrivate;

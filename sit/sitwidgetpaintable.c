@@ -21,8 +21,8 @@
 
 #include "sitwidgetpaintableprivate.h"
 
-#include "sitsnapshot.h"
-#include "sitrendernodepaintableprivate.h"
+#include "gsk/gsksnapshot.h"
+#include "gsk/gskrendernodepaintableprivate.h"
 #include "sitwidgetprivate.h"
 #include "sitprivate.h"
 

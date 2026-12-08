@@ -21,7 +21,7 @@
 
 #include "graphdata.h"
 
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 
 enum {
   PROP_0,

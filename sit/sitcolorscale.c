@@ -26,7 +26,7 @@
 #include "sitorientable.h"
 #include "sitrangeprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitshortcutcontroller.h"
 #include "sitshortcuttrigger.h"
 #include "sitshortcutaction.h"

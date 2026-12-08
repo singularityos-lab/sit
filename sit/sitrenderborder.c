@@ -34,7 +34,7 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitroundedboxprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 #include "gdk/gdkhslaprivate.h"
 #include "gdk/gdkrgbaprivate.h"

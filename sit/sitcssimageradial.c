@@ -28,7 +28,7 @@
 #include "sitcsspositionvalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssprovider.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageRadial, _sit_css_image_radial, SIT_TYPE_CSS_IMAGE)
 

@@ -19,8 +19,8 @@
 #pragma once
 
 #include <pango/pango.h>
-#include "sit/sitsnapshot.h"
-#include "sit/sitcssstyleprivate.h"
+#include "gsk/gsksnapshot.h"
+#include "gdk/gdkcolorprivate.h"
 
 G_BEGIN_DECLS
 
@@ -33,13 +33,6 @@ G_BEGIN_DECLS
 
 typedef struct _GskPangoRenderer      GskPangoRenderer;
 typedef struct _GskPangoRendererClass GskPangoRendererClass;
-
-typedef enum
-{
-  GSK_PANGO_RENDERER_NORMAL,
-  GSK_PANGO_RENDERER_SELECTED,
-  GSK_PANGO_RENDERER_CURSOR
-} GskPangoRendererState;
 
 typedef gboolean (*GskPangoShapeHandler) (PangoAttrShape         *attr,
                                           GdkSnapshot            *snapshot,
@@ -56,15 +49,13 @@ struct _GskPangoRenderer
 {
   PangoRenderer          parent_instance;
 
-  SitWidget             *widget;
   SitSnapshot           *snapshot;
   GdkColor               fg_color;
-  SitCssStyle           *shadow_style;
 
-  /* Error underline color for this widget */
-  GdkRGBA               *error_color;
-
-  GskPangoRendererState  state;
+  gboolean               has_shadow;
+  graphene_point_t       shadow_offset;
+  GdkColor               shadow_color;
+  double                 shadow_radius;
 
   guint                  is_cached_renderer : 1;
 
@@ -77,12 +68,23 @@ struct _GskPangoRendererClass
 };
 
 GType             gsk_pango_renderer_get_type  (void) G_GNUC_CONST;
-void              gsk_pango_renderer_set_state (GskPangoRenderer      *crenderer,
-                                                GskPangoRendererState  state);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (GskPangoRenderer, g_object_unref)
+
 void              gsk_pango_renderer_set_shape_handler (GskPangoRenderer      *crenderer,
                                                         GskPangoShapeHandler handler);
 GskPangoRenderer *gsk_pango_renderer_acquire   (void);
 void              gsk_pango_renderer_release   (GskPangoRenderer      *crenderer);
+void              gsk_pango_renderer_reset     (GskPangoRenderer      *crenderer);
+void              gsk_pango_renderer_finish    (GskPangoRenderer      *crenderer);
+void              gsk_pango_renderer_set_shadow (GskPangoRenderer       *crenderer,
+                                                 const graphene_point_t *offset,
+                                                 const GdkColor         *color,
+                                                 double                  radius);
+void              gsk_pango_renderer_clear_shadow (GskPangoRenderer   *crenderer);
+
+gboolean          gsk_pango_glyph_item_has_color_glyphs (PangoGlyphItem *item);
+gboolean          gsk_pango_layout_has_color_glyphs     (PangoLayout    *layout);
 
 G_END_DECLS
 

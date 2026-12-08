@@ -76,7 +76,7 @@
 #include "sit/sitbuiltiniconprivate.h"
 #include "sit/sitdebug.h"
 #include "sit/sitpopcountprivate.h"
-#include "sit/sitrendernodepaintableprivate.h"
+#include "gsk/gskrendernodepaintableprivate.h"
 #include "gdk/gdkcairoprivate.h"
 
 #include "nodewrapper.h"

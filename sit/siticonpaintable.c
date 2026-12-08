@@ -23,7 +23,7 @@
 #include "siticonpaintableprivate.h"
 
 #include "siticonthemeprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "sitsymbolicpaintable.h"
 #include "sitversion.h"
 #include "gdktextureutilsprivate.h"

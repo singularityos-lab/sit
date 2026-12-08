@@ -60,6 +60,7 @@ gsk_public_sources = files([
 ])
 
 gsk_private_sources = files([
+  'gskrendernodepaintable.c',
   'gskcairoblur.c',
   'gskcairogradient.c',
   'gskcairoshadow.c',
@@ -154,6 +155,16 @@ gsk_public_headers = files([
   'gsktypes.h',
 ])
 install_headers(gsk_public_headers, 'gsk.h', subdir: 'sit-1/gsk')
+
+gsk_sit_public_sources = files([
+  'gskpango.c',
+  'gsksnapshot.c',
+])
+
+gsk_sit_public_headers = files([
+  'gsksnapshot.h',
+])
+install_headers(gsk_sit_public_headers, subdir: 'sit-1/gsk')
 
 gsk_public_gl_headers = files([
   'gl/gskglrenderer.h',
@@ -254,6 +265,7 @@ libgsk = static_library('gsk',
   sources: [
     gsk_public_sources,
     gsk_private_sources,
+    gsk_sit_public_sources,
     gsk_enums,
     gskresources,
     gsk_private_vulkan_shader_headers,

@@ -59,7 +59,7 @@
 #include "sitshortcutmanagerprivate.h"
 #include "sitshortcuttrigger.h"
 #include "sitsizegroup-private.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "deprecated/sitstylecontextprivate.h"
 #include "sittooltipprivate.h"
 #include "gsktransformprivate.h"

@@ -139,7 +139,7 @@
 #include "gdk/gdkeventsprivate.h"
 #include "sitpointerfocusprivate.h"
 #include "sitcsscolorvalueprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitshortcutmanager.h"
 #include "sitbuildable.h"

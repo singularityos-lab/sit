@@ -82,7 +82,4 @@ char *sit_pango_get_string_at   (PangoLayout                  *layout,
                                  unsigned int                 *start_offset,
                                  unsigned int                 *end_offset);
 
-gboolean sit_pango_glyph_item_has_color_glyphs (PangoGlyphItem *item);
-gboolean sit_pango_layout_has_color_glyphs     (PangoLayout    *layout);
-
 G_END_DECLS

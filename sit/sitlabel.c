@@ -52,7 +52,7 @@
 #include "sitshortcut.h"
 #include "sitshortcutcontroller.h"
 #include "sitshortcuttrigger.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittextutilprivate.h"
 #include "sittooltip.h"
 #include "sittypebuiltins.h"

@@ -29,7 +29,7 @@
 #include "sitprivate.h"
 #include "sitprogresstrackerprivate.h"
 #include "sitsettingsprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "sitsingleselection.h"
 #include "sitlistlistmodelprivate.h"

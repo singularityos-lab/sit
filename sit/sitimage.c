@@ -28,7 +28,7 @@
 
 #include "siticonhelperprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 #include "gdktextureutilsprivate.h"

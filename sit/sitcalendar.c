@@ -109,7 +109,7 @@
 #include "sittooltip.h"
 #include "sitprivate.h"
 #include "sitrendericonprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "sitgestureclick.h"
 #include "sitgesturedrag.h"

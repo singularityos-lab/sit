@@ -30,7 +30,7 @@
 #include "sitcellrendererspinner.h"
 #include "siticonhelperprivate.h"
 #include "sitsettings.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitstylecontextprivate.h"
 #include "sitcssnumbervalueprivate.h"

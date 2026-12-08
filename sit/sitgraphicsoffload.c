@@ -23,7 +23,7 @@
 
 #include "sitbinlayout.h"
 #include "sitgraphicsoffload.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "sitwidgetprivate.h"
 #include "sitprivate.h"
 #include "gdk/gdksurfaceprivate.h"

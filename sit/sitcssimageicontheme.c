@@ -25,7 +25,7 @@
 
 #include "sit/css/sitcssserializerprivate.h"
 #include "sitsettingsprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitstyleproviderprivate.h"
 #include "sitsymbolicpaintable.h"
 #include "siticonthemeprivate.h"

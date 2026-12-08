@@ -39,7 +39,7 @@
 #include "sitprivate.h"
 #include "sitrevealer.h"
 #include "sitsearchentryprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 
 /**

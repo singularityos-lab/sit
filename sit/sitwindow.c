@@ -55,7 +55,7 @@
 #include "sitshortcutmanager.h"
 #include "sitshortcuttrigger.h"
 #include "sitsizerequest.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 #include "sitwindowgroup.h"

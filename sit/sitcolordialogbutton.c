@@ -30,7 +30,7 @@
 #include "sitmain.h"
 #include "sitmarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "gdk/gdkrgbaprivate.h"
 

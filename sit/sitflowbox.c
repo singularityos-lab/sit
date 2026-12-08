@@ -115,7 +115,7 @@
 #include "sitorientable.h"
 #include "sitprivate.h"
 #include "sitsizerequest.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sittypebuiltins.h"
 #include "sitviewport.h"

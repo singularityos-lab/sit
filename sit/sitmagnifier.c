@@ -19,7 +19,7 @@
 #include "sit/sit.h"
 #include "sitmagnifierprivate.h"
 #include "sitwidgetprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitcssboxesprivate.h"
 
 enum {

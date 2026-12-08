@@ -23,7 +23,7 @@
 #include "sitcolorutils.h"
 #include "sitgesturedrag.h"
 #include "sitgesturelongpress.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitprivate.h"
 #include "siteventcontrollerkey.h"
 #include "sitshortcutcontroller.h"

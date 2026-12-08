@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 
 #include "gdk/gdksubsurfaceprivate.h"
 #include "gsk/gskrendernodeprivate.h"

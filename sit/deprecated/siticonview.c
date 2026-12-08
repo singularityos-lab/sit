@@ -36,7 +36,7 @@
 #include "sitsizerequest.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitrenderborderprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitstylecontextprivate.h"
 #include "sittreednd.h"
 #include "sittypebuiltins.h"

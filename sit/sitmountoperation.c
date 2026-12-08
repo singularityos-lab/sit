@@ -47,7 +47,7 @@
 #include "sitsettings.h"
 #include "deprecated/sitdialogprivate.h"
 #include "sitpopover.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "gdktextureprivate.h"
 #include <glib/gprintf.h>
 #include "sitlistview.h"

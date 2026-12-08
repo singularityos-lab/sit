@@ -21,7 +21,7 @@
 
 #include "sitmarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitstylecontext.h"
 #include "sittreeprivate.h"
 #include "sittypebuiltins.h"

@@ -86,8 +86,8 @@
 #include "sittextiterprivate.h"
 #include "sittextlinedisplaycacheprivate.h"
 #include "sittextutilprivate.h"
-#include "gskpangoprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sittextlayoutrendererprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "sitwidgetprivate.h"
 #include "sittextviewprivate.h"
 #include "sitprivate.h"
@@ -3774,13 +3774,13 @@ sit_text_layout_after_buffer_delete_range (SitTextBuffer *textbuffer,
 }
 
 static void
-render_para (GskPangoRenderer   *crenderer,
-             SitTextLineDisplay *line_display,
-             int                 selection_start_index,
-             int                 selection_end_index,
-             const GdkColor     *selection_color,
-             gboolean            draw_selection_text,
-             float               cursor_alpha)
+render_para (SitTextLayoutRenderer *crenderer,
+             SitTextLineDisplay    *line_display,
+             int                    selection_start_index,
+             int                    selection_end_index,
+             const GdkColor        *selection_color,
+             gboolean               draw_selection_text,
+             float                  cursor_alpha)
 {
   PangoLayout *layout = line_display->layout;
   int byte_offset = 0;
@@ -3834,7 +3834,7 @@ render_para (GskPangoRenderer   *crenderer,
           selection_end_index > pango_layout_line_get_length (line) + byte_offset &&
           gdk_color_is_opaque (selection_color))
         {
-          sit_snapshot_add_color (crenderer->snapshot,
+          sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                   selection_color,
                                   &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                        selection_y,
@@ -3843,7 +3843,7 @@ render_para (GskPangoRenderer   *crenderer,
 
           if (draw_selection_text)
             {
-              gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_SELECTED);
+              sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_SELECTED);
               pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                line,
                                                line_rect.x,
@@ -3853,14 +3853,14 @@ render_para (GskPangoRenderer   *crenderer,
       else
         {
           if (line_display->pg_bg_rgba_set)
-            sit_snapshot_append_color (crenderer->snapshot,
+            sit_snapshot_append_color (crenderer->parent_instance.snapshot,
                                        &line_display->pg_bg_rgba,
                                        &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                             selection_y,
                                                             screen_width,
                                                             selection_height));
 
-          gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_NORMAL);
+          sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_NORMAL);
           pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                            line,
                                            line_rect.x,
@@ -3879,7 +3879,7 @@ render_para (GskPangoRenderer   *crenderer,
 
               pango_layout_line_get_x_ranges (line, selection_start_index, selection_end_index, &ranges, &n_ranges);
 
-              gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_SELECTED);
+              sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_SELECTED);
 
               for (i = 0; i < n_ranges; i++)
                 {
@@ -3901,16 +3901,16 @@ render_para (GskPangoRenderer   *crenderer,
                                            PANGO_PIXELS (line_rect.width) -
                                            bounds.origin.x);
 
-                  sit_snapshot_add_color (crenderer->snapshot, selection_color, &bounds);
+                  sit_snapshot_add_color (crenderer->parent_instance.snapshot, selection_color, &bounds);
 
                   if (draw_selection_text)
                     {
-                      sit_snapshot_push_clip (crenderer->snapshot, &bounds);
+                      sit_snapshot_push_clip (crenderer->parent_instance.snapshot, &bounds);
                       pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                        line,
                                                        line_rect.x,
                                                        baseline);
-                      sit_snapshot_pop (crenderer->snapshot);
+                      sit_snapshot_pop (crenderer->parent_instance.snapshot);
                     }
                 }
 
@@ -3920,7 +3920,7 @@ render_para (GskPangoRenderer   *crenderer,
               if (line_rect.x > line_display->left_margin * PANGO_SCALE &&
                   ((line_display->direction == SIT_TEXT_DIR_LTR && selection_start_index < byte_offset) ||
                    (line_display->direction == SIT_TEXT_DIR_RTL && selection_end_index > byte_offset + pango_layout_line_get_length (line))))
-                sit_snapshot_add_color (crenderer->snapshot,
+                sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                         selection_color,
                                         &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                              selection_y,
@@ -3936,7 +3936,7 @@ render_para (GskPangoRenderer   *crenderer,
                                       + screen_width
                                       - PANGO_PIXELS (line_rect.x)
                                       - PANGO_PIXELS (line_rect.width);
-                  sit_snapshot_add_color (crenderer->snapshot,
+                  sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                           selection_color,
                                           &GRAPHENE_RECT_INIT (PANGO_PIXELS (line_rect.x) + PANGO_PIXELS (line_rect.width),
                                                                selection_y,
@@ -3970,21 +3970,21 @@ render_para (GskPangoRenderer   *crenderer,
               sit_css_color_to_color (sit_css_color_value_get_color (style->used->caret_color),
                                       &cursor_color);
 
-              sit_snapshot_push_opacity (crenderer->snapshot, cursor_alpha);
-              sit_snapshot_add_color (crenderer->snapshot, &cursor_color, &bounds);
+              sit_snapshot_push_opacity (crenderer->parent_instance.snapshot, cursor_alpha);
+              sit_snapshot_add_color (crenderer->parent_instance.snapshot, &cursor_color, &bounds);
 
               /* draw text under the cursor if any */
               if (!line_display->cursor_at_line_end)
                 {
-                  gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_CURSOR);
-                  sit_snapshot_push_clip (crenderer->snapshot, &bounds);
+                  sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_CURSOR);
+                  sit_snapshot_push_clip (crenderer->parent_instance.snapshot, &bounds);
                   pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                    line,
                                                    line_rect.x,
                                                    baseline);
-                  sit_snapshot_pop (crenderer->snapshot);
+                  sit_snapshot_pop (crenderer->parent_instance.snapshot);
                 }
-              sit_snapshot_pop (crenderer->snapshot);
+              sit_snapshot_pop (crenderer->parent_instance.snapshot);
             }
         }
 
@@ -4019,7 +4019,7 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
                           float                  cursor_alpha)
 {
   SitTextLayoutPrivate *priv;
-  GskPangoRenderer *crenderer;
+  SitTextLayoutRenderer *crenderer;
   int offset_y;
   SitTextIter selection_start, selection_end;
   int selection_start_line;
@@ -4062,14 +4062,14 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
 
   cursor_snapshot = NULL;
 
-  crenderer = gsk_pango_renderer_acquire ();
+  crenderer = sit_text_layout_renderer_acquire ();
 
-  gsk_pango_renderer_set_shape_handler (crenderer, snapshot_shape);
+  gsk_pango_renderer_set_shape_handler (GSK_PANGO_RENDERER (crenderer), snapshot_shape);
 
   crenderer->widget = widget;
-  crenderer->snapshot = snapshot;
+  crenderer->parent_instance.snapshot = snapshot;
   sit_css_color_to_color (sit_css_color_value_get_color (style->used->color),
-                          &crenderer->fg_color);
+                          &crenderer->parent_instance.fg_color);
 
   have_selection = sit_text_buffer_get_selection_bounds (layout->buffer,
                                                          &selection_start,
@@ -4178,11 +4178,11 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
 
           if (line_display->node != NULL)
             {
-              sit_snapshot_save (crenderer->snapshot);
-              sit_snapshot_translate (crenderer->snapshot,
+              sit_snapshot_save (crenderer->parent_instance.snapshot);
+              sit_snapshot_translate (crenderer->parent_instance.snapshot,
                                       &GRAPHENE_POINT_INIT (0, offset_y));
-              sit_snapshot_append_node (crenderer->snapshot, line_display->node);
-              sit_snapshot_restore (crenderer->snapshot);
+              sit_snapshot_append_node (crenderer->parent_instance.snapshot, line_display->node);
+              sit_snapshot_restore (crenderer->parent_instance.snapshot);
             }
 
           /* We paint the cursors last, because they overlap another chunk
@@ -4235,7 +4235,7 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
       cursors = sit_snapshot_free_to_node (cursor_snapshot);
       if (cursors)
         {
-          sit_snapshot_append_node (crenderer->snapshot, cursors);
+          sit_snapshot_append_node (crenderer->parent_instance.snapshot, cursors);
           gsk_render_node_unref (cursors);
         }
     }
@@ -4243,9 +4243,9 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
   /* Only update eviction source once per snapshot */
   sit_text_line_display_cache_delay_eviction (priv->cache);
 
-  gdk_color_finish (&crenderer->fg_color);
+  gdk_color_finish (&crenderer->parent_instance.fg_color);
 
-  gsk_pango_renderer_release (crenderer);
+  sit_text_layout_renderer_release (crenderer);
 }
 
 int

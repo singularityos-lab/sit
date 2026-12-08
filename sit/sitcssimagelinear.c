@@ -27,7 +27,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssprovider.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageLinear, _sit_css_image_linear, SIT_TYPE_CSS_IMAGE)
 

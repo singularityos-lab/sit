@@ -36,7 +36,7 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitcsstypesprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 #include <math.h>
 

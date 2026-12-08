@@ -22,7 +22,7 @@
 #include "sitcssimageprivate.h"
 
 #include "sitcssstyleprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitprivate.h"
 
 /* for the types only */

@@ -23,7 +23,7 @@
 #include "sitcssimageprivate.h"
 #include "sitcsspalettevalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "gdktextureutilsprivate.h"
 
 #include "sitstyleproviderprivate.h"

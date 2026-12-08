@@ -25,7 +25,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 #include "gdktextureutilsprivate.h"

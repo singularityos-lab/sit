@@ -27,7 +27,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsspositionvalueprivate.h"
 #include "sitcssprovider.h"
-#include "sitsnapshotprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageConic, sit_css_image_conic, SIT_TYPE_CSS_IMAGE)
 

@@ -59,7 +59,7 @@
 #include "sitrenderborderprivate.h"
 #include "sitrenderlayoutprivate.h"
 #include "sitsettings.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittexthandleprivate.h"
 #include "sittexthistoryprivate.h"
 #include "sitextras.h"

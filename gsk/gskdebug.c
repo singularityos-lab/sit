@@ -16,6 +16,7 @@ static const GdkDebugKey gsk_debug_keys[] = {
   { "staging", GSK_DEBUG_STAGING, "Use a staging image for texture upload (Vulkan only)" },
   { "cairo", GSK_DEBUG_CAIRO, "Overlay error pattern over Cairo drawing (finds fallbacks)" },
   { "profile", GSK_DEBUG_PROFILE, "Enable profiling (Vulkan only)" },
+  { "snapshot", GSK_DEBUG_SNAPSHOT, "Generate debug render nodes" },
 };
 
 static guint gsk_debug_flags;

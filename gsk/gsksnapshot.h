@@ -31,9 +31,9 @@
 
 #include <gsk/gsk.h>
 
-#include <sit/sittypes.h>
-
 G_BEGIN_DECLS
+
+typedef GdkSnapshot SitSnapshot;
 
 typedef struct _SitSnapshotClass       SitSnapshotClass;
 

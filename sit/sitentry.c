@@ -47,7 +47,7 @@
 #include "sitpangoprivate.h"
 #include "sitprivate.h"
 #include "sitprogressbar.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittextprivate.h"
 #include "sittextutilprivate.h"
 #include "sittooltip.h"

@@ -19,7 +19,7 @@
 #include <gsk/gsk.h>
 #include "gdktextureutilsprivate.h"
 #include "sitscalerprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sit/sitsvgprivate.h"
 #include "sit/sitsymbolicpaintable.h"
 

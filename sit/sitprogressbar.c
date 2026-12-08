@@ -35,7 +35,7 @@
 #include "sitorientable.h"
 #include "sitprogresstrackerprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 
 #include <string.h>

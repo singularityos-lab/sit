@@ -25,7 +25,7 @@
 #include "sitcssnodeprivate.h"
 #include "sitcssstylechangeprivate.h"
 #include "sitpangoprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitrenderlayoutprivate.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"

@@ -32,7 +32,7 @@
 #include "sitmodelbuttonprivate.h"
 #include "sitpopovermenu.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "siteventcontrollerkey.h"
 #include "sitnative.h"

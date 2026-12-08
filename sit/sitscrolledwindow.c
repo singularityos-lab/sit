@@ -48,7 +48,7 @@
 #include "sitscrollable.h"
 #include "sitscrollbar.h"
 #include "sitsettingsprivate.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitrenderborderprivate.h"
 #include "sittypebuiltins.h"

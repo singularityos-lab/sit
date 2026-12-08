@@ -21,17 +21,11 @@
 
 #include "gsk/gsk.h"
 #include "gsk/gskrendernodeprivate.h"
-#include "gskpangoprivate.h"
-#include "sitpangoprivate.h"
-#include "sitsnapshotprivate.h"
-#include "sittextlayoutprivate.h"
-#include "sittextviewprivate.h"
-#include "sitwidgetprivate.h"
-#include "sitcsscolorvalueprivate.h"
+#include "gsk/gskpangoprivate.h"
+#include "gsk/gsksnapshotprivate.h"
 #include "gdk/gdkrgbaprivate.h"
 #include "gdk/gdkcolorprivate.h"
 #include "gdk/gdkcairoprivate.h"
-#include "sitcssshadowvalueprivate.h"
 
 #include <math.h>
 
@@ -39,15 +33,6 @@
 #include <cairo.h>
 
 G_DEFINE_TYPE (GskPangoRenderer, gsk_pango_renderer, PANGO_TYPE_RENDERER)
-
-void
-gsk_pango_renderer_set_state (GskPangoRenderer      *crenderer,
-                              GskPangoRendererState  state)
-{
-  g_return_if_fail (GSK_IS_PANGO_RENDERER (crenderer));
-
-  crenderer->state = state;
-}
 
 void
 gsk_pango_renderer_set_shape_handler (GskPangoRenderer    *crenderer,
@@ -116,32 +101,22 @@ gsk_pango_renderer_draw_glyph_item (PangoRenderer  *renderer,
 {
   GskPangoRenderer *crenderer = (GskPangoRenderer *) (renderer);
   GdkColor text_color;
-  SitCssValue *text_shadow;
   gboolean has_color_glyphs;
   gboolean has_alpha;
 
   if (!glyph_item->item->analysis.font)
     return;
 
-  has_color_glyphs = sit_pango_glyph_item_has_color_glyphs (glyph_item);
+  has_color_glyphs = gsk_pango_glyph_item_has_color_glyphs (glyph_item);
 
-  if (crenderer->shadow_style)
-    text_shadow = crenderer->shadow_style->used->text_shadow;
-  else
-    text_shadow = NULL;
-
-  if (text_shadow && !sit_css_shadow_value_is_clear (text_shadow))
+  if (crenderer->has_shadow)
     {
-      graphene_point_t offset;
-      GdkColor color;
-      double radius;
-
-      sit_css_shadow_value_get_offset (text_shadow, 0, &offset);
-      sit_css_shadow_value_get_color (text_shadow, 0, &color);
-      radius = sit_css_shadow_value_get_radius (text_shadow, 0);
+      const graphene_point_t *offset = &crenderer->shadow_offset;
+      const GdkColor *color = &crenderer->shadow_color;
+      double radius = crenderer->shadow_radius;
 
       sit_snapshot_save (crenderer->snapshot);
-      sit_snapshot_translate (crenderer->snapshot, &offset);
+      sit_snapshot_translate (crenderer->snapshot, offset);
 
       if (radius != 0)
         sit_snapshot_push_blur (crenderer->snapshot, radius);
@@ -162,7 +137,7 @@ gsk_pango_renderer_draw_glyph_item (PangoRenderer  *renderer,
                                  (float) y / PANGO_SCALE);
 
           sit_snapshot_pop (crenderer->snapshot);
-          sit_snapshot_add_color (crenderer->snapshot, &color, &bounds);
+          sit_snapshot_add_color (crenderer->snapshot, color, &bounds);
           sit_snapshot_pop (crenderer->snapshot);
           gdk_color_finish (&black);
         }
@@ -171,7 +146,7 @@ gsk_pango_renderer_draw_glyph_item (PangoRenderer  *renderer,
           sit_snapshot_add_text (crenderer->snapshot,
                                  glyph_item->item->analysis.font,
                                  glyph_item->glyphs,
-                                 &color,
+                                 color,
                                  (float) x / PANGO_SCALE,
                                  (float) y / PANGO_SCALE);
         }
@@ -380,141 +355,68 @@ gsk_pango_renderer_draw_shape (PangoRenderer  *renderer,
 }
 
 static void
-text_renderer_set_rgba (GskPangoRenderer *crenderer,
-                        PangoRenderPart   part,
-                        const GdkRGBA    *rgba)
-{
-  PangoRenderer *renderer = PANGO_RENDERER (crenderer);
-  PangoColor color = { 0, };
-  guint16 alpha;
-
-  if (rgba)
-    {
-      color.red = (guint16)(rgba->red * 65535);
-      color.green = (guint16)(rgba->green * 65535);
-      color.blue = (guint16)(rgba->blue * 65535);
-      alpha = (guint16)(rgba->alpha * 65535);
-      pango_renderer_set_color (renderer, part, &color);
-      pango_renderer_set_alpha (renderer, part, alpha);
-    }
-  else
-    {
-      pango_renderer_set_color (renderer, part, NULL);
-      pango_renderer_set_alpha (renderer, part, 0);
-    }
-}
-
-static SitTextAppearance *
-get_item_appearance (PangoItem *item)
-{
-  GSList *tmp_list = item->analysis.extra_attrs;
-
-  while (tmp_list)
-    {
-      PangoAttribute *attr = tmp_list->data;
-
-      if (attr->klass->type == sit_text_attr_appearance_type)
-        return &((SitTextAttrAppearance *)attr)->appearance;
-
-      tmp_list = tmp_list->next;
-    }
-
-  return NULL;
-}
-
-static void
-gsk_pango_renderer_prepare_run (PangoRenderer  *renderer,
-                                PangoLayoutRun *run)
-{
-  GskPangoRenderer *crenderer = GSK_PANGO_RENDERER (renderer);
-  const GdkRGBA *bg_rgba = NULL;
-  const GdkRGBA *fg_rgba = NULL;
-  SitTextAppearance *appearance;
-
-  PANGO_RENDERER_CLASS (gsk_pango_renderer_parent_class)->prepare_run (renderer, run);
-
-  appearance = get_item_appearance (run->item);
-
-  if (appearance == NULL)
-    return;
-
-  if (appearance->draw_bg && crenderer->state == GSK_PANGO_RENDERER_NORMAL)
-    bg_rgba = appearance->bg_rgba;
-  else
-    bg_rgba = NULL;
-
-  text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_BACKGROUND, bg_rgba);
-
-  if (crenderer->state == GSK_PANGO_RENDERER_SELECTED &&
-      SIT_IS_TEXT_VIEW (crenderer->widget))
-    {
-      SitCssNode *node;
-      SitCssStyle *style;
-
-      node = sit_text_view_get_selection_node ((SitTextView *)crenderer->widget);
-      style = sit_css_node_get_style (node);
-      fg_rgba = sit_css_color_value_get_rgba (style->used->color);
-    }
-  else if (crenderer->state == GSK_PANGO_RENDERER_CURSOR && sit_widget_has_focus (crenderer->widget))
-    {
-      SitCssNode *node;
-      SitCssStyle *style;
-
-      node = sit_widget_get_css_node (crenderer->widget);
-      style = sit_css_node_get_style (node);
-      fg_rgba = sit_css_color_value_get_rgba (style->used->background_color);
-    }
-  else
-    fg_rgba = appearance->fg_rgba;
-
-  text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_FOREGROUND, fg_rgba);
-
-  if (appearance->strikethrough_rgba)
-    text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_STRIKETHROUGH, appearance->strikethrough_rgba);
-  else
-    text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_STRIKETHROUGH, fg_rgba);
-
-  if (appearance->underline_rgba)
-    text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_UNDERLINE, appearance->underline_rgba);
-  else if (appearance->underline == PANGO_UNDERLINE_ERROR)
-    {
-      if (!crenderer->error_color)
-        {
-          static const GdkRGBA red = { 1, 0, 0, 1 };
-          crenderer->error_color = gdk_rgba_copy (&red);
-        }
-
-      text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_UNDERLINE, crenderer->error_color);
-    }
-  else
-    text_renderer_set_rgba (crenderer, PANGO_RENDER_PART_UNDERLINE, fg_rgba);
-
-  crenderer->shadow_style = NULL;
-  if (SIT_IS_TEXT_VIEW (crenderer->widget))
-    {
-      if (crenderer->state == GSK_PANGO_RENDERER_SELECTED)
-        crenderer->shadow_style = sit_css_node_get_style (sit_text_view_get_selection_node ((SitTextView *)crenderer->widget));
-      else if (crenderer->state != GSK_PANGO_RENDERER_CURSOR)
-        crenderer->shadow_style = sit_css_node_get_style (sit_widget_get_css_node (crenderer->widget));
-    }
-}
-
-static void
 gsk_pango_renderer_init (GskPangoRenderer *renderer G_GNUC_UNUSED)
 {
+}
+
+void
+gsk_pango_renderer_set_shadow (GskPangoRenderer       *crenderer,
+                               const graphene_point_t *offset,
+                               const GdkColor         *color,
+                               double                  radius)
+{
+  gsk_pango_renderer_clear_shadow (crenderer);
+
+  crenderer->has_shadow = TRUE;
+  crenderer->shadow_offset = *offset;
+  gdk_color_init_copy (&crenderer->shadow_color, color);
+  crenderer->shadow_radius = radius;
+}
+
+void
+gsk_pango_renderer_clear_shadow (GskPangoRenderer *crenderer)
+{
+  if (!crenderer->has_shadow)
+    return;
+
+  gdk_color_finish (&crenderer->shadow_color);
+  crenderer->has_shadow = FALSE;
+}
+
+void
+gsk_pango_renderer_reset (GskPangoRenderer *crenderer)
+{
+  crenderer->shape_handler = NULL;
+}
+
+void
+gsk_pango_renderer_finish (GskPangoRenderer *crenderer)
+{
+  crenderer->snapshot = NULL;
+  gsk_pango_renderer_clear_shadow (crenderer);
+}
+
+static void
+gsk_pango_renderer_finalize (GObject *object)
+{
+  gsk_pango_renderer_clear_shadow (GSK_PANGO_RENDERER (object));
+
+  G_OBJECT_CLASS (gsk_pango_renderer_parent_class)->finalize (object);
 }
 
 static void
 gsk_pango_renderer_class_init (GskPangoRendererClass *klass)
 {
+  GObjectClass *object_class = G_OBJECT_CLASS (klass);
   PangoRendererClass *renderer_class = PANGO_RENDERER_CLASS (klass);
+
+  object_class->finalize = gsk_pango_renderer_finalize;
 
   renderer_class->draw_glyph_item = gsk_pango_renderer_draw_glyph_item;
   renderer_class->draw_rectangle = gsk_pango_renderer_draw_rectangle;
   renderer_class->draw_trapezoid = gsk_pango_renderer_draw_trapezoid;
   renderer_class->draw_error_underline = gsk_pango_renderer_draw_error_underline;
   renderer_class->draw_shape = gsk_pango_renderer_draw_shape;
-  renderer_class->prepare_run = gsk_pango_renderer_prepare_run;
 }
 
 static GskPangoRenderer *cached_renderer = NULL; /* MT-safe */
@@ -535,9 +437,7 @@ gsk_pango_renderer_acquire (void)
 
       renderer = cached_renderer;
 
-      /* Reset to standard state */
-      renderer->state = GSK_PANGO_RENDERER_NORMAL;
-      renderer->shape_handler = NULL;
+      gsk_pango_renderer_reset (renderer);
     }
   else
     {
@@ -552,20 +452,51 @@ gsk_pango_renderer_release (GskPangoRenderer *renderer)
 {
   if (G_LIKELY (renderer->is_cached_renderer))
     {
-      renderer->widget = NULL;
-      renderer->snapshot = NULL;
-      renderer->shadow_style = NULL;
-
-      if (renderer->error_color)
-        {
-          gdk_rgba_free (renderer->error_color);
-          renderer->error_color = NULL;
-        }
+      gsk_pango_renderer_finish (renderer);
 
       G_UNLOCK (cached_renderer);
     }
   else
     g_object_unref (renderer);
+}
+
+gboolean
+gsk_pango_glyph_item_has_color_glyphs (PangoGlyphItem *run)
+{
+  for (int i = 0; i < run->glyphs->num_glyphs; i++)
+    {
+      if (run->glyphs->glyphs[i].attr.is_color)
+        return TRUE;
+   }
+
+  return FALSE;
+}
+
+gboolean
+gsk_pango_layout_has_color_glyphs (PangoLayout *layout)
+{
+  gboolean ret = FALSE;
+  PangoLayoutIter *iter;
+
+  iter = pango_layout_get_iter (layout);
+
+  while (pango_layout_iter_next_run (iter) && !ret)
+    {
+      PangoLayoutRun *run = pango_layout_iter_get_run_readonly (iter);
+
+      if (!run)
+        continue;
+
+      if (gsk_pango_glyph_item_has_color_glyphs (run))
+        {
+          ret = TRUE;
+          break;
+        }
+    }
+
+  pango_layout_iter_free (iter);
+
+  return ret;
 }
 
 /**

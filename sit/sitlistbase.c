@@ -36,7 +36,7 @@
 #include "sitscrollable.h"
 #include "sitscrollinfoprivate.h"
 #include "sitsingleselection.h"
-#include "sitsnapshot.h"
+#include "gsk/gsksnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 

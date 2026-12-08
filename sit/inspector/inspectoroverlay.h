@@ -19,7 +19,8 @@
 
 #pragma once
 
-#include <sit/sitsnapshot.h>
+#include "gsk/gsksnapshot.h"
+#include "sit/sittypes.h"
 
 G_BEGIN_DECLS
 

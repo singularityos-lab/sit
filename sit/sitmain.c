@@ -28,6 +28,7 @@
 #include "gdk/gdkdisplayprivate.h"
 #include "gdk/gdkprofilerprivate.h"
 #include "gdk/gdkdebugprivate.h"
+#include "gsk/gskdebugprivate.h"
 #include "gsk/gskprivate.h"
 #include "gsk/gskrendernodeprivate.h"
 #include "sitnative.h"
@@ -126,6 +127,27 @@ sit_get_any_display_debug_flag_set (void)
   return any_display_debug_flags_set;
 }
 
+static void
+sync_render_debug_flags (void)
+{
+  static gboolean snapshot_set = FALSE;
+  GskDebugFlags flags = gsk_get_debug_flags ();
+
+  if (sit_get_debug_flags () & SIT_DEBUG_SNAPSHOT)
+    {
+      if (!(flags & GSK_DEBUG_SNAPSHOT))
+        {
+          gsk_set_debug_flags (flags | GSK_DEBUG_SNAPSHOT);
+          snapshot_set = TRUE;
+        }
+    }
+  else if (snapshot_set)
+    {
+      gsk_set_debug_flags (flags & ~GSK_DEBUG_SNAPSHOT);
+      snapshot_set = FALSE;
+    }
+}
+
 void
 sit_set_display_debug_flags (GdkDisplay    *display,
                              SitDebugFlags  flags)
@@ -143,6 +165,7 @@ sit_set_display_debug_flags (GdkDisplay    *display,
           if (flags > 0)
             any_display_debug_flags_set = TRUE;
 
+          sync_render_debug_flags ();
           return;
         }
     }
@@ -407,6 +430,7 @@ do_pre_parse_initialization (void)
       sit_debug_keys,
       G_N_ELEMENTS (sit_debug_keys));
   any_display_debug_flags_set = debug_flags[0].flags > 0;
+  sync_render_debug_flags ();
 
   env_string = g_getenv ("SIT_SLOWDOWN");
   if (env_string)
