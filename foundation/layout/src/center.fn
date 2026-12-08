@@ -1,0 +1,185 @@
+package sit.layout
+
+// The three slots of a center box, start, center and end, as the layout
+// sees them once each present child has been measured.
+@layout(c)
+struct CenterSlots {
+    // Nonzero for each slot that holds a child.
+    Present [3]u8
+    // Nonzero for each slot whose child expands.
+    Expand [3]u8
+    // Nonzero when the center keeps its natural size longest.
+    ShrinkCenterLast u8
+}
+
+// Picks the final sizes of the three slots of a center box `size` long and
+// writes them to each request's `Minimum`. Requests of empty slots must be
+// zero.
+//
+// SAFETY: sizes points to three live requests and slots to one value.
+extern c fn CenterShare(
+    size i32,
+    spacing i32,
+    sizes *RequestedSize,
+    slots *CenterSlots
+) void as sit_layout_center_share {
+    // SAFETY: the caller hands three live requests and one slots value.
+    unsafe {
+        const kept = *slots
+        const start = *sizes
+        const middle = *(sizes + 1)
+        const end = *(sizes + 2)
+        const room = size - gaps(kept, spacing)
+        const center = centerSize(kept, room, start, middle, end)
+        var first = 0
+        var last = 0
+        if kept.Present[0] != 0 {
+            const avail = room - (center + end.Minimum)
+            first = clamp(avail, start.Minimum, start.Natural)
+        }
+        if kept.Present[2] != 0 {
+            const avail = room - (center + start.Minimum)
+            last = clamp(avail, end.Minimum, end.Natural)
+        }
+        var shares = [first, center, last]
+        if kept.Present[1] != 0 {
+            stretchAround(size, spacing, kept, &shares)
+        }
+        if kept.Present[1] == 0 {
+            stretchApart(room, kept, &shares)
+        }
+        var index usize = 0
+        while index < 3 {
+            var request = *(sizes + index)
+            request.Minimum = shares[index]
+            *(sizes + index) = request
+            index += 1
+        }
+    }
+}
+
+// Places the three slots of a center box `size` long, given the sizes that
+// `CenterShare` chose in display order, and writes each start to
+// `offsets`. The center is pushed in when an outer slot would overlap it.
+//
+// SAFETY: lengths and offsets point to three live values each.
+extern c fn CenterPlace(
+    size i32,
+    spacing i32,
+    centered u8,
+    lengths *i32,
+    offsets *i32
+) void as sit_layout_center_place {
+    // SAFETY: the caller hands three live values at each pointer.
+    unsafe {
+        const first = *lengths
+        const middle = *(lengths + 1)
+        const last = *(lengths + 2)
+        *offsets = 0
+        *(offsets + 1) = pushed(size, spacing, centered, first, middle, last)
+        *(offsets + 2) = size - last
+    }
+}
+
+fn pushed(
+    size i32,
+    spacing i32,
+    centered u8,
+    first i32,
+    middle i32,
+    last i32
+) i32 {
+    const natural = size / 2 - middle / 2
+    if centered == 0 return natural
+    if first > 0 && first + spacing > natural return first + spacing
+    if last > 0 && size - last - spacing < natural + middle {
+        return size - middle - last - spacing
+    }
+    natural
+}
+
+fn gaps(slots CenterSlots, spacing i32) i32 {
+    var needed = 0 - spacing
+    var index usize = 0
+    while index < 3 {
+        if slots.Present[index] != 0 {
+            needed += spacing
+        }
+        index += 1
+    }
+    needed
+}
+
+fn clamp(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+
+fn centerSize(
+    slots CenterSlots,
+    room i32,
+    start RequestedSize,
+    middle RequestedSize,
+    end RequestedSize
+) i32 {
+    if slots.Present[1] == 0 return 0
+    const avail = room - (start.Minimum + end.Minimum)
+    const outer = room - (start.Natural + end.Natural)
+    const fitted = clamp(outer, middle.Minimum, middle.Natural)
+    const natural = if slots.ShrinkCenterLast != 0 {
+        middle.Natural
+    } else {
+        fitted
+    }
+    clamp(avail, middle.Minimum, natural)
+}
+
+fn stretchAround(
+    size i32,
+    spacing i32,
+    slots CenterSlots,
+    &shares [i32]
+) void {
+    const first = shares[0]
+    const last = shares[2]
+    var middle = shares[1]
+    var at = size / 2 - middle / 2
+    const crowdedStart = first > 0 && first + spacing > at
+    const crowdedEnd = last > 0 && size - last - spacing < at + middle
+    if crowdedStart {
+        at = first + spacing
+    }
+    if !crowdedStart && crowdedEnd {
+        at = size - middle - last - spacing
+    }
+    if !crowdedStart && !crowdedEnd && slots.Expand[1] != 0 {
+        const widest = if first > last { first } else { last }
+        middle = size - 2 * (widest + spacing)
+        at = size / 2 - middle / 2 + spacing
+    }
+    shares[1] = middle
+    if slots.Expand[0] != 0 {
+        shares[0] = at - spacing
+    }
+    if slots.Expand[2] != 0 {
+        shares[2] = size - (at + middle) - spacing
+    }
+}
+
+fn stretchApart(room i32, slots CenterSlots, &shares [i32]) void {
+    const avail = room - (shares[0] + shares[2])
+    const both = slots.Expand[0] != 0 && slots.Expand[2] != 0
+    if both {
+        shares[0] = shares[0] + avail / 2
+        shares[2] = shares[2] + avail / 2
+        return
+    }
+    if slots.Expand[0] != 0 {
+        shares[0] = shares[0] + avail
+        return
+    }
+    if slots.Expand[2] != 0 {
+        shares[2] = shares[2] + avail
+    }
+}

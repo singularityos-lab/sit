@@ -1073,6 +1073,7 @@ foundation_layout = custom_target('sit-layout',
     '../foundation/layout/foundation.lock',
     '../foundation/layout/src/distribute.fn',
     '../foundation/layout/src/box.fn',
+    '../foundation/layout/src/center.fn',
   ),
   command: [
     find_program('../build-aux/meson/build-foundation.py'),
