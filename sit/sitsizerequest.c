@@ -23,6 +23,13 @@
 
 #include "sitsizerequest.h"
 
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_layout.h"
+
+G_STATIC_ASSERT (sizeof (SitRequestedSize) == sizeof (sit_layout_RequestedSize));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (SitRequestedSize, minimum_size) == G_STRUCT_OFFSET (sit_layout_RequestedSize, Minimum));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (SitRequestedSize, natural_size) == G_STRUCT_OFFSET (sit_layout_RequestedSize, Natural));
+
 #include "sitdebug.h"
 #include "sitprivate.h"
 #include "sitsizegroup-private.h"
@@ -727,30 +734,6 @@ sit_widget_get_preferred_size (SitWidget      *widget,
     }
 }
 
-static int
-compare_gap (gconstpointer p1,
-	     gconstpointer p2,
-	     gpointer      data)
-{
-  SitRequestedSize *sizes = data;
-  const guint *c1 = p1;
-  const guint *c2 = p2;
-
-  const int d1 = MAX (sizes[*c1].natural_size -
-                       sizes[*c1].minimum_size,
-                       0);
-  const int d2 = MAX (sizes[*c2].natural_size -
-                       sizes[*c2].minimum_size,
-                       0);
-
-  int delta = (d2 - d1);
-
-  if (0 == delta)
-    delta = (*c2 - *c1);
-
-  return delta;
-}
-
 /**
  * sit_distribute_natural_allocation:
  * @extra_space: Extra space to redistribute among children after subtracting
@@ -774,58 +757,16 @@ sit_distribute_natural_allocation (int               extra_space,
 				   guint             n_requested_sizes,
 				   SitRequestedSize *sizes)
 {
-  guint *spreading;
-  int    i;
+  guint *order;
 
   g_return_val_if_fail (extra_space >= 0, 0);
 
   if (n_requested_sizes == 0 || extra_space == 0)
     return extra_space;
 
-  spreading = g_newa (guint, n_requested_sizes);
+  order = g_newa (guint, n_requested_sizes * 2);
 
-  for (i = 0; i < n_requested_sizes; i++)
-    spreading[i] = i;
-
-  /* Distribute the container's extra space c_gap. We want to assign
-   * this space such that the sum of extra space assigned to children
-   * (c^i_gap) is equal to c_cap. The case that there's not enough
-   * space for all children to take their natural size needs some
-   * attention. The goals we want to achieve are:
-   *
-   *   a) Maximize number of children taking their natural size.
-   *   b) The allocated size of children should be a continuous
-   *   function of c_gap.  That is, increasing the container size by
-   *   one pixel should never make drastic changes in the distribution.
-   *   c) If child i takes its natural size and child j doesn't,
-   *   child j should have received at least as much gap as child i.
-   *
-   * The following code distributes the additional space by following
-   * these rules.
-   */
-
-  /* Sort descending by gap and position. */
-  g_sort_array (spreading, n_requested_sizes, sizeof (guint), compare_gap, sizes);
-
-  /* Distribute available space.
-   * This masterpiece of a loop was conceived by Behdad Esfahbod.
-   */
-  for (i = n_requested_sizes - 1; extra_space > 0 && i >= 0; --i)
-    {
-      /* Divide remaining space by number of remaining children.
-       * Sort order and reducing remaining space by assigned space
-       * ensures that space is distributed equally.
-       */
-      int glue = (extra_space + i) / (i + 1);
-      int gap = sizes[(spreading[i])].natural_size
-	- sizes[(spreading[i])].minimum_size;
-
-      int extra = MIN (glue, gap);
-
-      sizes[spreading[i]].minimum_size += extra;
-
-      extra_space -= extra;
-    }
-
-  return extra_space;
+  return sit_layout_distribute (extra_space, n_requested_sizes,
+                                (sit_layout_RequestedSize *) sizes,
+                                order, order + n_requested_sizes);
 }
