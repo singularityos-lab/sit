@@ -3,7 +3,7 @@
 [CCode (cprefix = "Sit", gir_namespace = "Sit", gir_version = "1", lower_case_cprefix = "sit_")]
 namespace Sit {
 	[CCode (cheader_filename = "sit/situnixprint.h", type_id = "sit_page_setup_unix_dialog_get_type ()")]
-	public class PageSetupUnixDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class PageSetupUnixDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public PageSetupUnixDialog (string? title, Sit.Window? parent);
 		public unowned Sit.PageSetup get_page_setup ();
@@ -58,7 +58,7 @@ namespace Sit {
 		public signal void status_changed ();
 	}
 	[CCode (cheader_filename = "sit/situnixprint.h", type_id = "sit_print_unix_dialog_get_type ()")]
-	public class PrintUnixDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class PrintUnixDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public PrintUnixDialog (string? title, Sit.Window? parent);
 		public void add_custom_tab (Sit.Widget child, Sit.Widget tab_label);
