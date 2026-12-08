@@ -37,59 +37,59 @@ G_BEGIN_DECLS
 typedef struct _SitListView SitListView;
 typedef struct _SitListViewClass SitListViewClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_list_view_get_type                          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_list_view_new                               (SitSelectionModel      *model,
                                                                  SitListItemFactory     *factory);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionModel *
                 sit_list_view_get_model                         (SitListView            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_list_view_set_model                         (SitListView            *self,
                                                                  SitSelectionModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_list_view_set_factory                       (SitListView            *self,
                                                                  SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *
                 sit_list_view_get_factory                       (SitListView            *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_list_view_set_header_factory                (SitListView            *self,
                                                                  SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListItemFactory *
                 sit_list_view_get_header_factory                (SitListView            *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_list_view_set_show_separators               (SitListView            *self,
                                                                  gboolean                show_separators);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_list_view_get_show_separators               (SitListView            *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_list_view_set_single_click_activate         (SitListView            *self,
                                                                  gboolean                single_click_activate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_list_view_get_single_click_activate         (SitListView            *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_list_view_set_enable_rubberband             (SitListView            *self,
                                                                  gboolean                enable_rubberband);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_list_view_get_enable_rubberband             (SitListView            *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_list_view_set_tab_behavior                  (SitListView            *self,
                                                                  SitListTabBehavior      tab_behavior);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListTabBehavior
                 sit_list_view_get_tab_behavior                  (SitListView            *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_list_view_scroll_to                         (SitListView            *self,
                                                                  guint                   pos,
                                                                  SitListScrollFlags      flags,

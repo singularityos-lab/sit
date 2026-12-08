@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -66,22 +66,22 @@ struct _SitMountOperationClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_mount_operation_get_type   (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMountOperation *sit_mount_operation_new        (SitWindow         *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_mount_operation_is_showing (SitMountOperation *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_mount_operation_set_parent (SitMountOperation *op,
                                                  SitWindow         *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindow *      sit_mount_operation_get_parent (SitMountOperation *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_mount_operation_set_display(SitMountOperation *op,
-                                                 GdkDisplay        *display);
-GDK_AVAILABLE_IN_ALL
-GdkDisplay *     sit_mount_operation_get_display(SitMountOperation *op);
+                                                 SitDisplay        *display);
+SIT_AVAILABLE_IN_ALL
+SitDisplay *     sit_mount_operation_get_display(SitMountOperation *op);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitMountOperation, g_object_unref)
 

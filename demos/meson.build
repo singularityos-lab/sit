@@ -7,7 +7,7 @@ gmodule_headers_dep = gmodule_dep.partial_dependency(includes: true)
 
 demo_kwargs = {}
 
-subdir('gtk-demo')
+subdir('sit-demo')
 subdir('node-editor')
 subdir('widget-factory')
 subdir('print-editor')

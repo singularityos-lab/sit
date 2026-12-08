@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -161,7 +161,7 @@
 #include "siteditable.h"
 #include "sitentrybuffer.h"
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitprivate.h"
 
 G_DEFINE_INTERFACE (SitEditable, sit_editable, SIT_TYPE_WIDGET)
@@ -343,13 +343,13 @@ sit_editable_default_init (SitEditableInterface *iface)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitEditableInterface, delete_text),
                   NULL, NULL,
-                  _gdk_marshal_VOID__INT_INT,
+                  _sit_display_marshal_VOID__INT_INT,
                   G_TYPE_NONE, 2,
                   G_TYPE_INT,
                   G_TYPE_INT);
   g_signal_set_va_marshaller (signals[DELETE_TEXT],
                               G_TYPE_FROM_INTERFACE (iface),
-                              _gdk_marshal_VOID__INT_INTv);
+                              _sit_display_marshal_VOID__INT_INTv);
 
   /**
    * SitEditable::changed:
@@ -575,7 +575,7 @@ sit_editable_get_chars (SitEditable *editable,
  *
  * Retrieves the contents of @editable.
  *
- * The returned string is owned by GTK and must not be modified or freed.
+ * The returned string is owned by SIT and must not be modified or freed.
  *
  * Returns: (transfer none): a pointer to the contents of the editable
  */

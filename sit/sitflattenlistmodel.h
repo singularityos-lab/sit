@@ -24,26 +24,26 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_FLATTEN_LIST_MODEL (sit_flatten_list_model_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFlattenListModel, sit_flatten_list_model, SIT, FLATTEN_LIST_MODEL, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFlattenListModel *    sit_flatten_list_model_new             (GListModel             *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_flatten_list_model_set_model        (SitFlattenListModel    *self,
                                                                  GListModel             *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_flatten_list_model_get_model        (SitFlattenListModel    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_flatten_list_model_get_model_for_item (SitFlattenListModel    *self,
                                                                    guint                   position);
 

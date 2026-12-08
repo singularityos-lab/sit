@@ -26,15 +26,15 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_MULTI_SELECTION (sit_multi_selection_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitMultiSelection, sit_multi_selection, SIT, MULTI_SELECTION, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMultiSelection * sit_multi_selection_new                (GListModel           *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *        sit_multi_selection_get_model          (SitMultiSelection    *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_multi_selection_set_model          (SitMultiSelection    *self,
                                                             GListModel           *model);
 

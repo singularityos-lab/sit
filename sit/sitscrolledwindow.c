@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -48,7 +48,7 @@
 #include "sitscrollable.h"
 #include "sitscrollbar.h"
 #include "sitsettingsprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitrenderborderprivate.h"
 #include "sittypebuiltins.h"
@@ -136,15 +136,15 @@
  *
  * # Accessibility
  *
- * Until GTK 4.10, `SitScrolledWindow` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitScrolledWindow` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Starting from GTK 4.12, `SitScrolledWindow` uses the [enum@Sit.AccessibleRole.generic]
+ * Starting from SIT 4.12, `SitScrolledWindow` uses the [enum@Sit.AccessibleRole.generic]
  * role.
  */
 
 /* scrolled window policy and size requisition handling:
  *
- * gtk size requisition works as follows:
+ * sit size requisition works as follows:
  *   a widget upon size-request reports the width and height that it finds
  *   to be best suited to display its contents, including children.
  *   the width and/or height reported from a widget upon size requisition
@@ -293,7 +293,7 @@ typedef struct
   guint                  kinetic_scrolling         : 1;
 
   guint                  deceleration_id;
-  GdkModifierType        scrolling_modifiers;
+  SitModifierType        scrolling_modifiers;
 
   double                 x_velocity;
   double                 y_velocity;
@@ -449,11 +449,11 @@ sit_scrolled_window_buildable_init (SitBuildableIface *iface)
 static void
 add_scroll_binding (SitWidgetClass *widget_class,
                     guint           keyval,
-                    GdkModifierType mask,
+                    SitModifierType mask,
                     SitScrollType   scroll,
                     gboolean        horizontal)
 {
-  guint keypad_keyval = keyval - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keyval = keyval - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class,
                                        keyval, mask,
@@ -467,15 +467,15 @@ add_scroll_binding (SitWidgetClass *widget_class,
 
 static void
 add_tab_bindings (SitWidgetClass   *widget_class,
-                  GdkModifierType   modifiers,
+                  SitModifierType   modifiers,
                   SitDirectionType  direction)
 {
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Tab, modifiers,
+                                       SIT_KEY_Tab, modifiers,
                                        "move-focus-out",
                                        "(i)", direction);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Tab, modifiers,
+                                       SIT_KEY_KP_Tab, modifiers,
                                        "move-focus-out",
                                        "(i)", direction);
 }
@@ -710,7 +710,7 @@ sit_scrolled_window_class_init (SitScrolledWindowClass *class)
    *
    * Whether kinetic scrolling is enabled or not.
    *
-   * Kinetic scrolling only applies to devices with source %GDK_SOURCE_TOUCHSCREEN.
+   * Kinetic scrolling only applies to devices with source %SIT_SOURCE_TOUCHSCREEN.
    */
   properties[PROP_KINETIC_SCROLLING] =
       g_param_spec_boolean ("kinetic-scrolling", NULL, NULL,
@@ -727,7 +727,7 @@ sit_scrolled_window_class_init (SitScrolledWindowClass *class)
    * the content, as narrow indicators.
    *
    * Note that overlay scrolling can also be globally disabled, with
-   * the [property@Sit.Settings:gtk-overlay-scrolling] setting.
+   * the [property@Sit.Settings:sit-overlay-scrolling] setting.
    */
   properties[PROP_OVERLAY_SCROLLING] =
       g_param_spec_boolean ("overlay-scrolling", NULL, NULL,
@@ -897,23 +897,23 @@ sit_scrolled_window_class_init (SitScrolledWindowClass *class)
                   NULL, NULL, NULL,
                   G_TYPE_NONE, 1, SIT_TYPE_POSITION_TYPE);
 
-  add_scroll_binding (widget_class, GDK_KEY_Left,  GDK_CONTROL_MASK, SIT_SCROLL_STEP_BACKWARD, TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_Right, GDK_CONTROL_MASK, SIT_SCROLL_STEP_FORWARD,  TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_Up,    GDK_CONTROL_MASK, SIT_SCROLL_STEP_BACKWARD, FALSE);
-  add_scroll_binding (widget_class, GDK_KEY_Down,  GDK_CONTROL_MASK, SIT_SCROLL_STEP_FORWARD,  FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_Left,  SIT_CONTROL_MASK, SIT_SCROLL_STEP_BACKWARD, TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_Right, SIT_CONTROL_MASK, SIT_SCROLL_STEP_FORWARD,  TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_Up,    SIT_CONTROL_MASK, SIT_SCROLL_STEP_BACKWARD, FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_Down,  SIT_CONTROL_MASK, SIT_SCROLL_STEP_FORWARD,  FALSE);
 
-  add_scroll_binding (widget_class, GDK_KEY_Page_Up,   GDK_CONTROL_MASK, SIT_SCROLL_PAGE_BACKWARD, TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_Page_Down, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_FORWARD,  TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_Page_Up,   0,                SIT_SCROLL_PAGE_BACKWARD, FALSE);
-  add_scroll_binding (widget_class, GDK_KEY_Page_Down, 0,                SIT_SCROLL_PAGE_FORWARD,  FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_Page_Up,   SIT_CONTROL_MASK, SIT_SCROLL_PAGE_BACKWARD, TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_Page_Down, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_FORWARD,  TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_Page_Up,   0,                SIT_SCROLL_PAGE_BACKWARD, FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_Page_Down, 0,                SIT_SCROLL_PAGE_FORWARD,  FALSE);
 
-  add_scroll_binding (widget_class, GDK_KEY_Home, GDK_CONTROL_MASK, SIT_SCROLL_START, TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_End,  GDK_CONTROL_MASK, SIT_SCROLL_END,   TRUE);
-  add_scroll_binding (widget_class, GDK_KEY_Home, 0,                SIT_SCROLL_START, FALSE);
-  add_scroll_binding (widget_class, GDK_KEY_End,  0,                SIT_SCROLL_END,   FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_Home, SIT_CONTROL_MASK, SIT_SCROLL_START, TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_End,  SIT_CONTROL_MASK, SIT_SCROLL_END,   TRUE);
+  add_scroll_binding (widget_class, SIT_KEY_Home, 0,                SIT_SCROLL_START, FALSE);
+  add_scroll_binding (widget_class, SIT_KEY_End,  0,                SIT_SCROLL_END,   FALSE);
 
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
 
   sit_widget_class_set_css_name (widget_class, I_("scrolledwindow"));
   sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_GENERIC);
@@ -948,7 +948,7 @@ scrolled_window_drag_begin_cb (SitScrolledWindow *scrolled_window,
                                SitGesture        *gesture)
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (scrolled_window);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitWidget *event_widget;
 
   priv->drag_start_x = priv->unclamped_hadj_value;
@@ -987,7 +987,7 @@ scrolled_window_drag_update_cb (SitScrolledWindow *scrolled_window,
                                 SitGesture        *gesture)
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (scrolled_window);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitAdjustment *hadjustment;
   SitAdjustment *vadjustment;
   double dx, dy;
@@ -1073,16 +1073,16 @@ static void
 scrolled_window_long_press_cancelled_cb (SitScrolledWindow *scrolled_window,
                                          SitGesture        *gesture)
 {
-  GdkEventSequence *sequence;
-  GdkEvent *event;
-  GdkEventType event_type;
+  SitEventSequence *sequence;
+  SitEvent *event;
+  SitEventType event_type;
 
   sequence = sit_gesture_get_last_updated_sequence (gesture);
   event = sit_gesture_get_last_event (gesture, sequence);
-  event_type = gdk_event_get_event_type (event);
+  event_type = sit_event_get_event_type (event);
 
-  if (event_type == GDK_TOUCH_BEGIN ||
-      event_type == GDK_BUTTON_PRESS)
+  if (event_type == SIT_TOUCH_BEGIN ||
+      event_type == SIT_BUTTON_PRESS)
     sit_gesture_set_state (gesture, SIT_EVENT_SEQUENCE_DENIED);
 }
 
@@ -1202,7 +1202,7 @@ check_update_scrollbar_proximity (SitScrolledWindow *sw,
   else if (indicator_close && !on_other_scrollbar)
     {
       indicator->over_timeout_id = g_timeout_add (30, enable_over_timeout_cb, indicator);
-      gdk_source_set_static_name_by_id (indicator->over_timeout_id, "[gtk] enable_over_timeout_cb");
+      sit_source_set_static_name_by_id (indicator->over_timeout_id, "[sit] enable_over_timeout_cb");
     }
   else
     indicator_set_over (indicator, FALSE);
@@ -1257,7 +1257,7 @@ captured_scroll_cb (SitEventControllerScroll *scroll,
     priv->scrolling = FALSE;
 
   if (!priv->scrolling)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   scrolled_window_scroll (scrolled_window, delta_x, delta_y, scroll);
 
@@ -1267,10 +1267,10 @@ captured_scroll_cb (SitEventControllerScroll *scroll,
       ABS (overshoot_y) == MAX_OVERSHOOT_DISTANCE)
     {
       priv->scrolling = FALSE;
-      return GDK_EVENT_PROPAGATE;
+      return SIT_EVENT_PROPAGATE;
     }
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static void
@@ -1280,10 +1280,10 @@ captured_motion (SitEventController *controller,
                  SitScrolledWindow  *sw)
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (sw);
-  GdkDevice *source_device;
-  GdkInputSource input_source;
-  GdkModifierType state;
-  GdkEvent *event;
+  SitDevice *source_device;
+  SitInputSource input_source;
+  SitModifierType state;
+  SitEvent *event;
   SitWidget *target;
 
   if (priv->prev_x != x || priv->prev_y != y)
@@ -1303,8 +1303,8 @@ captured_motion (SitEventController *controller,
   state = sit_event_controller_get_current_event_state (controller);
   event = sit_event_controller_get_current_event (controller);
 
-  source_device = gdk_event_get_device (event);
-  input_source = gdk_device_get_source (source_device);
+  source_device = sit_event_get_device (event);
+  input_source = sit_device_get_source (source_device);
 
   if (priv->hscrollbar_visible)
     indicator_start_fade (&priv->hindicator, 1.0);
@@ -1313,13 +1313,13 @@ captured_motion (SitEventController *controller,
 
   if ((target == priv->child ||
        sit_widget_is_ancestor (target, priv->child)) &&
-      (state & (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)) != 0)
+      (state & (SIT_BUTTON1_MASK | SIT_BUTTON2_MASK | SIT_BUTTON3_MASK)) != 0)
     {
       indicator_set_over (&priv->hindicator, FALSE);
       indicator_set_over (&priv->vindicator, FALSE);
     }
-  else if (input_source == GDK_SOURCE_PEN ||
-           input_source == GDK_SOURCE_TRACKPOINT)
+  else if (input_source == SIT_SOURCE_PEN ||
+           input_source == SIT_SOURCE_TRACKPOINT)
     {
       indicator_set_over (&priv->hindicator, TRUE);
       indicator_set_over (&priv->vindicator, TRUE);
@@ -1378,11 +1378,11 @@ scrolled_window_scroll (SitScrolledWindow        *scrolled_window,
   SitScrolledWindowPrivate *priv =
     sit_scrolled_window_get_instance_private (scrolled_window);
   gboolean shifted;
-  GdkModifierType state;
+  SitModifierType state;
   gboolean changed = FALSE;
 
   state = sit_event_controller_get_current_event_state (SIT_EVENT_CONTROLLER (scroll));
-  shifted = (state & GDK_SHIFT_MASK) != 0;
+  shifted = (state & SIT_SHIFT_MASK) != 0;
 
   sit_scrolled_window_invalidate_overshoot (scrolled_window);
 
@@ -1400,17 +1400,17 @@ scrolled_window_scroll (SitScrolledWindow        *scrolled_window,
     {
       SitAdjustment *adj;
       double new_value;
-      GdkScrollUnit scroll_unit;
+      SitScrollUnit scroll_unit;
 
       adj = sit_scrollbar_get_adjustment (SIT_SCROLLBAR (priv->hscrollbar));
       scroll_unit = sit_event_controller_scroll_get_unit (scroll);
 
-      if (scroll_unit == GDK_SCROLL_UNIT_WHEEL)
+      if (scroll_unit == SIT_SCROLL_UNIT_WHEEL)
         {
           delta_x *= get_wheel_detent_scroll_step (scrolled_window,
                                                    SIT_ORIENTATION_HORIZONTAL);
         }
-      else if (scroll_unit == GDK_SCROLL_UNIT_SURFACE)
+      else if (scroll_unit == SIT_SCROLL_UNIT_SURFACE)
         delta_x *= MAGIC_SCROLL_FACTOR;
 
       new_value = priv->unclamped_hadj_value + delta_x;
@@ -1424,17 +1424,17 @@ scrolled_window_scroll (SitScrolledWindow        *scrolled_window,
     {
       SitAdjustment *adj;
       double new_value;
-      GdkScrollUnit scroll_unit;
+      SitScrollUnit scroll_unit;
 
       adj = sit_scrollbar_get_adjustment (SIT_SCROLLBAR (priv->vscrollbar));
       scroll_unit = sit_event_controller_scroll_get_unit (scroll);
 
-      if (scroll_unit == GDK_SCROLL_UNIT_WHEEL)
+      if (scroll_unit == SIT_SCROLL_UNIT_WHEEL)
         {
           delta_y *= get_wheel_detent_scroll_step (scrolled_window,
                                                    SIT_ORIENTATION_VERTICAL);
         }
-      else if (scroll_unit == GDK_SCROLL_UNIT_SURFACE)
+      else if (scroll_unit == SIT_SCROLL_UNIT_SURFACE)
         delta_y *= MAGIC_SCROLL_FACTOR;
 
       new_value = priv->unclamped_vadj_value + delta_y;
@@ -1450,8 +1450,8 @@ scrolled_window_scroll (SitScrolledWindow        *scrolled_window,
     {
       priv->scroll_events_overshoot_id =
         g_timeout_add (50, start_scroll_deceleration_cb, scrolled_window);
-      gdk_source_set_static_name_by_id (priv->scroll_events_overshoot_id,
-                                      "[gtk] start_scroll_deceleration_cb");
+      sit_source_set_static_name_by_id (priv->scroll_events_overshoot_id,
+                                      "[sit] start_scroll_deceleration_cb");
     }
 
   return changed;
@@ -1469,7 +1469,7 @@ scroll_controller_scroll (SitEventControllerScroll *scroll,
 
   if (!may_hscroll (scrolled_window) &&
       !may_vscroll (scrolled_window))
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (!priv->scrolling)
     {
@@ -1494,7 +1494,7 @@ scroll_controller_scroll (SitEventControllerScroll *scroll,
 
   return (scrolled_in_non_scrollable_dir ||
           _sit_scrolled_window_get_overshoot (scrolled_window, NULL, NULL)) ?
-    GDK_EVENT_PROPAGATE : GDK_EVENT_STOP;
+    SIT_EVENT_PROPAGATE : SIT_EVENT_STOP;
 }
 
 static void
@@ -1515,9 +1515,9 @@ scroll_controller_decelerate (SitEventControllerScroll *scroll,
 {
   SitScrolledWindowPrivate *priv =
     sit_scrolled_window_get_instance_private (scrolled_window);
-  GdkScrollUnit scroll_unit;
+  SitScrollUnit scroll_unit;
   gboolean shifted;
-  GdkModifierType state;
+  SitModifierType state;
 
   if (!priv->scrolling)
     return;
@@ -1525,7 +1525,7 @@ scroll_controller_decelerate (SitEventControllerScroll *scroll,
   scroll_unit = sit_event_controller_scroll_get_unit (scroll);
   state = sit_event_controller_get_current_event_state (SIT_EVENT_CONTROLLER (scroll));
 
-  shifted = (state & GDK_SHIFT_MASK) != 0;
+  shifted = (state & SIT_SHIFT_MASK) != 0;
 
   if (shifted)
     {
@@ -1536,7 +1536,7 @@ scroll_controller_decelerate (SitEventControllerScroll *scroll,
       initial_vel_y = tmp;
     }
 
-  if (scroll_unit == GDK_SCROLL_UNIT_WHEEL)
+  if (scroll_unit == SIT_SCROLL_UNIT_WHEEL)
     {
       initial_vel_x *= get_wheel_detent_scroll_step (scrolled_window,
                                                      SIT_ORIENTATION_HORIZONTAL);
@@ -2022,7 +2022,7 @@ sit_scrolled_window_snapshot_overshoot (SitScrolledWindow *scrolled_window,
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (scrolled_window);
   int overshoot_x, overshoot_y;
   SitCssStyle *style;
-  GdkRectangle rect;
+  SitRectangle rect;
   SitCssBoxes boxes;
 
   if (!_sit_scrolled_window_get_overshoot (scrolled_window, &overshoot_x, &overshoot_y))
@@ -2074,7 +2074,7 @@ sit_scrolled_window_snapshot_undershoot (SitScrolledWindow *scrolled_window,
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (scrolled_window);
   SitCssStyle *style;
-  GdkRectangle rect;
+  SitRectangle rect;
   SitAdjustment *adj;
   SitCssBoxes boxes;
 
@@ -2667,7 +2667,7 @@ sit_scrolled_window_get_has_frame (SitScrolledWindow *scrolled_window)
  * Turns kinetic scrolling on or off.
  *
  * Kinetic scrolling only applies to devices with source
- * %GDK_SOURCE_TOUCHSCREEN.
+ * %SIT_SOURCE_TOUCHSCREEN.
  **/
 void
 sit_scrolled_window_set_kinetic_scrolling (SitScrolledWindow *scrolled_window,
@@ -3359,7 +3359,7 @@ _sit_scrolled_window_set_adjustment_value (SitScrolledWindow *scrolled_window,
 
 static gboolean
 scrolled_window_deceleration_cb (SitWidget         *widget,
-                                 GdkFrameClock     *frame_clock,
+                                 SitFrameClock     *frame_clock,
                                  gpointer           user_data)
 {
   SitScrolledWindow *scrolled_window = user_data;
@@ -3369,7 +3369,7 @@ scrolled_window_deceleration_cb (SitWidget         *widget,
   double position;
   gboolean retval = G_SOURCE_REMOVE;
 
-  current_time = gdk_frame_clock_get_frame_time (frame_clock);
+  current_time = sit_frame_clock_get_frame_time (frame_clock);
   priv->last_deceleration_time = current_time;
 
   hadjustment = sit_scrollbar_get_adjustment (SIT_SCROLLBAR (priv->hscrollbar));
@@ -3446,7 +3446,7 @@ static void
 sit_scrolled_window_start_deceleration (SitScrolledWindow *scrolled_window)
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (scrolled_window);
-  GdkFrameClock *frame_clock;
+  SitFrameClock *frame_clock;
   gint64 current_time;
   int overshoot_x, overshoot_y;
 
@@ -3454,7 +3454,7 @@ sit_scrolled_window_start_deceleration (SitScrolledWindow *scrolled_window)
 
   frame_clock = sit_widget_get_frame_clock (SIT_WIDGET (scrolled_window));
 
-  current_time = gdk_frame_clock_get_frame_time (frame_clock);
+  current_time = sit_frame_clock_get_frame_time (frame_clock);
   priv->last_deceleration_time = current_time;
 
   _sit_scrolled_window_get_overshoot (scrolled_window, &overshoot_x, &overshoot_y);
@@ -3700,7 +3700,7 @@ sit_scrolled_window_update_animating (SitScrolledWindow *sw)
 {
   SitScrolledWindowPrivate *priv = sit_scrolled_window_get_instance_private (sw);
   SitAdjustment *adjustment;
-  GdkFrameClock *clock = NULL;
+  SitFrameClock *clock = NULL;
   guint duration = 0;
 
   if (sit_widget_should_animate (SIT_WIDGET (sw)))
@@ -3774,7 +3774,7 @@ indicator_set_fade (Indicator *indicator,
   if (visible && indicator->conceil_timer == 0)
     {
       indicator->conceil_timer = g_timeout_add (INDICATOR_FADE_OUT_TIME, maybe_hide_indicator, indicator);
-      gdk_source_set_static_name_by_id (indicator->conceil_timer, "[gtk] maybe_hide_indicator");
+      sit_source_set_static_name_by_id (indicator->conceil_timer, "[sit] maybe_hide_indicator");
     }
   if (!visible && indicator->conceil_timer != 0)
     {
@@ -3790,14 +3790,14 @@ indicator_set_fade (Indicator *indicator,
 
 static gboolean
 indicator_fade_cb (SitWidget     *widget,
-                   GdkFrameClock *frame_clock,
+                   SitFrameClock *frame_clock,
                    gpointer       user_data)
 {
   Indicator *indicator = user_data;
   double t;
 
   sit_progress_tracker_advance_frame (&indicator->tracker,
-                                      gdk_frame_clock_get_frame_time (frame_clock));
+                                      sit_frame_clock_get_frame_time (frame_clock));
   t = sit_progress_tracker_get_ease_out_cubic (&indicator->tracker, FALSE);
 
   indicator_set_fade (indicator,
@@ -3942,7 +3942,7 @@ sit_scrolled_window_update_use_indicators (SitScrolledWindow *scrolled_window)
   SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (scrolled_window));
   gboolean overlay_scrolling;
 
-  g_object_get (settings, "gtk-overlay-scrolling", &overlay_scrolling, NULL);
+  g_object_get (settings, "sit-overlay-scrolling", &overlay_scrolling, NULL);
 
   use_indicators = overlay_scrolling && priv->overlay_scrolling;
 
@@ -3970,7 +3970,7 @@ sit_scrolled_window_realize (SitWidget *widget)
   sit_scrolled_window_sync_use_indicators (scrolled_window);
 
   settings = sit_widget_get_settings (widget);
-  g_signal_connect_swapped (settings, "notify::gtk-overlay-scrolling",
+  g_signal_connect_swapped (settings, "notify::sit-overlay-scrolling",
                             G_CALLBACK (sit_scrolled_window_update_use_indicators), widget);
 
   SIT_WIDGET_CLASS (sit_scrolled_window_parent_class)->realize (widget);

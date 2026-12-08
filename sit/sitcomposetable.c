@@ -15,7 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <glib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
@@ -255,9 +255,9 @@ parse_compose_sequence (const char *seq,
               goto fail;
             }
 
-          keyval = gdk_unicode_to_keyval (ch);
+          keyval = sit_unicode_to_keyval (ch);
           if (keyval > 0xffff &&
-              gdk_keyval_to_unicode (keyval & 0xffff) != 0)
+              sit_keyval_to_unicode (keyval & 0xffff) != 0)
             {
               g_warning ("Can't handle Unicode codepoint %x", ch);
               keyval = 0;
@@ -269,8 +269,8 @@ parse_compose_sequence (const char *seq,
         }
       else
         {
-          keyval = gdk_keyval_from_name (match);
-          if (keyval == GDK_KEY_VoidSymbol)
+          keyval = sit_keyval_from_name (match);
+          if (keyval == SIT_KEY_VoidSymbol)
             {
               g_warning ("Could not get code point of keysym %s", match);
               goto fail;
@@ -985,7 +985,7 @@ parser_get_compose_table (SitComposeParser *parser)
 
           if (char_data->len >= 0x8000)
             {
-              g_warning ("GTK can't handle compose tables this large (%s)", parser->compose_file ? parser->compose_file : "");
+              g_warning ("SIT can't handle compose tables this large (%s)", parser->compose_file ? parser->compose_file : "");
               g_free (data);
               g_string_free (char_data, TRUE);
               return NULL;
@@ -1022,7 +1022,7 @@ parser_get_compose_table (SitComposeParser *parser)
 
       if (rest_pos >= 0x8000)
         {
-          g_warning ("GTK can't handle compose tables this large (%s)", parser->compose_file ? parser->compose_file : "");
+          g_warning ("SIT can't handle compose tables this large (%s)", parser->compose_file ? parser->compose_file : "");
           g_free (data);
           g_string_free (char_data, TRUE);
           return NULL;
@@ -1130,12 +1130,12 @@ static gboolean
 rewrite_compose_file (const char *compose_file)
 {
   static const char *prefix =
-    "# GTK has rewritten this file to add the line:\n"
+    "# SIT has rewritten this file to add the line:\n"
     "\n"
     "include \"%L\"\n"
     "\n"
     "# This is necessary to add your own Compose sequences\n"
-    "# in addition to the builtin sequences of GTK. If this\n"
+    "# in addition to the builtin sequences of SIT. If this\n"
     "# is not what you want, just remove that line.\n"
     "#\n"
     "# A backup of the previous file contents has been made.\n"
@@ -1209,7 +1209,7 @@ parse:
     {
       if (rewrite_compose_file (compose_file))
         {
-          g_warning ("\nSince GTK 4.4, Compose files replace the builtin\n"
+          g_warning ("\nSince SIT 4.4, Compose files replace the builtin\n"
                      "compose sequences. To keep them and add your own\n"
                      "sequences on top, the line:\n"
                      "\n"
@@ -1220,7 +1220,7 @@ parse:
         }
       else
         {
-          g_warning ("\nSince GTK 4.4, Compose files replace the builtin\n"
+          g_warning ("\nSince SIT 4.4, Compose files replace the builtin\n"
                      "compose sequences. To keep them and add your own\n"
                      "sequences on top, you need to add the line:\n"
                      "\n"
@@ -1272,7 +1272,7 @@ sit_compose_table_new_with_data (const guint16 *data,
 static guint
 sit_compose_key_flag (guint key)
 {
-  const char *name = gdk_keyval_name (key);
+  const char *name = sit_keyval_name (key);
   if (!name || g_str_has_prefix (name, "0x"))
     return 0x1000000;
 
@@ -1535,12 +1535,12 @@ sit_compose_table_foreach (const SitComposeTable      *table,
 }
 
 /* Checks if a keysym is a dead key.
- * Dead key keysym values are defined in ../gdk/gdkkeysyms.h and the
- * first is GDK_KEY_dead_grave. As X.Org is updated, more dead keys
+ * Dead key keysym values are defined in display/sitkeysyms.h and the
+ * first is SIT_KEY_dead_grave. As X.Org is updated, more dead keys
  * are added and we need to update the upper limit.
  */
 #define IS_DEAD_KEY(k) \
-    ((k) >= GDK_KEY_dead_grave && (k) <= GDK_KEY_dead_hamza)
+    ((k) >= SIT_KEY_dead_grave && (k) <= SIT_KEY_dead_hamza)
 
 gboolean
 sit_check_algorithmically (const guint *compose_buffer,
@@ -1565,7 +1565,7 @@ sit_check_algorithmically (const guint *compose_buffer,
       char *nfc;
       gunichar ch;
 
-      ch = gdk_keyval_to_unicode (compose_buffer[i]);
+      ch = sit_keyval_to_unicode (compose_buffer[i]);
 
       /* We don't allow combining with non-letters */
       if (!g_unichar_isalpha (ch))
@@ -1581,12 +1581,12 @@ sit_check_algorithmically (const guint *compose_buffer,
           switch (compose_buffer[i])
             {
 #define CASE(keysym, unicode) \
-            case GDK_KEY_dead_##keysym: g_string_append_unichar (input, unicode); break
+            case SIT_KEY_dead_##keysym: g_string_append_unichar (input, unicode); break
 
             CASE (grave, 0x0300);
             CASE (acute, 0x0301);
             CASE (circumflex, 0x0302);
-            case GDK_KEY_dead_tilde:
+            case SIT_KEY_dead_tilde:
               if (g_unichar_get_script (ch) == G_UNICODE_SCRIPT_GREEK)
                 g_string_append_unichar (input, 0x342); /* combining perispomeni */
               else
@@ -1638,7 +1638,7 @@ sit_check_algorithmically (const guint *compose_buffer,
             CASE (hamza, 0x654);
 #undef CASE
             default:
-              g_string_append_unichar (input, gdk_keyval_to_unicode (compose_buffer[i]));
+              g_string_append_unichar (input, sit_keyval_to_unicode (compose_buffer[i]));
             }
           i--;
         }

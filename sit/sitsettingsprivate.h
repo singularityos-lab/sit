@@ -28,7 +28,7 @@ G_BEGIN_DECLS
 
 const cairo_font_options_t *
                     sit_settings_get_font_options            (SitSettings            *settings);
-GdkDisplay         *_sit_settings_get_display                (SitSettings            *settings);
+SitDisplay         *_sit_settings_get_display                (SitSettings            *settings);
 SitStyleCascade    *_sit_settings_get_style_cascade          (SitSettings            *settings,
                                                               int                     scale);
 

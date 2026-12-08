@@ -13,15 +13,15 @@ static const char image_data[] = {
 
 G_MODULE_EXPORT gboolean
 render_orange_glonly (SitWidget    *glarea,
-                      GdkGLContext *context)
+                      SitGLContext *context)
 {
-  GdkTexture *texture;
-  GdkTextureDownloader *downloader;
+  SitTexture *texture;
+  SitTextureDownloader *downloader;
   GBytes *bytes; 
   gsize stride, width, height;
   GLuint tex_id, fb_id;
 
-  gdk_gl_context_make_current (context);
+  sit_gl_context_make_current (context);
 
   /* Clear to green, so that errors in the following code cause a problem */
   glClearColor (0.0, 1.0, 0.0, 1.0);
@@ -29,19 +29,19 @@ render_orange_glonly (SitWidget    *glarea,
 
   /* load the checkerboard image */
   bytes = g_bytes_new_static (image_data, G_N_ELEMENTS (image_data));
-  texture = gdk_texture_new_from_bytes (bytes, NULL);
+  texture = sit_texture_new_from_bytes (bytes, NULL);
   g_bytes_unref (bytes);
-  width = gdk_texture_get_width (texture);
-  height = gdk_texture_get_height (texture);
-  downloader = gdk_texture_downloader_new (texture);
+  width = sit_texture_get_width (texture);
+  height = sit_texture_get_height (texture);
+  downloader = sit_texture_downloader_new (texture);
   /* Make sure we use a format that GLES does *NOT* support.
    * And that must include extensions.
    * But GL_EXT_texture_norm16 does support RGB16 as a source, which
    * is why we also use mipmaps below. */
-  gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R16G16B16);
-  bytes = gdk_texture_downloader_download_bytes (downloader, &stride);
+  sit_texture_downloader_set_format (downloader, SIT_MEMORY_R16G16B16);
+  bytes = sit_texture_downloader_download_bytes (downloader, &stride);
   g_object_unref (texture);
-  gdk_texture_downloader_free (downloader);
+  sit_texture_downloader_free (downloader);
 
   glGenTextures (1, &tex_id);
   glActiveTexture (GL_TEXTURE0);

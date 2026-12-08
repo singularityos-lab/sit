@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -61,18 +61,18 @@ struct _SitWindowGroupClass
 
 /* Window groups
  */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_window_group_get_type      (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindowGroup * sit_window_group_new           (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_window_group_add_window    (SitWindowGroup     *window_group,
                                                  SitWindow          *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_window_group_remove_window (SitWindowGroup     *window_group,
                                                  SitWindow          *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *          sit_window_group_list_windows  (SitWindowGroup     *window_group);
 
 

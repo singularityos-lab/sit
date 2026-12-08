@@ -21,15 +21,15 @@
 
 #include "sitwidgetpaintableprivate.h"
 
-#include "gsk/gsksnapshot.h"
-#include "gsk/gskrendernodepaintableprivate.h"
+#include "sit/render/sitrendersnapshot.h"
+#include "sit/render/sitrendernodepaintableprivate.h"
 #include "sitwidgetprivate.h"
 #include "sitprivate.h"
 
 /**
  * SitWidgetPaintable:
  *
- * A `GdkPaintable` that displays the contents of a widget.
+ * A `SitPaintable` that displays the contents of a widget.
  *
  * `SitWidgetPaintable` will also take care of the widget not being in a
  * state where it can be drawn (like when it isn't shown) and just draw
@@ -37,12 +37,12 @@
  * report no size in that case.
  *
  * Of course, `SitWidgetPaintable` allows you to monitor widgets for size
- * changes by emitting the [signal@Gdk.Paintable::invalidate-size] signal
+ * changes by emitting the [signal@Sit.Paintable::invalidate-size] signal
  * whenever the size of the widget changes as well as for visual changes by
- * emitting the [signal@Gdk.Paintable::invalidate-contents] signal whenever
+ * emitting the [signal@Sit.Paintable::invalidate-contents] signal whenever
  * the widget changes.
  *
- * You can use a `SitWidgetPaintable` everywhere a `GdkPaintable` is allowed,
+ * You can use a `SitWidgetPaintable` everywhere a `SitPaintable` is allowed,
  * including using it on a `SitPicture` (or one of its parents) that it was
  * set on itself via sit_picture_set_paintable(). The paintable will take care
  * of recursion when this happens. If you do this however, ensure that the
@@ -58,8 +58,8 @@ struct _SitWidgetPaintable
 
   guint         pending_update_cb;      /* the idle source that updates the valid image to be the new current image */
 
-  GdkPaintable *current_image;          /* the image that we are presenting */
-  GdkPaintable *pending_image;          /* the image that we should be presenting */
+  SitPaintable *current_image;          /* the image that we are presenting */
+  SitPaintable *pending_image;          /* the image that we should be presenting */
 };
 
 struct _SitWidgetPaintableClass
@@ -77,8 +77,8 @@ enum {
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
 static void
-sit_widget_paintable_paintable_snapshot (GdkPaintable *paintable,
-                                         GdkSnapshot  *snapshot,
+sit_widget_paintable_paintable_snapshot (SitPaintable *paintable,
+                                         SitSnapshotBase  *snapshot,
                                          double        width,
                                          double        height)
 {
@@ -105,12 +105,12 @@ sit_widget_paintable_paintable_snapshot (GdkPaintable *paintable,
     }
   else
     {
-      gdk_paintable_snapshot (self->current_image, snapshot, width, height);
+      sit_paintable_snapshot (self->current_image, snapshot, width, height);
     }
 }
 
-static GdkPaintable *
-sit_widget_paintable_paintable_get_current_image (GdkPaintable *paintable)
+static SitPaintable *
+sit_widget_paintable_paintable_get_current_image (SitPaintable *paintable)
 {
   SitWidgetPaintable *self = SIT_WIDGET_PAINTABLE (paintable);
 
@@ -118,23 +118,23 @@ sit_widget_paintable_paintable_get_current_image (GdkPaintable *paintable)
 }
 
 static int
-sit_widget_paintable_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_widget_paintable_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitWidgetPaintable *self = SIT_WIDGET_PAINTABLE (paintable);
 
-  return gdk_paintable_get_intrinsic_width (self->current_image);
+  return sit_paintable_get_intrinsic_width (self->current_image);
 }
 
 static int
-sit_widget_paintable_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_widget_paintable_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitWidgetPaintable *self = SIT_WIDGET_PAINTABLE (paintable);
 
-  return gdk_paintable_get_intrinsic_height (self->current_image);
+  return sit_paintable_get_intrinsic_height (self->current_image);
 }
 
 static void
-sit_widget_paintable_paintable_init (GdkPaintableInterface *iface)
+sit_widget_paintable_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_widget_paintable_paintable_snapshot;
   iface->get_current_image = sit_widget_paintable_paintable_get_current_image;
@@ -143,7 +143,7 @@ sit_widget_paintable_paintable_init (GdkPaintableInterface *iface)
 }
 
 G_DEFINE_TYPE_EXTENDED (SitWidgetPaintable, sit_widget_paintable, G_TYPE_OBJECT, 0,
-                        G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                        G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                sit_widget_paintable_paintable_init))
 
 static void
@@ -252,7 +252,7 @@ sit_widget_paintable_class_init (SitWidgetPaintableClass *klass)
 static void
 sit_widget_paintable_init (SitWidgetPaintable *self)
 {
-  self->current_image = gdk_paintable_new_empty (0, 0);
+  self->current_image = sit_paintable_new_empty (0, 0);
 }
 
 /**
@@ -263,7 +263,7 @@ sit_widget_paintable_init (SitWidgetPaintable *self)
  *
  * Returns: (transfer full) (type SitWidgetPaintable): a new `SitWidgetPaintable`
  */
-GdkPaintable *
+SitPaintable *
 sit_widget_paintable_new (SitWidget *widget)
 {
   g_return_val_if_fail (widget == NULL || SIT_IS_WIDGET (widget), NULL);
@@ -273,25 +273,25 @@ sit_widget_paintable_new (SitWidget *widget)
                        NULL);
 }
 
-static GdkPaintable *
+static SitPaintable *
 sit_widget_paintable_snapshot_widget (SitWidgetPaintable *self)
 {
   graphene_rect_t bounds;
-  GskRenderNode *node;
-  GdkPaintable *paintable;
+  SitRenderNode *node;
+  SitPaintable *paintable;
 
   if (self->widget == NULL)
-    return gdk_paintable_new_empty (0, 0);
+    return sit_paintable_new_empty (0, 0);
 
   if (!sit_widget_compute_bounds (self->widget, self->widget, &bounds))
-    return gdk_paintable_new_empty (0, 0);
+    return sit_paintable_new_empty (0, 0);
 
   node = _sit_widget_get_visual_node (self->widget);
   if (node == NULL)
-    return gdk_paintable_new_empty (bounds.size.width, bounds.size.height);
+    return sit_paintable_new_empty (bounds.size.width, bounds.size.height);
 
   paintable = sit_render_node_paintable_new (node, &bounds);
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
   return paintable;
 }
 
@@ -343,15 +343,15 @@ sit_widget_paintable_set_widget (SitWidgetPaintable *self,
   self->current_image = sit_widget_paintable_snapshot_widget (self);
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_WIDGET]);
-  gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_size (SIT_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 static gboolean
 sit_widget_paintable_update_func (gpointer data)
 {
   SitWidgetPaintable *self = data;
-  GdkPaintable *old_image;
+  SitPaintable *old_image;
 
   if (self->current_image != self->pending_image)
     {
@@ -360,13 +360,13 @@ sit_widget_paintable_update_func (gpointer data)
       self->pending_image = NULL;
       self->pending_update_cb = 0;
 
-      if (gdk_paintable_get_intrinsic_width (self->current_image) != gdk_paintable_get_intrinsic_width (old_image) ||
-          gdk_paintable_get_intrinsic_height (self->current_image) != gdk_paintable_get_intrinsic_height (old_image))
-        gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
+      if (sit_paintable_get_intrinsic_width (self->current_image) != sit_paintable_get_intrinsic_width (old_image) ||
+          sit_paintable_get_intrinsic_height (self->current_image) != sit_paintable_get_intrinsic_height (old_image))
+        sit_paintable_invalidate_size (SIT_PAINTABLE (self));
 
       g_object_unref (old_image);
 
-      gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+      sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
     }
   else
     {
@@ -380,7 +380,7 @@ sit_widget_paintable_update_func (gpointer data)
 void
 sit_widget_paintable_update_image (SitWidgetPaintable *self)
 {
-  GdkPaintable *pending_image;
+  SitPaintable *pending_image;
 
   if (self->pending_update_cb == 0)
     {
@@ -388,7 +388,7 @@ sit_widget_paintable_update_image (SitWidgetPaintable *self)
                                                  sit_widget_paintable_update_func,
                                                  self,
                                                  NULL);
-      gdk_source_set_static_name_by_id (self->pending_update_cb, "[gtk] sit_widget_paintable_update_func");
+      sit_source_set_static_name_by_id (self->pending_update_cb, "[sit] sit_widget_paintable_update_func");
     }
 
   pending_image = sit_widget_paintable_snapshot_widget (self);

@@ -21,7 +21,7 @@
 #include <string.h>
 #include <glib/gstdio.h>
 #include <sit/sit.h>
-#include "gsk/loaders/svg/gsksvgprivate.h"
+#include "sit/render/loaders/svg/sitsvgprivate.h"
 #include "testsuite/testutils.h"
 
 static char *
@@ -140,7 +140,7 @@ typedef struct
   int64_t time;
   unsigned int state;
   char *output;
-  GdkRGBA colors[5];
+  SitRGBA colors[5];
   size_t n_colors;
 } Step;
 
@@ -218,7 +218,7 @@ parse_test_file (const char *filename)
           step.n_colors = MIN (g_strv_length (cols), 5);
           for (unsigned int j = 0; j < step.n_colors; j++)
             {
-              if (!gdk_rgba_parse (&step.colors[j], cols[j]))
+              if (!sit_rgba_parse (&step.colors[j], cols[j]))
                 g_error ("Can't parse %s.%u (expected colors)\n", filename, i);
             }
           g_strfreev (cols);
@@ -369,7 +369,7 @@ play_svg_test (GFile *file)
     g_error ("No input?!\n");
 
   window = sit_window_new ();
-  picture = sit_picture_new_for_paintable (GDK_PAINTABLE (svg));
+  picture = sit_picture_new_for_paintable (SIT_PAINTABLE (svg));
   sit_window_set_child (SIT_WINDOW (window), picture);
 
   g_timeout_add (time + 1000, end_it_all, window);
@@ -399,7 +399,7 @@ render_svg_file (GFile *file, gboolean generate)
   GError *error = NULL;
   int64_t load_time = 0;
   GArray *steps;
-  const GdkRGBA *colors = NULL;
+  const SitRGBA *colors = NULL;
   size_t n_colors = 0;
 
   filename = g_file_peek_path (file);

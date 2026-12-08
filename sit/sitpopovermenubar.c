@@ -528,7 +528,7 @@ sit_popover_menu_bar_dispose (GObject *object)
 static GList *
 get_menu_bars (SitWindow *window)
 {
-  return g_object_get_data (G_OBJECT (window), "gtk-menu-bar-list");
+  return g_object_get_data (G_OBJECT (window), "sit-menu-bar-list");
 }
 
 GList *
@@ -563,7 +563,7 @@ static void
 set_menu_bars (SitWindow *window,
                GList     *menubars)
 {
-  g_object_set_data (G_OBJECT (window), I_("gtk-menu-bar-list"), menubars);
+  g_object_set_data (G_OBJECT (window), I_("sit-menu-bar-list"), menubars);
 }
 
 static void

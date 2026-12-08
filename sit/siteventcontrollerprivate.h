@@ -21,7 +21,7 @@
 
 #include "siteventcontroller.h"
 
-/* GdkCrossingType:
+/* SitCrossingType:
  * @SIT_CROSSING_FOCUS: Focus moved from one widget to another
  * @SIT_CROSSING_ACTIVE: The active window changed (the crossing
  *    events in this case leave from the old active window's focus
@@ -40,7 +40,7 @@ typedef enum {
 } SitCrossingType;
 
 /*
- * GdkCrossingirection:
+ * SitCrossingirection:
  * @SIT_CROSSING_IN: the event is on the downward slope, towards the new target
  * @SIT_CROSSING_OUT: the event is on the upward slope, away from the old target
  */
@@ -64,7 +64,7 @@ typedef struct _SitCrossingData SitCrossingData;
  * @new_descendent: the direct child of the receiving widget that
  *   is an ancestor of @new_target, or %NULL if @new_target is not
  *   a descendent of the receiving widget
- * @drop: the `GdkDrop` if this is info for a drop operation
+ * @drop: the `SitDropOperation` if this is info for a drop operation
  *
  * The struct that is passed to sit_event_controller_handle_crossing().
  *
@@ -74,12 +74,12 @@ typedef struct _SitCrossingData SitCrossingData;
 struct _SitCrossingData {
   SitCrossingType type;
   SitCrossingDirection direction;
-  GdkCrossingMode mode;
+  SitCrossingMode mode;
   SitWidget *old_target;
   SitWidget *old_descendent;
   SitWidget *new_target;
   SitWidget *new_descendent;
-  GdkDrop *drop;
+  SitDropOperation *drop;
 };
 
 struct _SitEventController
@@ -95,7 +95,7 @@ struct _SitEventControllerClass
                              SitWidget          *widget);
   void     (* unset_widget) (SitEventController *controller);
   gboolean (* handle_event) (SitEventController *controller,
-                             GdkEvent            *event,
+                             SitEvent            *event,
                              double              x,
                              double              y);
   void     (* reset)        (SitEventController *controller);
@@ -111,7 +111,7 @@ struct _SitEventControllerClass
    * the event unseen by the handle_event vfunc.
    */
   gboolean (* filter_event) (SitEventController *controller,
-                             GdkEvent           *event);
+                             SitEvent           *event);
 
   gpointer padding[10];
 };
@@ -120,7 +120,7 @@ SitWidget * sit_event_controller_get_target (SitEventController *controller);
 
 
 gboolean   sit_event_controller_handle_event   (SitEventController *controller,
-                                                GdkEvent           *event,
+                                                SitEvent           *event,
                                                 SitWidget          *target,
                                                 double              x,
                                                 double              y);

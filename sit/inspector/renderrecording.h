@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 
 #include "inspector/recording.h"
 
@@ -38,10 +38,10 @@ typedef struct _SitInspectorRenderRecording
 {
   SitInspectorRecording parent;
 
-  GdkRectangle area;
+  SitRectangle area;
   cairo_region_t *clip_region;
-  GskRenderNode *node;
-  GskRenderNode *profile_node;
+  SitRenderNode *node;
+  SitRenderNode *profile_node;
   gpointer surface;
 } SitInspectorRenderRecording;
 
@@ -54,15 +54,15 @@ GType           sit_inspector_render_recording_get_type         (void);
 
 SitInspectorRecording *
                 sit_inspector_render_recording_new              (gint64                             timestamp,
-                                                                 const GdkRectangle                *area,
+                                                                 const SitRectangle                *area,
                                                                  const cairo_region_t              *clip_region,
-                                                                 GskRenderNode                     *node,
+                                                                 SitRenderNode                     *node,
                                                                  gpointer                           surface);
 
-GskRenderNode * sit_inspector_render_recording_get_node         (SitInspectorRenderRecording       *recording);
-GskRenderNode * sit_inspector_render_recording_get_profile_node (SitInspectorRenderRecording       *recording);
+SitRenderNode * sit_inspector_render_recording_get_node         (SitInspectorRenderRecording       *recording);
+SitRenderNode * sit_inspector_render_recording_get_profile_node (SitInspectorRenderRecording       *recording);
 void            sit_inspector_render_recording_set_profile_node (SitInspectorRenderRecording       *recording,
-                                                                 GskRenderNode                     *profile_node);
+                                                                 SitRenderNode                     *profile_node);
 const cairo_region_t *
                 sit_inspector_render_recording_get_clip_region  (SitInspectorRenderRecording       *recording);
 const cairo_rectangle_int_t *

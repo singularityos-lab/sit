@@ -115,7 +115,7 @@
 #include "sitorientable.h"
 #include "sitprivate.h"
 #include "sitsizerequest.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sittypebuiltins.h"
 #include "sitviewport.h"
@@ -152,18 +152,18 @@ static void sit_flow_box_check_model_compat  (SitFlowBox *box);
 
 static void
 path_from_horizontal_line_rects (cairo_t      *cr,
-                                 GdkRectangle *lines,
+                                 SitRectangle *lines,
                                  int           n_lines)
 {
   int start_line, end_line;
-  GdkRectangle *r;
+  SitRectangle *r;
   int i;
 
   /* Join rows vertically by extending to the middle */
   for (i = 0; i < n_lines - 1; i++)
     {
-      GdkRectangle *r1 = &lines[i];
-      GdkRectangle *r2 = &lines[i+1];
+      SitRectangle *r1 = &lines[i];
+      SitRectangle *r2 = &lines[i+1];
       int gap, old;
 
       gap = r2->y - (r1->y + r1->height);
@@ -210,18 +210,18 @@ path_from_horizontal_line_rects (cairo_t      *cr,
 
 static void
 path_from_vertical_line_rects (cairo_t      *cr,
-                               GdkRectangle *lines,
+                               SitRectangle *lines,
                                int           n_lines)
 {
   int start_line, end_line;
-  GdkRectangle *r;
+  SitRectangle *r;
   int i;
 
   /* Join rows horizontally by extending to the middle */
   for (i = 0; i < n_lines - 1; i++)
     {
-      GdkRectangle *r1 = &lines[i];
-      GdkRectangle *r2 = &lines[i+1];
+      SitRectangle *r1 = &lines[i];
+      SitRectangle *r2 = &lines[i+1];
       int gap, old;
 
       gap = r2->x - (r1->x + r1->width);
@@ -2563,7 +2563,7 @@ sit_flow_box_snapshot (SitWidget   *widget,
     {
       SitCssStyle *style;
       GSequenceIter *iter, *iter1, *iter2;
-      GdkRectangle line_rect = { 0, }, rect;
+      SitRectangle line_rect = { 0, }, rect;
       GArray *lines;
       gboolean vertical;
       cairo_t *cr;
@@ -2585,7 +2585,7 @@ sit_flow_box_snapshot (SitWidget   *widget,
           iter2 = iter;
         }
 
-      lines = g_array_new (FALSE, FALSE, sizeof (GdkRectangle));
+      lines = g_array_new (FALSE, FALSE, sizeof (SitRectangle));
 
       for (iter = iter1;
            !g_sequence_iter_is_end (iter);
@@ -2603,7 +2603,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
             {
               if ((vertical && rect.x == line_rect.x) ||
                   (!vertical && rect.y == line_rect.y))
-                gdk_rectangle_union (&rect, &line_rect, &line_rect);
+                sit_rectangle_union (&rect, &line_rect, &line_rect);
               else
                 {
                   g_array_append_val (lines, line_rect);
@@ -2621,15 +2621,15 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       if (lines->len > 0)
         {
           cairo_path_t *path;
-          const GdkRGBA *border_color;
+          const SitRGBA *border_color;
           int border_width;
           SitSnapshot *bg_snapshot;
-          GskRenderNode *node;
+          SitRenderNode *node;
 
           if (vertical)
-            path_from_vertical_line_rects (cr, (GdkRectangle *)lines->data, lines->len);
+            path_from_vertical_line_rects (cr, (SitRectangle *)lines->data, lines->len);
           else
-            path_from_horizontal_line_rects (cr, (GdkRectangle *)lines->data, lines->len);
+            path_from_horizontal_line_rects (cr, (SitRectangle *)lines->data, lines->len);
 
           /* For some reason we need to copy and reapply the path,
            * or it gets eaten by sit_render_background()
@@ -2645,8 +2645,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
           node = sit_snapshot_free_to_node (bg_snapshot);
           if (node)
             {
-              gsk_render_node_draw (node, cr);
-              gsk_render_node_unref (node);
+              sit_render_node_draw (node, cr);
+              sit_render_node_unref (node);
             }
 
           cairo_restore (cr);
@@ -2658,7 +2658,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
           border_width = round (sit_css_number_value_get (style->border->border_left_width, 100));
 
           cairo_set_line_width (cr, border_width);
-          gdk_cairo_set_source_rgba (cr, border_color);
+          sit_cairo_set_source_rgba (cr, border_color);
           cairo_stroke (cr);
         }
       g_array_free (lines, TRUE);
@@ -2685,7 +2685,7 @@ remove_autoscroll (SitFlowBox *box)
 
 static gboolean
 autoscroll_cb (SitWidget     *widget,
-               GdkFrameClock *frame_clock,
+               SitFrameClock *frame_clock,
                gpointer       data)
 {
   SitFlowBox *box = SIT_FLOW_BOX (data);
@@ -2739,7 +2739,7 @@ autoscroll_cb (SitWidget     *widget,
 
   if (priv->rubberband_select)
     {
-      GdkEventSequence *sequence;
+      SitEventSequence *sequence;
       double x, y;
       SitFlowBoxChild *child;
 
@@ -2772,7 +2772,7 @@ add_autoscroll (SitFlowBox *box)
 
 static gboolean
 get_view_rect (SitFlowBox   *box,
-               GdkRectangle *rect)
+               SitRectangle *rect)
 {
   SitFlowBoxPrivate *priv = BOX_PRIV (box);
   SitWidget *parent;
@@ -2797,7 +2797,7 @@ update_autoscroll_mode (SitFlowBox *box,
 {
   SitFlowBoxPrivate *priv = BOX_PRIV (box);
   SitScrollType mode = SIT_SCROLL_NONE;
-  GdkRectangle rect;
+  SitRectangle rect;
   int size, pos;
 
   if (priv->rubberband_select && get_view_rect (box, &rect))
@@ -2919,7 +2919,7 @@ sit_flow_box_click_unpaired_release (SitGestureClick  *gesture,
                                      double            x,
                                      double            y,
                                      guint             button,
-                                     GdkEventSequence *sequence,
+                                     SitEventSequence *sequence,
                                      SitFlowBox       *box)
 {
   SitFlowBoxPrivate *priv = BOX_PRIV (box);
@@ -2953,16 +2953,16 @@ sit_flow_box_click_gesture_released (SitGestureClick *gesture,
         sit_flow_box_select_and_activate (box, priv->active_child);
       else
         {
-          GdkEventSequence *sequence;
-          GdkInputSource source;
-          GdkEvent *event;
-          GdkModifierType state;
+          SitEventSequence *sequence;
+          SitInputSource source;
+          SitEvent *event;
+          SitModifierType state;
           gboolean modify;
           gboolean extend;
 
           state = sit_event_controller_get_current_event_state (SIT_EVENT_CONTROLLER (gesture));
-          modify = (state & GDK_CONTROL_MASK) != 0;
-          extend = (state & GDK_SHIFT_MASK) != 0;
+          modify = (state & SIT_CONTROL_MASK) != 0;
+          extend = (state & SIT_SHIFT_MASK) != 0;
 
           /* With touch, we default to modifying the selection.
            * You can still clear the selection and start over
@@ -2971,9 +2971,9 @@ sit_flow_box_click_gesture_released (SitGestureClick *gesture,
 
           sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
           event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-          source = gdk_device_get_source (gdk_event_get_device (event));
+          source = sit_device_get_source (sit_event_get_device (event));
 
-          if (source == GDK_SOURCE_TOUCHSCREEN)
+          if (source == SIT_SOURCE_TOUCHSCREEN)
             modify = !modify;
 
           sit_flow_box_update_selection (box, priv->active_child, modify, extend);
@@ -2998,7 +2998,7 @@ sit_flow_box_drag_gesture_begin (SitGestureDrag *gesture,
                                  SitWidget      *widget)
 {
   SitFlowBoxPrivate *priv = BOX_PRIV (widget);
-  GdkModifierType state;
+  SitModifierType state;
 
   if (priv->selection_mode != SIT_SELECTION_MULTIPLE)
     {
@@ -3011,8 +3011,8 @@ sit_flow_box_drag_gesture_begin (SitGestureDrag *gesture,
   priv->rubberband_last = NULL;
 
   state = sit_event_controller_get_current_event_state (SIT_EVENT_CONTROLLER (gesture));
-  priv->rubberband_modify = (state & GDK_CONTROL_MASK) != 0;
-  priv->rubberband_extend = (state & GDK_SHIFT_MASK) != 0;
+  priv->rubberband_modify = (state & SIT_CONTROL_MASK) != 0;
+  priv->rubberband_extend = (state & SIT_SHIFT_MASK) != 0;
 }
 
 static void
@@ -3039,7 +3039,7 @@ sit_flow_box_drag_gesture_end (SitGestureDrag *gesture,
                                SitFlowBox     *box)
 {
   SitFlowBoxPrivate *priv = BOX_PRIV (box);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   if (!priv->rubberband_select)
     return;
@@ -3068,13 +3068,13 @@ static gboolean
 sit_flow_box_key_controller_key_pressed (SitEventControllerKey *controller,
                                          guint                  keyval,
                                          guint                  keycode,
-                                         GdkModifierType        state,
+                                         SitModifierType        state,
                                          SitWidget             *widget)
 {
   SitFlowBox *box = SIT_FLOW_BOX (widget);
   SitFlowBoxPrivate *priv = BOX_PRIV (box);
 
-  if (priv->rubberband_select && keyval == GDK_KEY_Escape)
+  if (priv->rubberband_select && keyval == SIT_KEY_Escape)
     {
       sit_flow_box_stop_rubberband (box);
       return TRUE;
@@ -3242,7 +3242,7 @@ sit_flow_box_focus (SitWidget        *widget,
 static void
 sit_flow_box_add_move_binding (SitWidgetClass  *widget_class,
                                guint            keyval,
-                               GdkModifierType  modmask,
+                               SitModifierType  modmask,
                                SitMovementStep  step,
                                int              count)
 {
@@ -3251,15 +3251,15 @@ sit_flow_box_add_move_binding (SitWidgetClass  *widget_class,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_SHIFT_MASK,
+                                       keyval, modmask | SIT_SHIFT_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_CONTROL_MASK,
+                                       keyval, modmask | SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       keyval, modmask | SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, TRUE);
 }
@@ -3935,55 +3935,55 @@ sit_flow_box_class_init (SitFlowBoxClass *class)
 
   sit_widget_class_set_activate_signal (widget_class, signals[ACTIVATE_CURSOR_CHILD]);
 
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Home, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Home, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Home, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Home, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_End, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_End, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_End, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_End, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Up, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Up, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Up, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Up, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Down, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Down, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Down, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Down, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Page_Up, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Page_Up, 0,
                                  SIT_MOVEMENT_PAGES, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0,
                                  SIT_MOVEMENT_PAGES, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Page_Down, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Page_Down, 0,
                                  SIT_MOVEMENT_PAGES, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0,
                                  SIT_MOVEMENT_PAGES, 1);
 
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Right, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Right, 0,
                                  SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Right, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Right, 0,
                                  SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_Left, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_Left, 0,
                                  SIT_MOVEMENT_VISUAL_POSITIONS, -1);
-  sit_flow_box_add_move_binding (widget_class, GDK_KEY_KP_Left, 0,
+  sit_flow_box_add_move_binding (widget_class, SIT_KEY_KP_Left, 0,
                                  SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, GDK_CONTROL_MASK,
+                                       SIT_KEY_space, SIT_CONTROL_MASK,
                                        "toggle-cursor-child",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Space, SIT_CONTROL_MASK,
                                        "toggle-cursor-child",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK,
                                        "select-all",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "unselect-all",
                                        NULL);
 
@@ -4013,7 +4013,7 @@ sit_flow_box_init (SitFlowBox *box)
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture),
                                      FALSE);
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                 GDK_BUTTON_PRIMARY);
+                                 SIT_BUTTON_PRIMARY);
   sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (gesture),
                                               SIT_PHASE_BUBBLE);
   g_signal_connect (gesture, "pressed",
@@ -4030,7 +4030,7 @@ sit_flow_box_init (SitFlowBox *box)
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (priv->drag_gesture),
                                      FALSE);
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (priv->drag_gesture),
-                                 GDK_BUTTON_PRIMARY);
+                                 SIT_BUTTON_PRIMARY);
   sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (priv->drag_gesture),
                                               SIT_PHASE_CAPTURE);
   g_signal_connect (priv->drag_gesture, "drag-begin",

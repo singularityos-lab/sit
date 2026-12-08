@@ -22,7 +22,7 @@ static void
 example_app_window_class_init (ExampleAppWindowClass *class)
 {
   sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
-                                               "/org/gtk/exampleapp/window.ui");
+                                               "/org/sinty/sit/exampleapp/window.ui");
   sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppWindow, stack);
 }
 

@@ -1300,7 +1300,7 @@ list_printers_init (PrinterList     *printer_list,
  * @wait: if true, wait in a recursive mainloop until
  *    all printers are enumerated; otherwise return early
  *
- * Calls a function for all printers that are known to GTK.
+ * Calls a function for all printers that are known to SIT.
  *
  * If @func returns true, the enumeration is stopped.
  */

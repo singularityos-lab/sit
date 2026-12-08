@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -54,20 +54,20 @@ typedef enum
  * SitResponseType:
  * @SIT_RESPONSE_NONE: Returned if an action widget has no response id,
  *   or if the dialog gets programmatically hidden or destroyed
- * @SIT_RESPONSE_REJECT: Generic response id, not used by GTK dialogs
- * @SIT_RESPONSE_ACCEPT: Generic response id, not used by GTK dialogs
+ * @SIT_RESPONSE_REJECT: Generic response id, not used by SIT dialogs
+ * @SIT_RESPONSE_ACCEPT: Generic response id, not used by SIT dialogs
  * @SIT_RESPONSE_DELETE_EVENT: Returned if the dialog is deleted
- * @SIT_RESPONSE_OK: Returned by OK buttons in GTK dialogs
- * @SIT_RESPONSE_CANCEL: Returned by Cancel buttons in GTK dialogs
- * @SIT_RESPONSE_CLOSE: Returned by Close buttons in GTK dialogs
- * @SIT_RESPONSE_YES: Returned by Yes buttons in GTK dialogs
- * @SIT_RESPONSE_NO: Returned by No buttons in GTK dialogs
- * @SIT_RESPONSE_APPLY: Returned by Apply buttons in GTK dialogs
- * @SIT_RESPONSE_HELP: Returned by Help buttons in GTK dialogs
+ * @SIT_RESPONSE_OK: Returned by OK buttons in SIT dialogs
+ * @SIT_RESPONSE_CANCEL: Returned by Cancel buttons in SIT dialogs
+ * @SIT_RESPONSE_CLOSE: Returned by Close buttons in SIT dialogs
+ * @SIT_RESPONSE_YES: Returned by Yes buttons in SIT dialogs
+ * @SIT_RESPONSE_NO: Returned by No buttons in SIT dialogs
+ * @SIT_RESPONSE_APPLY: Returned by Apply buttons in SIT dialogs
+ * @SIT_RESPONSE_HELP: Returned by Help buttons in SIT dialogs
  *
  * Predefined values for use as response ids in sit_dialog_add_button().
  *
- * All predefined values are negative; GTK leaves values of 0 or greater for
+ * All predefined values are negative; SIT leaves values of 0 or greater for
  * application-defined response ids.
  *
  * Deprecated: 4.20: There is no replacement.
@@ -128,53 +128,53 @@ struct _SitDialogClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_dialog_get_type (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_dialog_new      (void);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_dialog_new_with_buttons (const char      *title,
                                         SitWindow       *parent,
                                         SitDialogFlags   flags,
                                         const char      *first_button_text,
                                         ...) G_GNUC_NULL_TERMINATED;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_dialog_add_action_widget (SitDialog   *dialog,
                                          SitWidget   *child,
                                          int          response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_dialog_add_button        (SitDialog   *dialog,
                                          const char *button_text,
                                          int          response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_dialog_add_buttons       (SitDialog   *dialog,
                                          const char *first_button_text,
                                          ...) G_GNUC_NULL_TERMINATED;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_dialog_set_response_sensitive (SitDialog *dialog,
                                         int        response_id,
                                         gboolean   setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_dialog_set_default_response   (SitDialog *dialog,
                                         int        response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_dialog_get_widget_for_response (SitDialog *dialog,
                                                int        response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int sit_dialog_get_response_for_widget (SitDialog *dialog,
                                          SitWidget *widget);
 
 /* Emit response signal */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_dialog_response           (SitDialog *dialog,
                                     int        response_id);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget * sit_dialog_get_content_area (SitDialog *dialog);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget * sit_dialog_get_header_bar   (SitDialog *dialog);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitDialog, g_object_unref)

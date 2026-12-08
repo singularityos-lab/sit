@@ -197,7 +197,7 @@ sit_test_at_context_init (SitTestATContext *self)
  * sit_test_at_context_new:
  * @accessible_role: the `SitAccessibleRole` for the AT context
  * @accessible: the `SitAccessible` instance which owns the AT context
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Creates a new `SitTestATContext` instance for @accessible, using the
  * given @accessible_role.
@@ -207,7 +207,7 @@ sit_test_at_context_init (SitTestATContext *self)
 SitATContext *
 sit_test_at_context_new (SitAccessibleRole  accessible_role,
                          SitAccessible     *accessible,
-                         GdkDisplay        *display)
+                         SitDisplay        *display)
 {
   return g_object_new (SIT_TYPE_TEST_AT_CONTEXT,
                        "accessible-role", accessible_role,

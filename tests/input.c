@@ -52,10 +52,10 @@ static gboolean
 key_pressed_cb (SitEventControllerKey *controller,
                 guint                  keyval,
                 guint                  keycode,
-                GdkModifierType        state,
+                SitModifierType        state,
                 DemoWidget            *demo)
 {
-  if (keyval == GDK_KEY_BackSpace)
+  if (keyval == SIT_KEY_BackSpace)
     {
       pango_layout_set_text (demo->layout, "", -1);
       pango_layout_set_attributes (demo->layout, NULL);

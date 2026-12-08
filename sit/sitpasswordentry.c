@@ -84,7 +84,7 @@ struct _SitPasswordEntry
   SitWidget *entry;
   SitWidget *icon;
   SitWidget *peek_icon;
-  GdkDevice *keyboard;
+  SitDevice *keyboard;
   GMenuModel *extra_menu;
 };
 
@@ -118,7 +118,7 @@ G_DEFINE_TYPE_WITH_CODE (SitPasswordEntry, sit_password_entry, SIT_TYPE_WIDGET,
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_EDITABLE, sit_password_entry_editable_init))
 
 static void
-caps_lock_state_changed (GdkDevice  *device,
+caps_lock_state_changed (SitDevice  *device,
                          GParamSpec *pspec,
                         SitWidget   *widget)
 {
@@ -127,7 +127,7 @@ caps_lock_state_changed (GdkDevice  *device,
   sit_widget_set_visible (entry->icon, sit_editable_get_editable (SIT_EDITABLE (entry)) &&
                                        sit_widget_has_focus (entry->entry) &&
                                        !sit_text_get_visibility (SIT_TEXT (entry->entry)) &&
-                                       gdk_device_get_caps_lock_state (device));
+                                       sit_device_get_caps_lock_state (device));
 }
 
 static void
@@ -238,13 +238,13 @@ static void
 sit_password_entry_realize (SitWidget *widget)
 {
   SitPasswordEntry *entry = SIT_PASSWORD_ENTRY (widget);
-  GdkSeat *seat;
+  SitSeat *seat;
 
   SIT_WIDGET_CLASS (sit_password_entry_parent_class)->realize (widget);
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  seat = sit_display_get_default_seat (sit_widget_get_display (widget));
   if (seat)
-    entry->keyboard = gdk_seat_get_keyboard (seat);
+    entry->keyboard = sit_seat_get_keyboard (seat);
 
   if (entry->keyboard)
     {

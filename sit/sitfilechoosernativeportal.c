@@ -476,16 +476,16 @@ sit_file_chooser_native_portal_show (SitFileChooserNative *self)
   SitWindow *transient_for;
   GDBusConnection *connection;
   const char *method_name;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   transient_for = sit_native_dialog_get_transient_for (SIT_NATIVE_DIALOG (self));
 
   if (transient_for)
     display = sit_widget_get_display (SIT_WIDGET (transient_for));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (!gdk_display_should_use_portal (display, PORTAL_FILECHOOSER_INTERFACE, 3))
+  if (!sit_display_should_use_portal (display, PORTAL_FILECHOOSER_INTERFACE, 3))
     return FALSE;
 
   /* From here on out, we want to return TRUE, since we should use the portal,

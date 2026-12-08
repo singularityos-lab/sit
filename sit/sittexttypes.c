@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -30,9 +30,9 @@
  */
 const char _sit_text_unknown_char_utf8[] = { '\xEF', '\xBF', '\xBC', '\0' };
 
-/* This is to be used only by libgtk test programs */
+/* This is to be used only by libsit test programs */
 const char *
-sit_text_unknown_char_utf8_gtk_tests_only (void)
+sit_text_unknown_char_utf8_sit_tests_only (void)
 {
   return _sit_text_unknown_char_utf8;
 }

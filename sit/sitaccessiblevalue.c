@@ -26,7 +26,7 @@
  *
  * There are two kinds of accessible value types:
  *
- *  - hard coded, static values; GTK owns them, and their contents, and are
+ *  - hard coded, static values; SIT owns them, and their contents, and are
  *    guaranteed to exist for the duration of the application's life time
  *  - dynamic values; the accessible state owns the value and their contents,
  *    and they can be allocated and freed
@@ -51,7 +51,7 @@
 #include <float.h>
 #include <errno.h>
 
-G_DEFINE_QUARK (gtk-accessible-value-error-quark, sit_accessible_value_error)
+G_DEFINE_QUARK (sit-accessible-value-error-quark, sit_accessible_value_error)
 
 G_DEFINE_BOXED_TYPE (SitAccessibleValue, sit_accessible_value,
                      sit_accessible_value_ref,

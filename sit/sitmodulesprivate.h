@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -32,7 +32,7 @@ char ** _sit_get_module_path          (const char   *type);
 
 /* A version of G_DEFINE_TYPE_WITH_CODE that appends "Builtin"
  * to the type name. This helps with transition from modules
- * to builtin modules for people who build gtk themselves.
+ * to builtin modules for people who build sit themselves.
  */
 #define SIT_DEFINE_BUILTIN_MODULE_TYPE_WITH_CODE(TypeName, type_name, TYPE_PARENT, _C_) \
 static void     type_name##_init              (TypeName        *self); \

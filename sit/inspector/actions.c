@@ -649,7 +649,7 @@ sit_inspector_actions_class_init (SitInspectorActionsClass *klass)
       g_param_spec_object ("button", NULL, NULL,
                            SIT_TYPE_WIDGET, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/actions.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/actions.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorActions, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorActions, list);
   sit_widget_class_bind_template_child (widget_class, SitInspectorActions, name);

@@ -28,22 +28,22 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_LIST_HEADER (sit_list_header_get_type ())
-GDK_AVAILABLE_IN_4_12
-GDK_DECLARE_INTERNAL_TYPE (SitListHeader, sit_list_header, SIT, LIST_HEADER, GObject)
+SIT_AVAILABLE_IN_4_12
+SIT_DECLARE_INTERNAL_TYPE (SitListHeader, sit_list_header, SIT, LIST_HEADER, GObject)
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gpointer        sit_list_header_get_item                        (SitListHeader          *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 guint           sit_list_header_get_start                       (SitListHeader          *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 guint           sit_list_header_get_end                         (SitListHeader          *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 guint           sit_list_header_get_n_items                     (SitListHeader          *self) G_GNUC_PURE;
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_list_header_set_child                       (SitListHeader          *self,
                                                                  SitWidget              *child);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitWidget *     sit_list_header_get_child                       (SitListHeader          *self);
 
 G_END_DECLS

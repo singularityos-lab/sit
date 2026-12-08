@@ -19,7 +19,7 @@
  */
 void
 sit_widget_get_border_box (SitWidget      *widget,
-                           GskRoundedRect *box)
+                           SitRoundedRect *box)
 {
   SitCssBoxes boxes;
 
@@ -67,7 +67,7 @@ corner_inset (const graphene_size_t *corner,
 }
 
 static cairo_region_t *
-border_region (const GskRoundedRect *box,
+border_region (const SitRoundedRect *box,
                int                   width,
                int                   height)
 {
@@ -102,12 +102,12 @@ border_region (const GskRoundedRect *box,
 }
 
 static cairo_region_t *
-transformed_region (const GskRoundedRect   *box,
+transformed_region (const SitRoundedRect   *box,
                     const graphene_matrix_t *matrix,
                     SitNative              *native)
 {
-  GdkSurface *surface = sit_native_get_surface (native);
-  GskRoundedRect scaled;
+  SitSurface *surface = sit_native_get_surface (native);
+  SitRoundedRect scaled;
   float values[16];
   double xx, yx, xy, yy, dx, dy, offset_x, offset_y;
   double x, y, width, height;
@@ -147,14 +147,14 @@ transformed_region (const GskRoundedRect   *box,
         return cairo_region_create ();
     }
 
-  return border_region (&scaled, gdk_surface_get_width (surface),
-                         gdk_surface_get_height (surface));
+  return border_region (&scaled, sit_surface_get_width (surface),
+                         sit_surface_get_height (surface));
 }
 
 static gboolean
 region_transform (SitWidget         *widget,
                   SitWidget         *transform_widget,
-                  GskTransform      *transform,
+                  SitTransform      *transform,
                   SitNative         *native,
                   graphene_matrix_t *matrix)
 {
@@ -164,7 +164,7 @@ region_transform (SitWidget         *widget,
       !sit_widget_compute_transform (transform_widget, SIT_WIDGET (native), &transform_to_native))
     return FALSE;
 
-  gsk_transform_to_matrix (transform, &visual);
+  sit_transform_to_matrix (transform, &visual);
   graphene_matrix_multiply (&widget_to_transform, &visual, &combined);
   graphene_matrix_multiply (&combined, &transform_to_native, matrix);
   return TRUE;
@@ -189,11 +189,11 @@ region_transform (SitWidget         *widget,
 cairo_region_t *
 sit_widget_create_border_region (SitWidget    *widget,
                                  SitWidget    *transform_widget,
-                                 GskTransform *transform)
+                                 SitTransform *transform)
 {
   SitNative *native;
   graphene_matrix_t matrix;
-  GskRoundedRect box;
+  SitRoundedRect box;
   cairo_region_t *region;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), NULL);
@@ -257,7 +257,7 @@ sit_widget_create_border_region (SitWidget    *widget,
  */
 gboolean
 sit_widget_set_visual_transform (SitWidget    *widget,
-                                 GskTransform *transform)
+                                 SitTransform *transform)
 {
   return _sit_widget_set_visual_transform (widget, transform);
 }
@@ -268,7 +268,7 @@ sit_widget_set_visual_transform (SitWidget    *widget,
  *
  * Returns: (transfer none) (nullable): the current visual transform
  */
-GskTransform *
+SitTransform *
 sit_widget_get_visual_transform (SitWidget *widget)
 {
   return _sit_widget_get_visual_transform (widget);
@@ -280,7 +280,7 @@ sit_widget_get_visual_transform (SitWidget *widget)
  * @opacity: opacity between zero and one
  *
  * Enables cached content for subsequent SitWidget opacity changes.
- * The GTK opacity property and notification are preserved. The first
+ * The SIT opacity property and notification are preserved. The first
  * call invalidates existing content once; later fades reuse it.
  *
  * Returns: %TRUE if the opacity was accepted
@@ -304,7 +304,7 @@ sit_widget_set_visual_opacity (SitWidget *widget,
  */
 gboolean
 sit_widget_set_visual_clip (SitWidget            *widget,
-                            const GskRoundedRect *clip)
+                            const SitRoundedRect *clip)
 {
   return _sit_widget_set_visual_clip (widget, clip);
 }

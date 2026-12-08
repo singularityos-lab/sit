@@ -41,7 +41,7 @@
  * to notify that the sort order is no longer valid and should be updated
  * by calling sit_sorter_compare() again.
  *
- * GTK provides various pre-made sorter implementations for common sorting
+ * SIT provides various pre-made sorter implementations for common sorting
  * operations. [class@Sit.ColumnView] has built-in support for sorting lists
  * via the [property@Sit.ColumnViewColumn:sorter] property, where the user can
  * change the sorting by clicking on list headers.

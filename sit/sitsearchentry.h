@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2012.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -41,40 +41,40 @@ G_BEGIN_DECLS
 
 typedef struct _SitSearchEntry       SitSearchEntry;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_search_entry_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*      sit_search_entry_new            (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_search_entry_set_key_capture_widget (SitSearchEntry *entry,
                                                          SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*      sit_search_entry_get_key_capture_widget (SitSearchEntry *entry);
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void sit_search_entry_set_search_delay (SitSearchEntry *entry,
                                         guint delay);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 guint sit_search_entry_get_search_delay (SitSearchEntry *entry);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_search_entry_set_placeholder_text (SitSearchEntry *entry,
                                                        const char     *text);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_search_entry_get_placeholder_text (SitSearchEntry *entry);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void            sit_search_entry_set_input_purpose (SitSearchEntry  *entry,
                                                     SitInputPurpose  purpose);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitInputPurpose sit_search_entry_get_input_purpose (SitSearchEntry *entry);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void            sit_search_entry_set_input_hints (SitSearchEntry *entry,
                                                   SitInputHints   hints);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitInputHints   sit_search_entry_get_input_hints (SitSearchEntry *entry);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSearchEntry, g_object_unref)

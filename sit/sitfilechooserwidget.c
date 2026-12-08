@@ -1380,7 +1380,7 @@ rename_file_cb (GSimpleAction *action,
                 gpointer       data)
 {
   SitFileChooserWidget *impl = data;
-  GdkRectangle rect;
+  SitRectangle rect;
   GFileInfo *info;
   GFile *file;
   char *filename;
@@ -1393,7 +1393,7 @@ rename_file_cb (GSimpleAction *action,
   g_clear_object (&info);
 
   impl->rename_file_source_file = g_object_ref (file);
-  rect = (GdkRectangle) { 0, 0, 1, 1 };
+  rect = (SitRectangle) { 0, 0, 1, 1 };
 
   rect.x = impl->browse_files_popover_x;
   rect.y = impl->browse_files_popover_y;
@@ -1416,14 +1416,14 @@ copy_file_location_cb (GSimpleAction *action,
   SitFileChooserWidget *impl = data;
   GFileInfo *info;
   GFile *file;
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
 
   info = g_list_model_get_item (G_LIST_MODEL (impl->selection_model), impl->browse_files_popover_item);
   file = _sit_file_info_get_file (info);
 
   clipboard = sit_widget_get_clipboard (SIT_WIDGET (impl));
 
-  gdk_clipboard_set (clipboard, G_TYPE_FILE, file);
+  sit_clipboard_set (clipboard, G_TYPE_FILE, file);
 
   g_clear_object (&info);
 }
@@ -1917,12 +1917,12 @@ file_list_show_popover (SitFileChooserWidget *impl,
                         double                x,
                         double                y)
 {
-  GdkRectangle rect;
+  SitRectangle rect;
 
   file_list_update_popover (impl);
 
   /* TODO: figure out popover position */
-  rect = (GdkRectangle) { (int) x, (int) y, 1, 1 };
+  rect = (SitRectangle) { (int) x, (int) y, 1, 1 };
 
   sit_popover_set_pointing_to (SIT_POPOVER (impl->browse_files_popover), &rect);
   sit_popover_popup (SIT_POPOVER (impl->browse_files_popover));
@@ -1953,16 +1953,16 @@ static gboolean
 files_list_restrict_key_presses (SitEventControllerKey *controller,
                                  guint                  keyval,
                                  guint                  keycode,
-                                 GdkModifierType        state,
+                                 SitModifierType        state,
                                  SitFileChooserWidget  *impl)
 {
   if (impl->browse_files_interaction_frozen)
     {
       sit_event_controller_reset (SIT_EVENT_CONTROLLER (controller));
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static char *
@@ -2204,7 +2204,7 @@ location_entry_changed_cb (SitEditable          *editable,
       impl->location_changed_id = g_timeout_add (LOCATION_CHANGED_TIMEOUT,
                                                 location_changed_timeout_cb,
                                                 impl);
-      gdk_source_set_static_name_by_id (impl->location_changed_id, "[gtk] location_changed_timeout_cb");
+      sit_source_set_static_name_by_id (impl->location_changed_id, "[sit] location_changed_timeout_cb");
     }
 }
 
@@ -2261,7 +2261,7 @@ static gboolean
 forward_key (SitEventControllerKey *key,
              guint                  keyval,
              guint                  keycode,
-             GdkModifierType        modifiers,
+             SitModifierType        modifiers,
              SitFileChooserWidget  *impl)
 {
   /* Since the entry is not a descendent of the file chooser widget
@@ -3281,7 +3281,7 @@ recent_files_setting_is_enabled (SitFileChooserWidget *impl)
   gboolean enabled;
 
   settings = sit_widget_get_settings (SIT_WIDGET (impl));
-  g_object_get (settings, "gtk-recent-files-enabled", &enabled, NULL);
+  g_object_get (settings, "sit-recent-files-enabled", &enabled, NULL);
   return enabled;
 }
 
@@ -3500,7 +3500,7 @@ load_setup_timer (SitFileChooserWidget *impl)
   g_assert (impl->load_state != LOAD_PRELOAD);
 
   impl->load_timeout_id = g_timeout_add (MAX_LOADING_TIME, load_timeout_cb, impl);
-  gdk_source_set_static_name_by_id (impl->load_timeout_id, "[gtk] load_timeout_cb");
+  sit_source_set_static_name_by_id (impl->load_timeout_id, "[sit] load_timeout_cb");
   impl->load_state = LOAD_PRELOAD;
 }
 
@@ -5320,7 +5320,7 @@ paste_text_received (GObject      *source,
   GFile *file;
   char *text;
 
-  text = gdk_clipboard_read_text_finish (GDK_CLIPBOARD (source), result, NULL);
+  text = sit_clipboard_read_text_finish (SIT_CLIPBOARD (source), result, NULL);
   if (!text)
     return;
 
@@ -5337,9 +5337,9 @@ paste_text_received (GObject      *source,
 static void
 location_popup_on_paste_handler (SitFileChooserWidget *impl)
 {
-  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (impl));
+  SitClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (impl));
 
-  gdk_clipboard_read_text_async (clipboard,
+  sit_clipboard_read_text_async (clipboard,
                                  NULL,
                                  paste_text_received,
                                  impl);
@@ -5846,7 +5846,7 @@ search_start_query (SitFileChooserWidget *impl,
 
   set_busy_cursor (impl, TRUE);
   impl->show_progress_timeout = g_timeout_add (1500, show_spinner, impl);
-  gdk_source_set_static_name_by_id (impl->show_progress_timeout, "[gtk] show_spinner");
+  sit_source_set_static_name_by_id (impl->show_progress_timeout, "[sit] show_spinner");
 
   if (impl->search_engine == NULL)
     impl->search_engine = _sit_search_engine_new ();
@@ -6323,7 +6323,7 @@ show_hidden_handler (SitFileChooserWidget *impl)
 static void
 add_normal_and_shifted_binding (SitWidgetClass  *widget_class,
                                 guint            keyval,
-                                GdkModifierType  modifiers,
+                                SitModifierType  modifiers,
                                 const char      *signal_name)
 {
   sit_widget_class_add_binding_signal (widget_class,
@@ -6332,7 +6332,7 @@ add_normal_and_shifted_binding (SitWidgetClass  *widget_class,
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modifiers | GDK_SHIFT_MASK,
+                                       keyval, modifiers | SIT_SHIFT_MASK,
                                        signal_name,
                                        NULL);
 }
@@ -6357,7 +6357,7 @@ static void
 sit_file_chooser_widget_class_init (SitFileChooserWidgetClass *class)
 {
   static const guint quick_bookmark_keyvals[10] = {
-    GDK_KEY_1, GDK_KEY_2, GDK_KEY_3, GDK_KEY_4, GDK_KEY_5, GDK_KEY_6, GDK_KEY_7, GDK_KEY_8, GDK_KEY_9, GDK_KEY_0
+    SIT_KEY_1, SIT_KEY_2, SIT_KEY_3, SIT_KEY_4, SIT_KEY_5, SIT_KEY_6, SIT_KEY_7, SIT_KEY_8, SIT_KEY_9, SIT_KEY_0
   };
   GObjectClass *gobject_class = G_OBJECT_CLASS (class);
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
@@ -6662,85 +6662,85 @@ sit_file_chooser_widget_class_init (SitFileChooserWidgetClass *class)
                                 G_TYPE_NONE, 0);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_l, GDK_CONTROL_MASK,
+                                       SIT_KEY_l, SIT_CONTROL_MASK,
                                        "location-toggle-popup",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_v, GDK_CONTROL_MASK,
+                                       SIT_KEY_v, SIT_CONTROL_MASK,
                                        "location-popup-on-paste",
                                        NULL);
 
   add_normal_and_shifted_binding (widget_class,
-                                  GDK_KEY_Up, GDK_ALT_MASK,
+                                  SIT_KEY_Up, SIT_ALT_MASK,
                                   "up-folder");
   add_normal_and_shifted_binding (widget_class,
-                                  GDK_KEY_KP_Up, GDK_ALT_MASK,
+                                  SIT_KEY_KP_Up, SIT_ALT_MASK,
                                   "up-folder");
 
   add_normal_and_shifted_binding (widget_class,
-                                  GDK_KEY_Down, GDK_ALT_MASK,
+                                  SIT_KEY_Down, SIT_ALT_MASK,
                                   "down-folder");
   add_normal_and_shifted_binding (widget_class,
-                                  GDK_KEY_KP_Down, GDK_ALT_MASK,
+                                  SIT_KEY_KP_Down, SIT_ALT_MASK,
                                   "down-folder");
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Home, GDK_ALT_MASK,
+                                       SIT_KEY_Home, SIT_ALT_MASK,
                                        "home-folder",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Home, GDK_ALT_MASK,
+                                       SIT_KEY_KP_Home, SIT_ALT_MASK,
                                        "home-folder",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_d, GDK_ALT_MASK,
+                                       SIT_KEY_d, SIT_ALT_MASK,
                                        "desktop-folder",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_h, GDK_CONTROL_MASK,
+                                       SIT_KEY_h, SIT_CONTROL_MASK,
                                        "show-hidden",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Find, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Find, SIT_NO_MODIFIER_MASK,
                                        "search-shortcut",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_s, GDK_ALT_MASK,
+                                       SIT_KEY_s, SIT_ALT_MASK,
                                        "search-shortcut",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_f, GDK_CONTROL_MASK,
+                                       SIT_KEY_f, SIT_CONTROL_MASK,
                                        "search-shortcut",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_r, GDK_ALT_MASK,
+                                       SIT_KEY_r, SIT_ALT_MASK,
                                        "recent-shortcut",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_p, GDK_ALT_MASK,
+                                       SIT_KEY_p, SIT_ALT_MASK,
                                        "places-shortcut",
                                        NULL);
   sit_widget_class_add_binding (widget_class,
-                                GDK_KEY_slash, 0,
+                                SIT_KEY_slash, 0,
                                 trigger_location_entry,
                                 "s", "/");
   sit_widget_class_add_binding (widget_class,
-                                GDK_KEY_KP_Divide, 0,
+                                SIT_KEY_KP_Divide, 0,
                                 trigger_location_entry,
                                 "s", "/");
   sit_widget_class_add_binding (widget_class,
-                                GDK_KEY_period, 0,
+                                SIT_KEY_period, 0,
                                 trigger_location_entry,
                                 "s", ".");
   sit_widget_class_add_binding (widget_class,
-                                GDK_KEY_asciitilde, 0,
+                                SIT_KEY_asciitilde, 0,
                                 trigger_location_entry,
                                 "s", "~");
 
   for (i = 0; i < G_N_ELEMENTS (quick_bookmark_keyvals); i++)
     sit_widget_class_add_binding_signal (widget_class,
-                                         quick_bookmark_keyvals[i], GDK_ALT_MASK,
+                                         quick_bookmark_keyvals[i], SIT_ALT_MASK,
                                          "quick-bookmark",
                                          "(i)", i);
 
@@ -6780,7 +6780,7 @@ sit_file_chooser_widget_class_init (SitFileChooserWidgetClass *class)
 
   /* Bind class to template */
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/ui/sitfilechooserwidget.ui");
+                                               "/org/sinty/sit/ui/sitfilechooserwidget.ui");
 
   /* A *lot* of widgets that we need to handle .... */
   sit_widget_class_bind_template_child (widget_class, SitFileChooserWidget, browse_widgets_hpaned);
@@ -6843,7 +6843,7 @@ static gboolean
 captured_key (SitEventControllerKey *controller,
               guint                  keyval,
               guint                  keycode,
-              GdkModifierType        state,
+              SitModifierType        state,
               gpointer               data)
 {
   SitFileChooserWidget *impl = data;
@@ -6855,25 +6855,25 @@ captured_key (SitEventControllerKey *controller,
       impl->operation_mode == OPERATION_MODE_ENTER_LOCATION ||
       (impl->operation_mode == OPERATION_MODE_BROWSE &&
        impl->location_mode == LOCATION_MODE_FILENAME_ENTRY))
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
-  if (keyval == GDK_KEY_slash || keyval == GDK_KEY_asciitilde || keyval == GDK_KEY_period)
-    return GDK_EVENT_PROPAGATE;
+  if (keyval == SIT_KEY_slash || keyval == SIT_KEY_asciitilde || keyval == SIT_KEY_period)
+    return SIT_EVENT_PROPAGATE;
 
   focus = sit_root_get_focus (sit_widget_get_root (SIT_WIDGET (impl)));
 
   ancestor = sit_widget_get_ancestor (focus, SIT_TYPE_ACTION_BAR);
   if (ancestor && sit_widget_is_ancestor (ancestor, impl->places_view))
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (impl->location_entry)
     {
       if (focus && sit_widget_is_ancestor (focus, impl->location_entry))
-        return GDK_EVENT_PROPAGATE;
+        return SIT_EVENT_PROPAGATE;
     }
 
   handled = sit_event_controller_key_forward (controller, SIT_WIDGET (impl->search_entry));
-  if (handled == GDK_EVENT_STOP)
+  if (handled == SIT_EVENT_STOP)
     operation_mode_set (impl, OPERATION_MODE_SEARCH);
 
   return handled;
@@ -6890,7 +6890,7 @@ post_process_ui (SitFileChooserWidget *impl)
   SitShortcut *shortcut;
   GAction *gaction;
 
-  target = sit_drop_target_new (GDK_TYPE_FILE_LIST, GDK_ACTION_COPY | GDK_ACTION_MOVE);
+  target = sit_drop_target_new (SIT_TYPE_FILE_LIST, SIT_ACTION_COPY | SIT_ACTION_MOVE);
   g_signal_connect (target, "drop", G_CALLBACK (file_list_drag_drop_cb), impl);
   sit_widget_add_controller (impl->browse_files_swin, SIT_EVENT_CONTROLLER (target));
 
@@ -6926,16 +6926,16 @@ post_process_ui (SitFileChooserWidget *impl)
   sit_widget_set_parent (impl->rename_file_popover, SIT_WIDGET (impl));
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_F10, GDK_SHIFT_MASK),
-                                         sit_keyval_trigger_new (GDK_KEY_Menu, 0));
+  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_F10, SIT_SHIFT_MASK),
+                                         sit_keyval_trigger_new (SIT_KEY_Menu, 0));
   action = sit_callback_action_new (list_popup_menu_cb, impl, NULL);
   shortcut = sit_shortcut_new (trigger, action);
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);
   sit_widget_add_controller (SIT_WIDGET (impl->browse_files_column_view), controller);
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_F10, GDK_SHIFT_MASK),
-                                         sit_keyval_trigger_new (GDK_KEY_Menu, 0));
+  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_F10, SIT_SHIFT_MASK),
+                                         sit_keyval_trigger_new (SIT_KEY_Menu, 0));
   action = sit_callback_action_new (list_popup_menu_cb, impl, NULL);
   shortcut = sit_shortcut_new (trigger, action);
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);
@@ -7554,7 +7554,7 @@ sit_file_chooser_widget_init (SitFileChooserWidget *impl)
   sit_expression_unref (expression);
 
   gesture = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (file_chooser_widget_clicked), impl);
   sit_widget_add_controller (SIT_WIDGET (impl), SIT_EVENT_CONTROLLER (gesture));
 

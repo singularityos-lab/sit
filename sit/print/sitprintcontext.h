@@ -35,25 +35,25 @@ typedef struct _SitPrintContext SitPrintContext;
 #define SIT_PRINT_CONTEXT(obj)    (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_PRINT_CONTEXT, SitPrintContext))
 #define SIT_IS_PRINT_CONTEXT(obj) (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_PRINT_CONTEXT))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_print_context_get_type (void) G_GNUC_CONST;
 
 
 /* Rendering */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 cairo_t      *sit_print_context_get_cairo_context    (SitPrintContext *context);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSetup *sit_print_context_get_page_setup       (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double        sit_print_context_get_width            (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double        sit_print_context_get_height           (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double        sit_print_context_get_dpi_x            (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double        sit_print_context_get_dpi_y            (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean      sit_print_context_get_hard_margins     (SitPrintContext *context,
 						      double          *top,
 						      double          *bottom,
@@ -61,15 +61,15 @@ gboolean      sit_print_context_get_hard_margins     (SitPrintContext *context,
 						      double          *right);
 
 /* Fonts */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoFontMap *sit_print_context_get_pango_fontmap    (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoContext *sit_print_context_create_pango_context (SitPrintContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoLayout  *sit_print_context_create_pango_layout  (SitPrintContext *context);
 
 /* Needed for preview implementations */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_print_context_set_cairo_context     (SitPrintContext *context,
 						      cairo_t         *cr,
 						      double           dpi_x,

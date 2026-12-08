@@ -25,7 +25,7 @@ typedef struct _SitDrop SitDrop;
 
 struct _SitDrop
 {
-  /* TRUE if we are waiting for a gdk_drop_status() call */
+  /* TRUE if we are waiting for a sit_drop_operation_status() call */
   gboolean waiting;
   /* TRUE if begin_event() has been called but end_event() hasn't yet - purely for debugging */
   gboolean active;
@@ -40,13 +40,13 @@ sit_drop_free (gpointer data)
 }
 
 static SitDrop *
-sit_drop_lookup (GdkDrop *drop)
+sit_drop_lookup (SitDropOperation *drop)
 {
   static GQuark drop_quark = 0;
   SitDrop *result;
 
   if (G_UNLIKELY (drop_quark == 0))
-    drop_quark = g_quark_from_string ("-gtk-drop-data");
+    drop_quark = g_quark_from_string ("-sit-drop-data");
 
   result = g_object_get_qdata (G_OBJECT (drop), drop_quark);
   if (result == NULL)
@@ -59,8 +59,8 @@ sit_drop_lookup (GdkDrop *drop)
 }
 
 void
-sit_drop_begin_event (GdkDrop      *drop,
-                      GdkEventType  event_type)
+sit_drop_begin_event (SitDropOperation      *drop,
+                      SitEventType  event_type)
 {
   SitDrop *self;
 
@@ -70,13 +70,13 @@ sit_drop_begin_event (GdkDrop      *drop,
   g_assert (self->active == FALSE);
 
   self->active = TRUE;
-  if (event_type == GDK_DRAG_ENTER ||
-      event_type == GDK_DRAG_MOTION)
+  if (event_type == SIT_DRAG_ENTER ||
+      event_type == SIT_DRAG_MOTION)
     self->waiting = TRUE;
 }
 
 void
-sit_drop_end_event (GdkDrop *drop)
+sit_drop_end_event (SitDropOperation *drop)
 {
   SitDrop *self;
 
@@ -86,16 +86,16 @@ sit_drop_end_event (GdkDrop *drop)
 
   if (self->waiting)
     {
-      gdk_drop_status (drop, 0, 0);
+      sit_drop_operation_status (drop, 0, 0);
       self->waiting = FALSE;
     }
   self->active = FALSE;
 }
 
 gboolean
-sit_drop_status (GdkDrop       *drop,
-                 GdkDragAction  actions,
-                 GdkDragAction  preferred_action)
+sit_drop_status (SitDropOperation       *drop,
+                 SitDragAction  actions,
+                 SitDragAction  preferred_action)
 {
   SitDrop *self;
 
@@ -106,7 +106,7 @@ sit_drop_status (GdkDrop       *drop,
   if (!self->waiting)
     return FALSE;
 
-  gdk_drop_status (drop, actions, preferred_action);
+  sit_drop_operation_status (drop, actions, preferred_action);
   self->waiting = FALSE;
   return TRUE;
 }

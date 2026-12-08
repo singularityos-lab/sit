@@ -498,7 +498,7 @@ sit_tree_popover_get_path_item (SitTreePopover *popover,
 
           if (SIT_IS_SEPARATOR (child))
             {
-              SitTreeRowReference *row = g_object_get_data (G_OBJECT (child), "gtk-tree-path");
+              SitTreeRowReference *row = g_object_get_data (G_OBJECT (child), "sit-tree-path");
 
               if (row)
                 {
@@ -681,7 +681,7 @@ sit_tree_popover_create_item (SitTreePopover *popover,
   if (is_separator)
     {
       item = sit_separator_new (SIT_ORIENTATION_HORIZONTAL);
-      g_object_set_data_full (G_OBJECT (item), "gtk-tree-path",
+      g_object_set_data_full (G_OBJECT (item), "sit-tree-path",
                                                sit_tree_row_reference_new (popover->model, path),
                                                (GDestroyNotify)sit_tree_row_reference_free);
     }
@@ -734,9 +734,9 @@ sit_tree_popover_create_item (SitTreePopover *popover,
       sit_widget_add_controller (item, controller);
 
       {
-        const guint activate_keyvals[] = { GDK_KEY_space, GDK_KEY_KP_Space,
-                                           GDK_KEY_Return, GDK_KEY_ISO_Enter,
-                                           GDK_KEY_KP_Enter };
+        const guint activate_keyvals[] = { SIT_KEY_space, SIT_KEY_KP_Space,
+                                           SIT_KEY_Return, SIT_KEY_ISO_Enter,
+                                           SIT_KEY_KP_Enter };
         SitShortcutTrigger *trigger;
         SitShortcut *shortcut;
 

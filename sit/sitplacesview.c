@@ -201,7 +201,7 @@ server_list_load (SitPlacesView *view)
   char *filename;
 
   bookmarks = g_bookmark_file_new ();
-  datadir = g_build_filename (g_get_user_config_dir (), "gtk-4.0", NULL);
+  datadir = g_build_filename (g_get_user_config_dir (), "sit-1", NULL);
   filename = g_build_filename (datadir, "servers", NULL);
 
   g_mkdir_with_parents (datadir, 0700);
@@ -259,7 +259,7 @@ server_list_save (GBookmarkFile *bookmarks)
 {
   char *filename;
 
-  filename = g_build_filename (g_get_user_config_dir (), "gtk-4.0", "servers", NULL);
+  filename = g_build_filename (g_get_user_config_dir (), "sit-1", "servers", NULL);
   g_bookmark_file_to_file (bookmarks, filename, NULL);
   g_free (filename);
 }
@@ -663,15 +663,15 @@ insert_row (SitPlacesView *view,
   g_object_set_data (G_OBJECT (row), "is-network", GINT_TO_POINTER (is_network));
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_F10, GDK_SHIFT_MASK),
-                                         sit_keyval_trigger_new (GDK_KEY_Menu, 0));
+  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_F10, SIT_SHIFT_MASK),
+                                         sit_keyval_trigger_new (SIT_KEY_Menu, 0));
   action = sit_callback_action_new (on_row_popup_menu, row, NULL);
   shortcut = sit_shortcut_new (trigger, action);
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);
   sit_widget_add_controller (SIT_WIDGET (row), controller);
 
   gesture = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (click_cb), row);
   sit_widget_add_controller (row, SIT_EVENT_CONTROLLER (gesture));
 
@@ -1704,7 +1704,7 @@ _popover_set_pointing_to_widget (SitPopover *popover,
   w = sit_widget_get_width (target);
   h = sit_widget_get_height (target);
 
-  sit_popover_set_pointing_to (popover, &(GdkRectangle){p.x, p.y, w, h});
+  sit_popover_set_pointing_to (popover, &(SitRectangle){p.x, p.y, w, h});
 }
 
 static gboolean
@@ -1760,7 +1760,7 @@ real_popup_menu (SitWidget *widget,
                                      &p))
         graphene_point_init (&p, x, y);
       sit_popover_set_pointing_to (SIT_POPOVER (view->popup_menu),
-                                   &(GdkRectangle){p.x, p.y, 0, 0});
+                                   &(SitRectangle){p.x, p.y, 0, 0});
     }
 
   view->row_for_action = row;
@@ -1794,17 +1794,17 @@ static gboolean
 on_key_press_event (SitEventController *controller,
                     guint               keyval,
                     guint               keycode,
-                    GdkModifierType     state,
+                    SitModifierType     state,
                     SitPlacesView      *view)
 {
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
 
   modifiers = sit_accelerator_get_default_mod_mask ();
 
-  if (keyval == GDK_KEY_Return ||
-      keyval == GDK_KEY_KP_Enter ||
-      keyval == GDK_KEY_ISO_Enter ||
-      keyval == GDK_KEY_space)
+  if (keyval == SIT_KEY_Return ||
+      keyval == SIT_KEY_KP_Enter ||
+      keyval == SIT_KEY_ISO_Enter ||
+      keyval == SIT_KEY_space)
     {
       SitWidget *focus_widget;
       SitWindow *toplevel;
@@ -1820,9 +1820,9 @@ on_key_press_event (SitEventController *controller,
       if (!SIT_IS_PLACES_VIEW_ROW (focus_widget))
         return FALSE;
 
-      if ((state & modifiers) == GDK_SHIFT_MASK)
+      if ((state & modifiers) == SIT_SHIFT_MASK)
         view->current_open_flags = SIT_PLACES_OPEN_NEW_TAB;
-      else if ((state & modifiers) == GDK_CONTROL_MASK)
+      else if ((state & modifiers) == SIT_CONTROL_MASK)
         view->current_open_flags = SIT_PLACES_OPEN_NEW_WINDOW;
 
       activate_row (view, SIT_PLACES_VIEW_ROW (focus_widget), view->current_open_flags);
@@ -1933,7 +1933,7 @@ on_address_entry_show_help_pressed (SitPlacesView        *view,
                                     SitEntryIconPosition  icon_pos,
                                     SitEntry             *entry)
 {
-  GdkRectangle rect;
+  SitRectangle rect;
   graphene_point_t p;
 
   /* Setup the auxiliary popover's rectangle */
@@ -2290,7 +2290,7 @@ sit_places_view_class_init (SitPlacesViewClass *klass)
   g_object_class_install_properties (object_class, LAST_PROP, properties);
 
   /* Bind class to template */
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitplacesview.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitplacesview.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitPlacesView, actionbar);
   sit_widget_class_bind_template_child (widget_class, SitPlacesView, address_entry);
@@ -2382,11 +2382,11 @@ sit_places_view_init (SitPlacesView *self)
   sit_widget_add_controller (SIT_WIDGET (self), controller);
 
   /* We need an additional controller because SitListBox only
-   * activates rows for GDK_BUTTON_PRIMARY clicks
+   * activates rows for SIT_BUTTON_PRIMARY clicks
    */
   controller = (SitEventController *) sit_gesture_click_new ();
   sit_event_controller_set_propagation_phase (controller, SIT_PHASE_BUBBLE);
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (controller), GDK_BUTTON_MIDDLE);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (controller), SIT_BUTTON_MIDDLE);
   g_signal_connect (controller, "released",
                     G_CALLBACK (on_middle_click_row_event), self);
   sit_widget_add_controller (self->listbox, controller);

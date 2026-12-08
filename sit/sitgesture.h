@@ -37,67 +37,67 @@ G_BEGIN_DECLS
 
 typedef struct _SitGestureClass SitGestureClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_gesture_get_type             (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
-GdkDevice * sit_gesture_get_device           (SitGesture       *gesture);
+SIT_AVAILABLE_IN_ALL
+SitDevice * sit_gesture_get_device           (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_set_state            (SitGesture            *gesture,
                                               SitEventSequenceState  state);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventSequenceState
             sit_gesture_get_sequence_state   (SitGesture            *gesture,
-                                              GdkEventSequence      *sequence);
-GDK_DEPRECATED_IN_4_10
+                                              SitEventSequence      *sequence);
+SIT_DEPRECATED_IN_4_10
 gboolean    sit_gesture_set_sequence_state   (SitGesture            *gesture,
-                                              GdkEventSequence      *sequence,
+                                              SitEventSequence      *sequence,
                                               SitEventSequenceState  state);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList     * sit_gesture_get_sequences        (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
-GdkEventSequence * sit_gesture_get_last_updated_sequence
+SIT_AVAILABLE_IN_ALL
+SitEventSequence * sit_gesture_get_last_updated_sequence
                                              (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_handles_sequence     (SitGesture       *gesture,
-                                              GdkEventSequence *sequence);
-GDK_AVAILABLE_IN_ALL
-GdkEvent *
+                                              SitEventSequence *sequence);
+SIT_AVAILABLE_IN_ALL
+SitEvent *
             sit_gesture_get_last_event       (SitGesture       *gesture,
-                                              GdkEventSequence *sequence);
+                                              SitEventSequence *sequence);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_get_point            (SitGesture       *gesture,
-                                              GdkEventSequence *sequence,
+                                              SitEventSequence *sequence,
                                               double           *x,
                                               double           *y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_get_bounding_box     (SitGesture       *gesture,
-                                              GdkRectangle     *rect);
-GDK_AVAILABLE_IN_ALL
+                                              SitRectangle     *rect);
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_get_bounding_box_center
                                              (SitGesture       *gesture,
                                               double           *x,
                                               double           *y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_is_active            (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_is_recognized        (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_gesture_group                (SitGesture       *group_gesture,
                                               SitGesture       *gesture);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_gesture_ungroup              (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *     sit_gesture_get_group            (SitGesture       *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_is_grouped_with      (SitGesture       *gesture,
                                               SitGesture       *other);
 

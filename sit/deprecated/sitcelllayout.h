@@ -109,43 +109,43 @@ struct _SitCellLayoutIface
   SitCellArea *(* get_area)   (SitCellLayout         *cell_layout);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_cell_layout_get_type           (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_pack_start         (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           gboolean               expand);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_pack_end           (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           gboolean               expand);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GList *sit_cell_layout_get_cells         (SitCellLayout         *cell_layout);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_clear              (SitCellLayout         *cell_layout);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_set_attributes     (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           ...) G_GNUC_NULL_TERMINATED;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_add_attribute      (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           const char            *attribute,
                                           int                    column);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_set_cell_data_func (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           SitCellLayoutDataFunc  func,
                                           gpointer               func_data,
                                           GDestroyNotify         destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_clear_attributes   (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_layout_reorder            (SitCellLayout         *cell_layout,
                                           SitCellRenderer       *cell,
                                           int                    position);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellArea *sit_cell_layout_get_area    (SitCellLayout         *cell_layout);
 
 gboolean _sit_cell_layout_buildable_custom_tag_start (SitBuildable       *buildable,

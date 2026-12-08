@@ -1,8 +1,8 @@
-GTK Coding Style
+SIT Coding Style
 -------------------------------------------------------------------------------
 
 This document is intended to be a short description of the preferred
-coding style to be used for the GTK source code. It was strongly
+coding style to be used for the SIT source code. It was strongly
 inspired by Clutter's `CODING_STYLE`.
 
 Coding style is a matter of consistency, readability and maintenance;
@@ -12,7 +12,7 @@ and consistent answers to common questions regarding the coding style,
 and will also try to identify the allowed exceptions.
 
 The examples will show the preferred coding style; the negative examples
-will be clearly identified. Please, don't submit code to GTK that
+will be clearly identified. Please, don't submit code to SIT that
 looks like any of these.
 
 Part of the rationales for these coding style rules are available either
@@ -40,10 +40,10 @@ using tab characters alone, or using a combination of spaces and tabs.
 
 Do not change the editor's configuration to change the meaning of a
 tab character (see below); code using tabs to indent will not be accepted
-into GTK.
+into SIT.
 
 Even if two spaces for each indentation level allows deeper nesting than
-8 spaces, GTK favours self-documenting function names that can take
+8 spaces, SIT favours self-documenting function names that can take
 quite some space. For this reason you should avoid deeply nested code.
 
 ### Tab characters
@@ -459,7 +459,7 @@ patch or commit. Never use empty lines at the beginning or at the end of
 a file.
 
 Do enable the default git pre-commit hook that detect trailing
-whitespace for you and help you to avoid corrupting GTK's tree with
+whitespace for you and help you to avoid corrupting SIT's tree with
 it. Do that as follows:
 
 ```
@@ -474,11 +474,11 @@ duplicate blank lines.
 
 Keep in mind that identifiers in most languages cannot start with numbers,
 and language bindings often construct identifiers by stripping the prefix,
-so an enum value named `GDK_2BUTTON_PRESS` is problematic.
+so an enum value named `SIT_2BUTTON_PRESS` is problematic.
 
 ### Headers
 
-Headers are special, for GTK, in that they don't have to obey the
+Headers are special, for SIT, in that they don't have to obey the
 80 characters limit. The only major rule for headers is that the function
 definitions should be vertically aligned in three columns:
 
@@ -520,9 +520,9 @@ Private headers should include the public header first, if one exists:
 ```c
   #pragma once
 
-  /* gtkfooprivate.h */
+  /* sitfooprivate.h */
 
-  #include "gtkfoo.h"
+  #include "sitfoo.h"
 
   ...
 
@@ -541,10 +541,10 @@ Additionally, public headers should use C++ guards around their declarations:
 ```c
   G_BEGIN_DECLS
 
-  GDK_AVAILABLE_IN_ALL
+  SIT_AVAILABLE_IN_ALL
   GType         sit_foo_get_type        (void) G_GNUC_CONST;
 
-  GDK_AVAILABLE_IN_ALL
+  SIT_AVAILABLE_IN_ALL
   SitWidget *   sit_foo_new             (void);
 
   ...
@@ -554,7 +554,7 @@ Additionally, public headers should use C++ guards around their declarations:
 
 ### Includes
 
-GTK source files must never include the global gtk.h header; instead, it
+SIT source files must never include the global sit.h header; instead, it
 should include the individual headers that are needed.
 
 Every source file must include config.h first, followed by the header matching
@@ -562,11 +562,11 @@ the source file, either the public installed header, or the private header, if
 it exists.
 
 ```c
-  /* gtkfoo.c */
+  /* sitfoo.c */
 
   #include "config.h"
 
-  #include "gtkfoo.h"
+  #include "sitfoo.h"
 ```
 
 Source files should then include project headers, in alphabetical order,
@@ -577,14 +577,14 @@ directory:
 ```c
   #include "config.h"
 
-  #include "gtkfooprivate.h"
+  #include "sitfooprivate.h"
 
   #include "sitbutton.h"
   #include "sitwidget.h"
 
-  #include "a11y/gtkwidgetaccessible.h"
+  #include "a11y/sitwidgetaccessible.h"
 
-  #include "gdk/gdkwindowprivate.h"
+  #include "sit/display/sitwindowprivate.h"
 ```
 
 Finally, source files should include the system headers last:
@@ -592,14 +592,14 @@ Finally, source files should include the system headers last:
 ```c
   #include "config.h"
 
-  #include "gtkbarprivate.h"
+  #include "sitbarprivate.h"
 
-  #include "gtkcontainerprivate.h"
+  #include "sitcontainerprivate.h"
 
-  #include "a11y/gtkcontaineraccessible.h"
-  #include "a11y/gtkwidgetaccessible.h"
+  #include "a11y/sitcontaineraccessible.h"
+  #include "a11y/sitwidgetaccessible.h"
 
-  #include "gdk/gdkwindowprivate.h"
+  #include "sit/display/sitwindowprivate.h"
 
   #include <graphene.h>
   #include <string.h>
@@ -647,8 +647,8 @@ Instance structures should only contain the parent type:
 ```
 
 You should use the `G_DECLARE_DERIVABLE_TYPE()` and `G_DECLARE_FINAL_TYPE()`
-macros in newly written headers. There is also a `GDK_DECLARE_INTERNAL_TYPE()`
-for declaring types that can be derived inside GTK, but not in 3rd party code.
+macros in newly written headers. There is also a `SIT_DECLARE_INTERNAL_TYPE()`
+for declaring types that can be derived inside SIT, but not in 3rd party code.
 
 Inside your source file, always use the `G_DEFINE_TYPE()`,
 `G_DEFINE_TYPE_WITH_PRIVATE()`, and `G_DEFINE_TYPE_WITH_CODE()` macros, or their
@@ -716,8 +716,8 @@ Public macros should not be used unless they evaluate to a constant.
 
 ### Symbol visibility
 
-Any symbol that is not explicitly annotated using a `GDK_AVAILABLE_IN_*`
-or `GDK_DEPRECATED_IN_*` macro is considered internal, and not exported
+Any symbol that is not explicitly annotated using a `SIT_AVAILABLE_IN_*`
+or `SIT_DEPRECATED_IN_*` macro is considered internal, and not exported
 in the shared library.
 
 Never export variables as public API, since this is cumbersome on some
@@ -778,7 +778,7 @@ after the license header and includes:
   /**
    * SitSizeRequest:
    *
-   * The SitSizeRequest interface is GTK's height-for-width geometry
+   * The SitSizeRequest interface is SIT's height-for-width geometry
    * geometry management system.
    *
    * # Geometry management
@@ -792,8 +792,8 @@ please [follow the corresponding contribution guide](./reference/README.md).
 
 ### Old code
 
-New code that is being added to GTK should adhere to the style
-explained above. Existing GTK code does largely follow these
+New code that is being added to SIT should adhere to the style
+explained above. Existing SIT code does largely follow these
 conventions, but there are some differences, e.g. occurrences
 of tabs, etc.
 

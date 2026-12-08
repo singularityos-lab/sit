@@ -17,7 +17,7 @@ callback (const SysprofCaptureFrame *frame,
   if (frame->type == SYSPROF_CAPTURE_FRAME_MARK)
     {
       SysprofCaptureMark *mark = (SysprofCaptureMark *)frame;
-      if (strcmp (mark->group, "gtk") == 0 &&
+      if (strcmp (mark->group, "sit") == 0 &&
           strcmp (mark->name, data->group) == 0)
         {
           data->value = mark->duration;
@@ -75,7 +75,7 @@ main (int argc, char *argv[])
       SysprofCaptureCursor *cursor;
       SysprofCaptureCondition *condition;
 
-      fd = g_file_open_tmp ("gtk.XXXXXX.syscap", &name, &error);
+      fd = g_file_open_tmp ("sit.XXXXXX.syscap", &name, &error);
       if (error)
         g_error ("Create syscap file: %s", error->message);
 

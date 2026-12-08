@@ -29,29 +29,29 @@ G_BEGIN_DECLS
 
 /* SitOverlayLayout */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitOverlayLayout, sit_overlay_layout, SIT, OVERLAY_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_overlay_layout_new    (void);
 
 /* SitOverlayLayoutChild */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitOverlayLayoutChild, sit_overlay_layout_child, SIT, OVERLAY_LAYOUT_CHILD, SitLayoutChild)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_overlay_layout_child_set_measure (SitOverlayLayoutChild *child,
                                                       gboolean               measure);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_overlay_layout_child_get_measure (SitOverlayLayoutChild *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_overlay_layout_child_set_clip_overlay (SitOverlayLayoutChild *child,
                                                            gboolean               clip_overlay);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_overlay_layout_child_get_clip_overlay (SitOverlayLayoutChild *child);
 
 G_END_DECLS

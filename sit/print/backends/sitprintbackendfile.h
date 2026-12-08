@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtkprintbackendpdf.h: Default implementation of SitPrintBackend
+ * sitprintbackendpdf.h: Default implementation of SitPrintBackend
  * for printing to a file
  * Copyright (C) 2003, Red Hat, Inc.
  *

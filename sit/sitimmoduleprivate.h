@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include "sitimcontext.h"
 #include "sitimmodule.h"
 
@@ -27,7 +27,7 @@ void          sit_im_modules_init (void);
 
 void           sit_im_module_ensure_extension_point  (void);
 SitIMContext * _sit_im_module_create                 (const char *context_id);
-const char   * _sit_im_module_get_default_context_id (GdkDisplay *display);
+const char   * _sit_im_module_get_default_context_id (SitDisplay *display);
 
 G_END_DECLS
 

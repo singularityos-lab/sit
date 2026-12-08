@@ -21,7 +21,7 @@
 #pragma once
 
 #include <glib.h>
-#include <gdk/version/gdkversionmacros.h>
+#include <sit/display/version/sitversionmacros.h>
 
 G_BEGIN_DECLS
 
@@ -32,7 +32,7 @@ G_BEGIN_DECLS
  */
 #define SIT_CSS_PARSER_ERROR (sit_css_parser_error_quark ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark sit_css_parser_error_quark (void);
 
 /**
@@ -42,7 +42,7 @@ GQuark sit_css_parser_error_quark (void);
  */
 #define SIT_CSS_PARSER_WARNING (sit_css_parser_warning_quark ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark sit_css_parser_warning_quark (void);
 
 G_END_DECLS

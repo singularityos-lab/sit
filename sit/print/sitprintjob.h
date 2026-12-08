@@ -50,93 +50,93 @@ typedef void (*SitPrintJobCompleteFunc) (SitPrintJob  *print_job,
                                          const GError *error);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                    sit_print_job_get_type               (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintJob             *sit_print_job_new                    (const char               *title,
 							       SitPrinter               *printer,
 							       SitPrintSettings         *settings,
 							       SitPageSetup             *page_setup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings        *sit_print_job_get_settings           (SitPrintJob              *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinter              *sit_print_job_get_printer            (SitPrintJob              *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_print_job_get_title              (SitPrintJob              *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintStatus           sit_print_job_get_status             (SitPrintJob              *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_print_job_set_source_file        (SitPrintJob              *job,
 							       const char               *filename,
 							       GError                  **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_print_job_set_source_fd          (SitPrintJob              *job,
 							       int                       fd,
 							       GError                  **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 cairo_surface_t         *sit_print_job_get_surface            (SitPrintJob              *job,
 							       GError                  **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                     sit_print_job_set_track_print_status (SitPrintJob              *job,
 							       gboolean                  track_status);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_print_job_get_track_print_status (SitPrintJob              *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                     sit_print_job_send                   (SitPrintJob              *job,
 							       SitPrintJobCompleteFunc   callback,
 							       gpointer                  user_data,
 							       GDestroyNotify            dnotify);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintPages     sit_print_job_get_pages       (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_pages       (SitPrintJob       *job,
                                                  SitPrintPages      pages);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageRange *    sit_print_job_get_page_ranges (SitPrintJob       *job,
                                                  int               *n_ranges);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_page_ranges (SitPrintJob       *job,
                                                  SitPageRange      *ranges,
                                                  int                n_ranges);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSet        sit_print_job_get_page_set    (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_page_set    (SitPrintJob       *job,
                                                  SitPageSet         page_set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int               sit_print_job_get_num_copies  (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_num_copies  (SitPrintJob       *job,
                                                  int                num_copies);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double            sit_print_job_get_scale       (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_scale       (SitPrintJob       *job,
                                                  double             scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint             sit_print_job_get_n_up        (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_n_up        (SitPrintJob       *job,
                                                  guint              n_up);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitNumberUpLayout sit_print_job_get_n_up_layout (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_n_up_layout (SitPrintJob       *job,
                                                  SitNumberUpLayout  layout);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_job_get_rotate      (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_rotate      (SitPrintJob       *job,
                                                  gboolean           rotate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_job_get_collate     (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_collate     (SitPrintJob       *job,
                                                  gboolean           collate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_job_get_reverse     (SitPrintJob       *job);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_job_set_reverse     (SitPrintJob       *job,
                                                  gboolean           reverse);
 

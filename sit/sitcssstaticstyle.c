@@ -659,7 +659,7 @@ sit_css_static_style_get_default (void)
                                                         &filter,
                                                         NULL,
                                                         0);
-      g_object_set_data_full (G_OBJECT (settings), I_("gtk-default-style"),
+      g_object_set_data_full (G_OBJECT (settings), I_("sit-default-style"),
                               default_style, clear_default_style);
     }
 

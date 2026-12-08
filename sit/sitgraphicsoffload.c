@@ -23,29 +23,29 @@
 
 #include "sitbinlayout.h"
 #include "sitgraphicsoffload.h"
-#include "gsk/gsksnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "sitwidgetprivate.h"
 #include "sitprivate.h"
-#include "gdk/gdksurfaceprivate.h"
-#include "gdk/gdksubsurfaceprivate.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
+#include "sit/display/sitsubsurfaceprivate.h"
+#include "sit/display/sitrgbaprivate.h"
 #include "sittypebuiltins.h"
 
 /**
  * SitGraphicsOffload:
  *
- * Bypasses gsk rendering by passing the content of its child directly to the compositor.
+ * Bypasses sit rendering by passing the content of its child directly to the compositor.
  *
  * Graphics offload is an optimization to reduce overhead and battery use that is
  * most useful for video content. It only works on some platforms and in certain
- * situations. GTK will automatically fall back to normal rendering if it doesn't.
+ * situations. SIT will automatically fall back to normal rendering if it doesn't.
  *
  * Graphics offload is most efficient if there are no controls drawn on top of the
  * video content.
  *
  * You should consider using graphics offload for your main widget if it shows
  * frequently changing content (such as a video, or a VM display) and you provide
- * the content in the form of dmabuf textures (see [class@Gdk.DmabufTextureBuilder]),
+ * the content in the form of dmabuf textures (see [class@Sit.DmabufTextureBuilder]),
  * in particular if it may be fullscreen.
  *
  * Numerous factors can prohibit graphics offload:
@@ -54,7 +54,7 @@
  *
  * - Clipping, such as rounded corners that cause the video content to not be rectangular
  *
- * - Unsupported dmabuf formats (see [method@Gdk.Display.get_dmabuf_formats])
+ * - Unsupported dmabuf formats (see [method@Sit.Display.get_dmabuf_formats])
  *
  * - Translucent video content (content with an alpha channel, even if it isn't used)
  *
@@ -62,13 +62,13 @@
  *
  * - Filters such as opacity, grayscale or similar
  *
- * To investigate problems related graphics offload, GTK offers debug flags to print
+ * To investigate problems related graphics offload, SIT offers debug flags to print
  * out information about graphics offload and dmabuf use:
  *
- *     GDK_DEBUG=offload
- *     GDK_DEBUG=dmabuf
+ *     SIT_DISPLAY_NOTE=offload
+ *     SIT_DISPLAY_NOTE=dmabuf
  *
- * The GTK inspector provides a visual debugging tool for graphics offload.
+ * The SIT inspector provides a visual debugging tool for graphics offload.
  *
  * Since: 4.14
  */
@@ -79,7 +79,7 @@ struct _SitGraphicsOffload
 
   SitWidget *child;
 
-  GdkSubsurface *subsurface;
+  SitSubsurface *subsurface;
 
   SitGraphicsOffloadEnabled enabled;
   gboolean black_background;
@@ -181,7 +181,7 @@ sync_subsurface (SitGraphicsOffload *self)
   if (sit_widget_get_realized (widget) && self->enabled != SIT_GRAPHICS_OFFLOAD_DISABLED)
     {
       if (!self->subsurface)
-        self->subsurface = gdk_surface_create_subsurface (sit_widget_get_surface (widget));
+        self->subsurface = sit_surface_create_subsurface (sit_widget_get_surface (widget));
     }
   else
     {
@@ -220,7 +220,7 @@ sit_graphics_offload_snapshot (SitWidget   *widget,
 
   if (self->black_background)
     sit_snapshot_append_color (snapshot,
-                               &GDK_RGBA_BLACK,
+                               &SIT_RGBA_BLACK,
                                &GRAPHENE_RECT_INIT (0, 0,
                                                     sit_widget_get_width (widget),
                                                     sit_widget_get_height (widget)));

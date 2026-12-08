@@ -26,7 +26,7 @@ G_BEGIN_DECLS
 double sit_adjustment_get_bounded_upper (SitAdjustment *self);
 
 void sit_adjustment_enable_animation (SitAdjustment *adjustment,
-                                      GdkFrameClock *clock,
+                                      SitFrameClock *clock,
                                       guint          duration);
 guint sit_adjustment_get_animation_duration (SitAdjustment *adjustment);
 void sit_adjustment_animate_to_value (SitAdjustment *adjustment,

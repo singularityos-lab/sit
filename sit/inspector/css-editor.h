@@ -49,7 +49,7 @@ G_BEGIN_DECLS
 
 GType      sit_inspector_css_editor_get_type   (void);
 void       sit_inspector_css_editor_set_display (SitInspectorCssEditor *ce,
-                                                 GdkDisplay            *display);
+                                                 SitDisplay            *display);
 
 G_END_DECLS
 

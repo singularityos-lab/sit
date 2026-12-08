@@ -1,4 +1,4 @@
-/* gtkfontprivatechooser.h - Interface definitions for font selectors UI
+/* sitfontprivatechooser.h - Interface definitions for font selectors UI
  *
  * Copyright (C) 2006 Emmanuele Bassi
  *

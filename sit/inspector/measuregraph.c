@@ -21,8 +21,8 @@
 
 #include "measuregraph.h"
 
-/* gdk_texture_new_for_surface() */
-#include "gdk/gdktextureprivate.h"
+/* sit_texture_new_for_surface() */
+#include "sit/display/sittextureprivate.h"
 
 #define MAX_SIZES 2048
 
@@ -37,7 +37,7 @@ struct _SitInspectorMeasureGraph
 {
   GObject parent_instance;
 
-  GdkPaintable *texture;
+  SitPaintable *texture;
   Size width;
   Size height;
   Size width_for_height[MAX_SIZES];
@@ -61,7 +61,7 @@ sit_inspector_measure_graph_ensure_texture (SitInspectorMeasureGraph *self)
 
   if (self->width.nat == 0 || self->height.nat == 0)
     {
-      self->texture = gdk_paintable_new_empty (0, 0);
+      self->texture = sit_paintable_new_empty (0, 0);
       return;
     }
 
@@ -109,13 +109,13 @@ sit_inspector_measure_graph_ensure_texture (SitInspectorMeasureGraph *self)
   cairo_fill (cr);
 
   cairo_destroy (cr);
-  self->texture = GDK_PAINTABLE (gdk_texture_new_for_surface (surface));
+  self->texture = SIT_PAINTABLE (sit_texture_new_for_surface (surface));
   cairo_surface_destroy (surface);
 }
 
 static void
-sit_inspector_measure_graph_paintable_snapshot (GdkPaintable *paintable,
-                                                GdkSnapshot  *snapshot,
+sit_inspector_measure_graph_paintable_snapshot (SitPaintable *paintable,
+                                                SitSnapshotBase  *snapshot,
                                                 double        width,
                                                 double        height)
 {
@@ -126,41 +126,41 @@ sit_inspector_measure_graph_paintable_snapshot (GdkPaintable *paintable,
   if (self->texture == NULL)
     return;
 
-  gdk_paintable_snapshot (self->texture, snapshot, width, height);
+  sit_paintable_snapshot (self->texture, snapshot, width, height);
 }
 
 static int
-sit_inspector_measure_graph_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_inspector_measure_graph_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitInspectorMeasureGraph *self = SIT_INSPECTOR_MEASURE_GRAPH (paintable);
 
   sit_inspector_measure_graph_ensure_texture (self);
 
-  return gdk_paintable_get_intrinsic_width (self->texture);
+  return sit_paintable_get_intrinsic_width (self->texture);
 }
 
 static int
-sit_inspector_measure_graph_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_inspector_measure_graph_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitInspectorMeasureGraph *self = SIT_INSPECTOR_MEASURE_GRAPH (paintable);
 
   sit_inspector_measure_graph_ensure_texture (self);
 
-  return gdk_paintable_get_intrinsic_height (self->texture);
+  return sit_paintable_get_intrinsic_height (self->texture);
 }
 
 static double
-sit_inspector_measure_graph_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+sit_inspector_measure_graph_paintable_get_intrinsic_aspect_ratio (SitPaintable *paintable)
 {
   SitInspectorMeasureGraph *self = SIT_INSPECTOR_MEASURE_GRAPH (paintable);
 
   sit_inspector_measure_graph_ensure_texture (self);
 
-  return gdk_paintable_get_intrinsic_aspect_ratio (self->texture);
+  return sit_paintable_get_intrinsic_aspect_ratio (self->texture);
 }
 
 static void
-sit_inspector_measure_graph_paintable_init (GdkPaintableInterface *iface)
+sit_inspector_measure_graph_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_inspector_measure_graph_paintable_snapshot;
   iface->get_intrinsic_width = sit_inspector_measure_graph_paintable_get_intrinsic_width;
@@ -169,7 +169,7 @@ sit_inspector_measure_graph_paintable_init (GdkPaintableInterface *iface)
 }
 
 G_DEFINE_TYPE_EXTENDED (SitInspectorMeasureGraph, sit_inspector_measure_graph, G_TYPE_OBJECT, 0,
-                        G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                        G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                sit_inspector_measure_graph_paintable_init))
 
 static void
@@ -211,8 +211,8 @@ sit_inspector_measure_graph_clear (SitInspectorMeasureGraph *self)
   memset (&self->width_for_height, 0, sizeof (self->width_for_height));
   memset (&self->height_for_width, 0, sizeof (self->height_for_width));
 
-  gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_size (SIT_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 void
@@ -233,18 +233,18 @@ sit_inspector_measure_graph_measure (SitInspectorMeasureGraph *self,
   for (i = self->width.min; i < MAX_SIZES; i++)
     sit_widget_measure (widget, SIT_ORIENTATION_VERTICAL, i, &self->height_for_width[i].min, &self->height_for_width[i].nat, NULL, NULL);
 
-  gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_size (SIT_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
-GdkTexture *
+SitTexture *
 sit_inspector_measure_graph_get_texture (SitInspectorMeasureGraph *self)
 {
   sit_inspector_measure_graph_ensure_texture (self);
 
-  if (!GDK_IS_TEXTURE (self->texture))
+  if (!SIT_IS_TEXTURE (self->texture))
     return NULL;
 
-  return GDK_TEXTURE (self->texture);
+  return SIT_TEXTURE (self->texture);
 }
 

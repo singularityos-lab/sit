@@ -38,7 +38,7 @@ G_BEGIN_DECLS
 /**
  * SitListBase:
  *
- * The abstract base class for GTK's list widgets.
+ * The abstract base class for SIT's list widgets.
  *
  * # Shortcuts and Gestures
  *
@@ -86,7 +86,7 @@ G_BEGIN_DECLS
 typedef struct _SitListBase SitListBase;
 typedef struct _SitListBaseClass SitListBaseClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_list_base_get_type                  (void) G_GNUC_CONST;
 
 G_END_DECLS

@@ -1,6 +1,6 @@
 /*
  * sitinfobar.h
- * This file is part of GTK
+ * This file is part of SIT
  *
  * Copyright (C) 2005 - Paolo Maggi
  *
@@ -43,65 +43,65 @@ G_BEGIN_DECLS
 
 typedef struct _SitInfoBar SitInfoBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_info_bar_get_type               (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget     *sit_info_bar_new                    (void);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget     *sit_info_bar_new_with_buttons       (const char     *first_button_text,
                                                     ...);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_add_action_widget      (SitInfoBar     *info_bar,
                                                     SitWidget      *child,
                                                     int             response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_remove_action_widget   (SitInfoBar     *info_bar,
                                                     SitWidget      *widget);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget     *sit_info_bar_add_button             (SitInfoBar     *info_bar,
                                                     const char     *button_text,
                                                     int             response_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_add_buttons            (SitInfoBar     *info_bar,
                                                     const char     *first_button_text,
                                                     ...);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_add_child              (SitInfoBar     *info_bar,
                                                     SitWidget      *widget);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_remove_child           (SitInfoBar     *info_bar,
                                                     SitWidget      *widget);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_set_response_sensitive (SitInfoBar     *info_bar,
                                                     int             response_id,
                                                     gboolean        setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_set_default_response   (SitInfoBar     *info_bar,
                                                     int             response_id);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_response               (SitInfoBar     *info_bar,
                                                     int             response_id);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_set_message_type       (SitInfoBar     *info_bar,
                                                     SitMessageType  message_type);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitMessageType sit_info_bar_get_message_type       (SitInfoBar     *info_bar);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_set_show_close_button  (SitInfoBar     *info_bar,
                                                     gboolean        setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean       sit_info_bar_get_show_close_button  (SitInfoBar     *info_bar);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void           sit_info_bar_set_revealed           (SitInfoBar     *info_bar,
                                                     gboolean        revealed);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean       sit_info_bar_get_revealed           (SitInfoBar     *info_bar);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitInfoBar, g_object_unref)

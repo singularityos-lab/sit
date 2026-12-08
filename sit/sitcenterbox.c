@@ -55,9 +55,9 @@
  *
  * # Accessibility
  *
- * Until GTK 4.10, `SitCenterBox` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitCenterBox` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Starting from GTK 4.12, `SitCenterBox` uses the [enum@Sit.AccessibleRole.generic]
+ * Starting from SIT 4.12, `SitCenterBox` uses the [enum@Sit.AccessibleRole.generic]
  * role.
  */
 

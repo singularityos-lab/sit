@@ -22,37 +22,37 @@
 static void
 set_fullscreen_monitor_cb (SitWidget *widget, gpointer user_data)
 {
-  GdkFullscreenMode mode = GPOINTER_TO_INT (user_data);
-  GdkDisplay *display;
-  GdkSurface *surface;
-  GdkMonitor *monitor;
-  GdkToplevelLayout *layout;
+  SitFullscreenMode mode = GPOINTER_TO_INT (user_data);
+  SitDisplay *display;
+  SitSurface *surface;
+  SitMonitor *monitor;
+  SitToplevelLayout *layout;
 
   display = sit_widget_get_display (widget);
   surface = sit_native_get_surface (sit_widget_get_native (widget));
-  if (mode == GDK_FULLSCREEN_ON_CURRENT_MONITOR)
-    monitor = gdk_display_get_monitor_at_surface (display, surface);
+  if (mode == SIT_FULLSCREEN_ON_CURRENT_MONITOR)
+    monitor = sit_display_get_monitor_at_surface (display, surface);
   else
     monitor = NULL;
-  layout = gdk_toplevel_layout_new ();
-  gdk_toplevel_layout_set_resizable (layout, TRUE);
-  gdk_toplevel_layout_set_fullscreen (layout, TRUE, monitor);
-  gdk_toplevel_present (GDK_TOPLEVEL (surface), layout);
-  gdk_toplevel_layout_unref (layout);
+  layout = sit_toplevel_layout_new ();
+  sit_toplevel_layout_set_resizable (layout, TRUE);
+  sit_toplevel_layout_set_fullscreen (layout, TRUE, monitor);
+  sit_toplevel_present (SIT_TOPLEVEL (surface), layout);
+  sit_toplevel_layout_unref (layout);
 }
 
 static void
 remove_fullscreen_cb (SitWidget *widget, gpointer user_data)
 {
-  GdkSurface *surface;
-  GdkToplevelLayout *layout;
+  SitSurface *surface;
+  SitToplevelLayout *layout;
 
   surface = sit_native_get_surface (sit_widget_get_native (widget));
-  layout = gdk_toplevel_layout_new ();
-  gdk_toplevel_layout_set_resizable (layout, TRUE);
-  gdk_toplevel_layout_set_fullscreen (layout, FALSE, NULL);
-  gdk_toplevel_present (GDK_TOPLEVEL (surface), layout);
-  gdk_toplevel_layout_unref (layout);
+  layout = sit_toplevel_layout_new ();
+  sit_toplevel_layout_set_resizable (layout, TRUE);
+  sit_toplevel_layout_set_fullscreen (layout, FALSE, NULL);
+  sit_toplevel_present (SIT_TOPLEVEL (surface), layout);
+  sit_toplevel_layout_unref (layout);
 }
 
 int
@@ -71,11 +71,11 @@ main (int argc, char *argv[])
   sit_window_set_child (SIT_WINDOW (window), vbox);
 
   button = sit_button_new_with_label ("Fullscreen on current monitor");
-  g_signal_connect (button, "clicked", G_CALLBACK (set_fullscreen_monitor_cb), GINT_TO_POINTER (GDK_FULLSCREEN_ON_CURRENT_MONITOR));
+  g_signal_connect (button, "clicked", G_CALLBACK (set_fullscreen_monitor_cb), GINT_TO_POINTER (SIT_FULLSCREEN_ON_CURRENT_MONITOR));
   sit_box_append (SIT_BOX (vbox), button);
 
   button = sit_button_new_with_label ("Fullscreen on all monitors");
-  g_signal_connect (button, "clicked", G_CALLBACK (set_fullscreen_monitor_cb), GINT_TO_POINTER (GDK_FULLSCREEN_ON_ALL_MONITORS));
+  g_signal_connect (button, "clicked", G_CALLBACK (set_fullscreen_monitor_cb), GINT_TO_POINTER (SIT_FULLSCREEN_ON_ALL_MONITORS));
   sit_box_append (SIT_BOX (vbox), button);
 
   button = sit_button_new_with_label ("Un-fullscreen");

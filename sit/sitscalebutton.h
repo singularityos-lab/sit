@@ -28,7 +28,7 @@
  * Modified by the GTK+ Team and others 2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -69,37 +69,37 @@ struct _SitScaleButtonClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_scale_button_get_type         (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *      sit_scale_button_new              (double           min,
                                                     double           max,
                                                     double           step,
                                                     const char     **icons);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_scale_button_set_icons        (SitScaleButton  *button,
                                                     const char     **icons);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double           sit_scale_button_get_value        (SitScaleButton  *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_scale_button_set_value        (SitScaleButton  *button,
                                                     double           value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment *  sit_scale_button_get_adjustment   (SitScaleButton  *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_scale_button_set_adjustment   (SitScaleButton  *button,
                                                     SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *      sit_scale_button_get_plus_button  (SitScaleButton  *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *      sit_scale_button_get_minus_button (SitScaleButton  *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *      sit_scale_button_get_popup        (SitScaleButton  *button);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_scale_button_get_active       (SitScaleButton  *button);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 gboolean         sit_scale_button_get_has_frame    (SitScaleButton  *button);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void             sit_scale_button_set_has_frame    (SitScaleButton  *button,
                                                     gboolean         has_frame);
 

@@ -271,7 +271,7 @@ static void     sit_combo_box_update_sensitivity   (SitComboBox      *combo_box)
 static gboolean sit_combo_box_menu_key (SitEventControllerKey *key,
                                         guint                  keyval,
                                         guint                  keycode,
-                                        GdkModifierType        modifiers,
+                                        SitModifierType        modifiers,
                                         SitComboBox           *combo_box);
 static void     sit_combo_box_menu_popup           (SitComboBox      *combo_box);
 
@@ -321,7 +321,7 @@ static GObject *sit_combo_box_buildable_get_internal_child   (SitBuildable      
 
 /* SitCellEditable method implementations */
 static void     sit_combo_box_start_editing                  (SitCellEditable *cell_editable,
-                                                              GdkEvent        *event);
+                                                              SitEvent        *event);
 
 G_DEFINE_TYPE_WITH_CODE (SitComboBox, sit_combo_box, SIT_TYPE_WIDGET,
                          G_ADD_PRIVATE (SitComboBox)
@@ -579,74 +579,74 @@ sit_combo_box_class_init (SitComboBoxClass *klass)
 
   /* key bindings */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Down, GDK_ALT_MASK,
+                                       SIT_KEY_Down, SIT_ALT_MASK,
                                        "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Down, GDK_ALT_MASK,
+                                       SIT_KEY_KP_Down, SIT_ALT_MASK,
                                        "popup",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Up, GDK_ALT_MASK,
+                                       SIT_KEY_Up, SIT_ALT_MASK,
                                        "popdown",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Up, GDK_ALT_MASK,
+                                       SIT_KEY_KP_Up, SIT_ALT_MASK,
                                        "popdown",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "popdown",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Up, 0,
+                                       SIT_KEY_Up, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_STEP_UP);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Up, 0,
+                                       SIT_KEY_KP_Up, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_STEP_UP);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Up, 0,
+                                       SIT_KEY_Page_Up, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_PAGE_UP);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Page_Up, 0,
+                                       SIT_KEY_KP_Page_Up, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_PAGE_UP);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Home, 0,
+                                       SIT_KEY_Home, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_START);
   sit_widget_class_add_binding_signal (widget_class,
-                                      GDK_KEY_KP_Home, 0,
+                                      SIT_KEY_KP_Home, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_START);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Down, 0,
+                                       SIT_KEY_Down, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_STEP_DOWN);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Down, 0,
+                                       SIT_KEY_KP_Down, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_STEP_DOWN);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Down, 0,
+                                       SIT_KEY_Page_Down, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_PAGE_DOWN);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Page_Down, 0,
+                                       SIT_KEY_KP_Page_Down, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_PAGE_DOWN);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_End, 0,
+                                       SIT_KEY_End, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_END);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_End, 0,
+                                       SIT_KEY_KP_End, 0,
                                        "move-active",
                                        "(i)", SIT_SCROLL_END);
 
@@ -795,7 +795,7 @@ sit_combo_box_class_init (SitComboBoxClass *klass)
                                                          SIT_TYPE_WIDGET,
                                                          SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitcombobox.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitcombobox.ui");
   sit_widget_class_bind_template_child_internal_private (widget_class, SitComboBox, box);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitComboBox, button);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitComboBox, arrow);
@@ -1281,16 +1281,16 @@ sit_combo_box_menu_popup (SitComboBox *combo_box)
   if (priv->cell_view == NULL)
     {
       g_object_set (priv->popup_widget,
-                    "anchor-hints", (GDK_ANCHOR_FLIP_Y |
-                                     GDK_ANCHOR_SLIDE |
-                                     GDK_ANCHOR_RESIZE),
+                    "anchor-hints", (SIT_ANCHOR_FLIP_Y |
+                                     SIT_ANCHOR_SLIDE |
+                                     SIT_ANCHOR_RESIZE),
                     "rect-anchor-dx", 0,
                     NULL);
 
       sit_menu_popup_at_widget (SIT_MENU (priv->popup_widget),
                                 sit_bin_get_child (SIT_BIN (combo_box)),
-                                GDK_GRAVITY_SOUTH_WEST,
-                                GDK_GRAVITY_NORTH_WEST,
+                                SIT_GRAVITY_SOUTH_WEST,
+                                SIT_GRAVITY_NORTH_WEST,
                                 NULL);
     }
   else
@@ -1340,8 +1340,8 @@ sit_combo_box_menu_popup (SitComboBox *combo_box)
         }
 
       g_object_set (priv->popup_widget,
-                    "anchor-hints", (GDK_ANCHOR_SLIDE |
-                                     GDK_ANCHOR_RESIZE),
+                    "anchor-hints", (SIT_ANCHOR_SLIDE |
+                                     SIT_ANCHOR_RESIZE),
                     "rect-anchor-dy", rect_anchor_dy,
                     NULL);
 
@@ -1352,8 +1352,8 @@ sit_combo_box_menu_popup (SitComboBox *combo_box)
 
       sit_menu_popup_at_widget (SIT_MENU (priv->popup_widget),
                                 SIT_WIDGET (combo_box),
-                                GDK_GRAVITY_WEST,
-                                GDK_GRAVITY_NORTH_WEST,
+                                SIT_GRAVITY_WEST,
+                                SIT_GRAVITY_NORTH_WEST,
                                 NULL);
     }
 #endif
@@ -1384,27 +1384,27 @@ sit_combo_box_popup (SitComboBox *combo_box)
 /**
  * sit_combo_box_popup_for_device:
  * @combo_box: a `SitComboBox`
- * @device: a `GdkDevice`
+ * @device: a `SitDevice`
  *
  * Pops up the menu of @combo_box.
  *
  * Note that currently this does not do anything with the device, as it was
  * previously only used for list-mode combo boxes, and those were removed
- * in GTK 4. However, it is retained in case similar functionality is added
+ * in SIT 4. However, it is retained in case similar functionality is added
  * back later.
  *
  * Deprecated: 4.10: Use [class@Sit.DropDown]
  */
 void
 sit_combo_box_popup_for_device (SitComboBox *combo_box,
-                                GdkDevice   *device)
+                                SitDevice   *device)
 {
   /* As above, this currently does not do anything useful, and nothing with the
    * passed-in device. But the bits that are not blatantly obsolete are kept. */
   SitComboBoxPrivate *priv = sit_combo_box_get_instance_private (combo_box);
 
   g_return_if_fail (SIT_IS_COMBO_BOX (combo_box));
-  g_return_if_fail (GDK_IS_DEVICE (device));
+  g_return_if_fail (SIT_IS_DEVICE (device));
 
   if (!sit_widget_get_realized (SIT_WIDGET (combo_box)))
     return;
@@ -1691,7 +1691,7 @@ sit_combo_box_scroll_controller_scroll (SitEventControllerScroll *scroll,
   SitTreeIter new_iter;
 
   if (!sit_combo_box_get_active_iter (combo_box, &iter))
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (dy < 0)
     found = tree_prev (combo_box, priv->model, &iter, &new_iter);
@@ -1817,7 +1817,7 @@ static gboolean
 sit_combo_box_menu_key (SitEventControllerKey *key,
                         guint                  keyval,
                         guint                  keycode,
-                        GdkModifierType        modifiers,
+                        SitModifierType        modifiers,
                         SitComboBox           *combo_box)
 {
   sit_event_controller_key_forward (key, SIT_WIDGET (combo_box));
@@ -2482,10 +2482,10 @@ static gboolean
 sit_cell_editable_key_pressed (SitEventControllerKey *key,
                                guint                  keyval,
                                guint                  keycode,
-                               GdkModifierType        modifiers,
+                               SitModifierType        modifiers,
                                SitComboBox           *combo_box)
 {
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       g_object_set (combo_box,
                     "editing-canceled", TRUE,
@@ -2495,9 +2495,9 @@ sit_cell_editable_key_pressed (SitEventControllerKey *key,
 
       return TRUE;
     }
-  else if (keyval == GDK_KEY_Return ||
-           keyval == GDK_KEY_ISO_Enter ||
-           keyval == GDK_KEY_KP_Enter)
+  else if (keyval == SIT_KEY_Return ||
+           keyval == SIT_KEY_ISO_Enter ||
+           keyval == SIT_KEY_KP_Enter)
     {
       sit_cell_editable_editing_done (SIT_CELL_EDITABLE (combo_box));
       sit_cell_editable_remove_widget (SIT_CELL_EDITABLE (combo_box));
@@ -2510,7 +2510,7 @@ sit_cell_editable_key_pressed (SitEventControllerKey *key,
 
 static void
 sit_combo_box_start_editing (SitCellEditable *cell_editable,
-                             GdkEvent        *event)
+                             SitEvent        *event)
 {
   SitComboBox *combo_box = SIT_COMBO_BOX (cell_editable);
   SitComboBoxPrivate *priv = sit_combo_box_get_instance_private (combo_box);

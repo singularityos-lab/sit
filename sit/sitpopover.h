@@ -55,72 +55,72 @@ struct _SitPopoverClass
   gpointer reserved[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_popover_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_popover_new             (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_child       (SitPopover         *popover,
                                              SitWidget          *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_popover_get_child       (SitPopover         *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_pointing_to (SitPopover         *popover,
-                                             const GdkRectangle *rect);
-GDK_AVAILABLE_IN_ALL
+                                             const SitRectangle *rect);
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_popover_get_pointing_to (SitPopover         *popover,
-                                             GdkRectangle       *rect);
-GDK_AVAILABLE_IN_ALL
+                                             SitRectangle       *rect);
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_position    (SitPopover         *popover,
                                              SitPositionType     position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPositionType sit_popover_get_position    (SitPopover         *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_autohide    (SitPopover         *popover,
                                              gboolean            autohide);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_popover_get_autohide    (SitPopover         *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_has_arrow   (SitPopover         *popover,
                                              gboolean            has_arrow);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_popover_get_has_arrow   (SitPopover         *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_mnemonics_visible (SitPopover   *popover,
                                                    gboolean      mnemonics_visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_popover_get_mnemonics_visible (SitPopover   *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_popup (SitPopover *popover);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_popdown (SitPopover *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_offset (SitPopover *popover,
                                         int         x_offset,
                                         int         y_offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_get_offset (SitPopover *popover,
                                         int        *x_offset,
                                         int        *y_offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_popover_set_cascade_popdown (SitPopover *popover,
                                                  gboolean    cascade_popdown);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_popover_get_cascade_popdown (SitPopover *popover);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_popover_set_default_widget (SitPopover *popover,
                                      SitWidget  *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_popover_present (SitPopover *popover);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitPopover, g_object_unref)

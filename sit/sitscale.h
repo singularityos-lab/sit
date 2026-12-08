@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -82,53 +82,53 @@ typedef char * (*SitScaleFormatValueFunc) (SitScale *scale,
                                            gpointer  user_data);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_scale_get_type           (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget       * sit_scale_new                (SitOrientation   orientation,
                                                 SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget       * sit_scale_new_with_range     (SitOrientation   orientation,
                                                 double           min,
                                                 double           max,
                                                 double           step);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_set_digits         (SitScale        *scale,
                                                 int              digits);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int               sit_scale_get_digits         (SitScale        *scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_set_draw_value     (SitScale        *scale,
                                                 gboolean         draw_value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_scale_get_draw_value     (SitScale        *scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_set_has_origin     (SitScale        *scale,
                                                 gboolean         has_origin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_scale_get_has_origin     (SitScale        *scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_set_value_pos      (SitScale        *scale,
                                                 SitPositionType  pos);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPositionType   sit_scale_get_value_pos      (SitScale        *scale);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoLayout     * sit_scale_get_layout         (SitScale        *scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_get_layout_offsets (SitScale        *scale,
                                                 int             *x,
                                                 int             *y);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_add_mark           (SitScale        *scale,
                                                 double           value,
                                                 SitPositionType  position,
                                                 const char      *markup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_clear_marks        (SitScale        *scale);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_scale_set_format_value_func (SitScale                *scale,
                                                    SitScaleFormatValueFunc  func,
                                                    gpointer                 user_data,

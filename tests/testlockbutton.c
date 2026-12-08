@@ -215,21 +215,21 @@ permission_changed (GPermission *permission,
 }
 
 static void
-draw_paintable (GdkPaintable *paintable)
+draw_paintable (SitPaintable *paintable)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
-  GdkTexture *texture;
-  GskRenderer *renderer;
+  SitRenderNode *node;
+  SitTexture *texture;
+  SitRenderer *renderer;
   graphene_rect_t bounds;
   static int count = 0;
   char *path;
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable,
+  sit_paintable_snapshot (paintable,
                           snapshot,
-                          gdk_paintable_get_intrinsic_width (paintable),
-                          gdk_paintable_get_intrinsic_height (paintable));
+                          sit_paintable_get_intrinsic_width (paintable),
+                          sit_paintable_get_intrinsic_height (paintable));
   node = sit_snapshot_free_to_node (snapshot);
 
   /* If the window literally draws nothing, we assume it hasn't been mapped yet and as such
@@ -238,12 +238,12 @@ draw_paintable (GdkPaintable *paintable)
   if (node == NULL)
     return;
 
-  if (gsk_render_node_get_node_type (node) == GSK_CLIP_NODE)
+  if (sit_render_node_get_node_type (node) == SIT_CLIP_NODE)
     {
-      GskRenderNode *child;
+      SitRenderNode *child;
 
-      child = gsk_render_node_ref (gsk_clip_node_get_child (node));
-      gsk_render_node_unref (node);
+      child = sit_render_node_ref (sit_clip_node_get_child (node));
+      sit_render_node_unref (node);
       node = child;
     }
 
@@ -251,23 +251,23 @@ draw_paintable (GdkPaintable *paintable)
                  sit_widget_get_native (
                      sit_widget_paintable_get_widget (SIT_WIDGET_PAINTABLE (paintable))));
 
-  gsk_render_node_get_bounds (node, &bounds);
+  sit_render_node_get_bounds (node, &bounds);
   graphene_rect_union (&bounds,
                        &GRAPHENE_RECT_INIT (
                          0, 0,
-                         gdk_paintable_get_intrinsic_width (paintable),
-                         gdk_paintable_get_intrinsic_height (paintable)
+                         sit_paintable_get_intrinsic_width (paintable),
+                         sit_paintable_get_intrinsic_height (paintable)
                        ),
                        &bounds);
 
-  texture = gsk_renderer_render_texture (renderer, node, &bounds);
+  texture = sit_renderer_render_texture (renderer, node, &bounds);
   g_object_set_data_full (G_OBJECT (texture),
                           "source-render-node",
                           node,
-                          (GDestroyNotify) gsk_render_node_unref);
+                          (GDestroyNotify) sit_render_node_unref);
 
   path = g_strdup_printf ("screenshot%d.png", count++);
-  gdk_texture_save_to_png (texture, path);
+  sit_texture_save_to_png (texture, path);
   g_free (path);
 
   g_object_unref (texture);
@@ -280,7 +280,7 @@ static gboolean
 do_snapshot (gpointer data)
 {
   SitWidget *widget = data;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   paintable = sit_widget_paintable_new (widget);
   g_signal_connect (paintable, "invalidate-contents", G_CALLBACK (draw_paintable), NULL);
@@ -344,7 +344,7 @@ main (int argc, char *argv[])
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_path (provider, argv[2]);
 
-  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (provider), SIT_STYLE_PROVIDER_PRIORITY_USER);
+  sit_style_context_add_provider_for_display (sit_display_get_default (), SIT_STYLE_PROVIDER (provider), SIT_STYLE_PROVIDER_PRIORITY_USER);
 
   button = SIT_WIDGET (sit_builder_get_object (builder, "lockbutton"));
   sit_lock_button_set_permission (SIT_LOCK_BUTTON (button), permission);

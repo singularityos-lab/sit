@@ -21,7 +21,7 @@
 
 #include "siticonhelperprivate.h"
 #include "sitprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitstylecontextprivate.h"
 #include "sittypebuiltins.h"
 
@@ -36,7 +36,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * Renders an image in a cell
  *
  * A `SitCellRendererImage` can be used to render an image in a cell. It allows
- * to render either a given `GdkTexture` (set via the
+ * to render either a given `SitTexture` (set via the
  * `SitCellRendererImage:texture` property), a named icon (set via the
  * `SitCellRendererImage:icon-name` property) or a `GIcon` (set via the
  * `SitCellRendererImage:gicon` property).
@@ -64,7 +64,7 @@ static void sit_cell_renderer_image_set_property  (GObject                    *o
 						    GParamSpec                 *pspec);
 static void sit_cell_renderer_image_get_size   (SitCellRendererImage      *self,
 						 SitWidget                  *widget,
-						 const GdkRectangle         *rectangle,
+						 const SitRectangle         *rectangle,
 						 int                        *x_offset,
 						 int                        *y_offset,
 						 int                        *width,
@@ -72,8 +72,8 @@ static void sit_cell_renderer_image_get_size   (SitCellRendererImage      *self,
 static void sit_cell_renderer_image_snapshot   (SitCellRenderer            *cell,
 						 SitSnapshot                *snapshot,
 						 SitWidget                  *widget,
-						 const GdkRectangle         *background_area,
-						 const GdkRectangle         *cell_area,
+						 const SitRectangle         *background_area,
+						 const SitRectangle         *cell_area,
 						 SitCellRendererState        flags);
 
 
@@ -105,8 +105,8 @@ struct _SitCellRendererImagePrivate
   SitImageDefinition *image_def;
   SitIconSize         icon_size;
 
-  GdkTexture *texture_expander_open;
-  GdkTexture *texture_expander_closed;
+  SitTexture *texture_expander_open;
+  SitTexture *texture_expander_closed;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererImage, sit_cell_renderer_image, SIT_TYPE_CELL_RENDERER)
@@ -199,7 +199,7 @@ sit_cell_renderer_image_class_init (SitCellRendererImageClass *class)
   g_object_class_install_property (object_class,
 				   PROP_TEXTURE,
 				   g_param_spec_object ("texture", NULL, NULL,
-                                                        GDK_TYPE_TEXTURE,
+                                                        SIT_TYPE_TEXTURE,
 						        SIT_PARAM_READWRITE));
 
   /**
@@ -210,7 +210,7 @@ sit_cell_renderer_image_class_init (SitCellRendererImageClass *class)
   g_object_class_install_property (object_class,
 				   PROP_TEXTURE_EXPANDER_OPEN,
 				   g_param_spec_object ("texture-expander-open", NULL, NULL,
-							GDK_TYPE_TEXTURE,
+							SIT_TYPE_TEXTURE,
 							SIT_PARAM_READWRITE));
 
   /**
@@ -221,7 +221,7 @@ sit_cell_renderer_image_class_init (SitCellRendererImageClass *class)
   g_object_class_install_property (object_class,
 				   PROP_TEXTURE_EXPANDER_CLOSED,
 				   g_param_spec_object ("texture-expander-closed", NULL, NULL,
-							GDK_TYPE_TEXTURE,
+							SIT_TYPE_TEXTURE,
 							SIT_PARAM_READWRITE));
 
   /**
@@ -425,7 +425,7 @@ create_icon_helper (SitCellRendererImage *cellimage,
 static void
 sit_cell_renderer_image_get_size (SitCellRendererImage *self,
 				   SitWidget             *widget,
-				   const GdkRectangle    *cell_area,
+				   const SitRectangle    *cell_area,
 				   int                   *x_offset,
 				   int                   *y_offset,
 				   int                   *width,
@@ -451,9 +451,9 @@ sit_cell_renderer_image_get_size (SitCellRendererImage *self,
     image_width = image_height = 0;
   else if (sit_image_definition_get_paintable (priv->image_def))
     {
-      GdkPaintable *paintable = sit_image_definition_get_paintable (priv->image_def);
-      image_width = gdk_paintable_get_intrinsic_width (paintable);
-      image_height = gdk_paintable_get_intrinsic_height (paintable);
+      SitPaintable *paintable = sit_image_definition_get_paintable (priv->image_def);
+      image_width = sit_paintable_get_intrinsic_width (paintable);
+      image_height = sit_paintable_get_intrinsic_height (paintable);
     }
   else
     image_width = image_height = sit_icon_helper_get_size (icon_helper);
@@ -463,13 +463,13 @@ sit_cell_renderer_image_get_size (SitCellRendererImage *self,
 
   if (priv->texture_expander_open)
     {
-      image_width  = MAX (image_width, gdk_texture_get_width (priv->texture_expander_open));
-      image_height = MAX (image_height, gdk_texture_get_height (priv->texture_expander_open));
+      image_width  = MAX (image_width, sit_texture_get_width (priv->texture_expander_open));
+      image_height = MAX (image_height, sit_texture_get_height (priv->texture_expander_open));
     }
   if (priv->texture_expander_closed)
     {
-      image_width  = MAX (image_width, gdk_texture_get_width (priv->texture_expander_closed));
-      image_height = MAX (image_height, gdk_texture_get_height (priv->texture_expander_closed));
+      image_width  = MAX (image_width, sit_texture_get_width (priv->texture_expander_closed));
+      image_height = MAX (image_height, sit_texture_get_height (priv->texture_expander_closed));
     }
 
   sit_cell_renderer_get_padding (cell, &xpad, &ypad);
@@ -512,15 +512,15 @@ static void
 sit_cell_renderer_image_snapshot (SitCellRenderer      *cell,
                                    SitSnapshot          *snapshot,
                                    SitWidget            *widget,
-                                   const GdkRectangle   *background_area,
-                                   const GdkRectangle   *cell_area,
+                                   const SitRectangle   *background_area,
+                                   const SitRectangle   *cell_area,
                                    SitCellRendererState  flags)
 
 {
   SitCellRendererImage *cellimage = SIT_CELL_RENDERER_IMAGE (cell);
   SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
   SitStyleContext *context;
-  GdkRectangle pix_rect;
+  SitRectangle pix_rect;
   gboolean is_expander;
   int xpad, ypad;
   SitIconHelper *icon_helper;
@@ -538,7 +538,7 @@ sit_cell_renderer_image_snapshot (SitCellRenderer      *cell,
   pix_rect.width -= xpad * 2;
   pix_rect.height -= ypad * 2;
 
-  if (!gdk_rectangle_intersect (cell_area, &pix_rect, NULL))
+  if (!sit_rectangle_intersect (cell_area, &pix_rect, NULL))
     return;
 
   context = sit_widget_get_style_context (widget);
@@ -555,12 +555,12 @@ sit_cell_renderer_image_snapshot (SitCellRenderer      *cell,
       if (is_expanded && priv->texture_expander_open != NULL)
         {
           icon_helper = sit_icon_helper_new (sit_style_context_get_node (context), widget);
-          _sit_icon_helper_set_paintable (icon_helper, GDK_PAINTABLE (priv->texture_expander_open));
+          _sit_icon_helper_set_paintable (icon_helper, SIT_PAINTABLE (priv->texture_expander_open));
         }
       else if (!is_expanded && priv->texture_expander_closed != NULL)
         {
           icon_helper = sit_icon_helper_new (sit_style_context_get_node (context), widget);
-          _sit_icon_helper_set_paintable (icon_helper, GDK_PAINTABLE (priv->texture_expander_closed));
+          _sit_icon_helper_set_paintable (icon_helper, SIT_PAINTABLE (priv->texture_expander_closed));
         }
       else
         {
@@ -574,7 +574,7 @@ sit_cell_renderer_image_snapshot (SitCellRenderer      *cell,
 
   sit_snapshot_save (snapshot);
   sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (pix_rect.x, pix_rect.y));
-  gdk_paintable_snapshot (GDK_PAINTABLE (icon_helper), snapshot, pix_rect.width, pix_rect.height);
+  sit_paintable_snapshot (SIT_PAINTABLE (icon_helper), snapshot, pix_rect.width, pix_rect.height);
   sit_snapshot_restore (snapshot);
 
   g_object_unref (icon_helper);

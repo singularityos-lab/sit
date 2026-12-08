@@ -32,7 +32,7 @@ set_gicon (SitWidget *button,
 
   if (sit_check_button_get_active (SIT_CHECK_BUTTON (button)))
     {
-      icon = g_themed_icon_new ("gtk-yes");
+      icon = g_themed_icon_new ("sit-yes");
       sit_entry_set_icon_from_gicon (entry, SIT_ENTRY_ICON_SECONDARY, icon);
       g_object_unref (icon);
     }
@@ -42,12 +42,12 @@ static void
 set_texture (SitWidget *button,
              SitEntry  *entry)
 {
-  GdkTexture *texture;
+  SitTexture *texture;
 
   if (sit_check_button_get_active (SIT_CHECK_BUTTON (button)))
     {
-      texture = gdk_texture_new_from_resource ("/org/gtk/libgtk/icons/32x32/places/network-workgroup.png");
-      sit_entry_set_icon_from_paintable (entry, SIT_ENTRY_ICON_SECONDARY, GDK_PAINTABLE (texture));
+      texture = sit_texture_new_from_resource ("/org/sinty/sit/icons/32x32/places/network-workgroup.png");
+      sit_entry_set_icon_from_paintable (entry, SIT_ENTRY_ICON_SECONDARY, SIT_PAINTABLE (texture));
       g_object_unref (texture);
     }
 }
@@ -99,7 +99,7 @@ main (int argc, char **argv)
   SitWidget *button3;
   SitWidget *button4;
   GIcon *icon;
-  GdkContentProvider *content;
+  SitContentProvider *content;
   gboolean done = FALSE;
 
   sit_init ();
@@ -167,10 +167,10 @@ main (int argc, char **argv)
 				   SIT_ENTRY_ICON_PRIMARY,
 				   "Save a file");
 
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, "Amazing");
+  content = sit_content_provider_new_typed (G_TYPE_STRING, "Amazing");
   sit_entry_set_icon_drag_source (SIT_ENTRY (entry),
                                   SIT_ENTRY_ICON_PRIMARY,
-                                  content, GDK_ACTION_COPY);
+                                  content, SIT_ACTION_COPY);
   g_object_unref (content);
 
   /*
@@ -299,7 +299,7 @@ main (int argc, char **argv)
   SitCssProvider *provider;
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_string (provider, cssdata);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
+  sit_style_context_add_provider_for_display (sit_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
   sit_window_present (SIT_WINDOW (window));
 
   while (!done)

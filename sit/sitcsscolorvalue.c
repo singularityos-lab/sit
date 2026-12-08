@@ -26,8 +26,8 @@
 #include "sitcssstyleprivate.h"
 #include "sitstyleproviderprivate.h"
 
-#include "gdk/gdkhslaprivate.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/display/sithslaprivate.h"
+#include "sit/display/sitrgbaprivate.h"
 #include "sitcsscolorprivate.h"
 #include "sitcolorutilsprivate.h"
 
@@ -39,7 +39,7 @@ static SitCssValue * sit_css_color_value_new_alpha (SitCssValue *color,
                                                     double       factor);
 static SitCssValue * sit_css_color_value_new_shade (SitCssValue *color,
                                                     double       factor);
-static SitCssValue * sit_css_color_value_new_color_from_rgba (const GdkRGBA *rgba);
+static SitCssValue * sit_css_color_value_new_color_from_rgba (const SitRGBA *rgba);
 static SitCssValue * sit_css_color_value_new_color_mix (SitCssColorSpace        color_space,
                                                         SitCssHueInterpolation  hue_interpolation,
                                                         SitCssValue            *color1,
@@ -70,7 +70,7 @@ struct _SitCssValue
   SIT_CSS_VALUE_BASE
   guint serialize_as_rgb : 1;
   guint type : 16;
-  GdkRGBA rgba;
+  SitRGBA rgba;
 
   union
   {
@@ -555,8 +555,8 @@ static const SitCssValueClass SIT_CSS_VALUE_COLOR = {
 /* {{{ Resolving colors */
 
 static void
-apply_alpha (const GdkRGBA *in,
-             GdkRGBA       *out,
+apply_alpha (const SitRGBA *in,
+             SitRGBA       *out,
              double         factor)
 {
   *out = *in;
@@ -565,15 +565,15 @@ apply_alpha (const GdkRGBA *in,
 }
 
 static void
-apply_shade (const GdkRGBA *in,
-             GdkRGBA       *out,
+apply_shade (const SitRGBA *in,
+             SitRGBA       *out,
              double         factor)
 {
-  GdkHSLA hsla;
+  SitHSLA hsla;
 
-  _gdk_hsla_init_from_rgba (&hsla, in);
-  _gdk_hsla_shade (&hsla, &hsla, factor);
-  _gdk_rgba_init_from_hsla (out, &hsla);
+  _sit_hsla_init_from_rgba (&hsla, in);
+  _sit_hsla_shade (&hsla, &hsla, factor);
+  _sit_rgba_init_from_hsla (out, &hsla);
 }
 
 static inline double
@@ -585,9 +585,9 @@ transition (double start,
 }
 
 static void
-apply_mix (const GdkRGBA *in1,
-           const GdkRGBA *in2,
-           GdkRGBA       *out,
+apply_mix (const SitRGBA *in1,
+           const SitRGBA *in2,
+           SitRGBA       *out,
            double         factor)
 {
   out->alpha = CLAMP (transition (in1->alpha, in2->alpha, factor), 0, 1);
@@ -932,16 +932,16 @@ sit_css_color_value_new_color (SitCssColorSpace color_space,
 }
 
 static SitCssValue *
-sit_css_color_value_new_color_from_rgba (const GdkRGBA *rgba)
+sit_css_color_value_new_color_from_rgba (const SitRGBA *rgba)
 {
   SitCssValue *value;
 
   g_return_val_if_fail (rgba != NULL, NULL);
 
-  if (gdk_rgba_equal (rgba, &white_singleton.rgba))
+  if (sit_rgba_equal (rgba, &white_singleton.rgba))
     return sit_css_value_ref (&white_singleton);
 
-  if (gdk_rgba_equal (rgba, &transparent_black_singleton.rgba))
+  if (sit_rgba_equal (rgba, &transparent_black_singleton.rgba))
     return sit_css_value_ref (&transparent_black_singleton);
 
   value = sit_css_value_new (SitCssValue, &SIT_CSS_VALUE_COLOR);
@@ -1035,7 +1035,7 @@ sit_css_color_value_new_shade (SitCssValue *color,
 
   if (color->is_computed && !color->contains_current_color)
     {
-      GdkRGBA c;
+      SitRGBA c;
 
       apply_shade (&color->rgba, &c, factor);
 
@@ -1062,7 +1062,7 @@ sit_css_color_value_new_alpha (SitCssValue *color,
 
   if (color->is_computed && !color->contains_current_color)
     {
-      GdkRGBA c;
+      SitRGBA c;
 
       apply_alpha (&color->rgba, &c, factor);
 
@@ -1132,7 +1132,7 @@ sit_css_color_value_new_mix (SitCssValue *color1,
   if (color1->is_computed && color2->is_computed &&
       !color1->contains_current_color && !color2->contains_current_color)
     {
-      GdkRGBA result;
+      SitRGBA result;
 
       apply_mix (&color1->rgba, &color2->rgba, &result, factor);
 
@@ -1983,7 +1983,7 @@ SitCssValue *
 sit_css_color_value_parse (SitCssParser *parser)
 {
   SitCssValue *value;
-  GdkRGBA rgba;
+  SitRGBA rgba;
 
   if (sit_css_parser_try_ident (parser, "currentcolor"))
     {
@@ -2178,7 +2178,7 @@ sit_css_color_value_parse (SitCssParser *parser)
       return value;
     }
 
-  if (gdk_rgba_parser_parse (parser, &rgba))
+  if (sit_rgba_parser_parse (parser, &rgba))
     return sit_css_color_value_new_color_from_rgba (&rgba);
   else
     return NULL;
@@ -2187,7 +2187,7 @@ sit_css_color_value_parse (SitCssParser *parser)
 /* }}} */
 /* {{{ Utilities */
 
-const GdkRGBA *
+const SitRGBA *
 sit_css_color_value_get_rgba (const SitCssValue *color)
 {
   g_assert (color->class == &SIT_CSS_VALUE_COLOR);

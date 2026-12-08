@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/siteventcontroller.h>
 #include <sit/sitimcontext.h>
 
@@ -39,15 +39,15 @@ G_BEGIN_DECLS
 typedef struct _SitEventControllerFocus SitEventControllerFocus;
 typedef struct _SitEventControllerFocusClass SitEventControllerFocusClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType               sit_event_controller_focus_get_type  (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *sit_event_controller_focus_new (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean            sit_event_controller_focus_contains_focus     (SitEventControllerFocus  *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean            sit_event_controller_focus_is_focus           (SitEventControllerFocus  *self);
 
 

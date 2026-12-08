@@ -25,7 +25,7 @@
 #include "sitcssnodeprivate.h"
 #include "sitcssstylechangeprivate.h"
 #include "sitpangoprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitrenderlayoutprivate.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
@@ -1494,7 +1494,7 @@ sit_inscription_accessible_text_get_extents (SitAccessibleText *self,
   range[0] = g_utf8_pointer_to_offset (text, text + start);
   range[1] = g_utf8_pointer_to_offset (text, text + end);
 
-  range_clip = gdk_pango_layout_get_clip_region (layout, lx, ly, range, 1);
+  range_clip = sit_pango_layout_get_clip_region (layout, lx, ly, range, 1);
   cairo_region_get_extents (range_clip, &clip_rect);
   cairo_region_destroy (range_clip);
 

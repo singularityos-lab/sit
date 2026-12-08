@@ -37,17 +37,17 @@ G_BEGIN_DECLS
 typedef struct _SitGestureLongPress SitGestureLongPress;
 typedef struct _SitGestureLongPressClass SitGestureLongPressClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_gesture_long_press_get_type   (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture * sit_gesture_long_press_new        (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_gesture_long_press_set_delay_factor (SitGestureLongPress *gesture,
                                                       double               delay_factor);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double       sit_gesture_long_press_get_delay_factor (SitGestureLongPress *gesture);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGestureLongPress, g_object_unref)

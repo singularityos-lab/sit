@@ -54,7 +54,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 
@@ -90,16 +90,16 @@ struct _SitTextTagClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_text_tag_get_type     (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextTag  *sit_text_tag_new          (const char        *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int          sit_text_tag_get_priority (SitTextTag        *tag);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_text_tag_set_priority (SitTextTag        *tag,
                                         int                priority);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_text_tag_changed      (SitTextTag        *tag,
                                         gboolean           size_changed);
 

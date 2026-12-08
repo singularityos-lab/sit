@@ -36,39 +36,39 @@ struct _SitCssProvider
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_css_provider_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCssProvider * sit_css_provider_new (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *           sit_css_provider_to_string      (SitCssProvider  *provider);
 
-GDK_DEPRECATED_IN_4_12_FOR(sit_css_provider_load_from_string)
+SIT_DEPRECATED_IN_4_12_FOR(sit_css_provider_load_from_string)
 void             sit_css_provider_load_from_data (SitCssProvider  *css_provider,
                                                   const char      *data,
                                                   gssize           length);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void             sit_css_provider_load_from_string (SitCssProvider *css_provider,
                                                     const char     *string);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void             sit_css_provider_load_from_bytes  (SitCssProvider *css_provider,
                                                     GBytes         *data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_css_provider_load_from_file (SitCssProvider  *css_provider,
                                                   GFile           *file);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_css_provider_load_from_path (SitCssProvider  *css_provider,
                                                   const char      *path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_css_provider_load_from_resource (SitCssProvider *css_provider,
                                                       const char     *resource_path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_css_provider_load_named     (SitCssProvider  *provider,
                                                   const char      *name,
                                                   const char      *variant);

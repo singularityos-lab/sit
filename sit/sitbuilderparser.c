@@ -25,7 +25,7 @@
 #include "sitdebug.h"
 #include "sittypebuiltins.h"
 #include "sitversion.h"
-#include "gdkprofilerprivate.h"
+#include "sitprofilerprivate.h"
 
 #include "sitprivate.h"
 
@@ -2184,7 +2184,7 @@ end_element (SitBuildableParseContext  *context,
        * required versions, possibly throw a signal allowing them
        * to check their library versions here.
        */
-      if (!strcmp (req_info->library, "gtk"))
+      if (!strcmp (req_info->library, "sit"))
         {
           if (req_info->major == 4 && req_info->minor == 0)
             {
@@ -2195,7 +2195,7 @@ end_element (SitBuildableParseContext  *context,
               g_set_error (error,
                            SIT_BUILDER_ERROR,
                            SIT_BUILDER_ERROR_VERSION_MISMATCH,
-                           "Required GTK version %d.%d, current version is %d.%d",
+                           "Required SIT version %d.%d, current version is %d.%d",
                            req_info->major, req_info->minor,
                            SIT_MAJOR_VERSION, SIT_MINOR_VERSION);
               _sit_builder_prefix_error (data->builder, context, error);
@@ -2315,7 +2315,7 @@ _sit_builder_parser_parse_buffer (SitBuilder   *builder,
   const char * domain;
   ParserData data;
   GSList *l;
-  gint64 before = GDK_PROFILER_CURRENT_TIME;
+  gint64 before = SIT_PROFILER_CURRENT_TIME;
 
   /* Store the original domain so that interface domain attribute can be
    * applied for the builder and the original domain can be restored after
@@ -2392,12 +2392,12 @@ _sit_builder_parser_parse_buffer (SitBuilder   *builder,
   /* restore the original domain */
   sit_builder_set_translation_domain (builder, domain);
 
-  if (GDK_PROFILER_IS_RUNNING)
+  if (SIT_PROFILER_IS_RUNNING)
     {
-      guint64 after = GDK_PROFILER_CURRENT_TIME;
+      guint64 after = SIT_PROFILER_CURRENT_TIME;
       if (after - before > 500000) /* half a millisecond */
         {
-          gdk_profiler_add_mark (before, after - before, "Builder load", filename);
+          sit_profiler_add_mark (before, after - before, "Builder load", filename);
         }
     }
 }

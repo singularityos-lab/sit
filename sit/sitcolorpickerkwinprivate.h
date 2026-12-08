@@ -32,7 +32,7 @@ G_BEGIN_DECLS
 #define SIT_TYPE_COLOR_PICKER_KWIN sit_color_picker_kwin_get_type ()
 G_DECLARE_FINAL_TYPE (SitColorPickerKwin, sit_color_picker_kwin, SIT, COLOR_PICKER_KWIN, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitColorPicker * sit_color_picker_kwin_new (void);
 
 G_END_DECLS

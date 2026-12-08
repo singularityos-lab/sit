@@ -56,55 +56,55 @@ G_BEGIN_DECLS
 typedef struct _SitLevelBar        SitLevelBar;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_level_bar_get_type           (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_level_bar_new                (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_level_bar_new_for_interval   (double       min_value,
                                              double       max_value);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_set_mode           (SitLevelBar *self,
                                              SitLevelBarMode mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLevelBarMode sit_level_bar_get_mode      (SitLevelBar *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_set_value          (SitLevelBar *self,
                                              double       value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_level_bar_get_value          (SitLevelBar *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_set_min_value      (SitLevelBar *self,
                                              double       value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_level_bar_get_min_value      (SitLevelBar *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_set_max_value      (SitLevelBar *self,
                                              double       value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_level_bar_get_max_value      (SitLevelBar *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_set_inverted       (SitLevelBar *self,
                                              gboolean     inverted);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_level_bar_get_inverted       (SitLevelBar *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_add_offset_value   (SitLevelBar *self,
                                              const char *name,
                                              double       value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_level_bar_remove_offset_value (SitLevelBar *self,
                                               const char *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_level_bar_get_offset_value   (SitLevelBar *self,
                                              const char *name,
                                              double      *value);

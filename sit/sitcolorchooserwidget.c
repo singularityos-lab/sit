@@ -31,7 +31,7 @@
 #include "sitsizegroup.h"
 #include "sitboxlayout.h"
 #include "sitwidgetprivate.h"
-#include "gdkrgbaprivate.h"
+#include "sitrgbaprivate.h"
 
 #include <math.h>
 
@@ -123,7 +123,7 @@ static void
 select_swatch (SitColorChooserWidget *cc,
                SitColorSwatch        *swatch)
 {
-  GdkRGBA color;
+  SitRGBA color;
   double red, green, blue, alpha;
 
   if (cc->current == swatch)
@@ -182,7 +182,7 @@ save_custom_colors (SitColorChooserWidget *cc)
 {
   GVariantBuilder builder;
   GVariant *variant;
-  GdkRGBA color;
+  SitRGBA color;
   SitWidget *child;
   gboolean first;
 
@@ -256,7 +256,7 @@ sit_color_chooser_widget_set_show_editor (SitColorChooserWidget *cc,
 {
   if (show_editor)
     {
-      GdkRGBA color = { 0.75, 0.25, 0.25, 1.0 };
+      SitRGBA color = { 0.75, 0.25, 0.25, 1.0 };
 
       if (cc->current)
         sit_color_swatch_get_rgba (cc->current, &color);
@@ -317,7 +317,7 @@ scale_round (double value,
 }
 
 char *
-accessible_color_name (const GdkRGBA *color)
+accessible_color_name (const SitRGBA *color)
 {
   if (color->alpha < 1.0)
     return g_strdup_printf (_("Red %d%%, Green %d%%, Blue %d%%, Alpha %d%%"),
@@ -337,7 +337,7 @@ add_palette (SitColorChooserWidget  *cc,
              SitOrientation          orientation,
              int                     colors_per_line,
              int                     n_colors,
-             GdkRGBA                *colors,
+             SitRGBA                *colors,
              const char            **names)
 {
   SitWidget *grid;
@@ -436,16 +436,16 @@ remove_default_palette (SitColorChooserWidget *cc)
 static void
 add_default_palette (SitColorChooserWidget *cc)
 {
-  GdkRGBA colors[9*5] = {
-    GDK_RGBA("99c1f1"), GDK_RGBA("62a0ea"), GDK_RGBA("3584e4"), GDK_RGBA("1c71d8"), GDK_RGBA("1a5fb4"), /* Blue */
-    GDK_RGBA("8ff0a4"), GDK_RGBA("57e389"), GDK_RGBA("33d17a"), GDK_RGBA("2ec27e"), GDK_RGBA("26a269"), /* Green */
-    GDK_RGBA("f9f06b"), GDK_RGBA("f8e45c"), GDK_RGBA("f6d32d"), GDK_RGBA("f5c211"), GDK_RGBA("e5a50a"), /* Yellow */
-    GDK_RGBA("ffbe6f"), GDK_RGBA("ffa348"), GDK_RGBA("ff7800"), GDK_RGBA("e66100"), GDK_RGBA("c64600"), /* Orange */
-    GDK_RGBA("f66151"), GDK_RGBA("ed333b"), GDK_RGBA("e01b24"), GDK_RGBA("c01c28"), GDK_RGBA("a51d2d"), /* Red */
-    GDK_RGBA("dc8add"), GDK_RGBA("c061cb"), GDK_RGBA("9141ac"), GDK_RGBA("813d9c"), GDK_RGBA("613583"), /* Purple */
-    GDK_RGBA("cdab8f"), GDK_RGBA("b5835a"), GDK_RGBA("986a44"), GDK_RGBA("865e3c"), GDK_RGBA("63452c"), /* Brown */
-    GDK_RGBA("ffffff"), GDK_RGBA("f6f5f4"), GDK_RGBA("deddda"), GDK_RGBA("c0bfbc"), GDK_RGBA("9a9996"), /* Light */
-    GDK_RGBA("77767b"), GDK_RGBA("5e5c64"), GDK_RGBA("3d3846"), GDK_RGBA("241f31"), GDK_RGBA("000000")  /* Dark */
+  SitRGBA colors[9*5] = {
+    SIT_RGBA("99c1f1"), SIT_RGBA("62a0ea"), SIT_RGBA("3584e4"), SIT_RGBA("1c71d8"), SIT_RGBA("1a5fb4"), /* Blue */
+    SIT_RGBA("8ff0a4"), SIT_RGBA("57e389"), SIT_RGBA("33d17a"), SIT_RGBA("2ec27e"), SIT_RGBA("26a269"), /* Green */
+    SIT_RGBA("f9f06b"), SIT_RGBA("f8e45c"), SIT_RGBA("f6d32d"), SIT_RGBA("f5c211"), SIT_RGBA("e5a50a"), /* Yellow */
+    SIT_RGBA("ffbe6f"), SIT_RGBA("ffa348"), SIT_RGBA("ff7800"), SIT_RGBA("e66100"), SIT_RGBA("c64600"), /* Orange */
+    SIT_RGBA("f66151"), SIT_RGBA("ed333b"), SIT_RGBA("e01b24"), SIT_RGBA("c01c28"), SIT_RGBA("a51d2d"), /* Red */
+    SIT_RGBA("dc8add"), SIT_RGBA("c061cb"), SIT_RGBA("9141ac"), SIT_RGBA("813d9c"), SIT_RGBA("613583"), /* Purple */
+    SIT_RGBA("cdab8f"), SIT_RGBA("b5835a"), SIT_RGBA("986a44"), SIT_RGBA("865e3c"), SIT_RGBA("63452c"), /* Brown */
+    SIT_RGBA("ffffff"), SIT_RGBA("f6f5f4"), SIT_RGBA("deddda"), SIT_RGBA("c0bfbc"), SIT_RGBA("9a9996"), /* Light */
+    SIT_RGBA("77767b"), SIT_RGBA("5e5c64"), SIT_RGBA("3d3846"), SIT_RGBA("241f31"), SIT_RGBA("000000")  /* Dark */
   };
   const char *color_names[] = {
     NC_("Color name", "Very Light Blue"),
@@ -507,7 +507,7 @@ sit_color_chooser_widget_activate_color_customize (SitWidget  *widget,
 {
   SitColorChooserWidget *cc = SIT_COLOR_CHOOSER_WIDGET (widget);
   double red, green, blue, alpha;
-  GdkRGBA color;
+  SitRGBA color;
 
   g_variant_get (parameter, "(dddd)", &red, &green, &blue, &alpha);
   color.red = red;
@@ -529,7 +529,7 @@ sit_color_chooser_widget_activate_color_select (SitWidget  *widget,
                                                 GVariant   *parameter)
 {
   SitColorChooserWidget *cc = SIT_COLOR_CHOOSER_WIDGET (widget);
-  GdkRGBA color;
+  SitRGBA color;
   double red, green, blue, alpha;
 
   g_variant_get (parameter, "(dddd)", &red, &green, &blue, &alpha);
@@ -550,7 +550,7 @@ sit_color_chooser_widget_init (SitColorChooserWidget *cc)
   SitWidget *label;
   int i;
   double color[4];
-  GdkRGBA rgba;
+  SitRGBA rgba;
   GVariant *variant;
   GVariantIter iter;
   gboolean selected;
@@ -654,7 +654,7 @@ sit_color_chooser_widget_get_property (GObject    *object,
     {
     case PROP_RGBA:
       {
-        GdkRGBA color;
+        SitRGBA color;
 
         sit_color_chooser_get_rgba (SIT_COLOR_CHOOSER (cc), &color);
         g_value_set_boxed (value, &color);
@@ -773,7 +773,7 @@ sit_color_chooser_widget_class_init (SitColorChooserWidgetClass *class)
 
 static void
 sit_color_chooser_widget_get_rgba (SitColorChooser *chooser,
-                                   GdkRGBA         *color)
+                                   SitRGBA         *color)
 {
   SitColorChooserWidget *cc = SIT_COLOR_CHOOSER_WIDGET (chooser);
 
@@ -795,7 +795,7 @@ sit_color_chooser_widget_get_rgba (SitColorChooser *chooser,
 
 static void
 add_custom_color (SitColorChooserWidget *cc,
-                  const GdkRGBA         *color)
+                  const SitRGBA         *color)
 {
   SitWidget *widget;
   SitWidget *p;
@@ -831,13 +831,13 @@ add_custom_color (SitColorChooserWidget *cc,
 
 static void
 sit_color_chooser_widget_set_rgba (SitColorChooser *chooser,
-                                   const GdkRGBA   *color)
+                                   const SitRGBA   *color)
 {
   SitColorChooserWidget *cc = SIT_COLOR_CHOOSER_WIDGET (chooser);
   SitWidget *swatch;
   SitWidget *w;
 
-  GdkRGBA c;
+  SitRGBA c;
 
   for (w = sit_widget_get_first_child (cc->palette);
        w != NULL;
@@ -853,7 +853,7 @@ sit_color_chooser_widget_set_rgba (SitColorChooser *chooser,
           sit_color_swatch_get_rgba (SIT_COLOR_SWATCH (swatch), &c);
           if (!cc->use_alpha)
             c.alpha = color->alpha;
-          if (gdk_rgba_equal (color, &c))
+          if (sit_rgba_equal (color, &c))
             {
               select_swatch (cc, SIT_COLOR_SWATCH (swatch));
               return;
@@ -869,7 +869,7 @@ sit_color_chooser_widget_add_palette (SitColorChooser *chooser,
                                       SitOrientation   orientation,
                                       int              colors_per_line,
                                       int              n_colors,
-                                      GdkRGBA         *colors)
+                                      SitRGBA         *colors)
 {
   SitColorChooserWidget *cc = SIT_COLOR_CHOOSER_WIDGET (chooser);
 

@@ -42,7 +42,7 @@
  *   <img alt="An example SitPageSetupUnixDialog" src="pagesetupdialog.png">
  * </picture>
  *
- * It can be used very much like any other GTK dialog, at the
+ * It can be used very much like any other SIT dialog, at the
  * cost of the portability offered by the high-level printing
  * API in [class@Sit.PrintOperation].
  *
@@ -92,7 +92,7 @@ struct _SitPageSetupUnixDialogClass
 };
 
 
-/* Keep these in line with SitListStores defined in gtkpagesetupunixprintdialog.ui */
+/* Keep these in line with SitListStores defined in sitpagesetupunixprintdialog.ui */
 enum {
   PRINTER_LIST_COL_NAME,
   PRINTER_LIST_COL_PRINTER,
@@ -149,7 +149,7 @@ sit_page_setup_unix_dialog_class_init (SitPageSetupUnixDialogClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/print/ui/sitpagesetupunixdialog.ui");
+                                               "/org/sinty/sit/print/ui/sitpagesetupunixdialog.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitPageSetupUnixDialog, printer_combo);
   sit_widget_class_bind_template_child (widget_class, SitPageSetupUnixDialog, paper_size_combo);

@@ -24,7 +24,7 @@
  * The base class for event controllers.
  *
  * These are ancillary objects associated to widgets, which react
- * to `GdkEvents`, and possibly trigger actions as a consequence.
+ * to `SitEvents`, and possibly trigger actions as a consequence.
  *
  * Event controllers are added to a widget with
  * [method@Sit.Widget.add_controller]. It is rarely necessary to
@@ -64,7 +64,7 @@ struct _SitEventControllerPrivate
   SitPropagationLimit limit;
   char *name;
   SitWidget *target;
-  GdkEvent *event;
+  SitEvent *event;
   unsigned int name_is_static : 1;
 };
 
@@ -90,14 +90,14 @@ sit_event_controller_unset_widget (SitEventController *self)
 
 static gboolean
 sit_event_controller_filter_event_default (SitEventController *self,
-                                           GdkEvent           *event)
+                                           SitEvent           *event)
 {
   return FALSE;
 }
 
 static gboolean
 sit_event_controller_handle_event_default (SitEventController *self,
-                                           GdkEvent           *event,
+                                           SitEvent           *event,
                                            double              x,
                                            double              y)
 {
@@ -199,7 +199,7 @@ sit_event_controller_class_init (SitEventControllerClass *klass)
   /**
    * SitEventController:widget:
    *
-   * The widget receiving the `GdkEvents` that the controller will handle.
+   * The widget receiving the `SitEvents` that the controller will handle.
    */
   properties[PROP_WIDGET] =
       g_param_spec_object ("widget", NULL, NULL,
@@ -287,7 +287,7 @@ same_native (SitWidget *widget,
 
 static gboolean
 sit_event_controller_filter_event (SitEventController *controller,
-                                   GdkEvent           *event,
+                                   SitEvent           *event,
                                    SitWidget          *target)
 {
   SitEventControllerPrivate *priv;
@@ -342,7 +342,7 @@ sit_event_controller_filter_crossing (SitEventController    *controller,
 /*< private >
  * sit_event_controller_handle_event:
  * @controller: a `SitEventController`
- * @event: a `GdkEvent`
+ * @event: a `SitEvent`
  * @target: the target widget
  * @x: event position in widget coordinates, or 0 if not a pointer event
  * @y: event position in widget coordinates, or 0 if not a pointer event
@@ -355,7 +355,7 @@ sit_event_controller_filter_crossing (SitEventController    *controller,
  */
 gboolean
 sit_event_controller_handle_event (SitEventController *controller,
-                                   GdkEvent           *event,
+                                   SitEvent           *event,
                                    SitWidget          *target,
                                    double              x,
                                    double              y)
@@ -375,13 +375,13 @@ sit_event_controller_handle_event (SitEventController *controller,
   controller_class = SIT_EVENT_CONTROLLER_GET_CLASS (controller);
 
   priv->target = g_object_ref (target);
-  priv->event = gdk_event_ref (event);
+  priv->event = sit_event_ref (event);
 
   g_object_ref (controller);
   retval = controller_class->handle_event (controller, event, x, y);
 
   g_clear_object (&priv->target);
-  g_clear_pointer (&priv->event, gdk_event_unref);
+  g_clear_pointer (&priv->event, sit_event_unref);
   g_object_unref (controller);
 
   return retval;
@@ -639,7 +639,7 @@ sit_event_controller_get_target (SitEventController *controller)
  * Returns: (nullable) (transfer none): the event that is currently
  *   handled by @controller
  */
-GdkEvent *
+SitEvent *
 sit_event_controller_get_current_event (SitEventController *controller)
 {
   SitEventControllerPrivate *priv = sit_event_controller_get_instance_private (controller);
@@ -664,7 +664,7 @@ sit_event_controller_get_current_event_time (SitEventController *controller)
   SitEventControllerPrivate *priv = sit_event_controller_get_instance_private (controller);
 
   if (priv->event)
-    return gdk_event_get_time (priv->event);
+    return sit_event_get_time (priv->event);
 
   return 0;
 }
@@ -681,13 +681,13 @@ sit_event_controller_get_current_event_time (SitEventController *controller)
  * Returns: (nullable) (transfer none): device of the event is
  *   currently handled by @controller
  */
-GdkDevice *
+SitDevice *
 sit_event_controller_get_current_event_device (SitEventController *controller)
 {
   SitEventControllerPrivate *priv = sit_event_controller_get_instance_private (controller);
 
   if (priv->event)
-    return gdk_event_get_device (priv->event);
+    return sit_event_get_device (priv->event);
 
   return NULL;
 }
@@ -703,13 +703,13 @@ sit_event_controller_get_current_event_device (SitEventController *controller)
  *
  * Returns: modifier state of the event is currently handled by @controller
  */
-GdkModifierType
+SitModifierType
 sit_event_controller_get_current_event_state (SitEventController *controller)
 {
   SitEventControllerPrivate *priv = sit_event_controller_get_instance_private (controller);
 
   if (priv->event)
-    return gdk_event_get_modifier_state (priv->event);
+    return sit_event_get_modifier_state (priv->event);
 
   return 0;
 }

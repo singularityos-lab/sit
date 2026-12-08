@@ -19,18 +19,18 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
 
-void                    sit_drop_begin_event                    (GdkDrop                *drop,
-                                                                 GdkEventType            event_type);
-void                    sit_drop_end_event                      (GdkDrop                *drop);
+void                    sit_drop_begin_event                    (SitDropOperation                *drop,
+                                                                 SitEventType            event_type);
+void                    sit_drop_end_event                      (SitDropOperation                *drop);
 
-gboolean                sit_drop_status                         (GdkDrop                *drop,
-                                                                 GdkDragAction           actions,
-                                                                 GdkDragAction           preferred_action);
+gboolean                sit_drop_status                         (SitDropOperation                *drop,
+                                                                 SitDragAction           actions,
+                                                                 SitDragAction           preferred_action);
 
 G_END_DECLS
 

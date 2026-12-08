@@ -43,7 +43,7 @@ sit_color_picker_pick (SitColorPicker      *picker,
   SIT_COLOR_PICKER_GET_INTERFACE (picker)->pick (picker, callback, user_data);
 }
 
-GdkRGBA *
+SitRGBA *
 sit_color_picker_pick_finish (SitColorPicker  *picker,
                               GAsyncResult    *res,
                               GError         **error)

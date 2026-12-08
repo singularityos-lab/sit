@@ -56,7 +56,7 @@ endforeach
 
 test_env = environment()
 test_env.set('SIT_A11Y', 'test')
-test_env.set('GSK_RENDERER', 'cairo')
+test_env.set('SIT_RENDERER', 'cairo')
 test_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 test_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
 test_env.set('GSETTINGS_BACKEND', 'memory')
@@ -74,14 +74,14 @@ foreach t : tests
     sources: test_srcs,
     c_args: test_cargs + test_extra_cargs,
     link_args: test_extra_ldflags,
-    dependencies: libgtk_dep,
+    dependencies: libsit_dep,
   )
 
   if test_extra_suites.contains('slow')
     test_timeout = 90
   endif
 
-  test(test_name, test_exe,
+  test('a11y ' + test_name, test_exe,
     args: [ '--tap', '-k' ],
     protocol: 'tap',
     timeout: test_timeout,
@@ -102,14 +102,14 @@ foreach t : internal_tests
     sources: test_srcs,
     c_args: test_cargs + test_extra_cargs + ['-DSIT_COMPILATION'],
     link_args: test_extra_ldflags,
-    dependencies: libgtk_static_dep,
+    dependencies: libsit_static_dep,
   )
 
   if test_extra_suites.contains('slow')
     test_timeout = 90
   endif
 
-  test(test_name, test_exe,
+  test('a11y ' + test_name, test_exe,
     args: [ '--tap', '-k' ],
     protocol: 'tap',
     timeout: test_timeout,

@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 
 #include "inspector/recording.h"
 

@@ -38,10 +38,10 @@ typedef struct _SitSignalListItemFactory SitSignalListItemFactory;
 typedef struct _SitSignalListItemFactoryClass SitSignalListItemFactoryClass;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_signal_list_item_factory_get_type   (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *    sit_signal_list_item_factory_new        (void);
 
 

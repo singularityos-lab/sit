@@ -75,7 +75,7 @@
 #include "sitbuilderprivate.h"
 #include "sitfilter.h"
 #include "sitprivate.h"
-#include "gsk/loaders/gskimageloaderprivate.h"
+#include "sit/render/loaders/sitimageloaderprivate.h"
 
 
 #include <glib/gi18n-lib.h>
@@ -754,7 +754,7 @@ sit_file_filter_add_image_formats (SitFileFilter *filter)
 
   array = g_ptr_array_new ();
 
-  mime_types = gsk_image_get_mime_types ();
+  mime_types = sit_image_get_mime_types ();
   for (gsize i = 0; mime_types[i] != NULL; i++)
     g_ptr_array_add (array, g_content_type_from_mime_type (mime_types[i]));
 

@@ -39,46 +39,46 @@ G_BEGIN_DECLS
 
 typedef struct _SitAppChooserWidget        SitAppChooserWidget;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_app_chooser_widget_get_type             (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *   sit_app_chooser_widget_new                  (const char          *content_type);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_show_default     (SitAppChooserWidget *self,
                                                            gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean      sit_app_chooser_widget_get_show_default     (SitAppChooserWidget *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_show_recommended (SitAppChooserWidget *self,
                                                            gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean      sit_app_chooser_widget_get_show_recommended (SitAppChooserWidget *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_show_fallback    (SitAppChooserWidget *self,
                                                            gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean      sit_app_chooser_widget_get_show_fallback    (SitAppChooserWidget *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_show_other       (SitAppChooserWidget *self,
                                                            gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean      sit_app_chooser_widget_get_show_other       (SitAppChooserWidget *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_show_all         (SitAppChooserWidget *self,
                                                            gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean      sit_app_chooser_widget_get_show_all         (SitAppChooserWidget *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_widget_set_default_text     (SitAppChooserWidget *self,
                                                            const char          *text);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char * sit_app_chooser_widget_get_default_text     (SitAppChooserWidget *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAppChooserWidget, g_object_unref)

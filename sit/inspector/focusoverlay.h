@@ -28,7 +28,7 @@ G_DECLARE_FINAL_TYPE (SitFocusOverlay, sit_focus_overlay, SIT, FOCUS_OVERLAY, Si
 
 SitInspectorOverlay *   sit_focus_overlay_new               (void);
 void                    sit_focus_overlay_set_color         (SitFocusOverlay    *self,
-                                                             const GdkRGBA      *color);
+                                                             const SitRGBA      *color);
 
 G_END_DECLS
 

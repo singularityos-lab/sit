@@ -26,7 +26,7 @@
 #include "sitsettingsprivate.h"
 #include "sittypebuiltins.h"
 #include "sitprivate.h"
-#include "gdkprofilerprivate.h"
+#include "sitprofilerprivate.h"
 
 /*
  * CSS nodes are the backbone of the SitStyleContext implementation and
@@ -67,7 +67,7 @@
  *   warrant their existence change.
  * - Keep the state of all your nodes up-to-date. This probably requires
  *   a ::state-flags-changed (and possibly ::direction-changed) handler,
- *   as well as code to update the state in other places. Note that GTK
+ *   as well as code to update the state in other places. Note that SIT
  *   does this automatically for the widget's main CSS node.
  * - The sibling ordering in the CSS node tree is supposed to correspond
  *   to the visible order of content: top-to-bottom and left-to-right.
@@ -486,7 +486,7 @@ sit_css_node_real_get_style_provider (SitCssNode *cssnode)
   return NULL;
 }
 
-static GdkFrameClock *
+static SitFrameClock *
 sit_css_node_real_get_frame_clock (SitCssNode *cssnode)
 {
   return NULL;
@@ -606,8 +606,8 @@ sit_css_node_class_init (SitCssNodeClass *klass)
 
   if (invalidated_nodes_counter == 0)
     {
-      invalidated_nodes_counter = gdk_profiler_define_int_counter ("invalidated-nodes", "CSS Node Invalidations");
-      created_styles_counter = gdk_profiler_define_int_counter ("created-styles", "CSS Style Creations");
+      invalidated_nodes_counter = sit_profiler_define_int_counter ("invalidated-nodes", "CSS Node Invalidations");
+      created_styles_counter = sit_profiler_define_int_counter ("created-styles", "CSS Style Creations");
     }
 }
 
@@ -634,7 +634,7 @@ sit_css_node_new (void)
   return g_object_new (SIT_TYPE_CSS_NODE, NULL);
 }
 
-static GdkFrameClock *
+static SitFrameClock *
 sit_css_node_get_frame_clock_or_null (SitCssNode *cssnode)
 {
   while (cssnode->parent)
@@ -646,13 +646,13 @@ sit_css_node_get_frame_clock_or_null (SitCssNode *cssnode)
 static gint64
 sit_css_node_get_timestamp (SitCssNode *cssnode)
 {
-  GdkFrameClock *frameclock;
+  SitFrameClock *frameclock;
 
   frameclock = sit_css_node_get_frame_clock_or_null (cssnode);
   if (frameclock == NULL)
     return 0;
 
-  return gdk_frame_clock_get_frame_time (frameclock);
+  return sit_frame_clock_get_frame_time (frameclock);
 }
 
 static void
@@ -1362,7 +1362,7 @@ sit_css_node_validate (SitCssNode *cssnode)
   gint64 timestamp;
   gint64 before G_GNUC_UNUSED;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   g_assert (cssnode->parent == NULL);
 
@@ -1370,11 +1370,11 @@ sit_css_node_validate (SitCssNode *cssnode)
 
   sit_css_node_validate_internal (cssnode, &filter, timestamp);
 
-  if (GDK_PROFILER_IS_RUNNING)
+  if (SIT_PROFILER_IS_RUNNING)
     {
-      gdk_profiler_end_mark (before,  "Validate CSS", "");
-      gdk_profiler_set_int_counter (invalidated_nodes_counter, invalidated_nodes);
-      gdk_profiler_set_int_counter (created_styles_counter, created_styles);
+      sit_profiler_end_mark (before,  "Validate CSS", "");
+      sit_profiler_set_int_counter (invalidated_nodes_counter, invalidated_nodes);
+      sit_profiler_set_int_counter (created_styles_counter, created_styles);
       invalidated_nodes = 0;
       created_styles = 0;
     }

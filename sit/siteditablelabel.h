@@ -27,19 +27,19 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_EDITABLE_LABEL (sit_editable_label_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitEditableLabel, sit_editable_label, SIT, EDITABLE_LABEL, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_editable_label_new            (const char       *str);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_editable_label_get_editing    (SitEditableLabel *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_editable_label_start_editing  (SitEditableLabel *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_editable_label_stop_editing   (SitEditableLabel *self,
                                                          gboolean          commit);
 

@@ -32,34 +32,34 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FILTER_LIST_MODEL (sit_filter_list_model_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFilterListModel, sit_filter_list_model, SIT, FILTER_LIST_MODEL, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFilterListModel *    sit_filter_list_model_new               (GListModel             *model,
                                                                  SitFilter              *filter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_filter_list_model_set_filter        (SitFilterListModel     *self,
                                                                  SitFilter              *filter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFilter *             sit_filter_list_model_get_filter        (SitFilterListModel     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_filter_list_model_set_model         (SitFilterListModel     *self,
                                                                  GListModel             *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_filter_list_model_get_model         (SitFilterListModel     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_filter_list_model_set_incremental   (SitFilterListModel     *self,
                                                                  gboolean                incremental);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_filter_list_model_get_incremental   (SitFilterListModel     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_filter_list_model_get_pending       (SitFilterListModel     *self);
 
-GDK_AVAILABLE_IN_4_20
+SIT_AVAILABLE_IN_4_20
 gboolean                sit_filter_list_model_get_watch_items   (SitFilterListModel     *self);
-GDK_AVAILABLE_IN_4_20
+SIT_AVAILABLE_IN_4_20
 void                    sit_filter_list_model_set_watch_items   (SitFilterListModel     *self,
                                                                  gboolean                watch_items);
 

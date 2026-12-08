@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -39,13 +39,13 @@
 #include "sitprivate.h"
 
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
 #include "sitimcontextwaylandprivate.h"
 #endif
 
-#ifdef GDK_WINDOWING_BROADWAY
-#include "broadway/gdkbroadway.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "broadway/sitbroadway.h"
 #include "sitimcontextbroadway.h"
 #endif
 
@@ -53,9 +53,9 @@
 
 
 
-#define SIMPLE_ID     "gtk-im-context-simple"
+#define SIMPLE_ID     "sit-im-context-simple"
 #define ALT_SIMPLE_ID "simple"
-#define NONE_ID       "gtk-im-context-none"
+#define NONE_ID       "sit-im-context-none"
 #define ALT_NONE_ID   "none"
 
 /**
@@ -91,14 +91,14 @@ _sit_im_module_create (const char *context_id)
 }
 
 static gboolean
-match_backend (GdkDisplay *display,
+match_backend (SitDisplay *display,
                const char *context_id)
 {
   if (g_strcmp0 (context_id, "wayland") == 0)
     {
-#ifdef GDK_WINDOWING_WAYLAND
-      return GDK_IS_WAYLAND_DISPLAY (display) &&
-             gdk_wayland_display_query_registry (display,
+#ifdef SIT_WINDOWING_WAYLAND
+      return SIT_IS_WAYLAND_DISPLAY (display) &&
+             sit_wayland_display_query_registry (display,
                                                  "zwp_text_input_manager_v3");
 #else
       return FALSE;
@@ -106,8 +106,8 @@ match_backend (GdkDisplay *display,
     }
 
   if (g_strcmp0 (context_id, "broadway") == 0)
-#ifdef GDK_WINDOWING_BROADWAY
-    return GDK_IS_BROADWAY_DISPLAY (display);
+#ifdef SIT_WINDOWING_BROADWAY
+    return SIT_IS_BROADWAY_DISPLAY (display);
 #else
     return FALSE;
 #endif
@@ -125,7 +125,7 @@ match_backend (GdkDisplay *display,
 }
 
 static const char *
-lookup_immodule (GdkDisplay  *display,
+lookup_immodule (SitDisplay  *display,
                  char       **immodules_list)
 {
   guint i;
@@ -166,7 +166,7 @@ lookup_immodule (GdkDisplay  *display,
  * Returns: the context ID (will never be %NULL)
  */
 const char *
-_sit_im_module_get_default_context_id (GdkDisplay *display)
+_sit_im_module_get_default_context_id (SitDisplay *display)
 {
   const char *context_id = NULL;
   const char *envvar;
@@ -199,7 +199,7 @@ _sit_im_module_get_default_context_id (GdkDisplay *display)
 
   /* Check if the certain immodule is set in XSETTINGS. */
   settings = sit_settings_get_for_display (display);
-  g_object_get (G_OBJECT (settings), "gtk-im-module", &tmp, NULL);
+  g_object_get (G_OBJECT (settings), "sit-im-module", &tmp, NULL);
   if (tmp)
     {
       char **immodules;
@@ -223,7 +223,7 @@ _sit_im_module_get_default_context_id (GdkDisplay *display)
         return context_id;
     }
 
-  g_error ("GTK was run without any IM module being present. This must not happen.");
+  g_error ("SIT was run without any IM module being present. This must not happen.");
 
   return SIMPLE_ID;
 }
@@ -255,10 +255,10 @@ sit_im_modules_init (void)
   sit_im_module_ensure_extension_point ();
 
   g_type_ensure (sit_im_context_simple_get_type ());
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
   g_type_ensure (sit_im_context_wayland_get_type ());
 #endif
-#ifdef GDK_WINDOWING_BROADWAY
+#ifdef SIT_WINDOWING_BROADWAY
   g_type_ensure (sit_im_context_broadway_get_type ());
 #endif
 

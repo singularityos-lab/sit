@@ -9,9 +9,9 @@ foreach flag: common_cflags
 endforeach
 
 
-libgtkreftestprivate = library('gtkreftestprivate',
+libsitreftestprivate = library('sitreftestprivate',
   sources: [ 'reftest-compare.c', 'reftest-module.c', 'reftest-snapshot.c', ],
-  dependencies: libgtk_dep,
+  dependencies: libsit_dep,
   c_args: reftest_cflags)
 
 libreftest = library('reftest',
@@ -26,9 +26,9 @@ libreftest = library('reftest',
     'textview-tags.c',
     'animation-direction.c',
   ],
-  link_with: libgtkreftestprivate,
+  link_with: libsitreftestprivate,
   c_args: reftest_cflags,
-  dependencies : libgtk_dep)
+  dependencies : libsit_dep)
 
 tcdata = configuration_data()
 tcdata.set('libexecdir', join_paths(get_option('prefix'), get_option('libexecdir')))
@@ -40,18 +40,18 @@ tcdata.set('libexecdir', join_paths(get_option('prefix'), get_option('libexecdir
 #    configuration : tcdata)
 #endforeach
 
-sit_reftest = executable('gtk-reftest',
-  sources: 'gtk-reftest.c',
+sit_reftest = executable('sit-reftest',
+  sources: 'sit-reftest.c',
   c_args: common_cflags,
-  link_with : [libgtkreftestprivate, libreftest],
-  dependencies : libgtk_dep,
+  link_with : [libsitreftestprivate, libreftest],
+  dependencies : libsit_dep,
 )
 
 image_compare = executable('image-compare',
   sources: 'image-compare.c',
   c_args: common_cflags,
-  link_with : [libgtkreftestprivate, libreftest],
-  dependencies : libgtk_dep)
+  link_with : [libsitreftestprivate, libreftest],
+  dependencies : libsit_dep)
 # Installed data (TODO)
 
 testdata = [
@@ -323,9 +323,9 @@ testdata = [
   'glarea-gl-only.css',
   'glarea-gl-only.ref.ui',
   'glarea-gl-only.ui',
-  'gtk-image-effect-inherit.css',
-  'gtk-image-effect-inherit.ref.ui',
-  'gtk-image-effect-inherit.ui',
+  'sit-image-effect-inherit.css',
+  'sit-image-effect-inherit.ref.ui',
+  'sit-image-effect-inherit.ui',
   'gradient-hard-stop.css',
   'gradient-hard-stop.ref.ui',
   'gradient-hard-stop.ui',
@@ -349,9 +349,9 @@ testdata = [
   'grid-spacing3.css',
   'grid-spacing3.ref.ui',
   'grid-spacing3.ui',
-  'gtk-icontheme-sizing.css',
-  'gtk-icontheme-sizing.ref.ui',
-  'gtk-icontheme-sizing.ui',
+  'sit-icontheme-sizing.css',
+  'sit-icontheme-sizing.ref.ui',
+  'sit-icontheme-sizing.ui',
   'hbox-with-ellipsizing-label.ref.ui',
   'hbox-with-ellipsizing-label.ui',
   'hbox-with-ellipsizing-wrapping-label.ref.ui',

@@ -33,8 +33,8 @@ struct _SitA11yOverlay
 {
   SitInspectorOverlay parent_instance;
 
-  GdkRGBA recommend_color;
-  GdkRGBA error_color;
+  SitRGBA recommend_color;
+  SitRGBA error_color;
 
   GArray *context;
 };
@@ -355,7 +355,7 @@ recurse_child_widgets (SitA11yOverlay *self,
   if (severity != FIX_SEVERITY_GOOD)
     {
       int width, height;
-      GdkRGBA color;
+      SitRGBA color;
 
       width = sit_widget_get_width (widget);
       height = sit_widget_get_height (widget);
@@ -376,9 +376,9 @@ recurse_child_widgets (SitA11yOverlay *self,
           int toplevel_width, toplevel_height;
           PangoLayout *layout;
           PangoRectangle extents;
-          GdkRGBA black = { 0, 0, 0, 1 };
+          SitRGBA black = { 0, 0, 0, 1 };
           float widths[4] = { 1, 1, 1, 1 };
-          GdkRGBA colors[4] = {
+          SitRGBA colors[4] = {
             { 0, 0, 0, 1 },
             { 0, 0, 0, 1 },
             { 0, 0, 0, 1 },
@@ -419,7 +419,7 @@ recurse_child_widgets (SitA11yOverlay *self,
                                                                   bounds.origin.y - over.origin.y));
 
           sit_snapshot_append_border (snapshot,
-                                       &GSK_ROUNDED_RECT_INIT (0, 0,
+                                       &SIT_ROUNDED_RECT_INIT (0, 0,
                                                                extents.width, extents.height),
                                       widths, colors);
           sit_snapshot_append_color (snapshot, &color,
@@ -462,7 +462,7 @@ recurse_child_widgets (SitA11yOverlay *self,
 static void
 sit_a11y_overlay_snapshot (SitInspectorOverlay *overlay,
                            SitSnapshot         *snapshot,
-                           GskRenderNode       *node,
+                           SitRenderNode       *node,
                            SitWidget           *widget)
 {
   SitA11yOverlay *self = SIT_A11Y_OVERLAY (overlay);
@@ -498,8 +498,8 @@ sit_a11y_overlay_class_init (SitA11yOverlayClass *klass)
 static void
 sit_a11y_overlay_init (SitA11yOverlay *self)
 {
-  self->recommend_color = (GdkRGBA) { 0.0, 0.5, 1.0, 0.2 };
-  self->error_color = (GdkRGBA) { 1.0, 0.0, 0.0, 0.2 };
+  self->recommend_color = (SitRGBA) { 0.0, 0.5, 1.0, 0.2 };
+  self->error_color = (SitRGBA) { 1.0, 0.0, 0.0, 0.2 };
 
   self->context = g_array_new (FALSE, FALSE, sizeof (SitAccessibleRole));
 }

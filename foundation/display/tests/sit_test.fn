@@ -1,0 +1,284 @@
+package sit.display
+
+import sit.glib
+import std.bytes
+
+extern c fn rgbaText(rgba *const f32) *u8 as sit_rgba_to_string
+
+extern c fn rgbaEqual(left *const f32, right *const f32) i32 as sit_rgba_equal
+
+extern c fn keyvalName(keyval u32) *const u8 as sit_keyval_name
+
+extern c fn keyvalFromName(name *const u8) u32 as sit_keyval_from_name
+
+extern c fn keyvalToUpper(keyval u32) u32 as sit_keyval_to_upper
+
+extern c fn keyvalToUnicode(keyval u32) u32 as sit_keyval_to_unicode
+
+extern c fn intersect(
+    left *const NativeRectangle,
+    right *const NativeRectangle,
+    result *NativeRectangle
+) i32 as sit_rectangle_intersect
+
+extern c fn unite(
+    left *const NativeRectangle,
+    right *const NativeRectangle,
+    result *NativeRectangle
+) void as sit_rectangle_union
+
+extern c fn containsPoint(
+    area *const NativeRectangle,
+    x i32,
+    y i32
+) i32 as sit_rectangle_contains_point
+
+extern c fn removeFile(path *const u8) i32 as g_remove
+
+// Mirrors the native SitRectangle layout.
+@layout(c)
+struct NativeRectangle {
+    // Holds the left edge.
+    X i32
+    // Holds the top edge.
+    Y i32
+    // Holds the width.
+    Width i32
+    // Holds the height.
+    Height i32
+}
+
+fn colour() *f32 {
+    // SAFETY: four zeroed floats are handed to the caller.
+    unsafe {
+        return pointerCast<*f32>(glib.ZeroedMemory(16))
+    }
+}
+
+fn release(pointer *f32) void {
+    // SAFETY: the storage came from ZeroedMemory and is released once.
+    unsafe {
+        glib.FreeMemory(pointerCast<*void>(pointer))
+    }
+}
+
+fn component(rgba *f32, index usize) f64 {
+    // SAFETY: rgba holds four floats.
+    unsafe {
+        return f64.From(*(rgba + index))
+    }
+}
+
+fn parsed(spec String) *f32 {
+    const rgba = colour()
+    const text = glib.NewCText(spec)
+    expect(ParseRgba(rgba, text.Pointer()))
+    rgba
+}
+
+fn described(rgba *f32) String {
+    // SAFETY: rgba holds four floats; the text is owned here.
+    unsafe {
+        return glib.TextFromFull(rgbaText(rgba))
+    }
+}
+
+test "colours parse from CSS and print back" {
+    const orange = parsed("#ff8000")
+    expect(component(orange, 0) == 1.0 && component(orange, 2) == 0.0)
+    expect(component(orange, 1) > 0.5 && component(orange, 1) < 0.51)
+    expect(component(orange, 3) == 1.0)
+    expect(described(orange) == "rgb(255,128,0)")
+    const glass = parsed("rgba(0, 0, 255, 0.5)")
+    expect(component(glass, 2) == 1.0 && component(glass, 3) == 0.5)
+    expect(described(glass) == "rgba(0,0,255,0.5)")
+    const named = parsed("orange")
+    expect(described(named) == "rgb(255,165,0)")
+    const again = parsed(described(glass))
+    // SAFETY: both colours hold four floats.
+    unsafe {
+        expect(rgbaEqual(glass, again) != 0)
+        expect(rgbaEqual(glass, orange) == 0)
+    }
+    release(orange)
+    release(glass)
+    release(named)
+    release(again)
+}
+
+test "malformed colours are refused" {
+    const rgba = colour()
+    for spec in ["", "#12", "rgb(1, 2)", "not-a-colour", "#gggggg"] {
+        const text = glib.NewCText(spec)
+        expect(!ParseRgba(rgba, text.Pointer()))
+    }
+    release(rgba)
+}
+
+fn named(keyval u32) String {
+    // SAFETY: the name is static data owned by SIT.
+    unsafe {
+        return glib.TextFromPointer(keyvalName(keyval))
+    }
+}
+
+fn byName(name String) u32 {
+    const text = glib.NewCText(name)
+    // SAFETY: the text outlives the call.
+    unsafe {
+        return keyvalFromName(text.Pointer())
+    }
+}
+
+test "keyvals change case and keep their names" {
+    expect(KeyvalToLower(65) == 97)
+    expect(KeyvalToLower(97) == 97)
+    expect(KeyvalToLower(192) == 224)
+    expect(KeyvalToLower(65293) == 65293)
+    // SAFETY: the conversions are pure.
+    unsafe {
+        expect(keyvalToUpper(224) == 192)
+        expect(keyvalToUnicode(byName("Agrave")) == 192)
+    }
+    expect(named(65293) == "Return")
+    expect(named(65307) == "Escape")
+    expect(byName("Return") == 65293)
+    expect(byName("space") == 32)
+    expect(byName("no-such-key") == 16777215)
+    expect(named(byName("F12")) == "F12")
+}
+
+fn area(x i32, y i32, width i32, height i32) NativeRectangle {
+    NativeRectangle {
+        X = x
+        Y = y
+        Width = width
+        Height = height
+    }
+}
+
+test "rectangles intersect, unite and contain points" {
+    var left = area(0, 0, 10, 10)
+    var right = area(5, 5, 10, 10)
+    var apart = area(20, 20, 2, 2)
+    var result = area(0, 0, 0, 0)
+    // SAFETY: every rectangle is a local value of the native layout.
+    unsafe {
+        const target = addressOf(result)
+        expect(intersect(addressOf(left), addressOf(right), target) != 0)
+        expect(result.X == 5 && result.Y == 5)
+        expect(result.Width == 5 && result.Height == 5)
+        expect(intersect(addressOf(left), addressOf(apart), target) == 0)
+        unite(addressOf(left), addressOf(apart), addressOf(result))
+        expect(result.X == 0 && result.Y == 0)
+        expect(result.Width == 22 && result.Height == 22)
+        expect(containsPoint(addressOf(left), 9, 9) != 0)
+        expect(containsPoint(addressOf(left), 10, 10) == 0)
+    }
+}
+
+test "modifier and drag masks match the native values" {
+    expect(ModifierTypeNoModifierMask() == 0)
+    expect(ModifierTypeShiftMask() == 1)
+    expect(ModifierTypeLockMask() == 2)
+    expect(ModifierTypeControlMask() == 4)
+    expect(ModifierTypeAltMask() == 8)
+    expect(ModifierTypeButton1Mask() == 256)
+    expect(ModifierTypeSuperMask() == 67108864)
+    expect(ModifierTypeHyperMask() == 134217728)
+    expect(ModifierTypeMetaMask() == 268435456)
+    expect(DragActionNone() == 0 && DragActionCopy() == 1)
+    expect(DragActionMove() == 2 && DragActionLink() == 4)
+    expect(DragActionAsk() == 8)
+}
+
+fn pixels() glib.NativeBytes {
+    const values = [
+        255, 0, 0, 255,
+        0, 255, 0, 255,
+        0, 0, 255, 255,
+        10, 20, 30, 255
+    ]
+    const made = bytes.NewBuilder(16) else {
+        panic("no builder")
+    }
+    var builder = made
+    for value in values {
+        const byte = u64.From(value) else {
+            panic("negative byte")
+        }
+        builder.WriteByte(byte) else {
+            panic("byte not written")
+        }
+    }
+    const data = builder.Finish() else {
+        panic("bytes not finished")
+    }
+    const native = glib.NewNativeBytes(data) else {
+        panic("no native bytes")
+    }
+    native
+}
+
+fn downloaded(texture Texture, format MemoryFormat) *u8 {
+    const target = glib.ZeroedMemory(16)
+    TextureDownloadInto(texture, format, target, 8)
+    target
+}
+
+fn at(data *u8, index usize) u8 {
+    // SAFETY: the buffer holds sixteen bytes.
+    unsafe {
+        return *(data + index)
+    }
+}
+
+fn free(data *u8) void {
+    // SAFETY: the storage came from ZeroedMemory and is released once.
+    unsafe {
+        glib.FreeMemory(pointerCast<*void>(data))
+    }
+}
+
+test "memory textures keep their pixels in any download format" {
+    const texture = NewMemoryTexture(2, 2, .R8G8B8A8, pixels(), 8)
+    expect(texture.GetWidth() == 2 && texture.GetHeight() == 2)
+    const same = downloaded(texture, .R8G8B8A8)
+    expect(at(same, 0) == 255 && at(same, 5) == 255 && at(same, 10) == 255)
+    expect(at(same, 12) == 10 && at(same, 13) == 20 && at(same, 14) == 30)
+    const swapped = downloaded(texture, .B8G8R8A8)
+    expect(at(swapped, 0) == 0 && at(swapped, 2) == 255)
+    expect(at(swapped, 12) == 30 && at(swapped, 14) == 10)
+    expect(at(swapped, 15) == 255)
+    free(same)
+    free(swapped)
+}
+
+test "a texture saved as PNG loads back with the same pixels" {
+    const name = "sit-sit-" + glib.UuidStringRandom() + ".png"
+    const path = glib.GetTmpDir() + "/" + name
+    const texture = NewMemoryTexture(2, 2, .R8G8B8A8, pixels(), 8)
+    expect(texture.SaveToPng(path))
+    match NewTextureFromFilename(path) {
+        Ok(loaded): {
+            expect(loaded.GetWidth() == 2 && loaded.GetHeight() == 2)
+            const data = downloaded(loaded, .R8G8B8A8)
+            expect(at(data, 0) == 255 && at(data, 1) == 0)
+            expect(at(data, 13) == 20 && at(data, 15) == 255)
+            free(data)
+        }
+        Err(error): fail(error.Message)
+    }
+    const pathText = glib.NewCText(path)
+    // SAFETY: the path is NUL-terminated.
+    unsafe {
+        expect(removeFile(pathText.Pointer()) == 0)
+    }
+    match NewTextureFromFilename(path) {
+        Ok(loaded): {
+            discard loaded
+            fail("a removed file was loaded")
+        }
+        Err(error): expect(error.Message != "")
+    }
+}

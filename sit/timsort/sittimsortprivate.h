@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 /* The maximum number of entries in a SitTimState's pending-runs stack.
  * This is enough to sort arrays of size up to about

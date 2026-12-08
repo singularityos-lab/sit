@@ -72,19 +72,19 @@ void            sit_secure_strfree      (char *str);
 /* Simple wrappers */
 
 static inline void *sit_secure_alloc (size_t length) {
-  return sit_secure_alloc_full ("gtk", length, SIT_SECURE_USE_FALLBACK);
+  return sit_secure_alloc_full ("sit", length, SIT_SECURE_USE_FALLBACK);
 }
 
 static inline void *sit_secure_realloc (void *p, size_t length) {
-  return sit_secure_realloc_full ("gtk", p, length, SIT_SECURE_USE_FALLBACK);
+  return sit_secure_realloc_full ("sit", p, length, SIT_SECURE_USE_FALLBACK);
 }
 
 static inline void *sit_secure_strdup (const char *str) {
-  return sit_secure_strdup_full ("gtk", str, SIT_SECURE_USE_FALLBACK);
+  return sit_secure_strdup_full ("sit", str, SIT_SECURE_USE_FALLBACK);
 }
 
 static inline void *sit_secure_strndup (const char *str, size_t length) {
-  return sit_secure_strndup_full ("gtk", str, length, SIT_SECURE_USE_FALLBACK);
+  return sit_secure_strndup_full ("sit", str, length, SIT_SECURE_USE_FALLBACK);
 }
 
 typedef struct {

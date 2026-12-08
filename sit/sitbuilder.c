@@ -80,14 +80,14 @@
  *
  * The target toolkit version(s) are described by `<requires>` elements,
  * the “lib” attribute specifies the widget library in question (currently
- * the only supported value is “gtk”) and the “version” attribute specifies
+ * the only supported value is “sit”) and the “version” attribute specifies
  * the target version in the form “`<major>`.`<minor>`”. `SitBuilder` will
  * error out if the version requirements are not met. For example:
  *
  * ```xml
  * <?xml version="1.0" encoding="UTF-8"?>
  * <interface domain="your-app">
- *   <requires lib="gtk" version="4.0" />
+ *   <requires lib="sit" version="4.0" />
  * </interface>
  * ```
  *
@@ -102,7 +102,7 @@
  *
  * Typically, the specific kind of object represented by an `<object>`
  * element is specified by the “class” attribute. If the type has not
- * been loaded yet, GTK tries to find the `get_type()` function from the
+ * been loaded yet, SIT tries to find the `get_type()` function from the
  * class name by applying heuristics. This works in most cases, but if
  * necessary, it is possible to specify the name of the `get_type()`
  * function explicitly with the "type-func" attribute. If your UI definition
@@ -112,7 +112,7 @@
  * Objects may be given a name with the “id” attribute, which allows the
  * application to retrieve them from the builder with
  * [method@Sit.Builder.get_object]. An id is also necessary to use the
- * object as property value in other parts of the UI definition. GTK
+ * object as property value in other parts of the UI definition. SIT
  * reserves ids starting and ending with `___` (three consecutive
  * underscores) for its own purposes.
  *
@@ -128,7 +128,7 @@
  * </object>
  * ```
  *
- * If the “translatable” attribute is set to a true value, GTK uses
+ * If the “translatable” attribute is set to a true value, SIT uses
  * `gettext()` (or `dgettext()` if the builder has a translation domain set)
  * to find a translation for the value. This happens before the value
  * is parsed, so it can be used for properties of any type, but it is
@@ -164,8 +164,8 @@
  * - flag types (can be specified by their C identifier or short name,
  *   optionally combined with “|” for bitwise OR, or a single integer value
  *   e.g., “SIT_INPUT_HINT_EMOJI|SIT_INPUT_HINT_LOWERCASE”, or “emoji|lowercase” or 520).
- * - colors (in the format understood by [method@Gdk.RGBA.parse])
- * - transforms (in the format understood by [func@Gsk.Transform.parse])
+ * - colors (in the format understood by [method@Sit.RGBA.parse])
+ * - transforms (in the format understood by [func@Sit.Transform.parse])
  * - Pango attribute lists (in the format understood by [method@Pango.AttrList.to_string])
  * - Pango tab arrays (in the format understood by [method@Pango.TabArray.to_string])
  * - Pango font descriptions (in the format understood by [func@Pango.FontDescription.from_string])
@@ -205,11 +205,11 @@
  *
  * Any object type that implements the [iface@Sit.Buildable] interface can
  * specify how children may be added to it. Since many objects and widgets that
- * are included with GTK already implement the `SitBuildable` interface,
+ * are included with SIT already implement the `SitBuildable` interface,
  * typically child objects can be added using the `<child>` element without
  * having to be concerned about the underlying implementation.
  *
- * See the [`SitWidget` documentation](class.Widget.html#gtkwidget-as-gtkbuildable)
+ * See the [`SitWidget` documentation](class.Widget.html#sitwidget-as-sitbuildable)
  * for many examples of using `SitBuilder` with widgets, including setting
  * child objects using the `<child>` element.
  *
@@ -265,13 +265,13 @@
  *
  * Please note that another way to set up bindings between objects in .ui files
  * is to use the `SitExpression` methodology. See the
- * [`SitExpression` documentation](class.Expression.html#gtkexpression-in-ui-files)
+ * [`SitExpression` documentation](class.Expression.html#sitexpression-in-ui-files)
  * for more information.
  *
  * ### Internal children
  *
  * Sometimes it is necessary to refer to widgets which have implicitly
- * been constructed by GTK as part of a composite widget, to set
+ * been constructed by SIT as part of a composite widget, to set
  * properties on them or to add further children (e.g. the content area
  * of a `SitDialog`). This can be achieved by setting the “internal-child”
  * property of the `<child>` element to a true value. Note that `SitBuilder`
@@ -372,7 +372,7 @@
  * ## Templates
  *
  * When describing a [class@Sit.Widget], you can use the `<template>` tag to
- * describe a UI bound to a specific widget type. GTK will automatically load
+ * describe a UI bound to a specific widget type. SIT will automatically load
  * the UI definition when instantiating the type, and bind children and
  * signal handlers to instance fields and function symbols.
  *
@@ -736,7 +736,7 @@ sit_builder_get_parameters (SitBuilder         *builder,
           continue;
         }
       else if (G_IS_PARAM_SPEC_OBJECT (prop->pspec) &&
-               (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != GDK_TYPE_TEXTURE) &&
+               (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != SIT_TYPE_TEXTURE) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != SIT_TYPE_SHORTCUT_TRIGGER) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != SIT_TYPE_SHORTCUT_ACTION) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != G_TYPE_FILE))
@@ -805,7 +805,7 @@ object_get_id (GObject *object)
   if (SIT_IS_BUILDABLE (object))
     return sit_buildable_get_buildable_id (SIT_BUILDABLE (object));
   else
-    return g_object_get_data (object, "gtk-builder-id");
+    return g_object_get_data (object, "sit-builder-id");
 }
 
 static GObject *
@@ -851,7 +851,7 @@ object_set_id (GObject     *object,
   if (SIT_IS_BUILDABLE (object))
     sit_buildable_set_buildable_id (SIT_BUILDABLE (object), id);
   else
-    g_object_set_data_full (object, "gtk-builder-id", g_strdup (id), g_free);
+    g_object_set_data_full (object, "sit-builder-id", g_strdup (id), g_free);
 }
 
 void
@@ -2174,7 +2174,7 @@ _sit_builder_finish (SitBuilder  *builder,
  * so it need not be initialised beforehand.
  *
  * Can handle char, uchar, boolean, int, uint, long,
- * ulong, enum, flags, float, double, string, `GdkRGBA` and
+ * ulong, enum, flags, float, double, string, `SitRGBA` and
  * `SitAdjustment` type values.
  *
  * Upon errors %FALSE will be returned and @error will be
@@ -2469,11 +2469,11 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
       }
       break;
     case G_TYPE_BOXED:
-      if (G_VALUE_HOLDS (value, GDK_TYPE_RGBA))
+      if (G_VALUE_HOLDS (value, SIT_TYPE_RGBA))
         {
-          GdkRGBA rgba = { 0 };
+          SitRGBA rgba = { 0 };
 
-          if (gdk_rgba_parse (&rgba, string))
+          if (sit_rgba_parse (&rgba, string))
             g_value_set_boxed (value, &rgba);
           else
             {
@@ -2485,11 +2485,11 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
               ret = FALSE;
             }
         }
-      else if (G_VALUE_HOLDS (value, GDK_TYPE_CONTENT_FORMATS))
+      else if (G_VALUE_HOLDS (value, SIT_TYPE_CONTENT_FORMATS))
         {
-          GdkContentFormats *formats;
+          SitContentFormats *formats;
 
-          formats = gdk_content_formats_parse (string);
+          formats = sit_content_formats_parse (string);
           if (formats)
             g_value_take_boxed (value, formats);
           else
@@ -2497,16 +2497,16 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
               g_set_error (error,
                            SIT_BUILDER_ERROR,
                            SIT_BUILDER_ERROR_INVALID_VALUE,
-                           "Could not parse GdkContentFormats '%s'",
+                           "Could not parse SitContentFormats '%s'",
                            string);
               ret = FALSE;
             }
         }
-      else if (G_VALUE_HOLDS (value, GSK_TYPE_TRANSFORM))
+      else if (G_VALUE_HOLDS (value, SIT_TYPE_TRANSFORM))
         {
-          GskTransform *transform;
+          SitTransform *transform;
 
-          if (gsk_transform_parse (string, &transform))
+          if (sit_transform_parse (string, &transform))
             g_value_take_boxed (value, transform);
           else
             {
@@ -2614,13 +2614,13 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
       break;
     case G_TYPE_OBJECT:
     case G_TYPE_INTERFACE:
-      if (G_VALUE_HOLDS (value, GDK_TYPE_PAINTABLE) ||
-          G_VALUE_HOLDS (value, GDK_TYPE_TEXTURE))
+      if (G_VALUE_HOLDS (value, SIT_TYPE_PAINTABLE) ||
+          G_VALUE_HOLDS (value, SIT_TYPE_TEXTURE))
         {
           GObject *object = g_hash_table_lookup (priv->objects, string);
           char *filename;
           GError *tmp_error = NULL;
-          GdkTexture *texture = NULL;
+          SitTexture *texture = NULL;
 
           if (object)
             {
@@ -2644,7 +2644,7 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
           filename = _sit_builder_get_resource_path (builder, string);
           if (filename != NULL)
             {
-              texture = gdk_texture_new_from_resource (filename);
+              texture = sit_texture_new_from_resource (filename);
             }
           else
             {
@@ -2652,7 +2652,7 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
 
               filename = _sit_builder_get_absolute_filename (builder, string);
               file = g_file_new_for_path (filename);
-              texture = gdk_texture_new_from_file (file, &tmp_error);
+              texture = sit_texture_new_from_file (file, &tmp_error);
               g_object_unref (file);
             }
 
@@ -2663,7 +2663,7 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
               g_warning ("Could not load image '%s': %s", string, tmp_error->message);
               g_error_free (tmp_error);
 
-              texture = gdk_texture_new_from_resource (IMAGE_MISSING_RESOURCE_PATH);
+              texture = sit_texture_new_from_resource (IMAGE_MISSING_RESOURCE_PATH);
             }
 
           g_value_take_object (value, texture);
@@ -3008,7 +3008,7 @@ sit_builder_get_type_from_name (SitBuilder  *builder,
 GQuark
 sit_builder_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-builder-error-quark");
+  return g_quark_from_static_string ("sit-builder-error-quark");
 }
 
 char *

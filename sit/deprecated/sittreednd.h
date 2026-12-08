@@ -33,7 +33,7 @@ G_BEGIN_DECLS
  * and can be consumed via sit_tree_get_row_drag_data().
  */
 #define SIT_TYPE_TREE_ROW_DATA (sit_tree_row_data_get_type ())
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GType             sit_tree_row_data_get_type (void) G_GNUC_CONST;
 
 
@@ -66,31 +66,31 @@ struct _SitTreeDragSourceIface
   gboolean     (* row_draggable)        (SitTreeDragSource   *drag_source,
                                          SitTreePath         *path);
 
-  GdkContentProvider * (* drag_data_get)(SitTreeDragSource   *drag_source,
+  SitContentProvider * (* drag_data_get)(SitTreeDragSource   *drag_source,
                                          SitTreePath         *path);
 
   gboolean     (* drag_data_delete)     (SitTreeDragSource *drag_source,
                                          SitTreePath       *path);
 };
 
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource)
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource)
 GType           sit_tree_drag_source_get_type   (void) G_GNUC_CONST;
 
 /* Returns whether the given row can be dragged */
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource)
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource)
 gboolean sit_tree_drag_source_row_draggable    (SitTreeDragSource *drag_source,
                                                 SitTreePath       *path);
 
 /* Deletes the given row, or returns FALSE if it can't */
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource)
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource)
 gboolean sit_tree_drag_source_drag_data_delete (SitTreeDragSource *drag_source,
                                                 SitTreePath       *path);
 
 /* Fills in selection_data with type selection_data->target based on
  * the row denoted by path, returns TRUE if it does anything
  */
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource)
-GdkContentProvider *
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource)
+SitContentProvider *
          sit_tree_drag_source_drag_data_get    (SitTreeDragSource *drag_source,
                                                 SitTreePath       *path);
 
@@ -128,20 +128,20 @@ struct _SitTreeDragDestIface
                                        const GValue      *value);
 };
 
-GDK_DEPRECATED_IN_4_10_FOR(SitDropTarget)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropTarget)
 GType           sit_tree_drag_dest_get_type   (void) G_GNUC_CONST;
 
 /* Inserts a row before dest which contains data in selection_data,
  * or returns FALSE if it can't
  */
-GDK_DEPRECATED_IN_4_10_FOR(SitDropTarget)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropTarget)
 gboolean sit_tree_drag_dest_drag_data_received (SitTreeDragDest   *drag_dest,
 						SitTreePath       *dest,
 						const GValue      *value);
 
 
 /* Returns TRUE if we can drop before path; path may not exist. */
-GDK_DEPRECATED_IN_4_10_FOR(SitDropTarget)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropTarget)
 gboolean sit_tree_drag_dest_row_drop_possible  (SitTreeDragDest   *drag_dest,
 						SitTreePath       *dest_path,
 						const GValue      *value);
@@ -150,11 +150,11 @@ gboolean sit_tree_drag_dest_row_drop_possible  (SitTreeDragDest   *drag_dest,
 /* The selection data would normally have target type SIT_TREE_MODEL_ROW in this
  * case. If the target is wrong these functions return FALSE.
  */
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource and SitDropTarget)
-GdkContentProvider *
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource and SitDropTarget)
+SitContentProvider *
          sit_tree_create_row_drag_content      (SitTreeModel      *tree_model,
 						SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(SitDragSource and SitDropTarget)
+SIT_DEPRECATED_IN_4_10_FOR(SitDragSource and SitDropTarget)
 gboolean sit_tree_get_row_drag_data            (const GValue      *value,
 						SitTreeModel     **tree_model,
 						SitTreePath      **path);

@@ -50,7 +50,7 @@ push_recursion_check (SitWidget       *widget,
   gboolean in_measure = FALSE;
 
   if (recursion_check_quark == 0)
-    recursion_check_quark = g_quark_from_static_string ("gtk-size-request-in-progress");
+    recursion_check_quark = g_quark_from_static_string ("sit-size-request-in-progress");
 
   in_measure = GPOINTER_TO_INT (g_object_get_qdata (G_OBJECT (widget), recursion_check_quark));
 

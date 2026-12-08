@@ -1,7 +1,7 @@
 /* GTK - The GIMP Toolkit
  * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
  *
- * SitSpinButton widget for GTK+
+ * SitSpinButton widget for SIT
  * Copyright (C) 1998 Lars Hamann and Stefan Jeske
  *
  * This library is free software; you can redistribute it and/or
@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -97,109 +97,109 @@ typedef enum
 
 typedef struct _SitSpinButton              SitSpinButton;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_spin_button_get_type           (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_configure          (SitSpinButton  *spin_button,
                                                     SitAdjustment  *adjustment,
                                                     double          climb_rate,
                                                     guint           digits);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*      sit_spin_button_new                (SitAdjustment  *adjustment,
                                                     double          climb_rate,
                                                     guint           digits);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*      sit_spin_button_new_with_range     (double   min,
                                                     double   max,
                                                     double   step);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void            sit_spin_button_set_activates_default (SitSpinButton *spin_button,
                                                        gboolean       activates_default);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 gboolean        sit_spin_button_get_activates_default (SitSpinButton *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_adjustment     (SitSpinButton  *spin_button,
                                                     SitAdjustment  *adjustment);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment*  sit_spin_button_get_adjustment     (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_digits         (SitSpinButton  *spin_button,
                                                     guint           digits);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint           sit_spin_button_get_digits         (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_increments     (SitSpinButton  *spin_button,
                                                     double          step,
                                                     double          page);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_get_increments     (SitSpinButton  *spin_button,
                                                     double         *step,
                                                     double         *page);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_range          (SitSpinButton  *spin_button,
                                                     double          min,
                                                     double          max);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_get_range          (SitSpinButton  *spin_button,
                                                     double         *min,
                                                     double         *max);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double          sit_spin_button_get_value          (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int             sit_spin_button_get_value_as_int   (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_value          (SitSpinButton  *spin_button,
                                                     double          value);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_update_policy  (SitSpinButton  *spin_button,
                                                     SitSpinButtonUpdatePolicy  policy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSpinButtonUpdatePolicy sit_spin_button_get_update_policy (SitSpinButton *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_numeric        (SitSpinButton  *spin_button,
                                                     gboolean        numeric);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_spin_button_get_numeric        (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_spin               (SitSpinButton  *spin_button,
                                                     SitSpinType     direction,
                                                     double          increment);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_wrap           (SitSpinButton  *spin_button,
                                                     gboolean        wrap);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_spin_button_get_wrap           (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_snap_to_ticks  (SitSpinButton  *spin_button,
                                                     gboolean        snap_to_ticks);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_spin_button_get_snap_to_ticks  (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_set_climb_rate     (SitSpinButton  *spin_button,
                                                     double          climb_rate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double          sit_spin_button_get_climb_rate     (SitSpinButton  *spin_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_spin_button_update             (SitSpinButton  *spin_button);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSpinButton, g_object_unref)

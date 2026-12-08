@@ -34,7 +34,7 @@ struct _SitInspectorClipboard
 {
   SitWidget parent;
 
-  GdkDisplay *display;
+  SitDisplay *display;
 
   SitWidget *swin;
 
@@ -64,10 +64,10 @@ load_gtype_value (GObject      *source,
   const GValue *value;
   GError *error = NULL;
 
-  if (GDK_IS_CLIPBOARD (source))
-    value = gdk_clipboard_read_value_finish (GDK_CLIPBOARD (source), res, &error);
-  else if (GDK_IS_DROP (source))
-    value = gdk_drop_read_value_finish (GDK_DROP (source), res, &error);
+  if (SIT_IS_CLIPBOARD (source))
+    value = sit_clipboard_read_value_finish (SIT_CLIPBOARD (source), res, &error);
+  else if (SIT_IS_DROP_OPERATION (source))
+    value = sit_drop_operation_read_value_finish (SIT_DROP_OPERATION (source), res, &error);
   else
     g_assert_not_reached ();
 
@@ -86,18 +86,18 @@ load_gtype (SitDataViewer *viewer,
 {
   GObject *data_source = g_object_get_data (G_OBJECT (viewer), "data-source");
 
-  if (GDK_IS_CLIPBOARD (data_source))
+  if (SIT_IS_CLIPBOARD (data_source))
     {
-      gdk_clipboard_read_value_async (GDK_CLIPBOARD (data_source),
+      sit_clipboard_read_value_async (SIT_CLIPBOARD (data_source),
                                       GPOINTER_TO_SIZE (gtype),
                                       G_PRIORITY_DEFAULT,
                                       cancellable,
                                       load_gtype_value,
                                       g_object_ref (viewer));
     }
-  else if (GDK_IS_DROP (data_source))
+  else if (SIT_IS_DROP_OPERATION (data_source))
     {
-      gdk_drop_read_value_async (GDK_DROP (data_source),
+      sit_drop_operation_read_value_async (SIT_DROP_OPERATION (data_source),
                                  GPOINTER_TO_SIZE (gtype),
                                  G_PRIORITY_DEFAULT,
                                  cancellable,
@@ -122,10 +122,10 @@ load_mime_type_stream (GObject      *source,
   GError *error = NULL;
   const char *mime_type;
 
-  if (GDK_IS_CLIPBOARD (source))
-    stream = gdk_clipboard_read_finish (GDK_CLIPBOARD (source), res, &mime_type, &error);
-  else if (GDK_IS_DROP (source))
-    stream = gdk_drop_read_finish (GDK_DROP (source), res, &mime_type, &error);
+  if (SIT_IS_CLIPBOARD (source))
+    stream = sit_clipboard_read_finish (SIT_CLIPBOARD (source), res, &mime_type, &error);
+  else if (SIT_IS_DROP_OPERATION (source))
+    stream = sit_drop_operation_read_finish (SIT_DROP_OPERATION (source), res, &mime_type, &error);
   else
     g_assert_not_reached ();
 
@@ -144,18 +144,18 @@ load_mime_type (SitDataViewer *viewer,
 {
   GObject *data_source = g_object_get_data (G_OBJECT (viewer), "data-source");
 
-  if (GDK_IS_CLIPBOARD (data_source))
+  if (SIT_IS_CLIPBOARD (data_source))
     {
-      gdk_clipboard_read_async (GDK_CLIPBOARD (data_source),
+      sit_clipboard_read_async (SIT_CLIPBOARD (data_source),
                                 (const char *[2]) { mime_type, NULL },
                                 G_PRIORITY_DEFAULT,
                                 cancellable,
                                 load_mime_type_stream,
                                 g_object_ref (viewer));
     }
-  else if (GDK_IS_DROP (data_source))
+  else if (SIT_IS_DROP_OPERATION (data_source))
     {
-      gdk_drop_read_async (GDK_DROP (data_source),
+      sit_drop_operation_read_async (SIT_DROP_OPERATION (data_source),
                            (const char *[2]) { mime_type, NULL },
                            G_PRIORITY_DEFAULT,
                            cancellable,
@@ -208,7 +208,7 @@ add_content_type_row (SitInspectorClipboard *self,
   g_object_set_data (G_OBJECT (viewer), "data-source", data_source);
   sit_box_append (SIT_BOX (vbox), viewer);
 
-  if (GDK_IS_CLIPBOARD (data_source))
+  if (SIT_IS_CLIPBOARD (data_source))
     {
       button = sit_toggle_button_new_with_label (_("Show"));
       sit_widget_set_halign (button, SIT_ALIGN_END);
@@ -256,7 +256,7 @@ clear_formats (SitInspectorClipboard *self,
 static void
 init_formats (SitInspectorClipboard *self,
               SitListBox            *list,
-              GdkContentFormats     *formats,
+              SitContentFormats     *formats,
               GObject               *data_source)
 {
   const char * const *mime_types;
@@ -265,11 +265,11 @@ init_formats (SitInspectorClipboard *self,
 
   clear_formats (self, list);
 
-  gtypes = gdk_content_formats_get_gtypes (formats, &n);
+  gtypes = sit_content_formats_get_gtypes (formats, &n);
   for (i = 0; i < n; i++)
     add_content_type_row (self, list, g_type_name (gtypes[i]), data_source, G_CALLBACK (load_gtype), GSIZE_TO_POINTER (gtypes[i]));
 
-  mime_types = gdk_content_formats_get_mime_types (formats, &n);
+  mime_types = sit_content_formats_get_mime_types (formats, &n);
   for (i = 0; i < n; i++)
     add_content_type_row (self, list, mime_types[i], data_source, G_CALLBACK (load_mime_type), (gpointer) mime_types[i]);
 }
@@ -277,45 +277,45 @@ init_formats (SitInspectorClipboard *self,
 static void
 init_info (SitInspectorClipboard *self,
            SitLabel              *label,
-           GdkClipboard          *clipboard)
+           SitClipboard          *clipboard)
 {
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
 
-  formats = gdk_clipboard_get_formats (clipboard);
-  if (gdk_content_formats_get_gtypes (formats, NULL) == NULL &&
-      gdk_content_formats_get_mime_types (formats, NULL) == NULL)
+  formats = sit_clipboard_get_formats (clipboard);
+  if (sit_content_formats_get_gtypes (formats, NULL) == NULL &&
+      sit_content_formats_get_mime_types (formats, NULL) == NULL)
     {
       sit_label_set_text (label, C_("clipboard", "empty"));
       return;
     }
 
-  if (gdk_clipboard_is_local (clipboard))
+  if (sit_clipboard_is_local (clipboard))
     sit_label_set_text (label, C_("clipboard", "local"));
   else
     sit_label_set_text (label, C_("clipboard", "remote"));
 }
 
 static void
-clipboard_notify (GdkClipboard          *clipboard,
+clipboard_notify (SitClipboard          *clipboard,
                   GParamSpec            *pspec,
                   SitInspectorClipboard *self)
 {
   if (g_str_equal (pspec->name, "formats"))
     {
-      init_formats (self, SIT_LIST_BOX (self->clipboard_formats), gdk_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
+      init_formats (self, SIT_LIST_BOX (self->clipboard_formats), sit_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
     }
 
   init_info (self, SIT_LABEL (self->clipboard_info), clipboard);
 }
 
 static void
-primary_notify (GdkClipboard          *clipboard,
+primary_notify (SitClipboard          *clipboard,
                 GParamSpec            *pspec,
                 SitInspectorClipboard *self)
 {
   if (g_str_equal (pspec->name, "formats"))
     {
-      init_formats (self, SIT_LIST_BOX (self->primary_formats), gdk_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
+      init_formats (self, SIT_LIST_BOX (self->primary_formats), sit_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
     }
 
   init_info (self, SIT_LABEL (self->primary_info), clipboard);
@@ -336,13 +336,13 @@ on_drop_enter (SitDropControllerMotion *motion,
                double                   y,
                SitInspectorClipboard   *self)
 {
-  GdkDrop *drop = sit_drop_controller_motion_get_drop (motion);
+  SitDropOperation *drop = sit_drop_controller_motion_get_drop (motion);
 
   g_object_weak_ref (G_OBJECT (drop), drop_done, self);
 
-  init_formats (self, SIT_LIST_BOX (self->dnd_formats), gdk_drop_get_formats (drop), G_OBJECT (drop));
+  init_formats (self, SIT_LIST_BOX (self->dnd_formats), sit_drop_operation_get_formats (drop), G_OBJECT (drop));
 
-  if (gdk_drop_get_drag (drop))
+  if (sit_drop_operation_get_drag (drop))
     sit_label_set_text (SIT_LABEL (self->dnd_info), C_("clipboard", "local"));
   else
     sit_label_set_text (SIT_LABEL (self->dnd_info), C_("clipboard", "remote"));
@@ -351,15 +351,15 @@ on_drop_enter (SitDropControllerMotion *motion,
 static void
 sit_inspector_clipboard_unset_display (SitInspectorClipboard *self)
 {
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
 
   if (self->display == NULL)
     return;
 
-  clipboard = gdk_display_get_clipboard (self->display);
+  clipboard = sit_display_get_clipboard (self->display);
   g_signal_handlers_disconnect_by_func (clipboard, clipboard_notify, self);
 
-  clipboard = gdk_display_get_primary_clipboard (self->display);
+  clipboard = sit_display_get_primary_clipboard (self->display);
   g_signal_handlers_disconnect_by_func (clipboard, primary_notify, self);
 }
 
@@ -389,7 +389,7 @@ sit_inspector_clipboard_class_init (SitInspectorClipboardClass *klass)
 
   object_class->dispose = sit_inspector_clipboard_dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/clipboard.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/clipboard.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorClipboard, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorClipboard, dnd_formats);
   sit_widget_class_bind_template_child (widget_class, SitInspectorClipboard, dnd_info);
@@ -405,9 +405,9 @@ sit_inspector_clipboard_class_init (SitInspectorClipboardClass *klass)
 
 void
 sit_inspector_clipboard_set_display (SitInspectorClipboard *self,
-                                     GdkDisplay            *display)
+                                     SitDisplay            *display)
 {
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
 
   sit_inspector_clipboard_unset_display (self);
 
@@ -416,14 +416,14 @@ sit_inspector_clipboard_set_display (SitInspectorClipboard *self,
   if (display == NULL)
     return;
 
-  clipboard = gdk_display_get_clipboard (display);
+  clipboard = sit_display_get_clipboard (display);
   g_signal_connect (clipboard, "notify", G_CALLBACK (clipboard_notify), self);
-  init_formats (self, SIT_LIST_BOX (self->clipboard_formats), gdk_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
+  init_formats (self, SIT_LIST_BOX (self->clipboard_formats), sit_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
   init_info (self, SIT_LABEL (self->clipboard_info), clipboard);
 
-  clipboard = gdk_display_get_primary_clipboard (display);
+  clipboard = sit_display_get_primary_clipboard (display);
   g_signal_connect (clipboard, "notify", G_CALLBACK (primary_notify), self);
-  init_formats (self, SIT_LIST_BOX (self->primary_formats), gdk_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
+  init_formats (self, SIT_LIST_BOX (self->primary_formats), sit_clipboard_get_formats (clipboard), G_OBJECT (clipboard));
   init_info (self, SIT_LABEL (self->primary_info), clipboard);
 }
 

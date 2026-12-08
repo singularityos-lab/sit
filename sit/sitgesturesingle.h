@@ -38,35 +38,35 @@ G_BEGIN_DECLS
 typedef struct _SitGestureSingle SitGestureSingle;
 typedef struct _SitGestureSingleClass SitGestureSingleClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_gesture_single_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_single_get_touch_only (SitGestureSingle *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_gesture_single_set_touch_only (SitGestureSingle *gesture,
                                                gboolean          touch_only);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_gesture_single_get_exclusive  (SitGestureSingle *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_gesture_single_set_exclusive  (SitGestureSingle *gesture,
                                                gboolean          exclusive);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint       sit_gesture_single_get_button     (SitGestureSingle *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_gesture_single_set_button     (SitGestureSingle *gesture,
                                                guint             button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint       sit_gesture_single_get_current_button
                                               (SitGestureSingle *gesture);
 
-GDK_AVAILABLE_IN_ALL
-GdkEventSequence * sit_gesture_single_get_current_sequence
+SIT_AVAILABLE_IN_ALL
+SitEventSequence * sit_gesture_single_get_current_sequence
                                               (SitGestureSingle *gesture);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGestureSingle, g_object_unref)

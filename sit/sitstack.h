@@ -69,113 +69,113 @@ typedef enum {
   SIT_STACK_TRANSITION_TYPE_ROTATE_LEFT_RIGHT
 } SitStackTransitionType;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                  sit_stack_page_get_type            (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *            sit_stack_page_get_child           (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_page_get_visible         (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_visible         (SitStackPage           *self,
                                                            gboolean                visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_page_get_needs_attention (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_needs_attention (SitStackPage           *self,
                                                            gboolean                setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_page_get_use_underline   (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_use_underline   (SitStackPage           *self,
                                                            gboolean                setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *           sit_stack_page_get_name            (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_name            (SitStackPage           *self,
                                                             const char            *setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *           sit_stack_page_get_title           (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_title           (SitStackPage           *self,
                                                            const char             *setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *           sit_stack_page_get_icon_name       (SitStackPage           *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_page_set_icon_name       (SitStackPage           *self,
                                                            const char             *setting);
 
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                  sit_stack_get_type                (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *            sit_stack_new                     (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStackPage *         sit_stack_add_child               (SitStack               *stack,
                                                           SitWidget              *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStackPage *         sit_stack_add_named               (SitStack               *stack,
                                                           SitWidget              *child,
                                                           const char             *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStackPage *         sit_stack_add_titled              (SitStack               *stack,
                                                           SitWidget              *child,
                                                           const char             *name,
                                                           const char             *title);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_remove                  (SitStack               *stack,
                                                           SitWidget              *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStackPage *         sit_stack_get_page                (SitStack               *stack,
                                                           SitWidget              *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *            sit_stack_get_child_by_name       (SitStack               *stack,
                                                           const char             *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_visible_child       (SitStack               *stack,
                                                           SitWidget              *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *            sit_stack_get_visible_child       (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_visible_child_name  (SitStack               *stack,
                                                           const char             *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_stack_get_visible_child_name  (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_visible_child_full  (SitStack               *stack,
                                                           const char             *name,
                                                           SitStackTransitionType  transition);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_hhomogeneous        (SitStack               *stack,
                                                           gboolean                hhomogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_get_hhomogeneous        (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_vhomogeneous        (SitStack               *stack,
                                                           gboolean                vhomogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_get_vhomogeneous        (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_transition_duration (SitStack               *stack,
                                                           guint                   duration);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                  sit_stack_get_transition_duration (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_transition_type     (SitStack               *stack,
                                                           SitStackTransitionType  transition);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStackTransitionType sit_stack_get_transition_type     (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_get_transition_running  (SitStack               *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_stack_set_interpolate_size    (SitStack *stack,
                                                           gboolean  interpolate_size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_stack_get_interpolate_size    (SitStack *stack);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionModel *    sit_stack_get_pages               (SitStack *stack);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitStack, g_object_unref)

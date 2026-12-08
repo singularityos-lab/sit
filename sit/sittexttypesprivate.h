@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -65,11 +65,11 @@ extern G_GNUC_INTERNAL const SitTextLineSegmentClass sit_text_child_type;
 
 #define SIT_TEXT_UNKNOWN_CHAR 0xFFFC
 #define SIT_TEXT_UNKNOWN_CHAR_UTF8_LEN 3
-GDK_AVAILABLE_IN_ALL
-const char *sit_text_unknown_char_utf8_gtk_tests_only (void);
+SIT_AVAILABLE_IN_ALL
+const char *sit_text_unknown_char_utf8_sit_tests_only (void);
 extern const char _sit_text_unknown_char_utf8[SIT_TEXT_UNKNOWN_CHAR_UTF8_LEN+1];
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_byte_begins_utf8_char (const char *byte);
 
 G_END_DECLS

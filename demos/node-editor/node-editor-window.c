@@ -21,11 +21,11 @@
 
 #include "node-editor-window.h"
 
-#include "gtkrendererpaintableprivate.h"
+#include "sitrendererpaintableprivate.h"
 
-#include "gsk/gskrendernodeparserprivate.h"
-#ifdef GDK_WINDOWING_BROADWAY
-#include "gsk/broadway/gskbroadwayrenderer.h"
+#include "sit/render/sitrendernodeparserprivate.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "sit/render/broadway/sitbroadwayrenderer.h"
 #endif
 
 #include <glib/gstdio.h>
@@ -85,7 +85,7 @@ struct _NodeEditorWindow
 
   SitWidget *renderer_listbox;
   GListStore *renderers;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   GFile *file;
   GFileMonitor *file_monitor;
@@ -146,8 +146,8 @@ text_buffer_remove_all_tags (SitTextBuffer *buffer)
 }
 
 static void
-deserialize_error_func (const GskParseLocation *start_location,
-                        const GskParseLocation *end_location,
+deserialize_error_func (const SitParseLocation *start_location,
+                        const SitParseLocation *end_location,
                         const GError           *error,
                         gpointer                user_data)
 {
@@ -334,7 +334,7 @@ mark_autosave_as_safe (void)
 }
 
 static void
-after_paint (GdkFrameClock    *clock,
+after_paint (SitFrameClock    *clock,
              NodeEditorWindow *self)
 {
   if (self->mark_as_safe_pending)
@@ -349,33 +349,33 @@ reload (NodeEditorWindow *self)
 {
   char *text;
   GBytes *bytes;
-  GskRenderNode *big_node;
+  SitRenderNode *big_node;
 
   mark_autosave_as_unsafe ();
 
   text = get_current_text (self->text_buffer);
   bytes = g_bytes_new_take (text, strlen (text));
 
-  g_clear_pointer (&self->node, gsk_render_node_unref);
+  g_clear_pointer (&self->node, sit_render_node_unref);
 
   /* If this is too slow, go fix the parser performance */
-  self->node = gsk_render_node_deserialize (bytes, deserialize_error_func, self);
+  self->node = sit_render_node_deserialize (bytes, deserialize_error_func, self);
 
   if (self->node && self->zoom_level != 0)
     {
-      GskTransform *transform;
+      SitTransform *transform;
       float scale;
 
       scale = zoom_levels [self->zoom_level];
 
-      transform = gsk_transform_scale (NULL, scale, scale);
-      big_node = gsk_transform_node_new (self->node, transform);
+      transform = sit_transform_scale (NULL, scale, scale);
+      big_node = sit_transform_node_new (self->node, transform);
 
-      gsk_transform_unref (transform);
+      sit_transform_unref (transform);
     }
   else if (self->node)
     {
-      big_node = gsk_render_node_ref (self->node);
+      big_node = sit_render_node_ref (self->node);
     }
   else
     {
@@ -387,12 +387,12 @@ reload (NodeEditorWindow *self)
     {
       /* XXX: Is this code necessary or can we have API to turn nodes into paintables? */
       SitSnapshot *snapshot;
-      GdkPaintable *paintable;
+      SitPaintable *paintable;
       graphene_rect_t bounds;
       guint i;
 
       snapshot = sit_snapshot_new ();
-      gsk_render_node_get_bounds (big_node, &bounds);
+      sit_render_node_get_bounds (big_node, &bounds);
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- bounds.origin.x, - bounds.origin.y));
       sit_snapshot_append_node (snapshot, big_node);
       paintable = sit_snapshot_free_to_paintable (snapshot, &bounds.size);
@@ -400,7 +400,7 @@ reload (NodeEditorWindow *self)
       g_clear_object (&paintable);
 
       snapshot = sit_snapshot_new ();
-      gsk_render_node_get_bounds (self->node, &bounds);
+      sit_render_node_get_bounds (self->node, &bounds);
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- bounds.origin.x, - bounds.origin.y));
       sit_snapshot_append_node (snapshot, self->node);
       paintable = sit_snapshot_free_to_paintable (snapshot, &bounds.size);
@@ -419,7 +419,7 @@ reload (NodeEditorWindow *self)
       sit_picture_set_paintable (SIT_PICTURE (self->picture), NULL);
     }
 
-  g_clear_pointer (&big_node, gsk_render_node_unref);
+  g_clear_pointer (&big_node, sit_render_node_unref);
 
   self->mark_as_safe_pending = TRUE;
 }
@@ -506,19 +506,19 @@ load_error (NodeEditorWindow *self,
 {
   PangoLayout *layout;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   GBytes *bytes;
 
   layout = sit_widget_create_pango_layout (SIT_WIDGET (self), error_message);
   pango_layout_set_width (layout, 300 * PANGO_SCALE);
   snapshot = sit_snapshot_new ();
-  sit_snapshot_append_layout (snapshot, layout, &(GdkRGBA) { 0.7, 0.13, 0.13, 1.0 });
+  sit_snapshot_append_layout (snapshot, layout, &(SitRGBA) { 0.7, 0.13, 0.13, 1.0 });
   node = sit_snapshot_free_to_node (snapshot);
-  bytes = gsk_render_node_serialize (node);
+  bytes = sit_render_node_serialize (node);
 
   load_bytes (self, bytes);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
   g_object_unref (layout);
 }
 
@@ -560,7 +560,7 @@ load_file_contents (NodeEditorWindow *self,
   return load_bytes (self, bytes);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 on_picture_drag_prepare_cb (SitDragSource    *source,
                             double            x,
                             double            y,
@@ -569,7 +569,7 @@ on_picture_drag_prepare_cb (SitDragSource    *source,
   if (self->node == NULL)
     return NULL;
 
-  return gdk_content_provider_new_typed (GSK_TYPE_RENDER_NODE, self->node);
+  return sit_content_provider_new_typed (SIT_TYPE_RENDER_NODE, self->node);
 }
 
 static void
@@ -579,19 +579,19 @@ on_picture_drop_read_done_cb (GObject      *source,
 {
   NodeEditorWindow *self = data;
   GOutputStream *stream = G_OUTPUT_STREAM (source);
-  GdkDrop *drop = g_object_get_data (source, "drop");
-  GdkDragAction action = 0;
+  SitDropOperation *drop = g_object_get_data (source, "drop");
+  SitDragAction action = 0;
   GBytes *bytes;
 
   if (g_output_stream_splice_finish (stream, res, NULL) >= 0)
     {
       bytes = g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (stream));
       if (load_bytes (self, bytes))
-        action = GDK_ACTION_COPY;
+        action = SIT_ACTION_COPY;
     }
 
   g_object_unref (self);
-  gdk_drop_finish (drop, action);
+  sit_drop_operation_finish (drop, action);
   g_object_unref (drop);
   return;
 }
@@ -602,15 +602,15 @@ on_picture_drop_read_cb (GObject      *source,
                          gpointer      data)
 {
   NodeEditorWindow *self = data;
-  GdkDrop *drop = GDK_DROP (source);
+  SitDropOperation *drop = SIT_DROP_OPERATION (source);
   GInputStream *input;
   GOutputStream *output;
 
-  input = gdk_drop_read_finish (drop, res, NULL, NULL);
+  input = sit_drop_operation_read_finish (drop, res, NULL, NULL);
   if (input == NULL)
     {
       g_object_unref (self);
-      gdk_drop_finish (drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (drop, SIT_ACTION_NONE);
       return;
     }
 
@@ -631,13 +631,13 @@ on_picture_drop_read_cb (GObject      *source,
 
 static gboolean
 on_picture_drop_cb (SitDropTargetAsync *dest,
-                    GdkDrop            *drop,
+                    SitDropOperation            *drop,
                     double              x,
                     double              y,
                     NodeEditorWindow   *self)
 {
-  gdk_drop_read_async (drop,
-                       (const char *[2]) { "application/x-gtk-render-node", NULL },
+  sit_drop_operation_read_async (drop,
+                       (const char *[2]) { "application/x-sit-render-node", NULL },
                        G_PRIORITY_DEFAULT,
                        NULL,
                        on_picture_drop_read_cb,
@@ -803,40 +803,40 @@ save_cb (SitWidget        *button,
   g_object_unref (dialog);
 }
 
-static GskRenderNode *
+static SitRenderNode *
 create_node (NodeEditorWindow *self)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   paintable = sit_picture_get_paintable (SIT_PICTURE (self->picture));
   if (paintable == NULL ||
-      gdk_paintable_get_intrinsic_width (paintable) <= 0 ||
-      gdk_paintable_get_intrinsic_height (paintable) <= 0)
+      sit_paintable_get_intrinsic_width (paintable) <= 0 ||
+      sit_paintable_get_intrinsic_height (paintable) <= 0)
     return NULL;
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable, snapshot, gdk_paintable_get_intrinsic_width (paintable), gdk_paintable_get_intrinsic_height (paintable));
+  sit_paintable_snapshot (paintable, snapshot, sit_paintable_get_intrinsic_width (paintable), sit_paintable_get_intrinsic_height (paintable));
   node = sit_snapshot_free_to_node (snapshot);
 
   return node;
 }
 
-static GdkTexture *
+static SitTexture *
 create_texture (NodeEditorWindow *self)
 {
-  GskRenderer *renderer;
-  GskRenderNode *node;
-  GdkTexture *texture;
+  SitRenderer *renderer;
+  SitRenderNode *node;
+  SitTexture *texture;
 
   node = create_node (self);
   if (node == NULL)
     return NULL;
 
   renderer = sit_native_get_renderer (sit_widget_get_native (SIT_WIDGET (self)));
-  texture = gsk_renderer_render_texture (renderer, node, NULL);
-  gsk_render_node_unref (node);
+  texture = sit_renderer_render_texture (renderer, node, NULL);
+  sit_render_node_unref (node);
 
   return texture;
 }
@@ -853,7 +853,7 @@ cairo_serializer_write (gpointer             user_data,
 }
 
 static GBytes *
-create_svg (GskRenderNode  *node,
+create_svg (SitRenderNode  *node,
             GError        **error)
 {
   cairo_surface_t *surface;
@@ -861,7 +861,7 @@ create_svg (GskRenderNode  *node,
   graphene_rect_t bounds;
   GByteArray *array;
 
-  gsk_render_node_get_bounds (node, &bounds);
+  sit_render_node_get_bounds (node, &bounds);
   array = g_byte_array_new ();
 
   surface = cairo_svg_surface_create_for_stream (cairo_serializer_write,
@@ -872,7 +872,7 @@ create_svg (GskRenderNode  *node,
   cairo_surface_set_device_offset (surface, -bounds.origin.x, -bounds.origin.y);
 
   cr = cairo_create (surface);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_destroy (cr);
 
   cairo_surface_finish (surface);
@@ -893,32 +893,32 @@ create_svg (GskRenderNode  *node,
 }
 #endif
 
-static GdkTexture *
+static SitTexture *
 create_cairo_texture (NodeEditorWindow *self)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   SitSnapshot *snapshot;
-  GskRenderer *renderer;
-  GskRenderNode *node;
-  GdkTexture *texture;
+  SitRenderer *renderer;
+  SitRenderNode *node;
+  SitTexture *texture;
 
   paintable = sit_picture_get_paintable (SIT_PICTURE (self->picture));
   if (paintable == NULL ||
-      gdk_paintable_get_intrinsic_width (paintable) <= 0 ||
-      gdk_paintable_get_intrinsic_height (paintable) <= 0)
+      sit_paintable_get_intrinsic_width (paintable) <= 0 ||
+      sit_paintable_get_intrinsic_height (paintable) <= 0)
     return NULL;
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable, snapshot, gdk_paintable_get_intrinsic_width (paintable), gdk_paintable_get_intrinsic_height (paintable));
+  sit_paintable_snapshot (paintable, snapshot, sit_paintable_get_intrinsic_width (paintable), sit_paintable_get_intrinsic_height (paintable));
   node = sit_snapshot_free_to_node (snapshot);
   if (node == NULL)
     return NULL;
 
-  renderer = gsk_cairo_renderer_new ();
-  gsk_renderer_realize_for_display (renderer, sit_widget_get_display (SIT_WIDGET (self)), NULL);
+  renderer = sit_cairo_renderer_new ();
+  sit_renderer_realize_for_display (renderer, sit_widget_get_display (SIT_WIDGET (self)), NULL);
 
-  texture = gsk_renderer_render_texture (renderer, node, NULL);
-  gsk_render_node_unref (node);
-  gsk_renderer_unrealize (renderer);
+  texture = sit_renderer_render_texture (renderer, node, NULL);
+  sit_render_node_unref (node);
+  sit_renderer_unrealize (renderer);
   g_object_unref (renderer);
 
   return texture;
@@ -949,7 +949,7 @@ export_image_response_cb (GObject      *source,
                           void         *user_data)
 {
   SitFileDialog *dialog = SIT_FILE_DIALOG (source);
-  GskRenderNode *node = user_data;
+  SitRenderNode *node = user_data;
   GFile *file;
   char *uri;
   GBytes *bytes;
@@ -957,7 +957,7 @@ export_image_response_cb (GObject      *source,
   file = sit_file_dialog_save_finish (dialog, result, NULL);
   if (file == NULL)
     {
-      gsk_render_node_unref (node);
+      sit_render_node_unref (node);
       return;
     }
 
@@ -982,27 +982,27 @@ export_image_response_cb (GObject      *source,
   else
 #endif
     {
-      GdkTexture *texture;
-      GskRenderer *renderer;
+      SitTexture *texture;
+      SitRenderer *renderer;
 
-      renderer = gsk_gl_renderer_new ();
-      if (!gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL))
+      renderer = sit_gl_renderer_new ();
+      if (!sit_renderer_realize_for_display (renderer, sit_display_get_default (), NULL))
         {
           g_object_unref (renderer);
-          renderer = gsk_cairo_renderer_new ();
-          if (!gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL))
+          renderer = sit_cairo_renderer_new ();
+          if (!sit_renderer_realize_for_display (renderer, sit_display_get_default (), NULL))
             {
               g_assert_not_reached ();
             }
         }
-      texture = gsk_renderer_render_texture (renderer, node, NULL);
-      gsk_renderer_unrealize (renderer);
+      texture = sit_renderer_render_texture (renderer, node, NULL);
+      sit_renderer_unrealize (renderer);
       g_object_unref (renderer);
 
       if (g_str_has_suffix (uri, "tiff"))
-        bytes = gdk_texture_save_to_tiff_bytes (texture);
+        bytes = sit_texture_save_to_tiff_bytes (texture);
       else
-        bytes = gdk_texture_save_to_png_bytes (texture);
+        bytes = sit_texture_save_to_png_bytes (texture);
       g_object_unref (texture);
     }
   g_free (uri);
@@ -1019,7 +1019,7 @@ export_image_response_cb (GObject      *source,
                                            NULL);
       g_bytes_unref (bytes);
     }
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
   g_object_unref (file);
 }
 
@@ -1027,7 +1027,7 @@ static void
 export_image_cb (SitWidget        *button,
                  NodeEditorWindow *self)
 {
-  GskRenderNode *node;
+  SitRenderNode *node;
   SitFileDialog *dialog;
   SitFileFilter *filter;
   GListStore *filters;
@@ -1067,8 +1067,8 @@ static void
 clip_image_cb (SitWidget        *button,
                NodeEditorWindow *self)
 {
-  GdkTexture *texture;
-  GdkClipboard *clipboard;
+  SitTexture *texture;
+  SitClipboard *clipboard;
 
   texture = create_texture (self);
   if (texture == NULL)
@@ -1076,7 +1076,7 @@ clip_image_cb (SitWidget        *button,
 
   clipboard = sit_widget_get_clipboard (SIT_WIDGET (self));
 
-  gdk_clipboard_set_texture (clipboard, texture);
+  sit_clipboard_set_texture (clipboard, texture);
 
   g_object_unref (texture);
 }
@@ -1095,16 +1095,16 @@ testcase_name_entry_changed_cb (SitWidget        *button,
     sit_widget_set_sensitive (self->testcase_save_button, FALSE);
 }
 
-/* Returns the location where gsk test cases are stored in
- * the GTK testsuite, if we can determine it.
+/* Returns the location where sit test cases are stored in
+ * the SIT testsuite, if we can determine it.
  *
- * When running node editor outside of a GTK build, you can
+ * When running node editor outside of a SIT build, you can
  * set SIT_SOURCE_DIR to point it at the checkout.
  */
 static char *
 get_source_dir (void)
 {
-  const char *subdir = "testsuite/gsk/compare";
+  const char *subdir = "testsuite/render/compare";
   const char *source_dir;
   char *current_dir;
   char *dir;
@@ -1146,7 +1146,7 @@ testcase_save_clicked_cb (SitWidget        *button,
   char *png_file_name;
   char *png_file;
   char *text = NULL;
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
 
   node_file_name = g_strconcat (testcase_name, ".node", NULL);
@@ -1164,7 +1164,7 @@ testcase_save_clicked_cb (SitWidget        *button,
   else
     texture = create_texture (self);
 
-  if (!gdk_texture_save_to_png (texture, png_file))
+  if (!sit_texture_save_to_png (texture, png_file))
     {
       sit_label_set_label (SIT_LABEL (self->testcase_error_label),
                            "Could not save texture file");
@@ -1174,14 +1174,14 @@ testcase_save_clicked_cb (SitWidget        *button,
   text = get_current_text (self->text_buffer);
   {
     GBytes *bytes;
-    GskRenderNode *node;
+    SitRenderNode *node;
     gsize size;
 
     bytes = g_bytes_new_take (text, strlen (text) + 1);
-    node = gsk_render_node_deserialize (bytes, NULL, NULL);
+    node = sit_render_node_deserialize (bytes, NULL, NULL);
     g_bytes_unref (bytes);
-    bytes = gsk_render_node_serialize (node);
-    gsk_render_node_unref (node);
+    bytes = sit_render_node_serialize (node);
+    sit_render_node_unref (node);
     text = g_bytes_unref_to_data (bytes, &size);
   }
 
@@ -1219,15 +1219,15 @@ set_dark_mode (NodeEditorWindow *self,
     {
       SitInterfaceColorScheme color_scheme;
 
-      g_object_get (settings, "gtk-interface-color-scheme", &color_scheme, NULL);
+      g_object_get (settings, "sit-interface-color-scheme", &color_scheme, NULL);
       if (color_scheme == SIT_INTERFACE_COLOR_SCHEME_DARK)
         color_scheme = SIT_INTERFACE_COLOR_SCHEME_LIGHT;
       else
         color_scheme = SIT_INTERFACE_COLOR_SCHEME_DARK;
-      g_object_set (settings, "gtk-interface-color-scheme", color_scheme, NULL);
+      g_object_set (settings, "sit-interface-color-scheme", color_scheme, NULL);
     }
   else
-    sit_settings_reset_property (settings, "gtk-interface-color-scheme");
+    sit_settings_reset_property (settings, "sit-interface-color-scheme");
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_DARK_MODE]);
 }
@@ -1247,7 +1247,7 @@ node_editor_window_finalize (GObject *object)
 
   g_array_free (self->errors, TRUE);
 
-  g_clear_pointer (&self->node, gsk_render_node_unref);
+  g_clear_pointer (&self->node, sit_render_node_unref);
   g_clear_object (&self->renderers);
   g_clear_object (&self->file_monitor);
   g_clear_object (&self->file);
@@ -1257,20 +1257,20 @@ node_editor_window_finalize (GObject *object)
 
 static void
 node_editor_window_add_renderer (NodeEditorWindow *self,
-                                 GskRenderer      *renderer,
+                                 SitRenderer      *renderer,
                                  const char       *description)
 {
-  GdkPaintable *paintable;
-  GdkDisplay *display;
+  SitPaintable *paintable;
+  SitDisplay *display;
 
   display = sit_widget_get_display (SIT_WIDGET (self));
 
-  if (!gsk_renderer_realize_for_display (renderer, display, NULL))
+  if (!sit_renderer_realize_for_display (renderer, display, NULL))
     {
-      GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (self));
+      SitSurface *surface = sit_native_get_surface (SIT_NATIVE (self));
       g_assert (surface != NULL);
 
-      if (!gsk_renderer_realize (renderer, surface, NULL))
+      if (!sit_renderer_realize (renderer, surface, NULL))
         {
           g_object_unref (renderer);
           return;
@@ -1286,14 +1286,14 @@ node_editor_window_add_renderer (NodeEditorWindow *self,
 }
 
 static void
-update_paste_action (GdkClipboard *clipboard,
+update_paste_action (SitClipboard *clipboard,
                      GParamSpec   *pspec,
                      gpointer      data)
 {
   SitWidget *widget = SIT_WIDGET (data);
   gboolean has_node;
 
-  has_node = gdk_content_formats_contain_mime_type (gdk_clipboard_get_formats (clipboard), "application/x-gtk-render-node");
+  has_node = sit_content_formats_contain_mime_type (sit_clipboard_get_formats (clipboard), "application/x-sit-render-node");
 
   sit_widget_action_set_enabled (widget, "paste-node", has_node);
 }
@@ -1302,7 +1302,7 @@ static void
 node_editor_window_realize (SitWidget *widget)
 {
   NodeEditorWindow *self = NODE_EDITOR_WINDOW (widget);
-  GdkFrameClock *frameclock;
+  SitFrameClock *frameclock;
 
   SIT_WIDGET_CLASS (node_editor_window_parent_class)->realize (widget);
 
@@ -1312,20 +1312,20 @@ node_editor_window_realize (SitWidget *widget)
                                    "Default");
 #endif
   node_editor_window_add_renderer (self,
-                                   gsk_gl_renderer_new (),
+                                   sit_gl_renderer_new (),
                                    "OpenGL");
   node_editor_window_add_renderer (self,
-                                   gsk_vulkan_renderer_new (),
+                                   sit_vulkan_renderer_new (),
                                    "Vulkan");
-#ifdef GDK_WINDOWING_BROADWAY
+#ifdef SIT_WINDOWING_BROADWAY
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   node_editor_window_add_renderer (self,
-                                   gsk_broadway_renderer_new (),
+                                   sit_broadway_renderer_new (),
                                    "Broadway");
 G_GNUC_END_IGNORE_DEPRECATIONS
 #endif
   node_editor_window_add_renderer (self,
-                                   gsk_cairo_renderer_new (),
+                                   sit_cairo_renderer_new (),
                                    "Cairo");
 
   frameclock = sit_widget_get_frame_clock (widget);
@@ -1339,7 +1339,7 @@ static void
 node_editor_window_unrealize (SitWidget *widget)
 {
   NodeEditorWindow *self = NODE_EDITOR_WINDOW (widget);
-  GdkFrameClock *frameclock;
+  SitFrameClock *frameclock;
   guint i;
 
   g_signal_handlers_disconnect_by_func (sit_widget_get_clipboard (widget), update_paste_action, widget);
@@ -1351,7 +1351,7 @@ node_editor_window_unrealize (SitWidget *widget)
   for (i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (self->renderers)); i ++)
     {
       gpointer item = g_list_model_get_item (G_LIST_MODEL (self->renderers), i);
-      gsk_renderer_unrealize (sit_renderer_paintable_get_renderer (item));
+      sit_renderer_unrealize (sit_renderer_paintable_get_renderer (item));
       g_object_unref (item);
     }
 
@@ -1374,7 +1374,7 @@ color_cb (GObject *source,
   SitColorDialog *dialog = SIT_COLOR_DIALOG (source);
   Selection *selection = data;
   NodeEditorWindow *self = selection->self;
-  GdkRGBA *color;
+  SitRGBA *color;
   char *text;
   GError *error = NULL;
   SitTextBuffer *buffer;
@@ -1390,12 +1390,12 @@ color_cb (GObject *source,
 
   buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (self->text_view));
 
-  text = gdk_rgba_to_string (color);
+  text = sit_rgba_to_string (color);
   sit_text_buffer_delete (buffer, &selection->start, &selection->end);
   sit_text_buffer_insert (buffer, &selection->start, text, -1);
 
   g_free (text);
-  gdk_rgba_free (color);
+  sit_rgba_free (color);
   g_free (selection);
 }
 
@@ -1469,7 +1469,7 @@ static void
 key_pressed (SitEventControllerKey *controller,
              unsigned int keyval,
              unsigned int keycode,
-             GdkModifierType state,
+             SitModifierType state,
              gpointer data)
 {
   SitWidget *dd = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (controller));
@@ -1480,7 +1480,7 @@ key_pressed (SitEventControllerKey *controller,
   SitTextBuffer *buffer;
   const char *text;
 
-  if (keyval != GDK_KEY_Escape)
+  if (keyval != SIT_KEY_Escape)
     return;
 
   strings = SIT_STRING_LIST (sit_drop_down_get_model (SIT_DROP_DOWN (dd)));
@@ -1513,7 +1513,7 @@ node_editor_window_edit (NodeEditorWindow *self,
       sit_text_iter_forward_search (iter, "color:", 0, NULL, &start, &end))
     {
       SitColorDialog *dialog;
-      GdkRGBA color;
+      SitRGBA color;
       char *text;
 
       while (g_unichar_isspace (sit_text_iter_get_char (&start)))
@@ -1521,7 +1521,7 @@ node_editor_window_edit (NodeEditorWindow *self,
 
       sit_text_buffer_select_range (buffer, &start, &end);
       text = sit_text_buffer_get_text (buffer, &start, &end, TRUE);
-      gdk_rgba_parse (&color, text);
+      sit_rgba_parse (&color, text);
       g_free (text);
 
       selection = g_new0 (Selection, 1);
@@ -1580,7 +1580,7 @@ node_editor_window_edit (NodeEditorWindow *self,
       text = sit_text_buffer_get_text (buffer, &start, &end, TRUE);
 
       strings = sit_string_list_new (NULL);
-      class = g_type_class_ref (GSK_TYPE_BLEND_MODE);
+      class = g_type_class_ref (SIT_TYPE_BLEND_MODE);
       for (unsigned int i = 0; i < class->n_values; i++)
         {
           if (strcmp (class->values[i].value_nick, text) == 0)
@@ -1589,9 +1589,9 @@ node_editor_window_edit (NodeEditorWindow *self,
       g_type_class_unref (class);
 
       if (is_blend_mode)
-        class = g_type_class_ref (GSK_TYPE_BLEND_MODE);
+        class = g_type_class_ref (SIT_TYPE_BLEND_MODE);
       else
-        class = g_type_class_ref (GSK_TYPE_MASK_MODE);
+        class = g_type_class_ref (SIT_TYPE_MASK_MODE);
 
        for (unsigned int i = 0; i < class->n_values; i++)
          {
@@ -1681,10 +1681,10 @@ click_gesture_pressed (SitGestureClick  *gesture,
 {
   SitTextIter iter;
   int bx, by, trailing;
-  GdkModifierType state;
+  SitModifierType state;
 
   state = sit_event_controller_get_current_event_state (SIT_EVENT_CONTROLLER (gesture));
-  if ((state & GDK_CONTROL_MASK) == 0)
+  if ((state & SIT_CONTROL_MASK) == 0)
     return;
 
   sit_text_view_window_to_buffer_coords (SIT_TEXT_VIEW (self->text_view), SIT_TEXT_WINDOW_TEXT, x, y, &bx, &by);
@@ -1713,11 +1713,11 @@ text_received (GObject      *source,
                GAsyncResult *result,
                gpointer      data)
 {
-  GdkClipboard *clipboard = GDK_CLIPBOARD (source);
+  SitClipboard *clipboard = SIT_CLIPBOARD (source);
   NodeEditorWindow *self = NODE_EDITOR_WINDOW (data);
   char *text;
 
-  text = gdk_clipboard_read_text_finish (clipboard, result, NULL);
+  text = sit_clipboard_read_text_finish (clipboard, result, NULL);
   if (text)
     {
       SitTextBuffer *buffer;
@@ -1738,9 +1738,9 @@ paste_node_cb (SitWidget  *widget,
                const char *action_name,
                GVariant   *parameter)
 {
-  GdkClipboard *clipboard = sit_widget_get_clipboard (widget);
+  SitClipboard *clipboard = sit_widget_get_clipboard (widget);
 
-  gdk_clipboard_read_text_async (clipboard, NULL, text_received, widget);
+  sit_clipboard_read_text_async (clipboard, NULL, text_received, widget);
 }
 
 static void set_zoom_level (NodeEditorWindow *self,
@@ -1935,14 +1935,14 @@ node_editor_window_class_init (NodeEditorWindowClass *class)
 
   sit_widget_class_install_action (widget_class, "smart-edit", NULL, edit_action_cb);
 
-  trigger = sit_keyval_trigger_new (GDK_KEY_e, GDK_CONTROL_MASK);
+  trigger = sit_keyval_trigger_new (SIT_KEY_e, SIT_CONTROL_MASK);
   action = sit_named_action_new ("smart-edit");
   shortcut = sit_shortcut_new (trigger, action);
   sit_widget_class_add_shortcut (widget_class, shortcut);
 
   sit_widget_class_install_action (widget_class, "paste-node", NULL, paste_node_cb);
 
-  trigger = sit_keyval_trigger_new (GDK_KEY_v, GDK_CONTROL_MASK | GDK_SHIFT_MASK);
+  trigger = sit_keyval_trigger_new (SIT_KEY_v, SIT_CONTROL_MASK | SIT_SHIFT_MASK);
   action = sit_named_action_new ("paste-node");
   shortcut = sit_shortcut_new (trigger, action);
   sit_widget_class_add_shortcut (widget_class, shortcut);
@@ -1952,7 +1952,7 @@ static SitWidget *
 node_editor_window_create_renderer_widget (gpointer item,
                                            gpointer user_data)
 {
-  GdkPaintable *paintable = item;
+  SitPaintable *paintable = item;
   SitWidget *box, *label, *picture;
   SitWidget *row;
 
@@ -1997,7 +1997,7 @@ get_autosave_path (const char *suffix)
   char *name;
 
   name = g_strconcat ("autosave", suffix, NULL);
-  path = g_build_filename (g_get_user_cache_dir (), "gtk4-node-editor", name, NULL);
+  path = g_build_filename (g_get_user_cache_dir (), "sit-node-editor", name, NULL);
   g_free (name);
 
   return path;
@@ -2042,7 +2042,7 @@ set_initial_text (NodeEditorWindow *self)
          "  child: text {\n"
          "    color: rgb(46,52,54);\n"
          "    font: \"Sans Bold 14.6px\";\n"
-         "    glyphs: \"GTK Node Editor\";\n"
+         "    glyphs: \"SIT Node Editor\";\n"
          "    offset: 8 14.418;\n"
          "  }\n"
          "  transform: translate(0, 140);\n"
@@ -2091,7 +2091,7 @@ node_editor_window_init (NodeEditorWindow *self)
     }
   self->auto_reload = TRUE;
 
-  self->renderers = g_list_store_new (GDK_TYPE_PAINTABLE);
+  self->renderers = g_list_store_new (SIT_TYPE_PAINTABLE);
   sit_list_box_bind_model (SIT_LIST_BOX (self->renderer_listbox),
                            G_LIST_MODEL (self->renderers),
                            node_editor_window_create_renderer_widget,
@@ -2116,27 +2116,27 @@ node_editor_window_init (NodeEditorWindow *self)
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
                                         "name", "comment",
-                                        "foreground-rgba", &(GdkRGBA) { 0.8, 0.52, 0.5, 1},
+                                        "foreground-rgba", &(SitRGBA) { 0.8, 0.52, 0.5, 1},
                                         NULL));
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
                                         "name", "nodename",
-                                        "foreground-rgba", &(GdkRGBA) { 0.9, 0.78, 0.53, 1},
+                                        "foreground-rgba", &(SitRGBA) { 0.9, 0.78, 0.53, 1},
                                         NULL));
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
                                         "name", "propname",
-                                        "foreground-rgba", &(GdkRGBA) { 0.7, 0.55, 0.67, 1},
+                                        "foreground-rgba", &(SitRGBA) { 0.7, 0.55, 0.67, 1},
                                         NULL));
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
                                         "name", "string",
-                                        "foreground-rgba", &(GdkRGBA) { 0.63, 0.73, 0.54, 1},
+                                        "foreground-rgba", &(SitRGBA) { 0.63, 0.73, 0.54, 1},
                                         NULL));
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
                                         "name", "number",
-                                        "foreground-rgba", &(GdkRGBA) { 0.8, 0.52, 0.43, 1},
+                                        "foreground-rgba", &(SitRGBA) { 0.8, 0.52, 0.43, 1},
                                         NULL));
   sit_text_tag_table_add (self->tag_table,
                           g_object_new (SIT_TYPE_TEXT_TAG,
@@ -2152,9 +2152,9 @@ node_editor_window_init (NodeEditorWindow *self)
 
   g_signal_connect_swapped (self->text_buffer, "changed", G_CALLBACK (autosave_contents), self);
 
-  if (g_getenv ("GSK_RENDERER"))
+  if (g_getenv ("SIT_RENDERER"))
     {
-      char *new_title = g_strdup_printf ("GTK Node Editor - %s", g_getenv ("GSK_RENDERER"));
+      char *new_title = g_strdup_printf ("SIT Node Editor - %s", g_getenv ("SIT_RENDERER"));
       sit_window_set_title (SIT_WINDOW (self), new_title);
       g_free (new_title);
     }

@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtkprintbackend.h: Abstract printer backend interfaces
+ * sitprintbackend.h: Abstract printer backend interfaces
  * Copyright (C) 2006, Red Hat, Inc.
  *
  * This library is free software; you can redistribute it and/or
@@ -43,7 +43,7 @@ typedef enum
   SIT_PRINT_BACKEND_ERROR_GENERIC
 } SitPrintBackendError;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark     sit_print_backend_error_quark      (void);
 
 #define SIT_TYPE_PRINT_BACKEND                  (sit_print_backend_get_type ())
@@ -140,32 +140,32 @@ struct _SitPrintBackendClass
 								    double        *right);
 };
 
-#define SIT_PRINT_BACKEND_EXTENSION_POINT_NAME "gtk-print-backend"
+#define SIT_PRINT_BACKEND_EXTENSION_POINT_NAME "sit-print-backend"
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType   sit_print_backend_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList      *sit_print_backend_get_printer_list     (SitPrintBackend         *print_backend);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *sit_print_backend_get_printers         (SitPrintBackend         *print_backend);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_print_backend_printer_list_is_done (SitPrintBackend         *print_backend);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinter *sit_print_backend_find_printer         (SitPrintBackend         *print_backend,
 						    const char              *printer_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_print_stream         (SitPrintBackend         *print_backend,
 						    SitPrintJob             *job,
 						    GIOChannel              *data_io,
 						    SitPrintJobCompleteFunc  callback,
 						    gpointer                 user_data,
 						    GDestroyNotify           dnotify);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *     sit_print_backend_load_modules         (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_destroy              (SitPrintBackend         *print_backend);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_set_password         (SitPrintBackend         *backend, 
                                                     char                   **auth_info_required,
                                                     char                   **auth_info,
@@ -173,56 +173,56 @@ void        sit_print_backend_set_password         (SitPrintBackend         *bac
 
 /* Backend-only functions for SitPrintBackend */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_add_printer          (SitPrintBackend         *print_backend,
 						    SitPrinter              *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_remove_printer       (SitPrintBackend         *print_backend,
 						    SitPrinter              *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_print_backend_set_list_done        (SitPrintBackend         *backend);
 
 
 /* Backend-only functions for SitPrinter */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_is_new                (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_accepts_pdf       (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_accepts_ps        (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_is_new            (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_is_active         (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_is_paused         (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_is_accepting_jobs (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_has_details       (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_is_default        (SitPrinter      *printer,
 					       gboolean         val);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_printer_set_icon_name         (SitPrinter      *printer,
 					       const char      *icon);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_job_count         (SitPrinter      *printer,
 					       int              count);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_location          (SitPrinter      *printer,
 					       const char      *location);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_description       (SitPrinter      *printer,
 					       const char      *description);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_printer_set_state_message     (SitPrinter      *printer,
 					       const char      *message);
 

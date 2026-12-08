@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sittypes.h>
 
 G_BEGIN_DECLS
@@ -33,14 +33,14 @@ G_BEGIN_DECLS
 #define SIT_IS_SETTINGS(obj)          (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_SETTINGS))
 
 /* --- functions --- */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_settings_get_type                (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSettings*    sit_settings_get_default             (void);
-GDK_AVAILABLE_IN_ALL
-SitSettings*    sit_settings_get_for_display         (GdkDisplay *display);
+SIT_AVAILABLE_IN_ALL
+SitSettings*    sit_settings_get_for_display         (SitDisplay *display);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_settings_reset_property       (SitSettings            *settings,
                                             const char             *name);
 

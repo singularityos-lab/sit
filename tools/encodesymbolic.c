@@ -18,7 +18,7 @@
 #include "config.h"
 
 #include <glib.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <glib/gi18n.h>
 
 #ifdef HAVE_UNISTD_H
@@ -28,8 +28,8 @@
 #include <stdlib.h>
 #include <locale.h>
 
-#include "gdktextureutilsprivate.h"
-#include "loaders/gdkpngprivate.h"
+#include "sittextureutilsprivate.h"
+#include "loaders/sitpngprivate.h"
 
 static char *output_dir = NULL;
 
@@ -46,7 +46,7 @@ main (int argc, char **argv)
 {
   char *path, *basename, *pngpath, *pngfile, *dot;
   GOptionContext *context;
-  GdkTexture *symbolic;
+  SitTexture *symbolic;
   GError *error;
   int width, height;
   char **sizev;
@@ -62,7 +62,7 @@ main (int argc, char **argv)
   bind_textdomain_codeset (GETTEXT_PACKAGE, "UTF-8");
 #endif
 
-  g_set_prgname ("gtk-encode-symbolic-svg");
+  g_set_prgname ("sit-encode-symbolic-svg");
 
   context = g_option_context_new ("[OPTION…] PATH WIDTHxHEIGHT");
   g_option_context_add_main_entries (context, args, GETTEXT_PACKAGE);
@@ -95,7 +95,7 @@ main (int argc, char **argv)
 
   basename = g_path_get_basename (path);
 
-  symbolic = gdk_texture_new_from_filename_symbolic (path, width, height, &only_fg, &error);
+  symbolic = sit_texture_new_from_filename_symbolic (path, width, height, &only_fg, &error);
   if (symbolic == NULL)
     {
       g_printerr (_("Can’t load file: %s\n"), error->message);
@@ -123,7 +123,7 @@ main (int argc, char **argv)
       g_hash_table_insert (options, (gpointer) "tEXt::only-foreground", (gpointer) "true");
     }
 
-  bytes = gdk_save_png (symbolic, options);
+  bytes = sit_save_png (symbolic, options);
 
   if (!g_file_replace_contents (dest,
                                 g_bytes_get_data (bytes, NULL),

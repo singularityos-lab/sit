@@ -191,7 +191,7 @@ sit_list_view_split (SitListBase *base,
                                row_height * tile->n_items + spacing * (tile->n_items - 1));
   sit_list_tile_set_area (self->item_manager,
                           new_tile,
-                          &(GdkRectangle) {
+                          &(SitRectangle) {
                             tile->area.x,
                             tile->area.y + tile->area.height + spacing,
                             tile->area.width,
@@ -304,7 +304,7 @@ sit_list_view_create_header_widget (SitListBase *base)
 static gboolean
 sit_list_view_get_allocation (SitListBase  *base,
                               guint         pos,
-                              GdkRectangle *area)
+                              SitRectangle *area)
 {
   SitListView *self = SIT_LIST_VIEW (base);
   SitListTile *tile;

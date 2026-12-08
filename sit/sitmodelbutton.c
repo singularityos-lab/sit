@@ -599,7 +599,7 @@ update_accessible_properties (SitModelButton *button)
   if (button->accel)
     {
       guint key;
-      GdkModifierType mods;
+      SitModifierType mods;
       char *text;
 
       sit_accelerator_parse (button->accel, &key, &mods);
@@ -851,7 +851,7 @@ update_accel (SitModelButton *self,
   if (accel)
     {
       guint key;
-      GdkModifierType mods;
+      SitModifierType mods;
       char *str;
 
       if (!self->accel_label)
@@ -1082,18 +1082,18 @@ switch_menu (SitModelButton *button)
           sit_accessible_update_state (SIT_ACCESSIBLE (title_button),
                                        SIT_ACCESSIBLE_STATE_EXPANDED, TRUE,
                                        -1);
-          g_object_set_data (G_OBJECT (title_button), "-gtk-model-button-parent", button);
+          g_object_set_data (G_OBJECT (title_button), "-sit-model-button-parent", button);
         }
       else if (button->role == SIT_BUTTON_ROLE_TITLE)
         {
-          SitWidget *parent_button = g_object_get_data (G_OBJECT (button), "-gtk-model-button-parent");
+          SitWidget *parent_button = g_object_get_data (G_OBJECT (button), "-sit-model-button-parent");
           sit_accessible_update_state (SIT_ACCESSIBLE (parent_button),
                                         SIT_ACCESSIBLE_STATE_EXPANDED, FALSE,
                                         -1);
           sit_accessible_update_state (SIT_ACCESSIBLE (button),
                                         SIT_ACCESSIBLE_STATE_EXPANDED, FALSE,
                                         -1);
-          g_object_set_data (G_OBJECT (button), "-gtk-model-button-parent", NULL);
+          g_object_set_data (G_OBJECT (button), "-sit-model-button-parent", NULL);
         }
       sit_stack_set_visible_child_name (SIT_STACK (stack), button->menu_name);
     }
@@ -1225,10 +1225,10 @@ sit_model_button_class_init (SitModelButtonClass *class)
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
   SitShortcutAction *action;
   guint activate_keyvals[] = {
-    GDK_KEY_Return, GDK_KEY_ISO_Enter, GDK_KEY_KP_Enter
+    SIT_KEY_Return, SIT_KEY_ISO_Enter, SIT_KEY_KP_Enter
   };
   guint toggle_keyvals[] = {
-    GDK_KEY_space, GDK_KEY_KP_Space
+    SIT_KEY_space, SIT_KEY_KP_Space
   };
   int i;
 
@@ -1432,7 +1432,7 @@ start_open (SitModelButton *button)
     return;
 
   button->open_timeout = g_timeout_add (OPEN_TIMEOUT, open_submenu, button);
-  gdk_source_set_static_name_by_id (button->open_timeout, "[gtk] open_submenu");
+  sit_source_set_static_name_by_id (button->open_timeout, "[sit] open_submenu");
 }
 
 static void
@@ -1530,7 +1530,7 @@ gesture_unpaired_release (SitGestureClick  *gesture,
                           double            x,
                           double            y,
                           guint             button,
-                          GdkEventSequence *sequence,
+                          SitEventSequence *sequence,
                           SitWidget        *widget)
 {
   if (sit_widget_contains (widget, x, y))
@@ -1569,7 +1569,7 @@ sit_model_button_init (SitModelButton *self)
   gesture = sit_gesture_click_new ();
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture), FALSE);
   sit_gesture_single_set_exclusive (SIT_GESTURE_SINGLE (gesture), TRUE);
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_PRIMARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_PRIMARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (gesture_pressed), self);
   g_signal_connect (gesture, "released", G_CALLBACK (gesture_released), self);
   g_signal_connect (gesture, "unpaired-release", G_CALLBACK (gesture_unpaired_release), self);

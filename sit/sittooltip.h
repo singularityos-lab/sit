@@ -31,31 +31,31 @@ G_BEGIN_DECLS
 #define SIT_TOOLTIP(obj)                 (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_TOOLTIP, SitTooltip))
 #define SIT_IS_TOOLTIP(obj)              (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_TOOLTIP))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_tooltip_get_type (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_markup              (SitTooltip         *tooltip,
                                           const char         *markup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_text                (SitTooltip         *tooltip,
                                           const char         *text);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_icon                (SitTooltip         *tooltip,
-                                          GdkPaintable       *paintable);
-GDK_AVAILABLE_IN_ALL
+                                          SitPaintable       *paintable);
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_icon_from_icon_name (SitTooltip         *tooltip,
 				          const char         *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_icon_from_gicon     (SitTooltip         *tooltip,
 					  GIcon              *gicon);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_custom	         (SitTooltip         *tooltip,
                                           SitWidget          *custom_widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_tooltip_set_tip_area            (SitTooltip         *tooltip,
-                                          const GdkRectangle *rect);
+                                          const SitRectangle *rect);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTooltip, g_object_unref)
 

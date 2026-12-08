@@ -180,7 +180,7 @@ fn planCallback(
         fail(&target, "callback shape " + entry.typeName)
         return
     }
-    const name = camel(entry.name)
+    const name = parameterName(world, entry.name)
     const binding = "callback" + number(index)
     target.externParams.Append(externName(index) + " " + shape.nativeType)
     target.apiParams.Append("$" + name + " " + shape.handlerType)

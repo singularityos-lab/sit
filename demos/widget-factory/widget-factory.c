@@ -43,7 +43,7 @@ change_dark_state (GSimpleAction *action,
     color_scheme = SIT_INTERFACE_COLOR_SCHEME_LIGHT;
 
   g_object_set (G_OBJECT (settings),
-                "gtk-interface-color-scheme", color_scheme,
+                "sit-interface-color-scheme", color_scheme,
                 NULL);
 
   g_simple_action_set_state (action, state);
@@ -87,8 +87,8 @@ change_theme_state (GSimpleAction *action,
     return;
 
   g_object_set (settings,
-                "gtk-interface-color-scheme", color_scheme,
-                "gtk-interface-contrast", contrast,
+                "sit-interface-color-scheme", color_scheme,
+                "sit-interface-contrast", contrast,
                 NULL);
 }
 
@@ -143,7 +143,7 @@ get_idle (gpointer data)
   SitApplication *app = sit_window_get_application (SIT_WINDOW (window));
 
   sit_widget_set_sensitive (window, TRUE);
-  gdk_surface_set_cursor (sit_native_get_surface (SIT_NATIVE (window)), NULL);
+  sit_surface_set_cursor (sit_native_get_surface (SIT_NATIVE (window)), NULL);
   g_application_unmark_busy (G_APPLICATION (app));
 
   return G_SOURCE_REMOVE;
@@ -155,12 +155,12 @@ get_busy (GSimpleAction *action,
           gpointer       user_data)
 {
   SitWidget *window = user_data;
-  GdkCursor *cursor;
+  SitCursor *cursor;
   SitApplication *app = sit_window_get_application (SIT_WINDOW (window));
 
   g_application_mark_busy (G_APPLICATION (app));
-  cursor = gdk_cursor_new_from_name ("wait", NULL);
-  gdk_surface_set_cursor (sit_native_get_surface (SIT_NATIVE (window)), cursor);
+  cursor = sit_cursor_new_from_name ("wait", NULL);
+  sit_surface_set_cursor (sit_native_get_surface (SIT_NATIVE (window)), cursor);
   g_object_unref (cursor);
   g_timeout_add (5000, get_idle, window);
 
@@ -333,13 +333,13 @@ activate_about (GSimpleAction *action,
                           glib_micro_version);
   g_string_append_printf (s, "\tPango\t%s\n",
                           pango_version_string ());
-  g_string_append_printf (s, "\tGTK \t%d.%d.%d\n",
+  g_string_append_printf (s, "\tSIT \t%d.%d.%d\n",
                           sit_get_major_version (),
                           sit_get_minor_version (),
                           sit_get_micro_version ());
   g_string_append_printf (s, "\nA link can appear here: <http://www.gtk.org>");
 
-  version = g_strdup_printf ("%s%s%s\nRunning against GTK %d.%d.%d",
+  version = g_strdup_printf ("%s%s%s\nRunning against SIT %d.%d.%d",
                              PACKAGE_VERSION,
                              g_strcmp0 (PROFILE, "devel") == 0 ? "-" : "",
                              g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "",
@@ -347,29 +347,29 @@ activate_about (GSimpleAction *action,
                              sit_get_minor_version (),
                              sit_get_micro_version ());
 
-  logo_file = g_file_new_for_uri ("resource:///org/gtk/WidgetFactory4/icons/scalable/apps/org.gtk.WidgetFactory4.svg");
+  logo_file = g_file_new_for_uri ("resource:///org/sinty/sit/WidgetFactory4/icons/scalable/apps/org.sinty.sit.WidgetFactory4.svg");
   logo = sit_icon_paintable_new_for_file (logo_file, 64, 1);
   dialog = g_object_new (SIT_TYPE_ABOUT_DIALOG,
                          "transient-for", sit_application_get_active_window (app),
                          "modal", TRUE,
                          "program-name", g_strcmp0 (PROFILE, "devel") == 0
-                                         ? "GTK Widget Factory (Development)"
-                                         : "GTK Widget Factory",
+                                         ? "SIT Widget Factory (Development)"
+                                         : "SIT Widget Factory",
                          "version", version,
-                         "copyright", "© 1997—2024 The GTK Team",
+                         "copyright", "© 1997—2024 The SIT Team",
                          "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
-                         "comments", "Program to demonstrate GTK themes and widgets",
+                         "comments", "Program to demonstrate SIT themes and widgets",
                          "authors", (const char *[]) { "Andrea Cimitan", "Cosimo Cecchi", NULL },
                          "logo", logo,
-                         "title", "About GTK Widget Factory",
+                         "title", "About SIT Widget Factory",
                          "system-information", s->str,
                          NULL);
   g_object_unref (logo);
   g_object_unref (logo_file);
 
   sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
-                                       _("Maintained by"), (const char *[]) { "The GTK Team", NULL });
+                                       _("Maintained by"), (const char *[]) { "The SIT Team", NULL });
 
   sit_window_present (SIT_WINDOW (dialog));
 
@@ -469,9 +469,9 @@ print_operation_page (SitPrintOperation *op,
   cairo_t *cr;
   double width;
   double aspect_ratio;
-  GdkSnapshot *snapshot;
-  GdkPaintable *paintable;
-  GskRenderNode *node;
+  SitSnapshotBase *snapshot;
+  SitPaintable *paintable;
+  SitRenderNode *node;
 
   g_print ("Save the trees!\n");
 
@@ -480,13 +480,13 @@ print_operation_page (SitPrintOperation *op,
 
   snapshot = sit_snapshot_new ();
   paintable = sit_widget_paintable_new (SIT_WIDGET (data));
-  aspect_ratio = gdk_paintable_get_intrinsic_aspect_ratio (paintable);
-  gdk_paintable_snapshot (paintable, snapshot, width, width / aspect_ratio);
+  aspect_ratio = sit_paintable_get_intrinsic_aspect_ratio (paintable);
+  sit_paintable_snapshot (paintable, snapshot, width, width / aspect_ratio);
   node = sit_snapshot_free_to_node (snapshot);
 
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
   g_object_unref (paintable);
 }
@@ -760,7 +760,7 @@ on_range_to_changed (SitSpinButton *to)
     sit_spin_button_set_value (from, v2);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 on_picture_drag_prepare (SitDragSource *source,
                          double         x,
                          double         y,
@@ -770,7 +770,7 @@ on_picture_drag_prepare (SitDragSource *source,
 
   picture = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source));
 
-  return gdk_content_provider_new_typed (GDK_TYPE_TEXTURE, sit_picture_get_paintable (SIT_PICTURE (picture)));
+  return sit_content_provider_new_typed (SIT_TYPE_TEXTURE, sit_picture_get_paintable (SIT_PICTURE (picture)));
 }
 
 static gboolean
@@ -781,7 +781,7 @@ on_picture_drop (SitDropTarget *dest,
                  gpointer       unused)
 {
   SitWidget *picture;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   picture = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (dest));
   paintable = g_value_get_object (value);
@@ -1022,7 +1022,7 @@ static void
 overshot (SitScrolledWindow *sw, SitPositionType pos, SitWidget *widget)
 {
   SitWidget *box, *row, *label, *swatch;
-  GdkRGBA rgba;
+  SitRGBA rgba;
   const char *color;
   char *text;
   SitWidget *silver;
@@ -1071,7 +1071,7 @@ overshot (SitScrolledWindow *sw, SitPositionType pos, SitWidget *widget)
                 "xalign", 0.0,
                 NULL);
   sit_box_append (SIT_BOX (row), label);
-  gdk_rgba_parse (&rgba, color);
+  sit_rgba_parse (&rgba, color);
   swatch = g_object_new (g_type_from_name ("SitColorSwatch"),
                          "rgba", &rgba,
                          "can-focus", FALSE,
@@ -1104,7 +1104,7 @@ static void
 set_color (SitListBox *box, SitListBoxRow *row, SitColorChooser *chooser)
 {
   const char *color;
-  GdkRGBA rgba;
+  SitRGBA rgba;
 
   if (!row)
     return;
@@ -1114,7 +1114,7 @@ set_color (SitListBox *box, SitListBoxRow *row, SitColorChooser *chooser)
   if (!color)
     return;
 
-  if (gdk_rgba_parse (&rgba, color))
+  if (sit_rgba_parse (&rgba, color))
     {
       g_signal_handlers_block_by_func (chooser, rgba_changed, box);
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -1172,7 +1172,7 @@ populate_colors (SitWidget *widget, SitWidget *chooser)
   int i;
   SitWidget *row, *box, *label, *swatch;
   SitWidget *sw;
-  GdkRGBA rgba;
+  SitRGBA rgba;
 
   sit_list_box_set_header_func (SIT_LIST_BOX (widget), update_title_header, NULL, NULL);
 
@@ -1191,7 +1191,7 @@ populate_colors (SitWidget *widget, SitWidget *chooser)
                     "xalign", 0.0,
                     NULL);
       sit_box_append (SIT_BOX (row), label);
-      gdk_rgba_parse (&rgba, colors[i].color);
+      sit_rgba_parse (&rgba, colors[i].color);
       swatch = g_object_new (g_type_from_name ("SitColorSwatch"),
                              "rgba", &rgba,
                              "selectable", FALSE,
@@ -1231,12 +1231,12 @@ typedef struct {
 static void
 add_background (SitWidget  *flowbox,
                 const char *filename,
-                GdkTexture *texture,
+                SitTexture *texture,
                 gboolean    is_resource)
 {
   SitWidget *child;
 
-  child = sit_picture_new_for_paintable (GDK_PAINTABLE (texture));
+  child = sit_picture_new_for_paintable (SIT_PAINTABLE (texture));
   sit_widget_set_size_request (child, 110, 70);
   sit_flow_box_insert (SIT_FLOW_BOX (flowbox), child, -1);
   child = sit_widget_get_parent (child);
@@ -1245,24 +1245,24 @@ add_background (SitWidget  *flowbox,
     g_object_set_data (G_OBJECT (child), "is-resource", GINT_TO_POINTER (1));
 }
 
-static GdkTexture *
-make_thumbnail (GdkTexture *texture)
+static SitTexture *
+make_thumbnail (SitTexture *texture)
 {
   cairo_surface_t *source, *thumbnail;
   int width, height, thumb_width, thumb_height;
-  GdkTexture *result;
+  SitTexture *result;
   GBytes *bytes;
   double factor;
   cairo_t *cr;
 
-  width = gdk_texture_get_width (texture);
-  height = gdk_texture_get_height (texture);
+  width = sit_texture_get_width (texture);
+  height = sit_texture_get_height (texture);
   factor = MIN (110.0 / width, 110.0 / height);
   thumb_width = MAX (1, (int) round (width * factor));
   thumb_height = MAX (1, (int) round (height * factor));
 
   source = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
-  gdk_texture_download (texture,
+  sit_texture_download (texture,
                         cairo_image_surface_get_data (source),
                         cairo_image_surface_get_stride (source));
   cairo_surface_mark_dirty (source);
@@ -1279,8 +1279,8 @@ make_thumbnail (GdkTexture *texture)
   cairo_surface_flush (thumbnail);
   bytes = g_bytes_new (cairo_image_surface_get_data (thumbnail),
                        cairo_image_surface_get_stride (thumbnail) * thumb_height);
-  result = gdk_memory_texture_new (thumb_width, thumb_height,
-                                   GDK_MEMORY_DEFAULT,
+  result = sit_memory_texture_new (thumb_width, thumb_height,
+                                   SIT_MEMORY_DEFAULT,
                                    bytes,
                                    cairo_image_surface_get_stride (thumbnail));
   g_bytes_unref (bytes);
@@ -1296,7 +1296,7 @@ load_background_thread (GTask        *task,
                         GCancellable *cancellable)
 {
   BackgroundData *bd = task_data;
-  GdkTexture *texture, *thumbnail;
+  SitTexture *texture, *thumbnail;
   GError *error = NULL;
   GBytes *bytes;
   GFile *file;
@@ -1310,7 +1310,7 @@ load_background_thread (GTask        *task,
       return;
     }
 
-  texture = gdk_texture_new_from_bytes (bytes, &error);
+  texture = sit_texture_new_from_bytes (bytes, &error);
   g_bytes_unref (bytes);
   if (texture == NULL)
     {
@@ -1330,7 +1330,7 @@ background_loaded_cb (GObject      *source,
                       gpointer      data)
 {
   BackgroundData *bd = g_task_get_task_data (G_TASK (res));
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
 
   texture = g_task_propagate_pointer (G_TASK (res), &error);
@@ -1364,7 +1364,7 @@ populate_flowbox (SitWidget *flowbox)
   const char *name;
   char *filename;
   BackgroundData *bd;
-  GdkTexture *texture, *thumbnail;
+  SitTexture *texture, *thumbnail;
   GTask *task;
   SitWidget *child;
   guchar *data;
@@ -1382,8 +1382,8 @@ populate_flowbox (SitWidget *flowbox)
   data = g_malloc (4 * 110  * 70);
   memset (data, 0xff, 4 * 110  * 70);
   bytes = g_bytes_new_take (data, 4 * 110 * 70);
-  texture = gdk_memory_texture_new (110, 70, GDK_MEMORY_DEFAULT, bytes, 4 * 110);
-  child = sit_picture_new_for_paintable (GDK_PAINTABLE (texture));
+  texture = sit_memory_texture_new (110, 70, SIT_MEMORY_DEFAULT, bytes, 4 * 110);
+  child = sit_picture_new_for_paintable (SIT_PAINTABLE (texture));
   g_object_unref (texture);
   g_bytes_unref (bytes);
 
@@ -1392,8 +1392,8 @@ populate_flowbox (SitWidget *flowbox)
 
   for (i = 0; i < G_N_ELEMENTS (resources); i++)
     {
-      filename = g_strconcat ("/org/gtk/WidgetFactory4/", resources[i], NULL);
-      texture = gdk_texture_new_from_resource (filename);
+      filename = g_strconcat ("/org/sinty/sit/WidgetFactory4/", resources[i], NULL);
+      texture = sit_texture_new_from_resource (filename);
       thumbnail = make_thumbnail (texture);
       add_background (flowbox, filename, thumbnail, TRUE);
       g_object_unref (thumbnail);
@@ -1457,7 +1457,7 @@ row_activated (SitListBox *box, SitListBoxRow *row)
 typedef struct
 {
   SitTextView tv;
-  GdkTexture *texture;
+  SitTexture *texture;
   SitAdjustment *adjustment;
 } MyTextView;
 
@@ -1484,15 +1484,15 @@ my_tv_snapshot_layer (SitTextView      *widget,
 
   if (layer == SIT_TEXT_VIEW_LAYER_BELOW_TEXT && tv->texture)
     {
-      scale = sit_widget_get_width (SIT_WIDGET (widget)) / (double)gdk_texture_get_width (tv->texture);
+      scale = sit_widget_get_width (SIT_WIDGET (widget)) / (double)sit_texture_get_width (tv->texture);
       sit_snapshot_push_opacity (snapshot, opacity);
       sit_snapshot_scale (snapshot, scale, scale);
       sit_snapshot_append_texture (snapshot,
                                    tv->texture,
                                    &GRAPHENE_RECT_INIT(
                                      0, 0,
-                                     gdk_texture_get_width (tv->texture),
-                                     gdk_texture_get_height (tv->texture)
+                                     sit_texture_get_width (tv->texture),
+                                     sit_texture_get_height (tv->texture)
                                    ));
       sit_snapshot_scale (snapshot, 1/scale, 1/scale);
       sit_snapshot_pop (snapshot);
@@ -1531,11 +1531,11 @@ my_text_view_set_background (MyTextView *tv, const char *filename, gboolean is_r
     return;
 
   if (is_resource)
-    tv->texture = gdk_texture_new_from_resource (filename);
+    tv->texture = sit_texture_new_from_resource (filename);
   else
     {
       file = g_file_new_for_path (filename);
-      tv->texture = gdk_texture_new_from_file (file, &error);
+      tv->texture = sit_texture_new_from_file (file, &error);
       g_object_unref (file);
     }
 
@@ -1635,7 +1635,7 @@ static void
 handle_cutcopypaste (SitWidget *button, SitWidget *textview)
 {
   SitTextBuffer *buffer;
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
   const char *id;
 
   clipboard = sit_widget_get_clipboard (textview);
@@ -1653,13 +1653,13 @@ handle_cutcopypaste (SitWidget *button, SitWidget *textview)
 }
 
 static void
-clipboard_formats_notify (GdkClipboard *clipboard, GdkEvent *event, SitWidget *button)
+clipboard_formats_notify (SitClipboard *clipboard, SitEvent *event, SitWidget *button)
 {
   const char *id;
   gboolean has_text;
 
   id = sit_buildable_get_buildable_id (SIT_BUILDABLE (button));
-  has_text = gdk_content_formats_contain_gtype (gdk_clipboard_get_formats (clipboard), SIT_TYPE_TEXT_BUFFER);
+  has_text = sit_content_formats_contain_gtype (sit_clipboard_get_formats (clipboard), SIT_TYPE_TEXT_BUFFER);
 
   if (strcmp (id, "pastebutton") == 0)
     sit_widget_set_sensitive (button, has_text);
@@ -1695,7 +1695,7 @@ osd_frame_pressed (SitGestureClick *gesture,
   visible = sit_widget_get_visible (osd);
   sit_widget_set_visible (osd, !visible);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -2048,7 +2048,7 @@ clicked_cb (SitGesture *gesture,
             double      y,
             SitPopover *popover)
 {
-  GdkRectangle rect;
+  SitRectangle rect;
 
   rect.x = x;
   rect.y = y;
@@ -2069,7 +2069,7 @@ set_up_context_popover (SitWidget *widget,
   sit_popover_set_has_arrow (SIT_POPOVER (popover), FALSE);
   gesture = sit_gesture_click_new ();
   sit_event_controller_set_name (SIT_EVENT_CONTROLLER (gesture), "widget-factory-context-click");
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (clicked_cb), popover);
   sit_widget_add_controller (widget, SIT_EVENT_CONTROLLER (gesture));
 }
@@ -2192,7 +2192,7 @@ load_texture_thread (GTask *task,
 {
   const char *resource_path = (const char *) task_data;
   GBytes *bytes;
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
 
   bytes = g_resources_lookup_data (resource_path, 0, &error);
@@ -2202,7 +2202,7 @@ load_texture_thread (GTask *task,
       return;
     }
 
-  texture = gdk_texture_new_from_bytes (bytes, &error);
+  texture = sit_texture_new_from_bytes (bytes, &error);
   g_bytes_unref (bytes);
 
   if (!texture)
@@ -2220,7 +2220,7 @@ load_texture_done (GObject *source,
                    gpointer data)
 {
   SitWidget *picture = SIT_WIDGET (source);
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
 
   texture = g_task_propagate_pointer (G_TASK (result), &error);
@@ -2231,7 +2231,7 @@ load_texture_done (GObject *source,
       return;
     }
 
-  sit_picture_set_paintable (SIT_PICTURE (picture), GDK_PAINTABLE (texture));
+  sit_picture_set_paintable (SIT_PICTURE (picture), SIT_PAINTABLE (texture));
   g_object_unref (texture);
 }
 
@@ -2345,8 +2345,8 @@ activate (GApplication *app)
     }
 
   provider = sit_css_provider_new ();
-  sit_css_provider_load_from_resource (provider, "/org/gtk/WidgetFactory4/widget-factory.css");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_css_provider_load_from_resource (provider, "/org/sinty/sit/WidgetFactory4/widget-factory.css");
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref (provider);
@@ -2373,37 +2373,37 @@ activate (GApplication *app)
   sit_builder_cscope_add_callback (scope, reset_icon_size);
   sit_builder_set_scope (builder, scope);
 
-  builder_add_symbolic (builder, "open-menu-symbolic", "/org/gtk/libgtk/icons/open-menu-symbolic.svg");
-  builder_add_symbolic (builder, "view-refresh-symbolic", "/org/gtk/libgtk/icons/view-refresh-symbolic.svg");
-  builder_add_symbolic (builder, "window-close-symbolic", "/org/gtk/libgtk/icons/window-close-symbolic.svg");
-  builder_add_symbolic (builder, "emblem-system-symbolic", "/org/gtk/libgtk/icons/emblem-system-symbolic.svg");
-  builder_add_symbolic (builder, "object-select-symbolic", "/org/gtk/libgtk/icons/object-select-symbolic.svg");
-  builder_add_symbolic (builder, "appointment-soon-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/status/appointment-soon-symbolic.svg");
-  builder_add_symbolic (builder, "document-new-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/document-new-symbolic.svg");
-  builder_add_symbolic (builder, "document-save-symbolic", "/org/gtk/libgtk/icons/document-save-symbolic.svg");
-  builder_add_symbolic (builder, "edit-find-symbolic", "/org/gtk/libgtk/icons/edit-find-symbolic.svg");
-  builder_add_symbolic (builder, "insert-image-symbolic", "/org/gtk/libgtk/icons/insert-image-symbolic.svg");
-  builder_add_symbolic (builder, "zoom-out-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/zoom-out-symbolic.svg");
-  builder_add_symbolic (builder, "zoom-in-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/zoom-in-symbolic.svg");
-  builder_add_symbolic (builder, "zoom-original-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/zoom-original-symbolic.svg");
-  builder_add_symbolic (builder, "media-record-symbolic", "/org/gtk/libgtk/icons/media-record-symbolic.svg");
-  builder_add_symbolic (builder, "view-grid-symbolic", "/org/gtk/libgtk/icons/view-grid-symbolic.svg");
-  builder_add_symbolic (builder, "view-list-symbolic", "/org/gtk/libgtk/icons/view-list-symbolic.svg");
-  builder_add_symbolic (builder, "view-more-symbolic", "/org/gtk/libgtk/icons/view-more-symbolic.svg");
-  builder_add_symbolic (builder, "document-open-symbolic", "/org/gtk/libgtk/icons/document-open-symbolic.svg");
-  builder_add_symbolic (builder, "send-to-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/send-to-symbolic.svg");
-  builder_add_symbolic (builder, "view-fullscreen-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/view-fullscreen-symbolic.svg");
-  builder_add_symbolic (builder, "start-new-symbolic", "/org/gtk/WidgetFactory4/icons/scalable/actions/star-new-symbolic.svg");
-  builder_add_symbolic (builder, "edit-cut-symbolic", "/org/gtk/libgtk/icons/edit-cut-symbolic.svg");
-  builder_add_symbolic (builder, "edit-copy-symbolic", "/org/gtk/libgtk/icons/edit-copy-symbolic.svg");
-  builder_add_symbolic (builder, "edit-paste-symbolic", "/org/gtk/libgtk/icons/edit-paste-symbolic.svg");
-  builder_add_symbolic (builder, "edit-delete-symbolic", "/org/gtk/libgtk/icons/edit-delete-symbolic.svg");
-  builder_add_symbolic (builder, "go-previous-symbolic", "/org/gtk/libgtk/icons/go-previous-symbolic.svg");
-  builder_add_symbolic (builder, "go-next-symbolic", "/org/gtk/libgtk/icons/go-next-symbolic.svg");
-  builder_add_symbolic (builder, "emblem-important-symbolic", "/org/gtk/libgtk/icons/emblem-important-symbolic.svg");
+  builder_add_symbolic (builder, "open-menu-symbolic", "/org/sinty/sit/icons/open-menu-symbolic.svg");
+  builder_add_symbolic (builder, "view-refresh-symbolic", "/org/sinty/sit/icons/view-refresh-symbolic.svg");
+  builder_add_symbolic (builder, "window-close-symbolic", "/org/sinty/sit/icons/window-close-symbolic.svg");
+  builder_add_symbolic (builder, "emblem-system-symbolic", "/org/sinty/sit/icons/emblem-system-symbolic.svg");
+  builder_add_symbolic (builder, "object-select-symbolic", "/org/sinty/sit/icons/object-select-symbolic.svg");
+  builder_add_symbolic (builder, "appointment-soon-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/status/appointment-soon-symbolic.svg");
+  builder_add_symbolic (builder, "document-new-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/document-new-symbolic.svg");
+  builder_add_symbolic (builder, "document-save-symbolic", "/org/sinty/sit/icons/document-save-symbolic.svg");
+  builder_add_symbolic (builder, "edit-find-symbolic", "/org/sinty/sit/icons/edit-find-symbolic.svg");
+  builder_add_symbolic (builder, "insert-image-symbolic", "/org/sinty/sit/icons/insert-image-symbolic.svg");
+  builder_add_symbolic (builder, "zoom-out-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/zoom-out-symbolic.svg");
+  builder_add_symbolic (builder, "zoom-in-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/zoom-in-symbolic.svg");
+  builder_add_symbolic (builder, "zoom-original-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/zoom-original-symbolic.svg");
+  builder_add_symbolic (builder, "media-record-symbolic", "/org/sinty/sit/icons/media-record-symbolic.svg");
+  builder_add_symbolic (builder, "view-grid-symbolic", "/org/sinty/sit/icons/view-grid-symbolic.svg");
+  builder_add_symbolic (builder, "view-list-symbolic", "/org/sinty/sit/icons/view-list-symbolic.svg");
+  builder_add_symbolic (builder, "view-more-symbolic", "/org/sinty/sit/icons/view-more-symbolic.svg");
+  builder_add_symbolic (builder, "document-open-symbolic", "/org/sinty/sit/icons/document-open-symbolic.svg");
+  builder_add_symbolic (builder, "send-to-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/send-to-symbolic.svg");
+  builder_add_symbolic (builder, "view-fullscreen-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/view-fullscreen-symbolic.svg");
+  builder_add_symbolic (builder, "start-new-symbolic", "/org/sinty/sit/WidgetFactory4/icons/scalable/actions/star-new-symbolic.svg");
+  builder_add_symbolic (builder, "edit-cut-symbolic", "/org/sinty/sit/icons/edit-cut-symbolic.svg");
+  builder_add_symbolic (builder, "edit-copy-symbolic", "/org/sinty/sit/icons/edit-copy-symbolic.svg");
+  builder_add_symbolic (builder, "edit-paste-symbolic", "/org/sinty/sit/icons/edit-paste-symbolic.svg");
+  builder_add_symbolic (builder, "edit-delete-symbolic", "/org/sinty/sit/icons/edit-delete-symbolic.svg");
+  builder_add_symbolic (builder, "go-previous-symbolic", "/org/sinty/sit/icons/go-previous-symbolic.svg");
+  builder_add_symbolic (builder, "go-next-symbolic", "/org/sinty/sit/icons/go-next-symbolic.svg");
+  builder_add_symbolic (builder, "emblem-important-symbolic", "/org/sinty/sit/icons/emblem-important-symbolic.svg");
 
   g_object_unref (scope);
-  if (!sit_builder_add_from_resource (builder, "/org/gtk/WidgetFactory4/widget-factory.ui", &error))
+  if (!sit_builder_add_from_resource (builder, "/org/sinty/sit/WidgetFactory4/widget-factory.ui", &error))
     {
       g_critical ("%s", error->message);
       g_clear_error (&error);
@@ -2412,11 +2412,11 @@ activate (GApplication *app)
   window = (SitWindow *)sit_builder_get_object (builder, "window");
 
   load_texture_in_thread ((SitWidget *)sit_builder_get_object (builder, "notebook_sunset"),
-                          "/org/gtk/WidgetFactory4/sunset.jpg");
+                          "/org/sinty/sit/WidgetFactory4/sunset.jpg");
   load_texture_in_thread ((SitWidget *)sit_builder_get_object (builder, "notebook_nyc"),
-                          "/org/gtk/WidgetFactory4/nyc.jpg");
+                          "/org/sinty/sit/WidgetFactory4/nyc.jpg");
   load_texture_in_thread ((SitWidget *)sit_builder_get_object (builder, "notebook_beach"),
-                          "/org/gtk/WidgetFactory4/beach.jpg");
+                          "/org/sinty/sit/WidgetFactory4/beach.jpg");
 
   if (g_strcmp0 (PROFILE, "devel") == 0)
     sit_widget_add_css_class (SIT_WIDGET (window), "devel");
@@ -2433,7 +2433,7 @@ activate (GApplication *app)
   for (i = 0; i < G_N_ELEMENTS (late_accels); i++)
     {
       guint key;
-      GdkModifierType mods;
+      SitModifierType mods;
       SitShortcutTrigger *trigger;
       SitShortcutAction *ac;
 
@@ -2682,7 +2682,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   GInputStream *input_stream;
   SitMediaStream *media_stream;
 
-  file = g_file_new_for_uri ("resource:///org/gtk/WidgetFactory4/gtk-logo.webm");
+  file = g_file_new_for_uri ("resource:///org/sinty/sit/WidgetFactory4/sit-logo.webm");
   input_stream = G_INPUT_STREAM (g_file_read (file, NULL, NULL));
   media_stream = sit_media_file_new_for_input_stream (input_stream);
   sit_video_set_media_stream (SIT_VIDEO (widget), media_stream);
@@ -2786,7 +2786,7 @@ main (int argc, char *argv[])
   int status;
   char version[80];
 
-  app = sit_application_new ("org.gtk.WidgetFactory4", G_APPLICATION_NON_UNIQUE);
+  app = sit_application_new ("org.sinty.sit.WidgetFactory4", G_APPLICATION_NON_UNIQUE);
 
   g_snprintf (version, sizeof (version), "%s%s%s\n",
               PACKAGE_VERSION,

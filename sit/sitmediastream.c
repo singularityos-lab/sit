@@ -25,9 +25,9 @@
 /**
  * SitMediaStream:
  *
- * The integration point for media playback inside GTK.
+ * The integration point for media playback inside SIT.
  *
- * GTK provides an implementation of the `SitMediaStream` interface that
+ * SIT provides an implementation of the `SitMediaStream` interface that
  * is called [class@Sit.MediaFile].
  *
  * Apart from application-facing API for stream playback, `SitMediaStream`
@@ -86,22 +86,22 @@ enum {
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
 static void
-sit_media_stream_paintable_snapshot (GdkPaintable *paintable,
-                                     GdkSnapshot  *snapshot,
+sit_media_stream_paintable_snapshot (SitPaintable *paintable,
+                                     SitSnapshotBase  *snapshot,
                                      double        width,
                                      double        height)
 {
 }
 
 static void
-sit_media_stream_paintable_init (GdkPaintableInterface *iface)
+sit_media_stream_paintable_init (SitPaintableInterface *iface)
 {
   /* We implement the behavior for "no video stream" here */
   iface->snapshot = sit_media_stream_paintable_snapshot;
 }
 
 G_DEFINE_ABSTRACT_TYPE_WITH_CODE (SitMediaStream, sit_media_stream, G_TYPE_OBJECT,
-                                  G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                                  G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                          sit_media_stream_paintable_init)
                                   G_ADD_PRIVATE (SitMediaStream))
 
@@ -138,13 +138,13 @@ sit_media_stream_default_update_audio (SitMediaStream *self,
 
 static void
 sit_media_stream_default_realize (SitMediaStream *self,
-                                  GdkSurface      *surface)
+                                  SitSurface      *surface)
 {
 }
 
 static void
 sit_media_stream_default_unrealize (SitMediaStream *self,
-                                    GdkSurface      *surface)
+                                    SitSurface      *surface)
 {
 }
 
@@ -929,13 +929,13 @@ sit_media_stream_set_volume (SitMediaStream *self,
 /**
  * sit_media_stream_realize:
  * @self: a `SitMediaStream`
- * @surface: a `GdkSurface`
+ * @surface: a `SitSurface`
  *
- * Called by users to attach the media stream to a `GdkSurface` they manage.
+ * Called by users to attach the media stream to a `SitSurface` they manage.
  *
  * The stream can then access the resources of @surface for its
  * rendering purposes. In particular, media streams might want to
- * create a `GdkGLContext` or sync to the `GdkFrameClock`.
+ * create a `SitGLContext` or sync to the `SitFrameClock`.
  *
  * Whoever calls this function is responsible for calling
  * [method@Sit.MediaStream.unrealize] before either the stream
@@ -950,10 +950,10 @@ sit_media_stream_set_volume (SitMediaStream *self,
  */
 void
 sit_media_stream_realize (SitMediaStream *self,
-                          GdkSurface      *surface)
+                          SitSurface      *surface)
 {
   g_return_if_fail (SIT_IS_MEDIA_STREAM (self));
-  g_return_if_fail (GDK_IS_SURFACE (surface));
+  g_return_if_fail (SIT_IS_SURFACE (surface));
 
   g_object_ref (self);
   g_object_ref (surface);
@@ -964,7 +964,7 @@ sit_media_stream_realize (SitMediaStream *self,
 /**
  * sit_media_stream_unrealize:
  * @self: a `SitMediaStream` previously realized
- * @surface: the `GdkSurface` the stream was realized with
+ * @surface: the `SitSurface` the stream was realized with
  *
  * Undoes a previous call to sit_media_stream_realize().
  *
@@ -973,10 +973,10 @@ sit_media_stream_realize (SitMediaStream *self,
  */
 void
 sit_media_stream_unrealize (SitMediaStream *self,
-                            GdkSurface      *surface)
+                            SitSurface      *surface)
 {
   g_return_if_fail (SIT_IS_MEDIA_STREAM (self));
-  g_return_if_fail (GDK_IS_SURFACE (surface));
+  g_return_if_fail (SIT_IS_SURFACE (surface));
 
   SIT_MEDIA_STREAM_GET_CLASS (self)->unrealize (self, surface);
 

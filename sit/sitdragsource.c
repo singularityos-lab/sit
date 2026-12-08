@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -49,7 +49,7 @@
  * `SitDragSource` can be set up with the necessary
  * ingredients for a DND operation ahead of time. This includes
  * the source for the data that is being transferred, in the form
- * of a [class@Gdk.ContentProvider], the desired action, and the icon to
+ * of a [class@Sit.ContentProvider], the desired action, and the icon to
  * use during the drag operation. After setting it up, the drag
  * source must be added to a widget as an event controller, using
  * [method@Sit.Widget.add_controller].
@@ -78,36 +78,36 @@
  * drag should be started with.
  *
  * ```c
- * static GdkContentProvider *
+ * static SitContentProvider *
  * on_drag_prepare (SitDragSource *source,
  *                  double         x,
  *                  double         y,
  *                  MyWidget      *self)
  * {
  *   // This widget supports two types of content: GFile objects
- *   // and GdkTexture objects; SIT will handle the serialization
+ *   // and SitTexture objects; SIT will handle the serialization
  *   // of these types automatically
  *   GFile *file = my_widget_get_file (self);
- *   GdkTexture *texture = my_widget_get_texture (self);
+ *   SitTexture *texture = my_widget_get_texture (self);
  *
- *   return gdk_content_provider_new_union ((GdkContentProvider *[2]) {
- *       gdk_content_provider_new_typed (G_TYPE_FILE, file),
- *       gdk_content_provider_new_typed (GDK_TYPE_TEXTURE, texture),
+ *   return sit_content_provider_new_union ((SitContentProvider *[2]) {
+ *       sit_content_provider_new_typed (G_TYPE_FILE, file),
+ *       sit_content_provider_new_typed (SIT_TYPE_TEXTURE, texture),
  *     }, 2);
  * }
  * ```
  *
- * The ::drag-begin signal is emitted after the `GdkDrag` object has
+ * The ::drag-begin signal is emitted after the `SitDragOperation` object has
  * been created, and can be used to set up the drag icon.
  *
  * ```c
  * static void
  * on_drag_begin (SitDragSource *source,
- *                GdkDrag       *drag,
+ *                SitDragOperation       *drag,
  *                MyWidget      *self)
  * {
  *   // Set the widget as the drag icon
- *   GdkPaintable *paintable = sit_widget_paintable_new (SIT_WIDGET (self));
+ *   SitPaintable *paintable = sit_widget_paintable_new (SIT_WIDGET (self));
  *   sit_drag_source_set_icon (source, paintable, 0, 0);
  *   g_object_unref (paintable);
  * }
@@ -117,7 +117,7 @@
  * can be used to obtain updates about the status of the operation,
  * but it is not normally necessary to connect to any signals,
  * except for one case: when the supported actions include
- * %GDK_ACTION_MOVE, you need to listen for the
+ * %SIT_ACTION_MOVE, you need to listen for the
  * [signal@Sit.DragSource::drag-end] signal and delete the
  * data after it has been transferred.
  */
@@ -126,10 +126,10 @@ struct _SitDragSource
 {
   SitGestureSingle parent_instance;
 
-  GdkContentProvider *content;
-  GdkDragAction actions;
+  SitContentProvider *content;
+  SitDragAction actions;
 
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   int hot_x;
   int hot_y;
 
@@ -138,14 +138,14 @@ struct _SitDragSource
 
   guint timeout_id;
 
-  GdkDrag *drag;
+  SitDragOperation *drag;
 };
 
 struct _SitDragSourceClass
 {
   SitGestureSingleClass parent_class;
 
-  GdkContentProvider *(* prepare) (SitDragSource *source,
+  SitContentProvider *(* prepare) (SitDragSource *source,
                                   double         x,
                                   double         y);
 };
@@ -168,13 +168,13 @@ enum {
 
 static guint signals[NUM_SIGNALS];
 
-static void sit_drag_source_dnd_finished_cb   (GdkDrag             *drag,
+static void sit_drag_source_dnd_finished_cb   (SitDragOperation             *drag,
                                                SitDragSource       *source);
-static void sit_drag_source_cancel_cb         (GdkDrag             *drag,
-                                               GdkDragCancelReason  reason,
+static void sit_drag_source_cancel_cb         (SitDragOperation             *drag,
+                                               SitDragCancelReason  reason,
                                                SitDragSource       *source);
 
-static GdkContentProvider *sit_drag_source_prepare (SitDragSource *source,
+static SitContentProvider *sit_drag_source_prepare (SitDragSource *source,
                                                     double         x,
                                                     double         y);
 
@@ -185,7 +185,7 @@ G_DEFINE_TYPE (SitDragSource, sit_drag_source, SIT_TYPE_GESTURE_SINGLE);
 static void
 sit_drag_source_init (SitDragSource *source)
 {
-  source->actions = GDK_ACTION_COPY;
+  source->actions = SIT_ACTION_COPY;
 }
 
 static void
@@ -248,16 +248,16 @@ sit_drag_source_get_property (GObject    *object,
 
 static gboolean
 sit_drag_source_filter_event (SitEventController *controller,
-                              GdkEvent           *event)
+                              SitEvent           *event)
 {
   /* Let touchpad swipe events go through, only if they match n-points  */
-  if (gdk_event_get_event_type (event) == GDK_TOUCHPAD_SWIPE)
+  if (sit_event_get_event_type (event) == SIT_TOUCHPAD_SWIPE)
     {
       guint n_points;
       guint n_fingers;
 
       g_object_get (G_OBJECT (controller), "n-points", &n_points, NULL);
-      n_fingers = gdk_touchpad_event_get_n_fingers (event);
+      n_fingers = sit_touchpad_event_get_n_fingers (event);
 
       if (n_fingers == n_points)
         return FALSE;
@@ -280,10 +280,10 @@ drag_timeout (gpointer user_data)
 
 static void
 sit_drag_source_begin (SitGesture       *gesture,
-                       GdkEventSequence *sequence)
+                       SitEventSequence *sequence)
 {
   SitDragSource *source = SIT_DRAG_SOURCE (gesture);
-  GdkEventSequence *current;
+  SitEventSequence *current;
 
   current = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   source->timeout_id = g_timeout_add (MIN_TIME_TO_DND, drag_timeout, source);
@@ -293,7 +293,7 @@ sit_drag_source_begin (SitGesture       *gesture,
 
 static void
 sit_drag_source_update (SitGesture       *gesture,
-                        GdkEventSequence *sequence)
+                        SitEventSequence *sequence)
 {
   SitDragSource *source = SIT_DRAG_SOURCE (gesture);
   SitWidget *widget;
@@ -339,7 +339,7 @@ sit_drag_source_class_init (SitDragSourceClass *class)
    */
   properties[PROP_CONTENT] =
        g_param_spec_object ("content", NULL, NULL,
-                           GDK_TYPE_CONTENT_PROVIDER,
+                           SIT_TYPE_CONTENT_PROVIDER,
                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -348,11 +348,11 @@ sit_drag_source_class_init (SitDragSourceClass *class)
    * The actions that are supported by drag operations from the source.
    *
    * Note that you must handle the [signal@Sit.DragSource::drag-end] signal
-   * if the actions include %GDK_ACTION_MOVE.
+   * if the actions include %SIT_ACTION_MOVE.
    */
   properties[PROP_ACTIONS] =
        g_param_spec_flags ("actions", NULL, NULL,
-                           GDK_TYPE_DRAG_ACTION, GDK_ACTION_COPY,
+                           SIT_TYPE_DRAG_ACTION, SIT_ACTION_COPY,
                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
@@ -365,12 +365,12 @@ sit_drag_source_class_init (SitDragSourceClass *class)
    *
    * Emitted when a drag is about to be initiated.
    *
-   * It returns the `GdkContentProvider` to use for the drag that is about
+   * It returns the `SitContentProvider` to use for the drag that is about
    * to start. The default handler for this signal returns the value of
    * the [property@Sit.DragSource:content] property, so if you set up that
    * property ahead of time, you don't need to connect to this signal.
    *
-   * Returns: (transfer full) (nullable): a `GdkContentProvider`
+   * Returns: (transfer full) (nullable): a `SitContentProvider`
    */
   signals[PREPARE] =
       g_signal_new (I_("prepare"),
@@ -379,7 +379,7 @@ sit_drag_source_class_init (SitDragSourceClass *class)
                     G_STRUCT_OFFSET (SitDragSourceClass, prepare),
                     g_signal_accumulator_first_wins, NULL,
                     _sit_marshal_OBJECT__DOUBLE_DOUBLE,
-                    GDK_TYPE_CONTENT_PROVIDER, 2,
+                    SIT_TYPE_CONTENT_PROVIDER, 2,
                     G_TYPE_DOUBLE, G_TYPE_DOUBLE);
   g_signal_set_va_marshaller (signals[PREPARE],
                               SIT_TYPE_DRAG_SOURCE,
@@ -388,7 +388,7 @@ sit_drag_source_class_init (SitDragSourceClass *class)
   /**
    * SitDragSource::drag-begin:
    * @source: the `SitDragSource`
-   * @drag: the `GdkDrag` object
+   * @drag: the `SitDragOperation` object
    *
    * Emitted on the drag source when a drag is started.
    *
@@ -403,13 +403,13 @@ sit_drag_source_class_init (SitDragSourceClass *class)
                     NULL, NULL,
                     NULL,
                     G_TYPE_NONE, 1,
-                    GDK_TYPE_DRAG);
+                    SIT_TYPE_DRAG_OPERATION);
 
   /**
    * SitDragSource::drag-end:
    * @source: the `SitDragSource`
-   * @drag: the `GdkDrag` object
-   * @delete_data: %TRUE if the drag was performing %GDK_ACTION_MOVE,
+   * @drag: the `SitDragOperation` object
+   * @delete_data: %TRUE if the drag was performing %SIT_ACTION_MOVE,
    *    and the data should be deleted
    *
    * Emitted on the drag source when a drag is finished.
@@ -426,7 +426,7 @@ sit_drag_source_class_init (SitDragSourceClass *class)
                     NULL, NULL,
                     _sit_marshal_VOID__OBJECT_BOOLEAN,
                     G_TYPE_NONE, 2,
-                    GDK_TYPE_DRAG,
+                    SIT_TYPE_DRAG_OPERATION,
                     G_TYPE_BOOLEAN);
   g_signal_set_va_marshaller (signals[DRAG_END],
                               SIT_TYPE_DRAG_SOURCE,
@@ -435,7 +435,7 @@ sit_drag_source_class_init (SitDragSourceClass *class)
   /**
    * SitDragSource::drag-cancel:
    * @source: the `SitDragSource`
-   * @drag: the `GdkDrag` object
+   * @drag: the `SitDragOperation` object
    * @reason: information on why the drag failed
    *
    * Emitted on the drag source when a drag has failed.
@@ -454,14 +454,14 @@ sit_drag_source_class_init (SitDragSourceClass *class)
                     _sit_boolean_handled_accumulator, NULL,
                     _sit_marshal_BOOLEAN__OBJECT_ENUM,
                     G_TYPE_BOOLEAN, 2,
-                    GDK_TYPE_DRAG,
-                    GDK_TYPE_DRAG_CANCEL_REASON);
+                    SIT_TYPE_DRAG_OPERATION,
+                    SIT_TYPE_DRAG_CANCEL_REASON);
   g_signal_set_va_marshaller (signals[DRAG_CANCEL],
                               G_TYPE_FROM_CLASS (class),
                               _sit_marshal_BOOLEAN__OBJECT_ENUMv);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_drag_source_prepare (SitDragSource *source,
                          double         x,
                          double         y)
@@ -484,26 +484,26 @@ drag_end (SitDragSource *source,
   g_signal_handlers_disconnect_by_func (source->drag, sit_drag_source_dnd_finished_cb, source);
   g_signal_handlers_disconnect_by_func (source->drag, sit_drag_source_cancel_cb, source);
 
-  delete_data = success && gdk_drag_get_selected_action (source->drag) == GDK_ACTION_MOVE;
+  delete_data = success && sit_drag_operation_get_selected_action (source->drag) == SIT_ACTION_MOVE;
 
   g_signal_emit (source, signals[DRAG_END], 0, source->drag, delete_data);
 
-  gdk_drag_drop_done (source->drag, success);
+  sit_drag_operation_drop_done (source->drag, success);
   g_clear_object (&source->drag);
   g_clear_handle_id (&source->timeout_id, g_source_remove);
   g_object_unref (source);
 }
 
 static void
-sit_drag_source_dnd_finished_cb (GdkDrag       *drag,
+sit_drag_source_dnd_finished_cb (SitDragOperation       *drag,
                                  SitDragSource *source)
 {
   drag_end (source, TRUE);
 }
 
 static void
-sit_drag_source_cancel_cb (GdkDrag             *drag,
-                           GdkDragCancelReason  reason,
+sit_drag_source_cancel_cb (SitDragOperation             *drag,
+                           SitDragCancelReason  reason,
                            SitDragSource       *source)
 {
   gboolean success = FALSE;
@@ -514,11 +514,11 @@ sit_drag_source_cancel_cb (GdkDrag             *drag,
 
 static void
 sit_drag_source_ensure_icon (SitDragSource *self,
-                             GdkDrag       *drag)
+                             SitDragOperation       *drag)
 {
-  GdkContentProvider *provider;
+  SitContentProvider *provider;
   SitWidget *icon, *child;
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
   const GType *types;
   gsize i, n_types;
 
@@ -536,17 +536,17 @@ sit_drag_source_ensure_icon (SitDragSource *self,
       return;
     }
 
-  gdk_drag_set_hotspot (drag, -2, -2);
+  sit_drag_operation_set_hotspot (drag, -2, -2);
 
-  provider = gdk_drag_get_content (drag);
-  formats = gdk_content_provider_ref_formats (provider);
-  types = gdk_content_formats_get_gtypes (formats, &n_types);
+  provider = sit_drag_operation_get_content (drag);
+  formats = sit_content_provider_ref_formats (provider);
+  types = sit_content_formats_get_gtypes (formats, &n_types);
   for (i = 0; i < n_types; i++)
     {
       GValue value = G_VALUE_INIT;
 
       g_value_init (&value, types[i]);
-      if (gdk_content_provider_get_value (provider, &value, NULL))
+      if (sit_content_provider_get_value (provider, &value, NULL))
         {
           child = sit_drag_icon_create_widget_for_value (&value);
 
@@ -554,14 +554,14 @@ sit_drag_source_ensure_icon (SitDragSource *self,
             {
               sit_drag_icon_set_child (SIT_DRAG_ICON (icon), child);
               g_value_unset (&value);
-              gdk_content_formats_unref (formats);
+              sit_content_formats_unref (formats);
               return;
             }
         }
       g_value_unset (&value);
     }
 
-  gdk_content_formats_unref (formats);
+  sit_content_formats_unref (formats);
   child = sit_image_new_from_icon_name ("text-x-generic");
   sit_image_set_icon_size (SIT_IMAGE (child), SIT_ICON_SIZE_LARGE);
   sit_drag_icon_set_child (SIT_DRAG_ICON (icon), child);
@@ -571,21 +571,21 @@ static void
 sit_drag_source_drag_begin (SitDragSource *source)
 {
   SitWidget *widget;
-  GdkDevice *device, *pointer;
-  GdkSeat *seat;
+  SitDevice *device, *pointer;
+  SitSeat *seat;
   graphene_point_t p;
   SitNative *native;
-  GdkSurface *surface;
+  SitSurface *surface;
   double px, py;
   double dx, dy;
-  GdkContentProvider *content = NULL;
+  SitContentProvider *content = NULL;
 
   widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source));
   device = sit_gesture_get_device (SIT_GESTURE (source));
-  seat = gdk_device_get_seat (device);
+  seat = sit_device_get_seat (device);
 
-  if (device == gdk_seat_get_keyboard (seat))
-    pointer = gdk_seat_get_pointer (seat);
+  if (device == sit_seat_get_keyboard (seat))
+    pointer = sit_seat_get_pointer (seat);
   else
     pointer = device;
 
@@ -597,7 +597,7 @@ sit_drag_source_drag_begin (SitDragSource *source)
                                  &p))
     return;
 
-  gdk_surface_get_device_position (surface, pointer, &px, &py, NULL);
+  sit_surface_get_device_position (surface, pointer, &px, &py, NULL);
 
   dx = round (px - p.x);
   dy = round (py - p.y);
@@ -606,7 +606,7 @@ sit_drag_source_drag_begin (SitDragSource *source)
   if (!content)
     return;
 
-  source->drag = gdk_drag_begin (surface, pointer, content, source->actions, dx, dy);
+  source->drag = sit_drag_operation_begin (surface, pointer, content, source->actions, dx, dy);
 
   g_object_unref (content);
 
@@ -647,9 +647,9 @@ sit_drag_source_new (void)
  *
  * Gets the current content provider of a `SitDragSource`.
  *
- * Returns: (nullable) (transfer none): the `GdkContentProvider` of @source
+ * Returns: (nullable) (transfer none): the `SitContentProvider` of @source
  */
-GdkContentProvider *
+SitContentProvider *
 sit_drag_source_get_content (SitDragSource *source)
 {
   g_return_val_if_fail (SIT_IS_DRAG_SOURCE (source), NULL);
@@ -660,7 +660,7 @@ sit_drag_source_get_content (SitDragSource *source)
 /**
  * sit_drag_source_set_content:
  * @source: a `SitDragSource`
- * @content: (nullable): a `GdkContentProvider`
+ * @content: (nullable): a `SitContentProvider`
  *
  * Sets a content provider on a `SitDragSource`.
  *
@@ -675,7 +675,7 @@ sit_drag_source_get_content (SitDragSource *source)
  */
 void
 sit_drag_source_set_content (SitDragSource      *source,
-                             GdkContentProvider *content)
+                             SitContentProvider *content)
 {
   g_return_if_fail (SIT_IS_DRAG_SOURCE (source));
 
@@ -693,10 +693,10 @@ sit_drag_source_set_content (SitDragSource      *source,
  *
  * Returns: the actions set on @source
  */
-GdkDragAction
+SitDragAction
 sit_drag_source_get_actions (SitDragSource *source)
 {
-  g_return_val_if_fail (SIT_IS_DRAG_SOURCE (source), GDK_ACTION_NONE);
+  g_return_val_if_fail (SIT_IS_DRAG_SOURCE (source), SIT_ACTION_NONE);
 
   return source->actions;
 }
@@ -709,7 +709,7 @@ sit_drag_source_get_actions (SitDragSource *source)
  * Sets the actions on the `SitDragSource`.
  *
  * During a DND operation, the actions are offered to potential
- * drop targets. If @actions include %GDK_ACTION_MOVE, you need
+ * drop targets. If @actions include %SIT_ACTION_MOVE, you need
  * to listen to the [signal@Sit.DragSource::drag-end] signal and
  * handle @delete_data being %TRUE.
  *
@@ -718,7 +718,7 @@ sit_drag_source_get_actions (SitDragSource *source)
  */
 void
 sit_drag_source_set_actions (SitDragSource *source,
-                             GdkDragAction  actions)
+                             SitDragAction  actions)
 {
   g_return_if_fail (SIT_IS_DRAG_SOURCE (source));
 
@@ -733,7 +733,7 @@ sit_drag_source_set_actions (SitDragSource *source,
 /**
  * sit_drag_source_set_icon:
  * @source: a `SitDragSource`
- * @paintable: (nullable): the `GdkPaintable` to use as icon
+ * @paintable: (nullable): the `SitPaintable` to use as icon
  * @hot_x: the hotspot X coordinate on the icon
  * @hot_y: the hotspot Y coordinate on the icon
  *
@@ -750,7 +750,7 @@ sit_drag_source_set_actions (SitDragSource *source,
  */
 void
 sit_drag_source_set_icon (SitDragSource *source,
-                          GdkPaintable  *paintable,
+                          SitPaintable  *paintable,
                           int            hot_x,
                           int            hot_y)
 {
@@ -766,12 +766,12 @@ sit_drag_source_set_icon (SitDragSource *source,
  * sit_drag_source_get_drag:
  * @source: a `SitDragSource`
  *
- * Returns the underlying `GdkDrag` object for an ongoing drag.
+ * Returns the underlying `SitDragOperation` object for an ongoing drag.
  *
- * Returns: (nullable) (transfer none): the `GdkDrag` of the current
+ * Returns: (nullable) (transfer none): the `SitDragOperation` of the current
  *   drag operation
  */
-GdkDrag *
+SitDragOperation *
 sit_drag_source_get_drag (SitDragSource *source)
 {
   g_return_val_if_fail (SIT_IS_DRAG_SOURCE (source), NULL);
@@ -794,7 +794,7 @@ sit_drag_source_drag_cancel (SitDragSource *source)
     {
       gboolean success = FALSE;
 
-      g_signal_emit (source, signals[DRAG_CANCEL], 0, source->drag, GDK_DRAG_CANCEL_ERROR, &success);
+      g_signal_emit (source, signals[DRAG_CANCEL], 0, source->drag, SIT_DRAG_CANCEL_ERROR, &success);
       drag_end (source, FALSE);
     }
 }
@@ -807,7 +807,7 @@ sit_drag_source_drag_cancel (SitDragSource *source)
  * @current_x: current X coordinate
  * @current_y: current Y coordinate
  *
- * Checks to see if a drag movement has passed the GTK drag threshold.
+ * Checks to see if a drag movement has passed the SIT drag threshold.
  *
  * Returns: true if the drag threshold has been passed
  */

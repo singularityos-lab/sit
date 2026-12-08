@@ -18,8 +18,8 @@
 
 #include <sit/sit.h>
 
-static GdkTexture *
-cursor_callback (GdkCursor *cursor,
+static SitTexture *
+cursor_callback (SitCursor *cursor,
                  int        cursor_size,
                  double     scale,
                  int       *width,
@@ -28,10 +28,10 @@ cursor_callback (GdkCursor *cursor,
                  int       *hotspot_y,
                  gpointer   data)
 {
-  GdkTexture *source, *texture;
-  GskRenderer *renderer;
+  SitTexture *source, *texture;
+  SitRenderer *renderer;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   GError *error = NULL;
   int scaled_size;
 
@@ -40,7 +40,7 @@ cursor_callback (GdkCursor *cursor,
   g_print ("cursor size %d scale %g\n", cursor_size, scale);
   g_print ("resulting pixels %d x %d\n", scaled_size, scaled_size);
 
-  source = gdk_texture_new_from_filename ((const char *)data, &error);
+  source = sit_texture_new_from_filename ((const char *)data, &error);
   if (!source)
     {
       g_print ("%s\n", error->message);
@@ -50,18 +50,18 @@ cursor_callback (GdkCursor *cursor,
 
   snapshot = sit_snapshot_new ();
   sit_snapshot_append_scaled_texture (snapshot, source,
-                                      GSK_SCALING_FILTER_TRILINEAR,
+                                      SIT_SCALING_FILTER_TRILINEAR,
                                       &GRAPHENE_RECT_INIT (0, 0, scaled_size, scaled_size));
   node = sit_snapshot_free_to_node (snapshot);
 
-  renderer = gsk_cairo_renderer_new ();
-  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
-  texture = gsk_renderer_render_texture (renderer, node,
+  renderer = sit_cairo_renderer_new ();
+  sit_renderer_realize_for_display (renderer, sit_display_get_default (), NULL);
+  texture = sit_renderer_render_texture (renderer, node,
                                          &GRAPHENE_RECT_INIT (0, 0, scaled_size, scaled_size));
-  gsk_renderer_unrealize (renderer);
+  sit_renderer_unrealize (renderer);
 
   g_object_unref (renderer);
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
   g_object_unref (source);
 
   *width = cursor_size;
@@ -77,7 +77,7 @@ main (int argc, char *argv[])
 {
   SitWidget *window, *button;
   gboolean done = FALSE;
-  GdkCursor *cursor;
+  SitCursor *cursor;
 
   sit_init ();
 
@@ -92,9 +92,9 @@ main (int argc, char *argv[])
   sit_widget_set_margin_start (button, 10);
   sit_widget_set_margin_end (button, 10);
 
-  cursor = gdk_cursor_new_from_callback (cursor_callback,
-                                         (gpointer) "docs/reference/gsk/gtk-logo.svg", NULL,
-                                         gdk_cursor_new_from_name ("default", NULL));
+  cursor = sit_cursor_new_from_callback (cursor_callback,
+                                         (gpointer) "docs/reference/render/sit-logo.svg", NULL,
+                                         sit_cursor_new_from_name ("default", NULL));
 
   sit_widget_set_cursor (button, cursor);
   g_object_unref (cursor);

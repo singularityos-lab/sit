@@ -26,7 +26,7 @@
 
 G_DEFINE_TYPE (SitCssImagePaintable, sit_css_image_paintable, SIT_TYPE_CSS_IMAGE)
 
-static inline GdkPaintable *
+static inline SitPaintable *
 get_paintable (SitCssImagePaintable *paintable)
 {
   if (paintable->static_paintable)
@@ -40,7 +40,7 @@ sit_css_image_paintable_get_width (SitCssImage *image)
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  return gdk_paintable_get_intrinsic_width (get_paintable (paintable));
+  return sit_paintable_get_intrinsic_width (get_paintable (paintable));
 }
 
 static int
@@ -48,7 +48,7 @@ sit_css_image_paintable_get_height (SitCssImage *image)
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  return gdk_paintable_get_intrinsic_height (get_paintable (paintable));
+  return sit_paintable_get_intrinsic_height (get_paintable (paintable));
 }
 
 static double
@@ -56,7 +56,7 @@ sit_css_image_paintable_get_aspect_ratio (SitCssImage *image)
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  return gdk_paintable_get_intrinsic_aspect_ratio (get_paintable (paintable));
+  return sit_paintable_get_intrinsic_aspect_ratio (get_paintable (paintable));
 }
 
 static void
@@ -67,7 +67,7 @@ sit_css_image_paintable_snapshot (SitCssImage *image,
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  gdk_paintable_snapshot (get_paintable (paintable),
+  sit_paintable_snapshot (get_paintable (paintable),
                           snapshot,
                           width, height);
 }
@@ -76,10 +76,10 @@ static SitCssImage *
 sit_css_image_paintable_get_static_image (SitCssImage *image)
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
-  GdkPaintable *static_image;
+  SitPaintable *static_image;
   SitCssImage *result;
 
-  static_image = gdk_paintable_get_current_image (paintable->paintable);
+  static_image = sit_paintable_get_current_image (paintable->paintable);
 
   if (paintable->static_paintable == static_image)
     {
@@ -115,13 +115,13 @@ sit_css_image_paintable_equal (SitCssImage *image1,
       && paintable1->static_paintable == paintable2->static_paintable;
 }
 
-#define GDK_PAINTABLE_IMMUTABLE (GDK_PAINTABLE_STATIC_SIZE | GDK_PAINTABLE_STATIC_CONTENTS)
+#define SIT_PAINTABLE_IMMUTABLE (SIT_PAINTABLE_STATIC_SIZE | SIT_PAINTABLE_STATIC_CONTENTS)
 static gboolean
 sit_css_image_paintable_is_dynamic (SitCssImage *image)
 {
   SitCssImagePaintable *paintable = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  return (gdk_paintable_get_flags (paintable->paintable) & GDK_PAINTABLE_IMMUTABLE) == GDK_PAINTABLE_IMMUTABLE;
+  return (sit_paintable_get_flags (paintable->paintable) & SIT_PAINTABLE_IMMUTABLE) == SIT_PAINTABLE_IMMUTABLE;
 }
 
 static SitCssImage *
@@ -154,7 +154,7 @@ sit_css_image_paintable_is_computed (SitCssImage *image)
 {
   SitCssImagePaintable *self = SIT_CSS_IMAGE_PAINTABLE (image);
 
-  return (gdk_paintable_get_flags (self->paintable) & GDK_PAINTABLE_IMMUTABLE) == GDK_PAINTABLE_IMMUTABLE;
+  return (sit_paintable_get_flags (self->paintable) & SIT_PAINTABLE_IMMUTABLE) == SIT_PAINTABLE_IMMUTABLE;
 }
 
 static gboolean
@@ -199,13 +199,13 @@ sit_css_image_paintable_init (SitCssImagePaintable *image_paintable)
 }
 
 SitCssImage *
-sit_css_image_paintable_new (GdkPaintable *paintable,
-                             GdkPaintable *static_paintable)
+sit_css_image_paintable_new (SitPaintable *paintable,
+                             SitPaintable *static_paintable)
 {
   SitCssImage *image;
 
-  sit_internal_return_val_if_fail (GDK_IS_PAINTABLE (paintable), NULL);
-  sit_internal_return_val_if_fail (static_paintable == NULL || GDK_IS_PAINTABLE (static_paintable), NULL);
+  sit_internal_return_val_if_fail (SIT_IS_PAINTABLE (paintable), NULL);
+  sit_internal_return_val_if_fail (static_paintable == NULL || SIT_IS_PAINTABLE (static_paintable), NULL);
 
   image = g_object_new (SIT_TYPE_CSS_IMAGE_PAINTABLE, NULL);
   

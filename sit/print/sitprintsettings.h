@@ -62,90 +62,90 @@ struct _SitPageRange
   int end;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_print_settings_get_type                (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *sit_print_settings_new                     (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *sit_print_settings_copy                    (SitPrintSettings     *other);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *sit_print_settings_new_from_file           (const char           *file_name,
 							      GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_settings_load_file               (SitPrintSettings     *settings,
 							      const char           *file_name,
 							      GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_settings_to_file                 (SitPrintSettings     *settings,
 							      const char           *file_name,
 							      GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *sit_print_settings_new_from_key_file       (GKeyFile             *key_file,
 							      const char           *group_name,
 							      GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_settings_load_key_file           (SitPrintSettings     *settings,
 							      GKeyFile             *key_file,
 							      const char           *group_name,
 							      GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_to_key_file             (SitPrintSettings     *settings,
 							      GKeyFile             *key_file,
 							      const char           *group_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_settings_has_key                 (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *     sit_print_settings_get                     (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_set                     (SitPrintSettings     *settings,
 							      const char           *key,
 							      const char           *value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_unset                   (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_foreach                 (SitPrintSettings     *settings,
 							      SitPrintSettingsFunc  func,
 							      gpointer              user_data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_print_settings_get_bool                (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_set_bool                (SitPrintSettings     *settings,
 							      const char           *key,
 							      gboolean              value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double            sit_print_settings_get_double              (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double            sit_print_settings_get_double_with_default (SitPrintSettings     *settings,
 							      const char           *key,
 							      double                def);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_set_double              (SitPrintSettings     *settings,
 							      const char           *key,
 							      double                value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double            sit_print_settings_get_length              (SitPrintSettings     *settings,
 							      const char           *key,
 							      SitUnit               unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_set_length              (SitPrintSettings     *settings,
 							      const char           *key,
 							      double                value,
 							      SitUnit               unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int               sit_print_settings_get_int                 (SitPrintSettings     *settings,
 							      const char           *key);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int               sit_print_settings_get_int_with_default    (SitPrintSettings     *settings,
 							      const char           *key,
 							      int                   def);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_print_settings_set_int                 (SitPrintSettings     *settings,
 							      const char           *key,
 							      int                   value);
@@ -373,7 +373,7 @@ void              sit_print_settings_set_int                 (SitPrintSettings  
  * SIT_PRINT_SETTINGS_OUTPUT_URI:
  *
  * The key used by the “Print to file” printer to store the URI
- * to which the output should be written. GTK itself supports
+ * to which the output should be written. SIT itself supports
  * only “file://” URIs.
  */
 #define SIT_PRINT_SETTINGS_OUTPUT_URI          "output-uri"
@@ -396,144 +396,144 @@ void              sit_print_settings_set_int                 (SitPrintSettings  
 
 /* Helpers: */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_printer           (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_printer           (SitPrintSettings   *settings,
 								const char         *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageOrientation    sit_print_settings_get_orientation       (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_orientation       (SitPrintSettings   *settings,
 								SitPageOrientation  orientation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *        sit_print_settings_get_paper_size        (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_paper_size        (SitPrintSettings   *settings,
 								SitPaperSize       *paper_size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double                sit_print_settings_get_paper_width       (SitPrintSettings   *settings,
 								SitUnit             unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_paper_width       (SitPrintSettings   *settings,
 								double              width,
 								SitUnit             unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double                sit_print_settings_get_paper_height      (SitPrintSettings   *settings,
 								SitUnit             unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_paper_height      (SitPrintSettings   *settings,
 								double              height,
 								SitUnit             unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_print_settings_get_use_color         (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_use_color         (SitPrintSettings   *settings,
 								gboolean            use_color);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_print_settings_get_collate           (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_collate           (SitPrintSettings   *settings,
 								gboolean            collate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_print_settings_get_reverse           (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_reverse           (SitPrintSettings   *settings,
 								gboolean            reverse);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintDuplex        sit_print_settings_get_duplex            (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_duplex            (SitPrintSettings   *settings,
 								SitPrintDuplex      duplex);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintQuality       sit_print_settings_get_quality           (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_quality           (SitPrintSettings   *settings,
 								SitPrintQuality     quality);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_print_settings_get_n_copies          (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_n_copies          (SitPrintSettings   *settings,
 								int                 num_copies);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_print_settings_get_number_up         (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_number_up         (SitPrintSettings   *settings,
 								int                 number_up);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitNumberUpLayout     sit_print_settings_get_number_up_layout  (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_number_up_layout  (SitPrintSettings   *settings,
 								SitNumberUpLayout   number_up_layout);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_print_settings_get_resolution        (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_resolution        (SitPrintSettings   *settings,
 								int                 resolution);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_print_settings_get_resolution_x      (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_print_settings_get_resolution_y      (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_resolution_xy     (SitPrintSettings   *settings,
 								int                 resolution_x,
 								int                 resolution_y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double                sit_print_settings_get_printer_lpi       (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_printer_lpi       (SitPrintSettings   *settings,
 								double              lpi);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double                sit_print_settings_get_scale             (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_scale             (SitPrintSettings   *settings,
 								double              scale);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintPages         sit_print_settings_get_print_pages       (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_print_pages       (SitPrintSettings   *settings,
 								SitPrintPages       pages);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageRange *        sit_print_settings_get_page_ranges       (SitPrintSettings   *settings,
 								int                *num_ranges);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_page_ranges       (SitPrintSettings   *settings,
 								SitPageRange       *page_ranges,
 								int                 num_ranges);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSet            sit_print_settings_get_page_set          (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_page_set          (SitPrintSettings   *settings,
 								SitPageSet          page_set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_default_source    (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_default_source    (SitPrintSettings   *settings,
 								const char         *default_source);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_media_type        (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_media_type        (SitPrintSettings   *settings,
 								const char         *media_type);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_dither            (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_dither            (SitPrintSettings   *settings,
 								const char         *dither);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_finishings        (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_finishings        (SitPrintSettings   *settings,
 								const char         *finishings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_print_settings_get_output_bin        (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_print_settings_set_output_bin        (SitPrintSettings   *settings,
 								const char         *output_bin);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GVariant             *sit_print_settings_to_gvariant           (SitPrintSettings   *settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings     *sit_print_settings_new_from_gvariant     (GVariant           *variant);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitPrintSettings, g_object_unref)

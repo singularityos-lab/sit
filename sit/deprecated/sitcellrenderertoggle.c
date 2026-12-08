@@ -58,7 +58,7 @@ static void sit_cell_renderer_toggle_set_property  (GObject                    *
 						    GParamSpec                 *pspec);
 static void sit_cell_renderer_toggle_get_size   (SitCellRendererToggle      *self,
 						 SitWidget                  *widget,
-						 const GdkRectangle         *cell_area,
+						 const SitRectangle         *cell_area,
 						 int                        *x_offset,
 						 int                        *y_offset,
 						 int                        *width,
@@ -66,15 +66,15 @@ static void sit_cell_renderer_toggle_get_size   (SitCellRendererToggle      *sel
 static void sit_cell_renderer_toggle_snapshot   (SitCellRenderer            *cell,
 						 SitSnapshot                *snapshot,
 						 SitWidget                  *widget,
-						 const GdkRectangle         *background_area,
-						 const GdkRectangle         *cell_area,
+						 const SitRectangle         *background_area,
+						 const SitRectangle         *cell_area,
 						 SitCellRendererState        flags);
 static gboolean sit_cell_renderer_toggle_activate  (SitCellRenderer            *cell,
-						    GdkEvent                   *event,
+						    SitEvent                   *event,
 						    SitWidget                  *widget,
 						    const char                 *path,
-						    const GdkRectangle         *background_area,
-						    const GdkRectangle         *cell_area,
+						    const SitRectangle         *background_area,
+						    const SitRectangle         *cell_area,
 						    SitCellRendererState        flags);
 
 
@@ -376,7 +376,7 @@ calc_indicator_size (SitStyleContext *context)
 static void
 sit_cell_renderer_toggle_get_size (SitCellRendererToggle *self,
 				   SitWidget             *widget,
-				   const GdkRectangle    *cell_area,
+				   const SitRectangle    *cell_area,
 				   int                   *x_offset,
 				   int                   *y_offset,
 				   int                   *width,
@@ -438,8 +438,8 @@ static void
 sit_cell_renderer_toggle_snapshot (SitCellRenderer      *cell,
 				   SitSnapshot          *snapshot,
                                    SitWidget            *widget,
-                                   const GdkRectangle   *background_area,
-                                   const GdkRectangle   *cell_area,
+                                   const SitRectangle   *background_area,
+                                   const SitRectangle   *cell_area,
                                    SitCellRendererState  flags)
 {
   SitCellRendererToggle *celltoggle = SIT_CELL_RENDERER_TOGGLE (cell);
@@ -508,11 +508,11 @@ sit_cell_renderer_toggle_snapshot (SitCellRenderer      *cell,
 
 static int
 sit_cell_renderer_toggle_activate (SitCellRenderer      *cell,
-				   GdkEvent             *event,
+				   SitEvent             *event,
 				   SitWidget            *widget,
 				   const char           *path,
-				   const GdkRectangle   *background_area,
-				   const GdkRectangle   *cell_area,
+				   const SitRectangle   *background_area,
+				   const SitRectangle   *cell_area,
 				   SitCellRendererState  flags)
 {
   SitCellRendererToggle *celltoggle = SIT_CELL_RENDERER_TOGGLE (cell);

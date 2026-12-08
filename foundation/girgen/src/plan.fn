@@ -147,7 +147,7 @@ fn planValue(
         target.arguments.Set(index, "null<*void>()")
         return
     }
-    const name = camel(entry.name)
+    const name = parameterName(world, entry.name)
     target.apiParams.Append(name + " " + apiType(world, home, entry, true))
     target.arguments.Set(index, argumentExpression(world, home, entry, name))
     if isText(entry) {

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -28,8 +28,8 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 #include <sit/sitenums.h>
 #include <sit/sitshortcut.h>
 #include <sit/sitshortcutaction.h>
@@ -62,7 +62,7 @@ typedef struct _SitWidgetClassPrivate  SitWidgetClassPrivate;
  *
  * The rectangle representing the area allocated for a widget by its parent.
  */
-typedef         GdkRectangle       SitAllocation;
+typedef         SitRectangle       SitAllocation;
 
 /**
  * SitTickCallback:
@@ -78,7 +78,7 @@ typedef         GdkRectangle       SitAllocation;
  *   to be called, `G_SOURCE_REMOVE` if it should be removed
  */
 typedef gboolean (*SitTickCallback) (SitWidget     *widget,
-                                     GdkFrameClock *frame_clock,
+                                     SitFrameClock *frame_clock,
                                      gpointer       user_data);
 
 /**
@@ -127,9 +127,9 @@ struct _SitWidget
  *   means that either it or any of its parents up to the toplevel
  *   widget have been set as hidden.
  * @realize: Signal emitted when widget is associated with a
- *   `GdkSurface`, which means that sit_widget_realize() has been called or
+ *   `SitSurface`, which means that sit_widget_realize() has been called or
  *   the widget has been mapped (that is, it is going to be drawn).
- * @unrealize: Signal emitted when the GdkSurface associated with
+ * @unrealize: Signal emitted when the SitSurface associated with
  *   widget is destroyed, which means that sit_widget_unrealize() has
  *   been called or the widget has been unmapped (that is, it is going
  *   to be hidden).
@@ -266,47 +266,47 @@ struct _SitWidgetClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_widget_get_type            (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_unparent            (SitWidget           *widget);
-GDK_DEPRECATED_IN_4_10_FOR(sit_widget_set_visible or sit_window_present)
+SIT_DEPRECATED_IN_4_10_FOR(sit_widget_set_visible or sit_window_present)
 void       sit_widget_show                (SitWidget           *widget);
-GDK_DEPRECATED_IN_4_10_FOR(sit_widget_set_visible)
+SIT_DEPRECATED_IN_4_10_FOR(sit_widget_set_visible)
 void       sit_widget_hide                (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_map                 (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_unmap               (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_realize             (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_unrealize           (SitWidget           *widget);
 
 /* Queuing draws */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_queue_draw          (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_queue_resize        (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_queue_allocate      (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
-GdkFrameClock* sit_widget_get_frame_clock (SitWidget           *widget);
+SIT_AVAILABLE_IN_ALL
+SitFrameClock* sit_widget_get_frame_clock (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_size_allocate       (SitWidget           *widget,
                                            const SitAllocation *allocation,
                                            int                  baseline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_allocate            (SitWidget               *widget,
                                            int                      width,
                                            int                      height,
                                            int                      baseline,
-                                           GskTransform            *transform);
+                                           SitTransform            *transform);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSizeRequestMode  sit_widget_get_request_mode               (SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_widget_measure (SitWidget      *widget,
                          SitOrientation  orientation,
                          int             for_size,
@@ -314,303 +314,303 @@ void sit_widget_measure (SitWidget      *widget,
                          int            *natural,
                          int            *minimum_baseline,
                          int            *natural_baseline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_widget_get_preferred_size             (SitWidget      *widget,
                                                                SitRequisition *minimum_size,
                                                                SitRequisition *natural_size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_layout_manager   (SitWidget        *widget,
                                                          SitLayoutManager *layout_manager);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_widget_get_layout_manager   (SitWidget        *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_class_set_layout_manager_type        (SitWidgetClass *widget_class,
                                                                          GType           type);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_widget_class_get_layout_manager_type        (SitWidgetClass *widget_class);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_add_binding   (SitWidgetClass      *widget_class,
                                            guint                keyval,
-                                           GdkModifierType      mods,
+                                           SitModifierType      mods,
                                            SitShortcutFunc      callback,
                                            const char          *format_string,
                                            ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_add_binding_signal
                                           (SitWidgetClass      *widget_class,
                                            guint                keyval,
-                                           GdkModifierType      mods,
+                                           SitModifierType      mods,
                                            const char          *signal,
                                            const char          *format_string,
                                            ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_add_binding_action
                                           (SitWidgetClass      *widget_class,
                                            guint                keyval,
-                                           GdkModifierType      mods,
+                                           SitModifierType      mods,
                                            const char          *action_name,
                                            const char          *format_string,
                                            ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_add_shortcut  (SitWidgetClass      *widget_class,
                                            SitShortcut         *shortcut);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_set_activate_signal                 (SitWidgetClass *widget_class,
                                                                  guint           signal_id);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_class_set_activate_signal_from_name       (SitWidgetClass *widget_class,
                                                                  const char     *signal_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint      sit_widget_class_get_activate_signal                 (SitWidgetClass *widget_class);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_mnemonic_activate   (SitWidget           *widget,
                                            gboolean             group_cycling);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_activate               (SitWidget        *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_can_focus       (SitWidget           *widget,
                                            gboolean             can_focus);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_get_can_focus       (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_focusable       (SitWidget           *widget,
                                            gboolean             focusable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_get_focusable       (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_has_focus           (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_is_focus            (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_has_visible_focus   (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_grab_focus          (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_focus_on_click  (SitWidget           *widget,
                                            gboolean             focus_on_click);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_get_focus_on_click  (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_can_target      (SitWidget           *widget,
                                            gboolean             can_target);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_get_can_target      (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_has_default         (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void      sit_widget_set_receives_default (SitWidget           *widget,
                                            gboolean             receives_default);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean  sit_widget_get_receives_default (SitWidget           *widget);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_name               (SitWidget    *widget,
                                                          const char   *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_widget_get_name               (SitWidget    *widget);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_state_flags        (SitWidget     *widget,
                                                          SitStateFlags  flags,
                                                          gboolean       clear);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_unset_state_flags      (SitWidget     *widget,
                                                          SitStateFlags  flags);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStateFlags         sit_widget_get_state_flags        (SitWidget     *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_sensitive          (SitWidget    *widget,
                                                          gboolean      sensitive);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_get_sensitive          (SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_is_sensitive           (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_visible            (SitWidget    *widget,
                                                          gboolean      visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_get_visible            (SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_is_visible             (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_is_drawable            (SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_get_realized           (SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_get_mapped             (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_parent             (SitWidget    *widget,
                                                          SitWidget    *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_widget_get_parent             (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRoot *             sit_widget_get_root               (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitNative *           sit_widget_get_native             (SitWidget    *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_widget_set_child_visible      (SitWidget    *widget,
                                                          gboolean      child_visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_widget_get_child_visible      (SitWidget    *widget);
 
-GDK_DEPRECATED_IN_4_12_FOR(sit_widget_get_width)
+SIT_DEPRECATED_IN_4_12_FOR(sit_widget_get_width)
 int                   sit_widget_get_allocated_width    (SitWidget     *widget);
-GDK_DEPRECATED_IN_4_12_FOR(sit_widget_get_height)
+SIT_DEPRECATED_IN_4_12_FOR(sit_widget_get_height)
 int                   sit_widget_get_allocated_height   (SitWidget     *widget);
-GDK_DEPRECATED_IN_4_12_FOR(sit_widget_get_baseline)
+SIT_DEPRECATED_IN_4_12_FOR(sit_widget_get_baseline)
 int                   sit_widget_get_allocated_baseline (SitWidget     *widget);
 
-GDK_DEPRECATED_IN_4_12_FOR(sit_widget_compute_bounds)
+SIT_DEPRECATED_IN_4_12_FOR(sit_widget_compute_bounds)
 void                  sit_widget_get_allocation         (SitWidget     *widget,
                                                          SitAllocation *allocation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_compute_transform            (SitWidget              *widget,
                                                                  SitWidget              *target,
                                                                  graphene_matrix_t      *out_transform) G_GNUC_WARN_UNUSED_RESULT;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_compute_bounds               (SitWidget              *widget,
                                                                  SitWidget              *target,
                                                                  graphene_rect_t        *out_bounds) G_GNUC_WARN_UNUSED_RESULT;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_compute_point                (SitWidget              *widget,
                                                                  SitWidget              *target,
                                                                  const graphene_point_t *point,
                                                                  graphene_point_t       *out_point) G_GNUC_WARN_UNUSED_RESULT;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_widget_get_width              (SitWidget     *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_widget_get_height             (SitWidget     *widget);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 int                   sit_widget_get_baseline           (SitWidget     *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_widget_get_size               (SitWidget     *widget,
                                                          SitOrientation orientation);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_child_focus         (SitWidget           *widget,
                                            SitDirectionType     direction);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_widget_keynav_failed       (SitWidget           *widget,
                                            SitDirectionType     direction);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_error_bell          (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_size_request    (SitWidget           *widget,
                                            int                  width,
                                            int                  height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_get_size_request    (SitWidget           *widget,
                                            int                 *width,
                                            int                 *height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_widget_set_opacity         (SitWidget           *widget,
                                            double               opacity);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_widget_get_opacity         (SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_widget_set_overflow      (SitWidget           *widget,
                                            SitOverflow          overflow);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitOverflow  sit_widget_get_overflow      (SitWidget           *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*   sit_widget_get_ancestor    (SitWidget      *widget,
                                          GType           widget_type);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int           sit_widget_get_scale_factor (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
-GdkDisplay *  sit_widget_get_display     (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SitDisplay *  sit_widget_get_display     (SitWidget *widget);
+SIT_AVAILABLE_IN_ALL
 SitSettings*  sit_widget_get_settings    (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
-GdkClipboard *sit_widget_get_clipboard   (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
-GdkClipboard *sit_widget_get_primary_clipboard (SitWidget *widget);
+SIT_AVAILABLE_IN_ALL
+SitClipboard *sit_widget_get_clipboard   (SitWidget *widget);
+SIT_AVAILABLE_IN_ALL
+SitClipboard *sit_widget_get_primary_clipboard (SitWidget *widget);
 
 
 /* Expand flags and related support */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_widget_get_hexpand          (SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_hexpand          (SitWidget      *widget,
                                           gboolean        expand);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_widget_get_hexpand_set      (SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_hexpand_set      (SitWidget      *widget,
                                           gboolean        set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_widget_get_vexpand          (SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_vexpand          (SitWidget      *widget,
                                           gboolean        expand);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_widget_get_vexpand_set      (SitWidget      *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_vexpand_set      (SitWidget      *widget,
                                           gboolean        set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_widget_compute_expand       (SitWidget      *widget,
                                           SitOrientation  orientation);
 
 /* Margin and alignment */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAlign sit_widget_get_halign        (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_halign        (SitWidget *widget,
                                        SitAlign   align);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAlign sit_widget_get_valign        (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_valign        (SitWidget *widget,
                                        SitAlign   align);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_widget_get_margin_start  (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_margin_start  (SitWidget *widget,
                                        int        margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_widget_get_margin_end    (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_margin_end    (SitWidget *widget,
                                        int        margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_widget_get_margin_top    (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_margin_top    (SitWidget *widget,
                                        int        margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_widget_get_margin_bottom (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_widget_set_margin_bottom (SitWidget *widget,
                                        int        margin);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_widget_is_ancestor     (SitWidget      *widget,
                                          SitWidget      *ancestor);
 
-GDK_DEPRECATED_IN_4_12_FOR(sit_widget_compute_point)
+SIT_DEPRECATED_IN_4_12_FOR(sit_widget_compute_point)
 gboolean     sit_widget_translate_coordinates (SitWidget  *src_widget,
                                                SitWidget  *dest_widget,
                                                double      src_x,
@@ -618,113 +618,113 @@ gboolean     sit_widget_translate_coordinates (SitWidget  *src_widget,
                                                double     *dest_x,
                                                double     *dest_y);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_widget_contains              (SitWidget  *widget,
                                                double      x,
                                                double      y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *  sit_widget_pick                  (SitWidget   *widget,
                                                double       x,
                                                double       y,
                                                SitPickFlags flags);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_widget_add_controller        (SitWidget          *widget,
                                                SitEventController *controller);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_widget_remove_controller     (SitWidget          *widget,
                                                SitEventController *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoContext *sit_widget_create_pango_context (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoContext *sit_widget_get_pango_context    (SitWidget   *widget);
-GDK_DEPRECATED_IN_4_16
+SIT_DEPRECATED_IN_4_16
 void sit_widget_set_font_options (SitWidget                  *widget,
                                   const cairo_font_options_t *options);
-GDK_DEPRECATED_IN_4_16
+SIT_DEPRECATED_IN_4_16
 const cairo_font_options_t *sit_widget_get_font_options (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoLayout  *sit_widget_create_pango_layout  (SitWidget   *widget,
                                                const char *text);
 
 /* Functions for setting directionality for widgets */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_widget_set_direction         (SitWidget        *widget,
                                                    SitTextDirection  dir);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextDirection sit_widget_get_direction         (SitWidget        *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_widget_set_default_direction (SitTextDirection  dir);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextDirection sit_widget_get_default_direction (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_cursor                   (SitWidget              *widget,
-                                                                 GdkCursor              *cursor);
-GDK_AVAILABLE_IN_ALL
+                                                                 SitCursor              *cursor);
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_cursor_from_name         (SitWidget              *widget,
                                                                  const char             *name);
-GDK_AVAILABLE_IN_ALL
-GdkCursor *             sit_widget_get_cursor                   (SitWidget              *widget);
+SIT_AVAILABLE_IN_ALL
+SitCursor *             sit_widget_get_cursor                   (SitWidget              *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList* sit_widget_list_mnemonic_labels  (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void   sit_widget_add_mnemonic_label    (SitWidget *widget,
                                          SitWidget *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void   sit_widget_remove_mnemonic_label (SitWidget *widget,
                                          SitWidget *label);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_widget_trigger_tooltip_query        (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_widget_set_tooltip_text             (SitWidget   *widget,
                                                          const char  *text);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *    sit_widget_get_tooltip_text             (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_widget_set_tooltip_markup           (SitWidget   *widget,
                                                          const char  *markup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *    sit_widget_get_tooltip_markup           (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_widget_set_has_tooltip              (SitWidget   *widget,
                                                          gboolean     has_tooltip);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_widget_get_has_tooltip              (SitWidget   *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_requisition_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRequisition *sit_requisition_new      (void) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRequisition *sit_requisition_copy     (const SitRequisition *requisition);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_requisition_free     (SitRequisition       *requisition);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_widget_in_destruction (SitWidget *widget);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitStyleContext * sit_widget_get_style_context (SitWidget *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_widget_class_set_css_name (SitWidgetClass *widget_class,
                                                  const char     *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *      sit_widget_class_get_css_name (SitWidgetClass *widget_class);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint sit_widget_add_tick_callback (SitWidget       *widget,
                                     SitTickCallback  callback,
                                     gpointer         user_data,
                                     GDestroyNotify   notify);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_widget_remove_tick_callback (SitWidget       *widget,
                                       guint            id);
 
@@ -832,110 +832,110 @@ void sit_widget_remove_tick_callback (SitWidget       *widget,
                                              TRUE, \
                                              G_PRIVATE_OFFSET (TypeName, member_name))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_init_template                        (SitWidget             *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GObject *sit_widget_get_template_child                  (SitWidget             *widget,
                                                          GType                  widget_type,
                                                          const char            *name);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void    sit_widget_dispose_template                     (SitWidget             *widget,
                                                          GType                  widget_type);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_class_set_template                   (SitWidgetClass        *widget_class,
                                                          GBytes                *template_bytes);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_class_set_template_from_resource     (SitWidgetClass        *widget_class,
                                                          const char            *resource_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_class_bind_template_callback_full    (SitWidgetClass        *widget_class,
                                                          const char            *callback_name,
                                                          GCallback              callback_symbol);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_class_set_template_scope             (SitWidgetClass        *widget_class,
                                                          SitBuilderScope       *scope);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_widget_class_bind_template_child_full       (SitWidgetClass        *widget_class,
                                                          const char            *name,
                                                          gboolean               internal_child,
                                                          gssize                 struct_offset);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_insert_action_group  (SitWidget    *widget,
                                                          const char   *name,
                                                          GActionGroup *group);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_activate_action      (SitWidget  *widget,
                                                          const char *name,
                                                          const char *format_string,
                                                          ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_activate_action_variant (SitWidget  *widget,
                                                             const char *name,
                                                             GVariant   *args);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_activate_default     (SitWidget *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_font_map         (SitWidget             *widget,
                                                          PangoFontMap          *font_map);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoFontMap *          sit_widget_get_font_map         (SitWidget             *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_widget_get_first_child      (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_widget_get_last_child       (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_widget_get_next_sibling     (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_widget_get_prev_sibling     (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_widget_observe_children     (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_widget_observe_controllers  (SitWidget *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_insert_after         (SitWidget *widget,
                                                          SitWidget *parent,
                                                          SitWidget *previous_sibling);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_insert_before        (SitWidget *widget,
                                                          SitWidget *parent,
                                                          SitWidget *next_sibling);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_focus_child      (SitWidget *widget,
                                                          SitWidget *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_widget_get_focus_child      (SitWidget *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_snapshot_child       (SitWidget   *widget,
                                                          SitWidget   *child,
                                                          SitSnapshot *snapshot);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_should_layout        (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_widget_get_css_name         (SitWidget   *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_add_css_class        (SitWidget   *widget,
                                                          const char  *css_class);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_remove_css_class     (SitWidget   *widget,
                                                          const char  *css_class);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_widget_has_css_class        (SitWidget   *widget,
                                                          const char  *css_class);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **                 sit_widget_get_css_classes      (SitWidget   *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_set_css_classes      (SitWidget   *widget,
                                                          const char **classes);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void                    sit_widget_get_color            (SitWidget   *widget,
-                                                         GdkRGBA     *color);
+                                                         SitRGBA     *color);
 
 
 /**
@@ -953,18 +953,18 @@ typedef void (* SitWidgetActionActivateFunc) (SitWidget  *widget,
                                               const char *action_name,
                                               GVariant   *parameter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_class_install_action (SitWidgetClass              *widget_class,
                                                          const char                  *action_name,
                                                          const char                  *parameter_type,
                                                          SitWidgetActionActivateFunc  activate);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_class_install_property_action (SitWidgetClass *widget_class,
                                                                   const char     *action_name,
                                                                   const char     *property_name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_widget_class_query_action  (SitWidgetClass      *widget_class,
                                                        guint                index_,
                                                        GType               *owner,
@@ -972,22 +972,22 @@ gboolean               sit_widget_class_query_action  (SitWidgetClass      *widg
                                                        const GVariantType **parameter_type,
                                                        const char         **property_name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_action_set_enabled (SitWidget  *widget,
                                                        const char *action_name,
                                                        gboolean    enabled);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_widget_class_set_accessible_role    (SitWidgetClass    *widget_class,
                                                                  SitAccessibleRole  accessible_role);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAccessibleRole       sit_widget_class_get_accessible_role    (SitWidgetClass    *widget_class);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void                    sit_widget_set_limit_events             (SitWidget         *widget,
                                                                  gboolean           limit_events);
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 gboolean                sit_widget_get_limit_events             (SitWidget         *widget);
 
 

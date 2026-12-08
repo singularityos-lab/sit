@@ -55,7 +55,7 @@ void            sit_inspector_css_node_tree_set_object          (SitInspectorCss
 
 SitCssNode *    sit_inspector_css_node_tree_get_node            (SitInspectorCssNodeTree        *cnt);
 void            sit_inspector_css_node_tree_set_display         (SitInspectorCssNodeTree        *cnt,
-                                                                 GdkDisplay                     *display);
+                                                                 SitDisplay                     *display);
 
 
 G_END_DECLS

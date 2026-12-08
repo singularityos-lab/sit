@@ -68,7 +68,7 @@ sit_css_image_scaled_print (SitCssImage *image,
   SitCssImageScaled *scaled = SIT_CSS_IMAGE_SCALED (image);
   int i;
   
-  g_string_append (string, "-gtk-scaled(");
+  g_string_append (string, "-sit-scaled(");
   for (i = 0; i < scaled->n_images; i++)
     {
       _sit_css_image_print (scaled->images[i], string);
@@ -176,9 +176,9 @@ sit_css_image_scaled_parse (SitCssImage  *image,
   SitCssImageScaled *self = SIT_CSS_IMAGE_SCALED (image);
   SitCssImageScaledParseData data;
 
-  if (!sit_css_parser_has_function (parser, "-gtk-scaled"))
+  if (!sit_css_parser_has_function (parser, "-sit-scaled"))
     {
-      sit_css_parser_error_syntax (parser, "Expected '-gtk-scaled('");
+      sit_css_parser_error_syntax (parser, "Expected '-sit-scaled('");
       return FALSE;
     }
 

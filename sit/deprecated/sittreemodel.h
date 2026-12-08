@@ -22,7 +22,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -196,57 +196,57 @@ struct _SitTreeModelIface
 
 
 /* SitTreePath operations */
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_new              (void);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_new_from_string  (const char        *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_new_from_indices (int                first_index,
 					     ...);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_new_from_indicesv (int              *indices,
 					      gsize             length);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 char        *sit_tree_path_to_string        (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_new_first        (void);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void         sit_tree_path_append_index     (SitTreePath       *path,
 					     int                index_);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void         sit_tree_path_prepend_index    (SitTreePath       *path,
 					     int                index_);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int          sit_tree_path_get_depth        (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int         *sit_tree_path_get_indices      (SitTreePath       *path);
 
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int         *sit_tree_path_get_indices_with_depth (SitTreePath *path,
 						   int         *depth);
 
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void         sit_tree_path_free             (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *sit_tree_path_copy             (const SitTreePath *path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_tree_path_get_type         (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int          sit_tree_path_compare          (const SitTreePath *a,
 					     const SitTreePath *b);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void         sit_tree_path_next             (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean     sit_tree_path_prev             (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean     sit_tree_path_up               (SitTreePath       *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void         sit_tree_path_down             (SitTreePath       *path);
 
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean     sit_tree_path_is_ancestor      (SitTreePath       *path,
                                              SitTreePath       *descendant);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean     sit_tree_path_is_descendant    (SitTreePath       *path,
                                              SitTreePath       *ancestor);
 
@@ -260,149 +260,149 @@ gboolean     sit_tree_path_is_descendant    (SitTreePath       *path,
  * Deprecated: 4.10: Use [iface@Gio.ListModel] instead
  */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                sit_tree_row_reference_get_type (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeRowReference *sit_tree_row_reference_new       (SitTreeModel        *model,
 						       SitTreePath         *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeRowReference *sit_tree_row_reference_new_proxy (GObject             *proxy,
 						       SitTreeModel        *model,
 						       SitTreePath         *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath         *sit_tree_row_reference_get_path  (SitTreeRowReference *reference);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeModel        *sit_tree_row_reference_get_model (SitTreeRowReference *reference);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean             sit_tree_row_reference_valid     (SitTreeRowReference *reference);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeRowReference *sit_tree_row_reference_copy      (SitTreeRowReference *reference);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void                 sit_tree_row_reference_free      (SitTreeRowReference *reference);
 /* These two functions are only needed if you created the row reference with a
  * proxy object */
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void                 sit_tree_row_reference_inserted  (GObject     *proxy,
 						       SitTreePath *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void                 sit_tree_row_reference_deleted   (GObject     *proxy,
 						       SitTreePath *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void                 sit_tree_row_reference_reordered (GObject     *proxy,
 						       SitTreePath *path,
 						       SitTreeIter *iter,
 						       int         *new_order);
 
 /* SitTreeIter operations */
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeIter *     sit_tree_iter_copy             (SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_iter_free             (SitTreeIter  *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_tree_iter_get_type         (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_tree_model_get_type        (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreeModelFlags sit_tree_model_get_flags       (SitTreeModel *tree_model);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int               sit_tree_model_get_n_columns   (SitTreeModel *tree_model);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 GType             sit_tree_model_get_column_type (SitTreeModel *tree_model,
 						  int           index_);
 
 
 /* Iterator movement */
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_get_iter        (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  SitTreePath  *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_get_iter_from_string (SitTreeModel *tree_model,
 						       SitTreeIter  *iter,
 						       const char   *path_string);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 char *           sit_tree_model_get_string_from_iter (SitTreeModel *tree_model,
                                                        SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_get_iter_first  (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 SitTreePath *     sit_tree_model_get_path        (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_get_value       (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  int           column,
 						  GValue       *value);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_previous   (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_next       (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_children   (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  SitTreeIter  *parent);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_has_child  (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 int               sit_tree_model_iter_n_children (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_nth_child  (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  SitTreeIter  *parent,
 						  int           n);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 gboolean          sit_tree_model_iter_parent     (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  SitTreeIter  *child);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_ref_node        (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_unref_node      (SitTreeModel *tree_model,
 						  SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_get             (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  ...);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_get_valist      (SitTreeModel *tree_model,
 						  SitTreeIter  *iter,
 						  va_list       var_args);
 
 
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void              sit_tree_model_foreach         (SitTreeModel            *model,
 						  SitTreeModelForeachFunc  func,
 						  gpointer                 user_data);
 
 /* Signals */
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_row_changed           (SitTreeModel *tree_model,
 					   SitTreePath  *path,
 					   SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_row_inserted          (SitTreeModel *tree_model,
 					   SitTreePath  *path,
 					   SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_row_has_child_toggled (SitTreeModel *tree_model,
 					   SitTreePath  *path,
 					   SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_row_deleted           (SitTreeModel *tree_model,
 					   SitTreePath  *path);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_rows_reordered        (SitTreeModel *tree_model,
 					   SitTreePath  *path,
 					   SitTreeIter  *iter,
 					   int          *new_order);
-GDK_DEPRECATED_IN_4_10_FOR(GListModel)
+SIT_DEPRECATED_IN_4_10_FOR(GListModel)
 void sit_tree_model_rows_reordered_with_length (SitTreeModel *tree_model,
 						SitTreePath  *path,
 						SitTreeIter  *iter,

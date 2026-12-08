@@ -679,7 +679,7 @@ sit_accessible_update_relation (SitAccessible         *self,
     {
       if (relation_is_managed (relation))
         {
-          g_warning ("The relation “%s” is managed by GTK and must not be set directly",
+          g_warning ("The relation “%s” is managed by SIT and must not be set directly",
                       sit_accessible_relation_get_attribute_name (relation));
           continue;
         }
@@ -748,7 +748,7 @@ sit_accessible_update_relation_value (SitAccessible         *self,
       GError *error = NULL;
       if (relation_is_managed (relation))
         {
-          g_warning ("The relation “%s” is managed by GTK and must not be set directly",
+          g_warning ("The relation “%s” is managed by SIT and must not be set directly",
                       sit_accessible_relation_get_attribute_name (relation));
           continue;
         }

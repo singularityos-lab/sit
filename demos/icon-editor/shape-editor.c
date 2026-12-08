@@ -34,7 +34,7 @@ struct _ShapeEditor
 
   PathPaintable *paintable;
   Shape *shape;
-  GdkPaintable *path_image;
+  SitPaintable *path_image;
 
   gboolean updating;
   gboolean deleted;
@@ -351,7 +351,7 @@ add_row (ShapeEditor *self)
 
 static void
 shape_editor_update_path (ShapeEditor *self,
-                          GskPath     *path)
+                          SitPath     *path)
 {
   if (self->updating)
     return;
@@ -375,19 +375,19 @@ path_changed (ShapeEditor *self)
 
 static void
 shape_editor_update_clip_path (ShapeEditor *self,
-                               GskPath     *path)
+                               SitPath     *path)
 {
   if (self->updating)
     return;
 
-  if (gsk_path_is_empty (path))
+  if (sit_path_is_empty (path))
     {
       svg_shape_attr_set (self->shape, SHAPE_ATTR_CLIP_PATH, svg_clip_new_none ());
       shape_attr_unset (self->shape, SHAPE_ATTR_CLIP_PATH);
     }
   else
     {
-      char *s = gsk_path_to_string (path);
+      char *s = sit_path_to_string (path);
       svg_shape_attr_set (self->shape, SHAPE_ATTR_CLIP_PATH, svg_clip_new_path (s, 0xffff));
       g_free (s);
     }
@@ -397,7 +397,7 @@ shape_editor_update_clip_path (ShapeEditor *self,
 static void
 clip_path_changed (ShapeEditor *self)
 {
-  GskPath *path = path_editor_get_path (self->clip_path_editor);
+  SitPath *path = path_editor_get_path (self->clip_path_editor);
   shape_editor_update_clip_path (self, path);
 }
 
@@ -610,7 +610,7 @@ add_primitive_transform (ShapeEditor *self)
   svg_value_unref (value);
 }
 
-static GdkPaintable *
+static SitPaintable *
 shape_editor_get_path_image (ShapeEditor *self)
 {
   if (!self->path_image)
@@ -642,7 +642,7 @@ shape_editor_get_path_image (ShapeEditor *self)
       g_object_unref (svg);
       svg = sit_svg_new_from_bytes (bytes);
       sit_svg_play (svg);
-      self->path_image = GDK_PAINTABLE (svg);
+      self->path_image = SIT_PAINTABLE (svg);
     }
 
   return self->path_image;
@@ -778,13 +778,13 @@ stroke_changed (ShapeEditor *self)
   gboolean do_stroke;
   double width, stroke_width;
   double min, max, stroke_min, stroke_max;
-  GskLineJoin line_join, linejoin;
-  GskLineCap line_cap, linecap;
+  SitLineJoin line_join, linejoin;
+  SitLineCap line_cap, linecap;
   double miter_limit, miterlimit;
   unsigned int selected;
   unsigned int symbolic, stroke_symbolic;
-  const GdkRGBA *color;
-  GdkRGBA stroke_color;
+  const SitRGBA *color;
+  SitRGBA stroke_color;
   const graphene_rect_t *viewport;
   PaintKind kind;
 
@@ -837,7 +837,7 @@ stroke_changed (ShapeEditor *self)
       miterlimit == miter_limit &&
       stroke_symbolic == symbolic &&
       ((symbolic != 0xffff && stroke_color.alpha == color->alpha) ||
-       gdk_rgba_equal (&stroke_color, color)))
+       sit_rgba_equal (&stroke_color, color)))
     return;
 
   if (!do_stroke)
@@ -868,9 +868,9 @@ fill_changed (ShapeEditor *self)
   gboolean do_fill;
   unsigned int selected;
   unsigned int symbolic, fill_symbolic;
-  const GdkRGBA *color;
-  GdkRGBA fill_color;
-  GskFillRule fill_rule, rule;
+  const SitRGBA *color;
+  SitRGBA fill_color;
+  SitFillRule fill_rule, rule;
   PaintKind kind;
 
   if (self->updating)
@@ -904,7 +904,7 @@ fill_changed (ShapeEditor *self)
       fill_rule == rule &&
       fill_symbolic == symbolic &&
       ((symbolic != 0xffff && fill_color.alpha == color->alpha) ||
-       gdk_rgba_equal (&fill_color, color)))
+       sit_rgba_equal (&fill_color, color)))
     return;
 
   svg_shape_attr_set (self->shape, SHAPE_ATTR_FILL_RULE, svg_fill_rule_new (fill_rule));
@@ -1125,11 +1125,11 @@ shape_editor_update (ShapeEditor *self)
 {
   if (self->shape)
     {
-      GskPath *path;
+      SitPath *path;
       g_autofree char *text = NULL;
       SvgValue *tf;
       unsigned int symbolic;
-      GdkRGBA color;
+      SitRGBA color;
       double line_width;
       double min_width, max_width;
       char buffer[128];
@@ -1359,9 +1359,9 @@ shape_editor_update (ShapeEditor *self)
         }
       else
         {
-          path = gsk_path_builder_free_to_path (gsk_path_builder_new ());
+          path = sit_path_builder_free_to_path (sit_path_builder_new ());
           path_editor_set_path (self->clip_path_editor, path);
-          gsk_path_unref (path);
+          sit_path_unref (path);
         }
 
       g_object_set (self->clip_path_editor,
@@ -1471,12 +1471,12 @@ shape_editor_class_init (ShapeEditorClass *class)
 
   properties[PROP_PATH_IMAGE] =
     g_param_spec_object ("path-image", NULL, NULL,
-                         GDK_TYPE_PAINTABLE,
+                         SIT_TYPE_PAINTABLE,
                          G_PARAM_READABLE | G_PARAM_STATIC_NAME);
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/shape-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/shape-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, ShapeEditor, grid);
   sit_widget_class_bind_template_child (widget_class, ShapeEditor, shape_dropdown);

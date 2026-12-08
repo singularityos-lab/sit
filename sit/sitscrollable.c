@@ -285,7 +285,7 @@ sit_scrollable_set_vscroll_policy (SitScrollable       *scrollable,
  * Returns the size of a non-scrolling border around the
  * outside of the scrollable.
  *
- * An example for this would be treeview headers. GTK can use
+ * An example for this would be treeview headers. SIT can use
  * this information to display overlaid graphics, like the
  * overshoot indication, at the right position.
  *

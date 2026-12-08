@@ -57,7 +57,7 @@ on_activate (GApplication *app,
       g_object_bind_property (sidebar_toggle, "active",
                               revealer, "reveal-child",
                               G_BINDING_SYNC_CREATE);
-      g_object_bind_property (sit_settings_get_default(), "gtk-enable-animations",
+      g_object_bind_property (sit_settings_get_default(), "sit-enable-animations",
                               animation_switch, "active",
                               G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
                               
@@ -68,7 +68,7 @@ on_activate (GApplication *app,
 int
 main (int argc, char *argv[])
 {
-  SitApplication *app = sit_application_new ("org.gtk.fmuellner.Revealer", 0);
+  SitApplication *app = sit_application_new ("org.sinty.sit.fmuellner.Revealer", 0);
 
   g_signal_connect (app, "activate", G_CALLBACK (on_activate), NULL);
 

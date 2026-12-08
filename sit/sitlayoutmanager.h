@@ -18,7 +18,7 @@
  */
 #pragma once
 
-#include <gsk/gsk.h>
+#include <sit/render.h>
 #include <sit/sittypes.h>
 #include <sit/sitwidget.h>
 #include <sit/sitlayoutchild.h>
@@ -27,7 +27,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_LAYOUT_MANAGER (sit_layout_manager_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitLayoutManager, sit_layout_manager, SIT, LAYOUT_MANAGER, GObject)
 
 /**
@@ -98,7 +98,7 @@ struct _SitLayoutManagerClass
   gpointer _padding[16];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_layout_manager_measure              (SitLayoutManager *manager,
                                                                  SitWidget        *widget,
                                                                  SitOrientation    orientation,
@@ -107,22 +107,22 @@ void                    sit_layout_manager_measure              (SitLayoutManage
                                                                  int              *natural,
                                                                  int              *minimum_baseline,
                                                                  int              *natural_baseline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_layout_manager_allocate             (SitLayoutManager *manager,
                                                                  SitWidget        *widget,
                                                                  int               width,
                                                                  int               height,
                                                                  int               baseline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSizeRequestMode      sit_layout_manager_get_request_mode     (SitLayoutManager *manager);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_layout_manager_get_widget           (SitLayoutManager *manager);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_layout_manager_layout_changed       (SitLayoutManager *manager);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutChild *        sit_layout_manager_get_layout_child     (SitLayoutManager *manager,
                                                                  SitWidget        *child);
 

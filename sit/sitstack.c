@@ -29,7 +29,7 @@
 #include "sitprivate.h"
 #include "sitprogresstrackerprivate.h"
 #include "sitsettingsprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 #include "sitsingleselection.h"
 #include "sitlistlistmodelprivate.h"
@@ -53,7 +53,7 @@
  *
  * Transitions between pages can be animated as slides or fades. This
  * can be controlled with [method@Sit.Stack.set_transition_type].
- * These animations respect the [property@Sit.Settings:gtk-enable-animations]
+ * These animations respect the [property@Sit.Settings:sit-enable-animations]
  * setting.
  *
  * `SitStack` maintains a [class@Sit.StackPage] object for each added
@@ -251,12 +251,12 @@ sit_stack_page_accessible_get_at_context (SitAccessible *accessible)
   if (page->at_context == NULL)
     {
       SitAccessibleRole role = SIT_ACCESSIBLE_ROLE_TAB_PANEL;
-      GdkDisplay *display;
+      SitDisplay *display;
 
       if (page->widget != NULL)
         display = sit_widget_get_display (page->widget);
       else
-        display = gdk_display_get_default ();
+        display = sit_display_get_default ();
 
       page->at_context = sit_at_context_create (role, accessible, display);
       if (page->at_context == NULL)
@@ -1255,7 +1255,7 @@ sit_stack_progress_updated (SitStack *stack)
 
 static gboolean
 sit_stack_transition_cb (SitWidget     *widget,
-                         GdkFrameClock *frame_clock,
+                         SitFrameClock *frame_clock,
                          gpointer       user_data)
 {
   SitStack *stack = SIT_STACK (widget);
@@ -1263,7 +1263,7 @@ sit_stack_transition_cb (SitWidget     *widget,
 
   if (priv->first_frame_skipped)
     sit_progress_tracker_advance_frame (&priv->tracker,
-                                        gdk_frame_clock_get_frame_time (frame_clock));
+                                        sit_frame_clock_get_frame_time (frame_clock));
   else
     priv->first_frame_skipped = TRUE;
 

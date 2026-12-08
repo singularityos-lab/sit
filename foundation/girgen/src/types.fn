@@ -69,10 +69,10 @@ fn objectApiType(
 }
 
 fn contractName(world universe, home String, fq String) String {
-    const namespace = namespaceOf(fq)
+    const owner = ownerOf(world, fq)
     const short = "Is" + shortName(fq)
-    if namespace == home return short
-    packageOf(world, namespace) + "." + short
+    if owner == home return short
+    owner + "." + short
 }
 
 fn fromFunction(world universe, home String, item param) String {
@@ -125,11 +125,32 @@ fn argumentExpression(
     }
     if scalarType(item.typeName) != "" return text.Copy(name)
     if isFlagsType(world, item.typeName) return text.Copy(name)
+    if item.transfer == "full" return ownedArgument(world, home, item, name)
     if isText(item) return name + "Text.Pointer()"
     if isEnumType(world, item.typeName) {
         return reference(world, home, item.typeName) + "Value(" + name + ")"
     }
-    if item.transfer == "full" && isObjectType(world, item.typeName) {
+    name + ".Pointer()"
+}
+
+fn ownedArgument(
+    world universe,
+    home String,
+    item param,
+    name String
+) String {
+    if isText(item) {
+        return helper(world, home, "GLib", "DuplicateText") + "(" + name +
+            "Text.Pointer())"
+    }
+    if isEnumType(world, item.typeName) {
+        return reference(world, home, item.typeName) + "Value(" + name + ")"
+    }
+    if lifetimeOf(world, item.typeName) != "" {
+        return retainFunction(world, home, item.typeName) + "(" + name +
+            ".Pointer())"
+    }
+    if isObjectType(world, item.typeName) {
         return helper(world, home, "GObject", "Ref") + "(" + name +
             ".Pointer())"
     }

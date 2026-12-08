@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2001.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -73,49 +73,49 @@ struct _SitButtonClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_button_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_button_new               (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_button_new_with_label    (const char     *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_button_new_from_icon_name (const char     *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_button_new_with_mnemonic (const char     *label);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_button_set_has_frame      (SitButton      *button,
 						     gboolean        has_frame);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_button_get_has_frame      (SitButton      *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_button_set_label          (SitButton      *button,
 						     const char     *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_button_get_label          (SitButton      *button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_button_set_use_underline  (SitButton      *button,
 						     gboolean        use_underline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_button_get_use_underline  (SitButton      *button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_button_set_icon_name      (SitButton      *button,
                                                      const char     *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_button_get_icon_name      (SitButton      *button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_button_set_child          (SitButton      *button,
                                                      SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_button_get_child          (SitButton      *button);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                  sit_button_set_can_shrink     (SitButton      *button,
                                                      gboolean        can_shrink);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean              sit_button_get_can_shrink     (SitButton      *button);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitButton, g_object_unref)

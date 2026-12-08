@@ -120,7 +120,7 @@ sit_application_accels_set_accels_for_action (SitApplicationAccels *accels,
     {
       SitShortcutTrigger *new_trigger;
       guint key;
-      GdkModifierType modifier;
+      SitModifierType modifier;
 
       if (!sit_accelerator_parse (accelerators[i], &key, &modifier))
         {
@@ -157,7 +157,7 @@ append_accelerators (GPtrArray          *accels,
     {
       SitKeyvalTrigger *kt = SIT_KEYVAL_TRIGGER (trigger);
       guint keyval = sit_keyval_trigger_get_keyval (kt);
-      GdkModifierType mods = sit_keyval_trigger_get_modifiers (kt);
+      SitModifierType mods = sit_keyval_trigger_get_modifiers (kt);
 
       g_ptr_array_add (accels, sit_accelerator_name (keyval, mods));
       return;
@@ -229,7 +229,7 @@ sit_application_accels_get_accels_for_action (SitApplicationAccels *accels,
 static gboolean
 trigger_matches_accel (SitShortcutTrigger *trigger,
                        guint               keyval,
-                       GdkModifierType     modifiers)
+                       SitModifierType     modifiers)
 {
   if (SIT_IS_KEYVAL_TRIGGER (trigger))
     {
@@ -269,7 +269,7 @@ sit_application_accels_get_actions_for_accel (SitApplicationAccels *accels,
 {
   GPtrArray *result;
   guint key;
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
   guint i;
 
   if (!sit_accelerator_parse (accel, &key, &modifiers))

@@ -61,7 +61,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * [class@Sit.NativeDialog] functions.
  *
  * Note that unlike `SitFileChooserDialog`, `SitFileChooserNative` objects
- * are not toplevel widgets, and GTK does not keep them alive. It is your
+ * are not toplevel widgets, and SIT does not keep them alive. It is your
  * responsibility to keep a reference until you are done with the
  * object.
 
@@ -178,7 +178,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * When the `org.freedesktop.portal.FileChooser` portal is available on
  * the session bus, it is used to bring up an out-of-process file chooser.
  * Depending on the kind of session the application is running in, this may
- * or may not be a GTK file chooser.
+ * or may not be a SIT file chooser.
  *
  * ## macOS details
  *

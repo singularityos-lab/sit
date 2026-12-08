@@ -4,7 +4,7 @@
 #include <stdlib.h>
 
 static void
-hsv_to_rgb (GdkRGBA *rgba,
+hsv_to_rgb (SitRGBA *rgba,
             double   h,
             double   s,
             double   v)
@@ -78,14 +78,14 @@ hsv_to_rgb (GdkRGBA *rgba,
     }
 }
 
-static GskRenderNode *
+static SitRenderNode *
 rounded_borders (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container;
-  GskRoundedRect outline;
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container;
+  SitRoundedRect outline;
   float widths[4];
-  GdkRGBA colors[4];
+  SitRGBA colors[4];
   guint i;
 
   for (i = 0; i < n; i++)
@@ -101,24 +101,24 @@ rounded_borders (guint n)
       widths[0] = widths[1] = widths[2] = widths[3] = g_random_int_range (0, 5);
       hsv_to_rgb (&colors[0], g_random_double (), 1.0, 1.0);
       colors[3] = colors[2] = colors[1] = colors[0];
-      nodes[i] = gsk_border_node_new (&outline, widths, colors);
+      nodes[i] = sit_border_node_new (&outline, widths, colors);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 rounded_backgrounds (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container, *texture;
-  GskRoundedRect outline;
-  GdkRGBA color;
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container, *texture;
+  SitRoundedRect outline;
+  SitRGBA color;
   guint i;
 
   for (i = 0; i < n; i++)
@@ -133,25 +133,25 @@ rounded_backgrounds (guint n)
       outline.corner[3].width = outline.corner[3].height = 10 - (int) sqrt (g_random_int_range (0, 100));
       hsv_to_rgb (&color, g_random_double (), g_random_double_range (0.15, 0.4), g_random_double_range (0.6, 0.85));
       color.alpha = g_random_double_range (0.5, 0.75);
-      texture = gsk_color_node_new (&color, &outline.bounds);
-      nodes[i] = gsk_rounded_clip_node_new (texture, &outline);
+      texture = sit_color_node_new (&color, &outline.bounds);
+      nodes[i] = sit_rounded_clip_node_new (texture, &outline);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 colors (guint n)
 {
-  GskRenderNode **nodes = g_new (GskRenderNode *, 10 * n);
-  GskRenderNode *container;
+  SitRenderNode **nodes = g_new (SitRenderNode *, 10 * n);
+  SitRenderNode *container;
   graphene_rect_t bounds;
-  GdkRGBA color;
+  SitRGBA color;
   guint i;
 
   for (i = 0; i < 10 * n; i++)
@@ -162,25 +162,25 @@ colors (guint n)
       bounds.origin.y = g_random_int_range (0, 1000 - bounds.size.height);
       hsv_to_rgb (&color, g_random_double (), g_random_double_range (0.15, 0.4), g_random_double_range (0.6, 0.85));
       color.alpha = g_random_double_range (0.5, 0.75);
-      nodes[i] = gsk_color_node_new (&color, &bounds);
+      nodes[i] = sit_color_node_new (&color, &bounds);
     }
 
-  container = gsk_container_node_new (nodes, 10 * n);
+  container = sit_container_node_new (nodes, 10 * n);
 
   for (i = 0; i < 10 * n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
   g_free (nodes);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 clipped_colors (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *,n);
-  GskRenderNode *container;
+  SitRenderNode **nodes = g_newa (SitRenderNode *,n);
+  SitRenderNode *container;
   graphene_rect_t bounds;
-  GdkRGBA color;
+  SitRGBA color;
   guint i;
 
   for (i = 0; i < n; i++)
@@ -191,13 +191,13 @@ clipped_colors (guint n)
       bounds.origin.y = g_random_int_range (0, 1000 - bounds.size.height);
       hsv_to_rgb (&color, g_random_double (), g_random_double_range (0.15, 0.4), g_random_double_range (0.6, 0.85));
       color.alpha = g_random_double_range (0.5, 0.75);
-      nodes[i] = gsk_color_node_new (&color, &bounds);
+      nodes[i] = sit_color_node_new (&color, &bounds);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
 #define GRID_SIZE 4
   for (i = 0; i < GRID_SIZE * GRID_SIZE; i++)
@@ -208,19 +208,19 @@ clipped_colors (guint n)
       if ((x + y) % 2)
         continue;
 
-      nodes[i / 2] = gsk_clip_node_new (container,
+      nodes[i / 2] = sit_clip_node_new (container,
                                         &GRAPHENE_RECT_INIT(
                                             x * 1000 / GRID_SIZE, y * 1000 / GRID_SIZE,
                                             1000 / GRID_SIZE, 1000 / GRID_SIZE
                                         ));
     }
 
-  gsk_render_node_unref (container);
+  sit_render_node_unref (container);
 
-  container = gsk_container_node_new (nodes, GRID_SIZE * GRID_SIZE / 2);
+  container = sit_container_node_new (nodes, GRID_SIZE * GRID_SIZE / 2);
 
   for (i = 0; i < GRID_SIZE * GRID_SIZE / 2; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
@@ -230,8 +230,8 @@ compare_color_stops (gconstpointer a,
                      gconstpointer b,
                      gpointer user_data)
 {
-  const GskColorStop *stopa = a;
-  const GskColorStop *stopb = b;
+  const SitColorStop *stopa = a;
+  const SitColorStop *stopb = b;
 
   if (stopa->offset < stopb->offset)
     return -1;
@@ -241,13 +241,13 @@ compare_color_stops (gconstpointer a,
     return 0;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 linear_gradient (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container;
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container;
   graphene_rect_t bounds;
-  GskColorStop stops[5];
+  SitColorStop stops[5];
   graphene_point_t start, end;
   guint i, j, n_stops;
 
@@ -293,26 +293,26 @@ linear_gradient (guint n)
         }
       g_sort_array (stops, n_stops, sizeof (stops[0]), compare_color_stops, 0);
       if (g_random_boolean ())
-        nodes[i] = gsk_linear_gradient_node_new (&bounds, &start, &end, stops, n_stops);
+        nodes[i] = sit_linear_gradient_node_new (&bounds, &start, &end, stops, n_stops);
       else
-        nodes[i] = gsk_repeating_linear_gradient_node_new (&bounds, &start, &end, stops, n_stops);
+        nodes[i] = sit_repeating_linear_gradient_node_new (&bounds, &start, &end, stops, n_stops);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 borders (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container;
-  GskRoundedRect outline;
-  GdkRGBA colors[4];
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container;
+  SitRoundedRect outline;
+  SitRGBA colors[4];
   float widths[4];
   guint i, j;
 
@@ -333,13 +333,13 @@ borders (guint n)
           colors[j].alpha = 1.0; //g_random_double_range (0.8, 1.0);
           widths[j] = g_random_int_range (1, 6);
         }
-      nodes[i] = gsk_border_node_new (&outline, widths, colors);
+      nodes[i] = sit_border_node_new (&outline, widths, colors);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
@@ -355,11 +355,11 @@ const char *example =
 "Beware the Jubjub bird, and shun\n"
 "The frumious Bandersnatch!'";
 
-static GskRenderNode *
+static SitRenderNode *
 text (guint n)
 {
   GPtrArray *nodes;
-  GskRenderNode *container;
+  SitRenderNode *container;
   PangoFontDescription *desc;
   PangoContext *context;
   PangoLayout *layout;
@@ -382,10 +382,10 @@ text (guint n)
   n_words = g_strv_length (words);
 
   context = pango_font_map_create_context (pango_cairo_font_map_get_default ());
-  nodes = g_ptr_array_new_with_free_func ((GDestroyNotify) gsk_render_node_unref);
+  nodes = g_ptr_array_new_with_free_func ((GDestroyNotify) sit_render_node_unref);
 
   settings = sit_settings_get_default ();
-  g_object_get (settings, "gtk-xft-dpi", &dpi_int, NULL);
+  g_object_get (settings, "sit-xft-dpi", &dpi_int, NULL);
   if (dpi_int > 0)
     pango_cairo_context_set_resolution (context, dpi_int / 1024.);
 
@@ -398,7 +398,7 @@ text (guint n)
       PangoFont *font;
       PangoLayoutIter *iter;
       PangoLayoutRun *run;
-      GdkRGBA color;
+      SitRGBA color;
       int x, y, width, height;
 
       pango_layout_set_text (layout, words[g_random_int_range (0, n_words)], -1);
@@ -424,9 +424,9 @@ text (guint n)
           run = pango_layout_iter_get_run (iter);
           if (run != NULL)
             {
-              GskRenderNode *node;
+              SitRenderNode *node;
               
-              node = gsk_text_node_new (font, run->glyphs, &color, &GRAPHENE_POINT_INIT (x, y));
+              node = sit_text_node_new (font, run->glyphs, &color, &GRAPHENE_POINT_INIT (x, y));
               if (node)
                 g_ptr_array_add (nodes, node);
             }
@@ -440,18 +440,18 @@ text (guint n)
   pango_font_description_free (desc);
   g_object_unref (layout);
 
-  container = gsk_container_node_new ((GskRenderNode **) nodes->pdata, nodes->len);
+  container = sit_container_node_new ((SitRenderNode **) nodes->pdata, nodes->len);
   g_ptr_array_unref (nodes);
   g_strfreev (words);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 cairo_node (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container;
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container;
   graphene_rect_t bounds;
   guint i;
 
@@ -461,25 +461,25 @@ cairo_node (guint n)
       bounds.origin.x = g_random_int_range (0, 1000 - bounds.size.width);
       bounds.size.height = g_random_int_range (20, 100);
       bounds.origin.y = g_random_int_range (0, 1000 - bounds.size.height);
-      nodes [i] = gsk_cairo_node_new (&bounds);
+      nodes [i] = sit_cairo_node_new (&bounds);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
 
-static GskRenderNode *
+static SitRenderNode *
 box_shadows (guint n)
 {
-  GskRenderNode **nodes = g_newa (GskRenderNode *, n);
-  GskRenderNode *container;
+  SitRenderNode **nodes = g_newa (SitRenderNode *, n);
+  SitRenderNode *container;
   int i, j;
-  GskRoundedRect outline;
-  GdkRGBA color;
+  SitRoundedRect outline;
+  SitRGBA color;
   float dx, dy;
   float spread;
   float blur;
@@ -507,15 +507,15 @@ box_shadows (guint n)
       blur = g_random_double_range (0.0, 10.0);
 
       if (g_random_boolean ())
-        nodes[i] = gsk_inset_shadow_node_new (&outline, &color, dx, dy, spread, blur);
+        nodes[i] = sit_inset_shadow_node_new (&outline, &color, dx, dy, spread, blur);
       else
-        nodes[i] = gsk_outset_shadow_node_new (&outline, &color, dx, dy, spread, blur);
+        nodes[i] = sit_outset_shadow_node_new (&outline, &color, dx, dy, spread, blur);
     }
 
-  container = gsk_container_node_new (nodes, n);
+  container = sit_container_node_new (nodes, n);
 
   for (i = 0; i < n; i++)
-    gsk_render_node_unref (nodes[i]);
+    sit_render_node_unref (nodes[i]);
 
   return container;
 }
@@ -525,7 +525,7 @@ main (int argc, char **argv)
 {
   static const struct {
     const char *name;
-    GskRenderNode * (* func) (guint n);
+    SitRenderNode * (* func) (guint n);
   } functions[] = {
     { "cairo.node", cairo_node },
     { "colors.node", colors },
@@ -538,7 +538,7 @@ main (int argc, char **argv)
     { "box-shadows.node", box_shadows },
   };
   GError *error = NULL;
-  GskRenderNode *node;
+  SitRenderNode *node;
   GPatternSpec *matcher;
   const char *pattern;
   guint i, n;
@@ -563,13 +563,13 @@ main (int argc, char **argv)
         continue;
 
       node = functions[i].func (n);
-      if (!gsk_render_node_write_to_file (node, functions[i].name, &error))
+      if (!sit_render_node_write_to_file (node, functions[i].name, &error))
         {
           g_print ("Error writing \"%s\": %s\n", functions[i].name, error->message);
           g_clear_error (&error);
           return 1;
         }
-      gsk_render_node_unref (node);
+      sit_render_node_unref (node);
       g_print ("Created test file \"%s\".\n", functions[i].name);
     }
 

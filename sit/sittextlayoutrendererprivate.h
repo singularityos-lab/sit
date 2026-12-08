@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include "gsk/gskpangoprivate.h"
+#include "sit/render/sitrenderpangoprivate.h"
 #include "sitwidget.h"
 
 G_BEGIN_DECLS
@@ -10,7 +10,7 @@ G_BEGIN_DECLS
 #define SIT_TYPE_TEXT_LAYOUT_RENDERER (sit_text_layout_renderer_get_type ())
 
 G_DECLARE_FINAL_TYPE (SitTextLayoutRenderer, sit_text_layout_renderer,
-                      SIT, TEXT_LAYOUT_RENDERER, GskPangoRenderer)
+                      SIT, TEXT_LAYOUT_RENDERER, SitPangoRenderer)
 
 typedef enum
 {
@@ -21,10 +21,10 @@ typedef enum
 
 struct _SitTextLayoutRenderer
 {
-  GskPangoRenderer            parent_instance;
+  SitPangoRenderer            parent_instance;
 
   SitWidget                  *widget;
-  GdkRGBA                    *error_color;
+  SitRGBA                    *error_color;
   SitTextLayoutRendererState  state;
 };
 

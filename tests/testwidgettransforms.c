@@ -27,10 +27,10 @@ SitWidget *test_child;
 float scale = 1;
 gboolean do_picking = TRUE;
 
-static const GdkRGBA RED   = {1, 0, 0, 0.4};
-static const GdkRGBA GREEN = {0, 1, 0, 0.7};
-static const GdkRGBA BLUE  = {0, 0, 1, 0.4};
-static const GdkRGBA BLACK = {0, 0, 0, 1  };
+static const SitRGBA RED   = {1, 0, 0, 0.4};
+static const SitRGBA GREEN = {0, 1, 0, 0.7};
+static const SitRGBA BLUE  = {0, 0, 1, 0.4};
+static const SitRGBA BLACK = {0, 0, 0, 1  };
 
 
 
@@ -105,7 +105,7 @@ sit_transform_tester_size_allocate (SitWidget  *widget,
                                     int         baseline)
 {
   SitTransformTester *self = (SitTransformTester *)widget;
-  GskTransform *global_transform;
+  SitTransform *global_transform;
   int w, h;
 
   if (!self->test_widget)
@@ -122,9 +122,9 @@ sit_transform_tester_size_allocate (SitWidget  *widget,
 
   global_transform = NULL;
 
-  global_transform = gsk_transform_translate (global_transform, &GRAPHENE_POINT_INIT (width / 2.0f, height / 2.0f));
-  global_transform = gsk_transform_rotate (global_transform, scale);
-  global_transform = gsk_transform_translate (global_transform, &GRAPHENE_POINT_INIT (-w / 2.0f, -h / 2.0f));
+  global_transform = sit_transform_translate (global_transform, &GRAPHENE_POINT_INIT (width / 2.0f, height / 2.0f));
+  global_transform = sit_transform_rotate (global_transform, scale);
+  global_transform = sit_transform_translate (global_transform, &GRAPHENE_POINT_INIT (-w / 2.0f, -h / 2.0f));
 
   sit_widget_allocate (self->test_widget,
                        w, h,
@@ -154,7 +154,7 @@ sit_transform_tester_snapshot (SitWidget   *widget,
   {
     const struct {
       graphene_point_t coords;
-      GdkRGBA color;
+      SitRGBA color;
     } points[4] = {
       { self_bounds.origin, {1, 0, 0, 1} },
       { GRAPHENE_POINT_INIT (self_bounds.origin.x + self_bounds.size.width, self_bounds.origin.y), {0, 1, 0, 1} },
@@ -253,7 +253,7 @@ sit_transform_tester_class_init (SitTransformTesterClass *klass)
 
 static gboolean
 tick_cb (SitWidget     *widget,
-         GdkFrameClock *frame_clock,
+         SitFrameClock *frame_clock,
          gpointer       user_data)
 {
   sit_widget_queue_allocate (widget);
@@ -306,7 +306,7 @@ main (int argc, char **argv)
 
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_data (provider, css, -1);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 

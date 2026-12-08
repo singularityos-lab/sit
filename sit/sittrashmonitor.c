@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtktrashmonitor.h: Monitor the trash:/// folder to see if there is trash or not
+ * sittrashmonitor.h: Monitor the trash:/// folder to see if there is trash or not
  * Copyright (C) 2011 Suse
  *
  * This program is free software; you can redistribute it and/or modify
@@ -187,7 +187,7 @@ recompute_trash_state (SitTrashMonitor *monitor)
   monitor->timeout_id = g_timeout_add_seconds (UPDATE_RATE_SECONDS,
                                                recompute_trash_state_cb,
                                                monitor);
-  gdk_source_set_static_name_by_id (monitor->timeout_id, "[gtk] recompute_trash_state_cb");
+  sit_source_set_static_name_by_id (monitor->timeout_id, "[sit] recompute_trash_state_cb");
 
   g_object_unref (file);
 }

@@ -29,7 +29,7 @@ struct _SitFocusOverlay
 {
   SitInspectorOverlay parent_instance;
 
-  GdkRGBA color;
+  SitRGBA color;
 };
 
 struct _SitFocusOverlayClass
@@ -42,7 +42,7 @@ G_DEFINE_TYPE (SitFocusOverlay, sit_focus_overlay, SIT_TYPE_INSPECTOR_OVERLAY)
 static void
 sit_focus_overlay_snapshot (SitInspectorOverlay *overlay,
                             SitSnapshot         *snapshot,
-                            GskRenderNode       *node,
+                            SitRenderNode       *node,
                             SitWidget           *widget)
 {
   SitFocusOverlay *self = SIT_FOCUS_OVERLAY (overlay);
@@ -85,7 +85,7 @@ sit_focus_overlay_class_init (SitFocusOverlayClass *klass)
 static void
 sit_focus_overlay_init (SitFocusOverlay *self)
 {
-  self->color = (GdkRGBA) { 0.5, 0.0, 1.0, 0.2 };
+  self->color = (SitRGBA) { 0.5, 0.0, 1.0, 0.2 };
 }
 
 SitInspectorOverlay *
@@ -100,9 +100,9 @@ sit_focus_overlay_new (void)
 
 void
 sit_focus_overlay_set_color (SitFocusOverlay *self,
-                             const GdkRGBA   *color)
+                             const SitRGBA   *color)
 {
-  if (gdk_rgba_equal (&self->color, color))
+  if (sit_rgba_equal (&self->color, color))
     return;
 
   self->color = *color;

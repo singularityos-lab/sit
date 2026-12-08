@@ -22,10 +22,10 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_BIN_LAYOUT (sit_bin_layout_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitBinLayout, sit_bin_layout, SIT, BIN_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_bin_layout_new      (void);
 
 G_END_DECLS

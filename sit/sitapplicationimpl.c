@@ -22,8 +22,8 @@
 #include "sitapplicationprivate.h"
 
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include <gdk/wayland/gdkwayland.h>
+#ifdef SIT_WINDOWING_WAYLAND
+#include <sit/display/wayland/sitwayland.h>
 #endif
 
 
@@ -214,7 +214,7 @@ sit_application_impl_retrieve_state (SitApplicationImpl *impl)
 
 SitApplicationImpl *
 sit_application_impl_new (SitApplication *application,
-                          GdkDisplay     *display)
+                          SitDisplay     *display)
 {
   SitApplicationImpl *impl;
   GType impl_type;
@@ -222,8 +222,8 @@ sit_application_impl_new (SitApplication *application,
   impl_type = sit_application_impl_get_type ();
 
 
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     impl_type = sit_application_impl_wayland_get_type ();
 #endif
 

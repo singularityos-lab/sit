@@ -303,7 +303,7 @@ _sit_style_cascade_set_parent (SitStyleCascade *cascade,
     {
       g_object_ref (parent);
       g_signal_connect_swapped (parent,
-                                "gtk-private-changed",
+                                "sit-private-changed",
                                 G_CALLBACK (sit_style_provider_changed),
                                 cascade);
     }
@@ -334,7 +334,7 @@ _sit_style_cascade_add_provider (SitStyleCascade  *cascade,
   data.provider = g_object_ref (provider);
   data.priority = priority;
   data.changed_signal_id = g_signal_connect_swapped (provider,
-                                                     "gtk-private-changed",
+                                                     "sit-private-changed",
                                                      G_CALLBACK (sit_style_provider_changed),
                                                      cascade);
 

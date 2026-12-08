@@ -19,7 +19,7 @@
 #include "sit/sit.h"
 #include "sitmagnifierprivate.h"
 #include "sitwidgetprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitcssboxesprivate.h"
 
 enum {
@@ -32,7 +32,7 @@ struct _SitMagnifier
 {
   SitWidget parent_instance;
 
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   double magnification;
   int x;
   int y;
@@ -125,8 +125,8 @@ sit_magnifier_snapshot (SitWidget   *widget,
 
   width = sit_widget_get_width (widget);
   height = sit_widget_get_height (widget);
-  paintable_width = gdk_paintable_get_intrinsic_width (magnifier->paintable);
-  paintable_height = gdk_paintable_get_intrinsic_height (magnifier->paintable);
+  paintable_width = sit_paintable_get_intrinsic_width (magnifier->paintable);
+  paintable_height = sit_paintable_get_intrinsic_height (magnifier->paintable);
   if (paintable_width <= 0.0 || paintable_height <= 0.0)
     return;
 
@@ -138,7 +138,7 @@ sit_magnifier_snapshot (SitWidget   *widget,
                           - CLAMP (magnifier->x + offset.x, 0, paintable_width),
                           - CLAMP (magnifier->y + offset.y, 0, paintable_height)));
 
-  gdk_paintable_snapshot (magnifier->paintable, snapshot, paintable_width, paintable_height);
+  sit_paintable_snapshot (magnifier->paintable, snapshot, paintable_width, paintable_height);
   sit_snapshot_restore (snapshot);
 }
 
@@ -157,9 +157,9 @@ sit_magnifier_measure (SitWidget      *widget,
   if (magnifier->resize)
     {
       if (orientation == SIT_ORIENTATION_HORIZONTAL)
-        size = magnifier->magnification * gdk_paintable_get_intrinsic_width (magnifier->paintable);
+        size = magnifier->magnification * sit_paintable_get_intrinsic_width (magnifier->paintable);
       else
-        size = magnifier->magnification * gdk_paintable_get_intrinsic_height (magnifier->paintable);
+        size = magnifier->magnification * sit_paintable_get_intrinsic_height (magnifier->paintable);
     }
   else
     size = 0;

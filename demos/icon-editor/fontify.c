@@ -113,13 +113,13 @@ insert_tags_for_attributes (SitTextBuffer     *buffer,
 #define RGBA_ATTR(attr_name, alpha_value) \
     { \
       PangoColor *color; \
-      GdkRGBA rgba; \
+      SitRGBA rgba; \
       color = &((PangoAttrColor*)attr)->color; \
       rgba.red = color->red / 65535.; \
       rgba.green = color->green / 65535.; \
       rgba.blue = color->blue / 65535.; \
       rgba.alpha = alpha_value; \
-      char *str = gdk_rgba_to_string (&rgba); \
+      char *str = sit_rgba_to_string (&rgba); \
       g_snprintf (name, 256, #attr_name "=%s", str); \
       g_free (str); \
       tag = sit_text_tag_table_lookup (table, name); \
@@ -367,7 +367,7 @@ insert_markup_idle (gpointer data)
         {
           unsigned int id;
           id = g_idle_add (insert_markup_idle, data);
-          g_source_set_name_by_id (id, "[gtk-demo] insert_markup_idle");
+          g_source_set_name_by_id (id, "[sit-demo] insert_markup_idle");
           return G_SOURCE_REMOVE;
         }
 
@@ -404,7 +404,7 @@ parse_markup_idle (gpointer data)
       {
         unsigned int id;
         id = g_idle_add (parse_markup_idle, data);
-        g_source_set_name_by_id (id, "[gtk-demo] parse_markup_idle");
+        g_source_set_name_by_id (id, "[sit-demo] parse_markup_idle");
         return G_SOURCE_REMOVE;
       }
 
@@ -553,7 +553,7 @@ fontify (const char    *format,
 
   settings = sit_settings_get_default ();
   g_object_get (settings,
-                "gtk-interface-color-scheme", &color_scheme,
+                "sit-interface-color-scheme", &color_scheme,
                 NULL);
 
   if (color_scheme == SIT_INTERFACE_COLOR_SCHEME_DARK)

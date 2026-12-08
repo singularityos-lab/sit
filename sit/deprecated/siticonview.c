@@ -36,7 +36,7 @@
 #include "sitsizerequest.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitrenderborderprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitstylecontextprivate.h"
 #include "sittreednd.h"
 #include "sittypebuiltins.h"
@@ -92,7 +92,7 @@ typedef struct _SitIconViewChild SitIconViewChild;
 struct _SitIconViewChild
 {
   SitWidget    *widget;
-  GdkRectangle  area;
+  SitRectangle  area;
 };
 
 /* Signals */
@@ -182,7 +182,7 @@ static void             sit_icon_view_button_release            (SitGestureClick
 static gboolean         sit_icon_view_key_pressed               (SitEventControllerKey *controller,
                                                                  guint                  keyval,
                                                                  guint                  keycode,
-                                                                 GdkModifierType        state,
+                                                                 SitModifierType        state,
                                                                  SitWidget             *widget);
 
 static void             sit_icon_view_remove                    (SitIconView        *icon_view,
@@ -218,7 +218,7 @@ static void                 sit_icon_view_queue_draw_path                (SitIco
 static void                 sit_icon_view_queue_draw_item                (SitIconView            *icon_view,
 									  SitIconViewItem        *item);
 static void                 sit_icon_view_start_rubberbanding            (SitIconView            *icon_view,
-                                                                          GdkDevice              *device,
+                                                                          SitDevice              *device,
 									  int                     x,
 									  int                     y);
 static void                 sit_icon_view_stop_rubberbanding             (SitIconView            *icon_view);
@@ -265,7 +265,7 @@ static SitCellArea         *sit_icon_view_cell_layout_get_area           (SitCel
 static void                 sit_icon_view_add_editable                   (SitCellArea            *area,
 									  SitCellRenderer        *renderer,
 									  SitCellEditable        *editable,
-									  GdkRectangle           *cell_area,
+									  SitRectangle           *cell_area,
 									  const char             *path,
 									  SitIconView            *icon_view);
 static void                 sit_icon_view_remove_editable                (SitCellArea            *area,
@@ -276,22 +276,22 @@ static void                 update_text_cell                             (SitIco
 static void                 update_image_cell                           (SitIconView            *icon_view);
 
 /* Source side drag signals */
-static void     sit_icon_view_dnd_finished_cb   (GdkDrag         *drag,
+static void     sit_icon_view_dnd_finished_cb   (SitDragOperation         *drag,
                                                  SitWidget       *widget);
-static GdkContentProvider * sit_icon_view_drag_data_get                  (SitIconView            *icon_view,
+static SitContentProvider * sit_icon_view_drag_data_get                  (SitIconView            *icon_view,
                                                                           SitTreePath            *source_row);
 
 /* Target side drag signals */
 static void                 sit_icon_view_drag_leave                     (SitDropTargetAsync     *dest,
-                                                                          GdkDrop                *drop,
+                                                                          SitDropOperation                *drop,
                                                                           SitIconView            *icon_view);
-static GdkDragAction        sit_icon_view_drag_motion                    (SitDropTargetAsync     *dest,
-                                                                          GdkDrop                *drop,
+static SitDragAction        sit_icon_view_drag_motion                    (SitDropTargetAsync     *dest,
+                                                                          SitDropOperation                *drop,
                                                                           double                  x,
                                                                           double                  y,
                                                                           SitIconView            *icon_view);
 static gboolean             sit_icon_view_drag_drop                      (SitDropTargetAsync     *dest,
-                                                                          GdkDrop                *drop,
+                                                                          SitDropOperation                *drop,
                                                                           double                  x,
                                                                           double                  y,
                                                                           SitIconView            *icon_view);
@@ -301,7 +301,7 @@ static void     sit_icon_view_drag_data_received (GObject          *source,
 static gboolean sit_icon_view_maybe_begin_drag   (SitIconView      *icon_view,
                                                   double            x,
                                                   double            y,
-                                                  GdkDevice        *device);
+                                                  SitDevice        *device);
 
 static void     remove_scroll_timeout            (SitIconView *icon_view);
 
@@ -376,7 +376,7 @@ sit_icon_view_class_init (SitIconViewClass *klass)
    *
    * The ::texture-column property contains the number of the model column
    * containing the textures which are displayed. The texture column must be
-   * of type `GDK_TYPE_TEXTURE`. Setting this property to -1 turns off the
+   * of type `SIT_TYPE_TEXTURE`. Setting this property to -1 turns off the
    * display of textures.
    */
   g_object_class_install_property (gobject_class,
@@ -787,88 +787,88 @@ sit_icon_view_class_init (SitIconViewClass *klass)
   /* Key bindings */
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK,
 				       "select-all",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
 				       "unselect-all",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, GDK_CONTROL_MASK,
+                                       SIT_KEY_space, SIT_CONTROL_MASK,
 				       "toggle-cursor-item",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Space, SIT_CONTROL_MASK,
 				       "toggle-cursor-item",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, 0,
+                                       SIT_KEY_space, 0,
 				       "activate-cursor-item",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, 0,
+                                       SIT_KEY_KP_Space, 0,
 				       "activate-cursor-item",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Return, 0,
+                                       SIT_KEY_Return, 0,
 				       "activate-cursor-item",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_ISO_Enter, 0,
+                                       SIT_KEY_ISO_Enter, 0,
 				       "activate-cursor-item",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Enter, 0,
+                                       SIT_KEY_KP_Enter, 0,
 				       "activate-cursor-item",
                                        NULL);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Up, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Up, 0,
 				  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Up, 0,
-				  SIT_MOVEMENT_DISPLAY_LINES, -1);
-
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Down, 0,
-				  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Down, 0,
-				  SIT_MOVEMENT_DISPLAY_LINES, 1);
-
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_p, GDK_CONTROL_MASK,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Up, 0,
 				  SIT_MOVEMENT_DISPLAY_LINES, -1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_n, GDK_CONTROL_MASK,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Down, 0,
+				  SIT_MOVEMENT_DISPLAY_LINES, 1);
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Down, 0,
 				  SIT_MOVEMENT_DISPLAY_LINES, 1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Home, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_p, SIT_CONTROL_MASK,
+				  SIT_MOVEMENT_DISPLAY_LINES, -1);
+
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_n, SIT_CONTROL_MASK,
+				  SIT_MOVEMENT_DISPLAY_LINES, 1);
+
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Home, 0,
 				  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Home, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Home, 0,
 				  SIT_MOVEMENT_BUFFER_ENDS, -1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_End, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_End, 0,
 				  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_End, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_End, 0,
 				  SIT_MOVEMENT_BUFFER_ENDS, 1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Page_Up, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Page_Up, 0,
 				  SIT_MOVEMENT_PAGES, -1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0,
 				  SIT_MOVEMENT_PAGES, -1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Page_Down, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Page_Down, 0,
 				  SIT_MOVEMENT_PAGES, 1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0,
 				  SIT_MOVEMENT_PAGES, 1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Right, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Right, 0,
 				  SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_Left, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_Left, 0,
 				  SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Right, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Right, 0,
 				  SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_icon_view_add_move_binding (widget_class, GDK_KEY_KP_Left, 0,
+  sit_icon_view_add_move_binding (widget_class, SIT_KEY_KP_Left, 0,
 				  SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
   sit_widget_class_set_css_name (widget_class, I_("iconview"));
@@ -1033,7 +1033,7 @@ sit_icon_view_dispose (GObject *object)
 
   g_clear_object (&priv->key_controller);
 
-  g_clear_pointer (&priv->source_formats, gdk_content_formats_unref);
+  g_clear_pointer (&priv->source_formats, sit_content_formats_unref);
 
   G_OBJECT_CLASS (sit_icon_view_parent_class)->dispose (object);
 }
@@ -1685,8 +1685,8 @@ sit_icon_view_snapshot (SitWidget   *widget,
                           item->cell_area.width  + icon_view->priv->item_padding * 2,
                           item->cell_area.height + icon_view->priv->item_padding * 2);
 
-      if (gdk_rectangle_intersect (&item->cell_area,
-                                   &(GdkRectangle) { offset_x, offset_y, width, height }, NULL))
+      if (sit_rectangle_intersect (&item->cell_area,
+                                   &(SitRectangle) { offset_x, offset_y, width, height }, NULL))
         {
           sit_icon_view_snapshot_item (icon_view, snapshot, item,
                                        item->cell_area.x, item->cell_area.y,
@@ -1700,7 +1700,7 @@ sit_icon_view_snapshot (SitWidget   *widget,
   if (dest_item &&
       dest_pos != SIT_ICON_VIEW_NO_DROP)
     {
-      GdkRectangle rect = { 0 };
+      SitRectangle rect = { 0 };
 
       switch (dest_pos)
 	{
@@ -1791,7 +1791,7 @@ sit_icon_view_motion (SitEventController *controller,
 {
   SitIconView *icon_view;
   int abs_y;
-  GdkDevice *device;
+  SitDevice *device;
 
   icon_view = SIT_ICON_VIEW (user_data);
 
@@ -1826,7 +1826,7 @@ sit_icon_view_motion (SitEventController *controller,
 
 	  if (icon_view->priv->scroll_timeout_id == 0) {
 	    icon_view->priv->scroll_timeout_id = g_timeout_add (30, rubberband_scroll_timeout, icon_view);
-	    gdk_source_set_static_name_by_id (icon_view->priv->scroll_timeout_id, "[gtk] rubberband_scroll_timeout");
+	    sit_source_set_static_name_by_id (icon_view->priv->scroll_timeout_id, "[sit] rubberband_scroll_timeout");
 	  }
  	}
       else
@@ -1908,7 +1908,7 @@ static void
 sit_icon_view_add_editable (SitCellArea            *area,
 			    SitCellRenderer        *renderer,
 			    SitCellEditable        *editable,
-			    GdkRectangle           *cell_area,
+			    SitRectangle           *cell_area,
 			    const char             *path,
 			    SitIconView            *icon_view)
 {
@@ -2059,19 +2059,19 @@ sit_icon_view_button_press (SitGestureClick *gesture,
   gboolean dirty = FALSE;
   SitCellRenderer *cell = NULL, *cursor_cell = NULL;
   int button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
-  GdkEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
-  GdkEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-  GdkModifierType state;
+  SitEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  SitEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+  SitModifierType state;
 
   if (!sit_widget_has_focus (widget))
     sit_widget_grab_focus (widget);
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     {
-      GdkModifierType extend_mod_mask = GDK_SHIFT_MASK;
-      GdkModifierType modify_mod_mask = GDK_CONTROL_MASK;
+      SitModifierType extend_mod_mask = SIT_SHIFT_MASK;
+      SitModifierType modify_mod_mask = SIT_CONTROL_MASK;
 
-      state = gdk_event_get_modifier_state (event);
+      state = sit_event_get_modifier_state (event);
 
       item = _sit_icon_view_get_item_at_widget_coords (icon_view,
                                                        x, y,
@@ -2177,7 +2177,7 @@ sit_icon_view_button_press (SitGestureClick *gesture,
     }
 
   if (!icon_view->priv->activate_on_single_click
-      && button == GDK_BUTTON_PRIMARY
+      && button == SIT_BUTTON_PRIMARY
       && n_press == 2)
     {
       item = _sit_icon_view_get_item_at_widget_coords (icon_view,
@@ -2203,11 +2203,11 @@ sit_icon_view_button_press (SitGestureClick *gesture,
 }
 
 static gboolean
-button_event_modifies_selection (GdkEvent *event)
+button_event_modifies_selection (SitEvent *event)
 {
-  guint state = gdk_event_get_modifier_state (event);
+  guint state = sit_event_get_modifier_state (event);
 
-  return (state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) != 0;
+  return (state & (SIT_CONTROL_MASK | SIT_SHIFT_MASK)) != 0;
 }
 
 static void
@@ -2219,8 +2219,8 @@ sit_icon_view_button_release (SitGestureClick *gesture,
 {
   SitIconView *icon_view = user_data;
   int button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
-  GdkEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
-  GdkEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+  SitEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  SitEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
 
   if (icon_view->priv->pressed_button == button)
     icon_view->priv->pressed_button = -1;
@@ -2229,7 +2229,7 @@ sit_icon_view_button_release (SitGestureClick *gesture,
 
   remove_scroll_timeout (icon_view);
 
-  if (button == GDK_BUTTON_PRIMARY
+  if (button == SIT_BUTTON_PRIMARY
       && icon_view->priv->activate_on_single_click
       && !button_event_modifies_selection (event)
       && icon_view->priv->last_single_clicked != NULL)
@@ -2256,14 +2256,14 @@ static gboolean
 sit_icon_view_key_pressed (SitEventControllerKey *controller,
                            guint                  keyval,
                            guint                  keycode,
-                           GdkModifierType        state,
+                           SitModifierType        state,
                            SitWidget             *widget)
 {
   SitIconView *icon_view = SIT_ICON_VIEW (widget);
 
   if (icon_view->priv->doing_rubberband)
     {
-      if (keyval == GDK_KEY_Escape)
+      if (keyval == SIT_KEY_Escape)
 	sit_icon_view_stop_rubberbanding (icon_view);
 
       return TRUE;
@@ -2289,7 +2289,7 @@ sit_icon_view_update_rubberband (SitIconView *icon_view)
 
 static void
 sit_icon_view_start_rubberbanding (SitIconView  *icon_view,
-                                   GdkDevice    *device,
+                                   SitDevice    *device,
 				   int           x,
 				   int           y)
 {
@@ -2380,14 +2380,14 @@ sit_icon_view_update_rubberband_selection (SitIconView *icon_view)
 
 
 typedef struct {
-  GdkRectangle hit_rect;
+  SitRectangle hit_rect;
   gboolean     hit;
 } HitTestData;
 
 static gboolean
 hit_test (SitCellRenderer    *renderer,
-	  const GdkRectangle *cell_area,
-	  const GdkRectangle *cell_background,
+	  const SitRectangle *cell_area,
+	  const SitRectangle *cell_background,
 	  HitTestData        *data)
 {
   if (MIN (data->hit_rect.x + data->hit_rect.width, cell_area->x + cell_area->width) -
@@ -2409,7 +2409,7 @@ sit_icon_view_item_hit_test (SitIconView      *icon_view,
 {
   HitTestData data = { { x, y, width, height }, FALSE };
   SitCellAreaContext *context;
-  GdkRectangle *item_area = &item->cell_area;
+  SitRectangle *item_area = &item->cell_area;
 
   if (MIN (x + width, item_area->x + item_area->width) - MAX (x, item_area->x) <= 0 ||
       MIN (y + height, item_area->y + item_area->height) - MAX (y, item_area->y) <= 0)
@@ -2823,7 +2823,7 @@ sit_icon_view_snapshot_item (SitIconView     *icon_view,
                              int              y,
                              gboolean         draw_focus)
 {
-  GdkRectangle cell_area;
+  SitRectangle cell_area;
   SitStateFlags state = 0;
   SitCellRendererState flags = 0;
   SitStyleContext *style_context;
@@ -2891,7 +2891,7 @@ sit_icon_view_snapshot_rubberband (SitIconView *icon_view,
 {
   SitIconViewPrivate *priv = icon_view->priv;
   SitStyleContext *context;
-  GdkRectangle rect;
+  SitRectangle rect;
   SitCssBoxes boxes;
 
   rect.x = MIN (priv->rubberband_x1, priv->rubberband_x2);
@@ -3008,7 +3008,7 @@ _sit_icon_view_get_item_at_coords (SitIconView          *icon_view,
   for (items = icon_view->priv->items; items; items = items->next)
     {
       SitIconViewItem *item = items->data;
-      GdkRectangle    *item_area = &item->cell_area;
+      SitRectangle    *item_area = &item->cell_area;
 
       if (x >= item_area->x - icon_view->priv->column_spacing/2 &&
 	  x <= item_area->x + item_area->width + icon_view->priv->column_spacing/2 &&
@@ -3328,20 +3328,20 @@ sit_icon_view_add_move_binding (SitWidgetClass *widget_class,
                                        "(iibb)", step, count, FALSE, FALSE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, GDK_SHIFT_MASK,
+                                       keyval, SIT_SHIFT_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, FALSE);
 
-  if ((modmask & GDK_CONTROL_MASK) == GDK_CONTROL_MASK)
+  if ((modmask & SIT_CONTROL_MASK) == SIT_CONTROL_MASK)
    return;
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       keyval, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, TRUE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, GDK_CONTROL_MASK,
+                                       keyval, SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, TRUE);
 }
@@ -3892,7 +3892,7 @@ sit_icon_view_scroll_to_path (SitIconView *icon_view,
       int width, height;
       int x, y;
       float offset;
-      GdkRectangle item_area =
+      SitRectangle item_area =
 	{
 	  item->cell_area.x - icon_view->priv->item_padding,
 	  item->cell_area.y - icon_view->priv->item_padding,
@@ -3930,7 +3930,7 @@ sit_icon_view_scroll_to_item (SitIconView     *icon_view,
   SitAdjustment *hadj, *vadj;
   int widget_width, widget_height;
   int x, y;
-  GdkRectangle item_area;
+  SitRectangle item_area;
 
   item_area.x = item->cell_area.x - priv->item_padding;
   item_area.y = item->cell_area.y - priv->item_padding;
@@ -4177,7 +4177,7 @@ gboolean
 sit_icon_view_get_cell_rect (SitIconView     *icon_view,
                              SitTreePath     *path,
                              SitCellRenderer *cell,
-                             GdkRectangle    *rect)
+                             SitRectangle    *rect)
 {
   SitIconViewItem *item = NULL;
 
@@ -4255,7 +4255,7 @@ sit_icon_view_set_tooltip_cell (SitIconView     *icon_view,
                                 SitTreePath     *path,
                                 SitCellRenderer *cell)
 {
-  GdkRectangle rect;
+  SitRectangle rect;
 
   g_return_if_fail (SIT_IS_ICON_VIEW (icon_view));
   g_return_if_fail (SIT_IS_TOOLTIP (tooltip));
@@ -4476,7 +4476,7 @@ sit_icon_view_get_visible_range (SitIconView  *icon_view,
   for (icons = icon_view->priv->items; icons; icons = icons->next)
     {
       SitIconViewItem *item = icons->data;
-      GdkRectangle    *item_area = &item->cell_area;
+      SitRectangle    *item_area = &item->cell_area;
 
       if ((item_area->x + item_area->width >= (int)sit_adjustment_get_value (icon_view->priv->hadjustment)) &&
 	  (item_area->y + item_area->height >= (int)sit_adjustment_get_value (icon_view->priv->vadjustment)) &&
@@ -4616,7 +4616,7 @@ sit_icon_view_set_model (SitIconView *icon_view,
     {
       if (icon_view->priv->texture_column != -1)
 	{
-	  g_return_if_fail (sit_tree_model_get_column_type (model, icon_view->priv->texture_column) == GDK_TYPE_TEXTURE);
+	  g_return_if_fail (sit_tree_model_get_column_type (model, icon_view->priv->texture_column) == SIT_TYPE_TEXTURE);
 	}
 
       if (icon_view->priv->text_column != -1)
@@ -4928,7 +4928,7 @@ sit_icon_view_get_markup_column (SitIconView  *icon_view)
  * @column: A column in the currently used model, or -1 to disable
  *
  * Sets the column with textures for @icon_view to be @column. The texture
- * column must be of type `GDK_TYPE_TEXTURE`
+ * column must be of type `SIT_TYPE_TEXTURE`
  *
  * Deprecated: 4.10: Use [class@Sit.GridView] instead
  **/
@@ -4945,7 +4945,7 @@ sit_icon_view_set_texture_column (SitIconView *icon_view,
     {
       if (icon_view->priv->model != NULL)
 	{
-	  g_return_if_fail (sit_tree_model_get_column_type (icon_view->priv->model, column) == GDK_TYPE_TEXTURE);
+	  g_return_if_fail (sit_tree_model_get_column_type (icon_view->priv->model, column) == SIT_TYPE_TEXTURE);
 	}
 
       icon_view->priv->texture_column = column;
@@ -5656,19 +5656,19 @@ sit_icon_view_get_item_padding (SitIconView *icon_view)
  * since the data doesn’t result from a drop.
  */
 static void
-set_status_pending (GdkDrop        *drop,
-                    GdkDragAction   suggested_action)
+set_status_pending (SitDropOperation        *drop,
+                    SitDragAction   suggested_action)
 {
   g_object_set_data (G_OBJECT (drop),
-                     I_("gtk-icon-view-status-pending"),
+                     I_("sit-icon-view-status-pending"),
                      GINT_TO_POINTER (suggested_action));
 }
 
-static GdkDragAction
-get_status_pending (GdkDrop *drop)
+static SitDragAction
+get_status_pending (SitDropOperation *drop)
 {
   return GPOINTER_TO_INT (g_object_get_data (G_OBJECT (drop),
-                                             "gtk-icon-view-status-pending"));
+                                             "sit-icon-view-status-pending"));
 }
 
 static void
@@ -5698,7 +5698,7 @@ dest_row_free (gpointer data)
 }
 
 static void
-set_dest_row (GdkDrop        *drop,
+set_dest_row (SitDropOperation        *drop,
 	      SitTreeModel   *model,
 	      SitTreePath    *dest_row,
 	      gboolean        empty_view_drop,
@@ -5709,7 +5709,7 @@ set_dest_row (GdkDrop        *drop,
   if (!dest_row)
     {
       g_object_set_data_full (G_OBJECT (drop),
-			      I_("gtk-icon-view-dest-row"),
+			      I_("sit-icon-view-dest-row"),
 			      NULL, NULL);
       return;
     }
@@ -5720,16 +5720,16 @@ set_dest_row (GdkDrop        *drop,
   dr->empty_view_drop = empty_view_drop;
   dr->drop_append_mode = drop_append_mode;
   g_object_set_data_full (G_OBJECT (drop),
-                          I_("gtk-icon-view-dest-row"),
+                          I_("sit-icon-view-dest-row"),
                           dr, (GDestroyNotify) dest_row_free);
 }
 
 static SitTreePath*
-get_dest_row (GdkDrop *drop)
+get_dest_row (SitDropOperation *drop)
 {
   DestRow *dr;
 
-  dr = g_object_get_data (G_OBJECT (drop), "gtk-icon-view-dest-row");
+  dr = g_object_get_data (G_OBJECT (drop), "sit-icon-view-dest-row");
 
   if (dr)
     {
@@ -5765,8 +5765,8 @@ check_model_dnd (SitTreeModel *model,
                  "g_signal_stop_emission_by_name() in your signal handler to prevent "
                  "the default handler from running. Look at the source code "
                  "for the default handler in siticonview.c to get an idea what "
-                 "your handler should do. (siticonview.c is in the GTK source "
-                 "code.) If you're using GTK from a language other than C, "
+                 "your handler should do. (siticonview.c is in the SIT source "
+                 "code.) If you're using SIT from a language other than C, "
                  "there may be a more natural way to override default handlers, e.g. via derivation.",
                  signal, g_type_name (required_iface), signal);
       return FALSE;
@@ -5824,39 +5824,39 @@ drag_scroll_timeout (gpointer data)
   return TRUE;
 }
 
-static GdkDragAction
+static SitDragAction
 sit_icon_view_get_action (SitWidget *widget,
-                          GdkDrop   *drop)
+                          SitDropOperation   *drop)
 {
   SitIconView *iconview = SIT_ICON_VIEW (widget);
-  GdkDrag *drag = gdk_drop_get_drag (drop);
-  GdkDragAction actions;
+  SitDragOperation *drag = sit_drop_operation_get_drag (drop);
+  SitDragAction actions;
 
-  actions = gdk_drop_get_actions (drop);
+  actions = sit_drop_operation_get_actions (drop);
 
   if (drag == iconview->priv->drag &&
-      actions & GDK_ACTION_MOVE)
-    return GDK_ACTION_MOVE;
+      actions & SIT_ACTION_MOVE)
+    return SIT_ACTION_MOVE;
 
-  if (actions & GDK_ACTION_COPY)
-    return GDK_ACTION_COPY;
+  if (actions & SIT_ACTION_COPY)
+    return SIT_ACTION_COPY;
 
-  if (actions & GDK_ACTION_MOVE)
-    return GDK_ACTION_MOVE;
+  if (actions & SIT_ACTION_MOVE)
+    return SIT_ACTION_MOVE;
 
-  if (actions & GDK_ACTION_LINK)
-    return GDK_ACTION_LINK;
+  if (actions & SIT_ACTION_LINK)
+    return SIT_ACTION_LINK;
 
   return 0;
 }
 
 static gboolean
 set_destination (SitIconView        *icon_view,
-		 GdkDrop            *drop,
+		 SitDropOperation            *drop,
 		 SitDropTargetAsync *dest,
 		 int                 x,
 		 int                 y,
-		 GdkDragAction      *suggested_action,
+		 SitDragAction      *suggested_action,
 		 GType              *target)
 {
   SitWidget *widget;
@@ -5864,7 +5864,7 @@ set_destination (SitIconView        *icon_view,
   SitIconViewDropPosition pos;
   SitIconViewDropPosition old_pos;
   SitTreePath *old_dest_path = NULL;
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
   gboolean can_drop = FALSE;
 
   widget = SIT_WIDGET (icon_view);
@@ -5888,7 +5888,7 @@ set_destination (SitIconView        *icon_view,
     }
 
   formats = sit_drop_target_async_get_formats (dest);
-  *target = gdk_content_formats_match_gtype (formats, formats);
+  *target = sit_content_formats_match_gtype (formats, formats);
   if (*target == G_TYPE_INVALID)
     return FALSE;
 
@@ -5996,16 +5996,16 @@ static gboolean
 sit_icon_view_maybe_begin_drag (SitIconView *icon_view,
                                 double       x,
                                 double       y,
-                                GdkDevice   *device)
+                                SitDevice   *device)
 {
   SitTreePath *path = NULL;
   SitTreeModel *model;
   gboolean retval = FALSE;
-  GdkContentProvider *content;
-  GdkPaintable *icon;
+  SitContentProvider *content;
+  SitPaintable *icon;
   SitIconViewItem *item;
-  GdkSurface *surface;
-  GdkDrag *drag;
+  SitSurface *surface;
+  SitDragOperation *drag;
 
   if (!icon_view->priv->source_set)
     goto out;
@@ -6055,7 +6055,7 @@ sit_icon_view_maybe_begin_drag (SitIconView *icon_view,
   if (content == NULL)
     goto out;
 
-  drag = gdk_drag_begin (surface,
+  drag = sit_drag_operation_begin (surface,
                          device,
                          content,
                          icon_view->priv->source_actions,
@@ -6087,11 +6087,11 @@ sit_icon_view_maybe_begin_drag (SitIconView *icon_view,
 }
 
 /* Source side drag signals */
-static GdkContentProvider *
+static SitContentProvider *
 sit_icon_view_drag_data_get (SitIconView *icon_view,
                              SitTreePath *source_row)
 {
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitTreeModel *model;
 
   model = sit_icon_view_get_model (icon_view);
@@ -6120,14 +6120,14 @@ sit_icon_view_drag_data_get (SitIconView *icon_view,
 }
 
 static void
-sit_icon_view_dnd_finished_cb (GdkDrag   *drag,
+sit_icon_view_dnd_finished_cb (SitDragOperation   *drag,
                                SitWidget *widget)
 {
   SitTreeModel *model;
   SitIconView *icon_view;
   SitTreePath *source_row;
 
-  if (gdk_drag_get_selected_action (drag) != GDK_ACTION_MOVE)
+  if (sit_drag_operation_get_selected_action (drag) != SIT_ACTION_MOVE)
     return;
 
   icon_view = SIT_ICON_VIEW (widget);
@@ -6154,7 +6154,7 @@ sit_icon_view_dnd_finished_cb (GdkDrag   *drag,
 /* Target side drag signals */
 static void
 sit_icon_view_drag_leave (SitDropTargetAsync *dest,
-                          GdkDrop            *drop,
+                          SitDropOperation            *drop,
                           SitIconView        *icon_view)
 {
   /* unset any highlight row */
@@ -6165,19 +6165,19 @@ sit_icon_view_drag_leave (SitDropTargetAsync *dest,
   remove_scroll_timeout (icon_view);
 }
 
-static GdkDragAction
+static SitDragAction
 sit_icon_view_drag_motion (SitDropTargetAsync *dest,
-                           GdkDrop            *drop,
+                           SitDropOperation            *drop,
 			   double              x,
 			   double              y,
                            SitIconView        *icon_view)
 {
   SitTreePath *path = NULL;
   SitIconViewDropPosition pos;
-  GdkDragAction suggested_action = 0;
+  SitDragAction suggested_action = 0;
   GType target;
   gboolean empty;
-  GdkDragAction result;
+  SitDragAction result;
 
   if (!set_destination (icon_view, drop, dest, x, y, &suggested_action, &target))
     return 0;
@@ -6197,7 +6197,7 @@ sit_icon_view_drag_motion (SitDropTargetAsync *dest,
       if (icon_view->priv->scroll_timeout_id == 0)
 	{
 	  icon_view->priv->scroll_timeout_id = g_timeout_add (50, drag_scroll_timeout, icon_view);
-	  gdk_source_set_static_name_by_id (icon_view->priv->scroll_timeout_id, "[gtk] drag_scroll_timeout");
+	  sit_source_set_static_name_by_id (icon_view->priv->scroll_timeout_id, "[sit] drag_scroll_timeout");
 	}
 
       if (target == SIT_TYPE_TREE_ROW_DATA)
@@ -6206,7 +6206,7 @@ sit_icon_view_drag_motion (SitDropTargetAsync *dest,
            * determining whether to accept the drop
            */
           set_status_pending (drop, suggested_action);
-          gdk_drop_read_value_async (drop, target, G_PRIORITY_DEFAULT, NULL, sit_icon_view_drag_data_received, icon_view);
+          sit_drop_operation_read_value_async (drop, target, G_PRIORITY_DEFAULT, NULL, sit_icon_view_drag_data_received, icon_view);
         }
       else
         {
@@ -6223,13 +6223,13 @@ sit_icon_view_drag_motion (SitDropTargetAsync *dest,
 
 static gboolean
 sit_icon_view_drag_drop (SitDropTargetAsync *dest,
-                         GdkDrop            *drop,
+                         SitDropOperation            *drop,
 			 double              x,
 			 double              y,
                          SitIconView        *icon_view)
 {
   SitTreePath *path;
-  GdkDragAction suggested_action = 0;
+  SitDragAction suggested_action = 0;
   GType target = G_TYPE_INVALID;
   SitTreeModel *model;
   gboolean drop_append_mode;
@@ -6267,7 +6267,7 @@ sit_icon_view_drag_drop (SitDropTargetAsync *dest,
 
   if (target != G_TYPE_INVALID)
     {
-      gdk_drop_read_value_async (drop, target, G_PRIORITY_DEFAULT, NULL, sit_icon_view_drag_data_received, icon_view);
+      sit_drop_operation_read_value_async (drop, target, G_PRIORITY_DEFAULT, NULL, sit_icon_view_drag_data_received, icon_view);
       return TRUE;
     }
   else
@@ -6280,15 +6280,15 @@ sit_icon_view_drag_data_received (GObject *source,
                                   gpointer data)
 {
   SitIconView *icon_view = data;
-  GdkDrop *drop = GDK_DROP (source);
+  SitDropOperation *drop = SIT_DROP_OPERATION (source);
   SitTreePath *path;
   SitTreeModel *model;
   SitTreePath *dest_row;
-  GdkDragAction suggested_action;
+  SitDragAction suggested_action;
   gboolean drop_append_mode;
   const GValue *value;
 
-  value = gdk_drop_read_value_finish (drop, result, NULL);
+  value = sit_drop_operation_read_value_finish (drop, result, NULL);
   if (!value)
     return;
 
@@ -6347,7 +6347,7 @@ sit_icon_view_drag_data_received (GObject *source,
                                               value))
     suggested_action = 0;
 
-  gdk_drop_finish (drop, suggested_action);
+  sit_drop_operation_finish (drop, suggested_action);
 
   sit_tree_path_free (dest_row);
 
@@ -6372,13 +6372,13 @@ sit_icon_view_drag_data_received (GObject *source,
  **/
 void
 sit_icon_view_enable_model_drag_source (SitIconView              *icon_view,
-					GdkModifierType           start_button_mask,
-                                        GdkContentFormats        *formats,
-					GdkDragAction             actions)
+					SitModifierType           start_button_mask,
+                                        SitContentFormats        *formats,
+					SitDragAction             actions)
 {
   g_return_if_fail (SIT_IS_ICON_VIEW (icon_view));
 
-  icon_view->priv->source_formats = gdk_content_formats_ref (formats);
+  icon_view->priv->source_formats = sit_content_formats_ref (formats);
   icon_view->priv->source_actions = actions;
 
   icon_view->priv->source_set = TRUE;
@@ -6400,14 +6400,14 @@ sit_icon_view_enable_model_drag_source (SitIconView              *icon_view,
  **/
 void
 sit_icon_view_enable_model_drag_dest (SitIconView       *icon_view,
-                                      GdkContentFormats *formats,
-				      GdkDragAction      actions)
+                                      SitContentFormats *formats,
+				      SitDragAction      actions)
 {
   SitCssNode *widget_node;
 
   g_return_if_fail (SIT_IS_ICON_VIEW (icon_view));
 
-  icon_view->priv->dest = sit_drop_target_async_new (gdk_content_formats_ref (formats), actions);
+  icon_view->priv->dest = sit_drop_target_async_new (sit_content_formats_ref (formats), actions);
   g_signal_connect (icon_view->priv->dest, "drag-leave", G_CALLBACK (sit_icon_view_drag_leave), icon_view);
   g_signal_connect (icon_view->priv->dest, "drag-enter", G_CALLBACK (sit_icon_view_drag_motion), icon_view);
   g_signal_connect (icon_view->priv->dest, "drag-motion", G_CALLBACK (sit_icon_view_drag_motion), icon_view);
@@ -6444,7 +6444,7 @@ sit_icon_view_unset_model_drag_source (SitIconView *icon_view)
 
   if (icon_view->priv->source_set)
     {
-      g_clear_pointer (&icon_view->priv->source_formats, gdk_content_formats_unref);
+      g_clear_pointer (&icon_view->priv->source_formats, sit_content_formats_unref);
       icon_view->priv->source_set = FALSE;
     }
 
@@ -6636,20 +6636,20 @@ sit_icon_view_get_dest_item_at_pos (SitIconView              *icon_view,
  * @icon_view: a `SitIconView`
  * @path: a `SitTreePath` in @icon_view
  *
- * Creates a `GdkPaintable` representation of the item at @path.
+ * Creates a `SitPaintable` representation of the item at @path.
  * This image is used for a drag icon.
  *
- * Returns: (transfer full) (nullable): a newly-allocated `GdkPaintable` of the drag icon.
+ * Returns: (transfer full) (nullable): a newly-allocated `SitPaintable` of the drag icon.
  *
  * Deprecated: 4.10: Use [class@Sit.GridView] instead
  **/
-GdkPaintable *
+SitPaintable *
 sit_icon_view_create_drag_icon (SitIconView *icon_view,
 				SitTreePath *path)
 {
   SitWidget *widget;
   SitSnapshot *snapshot;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   GList *l;
   int index;
 
@@ -6735,15 +6735,15 @@ sit_icon_view_set_reorderable (SitIconView *icon_view,
 
   if (reorderable)
     {
-      GdkContentFormats *formats = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+      SitContentFormats *formats = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
       sit_icon_view_enable_model_drag_source (icon_view,
-					      GDK_BUTTON1_MASK,
+					      SIT_BUTTON1_MASK,
 					      formats,
-					      GDK_ACTION_MOVE);
+					      SIT_ACTION_MOVE);
       sit_icon_view_enable_model_drag_dest (icon_view,
 					    formats,
-					    GDK_ACTION_MOVE);
-      gdk_content_formats_unref (formats);
+					    SIT_ACTION_MOVE);
+      sit_content_formats_unref (formats);
     }
   else
     {

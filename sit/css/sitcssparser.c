@@ -32,13 +32,13 @@ extern unsigned int sit_get_debug_flags (void);
 
 static void clear_ref (SitCssVariableValueReference *ref);
 
-#define GDK_ARRAY_NAME sit_css_parser_references
-#define GDK_ARRAY_TYPE_NAME SitCssParserReferences
-#define GDK_ARRAY_ELEMENT_TYPE SitCssVariableValueReference
-#define GDK_ARRAY_BY_VALUE 1
-#define GDK_ARRAY_NO_MEMSET 1
-#define GDK_ARRAY_FREE_FUNC clear_ref
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_css_parser_references
+#define SIT_ARRAY_TYPE_NAME SitCssParserReferences
+#define SIT_ARRAY_ELEMENT_TYPE SitCssVariableValueReference
+#define SIT_ARRAY_BY_VALUE 1
+#define SIT_ARRAY_NO_MEMSET 1
+#define SIT_ARRAY_FREE_FUNC clear_ref
+#include "sit/display/sitarrayimpl.c"
 
 typedef struct _SitCssParserBlock SitCssParserBlock;
 
@@ -50,12 +50,12 @@ struct _SitCssParserBlock
   SitCssTokenType alternative_token;
 };
 
-#define GDK_ARRAY_NAME sit_css_parser_blocks
-#define GDK_ARRAY_TYPE_NAME SitCssParserBlocks
-#define GDK_ARRAY_ELEMENT_TYPE SitCssParserBlock
-#define GDK_ARRAY_PREALLOC 12
-#define GDK_ARRAY_NO_MEMSET 1
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_css_parser_blocks
+#define SIT_ARRAY_TYPE_NAME SitCssParserBlocks
+#define SIT_ARRAY_ELEMENT_TYPE SitCssParserBlock
+#define SIT_ARRAY_PREALLOC 12
+#define SIT_ARRAY_NO_MEMSET 1
+#include "sit/display/sitarrayimpl.c"
 
 static inline SitCssParserBlock *
 sit_css_parser_blocks_get_last (SitCssParserBlocks *blocks)
@@ -90,14 +90,14 @@ sit_css_tokenizer_data_clear (gpointer data)
     sit_css_variable_value_unref (td->variable);
 }
 
-#define GDK_ARRAY_NAME sit_css_tokenizers
-#define GDK_ARRAY_TYPE_NAME SitCssTokenizers
-#define GDK_ARRAY_ELEMENT_TYPE SitCssTokenizerData
-#define GDK_ARRAY_FREE_FUNC sit_css_tokenizer_data_clear
-#define GDK_ARRAY_BY_VALUE 1
-#define GDK_ARRAY_PREALLOC 16
-#define GDK_ARRAY_NO_MEMSET 1
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_css_tokenizers
+#define SIT_ARRAY_TYPE_NAME SitCssTokenizers
+#define SIT_ARRAY_ELEMENT_TYPE SitCssTokenizerData
+#define SIT_ARRAY_FREE_FUNC sit_css_tokenizer_data_clear
+#define SIT_ARRAY_BY_VALUE 1
+#define SIT_ARRAY_PREALLOC 16
+#define SIT_ARRAY_NO_MEMSET 1
+#include "sit/display/sitarrayimpl.c"
 
 static inline SitCssTokenizerData *
 sit_css_tokenizers_get_last (SitCssTokenizers *tokenizers)
@@ -655,7 +655,7 @@ sit_css_parser_skip (SitCssParser *self)
  * This function is useful for resyncing a parser after encountering
  * an error.
  *
- * If you want to skip until the end, use %GSK_TOKEN_TYPE_EOF
+ * If you want to skip until the end, use %SIT_TOKEN_TYPE_EOF
  * as the token type.
  **/
 void
@@ -1461,9 +1461,9 @@ clear_ref (SitCssVariableValueReference *ref)
     sit_css_variable_value_unref (ref->fallback);
 }
 
-#define GDK_ARRAY_NAME sit_css_parser_references
-#define GDK_ARRAY_TYPE_NAME SitCssParserReferences
-#define GDK_ARRAY_ELEMENT_TYPE SitCssVariableValueReference
+#define SIT_ARRAY_NAME sit_css_parser_references
+#define SIT_ARRAY_TYPE_NAME SitCssParserReferences
+#define SIT_ARRAY_ELEMENT_TYPE SitCssVariableValueReference
 
 SitCssVariableValue *
 sit_css_parser_parse_value_into_token_stream (SitCssParser *self)

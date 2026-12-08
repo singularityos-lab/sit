@@ -24,7 +24,7 @@
 #include "sit/sitimcontextwaylandprivate.h"
 #include "sit/sitimmoduleprivate.h"
 
-#include "gdk/wayland/gdkwayland.h"
+#include "sit/display/wayland/sitwayland.h"
 #include "text-input-unstable-v3-client-protocol.h"
 
 typedef struct _SitIMContextWaylandGlobal SitIMContextWaylandGlobal;
@@ -33,7 +33,7 @@ typedef struct _SitIMContextWaylandClass SitIMContextWaylandClass;
 
 struct _SitIMContextWaylandGlobal
 {
-  GdkDisplay *gdk_display;
+  SitDisplay *sit_display;
   struct wl_display *display;
   struct wl_registry *registry;
   uint32_t text_input_manager_wl_id;
@@ -42,7 +42,7 @@ struct _SitIMContextWaylandGlobal
 
   SitIMContext *current;
 
-  /* The input-method.enter event may happen before or after GTK focus-in,
+  /* The input-method.enter event may happen before or after SIT focus-in,
    * so the context may not exist at the time. Same for leave and focus-out. */
   gboolean focused;
 
@@ -107,7 +107,7 @@ G_DEFINE_TYPE_WITH_CODE (SitIMContextWayland, sit_im_context_wayland, SIT_TYPE_I
 #define SIT_IM_CONTEXT_WAYLAND(obj) (G_TYPE_CHECK_INSTANCE_CAST ((obj), sit_im_context_wayland_get_type (), SitIMContextWayland))
 
 static SitIMContextWaylandGlobal *
-sit_im_context_wayland_global_get (GdkDisplay *display);
+sit_im_context_wayland_global_get (SitDisplay *display);
 
 static SitIMContextWaylandGlobal *
 sit_im_context_wayland_get_global (SitIMContextWayland *self)
@@ -127,7 +127,7 @@ sit_im_context_wayland_get_global (SitIMContextWayland *self)
 }
 
 struct wl_proxy *
-sit_im_context_wayland_get_text_protocol (GdkDisplay *display)
+sit_im_context_wayland_get_text_protocol (SitDisplay *display)
 {
   SitIMContextWaylandGlobal *global;
 
@@ -257,7 +257,7 @@ text_input_delete_surrounding_text (void                     *data,
   
   context = SIT_IM_CONTEXT_WAYLAND (global->current);
 
-  /* We already got byte lengths from text_input_v3, but GTK uses char lengths
+  /* We already got byte lengths from text_input_v3, but SIT uses char lengths
    * for delete_surrounding, So convert it here.
    */
   cursor_pointer = context->surrounding.text + context->surrounding.cursor_idx;
@@ -619,22 +619,22 @@ sit_im_context_commit_char (SitIMContext *context,
 
 static gboolean
 sit_im_context_wayland_filter_keypress (SitIMContext *context,
-                                        GdkEvent     *event)
+                                        SitEvent     *event)
 {
   guint keyval, state;
   gunichar ch;
-  GdkModifierType no_text_input_mask = GDK_ALT_MASK|GDK_CONTROL_MASK;
+  SitModifierType no_text_input_mask = SIT_ALT_MASK|SIT_CONTROL_MASK;
 
-  if (gdk_event_get_event_type (event) == GDK_KEY_RELEASE)
+  if (sit_event_get_event_type (event) == SIT_KEY_RELEASE)
     return FALSE;
 
-  keyval = gdk_key_event_get_keyval (event);
-  state = gdk_event_get_modifier_state (event);
+  keyval = sit_key_event_get_keyval (event);
+  state = sit_event_get_modifier_state (event);
 
   if (state & no_text_input_mask)
     return FALSE;
 
-  ch = gdk_keyval_to_unicode (keyval);
+  ch = sit_keyval_to_unicode (keyval);
   if (ch != 0 && !g_unichar_iscntrl (ch))
     {
       sit_im_context_commit_char (context, ch);
@@ -718,7 +718,7 @@ registry_handle_global (void               *data,
                         uint32_t            version)
 {
   SitIMContextWaylandGlobal *global = data;
-  GdkSeat *seat = gdk_display_get_default_seat (global->gdk_display);
+  SitSeat *seat = sit_display_get_default_seat (global->sit_display);
 
   if (strcmp (interface, "zwp_text_input_manager_v3") == 0)
     {
@@ -728,7 +728,7 @@ registry_handle_global (void               *data,
                           &zwp_text_input_manager_v3_interface, 1);
       global->text_input =
         zwp_text_input_manager_v3_get_text_input (global->text_input_manager,
-                                                  gdk_wayland_seat_get_wl_seat (seat));
+                                                  sit_wayland_seat_get_wl_seat (seat));
       global->serial = 0;
       zwp_text_input_v3_add_listener (global->text_input,
                                       &text_input_listener, global);
@@ -763,23 +763,23 @@ sit_im_context_wayland_global_free (gpointer data)
 }
 
 SitIMContextWaylandGlobal *
-sit_im_context_wayland_global_get (GdkDisplay *display)
+sit_im_context_wayland_global_get (SitDisplay *display)
 {
   SitIMContextWaylandGlobal *global;
 
-  global = g_object_get_data (G_OBJECT (display), "gtk-im-context-wayland-global");
+  global = g_object_get_data (G_OBJECT (display), "sit-im-context-wayland-global");
   if (global != NULL)
     return global;
 
   global = g_new0 (SitIMContextWaylandGlobal, 1);
-  global->gdk_display = display;
-  global->display = gdk_wayland_display_get_wl_display (display);
+  global->sit_display = display;
+  global->display = sit_wayland_display_get_wl_display (display);
   global->registry = wl_display_get_registry (global->display);
 
   wl_registry_add_listener (global->registry, &registry_listener, global);
 
   g_object_set_data_full (G_OBJECT (display),
-                          "gtk-im-context-wayland-global",
+                          "sit-im-context-wayland-global",
                           global,
                           sit_im_context_wayland_global_free);
 
@@ -832,7 +832,7 @@ sit_im_context_wayland_reset (SitIMContext *context)
 
 static void
 sit_im_context_wayland_set_cursor_location (SitIMContext *context,
-                                            GdkRectangle *rect)
+                                            SitRectangle *rect)
 {
   SitIMContextWayland *context_wayland;
 
@@ -909,7 +909,7 @@ sit_im_context_wayland_commit (SitIMContext *context,
 
 static gboolean
 sit_im_context_wayland_activate_osk_with_event (SitIMContext *context,
-                                                GdkEvent     *event)
+                                                SitEvent     *event)
 {
   SitIMContextWaylandGlobal *global;
 

@@ -62,8 +62,8 @@
 
 #include <locale.h>
 
-#if defined(GDK_WINDOWING_WAYLAND)
-# include <gdk/wayland/gdkwaylanddisplay.h>
+#if defined(SIT_WINDOWING_WAYLAND)
+# include <sit/display/wayland/sitwaylanddisplay.h>
 #endif
 
 /* We create a SitAtSpiContext object for (almost) every widget.
@@ -86,7 +86,7 @@
  *   relation with their corresponding tabs (in the stack
  *   switcher or notebook).
  *
- * These are the exceptions implemented by GTK itself, but note that application
+ * These are the exceptions implemented by SIT itself, but note that application
  * developers can customize the accessibility tree by implementing the
  * [iface@Sit.Accessible] interface in any way they choose.
  */
@@ -533,7 +533,7 @@ handle_accessible_method (GDBusConnection       *connection,
       GVariantBuilder builder = G_VARIANT_BUILDER_INIT (G_VARIANT_TYPE ("(a{ss})"));
 
       g_variant_builder_open (&builder, G_VARIANT_TYPE ("a{ss}"));
-      g_variant_builder_add (&builder, "{ss}", "toolkit", "GTK");
+      g_variant_builder_add (&builder, "{ss}", "toolkit", "SIT");
 
       if (sit_at_context_has_accessible_property (SIT_AT_CONTEXT (self), SIT_ACCESSIBLE_PROPERTY_VALUE_TEXT))
         {
@@ -624,12 +624,12 @@ handle_accessible_method (GDBusConnection       *connection,
                   if (SIT_IS_LABEL (accessible))
                     {
                       guint keyval = sit_label_get_mnemonic_keyval (SIT_LABEL (accessible));
-                      if (keyval != GDK_KEY_VoidSymbol)
+                      if (keyval != SIT_KEY_VoidSymbol)
                         {
                           if (s->len > 0)
                             g_string_append_c (s, ' ');
                           g_string_append (s, "Alt+");
-                          g_string_append (s, gdk_keyval_name (gdk_keyval_to_lower (keyval)));
+                          g_string_append (s, sit_keyval_name (sit_keyval_to_lower (keyval)));
                         }
                     }
                 }
@@ -1548,7 +1548,7 @@ sit_at_spi_context_finalize (GObject *gobject)
   G_OBJECT_CLASS (sit_at_spi_context_parent_class)->finalize (gobject);
 }
 
-static const char *get_bus_address (GdkDisplay *display);
+static const char *get_bus_address (SitDisplay *display);
 
 static void
 register_object (SitAtSpiRoot *root,
@@ -1570,20 +1570,20 @@ static void
 sit_at_spi_context_realize (SitATContext *context)
 {
   SitAtSpiContext *self = SIT_AT_SPI_CONTEXT (context);
-  GdkDisplay *display = sit_at_context_get_display (context);
+  SitDisplay *display = sit_at_context_get_display (context);
 
-  /* Every GTK application has a single root AT-SPI object, which
+  /* Every SIT application has a single root AT-SPI object, which
    * handles all the global state, including the cache of accessible
-   * objects. We use the GdkDisplay to store it, so it's guaranteed
+   * objects. We use the SitDisplay to store it, so it's guaranteed
    * to be a unique per-display connection
    */
   self->root =
-    g_object_get_data (G_OBJECT (display), "-gtk-atspi-root");
+    g_object_get_data (G_OBJECT (display), "-sit-atspi-root");
 
   if (self->root == NULL)
     {
       self->root = sit_at_spi_root_new (get_bus_address (display));
-      g_object_set_data_full (G_OBJECT (display), "-gtk-atspi-root",
+      g_object_set_data_full (G_OBJECT (display), "-sit-atspi-root",
                               g_object_ref (self->root),
                               g_object_unref);
     }
@@ -1775,7 +1775,7 @@ sit_at_spi_context_update_text_contents (SitATContext *context,
   if (text == NULL)
     goto out;
 
-  /* Using G_MAXUINT in GTK maps to the text length */
+  /* Using G_MAXUINT in SIT maps to the text length */
   if (end == G_MAXUINT)
     end = g_utf8_strlen (text, -1);
 
@@ -1823,9 +1823,9 @@ sit_at_spi_context_init (SitAtSpiContext *self)
 /* }}} */
 /* {{{ Bus address discovery */
 
-#if defined(GDK_WINDOWING_WAYLAND)
+#if defined(SIT_WINDOWING_WAYLAND)
 static char *
-get_bus_address_dbus (GdkDisplay *display)
+get_bus_address_dbus (SitDisplay *display)
 {
   SIT_DEBUG (A11Y, "Acquiring a11y bus via DBus...");
 
@@ -1852,7 +1852,7 @@ get_bus_address_dbus (GdkDisplay *display)
   if (error != NULL)
     {
       g_warning ("Unable to acquire the address of the accessibility bus: %s. "
-                 "If you are attempting to run GTK without a11y support, "
+                 "If you are attempting to run SIT without a11y support, "
                  "SIT_A11Y should be set to 'none'.",
                  error->message);
       g_error_free (error);
@@ -1872,11 +1872,11 @@ get_bus_address_dbus (GdkDisplay *display)
 #endif
 
 static const char *
-get_bus_address (GdkDisplay *display)
+get_bus_address (SitDisplay *display)
 {
   const char *bus_address;
 
-  bus_address = g_object_get_data (G_OBJECT (display), "-gtk-atspi-bus-address");
+  bus_address = g_object_get_data (G_OBJECT (display), "-sit-atspi-bus-address");
   if (bus_address != NULL)
     return bus_address;
 
@@ -1888,21 +1888,21 @@ get_bus_address (GdkDisplay *display)
   if (bus_address != NULL && *bus_address != '\0')
     {
       SIT_DEBUG (A11Y, "Using ATSPI bus address from environment: %s", bus_address);
-      g_object_set_data_full (G_OBJECT (display), "-gtk-atspi-bus-address",
+      g_object_set_data_full (G_OBJECT (display), "-sit-atspi-bus-address",
                               g_strdup (bus_address),
                               g_free);
       goto out;
     }
 
-#if defined(GDK_WINDOWING_WAYLAND)
+#if defined(SIT_WINDOWING_WAYLAND)
   if (bus_address == NULL)
     {
-      if (GDK_IS_WAYLAND_DISPLAY (display))
+      if (SIT_IS_WAYLAND_DISPLAY (display))
         {
           char *addr = get_bus_address_dbus (display);
 
           SIT_DEBUG (A11Y, "Using ATSPI bus address from D-Bus: %s", addr);
-          g_object_set_data_full (G_OBJECT (display), "-gtk-atspi-bus-address",
+          g_object_set_data_full (G_OBJECT (display), "-sit-atspi-bus-address",
                                   addr,
                                   g_free);
 
@@ -1914,7 +1914,7 @@ get_bus_address (GdkDisplay *display)
 out:
 
   if (bus_address == NULL)
-    g_object_set_data_full (G_OBJECT (display), "-gtk-atspi-bus-address",
+    g_object_set_data_full (G_OBJECT (display), "-sit-atspi-bus-address",
                             g_strdup (""),
                             g_free);
 
@@ -1926,12 +1926,12 @@ out:
 SitATContext *
 sit_at_spi_create_context (SitAccessibleRole  accessible_role,
                            SitAccessible     *accessible,
-                           GdkDisplay        *display)
+                           SitDisplay        *display)
 {
   const char *bus_address;
 
   g_return_val_if_fail (SIT_IS_ACCESSIBLE (accessible), NULL);
-  g_return_val_if_fail (GDK_IS_DISPLAY (display), NULL);
+  g_return_val_if_fail (SIT_IS_DISPLAY (display), NULL);
 
   bus_address = get_bus_address (display);
 
@@ -1941,8 +1941,8 @@ sit_at_spi_create_context (SitAccessibleRole  accessible_role,
   if (*bus_address == '\0')
     return NULL;
 
-#if defined(GDK_WINDOWING_WAYLAND)
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+#if defined(SIT_WINDOWING_WAYLAND)
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     return g_object_new (SIT_TYPE_AT_SPI_CONTEXT,
                          "accessible-role", accessible_role,
                          "accessible", accessible,

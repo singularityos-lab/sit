@@ -17,7 +17,7 @@ sit_cargs = [
 # introspected
 sit_private_sources = files([
   'fnmatch.c',
-  'gdktextureutils.c',
+  'sittextureutils.c',
   'gsettings-mapping.c',
   'sitaccessibleattributeset.c',
   'sitaccessiblevaluestatic.c',
@@ -617,10 +617,10 @@ install_headers(sit_deprecated_headers, subdir: 'sit-1/sit/deprecated')
 install_headers(sit_print_headers, subdir: 'sit-1/sit/print')
 
 sitx_public_headers = files('sitextras.h')
-sitx_gtk_sources = files('sitwidgetextras.c', 'sitglass.c', 'sitasync.c', 'sitio.c', 'sitring.c', 'sitotp.c')
+sitx_sit_sources = files('sitwidgetextras.c', 'sitglass.c', 'sitasync.c', 'sitio.c', 'sitring.c', 'sitotp.c')
 install_headers(sitx_public_headers, subdir: 'sit-1/sit/')
 
-sit_sources = sit_public_sources + sit_private_sources + sitx_gtk_sources
+sit_sources = sit_public_sources + sit_private_sources + sitx_sit_sources
 
 if os_unix and tracker3_dep.found()
   sit_sources += 'sitsearchenginetracker3.c'
@@ -649,10 +649,10 @@ sit_sources += ['sitmountoperation-stub.c', ]
 
 sit_sources += ['sitopenuriportal.c', ]
 
-gen_gtk_gresources_xml = find_program('gen-gtk-gresources-xml.py')
-sit_gresources_xml = configure_file(output: 'gtk.gresources.xml',
+gen_sit_gresources_xml = find_program('gen-sit-gresources-xml.py')
+sit_gresources_xml = configure_file(output: 'sit.gresources.xml',
   command: [
-    gen_gtk_gresources_xml,
+    gen_sit_gresources_xml,
     meson.current_source_dir(),
     host_machine.endian(),
     '@OUTPUT@'
@@ -736,7 +736,7 @@ sit_use_wayland_c_sources = files([
 
 sit_dbus_src = gnome.gdbus_codegen('sitdbusgenerated',
   sources:'sitdbusinterfaces.xml',
-  interface_prefix: 'org.Sit.',
+  interface_prefix: 'org.Gtk.',
   namespace: '_Sit',
 )
 
@@ -746,7 +746,7 @@ sitmarshalers = gnome.genmarshal('sitmarshalers',
   valist_marshallers: true,
 )
 
-gtkmarshal_h = sitmarshalers[1]
+sitmarshal_h = sitmarshalers[1]
 
 sittypebuiltins = gnome.mkenums('sittypebuiltins',
   sources: sit_public_headers + sit_deprecated_headers + sit_print_headers,
@@ -756,7 +756,7 @@ sittypebuiltins = gnome.mkenums('sittypebuiltins',
   install_header: true,
 )
 
-gtktypebuiltins_h = sittypebuiltins[1]
+sittypebuiltins_h = sittypebuiltins[1]
 
 sitprivatetypebuiltins = gnome.mkenums('sitprivatetypebuiltins',
   sources: sit_private_type_headers,
@@ -764,19 +764,19 @@ sitprivatetypebuiltins = gnome.mkenums('sitprivatetypebuiltins',
   h_template: 'sitprivatetypebuiltins.h.template',
 )
 
-gtkprivatetypebuiltins_h = sitprivatetypebuiltins[1]
+sitprivatetypebuiltins_h = sitprivatetypebuiltins[1]
 
 # Generate sittypefuncs.inc
 typefuncs = custom_target('sittypefuncs.inc',
-  depends: [ gdkenum_h, gskenum_h, gsk_sit_enum_h, ],
+  depends: [ sitdisplayenum_h, sitrenderenum_h, sit_render_sit_enum_h, ],
   output: 'sittypefuncs.inc',
-  input: gdk_headers +
-    gsk_public_headers +
-    gsk_sit_public_headers +
+  input: sit_headers +
+    sit_render_public_headers +
+    sit_render_sit_public_headers +
     sit_public_headers +
     sit_deprecated_headers +
-    [ gtktypebuiltins_h, ] +
-    [ sit_css_enum_h, gdkenum_h, gskenum_h, gsk_sit_enum_h, ],
+    [ sittypebuiltins_h, ] +
+    [ sit_css_enum_h, sitdisplayenum_h, sitrenderenum_h, sit_render_sit_enum_h, ],
   command: [
     find_program('gentypefuncs.py'),
     '@OUTPUT@',
@@ -791,36 +791,36 @@ xdp_dbus_generated = gnome.gdbus_codegen('xdp-dbus',
   namespace : 'SitXdp',
 )
 
-gtkconfig_cdata = configuration_data()
-gtkconfig_cdata.set('SIT_ACCESSIBILITY_ATSPI', sit_a11y_backends.contains('atspi'))
+sitconfig_cdata = configuration_data()
+sitconfig_cdata.set('SIT_ACCESSIBILITY_ATSPI', sit_a11y_backends.contains('atspi'))
 
 sitconfig = configure_file(
   input: 'sitconfig.h.meson',
   output: 'sitconfig.h',
-  configuration: gtkconfig_cdata,
+  configuration: sitconfig_cdata,
   install_dir: sit_includedir / 'sit-1/sit',
 )
 
-gtkversion_cdata = configuration_data()
-gtkversion_cdata.set('SIT_MAJOR_VERSION', sit_major_version)
-gtkversion_cdata.set('SIT_MINOR_VERSION', sit_minor_version)
-gtkversion_cdata.set('SIT_MICRO_VERSION', sit_micro_version)
-gtkversion_cdata.set('SIT_BINARY_AGE', sit_binary_age)
-gtkversion_cdata.set('SIT_INTERFACE_AGE', sit_interface_age)
-gtkversion_cdata.set('SIT_VERSION', sit_version)
-gtkversion_cdata.set('SIT_API_VERSION', sit_api_version)
+sitversion_cdata = configuration_data()
+sitversion_cdata.set('SIT_MAJOR_VERSION', sit_major_version)
+sitversion_cdata.set('SIT_MINOR_VERSION', sit_minor_version)
+sitversion_cdata.set('SIT_MICRO_VERSION', sit_micro_version)
+sitversion_cdata.set('SIT_BINARY_AGE', sit_binary_age)
+sitversion_cdata.set('SIT_INTERFACE_AGE', sit_interface_age)
+sitversion_cdata.set('SIT_VERSION', sit_version)
+sitversion_cdata.set('SIT_API_VERSION', sit_api_version)
 
 sitversion = configure_file(input: 'sitversion.h.in',
   output: 'sitversion.h',
-  configuration: gtkversion_cdata,
+  configuration: sitversion_cdata,
   install: true,
   install_dir: sit_includedir / 'sit-1/sit',
 )
 
 sit_gen_headers = [
-  gtkmarshal_h,
-  gtktypebuiltins_h,
-  gtkprivatetypebuiltins_h,
+  sitmarshal_h,
+  sittypebuiltins_h,
+  sitprivatetypebuiltins_h,
   sitconfig,
   sitversion,
 ]
@@ -890,7 +890,7 @@ endif
 sit_deps += libintl_dep
 
 if os_linux
-  install_data('gtk-mime.xml', install_dir: join_paths (sit_datadir, 'mime/packages'), install_tag: 'runtime')
+  install_data('sit-mime.xml', install_dir: join_paths (sit_datadir, 'mime/packages'), install_tag: 'runtime')
 endif
 
 sit_settings_schemas = [
@@ -946,20 +946,20 @@ foundation_native = custom_target('sit-foundation',
 )
 
 # Library
-libgtk_static = static_library('sit',
-  sources: [typefuncs, sit_sources, gtkmarshal_h, gtkprivatetypebuiltins_h, xdp_dbus_generated, foundation_native[1], foundation_native[2]],
+libsit_static = static_library('sit',
+  sources: [typefuncs, sit_sources, sitmarshal_h, sitprivatetypebuiltins_h, xdp_dbus_generated, foundation_native[1], foundation_native[2]],
   c_args: sit_cargs + print_backend_cflags + common_cflags,
-  include_directories: [confinc, gdkinc, gskinc, gtkinc],
-  dependencies: sit_deps + [libgtk_css_dep, libgdk_dep, libgsk_dep, media_deps, print_backend_deps],
-  link_with: [libgtk_css, libgdk, libgsk ],
+  include_directories: [confinc, sitdisplayinc, sitrenderinc, sitinc],
+  dependencies: sit_deps + [libsit_css_dep, libsit_display_dep, libsit_render_dep, media_deps, print_backend_deps],
+  link_with: [libsit_css, libsit_display, libsit_render ],
   objects: foundation_native[0],
 )
 
-libgtk = shared_library('sit-1',
+libsit = shared_library('sit-1',
   c_args: sit_cargs + common_cflags,
-  include_directories: [confinc, gdkinc, gskinc, gtkinc],
-  dependencies: sit_deps + [libgtk_css_dep, libgdk_dep, libgsk_dep],
-  link_whole: [libgtk_static, libgtk_css, libgdk, libgsk ],
+  include_directories: [confinc, sitdisplayinc, sitrenderinc, sitinc],
+  dependencies: sit_deps + [libsit_css_dep, libsit_display_dep, libsit_render_dep],
+  link_whole: [libsit_static, libsit_css, libsit_display, libsit_render ],
   link_args: common_ldflags,
   soversion: sit_soversion,
   version: sit_library_version,
@@ -967,7 +967,7 @@ libgtk = shared_library('sit-1',
   install: true,
 )
 
-sit_dep_sources = [sitconfig, sitversion, gtktypebuiltins_h]
+sit_dep_sources = [sitconfig, sitversion, sittypebuiltins_h]
 
 # Introspection
 if build_gir
@@ -977,72 +977,18 @@ if build_gir
      '--doc-format=gi-docgen',
   ]
 
-  gdk_gir_inc = [ 'cairo-1.0', 'Gio-2.0', 'Pango-1.0', 'PangoCairo-1.0' ]
-
-  gdk_gir = gnome.generate_gir(libgtk,
-    sources: gdk_public_headers + gdk_public_sources + gsk_gdk_public_sources + [ gdkenum_h ],
-    namespace: 'Gdk',
-    nsversion: sit_api_version,
-    identifier_prefix: 'Gdk',
-    symbol_prefix: 'gdk',
-    export_packages: 'sit-1',
-    includes: gdk_gir_inc,
-    header: 'gdk/gdk.h',
-    install: true,
-    dependencies: libgdk_dep,
-    extra_args: gir_args,
-    fatal_warnings: false,
-  )
-  sit_dep_sources += gdk_gir
-
-  if wayland_enabled
-    gdk_wayland_gir = gnome.generate_gir(libgtk,
-      sources: gdk_wayland_public_headers + gdk_wayland_sources,
-      namespace: 'GdkWayland',
-      nsversion: sit_api_version,
-      identifier_prefix: 'Gdk',
-      symbol_prefix: 'gdk',
-      export_packages: 'sit-1-wayland',
-      includes: [ gdk_gir[0], ],
-      install: true,
-      dependencies: libgdk_dep,
-      header: 'gdk/wayland/gdkwayland.h',
-      extra_args: gir_args,
-      fatal_warnings: get_option('werror'),
-    )
-    sit_dep_sources += gdk_wayland_gir
-  endif
-
-  gsk_gir_inc = [ gdk_gir[0], 'Graphene-1.0' ]
-
-  gsk_gir = gnome.generate_gir(libgtk,
-    sources: gsk_public_headers + gsk_public_sources + [ gskenum_h ],
-    namespace: 'Gsk',
-    nsversion: sit_api_version,
-    identifier_prefix: 'Gsk',
-    symbol_prefix: 'gsk',
-    export_packages: 'sit-1',
-    includes: gsk_gir_inc,
-    header: 'gsk/gsk.h',
-    install: true,
-    dependencies: libgsk_dep,
-    extra_args: gir_args,
-    fatal_warnings: false,
-  )
-  sit_dep_sources += gsk_gir
-
   sit_introspection_sources = [
     sit_public_headers,
     sit_public_sources,
-    gsk_sit_public_headers,
-    gsk_sit_public_sources,
-    gsk_sit_enum_h,
+    sit_render_sit_public_headers,
+    sit_render_sit_public_sources,
+    sit_render_sit_enum_h,
     sit_print_headers,
     sit_css_public_headers,
     sit_css_public_sources,
     sit_deprecated_headers,
     sit_deprecated_sources,
-    gtktypebuiltins_h,
+    sittypebuiltins_h,
     sitversion,
     sitconfig,
   ]
@@ -1051,39 +997,59 @@ if build_gir
     sit_introspection_sources += [ sit_unix_print_headers + sit_unix_print_main_header, sit_unix_print_sources ]
   endif
 
-  sitx_sources = sitx_public_headers + sitx_gtk_sources
+  sitx_sources = sitx_public_headers + sitx_sit_sources
   if wayland_enabled
     sitx_sources += sit_wayland_public_headers + sitx_wayland_sources
   endif
 
-  sit_gir = gnome.generate_gir(libgtk,
-    sources: sit_introspection_sources + sitx_sources,
+  sit_gir = gnome.generate_gir(libsit,
+    sources: sit_display_public_headers + sit_display_public_sources + sit_render_sit_display_public_sources + [ sitdisplayenum_h ] +
+             sit_render_public_headers + sit_render_public_sources + [ sitrenderenum_h ] +
+             sit_introspection_sources + sitx_sources,
     namespace: 'Sit',
     nsversion: '1',
     identifier_prefix: 'Sit',
     symbol_prefix: 'sit',
     export_packages: 'sit-1',
-    includes: [ gdk_gir[0], gsk_gir[0], ],
+    includes: [ 'cairo-1.0', 'Gio-2.0', 'Pango-1.0', 'PangoCairo-1.0', 'Graphene-1.0' ],
     header: 'sit/sit.h',
     install: true,
-    dependencies: [sit_deps, libgsk_dep],
+    dependencies: [sit_deps, libsit_display_dep, libsit_render_dep],
     extra_args: gir_args,
     fatal_warnings: false,
   )
   sit_dep_sources += sit_gir
+
+  if wayland_enabled
+    sit_wayland_gir = gnome.generate_gir(libsit,
+      sources: sit_display_wayland_public_headers + sit_display_wayland_sources,
+      namespace: 'SitWayland',
+      nsversion: sit_api_version,
+      identifier_prefix: 'Sit',
+      symbol_prefix: 'sit',
+      export_packages: 'sit-1-wayland',
+      includes: [ sit_gir[0], ],
+      install: true,
+      dependencies: libsit_display_dep,
+      header: 'sit/display/wayland/sitwayland.h',
+      extra_args: gir_args,
+      fatal_warnings: get_option('werror'),
+    )
+    sit_dep_sources += sit_wayland_gir
+  endif
 endif
 
-libgtk_dep = declare_dependency(sources: sit_dep_sources,
-  include_directories: [confinc, gtkinc],
-  dependencies: sit_deps + [libgtk_css_dep, libgdk_dep, libgsk_dep],
-  link_with: libgtk,
+libsit_dep = declare_dependency(sources: sit_dep_sources,
+  include_directories: [confinc, sitinc],
+  dependencies: sit_deps + [libsit_css_dep, libsit_display_dep, libsit_render_dep],
+  link_with: libsit,
   link_args: common_ldflags,
 )
 
-libgtk_static_dep = declare_dependency(sources: sit_dep_sources,
-  include_directories: [confinc, gtkinc],
-  dependencies: sit_deps + [libgtk_css_dep, libgdk_dep, libgsk_dep],
-  link_with: [libgtk_static, libgtk_css, libgdk, libgsk ],
+libsit_static_dep = declare_dependency(sources: sit_dep_sources,
+  include_directories: [confinc, sitinc],
+  dependencies: sit_deps + [libsit_css_dep, libsit_display_dep, libsit_render_dep],
+  link_with: [libsit_static, libsit_css, libsit_display, libsit_render ],
   link_args: common_ldflags,
 )
 

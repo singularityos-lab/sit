@@ -43,13 +43,13 @@ struct _SitOrientableIface
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_orientable_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_orientable_set_orientation (SitOrientable  *orientable,
                                                SitOrientation  orientation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitOrientation sit_orientable_get_orientation (SitOrientable  *orientable);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitOrientable, g_object_unref)

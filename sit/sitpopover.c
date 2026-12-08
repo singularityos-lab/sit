@@ -136,10 +136,10 @@
 #include "sitmain.h"
 #include "sitstack.h"
 #include "sitmenusectionboxprivate.h"
-#include "gdk/gdkeventsprivate.h"
+#include "sit/display/siteventsprivate.h"
 #include "sitpointerfocusprivate.h"
 #include "sitcsscolorvalueprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitrenderbackgroundprivate.h"
 #include "sitshortcutmanager.h"
 #include "sitbuildable.h"
@@ -149,12 +149,12 @@
 #include "sitnativeprivate.h"
 
 #include "sitroundedboxprivate.h"
-#include "gsk/gskrendererprivate.h"
-#include "gsk/gskroundedrectprivate.h"
+#include "sit/render/sitrendererprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
 #include "sitcssshadowvalueprivate.h"
 #include "sitcsscornervalueprivate.h"
 
-#include "gdk/gdksurfaceprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
 
 #include <string.h> /* memset */
 
@@ -166,11 +166,11 @@
 #define POS_IS_VERTICAL(p) ((p) == SIT_POS_TOP || (p) == SIT_POS_BOTTOM)
 
 typedef struct {
-  GdkSurface *surface;
-  GskRenderer *renderer;
+  SitSurface *surface;
+  SitRenderer *renderer;
   SitWidget *default_widget;
 
-  GdkRectangle pointing_to;
+  SitRectangle pointing_to;
   gboolean has_pointing_to;
   guint surface_transform_changed_cb;
   SitPositionType position;
@@ -187,14 +187,14 @@ typedef struct {
   SitWidget *child;
   SitWidget *contents_widget;
   SitCssNode *arrow_node;
-  GskRenderNode *arrow_render_node;
+  SitRenderNode *arrow_render_node;
 
-  GdkPopupLayout *layout;
-  GdkRectangle final_rect;
+  SitPopupLayout *layout;
+  SitRectangle final_rect;
   SitPositionType final_position;
 
-  GdkSurface *slide_surface;
-  GdkEventSequence *slide_sequence;
+  SitSurface *slide_surface;
+  SitEventSequence *slide_sequence;
   SitWidget *slide_hot;
 } SitPopoverPrivate;
 
@@ -235,12 +235,12 @@ G_DEFINE_TYPE_WITH_CODE (SitPopover, sit_popover, SIT_TYPE_WIDGET,
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_NATIVE,
                                                 sit_popover_native_interface_init))
 
-static GdkSurface *offered_slide_surface;
-static GdkEventSequence *offered_slide_sequence;
+static SitSurface *offered_slide_surface;
+static SitEventSequence *offered_slide_sequence;
 
 void
-sit_popover_offer_touch_slide (GdkSurface       *surface,
-                               GdkEventSequence *sequence)
+sit_popover_offer_touch_slide (SitSurface       *surface,
+                               SitEventSequence *sequence)
 {
   if (surface == NULL || sequence == NULL)
     return;
@@ -250,7 +250,7 @@ sit_popover_offer_touch_slide (GdkSurface       *surface,
 }
 
 void
-sit_popover_withdraw_touch_slide (GdkEventSequence *sequence)
+sit_popover_withdraw_touch_slide (SitEventSequence *sequence)
 {
   if (sequence == NULL || offered_slide_sequence != sequence)
     return;
@@ -289,18 +289,18 @@ sit_popover_end_slide (SitPopover *popover)
 
 static SitWidget *
 sit_popover_slide_target (SitPopover *popover,
-                          GdkEvent   *event)
+                          SitEvent   *event)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
   SitWidget *widget = SIT_WIDGET (popover);
   SitWidget *picked;
   double x, y, tx, ty;
 
-  if (priv->surface == NULL || !gdk_event_get_position (event, &x, &y))
+  if (priv->surface == NULL || !sit_event_get_position (event, &x, &y))
     return NULL;
 
-  x -= gdk_popup_get_position_x (GDK_POPUP (priv->surface));
-  y -= gdk_popup_get_position_y (GDK_POPUP (priv->surface));
+  x -= sit_popup_get_position_x (SIT_POPUP (priv->surface));
+  y -= sit_popup_get_position_y (SIT_POPUP (priv->surface));
   sit_native_get_surface_transform (SIT_NATIVE (popover), &tx, &ty);
   x -= tx;
   y -= ty;
@@ -319,25 +319,25 @@ sit_popover_slide_target (SitPopover *popover,
 
 static gboolean
 sit_popover_slide_event (SitEventControllerLegacy *controller,
-                         GdkEvent                 *event,
+                         SitEvent                 *event,
                          SitPopover               *popover)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
-  GdkEventType type = gdk_event_get_event_type (event);
+  SitEventType type = sit_event_get_event_type (event);
   SitWidget *hot;
 
   if (priv->slide_sequence == NULL ||
-      gdk_event_get_event_sequence (event) != priv->slide_sequence ||
-      gdk_event_get_surface (event) != priv->slide_surface)
+      sit_event_get_event_sequence (event) != priv->slide_sequence ||
+      sit_event_get_surface (event) != priv->slide_surface)
     return FALSE;
 
   switch ((guint) type)
     {
-    case GDK_TOUCH_UPDATE:
+    case SIT_TOUCH_UPDATE:
       sit_popover_set_slide_hot (popover, sit_popover_slide_target (popover, event));
       return TRUE;
 
-    case GDK_TOUCH_END:
+    case SIT_TOUCH_END:
       hot = sit_popover_slide_target (popover, event);
       if (hot)
         g_object_ref (hot);
@@ -349,7 +349,7 @@ sit_popover_slide_event (SitEventControllerLegacy *controller,
         }
       return TRUE;
 
-    case GDK_TOUCH_CANCEL:
+    case SIT_TOUCH_CANCEL:
       sit_popover_end_slide (popover);
       return TRUE;
 
@@ -359,7 +359,7 @@ sit_popover_slide_event (SitEventControllerLegacy *controller,
 }
 
 
-static GdkSurface *
+static SitSurface *
 sit_popover_native_get_surface (SitNative *native)
 {
   SitPopover *popover = SIT_POPOVER (native);
@@ -369,7 +369,7 @@ sit_popover_native_get_surface (SitNative *native)
   return priv->surface;
 }
 
-static GskRenderer *
+static SitRenderer *
 sit_popover_native_get_renderer (SitNative *native)
 {
   SitPopover *popover = SIT_POPOVER (native);
@@ -394,21 +394,21 @@ sit_popover_native_get_surface_transform (SitNative *native,
 }
 
 static gboolean
-is_gravity_facing_north (GdkGravity gravity)
+is_gravity_facing_north (SitGravity gravity)
 {
   switch (gravity)
     {
-    case GDK_GRAVITY_NORTH_EAST:
-    case GDK_GRAVITY_NORTH:
-    case GDK_GRAVITY_NORTH_WEST:
-    case GDK_GRAVITY_STATIC:
+    case SIT_GRAVITY_NORTH_EAST:
+    case SIT_GRAVITY_NORTH:
+    case SIT_GRAVITY_NORTH_WEST:
+    case SIT_GRAVITY_STATIC:
       return TRUE;
-    case GDK_GRAVITY_SOUTH_WEST:
-    case GDK_GRAVITY_WEST:
-    case GDK_GRAVITY_SOUTH_EAST:
-    case GDK_GRAVITY_EAST:
-    case GDK_GRAVITY_CENTER:
-    case GDK_GRAVITY_SOUTH:
+    case SIT_GRAVITY_SOUTH_WEST:
+    case SIT_GRAVITY_WEST:
+    case SIT_GRAVITY_SOUTH_EAST:
+    case SIT_GRAVITY_EAST:
+    case SIT_GRAVITY_CENTER:
+    case SIT_GRAVITY_SOUTH:
       return FALSE;
     default:
       g_assert_not_reached ();
@@ -416,21 +416,21 @@ is_gravity_facing_north (GdkGravity gravity)
 }
 
 static gboolean
-is_gravity_facing_south (GdkGravity gravity)
+is_gravity_facing_south (SitGravity gravity)
 {
   switch (gravity)
     {
-    case GDK_GRAVITY_SOUTH_WEST:
-    case GDK_GRAVITY_SOUTH_EAST:
-    case GDK_GRAVITY_SOUTH:
+    case SIT_GRAVITY_SOUTH_WEST:
+    case SIT_GRAVITY_SOUTH_EAST:
+    case SIT_GRAVITY_SOUTH:
       return TRUE;
-    case GDK_GRAVITY_NORTH_EAST:
-    case GDK_GRAVITY_NORTH:
-    case GDK_GRAVITY_NORTH_WEST:
-    case GDK_GRAVITY_STATIC:
-    case GDK_GRAVITY_WEST:
-    case GDK_GRAVITY_EAST:
-    case GDK_GRAVITY_CENTER:
+    case SIT_GRAVITY_NORTH_EAST:
+    case SIT_GRAVITY_NORTH:
+    case SIT_GRAVITY_NORTH_WEST:
+    case SIT_GRAVITY_STATIC:
+    case SIT_GRAVITY_WEST:
+    case SIT_GRAVITY_EAST:
+    case SIT_GRAVITY_CENTER:
       return FALSE;
     default:
       g_assert_not_reached ();
@@ -438,21 +438,21 @@ is_gravity_facing_south (GdkGravity gravity)
 }
 
 static gboolean
-is_gravity_facing_west (GdkGravity gravity)
+is_gravity_facing_west (SitGravity gravity)
 {
   switch (gravity)
     {
-    case GDK_GRAVITY_NORTH_WEST:
-    case GDK_GRAVITY_STATIC:
-    case GDK_GRAVITY_SOUTH_WEST:
-    case GDK_GRAVITY_WEST:
+    case SIT_GRAVITY_NORTH_WEST:
+    case SIT_GRAVITY_STATIC:
+    case SIT_GRAVITY_SOUTH_WEST:
+    case SIT_GRAVITY_WEST:
       return TRUE;
-    case GDK_GRAVITY_NORTH_EAST:
-    case GDK_GRAVITY_SOUTH_EAST:
-    case GDK_GRAVITY_EAST:
-    case GDK_GRAVITY_NORTH:
-    case GDK_GRAVITY_CENTER:
-    case GDK_GRAVITY_SOUTH:
+    case SIT_GRAVITY_NORTH_EAST:
+    case SIT_GRAVITY_SOUTH_EAST:
+    case SIT_GRAVITY_EAST:
+    case SIT_GRAVITY_NORTH:
+    case SIT_GRAVITY_CENTER:
+    case SIT_GRAVITY_SOUTH:
       return FALSE;
     default:
       g_assert_not_reached ();
@@ -460,21 +460,21 @@ is_gravity_facing_west (GdkGravity gravity)
 }
 
 static gboolean
-is_gravity_facing_east (GdkGravity gravity)
+is_gravity_facing_east (SitGravity gravity)
 {
   switch (gravity)
     {
-    case GDK_GRAVITY_NORTH_EAST:
-    case GDK_GRAVITY_SOUTH_EAST:
-    case GDK_GRAVITY_EAST:
+    case SIT_GRAVITY_NORTH_EAST:
+    case SIT_GRAVITY_SOUTH_EAST:
+    case SIT_GRAVITY_EAST:
       return TRUE;
-    case GDK_GRAVITY_NORTH_WEST:
-    case GDK_GRAVITY_STATIC:
-    case GDK_GRAVITY_SOUTH_WEST:
-    case GDK_GRAVITY_WEST:
-    case GDK_GRAVITY_NORTH:
-    case GDK_GRAVITY_CENTER:
-    case GDK_GRAVITY_SOUTH:
+    case SIT_GRAVITY_NORTH_WEST:
+    case SIT_GRAVITY_STATIC:
+    case SIT_GRAVITY_SOUTH_WEST:
+    case SIT_GRAVITY_WEST:
+    case SIT_GRAVITY_NORTH:
+    case SIT_GRAVITY_CENTER:
+    case SIT_GRAVITY_SOUTH:
       return FALSE;
     default:
       g_assert_not_reached ();
@@ -482,8 +482,8 @@ is_gravity_facing_east (GdkGravity gravity)
 }
 
 static gboolean
-did_flip_horizontally (GdkGravity original_gravity,
-                       GdkGravity final_gravity)
+did_flip_horizontally (SitGravity original_gravity,
+                       SitGravity final_gravity)
 {
   g_return_val_if_fail (original_gravity, FALSE);
   g_return_val_if_fail (final_gravity, FALSE);
@@ -500,8 +500,8 @@ did_flip_horizontally (GdkGravity original_gravity,
 }
 
 static gboolean
-did_flip_vertically (GdkGravity original_gravity,
-                     GdkGravity final_gravity)
+did_flip_vertically (SitGravity original_gravity,
+                     SitGravity final_gravity)
 {
   g_return_val_if_fail (original_gravity, FALSE);
   g_return_val_if_fail (final_gravity, FALSE);
@@ -519,38 +519,38 @@ did_flip_vertically (GdkGravity original_gravity,
 
 static void
 update_popover_layout (SitPopover     *popover,
-                       GdkPopupLayout *layout,
+                       SitPopupLayout *layout,
                        int             width,
                        int             height)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
-  GdkRectangle final_rect;
+  SitRectangle final_rect;
   gboolean flipped_x;
   gboolean flipped_y;
   gboolean attachment_point_changed;
-  GdkPopup *popup = GDK_POPUP (priv->surface);
+  SitPopup *popup = SIT_POPUP (priv->surface);
   SitPositionType position;
 
-  g_clear_pointer (&priv->layout, gdk_popup_layout_unref);
+  g_clear_pointer (&priv->layout, sit_popup_layout_unref);
   priv->layout = layout;
 
-  final_rect = (GdkRectangle) {
-    .x = gdk_popup_get_position_x (GDK_POPUP (priv->surface)),
-    .y = gdk_popup_get_position_y (GDK_POPUP (priv->surface)),
-    .width = gdk_surface_get_width (priv->surface),
-    .height = gdk_surface_get_height (priv->surface),
+  final_rect = (SitRectangle) {
+    .x = sit_popup_get_position_x (SIT_POPUP (priv->surface)),
+    .y = sit_popup_get_position_y (SIT_POPUP (priv->surface)),
+    .width = sit_surface_get_width (priv->surface),
+    .height = sit_surface_get_height (priv->surface),
   };
 
   flipped_x =
-    did_flip_horizontally (gdk_popup_layout_get_rect_anchor (layout),
-                           gdk_popup_get_rect_anchor (popup)) &&
-    did_flip_horizontally (gdk_popup_layout_get_surface_anchor (layout),
-                           gdk_popup_get_surface_anchor (popup));
+    did_flip_horizontally (sit_popup_layout_get_rect_anchor (layout),
+                           sit_popup_get_rect_anchor (popup)) &&
+    did_flip_horizontally (sit_popup_layout_get_surface_anchor (layout),
+                           sit_popup_get_surface_anchor (popup));
   flipped_y =
-    did_flip_vertically (gdk_popup_layout_get_rect_anchor (layout),
-                         gdk_popup_get_rect_anchor (popup)) &&
-    did_flip_vertically (gdk_popup_layout_get_surface_anchor (layout),
-                         gdk_popup_get_surface_anchor (popup));
+    did_flip_vertically (sit_popup_layout_get_rect_anchor (layout),
+                         sit_popup_get_rect_anchor (popup)) &&
+    did_flip_vertically (sit_popup_layout_get_surface_anchor (layout),
+                         sit_popup_get_surface_anchor (popup));
 
   attachment_point_changed = final_rect.x != priv->final_rect.x ||
                              final_rect.y != priv->final_rect.y;
@@ -584,7 +584,7 @@ update_popover_layout (SitPopover     *popover,
       attachment_point_changed)
     {
       sit_widget_queue_allocate (SIT_WIDGET (popover));
-      g_clear_pointer (&priv->arrow_render_node, gsk_render_node_unref);
+      g_clear_pointer (&priv->arrow_render_node, sit_render_node_unref);
     }
 
   sit_widget_queue_draw (SIT_WIDGET (popover));
@@ -592,7 +592,7 @@ update_popover_layout (SitPopover     *popover,
 
 static void
 compute_surface_pointing_to (SitPopover   *popover,
-                             GdkRectangle *rect)
+                             SitRectangle *rect)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
   SitWidget *parent;
@@ -630,15 +630,15 @@ compute_surface_pointing_to (SitPopover   *popover,
   rect->height = (int) ceilf (bounds.size.height);
 }
 
-static GdkPopupLayout *
+static SitPopupLayout *
 create_popup_layout (SitPopover *popover)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
-  GdkRectangle rect;
-  GdkGravity parent_anchor;
-  GdkGravity surface_anchor;
-  GdkAnchorHints anchor_hints;
-  GdkPopupLayout *layout;
+  SitRectangle rect;
+  SitGravity parent_anchor;
+  SitGravity surface_anchor;
+  SitAnchorHints anchor_hints;
+  SitPopupLayout *layout;
   SitCssStyle *style;
   SitBorder shadow_width;
   gboolean ltr = sit_widget_get_direction (SIT_WIDGET (popover)) != SIT_TEXT_DIR_RTL;
@@ -654,13 +654,13 @@ create_popup_layout (SitPopover *popover)
       switch (sit_widget_get_valign (SIT_WIDGET (popover)))
         {
         case SIT_ALIGN_START:
-          parent_anchor = GDK_GRAVITY_NORTH_WEST;
-          surface_anchor = GDK_GRAVITY_NORTH_EAST;
+          parent_anchor = SIT_GRAVITY_NORTH_WEST;
+          surface_anchor = SIT_GRAVITY_NORTH_EAST;
           break;
 
         case SIT_ALIGN_END:
-          parent_anchor = GDK_GRAVITY_SOUTH_WEST;
-          surface_anchor = GDK_GRAVITY_SOUTH_EAST;
+          parent_anchor = SIT_GRAVITY_SOUTH_WEST;
+          surface_anchor = SIT_GRAVITY_SOUTH_EAST;
           break;
 
         case SIT_ALIGN_FILL:
@@ -668,24 +668,24 @@ create_popup_layout (SitPopover *popover)
         case SIT_ALIGN_BASELINE_FILL:
         case SIT_ALIGN_BASELINE_CENTER:
         default:
-          parent_anchor = GDK_GRAVITY_WEST;
-          surface_anchor = GDK_GRAVITY_EAST;
+          parent_anchor = SIT_GRAVITY_WEST;
+          surface_anchor = SIT_GRAVITY_EAST;
           break;
         }
-      anchor_hints = GDK_ANCHOR_FLIP_X | GDK_ANCHOR_SLIDE_Y;
+      anchor_hints = SIT_ANCHOR_FLIP_X | SIT_ANCHOR_SLIDE_Y;
       break;
 
     case SIT_POS_RIGHT:
       switch (sit_widget_get_valign (SIT_WIDGET (popover)))
         {
         case SIT_ALIGN_START:
-          parent_anchor = GDK_GRAVITY_NORTH_EAST;
-          surface_anchor = GDK_GRAVITY_NORTH_WEST;
+          parent_anchor = SIT_GRAVITY_NORTH_EAST;
+          surface_anchor = SIT_GRAVITY_NORTH_WEST;
           break;
 
         case SIT_ALIGN_END:
-          parent_anchor = GDK_GRAVITY_SOUTH_EAST;
-          surface_anchor = GDK_GRAVITY_SOUTH_WEST;
+          parent_anchor = SIT_GRAVITY_SOUTH_EAST;
+          surface_anchor = SIT_GRAVITY_SOUTH_WEST;
           break;
 
         case SIT_ALIGN_FILL:
@@ -693,24 +693,24 @@ create_popup_layout (SitPopover *popover)
         case SIT_ALIGN_BASELINE_FILL:
         case SIT_ALIGN_BASELINE_CENTER:
         default:
-          parent_anchor = GDK_GRAVITY_EAST;
-          surface_anchor = GDK_GRAVITY_WEST;
+          parent_anchor = SIT_GRAVITY_EAST;
+          surface_anchor = SIT_GRAVITY_WEST;
           break;
         }
-      anchor_hints = GDK_ANCHOR_FLIP_X | GDK_ANCHOR_SLIDE_Y;
+      anchor_hints = SIT_ANCHOR_FLIP_X | SIT_ANCHOR_SLIDE_Y;
       break;
 
     case SIT_POS_TOP:
       switch (sit_widget_get_halign (SIT_WIDGET (popover)))
         {
         case SIT_ALIGN_START:
-          parent_anchor = ltr ? GDK_GRAVITY_NORTH_WEST : GDK_GRAVITY_NORTH_EAST;
-          surface_anchor = ltr ? GDK_GRAVITY_SOUTH_WEST : GDK_GRAVITY_SOUTH_EAST;
+          parent_anchor = ltr ? SIT_GRAVITY_NORTH_WEST : SIT_GRAVITY_NORTH_EAST;
+          surface_anchor = ltr ? SIT_GRAVITY_SOUTH_WEST : SIT_GRAVITY_SOUTH_EAST;
           break;
 
         case SIT_ALIGN_END:
-          parent_anchor = ltr ? GDK_GRAVITY_NORTH_EAST : GDK_GRAVITY_NORTH_WEST;
-          surface_anchor = ltr ? GDK_GRAVITY_SOUTH_EAST : GDK_GRAVITY_SOUTH_WEST;
+          parent_anchor = ltr ? SIT_GRAVITY_NORTH_EAST : SIT_GRAVITY_NORTH_WEST;
+          surface_anchor = ltr ? SIT_GRAVITY_SOUTH_EAST : SIT_GRAVITY_SOUTH_WEST;
           break;
 
         case SIT_ALIGN_FILL:
@@ -718,24 +718,24 @@ create_popup_layout (SitPopover *popover)
         case SIT_ALIGN_BASELINE_FILL:
         case SIT_ALIGN_BASELINE_CENTER:
         default:
-          parent_anchor = GDK_GRAVITY_NORTH;
-          surface_anchor = GDK_GRAVITY_SOUTH;
+          parent_anchor = SIT_GRAVITY_NORTH;
+          surface_anchor = SIT_GRAVITY_SOUTH;
           break;
         }
-      anchor_hints = GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X;
+      anchor_hints = SIT_ANCHOR_FLIP_Y | SIT_ANCHOR_SLIDE_X;
       break;
 
     case SIT_POS_BOTTOM:
       switch (sit_widget_get_halign (SIT_WIDGET (popover)))
         {
         case SIT_ALIGN_START:
-          parent_anchor = ltr ? GDK_GRAVITY_SOUTH_WEST : GDK_GRAVITY_SOUTH_EAST;
-          surface_anchor = ltr ? GDK_GRAVITY_NORTH_WEST : GDK_GRAVITY_NORTH_EAST;
+          parent_anchor = ltr ? SIT_GRAVITY_SOUTH_WEST : SIT_GRAVITY_SOUTH_EAST;
+          surface_anchor = ltr ? SIT_GRAVITY_NORTH_WEST : SIT_GRAVITY_NORTH_EAST;
           break;
 
         case SIT_ALIGN_END:
-          parent_anchor = ltr ? GDK_GRAVITY_SOUTH_EAST : GDK_GRAVITY_SOUTH_WEST;
-          surface_anchor = ltr ? GDK_GRAVITY_NORTH_EAST : GDK_GRAVITY_NORTH_WEST;
+          parent_anchor = ltr ? SIT_GRAVITY_SOUTH_EAST : SIT_GRAVITY_SOUTH_WEST;
+          surface_anchor = ltr ? SIT_GRAVITY_NORTH_EAST : SIT_GRAVITY_NORTH_WEST;
           break;
 
         case SIT_ALIGN_FILL:
@@ -743,29 +743,29 @@ create_popup_layout (SitPopover *popover)
         case SIT_ALIGN_BASELINE_FILL:
         case SIT_ALIGN_BASELINE_CENTER:
         default:
-          parent_anchor = GDK_GRAVITY_SOUTH;
-          surface_anchor = GDK_GRAVITY_NORTH;
+          parent_anchor = SIT_GRAVITY_SOUTH;
+          surface_anchor = SIT_GRAVITY_NORTH;
           break;
         }
-      anchor_hints = GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X;
+      anchor_hints = SIT_ANCHOR_FLIP_Y | SIT_ANCHOR_SLIDE_X;
       break;
 
     default:
       g_assert_not_reached ();
     }
 
-  anchor_hints |= GDK_ANCHOR_RESIZE;
+  anchor_hints |= SIT_ANCHOR_RESIZE;
 
-  layout = gdk_popup_layout_new (&rect, parent_anchor, surface_anchor);
-  gdk_popup_layout_set_anchor_hints (layout, anchor_hints);
-  gdk_popup_layout_set_shadow_width (layout,
+  layout = sit_popup_layout_new (&rect, parent_anchor, surface_anchor);
+  sit_popup_layout_set_anchor_hints (layout, anchor_hints);
+  sit_popup_layout_set_shadow_width (layout,
                                      shadow_width.left,
                                      shadow_width.right,
                                      shadow_width.top,
                                      shadow_width.bottom);
 
   if (priv->x_offset || priv->y_offset)
-    gdk_popup_layout_set_offset (layout, priv->x_offset, priv->y_offset);
+    sit_popup_layout_set_offset (layout, priv->x_offset, priv->y_offset);
 
   return layout;
 }
@@ -775,12 +775,12 @@ present_popup (SitPopover *popover)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
   SitRequisition nat;
-  GdkPopupLayout *layout;
+  SitPopupLayout *layout;
 
   layout = create_popup_layout (popover);
   sit_widget_get_preferred_size (SIT_WIDGET (popover), NULL, &nat);
 
-  if (gdk_popup_present (GDK_POPUP (priv->surface), nat.width, nat.height, layout))
+  if (sit_popup_present (SIT_POPUP (priv->surface), nat.width, nat.height, layout))
     {
       update_popover_layout (popover, layout, nat.width, nat.height);
       return TRUE;
@@ -817,17 +817,17 @@ maybe_request_motion_event (SitPopover *popover)
 {
   SitWidget *widget = SIT_WIDGET (popover);
   SitRoot *root = sit_widget_get_root (widget);
-  GdkSeat *seat;
-  GdkDevice *device;
+  SitSeat *seat;
+  SitDevice *device;
   SitWidget *focus;
-  GdkSurface *focus_surface;
+  SitSurface *focus_surface;
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  seat = sit_display_get_default_seat (sit_widget_get_display (widget));
   if (!seat)
     return;
 
 
-  device = gdk_seat_get_pointer (seat);
+  device = sit_seat_get_pointer (seat);
   focus = sit_window_lookup_pointer_focus_widget (SIT_WINDOW (root),
                                                   device, NULL);
   if (!focus)
@@ -837,7 +837,7 @@ maybe_request_motion_event (SitPopover *popover)
     return;
 
   focus_surface = sit_native_get_surface (sit_widget_get_native (focus));
-  gdk_surface_request_motion (focus_surface);
+  sit_surface_request_motion (focus_surface);
 }
 
 static gboolean
@@ -890,7 +890,7 @@ sit_popover_native_layout (SitNative *native,
       return;
     }
 
-  update_popover_layout (popover, gdk_popup_layout_ref (priv->layout), width, height);
+  update_popover_layout (popover, sit_popup_layout_ref (priv->layout), width, height);
 
   if (sit_widget_needs_allocate (widget))
     {
@@ -898,20 +898,20 @@ sit_popover_native_layout (SitNative *native,
        * so convert it to be relative to the parent widget to define the
        * popover's transform.
        */
-      GskTransform *transform = NULL;
+      SitTransform *transform = NULL;
       double native_x, native_y;
       SitWidget *parent = sit_widget_get_parent (widget);
       SitWidget *root = SIT_WIDGET (sit_widget_get_root (parent));
       graphene_point_t parent_coords;
       if (sit_widget_compute_point (parent, root, &GRAPHENE_POINT_INIT (0, 0), &parent_coords))
         {
-          transform = gsk_transform_translate (transform,
+          transform = sit_transform_translate (transform,
                                                &GRAPHENE_POINT_INIT (
                                                  priv->final_rect.x - parent_coords.x,
                                                  priv->final_rect.y - parent_coords.y));
         }
       sit_native_get_surface_transform (native, &native_x, &native_y);
-      transform = gsk_transform_translate (transform,
+      transform = sit_transform_translate (transform,
                                            &GRAPHENE_POINT_INIT (-native_x, -native_y));
       sit_widget_allocate (widget, width, height, -1, transform);
 
@@ -933,15 +933,15 @@ sit_popover_has_mnemonic_modifier_pressed (SitPopover *popover)
   GList *seats, *s;
   gboolean retval = FALSE;
 
-  seats = gdk_display_list_seats (sit_widget_get_display (SIT_WIDGET (popover)));
+  seats = sit_display_list_seats (sit_widget_get_display (SIT_WIDGET (popover)));
 
   for (s = seats; s; s = s->next)
     {
-      GdkDevice *dev = gdk_seat_get_keyboard (s->data);
-      GdkModifierType mask;
+      SitDevice *dev = sit_seat_get_keyboard (s->data);
+      SitModifierType mask;
 
-      mask = gdk_device_get_modifier_state (dev);
-      if ((mask & sit_accelerator_get_default_mod_mask ()) == GDK_ALT_MASK)
+      mask = sit_device_get_modifier_state (dev);
+      if ((mask & sit_accelerator_get_default_mod_mask ()) == SIT_ALT_MASK)
         {
           retval = TRUE;
           break;
@@ -976,7 +976,7 @@ sit_popover_schedule_mnemonics_visible (SitPopover *popover)
 
   priv->mnemonics_display_timeout_id =
     g_timeout_add (MNEMONICS_DELAY, schedule_mnemonics_visible_cb, popover);
-  gdk_source_set_static_name_by_id (priv->mnemonics_display_timeout_id, "[gtk] popover_schedule_mnemonics_visible_cb");
+  sit_source_set_static_name_by_id (priv->mnemonics_display_timeout_id, "[sit] popover_schedule_mnemonics_visible_cb");
 }
 
 static void
@@ -1002,11 +1002,11 @@ sit_popover_focus_out (SitWidget *widget)
 static void
 update_mnemonics_visible (SitPopover      *popover,
                           guint            keyval,
-                          GdkModifierType  state,
+                          SitModifierType  state,
                           gboolean         visible)
 {
-  if ((keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R) &&
-      ((state & (sit_accelerator_get_default_mod_mask ()) & ~(GDK_ALT_MASK)) == 0))
+  if ((keyval == SIT_KEY_Alt_L || keyval == SIT_KEY_Alt_R) &&
+      ((state & (sit_accelerator_get_default_mod_mask ()) & ~(SIT_ALT_MASK)) == 0))
     {
       if (visible)
         sit_popover_schedule_mnemonics_visible (popover);
@@ -1019,12 +1019,12 @@ static gboolean
 sit_popover_key_pressed (SitWidget       *widget,
                          guint            keyval,
                          guint            keycode,
-                         GdkModifierType  state)
+                         SitModifierType  state)
 {
   SitPopover *popover = SIT_POPOVER (widget);
   SitWindow *root;
 
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       sit_popover_popdown (popover);
       return TRUE;
@@ -1041,7 +1041,7 @@ static gboolean
 sit_popover_key_released (SitWidget       *widget,
                           guint            keyval,
                           guint            keycode,
-                          GdkModifierType  state)
+                          SitModifierType  state)
 {
   SitPopover *popover = SIT_POPOVER (widget);
   SitWindow *root;
@@ -1059,11 +1059,11 @@ surface_mapped_changed (SitWidget *widget)
   SitPopover *popover = SIT_POPOVER (widget);
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
 
-  sit_widget_set_visible (widget, gdk_surface_get_mapped (priv->surface));
+  sit_widget_set_visible (widget, sit_surface_get_mapped (priv->surface));
 }
 
 static gboolean
-surface_render (GdkSurface     *surface,
+surface_render (SitSurface     *surface,
                 cairo_region_t *region,
                 SitWidget      *widget)
 {
@@ -1072,8 +1072,8 @@ surface_render (GdkSurface     *surface,
 }
 
 static gboolean
-surface_event (GdkSurface *surface,
-               GdkEvent   *event,
+surface_event (SitSurface *surface,
+               SitEvent   *event,
                SitWidget  *widget)
 {
   sit_main_do_event (event);
@@ -1129,7 +1129,7 @@ node_style_changed_cb (SitCssNode        *node,
                        SitWidget         *widget)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (SIT_POPOVER (widget));
-  g_clear_pointer (&priv->arrow_render_node, gsk_render_node_unref);
+  g_clear_pointer (&priv->arrow_render_node, sit_render_node_unref);
 
   if (sit_css_style_change_affects (change, SIT_CSS_AFFECTS_SIZE))
     sit_widget_queue_resize (widget);
@@ -1190,14 +1190,14 @@ sit_popover_realize (SitWidget *widget)
 {
   SitPopover *popover = SIT_POPOVER (widget);
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
-  GdkSurface *parent_surface;
+  SitSurface *parent_surface;
   SitWidget *parent;
 
   parent = sit_widget_get_parent (widget);
   parent_surface = sit_native_get_surface (sit_widget_get_native (parent));
-  priv->surface = gdk_surface_new_popup (parent_surface, priv->autohide);
+  priv->surface = sit_surface_new_popup (parent_surface, priv->autohide);
 
-  gdk_surface_set_widget (priv->surface, widget);
+  sit_surface_set_widget (priv->surface, widget);
 
   g_signal_connect_swapped (priv->surface, "notify::mapped", G_CALLBACK (surface_mapped_changed), widget);
   g_signal_connect (priv->surface, "render", G_CALLBACK (surface_render), widget);
@@ -1205,7 +1205,7 @@ sit_popover_realize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_popover_parent_class)->realize (widget);
 
-  priv->renderer = gsk_renderer_new_for_surface_full (priv->surface, TRUE);
+  priv->renderer = sit_renderer_new_for_surface_full (priv->surface, TRUE);
 
   sit_native_realize (SIT_NATIVE (popover));
 }
@@ -1220,14 +1220,14 @@ sit_popover_unrealize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_popover_parent_class)->unrealize (widget);
 
-  gsk_renderer_unrealize (priv->renderer);
+  sit_renderer_unrealize (priv->renderer);
   g_clear_object (&priv->renderer);
 
   g_signal_handlers_disconnect_by_func (priv->surface, surface_mapped_changed, widget);
   g_signal_handlers_disconnect_by_func (priv->surface, surface_render, widget);
   g_signal_handlers_disconnect_by_func (priv->surface, surface_event, widget);
-  gdk_surface_set_widget (priv->surface, NULL);
-  g_clear_pointer (&priv->surface, gdk_surface_destroy);
+  sit_surface_set_widget (priv->surface, NULL);
+  g_clear_pointer (&priv->surface, sit_surface_destroy);
 }
 
 static gboolean
@@ -1329,7 +1329,7 @@ surface_transform_changed_cb (SitWidget               *widget,
   SitPopover *popover = user_data;
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
 
-  if (priv->surface && gdk_surface_get_mapped (priv->surface))
+  if (priv->surface && sit_surface_get_mapped (priv->surface))
     present_popup (popover);
 
   return G_SOURCE_CONTINUE;
@@ -1385,7 +1385,7 @@ sit_popover_unmap (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_popover_parent_class)->unmap (widget);
   sit_tooltip_unset_surface (SIT_NATIVE (popover));
-  gdk_surface_hide (priv->surface);
+  sit_surface_hide (priv->surface);
 }
 
 static void
@@ -1397,7 +1397,7 @@ sit_popover_dispose (GObject *object)
   sit_popover_end_slide (popover);
   g_clear_object (&priv->default_widget);
   g_clear_pointer (&priv->contents_widget, sit_widget_unparent);
-  g_clear_pointer (&priv->arrow_render_node, gsk_render_node_unref);
+  g_clear_pointer (&priv->arrow_render_node, sit_render_node_unref);
 
   G_OBJECT_CLASS (sit_popover_parent_class)->dispose (object);
 }
@@ -1408,7 +1408,7 @@ sit_popover_finalize (GObject *object)
   SitPopover *popover = SIT_POPOVER (object);
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
 
-  g_clear_pointer (&priv->layout, gdk_popup_layout_unref);
+  g_clear_pointer (&priv->layout, sit_popup_layout_unref);
 
   if (priv->mnemonics_display_timeout_id)
     {
@@ -1440,7 +1440,7 @@ sit_popover_get_gap_coords (SitPopover *popover,
 {
   SitWidget *widget = SIT_WIDGET (popover);
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
-  GdkRectangle rect = { 0 };
+  SitRectangle rect = { 0 };
   int base, tip, tip_pos;
   int initial_x, initial_y;
   int tip_x, tip_y;
@@ -1588,7 +1588,7 @@ sit_popover_update_shape (SitPopover *popover)
   if (priv->has_arrow)
     {
       SitCssBoxes content_css_boxes;
-      const GskRoundedRect *box;
+      const SitRoundedRect *box;
       cairo_surface_t *cairo_surface;
       cairo_region_t *region;
       cairo_t *cr;
@@ -1599,9 +1599,9 @@ sit_popover_update_shape (SitPopover *popover)
       sit_native_get_surface_transform (SIT_NATIVE (popover), &native_x, &native_y);
       sit_css_boxes_init (&content_css_boxes, priv->contents_widget);
 
-      width = gdk_surface_get_width (priv->surface);
-      height = gdk_surface_get_height (priv->surface);
-      scale = gdk_surface_get_scale_factor (priv->surface);
+      width = sit_surface_get_width (priv->surface);
+      height = sit_surface_get_height (priv->surface);
+      scale = sit_surface_get_scale_factor (priv->surface);
 
       cairo_surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width * scale, height * scale);
       cairo_surface_set_device_scale (cairo_surface, scale, scale);
@@ -1621,14 +1621,14 @@ sit_popover_update_shape (SitPopover *popover)
         graphene_point_init (&p, 0, 0);
 
       cairo_translate (cr, p.x, p.y);
-      gsk_rounded_rect_path (box, cr);
+      sit_rounded_rect_path (box, cr);
       cairo_fill (cr);
       cairo_destroy (cr);
 
-      region = gdk_cairo_region_create_from_surface (cairo_surface);
+      region = sit_cairo_region_create_from_surface (cairo_surface);
       cairo_surface_destroy (cairo_surface);
 
-      gdk_surface_set_input_region (priv->surface, region);
+      sit_surface_set_input_region (priv->surface, region);
       cairo_region_destroy (region);
     }
   else
@@ -1647,14 +1647,14 @@ sit_popover_update_shape (SitPopover *popover)
       input_rect.x = shadow_width.left;
       input_rect.y = shadow_width.top;
       input_rect.width =
-        gdk_surface_get_width (priv->surface) -
+        sit_surface_get_width (priv->surface) -
         (shadow_width.left + shadow_width.right);
       input_rect.height =
-        gdk_surface_get_height (priv->surface) -
+        sit_surface_get_height (priv->surface) -
         (shadow_width.top + shadow_width.bottom);
 
       region = cairo_region_create_rectangle (&input_rect);
-      gdk_surface_set_input_region (priv->surface, region);
+      sit_surface_set_input_region (priv->surface, region);
       cairo_region_destroy (region);
     }
 }
@@ -1794,7 +1794,7 @@ sit_popover_size_allocate (SitWidget *widget,
   if (priv->surface)
     {
       sit_popover_update_shape (popover);
-      g_clear_pointer (&priv->arrow_render_node, gsk_render_node_unref);
+      g_clear_pointer (&priv->arrow_render_node, sit_render_node_unref);
     }
 
   sit_tooltip_maybe_allocate (SIT_NATIVE (popover));
@@ -1809,7 +1809,7 @@ create_arrow_render_node (SitPopover *popover)
   cairo_t *cr;
   SitSnapshot *snapshot;
   SitSnapshot *bg_snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   SitCssBoxes boxes;
   SitCssStyle *style;
 
@@ -1841,19 +1841,19 @@ create_arrow_render_node (SitPopover *popover)
   node = sit_snapshot_free_to_node (bg_snapshot);
   if (node)
     {
-      gsk_render_node_draw (node, cr);
-      gsk_render_node_unref (node);
+      sit_render_node_draw (node, cr);
+      sit_render_node_unref (node);
     }
 
   /* Render the border of the arrow tip */
   if (border.bottom > 0)
     {
-      const GdkRGBA *border_color;
+      const SitRGBA *border_color;
 
       border_color = sit_css_color_value_get_rgba (style->used->border_left_color);
 
       sit_popover_apply_tail_path (popover, cr);
-      gdk_cairo_set_source_rgba (cr, border_color);
+      sit_cairo_set_source_rgba (cr, border_color);
 
       cairo_set_line_width (cr, border.bottom + 1);
       cairo_stroke (cr);
@@ -1982,13 +1982,13 @@ sit_popover_get_property (GObject      *object,
 
 static void
 add_tab_bindings (SitWidgetClass   *widget_class,
-                  GdkModifierType   modifiers,
+                  SitModifierType   modifiers,
                   SitDirectionType  direction)
 {
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Tab, modifiers,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Tab, modifiers,
                                        "move-focus",
                                        "(i)", direction);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Tab, modifiers,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Tab, modifiers,
                                        "move-focus",
                                        "(i)", direction);
 }
@@ -1998,13 +1998,13 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                     guint             keysym,
                     SitDirectionType  direction)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class, keysym, 0,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -2012,7 +2012,7 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -2083,7 +2083,7 @@ sit_popover_class_init (SitPopoverClass *klass)
    */
   properties[PROP_POINTING_TO] =
       g_param_spec_boxed ("pointing-to", NULL, NULL,
-                          GDK_TYPE_RECTANGLE,
+                          SIT_TYPE_RECTANGLE,
                           SIT_PARAM_READWRITE);
 
   /**
@@ -2196,21 +2196,21 @@ sit_popover_class_init (SitPopoverClass *klass)
                   G_TYPE_NONE,
                   0);
 
-  add_arrow_bindings (widget_class, GDK_KEY_Up, SIT_DIR_UP);
-  add_arrow_bindings (widget_class, GDK_KEY_Down, SIT_DIR_DOWN);
-  add_arrow_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT);
-  add_arrow_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT);
+  add_arrow_bindings (widget_class, SIT_KEY_Up, SIT_DIR_UP);
+  add_arrow_bindings (widget_class, SIT_KEY_Down, SIT_DIR_DOWN);
+  add_arrow_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT);
+  add_arrow_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT);
 
   add_tab_bindings (widget_class, 0, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
+  add_tab_bindings (widget_class, SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Return, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Return, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_ISO_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_ISO_Enter, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Enter, 0,
                                        "activate-default", NULL);
 
   sit_widget_class_set_css_name (widget_class, "popover");
@@ -2372,7 +2372,7 @@ sit_popover_buildable_init (SitBuildableIface *iface)
  */
 void
 sit_popover_set_pointing_to (SitPopover         *popover,
-                             const GdkRectangle *rect)
+                             const SitRectangle *rect)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
 
@@ -2410,7 +2410,7 @@ sit_popover_set_pointing_to (SitPopover         *popover,
  */
 gboolean
 sit_popover_get_pointing_to (SitPopover   *popover,
-                             GdkRectangle *rect)
+                             SitRectangle *rect)
 {
   SitPopoverPrivate *priv = sit_popover_get_instance_private (popover);
 
@@ -2426,7 +2426,7 @@ sit_popover_get_pointing_to (SitPopover   *popover,
 
       if (!sit_widget_compute_bounds (parent, parent, &r))
         {
-          memset (rect, 0, sizeof (GdkRectangle));
+          memset (rect, 0, sizeof (SitRectangle));
           return FALSE;
         }
 
@@ -2726,7 +2726,7 @@ sit_popover_get_mnemonics_visible (SitPopover *popover)
  * Sets the offset to use when calculating the position
  * of the popover.
  *
- * These values are used when preparing the [struct@Gdk.PopupLayout]
+ * These values are used when preparing the [struct@Sit.PopupLayout]
  * for positioning the popover.
  */
 void

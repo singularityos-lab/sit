@@ -56,12 +56,12 @@ struct _SitCellRendererTextClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_cell_renderer_text_get_type (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellRenderer *sit_cell_renderer_text_new      (void);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_text_set_fixed_height_from_font (SitCellRendererText *renderer,
 								    int                  number_of_rows);
 

@@ -115,7 +115,7 @@ main (int argc, char *argv[])
 
   sit_svg_play (svg);
 
-  picture = sit_picture_new_for_paintable (GDK_PAINTABLE (svg));
+  picture = sit_picture_new_for_paintable (SIT_PAINTABLE (svg));
   sit_window_set_child (SIT_WINDOW (window), picture);
 
   click = SIT_EVENT_CONTROLLER (sit_gesture_click_new ());

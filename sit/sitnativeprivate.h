@@ -15,8 +15,8 @@ struct _SitNativeInterface
   GTypeInterface g_iface;
 
   /*< public >*/
-  GdkSurface *  (* get_surface)           (SitNative    *self);
-  GskRenderer * (* get_renderer)          (SitNative    *self);
+  SitSurface *  (* get_surface)           (SitNative    *self);
+  SitRenderer * (* get_renderer)          (SitNative    *self);
 
   void          (* get_surface_transform) (SitNative    *self,
                                            double       *x,

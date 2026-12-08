@@ -29,25 +29,25 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_COLUMN_VIEW_CELL (sit_column_view_cell_get_type ())
-GDK_AVAILABLE_IN_4_12
-GDK_DECLARE_INTERNAL_TYPE(SitColumnViewCell, sit_column_view_cell, SIT, COLUMN_VIEW_CELL, SitListItem)
+SIT_AVAILABLE_IN_4_12
+SIT_DECLARE_INTERNAL_TYPE(SitColumnViewCell, sit_column_view_cell, SIT, COLUMN_VIEW_CELL, SitListItem)
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gpointer        sit_column_view_cell_get_item                   (SitColumnViewCell      *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 guint           sit_column_view_cell_get_position               (SitColumnViewCell      *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_cell_get_selected               (SitColumnViewCell      *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_cell_get_focusable              (SitColumnViewCell      *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_cell_set_focusable              (SitColumnViewCell      *self,
                                                                  gboolean                focusable);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_cell_set_child                  (SitColumnViewCell      *self,
                                                                  SitWidget              *child);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitWidget *     sit_column_view_cell_get_child                  (SitColumnViewCell      *self);
 
 G_END_DECLS

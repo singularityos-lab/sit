@@ -1,17 +1,17 @@
-executable('gtk4-print-editor',
+executable('sit-print-editor',
   sources: ['print-editor.c'],
   c_args: common_cflags,
-  dependencies: [ libgtk_dep, gmodule_headers_dep, profile_conf_h ],
+  dependencies: [ libsit_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
   link_args: extra_demo_ldflags,
   install: true,
 )
 
 # desktop file
-install_data('org.gtk.PrintEditor4.desktop', install_dir: sit_applicationsdir)
+install_data('org.sinty.sit.PrintEditor4.desktop', install_dir: sit_applicationsdir)
 
 # appdata
-install_data('org.gtk.PrintEditor4.appdata.xml', install_dir: sit_appdatadir)
+install_data('org.sinty.sit.PrintEditor4.appdata.xml', install_dir: sit_appdatadir)
 
 # icons
 icontheme_dir = join_paths(sit_datadir, 'icons/hicolor')
@@ -22,7 +22,7 @@ endforeach
 
 if bash.found()
   install_data([ 'completion' ],
-    rename: [ 'gtk4-print-editor' ],
+    rename: [ 'sit-print-editor' ],
     install_dir: bash_comp_inst_dir,
     install_tag: 'bin',
   )

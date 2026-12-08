@@ -53,19 +53,19 @@ struct _SitPrinterOptionWidgetClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType	     sit_printer_option_widget_get_type           (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_printer_option_widget_new                (SitPrinterOption       *source);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_printer_option_widget_set_source         (SitPrinterOptionWidget *setting,
 		 					   SitPrinterOption       *source);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_printer_option_widget_has_external_label (SitPrinterOptionWidget *setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_printer_option_widget_get_external_label (SitPrinterOptionWidget *setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_printer_option_widget_get_value          (SitPrinterOptionWidget *setting);
 
 G_END_DECLS

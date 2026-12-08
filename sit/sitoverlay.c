@@ -1,6 +1,6 @@
 /*
  * sitoverlay.c
- * This file is part of gtk
+ * This file is part of sit
  *
  * Copyright (C) 2011 - Ignacio Casal Quinteiro, Mike Krüger
  *
@@ -30,7 +30,7 @@
 #include "sitmarshalers.h"
 #include "sitprivate.h"
 #include "sitscrolledwindow.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 
 /**
@@ -298,7 +298,7 @@ sit_overlay_class_init (SitOverlayClass *klass)
    * SitOverlay::get-child-position:
    * @overlay: the `SitOverlay`
    * @widget: the child widget to position
-   * @allocation: (type Gdk.Rectangle) (out caller-allocates): return
+   * @allocation: (type Sit.Rectangle) (out caller-allocates): return
    *   location for the allocation
    *
    * Emitted to determine the position and size of any overlay
@@ -327,7 +327,7 @@ sit_overlay_class_init (SitOverlayClass *klass)
                   _sit_marshal_BOOLEAN__OBJECT_BOXED,
                   G_TYPE_BOOLEAN, 2,
                   SIT_TYPE_WIDGET,
-                  GDK_TYPE_RECTANGLE | G_SIGNAL_TYPE_STATIC_SCOPE);
+                  SIT_TYPE_RECTANGLE | G_SIGNAL_TYPE_STATIC_SCOPE);
   g_signal_set_va_marshaller (signals[GET_CHILD_POSITION],
                               G_TYPE_FROM_CLASS (object_class),
                               _sit_marshal_BOOLEAN__OBJECT_BOXEDv);

@@ -44,7 +44,7 @@ struct _SitIMMulticontextPrivate
   SitIMContext          *delegate;
 
   SitWidget             *client_widget;
-  GdkRectangle           cursor_location;
+  SitRectangle           cursor_location;
 
   char                  *context_id;
   char                  *context_id_aux;
@@ -69,12 +69,12 @@ static void     sit_im_multicontext_get_preedit_string (SitIMContext            
 							PangoAttrList          **attrs,
 							int                    *cursor_pos);
 static gboolean sit_im_multicontext_filter_keypress    (SitIMContext            *context,
-							GdkEvent                *event);
+							SitEvent                *event);
 static void     sit_im_multicontext_focus_in           (SitIMContext            *context);
 static void     sit_im_multicontext_focus_out          (SitIMContext            *context);
 static void     sit_im_multicontext_reset              (SitIMContext            *context);
 static void     sit_im_multicontext_set_cursor_location (SitIMContext            *context,
-							GdkRectangle		*area);
+							SitRectangle		*area);
 static void     sit_im_multicontext_set_use_preedit    (SitIMContext            *context,
 							gboolean                 use_preedit);
 static gboolean sit_im_multicontext_get_surrounding_with_selection
@@ -105,7 +105,7 @@ static gboolean sit_im_multicontext_delete_surrounding_cb   (SitIMContext      *
 							     int                n_chars,
 							     SitIMMulticontext *multicontext);
 static gboolean sit_im_multicontext_activate_osk_with_event (SitIMContext *context,
-                                                             GdkEvent     *event);
+                                                             SitEvent     *event);
 
 static void propagate_purpose (SitIMMulticontext *context);
 
@@ -261,7 +261,7 @@ static const char *
 get_effective_context_id (SitIMMulticontext *multicontext)
 {
   SitIMMulticontextPrivate *priv = multicontext->priv;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (priv->context_id_aux)
     return priv->context_id_aux;
@@ -269,7 +269,7 @@ get_effective_context_id (SitIMMulticontext *multicontext)
   if (priv->client_widget)
     display = sit_widget_get_display (priv->client_widget);
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
   return _sit_im_module_get_default_context_id (display);
 }
@@ -335,7 +335,7 @@ sit_im_multicontext_set_client_widget (SitIMContext *context,
     {
       settings = sit_widget_get_settings (widget);
 
-      g_signal_connect (settings, "notify::gtk-im-module",
+      g_signal_connect (settings, "notify::sit-im-module",
                         G_CALLBACK (im_module_setting_changed),
                         self);
 
@@ -367,7 +367,7 @@ sit_im_multicontext_get_preedit_string (SitIMContext   *context,
 
 static gboolean
 sit_im_multicontext_filter_keypress (SitIMContext *context,
-				     GdkEvent     *event)
+				     SitEvent     *event)
 {
   SitIMMulticontext *multicontext = SIT_IM_MULTICONTEXT (context);
   SitIMContext *delegate = sit_im_multicontext_get_delegate (multicontext);
@@ -379,19 +379,19 @@ sit_im_multicontext_filter_keypress (SitIMContext *context,
     }
   else
     {
-      GdkModifierType no_text_input_mask;
+      SitModifierType no_text_input_mask;
 
-      keyval = gdk_key_event_get_keyval (event);
-      state = gdk_event_get_modifier_state (event);
+      keyval = sit_key_event_get_keyval (event);
+      state = sit_event_get_modifier_state (event);
 
-      no_text_input_mask = GDK_ALT_MASK|GDK_CONTROL_MASK;
+      no_text_input_mask = SIT_ALT_MASK|SIT_CONTROL_MASK;
 
-      if (gdk_event_get_event_type (event) == GDK_KEY_PRESS &&
+      if (sit_event_get_event_type (event) == SIT_KEY_PRESS &&
           (state & no_text_input_mask) == 0)
         {
           gunichar ch;
 
-          ch = gdk_keyval_to_unicode (keyval);
+          ch = sit_keyval_to_unicode (keyval);
           if (ch != 0 && !g_unichar_iscntrl (ch))
             {
               int len;
@@ -448,7 +448,7 @@ sit_im_multicontext_reset (SitIMContext   *context)
 
 static void
 sit_im_multicontext_set_cursor_location (SitIMContext   *context,
-					 GdkRectangle   *area)
+					 SitRectangle   *area)
 {
   SitIMMulticontext *multicontext = SIT_IM_MULTICONTEXT (context);
   SitIMMulticontextPrivate *priv = multicontext->priv;
@@ -517,7 +517,7 @@ sit_im_multicontext_set_surrounding_with_selection (SitIMContext *context,
 
 static gboolean
 sit_im_multicontext_activate_osk_with_event (SitIMContext *context,
-                                             GdkEvent     *event)
+                                             SitEvent     *event)
 {
   SitIMMulticontext *multicontext = SIT_IM_MULTICONTEXT (context);
   SitIMContext *delegate = sit_im_multicontext_get_delegate (multicontext);
@@ -614,7 +614,7 @@ sit_im_multicontext_get_context_id (SitIMMulticontext *context)
  * replaced by the delegate corresponding to the new context id.
  *
  * Setting this to a non-%NULL value overrides the system-wide
- * IM module setting. See the [property@Sit.Settings:gtk-im-module]
+ * IM module setting. See the [property@Sit.Settings:sit-im-module]
  * property.
  */
 void

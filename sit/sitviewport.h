@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -43,25 +43,25 @@ G_BEGIN_DECLS
 typedef struct _SitViewport              SitViewport;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_viewport_get_type        (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_viewport_new             (SitAdjustment *hadjustment,
                                              SitAdjustment *vadjustment);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_viewport_get_scroll_to_focus (SitViewport *viewport);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_viewport_set_scroll_to_focus (SitViewport *viewport,
                                                  gboolean     scroll_to_focus);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_viewport_set_child           (SitViewport *viewport,
                                                  SitWidget   *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *    sit_viewport_get_child           (SitViewport *viewport);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void           sit_viewport_scroll_to           (SitViewport   *viewport,
                                                  SitWidget     *descendant,
                                                  SitScrollInfo *scroll);

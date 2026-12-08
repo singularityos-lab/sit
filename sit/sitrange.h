@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -77,74 +77,74 @@ struct _SitRangeClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType              sit_range_get_type                      (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_adjustment                (SitRange      *range,
                                                             SitAdjustment *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment*     sit_range_get_adjustment                (SitRange      *range);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_inverted                  (SitRange      *range,
                                                             gboolean       setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_range_get_inverted                  (SitRange      *range);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_flippable                 (SitRange      *range,
                                                             gboolean       flippable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_range_get_flippable                 (SitRange      *range);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_slider_size_fixed         (SitRange      *range,
                                                             gboolean       size_fixed);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_range_get_slider_size_fixed         (SitRange      *range);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_get_range_rect                (SitRange      *range,
-                                                            GdkRectangle  *range_rect);
-GDK_AVAILABLE_IN_ALL
+                                                            SitRectangle  *range_rect);
+SIT_AVAILABLE_IN_ALL
 void               sit_range_get_slider_range              (SitRange      *range,
                                                             int           *slider_start,
                                                             int           *slider_end);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_increments                (SitRange      *range,
                                                             double         step,
                                                             double         page);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_range                     (SitRange      *range,
                                                             double         min,
                                                             double         max);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_value                     (SitRange      *range,
                                                             double         value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double             sit_range_get_value                     (SitRange      *range);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_show_fill_level           (SitRange      *range,
                                                             gboolean       show_fill_level);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_range_get_show_fill_level           (SitRange      *range);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_restrict_to_fill_level    (SitRange      *range,
                                                             gboolean       restrict_to_fill_level);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_range_get_restrict_to_fill_level    (SitRange      *range);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_fill_level                (SitRange      *range,
                                                             double         fill_level);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double             sit_range_get_fill_level                (SitRange      *range);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_range_set_round_digits              (SitRange      *range,
                                                             int            round_digits);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                 sit_range_get_round_digits              (SitRange      *range);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitRange, g_object_unref)

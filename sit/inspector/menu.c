@@ -333,7 +333,7 @@ sit_inspector_menu_class_init (SitInspectorMenuClass *klass)
 {
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/menu.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/menu.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorMenu, view);
 }
 

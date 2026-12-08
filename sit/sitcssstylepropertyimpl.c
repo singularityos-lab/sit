@@ -862,7 +862,7 @@ G_STATIC_ASSERT (SIT_CSS_PROPERTY_DPI < SIT_CSS_PROPERTY_FONT_SIZE);
 void
 _sit_css_style_property_init_properties (void)
 {
-  /* Initialize "color", "-gtk-dpi" and "font-size" first,
+  /* Initialize "color", "-sit-dpi" and "font-size" first,
    * so that when computing values later they are
    * done first. That way, 'currentColor' and font
    * sizes in em can be looked up properly */
@@ -872,7 +872,7 @@ _sit_css_style_property_init_properties (void)
                                           SIT_CSS_AFFECTS_CONTENT | SIT_CSS_AFFECTS_ICON_REDRAW_SYMBOLIC,
                                           color_parse,
                                           sit_css_color_value_new_white ());
-  sit_css_style_property_register        ("-gtk-dpi",
+  sit_css_style_property_register        ("-sit-dpi",
                                           SIT_CSS_PROPERTY_DPI,
                                           SIT_STYLE_PROPERTY_INHERIT | SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_SIZE | SIT_CSS_AFFECTS_TEXT_SIZE,
@@ -884,7 +884,7 @@ _sit_css_style_property_init_properties (void)
                                           SIT_CSS_AFFECTS_SIZE | SIT_CSS_AFFECTS_TEXT_SIZE,
                                           font_size_parse,
                                           _sit_css_font_size_value_new (SIT_CSS_FONT_SIZE_MEDIUM));
-  sit_css_style_property_register        ("-gtk-icon-palette",
+  sit_css_style_property_register        ("-sit-icon-palette",
 					  SIT_CSS_PROPERTY_ICON_PALETTE,
 					  SIT_STYLE_PROPERTY_ANIMATED | SIT_STYLE_PROPERTY_INHERIT,
                                           SIT_CSS_AFFECTS_ICON_REDRAW_SYMBOLIC,
@@ -1236,7 +1236,7 @@ _sit_css_style_property_init_properties (void)
                                           0,
                                           SIT_CSS_AFFECTS_BACKGROUND,
                                           blend_mode_value_parse,
-                                          _sit_css_blend_mode_value_new (GSK_BLEND_MODE_DEFAULT));
+                                          _sit_css_blend_mode_value_new (SIT_BLEND_MODE_DEFAULT));
 
   sit_css_style_property_register        ("border-image-source",
                                           SIT_CSS_PROPERTY_BORDER_IMAGE_SOURCE,
@@ -1271,43 +1271,43 @@ _sit_css_style_property_init_properties (void)
                                                                      sit_css_number_value_new (1, SIT_CSS_NUMBER),
                                                                      sit_css_number_value_new (1, SIT_CSS_NUMBER)));
 
-  sit_css_style_property_register        ("-gtk-icon-source",
+  sit_css_style_property_register        ("-sit-icon-source",
                                           SIT_CSS_PROPERTY_ICON_SOURCE,
                                           SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_ICON_TEXTURE,
                                           css_image_value_parse,
                                           _sit_css_image_value_new (NULL));
-  sit_css_style_property_register        ("-gtk-icon-size",
+  sit_css_style_property_register        ("-sit-icon-size",
                                           SIT_CSS_PROPERTY_ICON_SIZE,
                                           SIT_STYLE_PROPERTY_INHERIT | SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_SIZE | SIT_CSS_AFFECTS_ICON_SIZE,
                                           icon_size_parse,
                                           sit_css_number_value_new (16, SIT_CSS_PX));
-  sit_css_style_property_register        ("-gtk-icon-shadow",
+  sit_css_style_property_register        ("-sit-icon-shadow",
                                           SIT_CSS_PROPERTY_ICON_SHADOW,
                                           SIT_STYLE_PROPERTY_INHERIT | SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_ICON_REDRAW,
                                           shadow_value_parse,
                                           sit_css_shadow_value_new_none ());
-  sit_css_style_property_register        ("-gtk-icon-style",
+  sit_css_style_property_register        ("-sit-icon-style",
                                           SIT_CSS_PROPERTY_ICON_STYLE,
                                           SIT_STYLE_PROPERTY_INHERIT,
                                           SIT_CSS_AFFECTS_ICON_TEXTURE,
                                           icon_style_parse,
                                           _sit_css_icon_style_value_new (SIT_CSS_ICON_STYLE_REQUESTED));
-  sit_css_style_property_register        ("-gtk-icon-transform",
+  sit_css_style_property_register        ("-sit-icon-transform",
                                           SIT_CSS_PROPERTY_ICON_TRANSFORM,
                                           SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_CONTENT,
                                           transform_value_parse,
                                           _sit_css_transform_value_new_none ());
-  sit_css_style_property_register        ("-gtk-icon-filter",
+  sit_css_style_property_register        ("-sit-icon-filter",
                                           SIT_CSS_PROPERTY_ICON_FILTER,
                                           SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_CONTENT,
                                           filter_value_parse,
                                           sit_css_filter_value_new_none ());
-  sit_css_style_property_register        ("-gtk-icon-weight",
+  sit_css_style_property_register        ("-sit-icon-weight",
                                           SIT_CSS_PROPERTY_ICON_WEIGHT,
                                           SIT_STYLE_PROPERTY_INHERIT | SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_ICON_REDRAW_SYMBOLIC,
@@ -1446,7 +1446,7 @@ _sit_css_style_property_init_properties (void)
                                           SIT_CSS_AFFECTS_CONTENT,
                                           color_parse,
                                           sit_css_color_value_new_current_color ());
-  sit_css_style_property_register        ("-gtk-secondary-caret-color",
+  sit_css_style_property_register        ("-sit-secondary-caret-color",
                                           SIT_CSS_PROPERTY_SECONDARY_CARET_COLOR,
                                           SIT_STYLE_PROPERTY_INHERIT | SIT_STYLE_PROPERTY_ANIMATED,
                                           SIT_CSS_AFFECTS_CONTENT,

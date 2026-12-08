@@ -13,9 +13,12 @@ struct universe {
     typeInterfaces texts.List
     typeMembers texts.List
     typeDocs texts.List
+    typeLifetimes texts.List
     callables texts.List
     wantedTypes texts.List
+    typeOwners texts.List
     wantedCalls texts.List
+    callOwners texts.List
     wantedSignals texts.List
     methodKeys texts.List
     libraries texts.List
@@ -32,9 +35,12 @@ fn newUniverse() universe {
         typeInterfaces = texts.NewList()
         typeMembers = texts.NewList()
         typeDocs = texts.NewList()
+        typeLifetimes = texts.NewList()
         callables = texts.NewList()
         wantedTypes = texts.NewList()
+        typeOwners = texts.NewList()
         wantedCalls = texts.NewList()
+        callOwners = texts.NewList()
         wantedSignals = texts.NewList()
         methodKeys = texts.NewList()
         libraries = texts.NewList()
@@ -49,9 +55,13 @@ fn appendAll(&target texts.List, source texts.List) void {
     }
 }
 
-fn merge(&world universe, source repository, packageName String) void {
-    world.namespaces.Append(text.Copy(source.namespace))
+fn register(&world universe, namespace String, packageName String) void {
+    world.namespaces.Append(text.Copy(namespace))
     world.packages.Append(text.Copy(packageName))
+}
+
+fn merge(&world universe, source repository, packageName String) void {
+    register(&world, source.namespace, packageName)
     appendAll(&world.typeNames, source.typeNames)
     appendAll(&world.typeKinds, source.typeKinds)
     appendAll(&world.typeCTypes, source.typeCTypes)
@@ -59,7 +69,22 @@ fn merge(&world universe, source repository, packageName String) void {
     appendAll(&world.typeInterfaces, source.typeInterfaces)
     appendAll(&world.typeMembers, source.typeMembers)
     appendAll(&world.typeDocs, source.typeDocs)
+    appendAll(&world.typeLifetimes, source.typeLifetimes)
     appendAll(&world.callables, source.callables)
+}
+
+fn lifetimeOf(world universe, fq String) String {
+    var current = text.Copy(fq)
+    var depth = 0
+    while current != "" && depth < 64 {
+        const index = typeIndex(world, current)
+        if index < 0 return ""
+        const found = world.typeLifetimes.At(index)
+        if found != "" return found
+        current = text.Copy(world.typeParents.At(index))
+        depth += 1
+    }
+    ""
 }
 
 fn typeIndex(world universe, fq String) i32 {
@@ -96,15 +121,48 @@ fn packageOf(world universe, namespace String) String {
     world.packages.At(index)
 }
 
+fn ownerOf(world universe, fq String) String {
+    const index = world.wantedTypes.Find(fq)
+    if index < 0 return packageOf(world, namespaceOf(fq))
+    world.typeOwners.At(index)
+}
+
+fn callOwner(world universe, cName String) String {
+    const index = world.wantedCalls.Find(cName)
+    if index < 0 return ""
+    world.callOwners.At(index)
+}
+
+fn parameterName(world universe, value String) String {
+    const name = camel(value)
+    if world.packages.Contains(name) || world.typeOwners.Contains(name) {
+        return name + "Value"
+    }
+    name
+}
+
+fn fullPackage(name String) String {
+    if name == "sit" return text.Copy(name)
+    "sit." + name
+}
+
 fn reference(world universe, home String, fq String) String {
-    const namespace = namespaceOf(fq)
-    if namespace == home return shortName(fq)
-    packageOf(world, namespace) + "." + shortName(fq)
+    const owner = ownerOf(world, fq)
+    if owner == home return shortName(fq)
+    owner + "." + shortName(fq)
+}
+
+fn retainFunction(world universe, home String, fq String) String {
+    const owner = ownerOf(world, fq)
+    const name = "Retain" + shortName(fq)
+    if owner == home return name
+    owner + "." + name
 }
 
 fn helper(world universe, home String, namespace String, name String) String {
-    if namespace == home return text.Copy(name)
-    packageOf(world, namespace) + "." + name
+    const owner = packageOf(world, namespace)
+    if owner == home return text.Copy(name)
+    owner + "." + name
 }
 
 fn parentTypeOf(world universe, fq String) String {

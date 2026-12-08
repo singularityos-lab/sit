@@ -78,7 +78,7 @@
  * the indicator, which will carry one of the `.none`, `.up`, `.down`,
  * `.left` or `.right` style classes to indicate the direction that
  * the menu will appear in. The CSS is expected to provide a suitable
- * image for each of these cases using the `-gtk-icon-source` property.
+ * image for each of these cases using the `-sit-icon-source` property.
  *
  * Optionally, the `menubutton` node can carry the `.circular` style class
  * to request a round appearance.
@@ -879,7 +879,7 @@ popover_destroy_cb (SitMenuButton *menu_button)
  * its direction will be changed to match.
  *
  * If the does not fit in the available space in the given direction,
- * GTK will its best to keep it inside the screen and fully visible.
+ * SIT will its best to keep it inside the screen and fully visible.
  *
  * If you pass %SIT_ARROW_NONE for a @direction, the popup will behave
  * as if you passed %SIT_ARROW_DOWN (although you won’t see any arrows).
@@ -1365,14 +1365,14 @@ sit_menu_button_get_use_underline (SitMenuButton *menu_button)
 static GList *
 get_menu_bars (SitWidget *toplevel)
 {
-  return g_object_get_data (G_OBJECT (toplevel), "gtk-menu-bar-list");
+  return g_object_get_data (G_OBJECT (toplevel), "sit-menu-bar-list");
 }
 
 static void
 set_menu_bars (SitWidget *toplevel,
                GList     *menubars)
 {
-  g_object_set_data (G_OBJECT (toplevel), I_("gtk-menu-bar-list"), menubars);
+  g_object_set_data (G_OBJECT (toplevel), I_("sit-menu-bar-list"), menubars);
 }
 
 static void

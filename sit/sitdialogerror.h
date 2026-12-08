@@ -22,7 +22,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -56,7 +56,7 @@ typedef enum
   SIT_DIALOG_ERROR_DISMISSED
 } SitDialogError;
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GQuark sit_dialog_error_quark (void);
 
 G_END_DECLS

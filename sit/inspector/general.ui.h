@@ -1,5 +1,5 @@
-N_("GTK Version");
-N_("GDK Backend");
+N_("SIT Version");
+N_("SIT Backend");
 N_("Prefix");
 N_("X display");
 N_("RGBA visual");

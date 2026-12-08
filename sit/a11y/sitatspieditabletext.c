@@ -47,11 +47,11 @@ text_received (GObject      *source,
                GAsyncResult *result,
                gpointer      data)
 {
-  GdkClipboard *clipboard = GDK_CLIPBOARD (source);
+  SitClipboard *clipboard = SIT_CLIPBOARD (source);
   PasteData *pdata = data;
   char *text;
 
-  text = gdk_clipboard_read_text_finish (clipboard, result, NULL);
+  text = sit_clipboard_read_text_finish (clipboard, result, NULL);
   if (text)
     sit_editable_insert_text (SIT_EDITABLE (pdata->widget), text, -1, &pdata->position);
   g_free (text);
@@ -112,7 +112,7 @@ editable_handle_method (GDBusConnection       *connection,
       g_variant_get (parameters, "(ii)", &start, &end);
 
       str = sit_editable_get_chars (SIT_EDITABLE (widget), start, end);
-      gdk_clipboard_set_text (sit_widget_get_clipboard (widget), str);
+      sit_clipboard_set_text (sit_widget_get_clipboard (widget), str);
       g_free (str);
       g_dbus_method_invocation_return_value (invocation, NULL);
     }
@@ -128,7 +128,7 @@ editable_handle_method (GDBusConnection       *connection,
           char *str;
 
           str = sit_editable_get_chars (SIT_EDITABLE (widget), start, end);
-          gdk_clipboard_set_text (sit_widget_get_clipboard (widget), str);
+          sit_clipboard_set_text (sit_widget_get_clipboard (widget), str);
           g_free (str);
           sit_editable_delete_text (SIT_EDITABLE (widget), start, end);
           ret = TRUE;
@@ -166,7 +166,7 @@ editable_handle_method (GDBusConnection       *connection,
           data->widget = widget;
           data->position = position;
 
-          gdk_clipboard_read_text_async (sit_widget_get_clipboard (widget), NULL, text_received, data);
+          sit_clipboard_read_text_async (sit_widget_get_clipboard (widget), NULL, text_received, data);
 
           ret = TRUE;
         }
@@ -188,13 +188,13 @@ text_view_received (GObject      *source,
                     GAsyncResult *result,
                     gpointer      data)
 {
-  GdkClipboard *clipboard = GDK_CLIPBOARD (source);
+  SitClipboard *clipboard = SIT_CLIPBOARD (source);
   PasteData *pdata = data;
   SitTextBuffer *buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (pdata->widget));
   SitTextIter iter;
   char *text;
 
-  text = gdk_clipboard_read_text_finish (clipboard, result, NULL);
+  text = sit_clipboard_read_text_finish (clipboard, result, NULL);
   if (text)
     {
       sit_text_buffer_get_iter_at_offset (buffer, &iter, pdata->position);
@@ -267,7 +267,7 @@ text_view_handle_method (GDBusConnection       *connection,
       sit_text_buffer_get_iter_at_offset (buffer, &start_iter, start);
       sit_text_buffer_get_iter_at_offset (buffer, &end_iter, end);
       str = sit_text_buffer_get_text (buffer, &start_iter, &end_iter, FALSE);
-      gdk_clipboard_set_text (sit_widget_get_clipboard (widget), str);
+      sit_clipboard_set_text (sit_widget_get_clipboard (widget), str);
       g_free (str);
       g_dbus_method_invocation_return_value (invocation, NULL);
     }
@@ -287,7 +287,7 @@ text_view_handle_method (GDBusConnection       *connection,
           sit_text_buffer_get_iter_at_offset (buffer, &start_iter, start);
           sit_text_buffer_get_iter_at_offset (buffer, &end_iter, end);
           str = sit_text_buffer_get_text (buffer, &start_iter, &end_iter, FALSE);
-          gdk_clipboard_set_text (sit_widget_get_clipboard (widget), str);
+          sit_clipboard_set_text (sit_widget_get_clipboard (widget), str);
           g_free (str);
           sit_text_buffer_delete (buffer, &start_iter, &end_iter);
           ret = TRUE;
@@ -329,7 +329,7 @@ text_view_handle_method (GDBusConnection       *connection,
           data->widget = widget;
           data->position = position;
 
-          gdk_clipboard_read_text_async (sit_widget_get_clipboard (widget), NULL, text_view_received, data);
+          sit_clipboard_read_text_async (sit_widget_get_clipboard (widget), NULL, text_view_received, data);
 
           ret = TRUE;
         }

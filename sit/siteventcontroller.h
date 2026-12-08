@@ -25,7 +25,7 @@
 
 typedef struct _SitEventControllerClass SitEventControllerClass;
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sittypes.h>
 #include <sit/sitenums.h>
 
@@ -40,45 +40,45 @@ G_BEGIN_DECLS
 
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_event_controller_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget  * sit_event_controller_get_widget     (SitEventController *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_event_controller_reset          (SitEventController *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPropagationPhase sit_event_controller_get_propagation_phase (SitEventController *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_event_controller_set_propagation_phase (SitEventController  *controller,
                                                                 SitPropagationPhase  phase);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPropagationLimit sit_event_controller_get_propagation_limit (SitEventController *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_event_controller_set_propagation_limit (SitEventController  *controller,
                                                                 SitPropagationLimit  limit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *        sit_event_controller_get_name              (SitEventController *controller);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_event_controller_set_name              (SitEventController *controller,
                                                                 const char         *name);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                sit_event_controller_set_static_name       (SitEventController *controller,
                                                                 const char         *name);
 
-GDK_AVAILABLE_IN_ALL
-GdkEvent *          sit_event_controller_get_current_event    (SitEventController *controller);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SitEvent *          sit_event_controller_get_current_event    (SitEventController *controller);
+SIT_AVAILABLE_IN_ALL
 guint32             sit_event_controller_get_current_event_time   (SitEventController *controller);
-GDK_AVAILABLE_IN_ALL
-GdkDevice *         sit_event_controller_get_current_event_device (SitEventController *controller);
-GDK_AVAILABLE_IN_ALL
-GdkModifierType     sit_event_controller_get_current_event_state (SitEventController *controller);
+SIT_AVAILABLE_IN_ALL
+SitDevice *         sit_event_controller_get_current_event_device (SitEventController *controller);
+SIT_AVAILABLE_IN_ALL
+SitModifierType     sit_event_controller_get_current_event_state (SitEventController *controller);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitEventController, g_object_unref)
 

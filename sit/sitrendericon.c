@@ -29,9 +29,9 @@
 #include "sitcsstransformvalueprivate.h"
 #include "sitcssnumbervalueprivate.h"
 #include "siticonthemeprivate.h"
-#include "gsk/gsksnapshot.h"
-#include "gsk/gsksymbolicpaintable.h"
-#include "gsktransform.h"
+#include "sit/render/sitrendersnapshot.h"
+#include "sit/render/sitsymbolicpaintable.h"
+#include "sittransform.h"
 
 #include <math.h>
 
@@ -41,7 +41,7 @@ sit_css_style_snapshot_icon (SitCssStyle *style,
                              double       width,
                              double       height)
 {
-  GskTransform *transform;
+  SitTransform *transform;
   SitCssImage *image;
   gboolean has_shadow;
 
@@ -71,7 +71,7 @@ sit_css_style_snapshot_icon (SitCssStyle *style,
     {
       sit_snapshot_save (snapshot);
 
-      /* XXX: Implement -gtk-icon-transform-origin instead of hardcoding "50% 50%" here */
+      /* XXX: Implement -sit-icon-transform-origin instead of hardcoding "50% 50%" here */
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2.0, height / 2.0));
       sit_snapshot_transform (snapshot, transform);
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- width / 2.0, - height / 2.0));
@@ -90,25 +90,25 @@ sit_css_style_snapshot_icon (SitCssStyle *style,
 
   sit_snapshot_pop (snapshot);
 
-  gsk_transform_unref (transform);
+  sit_transform_unref (transform);
 }
 
 void
 sit_css_style_snapshot_icon_paintable (SitCssStyle  *style,
                                        SitSnapshot  *snapshot,
-                                       GdkPaintable *paintable,
+                                       SitPaintable *paintable,
                                        double        width,
                                        double        height)
 {
-  GskTransform *transform;
+  SitTransform *transform;
   gboolean has_shadow;
   gboolean is_symbolic_paintable;
-  GdkRGBA colors[5];
+  SitRGBA colors[5];
   double weight = 400;
 
   g_return_if_fail (style != NULL);
   g_return_if_fail (snapshot != NULL);
-  g_return_if_fail (GDK_IS_PAINTABLE (paintable));
+  g_return_if_fail (SIT_IS_PAINTABLE (paintable));
   g_return_if_fail (width > 0);
   g_return_if_fail (height > 0);
 
@@ -128,7 +128,7 @@ sit_css_style_snapshot_icon_paintable (SitCssStyle  *style,
 
       sit_css_style_lookup_symbolic_colors (style, colors);
 
-      if (gdk_rgba_is_clear (&colors[0]))
+      if (sit_rgba_is_clear (&colors[0]))
         goto transparent;
     }
 
@@ -137,13 +137,13 @@ sit_css_style_snapshot_icon_paintable (SitCssStyle  *style,
       if (is_symbolic_paintable)
         sit_symbolic_paintable_snapshot_with_weight (SIT_SYMBOLIC_PAINTABLE (paintable), snapshot, width, height, colors, G_N_ELEMENTS (colors), weight);
       else
-        gdk_paintable_snapshot (paintable, snapshot, width, height);
+        sit_paintable_snapshot (paintable, snapshot, width, height);
     }
   else
     {
       sit_snapshot_save (snapshot);
 
-      /* XXX: Implement -gtk-icon-transform-origin instead of hardcoding "50% 50%" here */
+      /* XXX: Implement -sit-icon-transform-origin instead of hardcoding "50% 50%" here */
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2.0, height / 2.0));
       sit_snapshot_transform (snapshot, transform);
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- width / 2.0, - height / 2.0));
@@ -151,7 +151,7 @@ sit_css_style_snapshot_icon_paintable (SitCssStyle  *style,
       if (is_symbolic_paintable)
         sit_symbolic_paintable_snapshot_with_weight (SIT_SYMBOLIC_PAINTABLE (paintable), snapshot, width, height, colors, G_N_ELEMENTS (colors), weight);
       else
-        gdk_paintable_snapshot (paintable, snapshot, width, height);
+        sit_paintable_snapshot (paintable, snapshot, width, height);
 
       sit_snapshot_restore (snapshot);
     }
@@ -164,5 +164,5 @@ transparent:
                                      &GRAPHENE_RECT_INIT (0, 0, width, height),
                                      snapshot);
 
-  gsk_transform_unref (transform);
+  sit_transform_unref (transform);
 }

@@ -23,41 +23,41 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_CENTER_LAYOUT (sit_center_layout_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitCenterLayout, sit_center_layout, SIT, CENTER_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_center_layout_new                   (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_center_layout_set_orientation       (SitCenterLayout     *self,
                                                                  SitOrientation       orientation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitOrientation          sit_center_layout_get_orientation       (SitCenterLayout     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_center_layout_set_baseline_position (SitCenterLayout     *self,
                                                                  SitBaselinePosition  baseline_position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition     sit_center_layout_get_baseline_position (SitCenterLayout     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_center_layout_set_start_widget      (SitCenterLayout     *self,
                                                                  SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_center_layout_get_start_widget      (SitCenterLayout     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_center_layout_set_center_widget     (SitCenterLayout     *self,
                                                                  SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_center_layout_get_center_widget     (SitCenterLayout     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_center_layout_set_end_widget        (SitCenterLayout     *self,
                                                                  SitWidget           *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_center_layout_get_end_widget        (SitCenterLayout     *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_center_layout_set_shrink_center_last (SitCenterLayout    *self,
                                                                   gboolean            shrink_center_last);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean                sit_center_layout_get_shrink_center_last (SitCenterLayout    *self);
 
 G_END_DECLS

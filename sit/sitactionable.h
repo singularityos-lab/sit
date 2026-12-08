@@ -20,7 +20,7 @@
 #pragma once
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -50,27 +50,27 @@ struct _SitActionableInterface
                                                  GVariant      *target_value);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_actionable_get_type                         (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_actionable_get_action_name                  (SitActionable *actionable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_actionable_set_action_name                  (SitActionable *actionable,
                                                                          const char    *action_name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GVariant *              sit_actionable_get_action_target_value          (SitActionable *actionable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_actionable_set_action_target_value          (SitActionable *actionable,
                                                                          GVariant      *target_value);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_actionable_set_action_target                (SitActionable *actionable,
                                                                          const char    *format_string,
                                                                          ...);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_actionable_set_detailed_action_name         (SitActionable *actionable,
                                                                          const char    *detailed_action_name);
 

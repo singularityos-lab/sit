@@ -110,7 +110,7 @@ sit_inspector_register_extension (void)
 {
   if (extension_point == NULL)
     {
-      extension_point = g_io_extension_point_register ("gtk-inspector-page");
+      extension_point = g_io_extension_point_register ("sit-inspector-page");
       g_io_extension_point_set_required_type (extension_point, SIT_TYPE_WIDGET);
     }
 }

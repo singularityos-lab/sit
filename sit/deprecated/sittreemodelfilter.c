@@ -404,7 +404,7 @@ static void         sit_tree_model_filter_unref_node                      (SitTr
 /* TreeDragSource interface */
 static gboolean    sit_tree_model_filter_row_draggable                    (SitTreeDragSource      *drag_source,
                                                                            SitTreePath            *path);
-static GdkContentProvider *
+static SitContentProvider *
                    sit_tree_model_filter_drag_data_get                    (SitTreeDragSource      *drag_source,
                                                                            SitTreePath            *path);
 static gboolean    sit_tree_model_filter_drag_data_delete                 (SitTreeDragSource      *drag_source,
@@ -3600,13 +3600,13 @@ sit_tree_model_filter_row_draggable (SitTreeDragSource *drag_source,
   return draggable;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_tree_model_filter_drag_data_get (SitTreeDragSource *drag_source,
                                      SitTreePath       *path)
 {
   SitTreeModelFilter *tree_model_filter = (SitTreeModelFilter *)drag_source;
   SitTreePath *child_path;
-  GdkContentProvider *gotten;
+  SitContentProvider *gotten;
 
   g_return_val_if_fail (SIT_IS_TREE_MODEL_FILTER (drag_source), NULL);
   g_return_val_if_fail (path != NULL, NULL);

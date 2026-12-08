@@ -1,0 +1,17 @@
+format foundation.lock/v1
+root sit.display 0.1.0
+target linux
+native c sit_display - sha256:a9a7e90e08391d60b72b3e78df6083f87a85219c641be8941aca3fc8d99fb42d
+package sit.gio 0.1.1 sha256:fcd43f936a6d330e3d7934e32e2472170edc0df1034b271764d36bdf49afd1ed registry foundation
+package sit.glib 0.1.2 sha256:acc6b2fd012027cc7be9b07270e7b6756fcfa5dbf6395be803ccb44b34ab671e registry foundation
+package sit.gobject 0.1.1 sha256:798e57efc66c46ae9ef1058f1a3ad760ac8a4459b8969e14f6c399f6867f6985 registry foundation
+package sit.pango 0.1.0 sha256:e503e146a13b0b9056c68f0319ab68e13b319974c9001a1a2030bdc0f62b05b3 registry foundation
+edge sit.display sit.gio
+edge sit.display sit.glib
+edge sit.display sit.gobject
+edge sit.display sit.pango
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib
+edge sit.pango sit.glib
+edge sit.pango sit.gobject

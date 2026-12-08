@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -84,22 +84,22 @@ struct _SitDrawingAreaClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_drawing_area_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_drawing_area_new      (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_drawing_area_set_content_width      (SitDrawingArea         *self,
                                                          int                     width);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int             sit_drawing_area_get_content_width      (SitDrawingArea         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_drawing_area_set_content_height     (SitDrawingArea         *self,
                                                          int                     height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int             sit_drawing_area_get_content_height     (SitDrawingArea         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_drawing_area_set_draw_func          (SitDrawingArea         *self,
                                                          SitDrawingAreaDrawFunc  draw_func,
                                                          gpointer                user_data,

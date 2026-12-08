@@ -36,32 +36,32 @@ G_BEGIN_DECLS
 typedef struct _SitGestureStylus SitGestureStylus;
 typedef struct _SitGestureStylusClass SitGestureStylusClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_gesture_stylus_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture *      sit_gesture_stylus_new      (void);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean          sit_gesture_stylus_get_stylus_only (SitGestureStylus *gesture);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void              sit_gesture_stylus_set_stylus_only (SitGestureStylus *gesture,
 						      gboolean          stylus_only);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_gesture_stylus_get_axis (SitGestureStylus *gesture,
-					       GdkAxisUse        axis,
+					       SitAxisUse        axis,
 					       double           *value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_gesture_stylus_get_axes (SitGestureStylus  *gesture,
-					       GdkAxisUse         axes[],
+					       SitAxisUse         axes[],
 					       double           **values);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
-						  GdkTimeCoord     **backlog,
+						  SitTimeCoord     **backlog,
 						  guint             *n_elems);
-GDK_AVAILABLE_IN_ALL
-GdkDeviceTool *   sit_gesture_stylus_get_device_tool (SitGestureStylus *gesture);
+SIT_AVAILABLE_IN_ALL
+SitDeviceTool *   sit_gesture_stylus_get_device_tool (SitGestureStylus *gesture);
 
 G_END_DECLS
 

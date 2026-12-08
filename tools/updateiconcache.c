@@ -328,7 +328,7 @@ load_icon_data (const char *path)
 }
 
 /*
- * This function was copied from gtkfilesystemunix.c, it should
+ * This function was copied from sitfilesystemunix.c, it should
  * probably go to GLib
  */
 static void

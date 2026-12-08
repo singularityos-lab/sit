@@ -253,15 +253,15 @@ sit_data_viewer_load_value (SitDataViewer *self,
       sit_label_set_wrap (SIT_LABEL (self->contents), TRUE);
       sit_widget_set_parent (self->contents, SIT_WIDGET (self));
     }
-  else if (g_type_is_a (G_VALUE_TYPE (value), GDK_TYPE_PAINTABLE))
+  else if (g_type_is_a (G_VALUE_TYPE (value), SIT_TYPE_PAINTABLE))
     {
       self->contents = sit_picture_new_for_paintable (g_value_get_object (value));
       sit_widget_set_size_request (self->contents, 256, 256);
       sit_widget_set_parent (self->contents, SIT_WIDGET (self));
     }
-  else if (g_type_is_a (G_VALUE_TYPE (value), GDK_TYPE_RGBA))
+  else if (g_type_is_a (G_VALUE_TYPE (value), SIT_TYPE_RGBA))
     {
-      const GdkRGBA *color = g_value_get_boxed (value);
+      const SitRGBA *color = g_value_get_boxed (value);
 
       self->contents = sit_color_swatch_new ();
       sit_color_swatch_set_rgba (SIT_COLOR_SWATCH (self->contents), color);
@@ -278,7 +278,7 @@ sit_data_viewer_load_value (SitDataViewer *self,
       sit_widget_set_halign (self->contents, SIT_ALIGN_CENTER);
       sit_widget_set_parent (self->contents, SIT_WIDGET (self));
     }
-  else if (g_type_is_a (G_VALUE_TYPE (value), GDK_TYPE_FILE_LIST))
+  else if (g_type_is_a (G_VALUE_TYPE (value), SIT_TYPE_FILE_LIST))
     {
       GList *l;
 
@@ -315,7 +315,7 @@ sit_data_viewer_load_stream_done (GObject      *source,
   GError *error = NULL;
   GValue value = G_VALUE_INIT;
 
-  if (!gdk_content_deserialize_finish (res, &value, &error))
+  if (!sit_content_deserialize_finish (res, &value, &error))
     {
       if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
         sit_data_viewer_load_error (self, error);
@@ -336,7 +336,7 @@ sit_data_viewer_load_stream (SitDataViewer *self,
                              GInputStream  *stream,
                              const char    *mime_type)
 {
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
   const GType *gtypes;
   gboolean was_loading;
 
@@ -349,12 +349,12 @@ sit_data_viewer_load_stream (SitDataViewer *self,
   if (self->cancellable == NULL)
     self->cancellable = g_cancellable_new ();
 
-  formats = gdk_content_formats_new (&mime_type, 1);
-  formats = gdk_content_formats_union_deserialize_gtypes (formats);
-  gtypes = gdk_content_formats_get_gtypes (formats, NULL);
+  formats = sit_content_formats_new (&mime_type, 1);
+  formats = sit_content_formats_union_deserialize_gtypes (formats);
+  gtypes = sit_content_formats_get_gtypes (formats, NULL);
   if (gtypes)
     {
-      gdk_content_deserialize_async (stream,
+      sit_content_deserialize_async (stream,
                                      mime_type,
                                      gtypes[0],
                                      G_PRIORITY_DEFAULT,
@@ -372,7 +372,7 @@ sit_data_viewer_load_stream (SitDataViewer *self,
                                                "Cannot display data of type \"%s\"", mime_type));
     }
 
-  gdk_content_formats_unref (formats);
+  sit_content_formats_unref (formats);
 }
 
 void

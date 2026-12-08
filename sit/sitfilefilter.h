@@ -23,7 +23,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -33,42 +33,42 @@ G_BEGIN_DECLS
 
 typedef struct _SitFileFilter     SitFileFilter;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_file_filter_get_type           (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFileFilter * sit_file_filter_new                (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_file_filter_set_name           (SitFileFilter *filter,
                                                     const char    *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *    sit_file_filter_get_name           (SitFileFilter *filter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_file_filter_add_mime_type      (SitFileFilter *filter,
                                                     const char    *mime_type);
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 void            sit_file_filter_add_mime_types (SitFileFilter  *filter,
                                                 const char    **mime_types);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_file_filter_add_pattern        (SitFileFilter *filter,
                                                     const char    *pattern);
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void            sit_file_filter_add_suffix         (SitFileFilter *filter,
                                                     const char    *suffix);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_file_filter_add_image_formats  (SitFileFilter *filter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char **   sit_file_filter_get_attributes     (SitFileFilter *filter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GVariant      * sit_file_filter_to_gvariant        (SitFileFilter *filter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFileFilter * sit_file_filter_new_from_gvariant  (GVariant      *variant);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFileFilter, g_object_unref)

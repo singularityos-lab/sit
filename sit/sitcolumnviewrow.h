@@ -28,38 +28,38 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_COLUMN_VIEW_ROW (sit_column_view_row_get_type ())
-GDK_AVAILABLE_IN_4_12
-GDK_DECLARE_INTERNAL_TYPE(SitColumnViewRow, sit_column_view_row, SIT, COLUMN_VIEW_ROW, GObject)
+SIT_AVAILABLE_IN_4_12
+SIT_DECLARE_INTERNAL_TYPE(SitColumnViewRow, sit_column_view_row, SIT, COLUMN_VIEW_ROW, GObject)
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gpointer        sit_column_view_row_get_item                    (SitColumnViewRow       *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 guint           sit_column_view_row_get_position                (SitColumnViewRow       *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_row_get_selected                (SitColumnViewRow       *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_row_get_selectable              (SitColumnViewRow       *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_row_set_selectable              (SitColumnViewRow       *self,
                                                                  gboolean                selectable);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_row_get_activatable             (SitColumnViewRow       *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_row_set_activatable             (SitColumnViewRow       *self,
                                                                  gboolean                activatable);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean        sit_column_view_row_get_focusable               (SitColumnViewRow       *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_row_set_focusable               (SitColumnViewRow       *self,
                                                                  gboolean                focusable);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 const char *    sit_column_view_row_get_accessible_description  (SitColumnViewRow       *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_row_set_accessible_description  (SitColumnViewRow       *self,
                                                                  const char             *description);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 const char *    sit_column_view_row_get_accessible_label        (SitColumnViewRow       *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_row_set_accessible_label        (SitColumnViewRow       *self,
                                                                  const char             *label);
 

@@ -38,13 +38,13 @@ G_BEGIN_DECLS
 typedef struct _SitGestureZoom SitGestureZoom;
 typedef struct _SitGestureZoomClass SitGestureZoomClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_gesture_zoom_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture * sit_gesture_zoom_new             (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double       sit_gesture_zoom_get_scale_delta (SitGestureZoom *gesture);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGestureZoom, g_object_unref)

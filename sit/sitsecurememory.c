@@ -938,7 +938,7 @@ sec_acquire_pages (size_t *sz,
 		return NULL;
 	}
 
-	DEBUG_ALLOC ("gtk-secure-memory: new block ", *sz);
+	DEBUG_ALLOC ("sit-secure-memory: new block ", *sz);
 
 #if defined(HAVE_MADVISE) && defined(MADV_DONTDUMP)
 	if (madvise (pages, *sz, MADV_DONTDUMP) < 0) {
@@ -979,7 +979,7 @@ sec_release_pages (void *pages, size_t sz)
 	if (munmap (pages, sz) < 0 && sit_secure_warnings)
 		fprintf (stderr, "couldn't unmap private anonymous memory: %s\n", strerror (errno));
 
-	DEBUG_ALLOC ("gtk-secure-memory: freed block ", sz);
+	DEBUG_ALLOC ("sit-secure-memory: freed block ", sz);
 
 #else
 	g_assert (FALSE);

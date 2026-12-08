@@ -137,7 +137,7 @@ main (int argc, char *argv[])
 {
   SitApplication *app;
 
-  app = sit_application_new ("org.gtk.Test.session", 0);
+  app = sit_application_new ("org.sinty.sit.Test.session", 0);
   g_object_set (app, "register-session", TRUE, NULL);
 
   g_signal_connect (app, "activate",

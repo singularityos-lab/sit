@@ -132,7 +132,7 @@ get_layout (SitWindowControls *self)
     layout_desc = g_strdup (self->decoration_layout);
   else
     g_object_get (sit_widget_get_settings (widget),
-                  "gtk-decoration-layout", &layout_desc,
+                  "sit-decoration-layout", &layout_desc,
                   NULL);
 
   if (layout_desc == NULL || layout_desc[0] == '\0')
@@ -170,10 +170,10 @@ get_layout (SitWindowControls *self)
   return layout_half;
 }
 
-static GdkPaintable *
+static SitPaintable *
 get_default_icon (SitWidget *widget)
 {
-  GdkDisplay *display = sit_widget_get_display (widget);
+  SitDisplay *display = sit_widget_get_display (widget);
   SitIconPaintable *info;
   int scale = sit_widget_get_scale_factor (widget);
 
@@ -185,14 +185,14 @@ get_default_icon (SitWidget *widget)
                                      sit_widget_get_direction (widget),
                                      0);
 
-  return GDK_PAINTABLE (info);
+  return SIT_PAINTABLE (info);
 }
 
 static gboolean
 update_window_icon (SitWindow *window,
                     SitWidget *icon)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   if (window)
     paintable = sit_window_get_icon_for_size (window, WINDOW_ICON_SIZE);
@@ -418,7 +418,7 @@ sit_window_controls_root (SitWidget *widget)
   SIT_WIDGET_CLASS (sit_window_controls_parent_class)->root (widget);
 
   settings = sit_widget_get_settings (widget);
-  g_signal_connect_swapped (settings, "notify::gtk-decoration-layout",
+  g_signal_connect_swapped (settings, "notify::sit-decoration-layout",
                             G_CALLBACK (update_window_buttons), widget);
 
   root = SIT_WIDGET (sit_widget_get_root (widget));
@@ -556,7 +556,7 @@ sit_window_controls_class_init (SitWindowControlsClass *klass)
    * The decoration layout for window buttons.
    *
    * If this property is not set, the
-   * [property@Sit.Settings:gtk-decoration-layout] setting is used.
+   * [property@Sit.Settings:sit-decoration-layout] setting is used.
    */
   props[PROP_DECORATION_LAYOUT] =
       g_param_spec_string ("decoration-layout", NULL, NULL,
@@ -574,7 +574,7 @@ sit_window_controls_class_init (SitWindowControlsClass *klass)
    *
    * On other platforms, this option has no effect.
    *
-   * See also [Using GTK on Apple macOS](osx.html?native-window-controls).
+   * See also [Using SIT on Apple macOS](osx.html?native-window-controls).
    *
    * Since: 4.18
    */
@@ -712,7 +712,7 @@ sit_window_controls_get_decoration_layout (SitWindowControls *self)
  *
  * Sets the decoration layout for the title buttons.
  *
- * This overrides the [property@Sit.Settings:gtk-decoration-layout]
+ * This overrides the [property@Sit.Settings:sit-decoration-layout]
  * setting.
  *
  * The format of the string is button names, separated by commas.
@@ -768,7 +768,7 @@ sit_window_controls_get_use_native_controls (SitWindowControls *self)
  * This option shows the "stoplight" buttons on macOS.
  * For Linux, this option has no effect.
  *
- * See also [Using GTK on Apple macOS](osx.html?native-window-controls).
+ * See also [Using SIT on Apple macOS](osx.html?native-window-controls).
  *
  * Since: 4.18
  */

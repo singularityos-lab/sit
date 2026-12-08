@@ -21,7 +21,7 @@ struct _SitNodeView
 {
   SitWidget parent_instance;
 
-  GskRenderNode *node;
+  SitRenderNode *node;
   GFileMonitor *file_monitor;
 };
 
@@ -36,8 +36,8 @@ GType sit_node_view_get_type (void) G_GNUC_CONST;
 G_DEFINE_TYPE(SitNodeView, sit_node_view, SIT_TYPE_WIDGET)
 
 static void
-deserialize_error_func (const GskParseLocation *start,
-                        const GskParseLocation *end,
+deserialize_error_func (const SitParseLocation *start,
+                        const SitParseLocation *end,
                         const GError           *error,
                         gpointer                user_data)
 {
@@ -75,7 +75,7 @@ load_file_contents (SitNodeView *self,
       return;
     }
 
-  self->node = gsk_render_node_deserialize (bytes, deserialize_error_func, &error);
+  self->node = sit_render_node_deserialize (bytes, deserialize_error_func, &error);
 
   if (error)
     {
@@ -118,7 +118,7 @@ sit_node_view_measure (SitWidget      *widget,
   if (self->node == NULL)
     return;
 
-  gsk_render_node_get_bounds (self->node, &bounds);
+  sit_render_node_get_bounds (self->node, &bounds);
 
   if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
@@ -146,7 +146,7 @@ sit_node_view_finalize (GObject *object)
   SitNodeView *self = SIT_NODE_VIEW (object);
 
   if (self->node)
-    gsk_render_node_unref (self->node);
+    sit_render_node_unref (self->node);
 
   G_OBJECT_CLASS (sit_node_view_parent_class)->finalize (object);
 }
@@ -234,17 +234,17 @@ main (int argc, char **argv)
 
   if (write_to_filename != NULL)
     {
-      GdkSurface *surface = gdk_surface_new_toplevel (gdk_display_get_default());
-      GskRenderer *renderer = gsk_renderer_new_for_surface (surface);
-      GdkTexture *texture = gsk_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
+      SitSurface *surface = sit_surface_new_toplevel (sit_display_get_default());
+      SitRenderer *renderer = sit_renderer_new_for_surface (surface);
+      SitTexture *texture = sit_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
 
       g_message ("Writing .node file to .png using %s", G_OBJECT_TYPE_NAME (renderer));
 
       g_assert (texture != NULL);
 
-      gdk_texture_save_to_png (texture, write_to_filename);
+      sit_texture_save_to_png (texture, write_to_filename);
 
-      gsk_renderer_unrealize (renderer);
+      sit_renderer_unrealize (renderer);
 
       g_object_unref (texture);
       g_object_unref (renderer);
@@ -254,30 +254,30 @@ main (int argc, char **argv)
   if (compare_node)
     {
       SitWidget *box = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
-      GdkSurface *gdk_surface = gdk_surface_new_toplevel (gdk_display_get_default());
-      GskRenderer *renderer = gsk_renderer_new_for_surface (gdk_surface);
-      GdkTexture *texture = gsk_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
-      SitWidget *image = sit_image_new_from_paintable (GDK_PAINTABLE (texture));
+      SitSurface *sit_surface = sit_surface_new_toplevel (sit_display_get_default());
+      SitRenderer *renderer = sit_renderer_new_for_surface (sit_surface);
+      SitTexture *texture = sit_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
+      SitWidget *image = sit_image_new_from_paintable (SIT_PAINTABLE (texture));
 
       sit_widget_set_size_request (image,
-                                   gdk_texture_get_width (texture),
-                                   gdk_texture_get_height (texture));
+                                   sit_texture_get_width (texture),
+                                   sit_texture_get_height (texture));
 
       sit_box_append (SIT_BOX (box), nodeview);
       sit_box_append (SIT_BOX (box), image);
       sit_window_set_child (SIT_WINDOW (window), box);
 
-      gsk_renderer_unrealize (renderer);
+      sit_renderer_unrealize (renderer);
       g_object_unref (texture);
       g_object_unref (renderer);
-      g_object_unref (gdk_surface);
+      g_object_unref (sit_surface);
     }
   else
     {
       sit_window_set_child (SIT_WINDOW (window), nodeview);
     }
 
-  gsk_render_node_get_bounds (SIT_NODE_VIEW (nodeview)->node, &node_bounds);
+  sit_render_node_get_bounds (SIT_NODE_VIEW (nodeview)->node, &node_bounds);
   sit_window_set_default_size (SIT_WINDOW (window),
                                MAX (600, node_bounds.size.width),
                                MAX (500, node_bounds.size.height));

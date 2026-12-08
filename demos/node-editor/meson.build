@@ -1,5 +1,5 @@
 node_editor_sources = [
-  'gtkrendererpaintable.c',
+  'sitrendererpaintable.c',
   'main.c',
   'node-editor-application.c',
   'node-editor-window.c',
@@ -10,9 +10,9 @@ node_editor_resources = gnome.compile_resources('node_editor_resources',
   source_dir: meson.current_source_dir(),
 )
 
-executable('gtk4-node-editor',
+executable('sit-node-editor',
   sources: [node_editor_sources, node_editor_resources],
-  dependencies: [ libgtk_dep, gmodule_headers_dep, profile_conf_h ],
+  dependencies: [ libsit_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
   c_args: common_cflags,
   link_args: extra_demo_ldflags,
@@ -40,7 +40,7 @@ configure_file(
 
 if bash.found()
   install_data([ 'completion' ],
-    rename: [ 'gtk4-node-editor' ],
+    rename: [ 'sit-node-editor' ],
     install_dir: bash_comp_inst_dir,
     install_tag: 'bin',
   )

@@ -47,7 +47,7 @@ struct _SitRequestedSize
 
 
 /* General convenience function to aid in allocating natural sizes */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                 sit_distribute_natural_allocation               (int               extra_space,
                                                                      guint             n_requested_sizes,
                                                                      SitRequestedSize *sizes);

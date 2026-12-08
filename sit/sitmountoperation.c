@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -47,8 +47,8 @@
 #include "sitsettings.h"
 #include "deprecated/sitdialogprivate.h"
 #include "sitpopover.h"
-#include "gsk/gsksnapshot.h"
-#include "gdktextureprivate.h"
+#include "sit/render/sitrendersnapshot.h"
+#include "sittextureprivate.h"
 #include <glib/gprintf.h>
 #include "sitlistview.h"
 #include "sitsignallistitemfactory.h"
@@ -105,7 +105,7 @@ static void   sit_mount_operation_aborted      (GMountOperation *op);
 struct _SitMountOperationPrivate {
   SitWindow *parent_window;
   SitDialog *dialog;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   /* bus proxy */
   _SitMountOperationHandler *handler;
@@ -187,7 +187,7 @@ sit_mount_operation_class_init (SitMountOperationClass *klass)
   g_object_class_install_property (object_class,
                                    PROP_DISPLAY,
                                    g_param_spec_object ("display", NULL, NULL,
-                                                        GDK_TYPE_DISPLAY,
+                                                        SIT_TYPE_DISPLAY,
                                                         SIT_PARAM_READWRITE));
 }
 
@@ -565,7 +565,7 @@ table_add_entry (SitMountOperation *operation,
 }
 
 static void
-sit_mount_operation_ask_password_do_gtk (SitMountOperation *operation,
+sit_mount_operation_ask_password_do_sit (SitMountOperation *operation,
                                          const char        *message,
                                          const char        *default_user,
                                          const char        *default_domain)
@@ -587,7 +587,7 @@ sit_mount_operation_ask_password_do_gtk (SitMountOperation *operation,
   priv = operation->priv;
 
   g_object_get (sit_settings_get_default (),
-                "gtk-dialogs-use-header", &use_header,
+                "sit-dialogs-use-header", &use_header,
                 NULL);
   widget = g_object_new (SIT_TYPE_DIALOG,
                          "use-header-bar", use_header,
@@ -900,18 +900,18 @@ sit_mount_operation_ask_password (GMountOperation   *mount_op,
 {
   SitMountOperation *operation;
   SitMountOperationPrivate *priv;
-  gboolean use_gtk;
+  gboolean use_sit;
 
   operation = SIT_MOUNT_OPERATION (mount_op);
   priv = operation->priv;
   priv->ask_flags = flags;
 
-  use_gtk = (operation->priv->handler == NULL) ||
+  use_sit = (operation->priv->handler == NULL) ||
     (priv->ask_flags & G_ASK_PASSWORD_NEED_DOMAIN) ||
     (priv->ask_flags & G_ASK_PASSWORD_NEED_USERNAME);
 
-  if (use_gtk)
-    sit_mount_operation_ask_password_do_gtk (operation, message, default_user, default_domain);
+  if (use_sit)
+    sit_mount_operation_ask_password_do_sit (operation, message, default_user, default_domain);
   else
     sit_mount_operation_ask_password_do_proxy (operation, message, default_user, default_domain);
 }
@@ -942,7 +942,7 @@ question_dialog_button_clicked (GObject      *source,
 }
 
 static void
-sit_mount_operation_ask_question_do_gtk (SitMountOperation *op,
+sit_mount_operation_ask_question_do_sit (SitMountOperation *op,
                                          const char        *message,
                                          const char        *choices[])
 {
@@ -1044,13 +1044,13 @@ sit_mount_operation_ask_question (GMountOperation *op,
                                   const char      *choices[])
 {
   SitMountOperation *operation;
-  gboolean use_gtk;
+  gboolean use_sit;
 
   operation = SIT_MOUNT_OPERATION (op);
-  use_gtk = (operation->priv->handler == NULL);
+  use_sit = (operation->priv->handler == NULL);
 
-  if (use_gtk)
-    sit_mount_operation_ask_question_do_gtk (operation, message, choices);
+  if (use_sit)
+    sit_mount_operation_ask_question_do_sit (operation, message, choices);
   else
     sit_mount_operation_ask_question_do_proxy (operation, message, choices);
 }
@@ -1146,32 +1146,32 @@ diff_sorted_arrays (GArray         *array1,
     }
 }
 
-static GdkTexture *
-render_paintable_to_texture (GdkPaintable *paintable)
+static SitTexture *
+render_paintable_to_texture (SitPaintable *paintable)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   int width, height;
   cairo_surface_t *surface;
   cairo_t *cr;
-  GdkTexture *texture;
+  SitTexture *texture;
 
-  width = gdk_paintable_get_intrinsic_width (paintable);
-  height = gdk_paintable_get_intrinsic_height (paintable);
+  width = sit_paintable_get_intrinsic_width (paintable);
+  height = sit_paintable_get_intrinsic_height (paintable);
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable, snapshot, width, height);
+  sit_paintable_snapshot (paintable, snapshot, width, height);
   node = sit_snapshot_free_to_node (snapshot);
 
   cr = cairo_create (surface);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_destroy (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
-  texture = gdk_texture_new_for_surface (surface);
+  texture = sit_texture_new_for_surface (surface);
   cairo_surface_destroy (surface);
 
   return texture;
@@ -1185,7 +1185,7 @@ struct _ProcessData
 {
   GObject parent;
 
-  GdkTexture *texture;
+  SitTexture *texture;
   char *name;
   GPid pid;
 };
@@ -1219,7 +1219,7 @@ process_data_class_init (ProcessDataClass *class)
 static ProcessData *
 process_data_new (const char *name,
                   GPid        pid,
-                  GdkTexture *texture)
+                  SitTexture *texture)
 {
   ProcessData *self;
 
@@ -1239,7 +1239,7 @@ add_pid_to_process_list_store (SitMountOperation              *mount_operation,
 {
   char *command_line;
   char *name;
-  GdkTexture *texture;
+  SitTexture *texture;
   char *markup;
 
   name = NULL;
@@ -1270,7 +1270,7 @@ add_pid_to_process_list_store (SitMountOperation              *mount_operation,
                                          24, 1,
                                          sit_widget_get_direction (SIT_WIDGET (mount_operation->priv->dialog)),
                                          0);
-      texture = render_paintable_to_texture (GDK_PAINTABLE (icon));
+      texture = render_paintable_to_texture (SIT_PAINTABLE (icon));
       g_object_unref (icon);
     }
 
@@ -1440,7 +1440,7 @@ bind_process_row (SitListItemFactory *factory,
   picture = sit_widget_get_first_child (box);
   label = sit_widget_get_next_sibling (picture);
 
-  sit_picture_set_paintable (SIT_PICTURE (picture), GDK_PAINTABLE (data->texture));
+  sit_picture_set_paintable (SIT_PICTURE (picture), SIT_PAINTABLE (data->texture));
   sit_label_set_markup (SIT_LABEL (label), data->name);
 }
 
@@ -1634,7 +1634,7 @@ sit_mount_operation_show_processes_do_proxy (SitMountOperation *operation,
 }
 
 static void
-sit_mount_operation_show_processes_do_gtk (SitMountOperation *op,
+sit_mount_operation_show_processes_do_sit (SitMountOperation *op,
                                            const char        *message,
                                            GArray            *processes,
                                            const char        *choices[])
@@ -1674,13 +1674,13 @@ sit_mount_operation_show_processes (GMountOperation *op,
 {
 
   SitMountOperation *operation;
-  gboolean use_gtk;
+  gboolean use_sit;
 
   operation = SIT_MOUNT_OPERATION (op);
-  use_gtk = (operation->priv->handler == NULL);
+  use_sit = (operation->priv->handler == NULL);
 
-  if (use_gtk)
-    sit_mount_operation_show_processes_do_gtk (operation, message, processes, choices);
+  if (use_sit)
+    sit_mount_operation_show_processes_do_sit (operation, message, processes, choices);
   else
     sit_mount_operation_show_processes_do_proxy (operation, message, processes, choices);
 }
@@ -1807,18 +1807,18 @@ sit_mount_operation_get_parent (SitMountOperation *op)
 /**
  * sit_mount_operation_set_display:
  * @op: a `SitMountOperation`
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Sets the display to show windows of the `SitMountOperation` on.
  */
 void
 sit_mount_operation_set_display (SitMountOperation *op,
-                                 GdkDisplay        *display)
+                                 SitDisplay        *display)
 {
   SitMountOperationPrivate *priv;
 
   g_return_if_fail (SIT_IS_MOUNT_OPERATION (op));
-  g_return_if_fail (GDK_IS_DISPLAY (display));
+  g_return_if_fail (SIT_IS_DISPLAY (display));
 
   priv = op->priv;
 
@@ -1845,7 +1845,7 @@ sit_mount_operation_set_display (SitMountOperation *op,
  *
  * Returns: (transfer none): the display on which windows of @op are shown
  */
-GdkDisplay *
+SitDisplay *
 sit_mount_operation_get_display (SitMountOperation *op)
 {
   SitMountOperationPrivate *priv;
@@ -1861,5 +1861,5 @@ sit_mount_operation_get_display (SitMountOperation *op)
   else if (priv->display)
     return priv->display;
   else
-    return gdk_display_get_default ();
+    return sit_display_get_default ();
 }

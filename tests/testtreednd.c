@@ -25,17 +25,17 @@ my_model_init (MyModel *object)
   sit_list_store_set_column_types (SIT_LIST_STORE (object), G_N_ELEMENTS (types), types);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 my_model_drag_data_get (SitTreeDragSource *source,
                         SitTreePath       *path)
 {
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitTreeIter iter;
   char *text;
 
   sit_tree_model_get_iter (SIT_TREE_MODEL (source), &iter, path);
   sit_tree_model_get (SIT_TREE_MODEL (source), &iter, 0, &text, -1);
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, text);
+  content = sit_content_provider_new_typed (G_TYPE_STRING, text);
   g_free (text);
 
   return content;
@@ -72,7 +72,7 @@ get_dragsource (void)
   SitTreeView *tv;
   SitCellRenderer *renderer;
   SitTreeViewColumn *column;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
 
   tv = (SitTreeView*) sit_tree_view_new ();
   renderer = sit_cell_renderer_text_new ();
@@ -80,9 +80,9 @@ get_dragsource (void)
   sit_tree_view_append_column (tv, column);
 
   sit_tree_view_set_model (tv, get_model ());
-  targets = gdk_content_formats_new_for_gtype (G_TYPE_STRING);
-  sit_tree_view_enable_model_drag_source (tv, GDK_BUTTON1_MASK, targets, GDK_ACTION_COPY);
-  gdk_content_formats_unref (targets);
+  targets = sit_content_formats_new_for_gtype (G_TYPE_STRING);
+  sit_tree_view_enable_model_drag_source (tv, SIT_BUTTON1_MASK, targets, SIT_ACTION_COPY);
+  sit_content_formats_unref (targets);
 
   return SIT_WIDGET (tv);
 }
@@ -106,7 +106,7 @@ get_droptarget (void)
   SitDropTarget *dest;
 
   label = sit_label_new ("Drop here");
-  dest = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY);
+  dest = sit_drop_target_new (G_TYPE_STRING, SIT_ACTION_COPY);
   g_signal_connect (dest, "drop", G_CALLBACK (drag_drop), NULL);
   sit_widget_add_controller (label, SIT_EVENT_CONTROLLER (dest));
 

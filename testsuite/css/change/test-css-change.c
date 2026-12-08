@@ -80,7 +80,7 @@ load_ui_file (GFile *file, gboolean generate)
 
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_path (provider, css_file);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_FORCE);
 
@@ -120,7 +120,7 @@ load_ui_file (GFile *file, gboolean generate)
   g_free (diff);
 
 out:
-  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
+  sit_style_context_remove_provider_for_display (sit_display_get_default (),
                                                  SIT_STYLE_PROVIDER (provider));
   g_object_unref (provider);
 

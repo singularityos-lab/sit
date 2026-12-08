@@ -3,10 +3,10 @@ import os
 import subprocess
 import gi
 
-gi.require_version('Gdk', '4.0')
-gi.require_version('Sit', '4.0')
+gi.require_version('Sit', '1')
+gi.require_version('Sit', '1')
 
-from gi.repository import GLib, GObject, Gdk, Sit
+from gi.repository import GLib, GObject, Sit, Sit
 from pydbus import SessionBus
 
 verbose = True
@@ -198,7 +198,7 @@ def launch_observer():
         print('launch observer')
 
     if display == None:
-        display = Gdk.Display.open(os.getenv('WAYLAND_DISPLAY'))
+        display = Sit.Display.open(os.getenv('WAYLAND_DISPLAY'))
 
     window = Sit.Window.new()
 
@@ -242,7 +242,7 @@ def launch_entry():
         print('launch entry')
 
     if display == None:
-        display = Gdk.Display.open(os.getenv('WAYLAND_DISPLAY'))
+        display = Sit.Display.open(os.getenv('WAYLAND_DISPLAY'))
 
     window = Sit.Window.new()
 
@@ -309,23 +309,23 @@ def basic_keyboard_tests():
 
         launch_observer()
 
-        key_press(Gdk.KEY_a)
-        expect_key_press(keyval=Gdk.KEY_a, state=0, timeout=100)
+        key_press(Sit.KEY_a)
+        expect_key_press(keyval=Sit.KEY_a, state=0, timeout=100)
 
-        key_release(Gdk.KEY_a)
-        expect_key_release(keyval=Gdk.KEY_a, state=0, timeout=100)
+        key_release(Sit.KEY_a)
+        expect_key_release(keyval=Sit.KEY_a, state=0, timeout=100)
 
-        key_press(Gdk.KEY_Control_L)
-        expect_key_press(keyval=Gdk.KEY_Control_L, state=0, timeout=100)
+        key_press(Sit.KEY_Control_L)
+        expect_key_press(keyval=Sit.KEY_Control_L, state=0, timeout=100)
 
-        key_press(Gdk.KEY_x)
-        expect_key_press(keyval=Gdk.KEY_x, state=Gdk.ModifierType.CONTROL_MASK, timeout=100)
+        key_press(Sit.KEY_x)
+        expect_key_press(keyval=Sit.KEY_x, state=Sit.ModifierType.CONTROL_MASK, timeout=100)
 
-        key_release(Gdk.KEY_Control_L)
-        expect_key_release(keyval=Gdk.KEY_Control_L, state=Gdk.ModifierType.CONTROL_MASK, timeout=100)
+        key_release(Sit.KEY_Control_L)
+        expect_key_release(keyval=Sit.KEY_Control_L, state=Sit.ModifierType.CONTROL_MASK, timeout=100)
 
-        key_release(Gdk.KEY_x)
-        expect_key_release(keyval=Gdk.KEY_x, state=0, timeout=100)
+        key_release(Sit.KEY_x)
+        expect_key_release(keyval=Sit.KEY_x, state=0, timeout=100)
 
         stop_observer()
     except AssertionError as e:
@@ -336,14 +336,14 @@ def quick_typing_test():
     try:
         launch_entry()
 
-        key_press(Gdk.KEY_T)
-        key_release(Gdk.KEY_T)
-        key_press(Gdk.KEY_e)
-        key_release(Gdk.KEY_e)
-        key_press(Gdk.KEY_s)
-        key_release(Gdk.KEY_s)
-        key_press(Gdk.KEY_t)
-        key_release(Gdk.KEY_t)
+        key_press(Sit.KEY_T)
+        key_release(Sit.KEY_T)
+        key_press(Sit.KEY_e)
+        key_release(Sit.KEY_e)
+        key_press(Sit.KEY_s)
+        key_release(Sit.KEY_s)
+        key_press(Sit.KEY_t)
+        key_release(Sit.KEY_t)
 
         wait(100)
         expect_entry_text('Test')
@@ -406,13 +406,13 @@ def launch_drag_source(value):
         print('launch drag source')
 
     if display == None:
-        display = Gdk.Display.open(os.getenv('WAYLAND_DISPLAY'))
+        display = Sit.Display.open(os.getenv('WAYLAND_DISPLAY'))
 
     ds_window = Sit.Window.new()
     ds_window.set_title('Drag Source')
 
     ds = Sit.DragSource.new()
-    ds.set_content(Gdk.ContentProvider.new_for_value(value))
+    ds.set_content(Sit.ContentProvider.new_for_value(value))
     ds_window.add_controller(ds)
     ds.connect('drag-begin', drag_begin)
 
@@ -463,12 +463,12 @@ def launch_drop_target():
         print('launch drop target')
 
     if display == None:
-        display = Gdk.Display.open(os.getenv('WAYLAND_DISPLAY'))
+        display = Sit.Display.open(os.getenv('WAYLAND_DISPLAY'))
 
     dt_window = Sit.Window.new()
     dt_window.set_title('Drop Target')
 
-    controller = Sit.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.COPY)
+    controller = Sit.DropTarget.new(GObject.TYPE_STRING, Sit.DragAction.COPY)
     dt_window.add_controller(controller)
     controller.connect('drop', do_drop)
 
@@ -576,8 +576,8 @@ def mutter_appeared(name):
     session.Start()
 
     # work around lack of initial devices
-    key_press(Gdk.KEY_Control_L)
-    key_release(Gdk.KEY_Control_L)
+    key_press(Sit.KEY_Control_L)
+    key_release(Sit.KEY_Control_L)
     pointer_move(-100, -100)
 
     run_commands()

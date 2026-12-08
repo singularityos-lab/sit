@@ -33,7 +33,7 @@ G_DECLARE_FINAL_TYPE (SitAccessKitContext, sit_accesskit_context, SIT, ACCESSKIT
 SitATContext *
 sit_accesskit_create_context (SitAccessibleRole  accessible_role,
                               SitAccessible     *accessible,
-                              GdkDisplay        *display);
+                              SitDisplay        *display);
 
 guint32
 sit_accesskit_context_get_id (SitAccessKitContext *self);

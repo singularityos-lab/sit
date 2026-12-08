@@ -22,7 +22,7 @@
 G_BEGIN_DECLS
 
 G_MODULE_EXPORT
-GdkTexture *            reftest_compare_textures        (GdkTexture             *texture1,
-                                                         GdkTexture             *texture2);
+SitTexture *            reftest_compare_textures        (SitTexture             *texture1,
+                                                         SitTexture             *texture2);
 
 G_END_DECLS

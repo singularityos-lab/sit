@@ -221,8 +221,8 @@ on_draw (SitDrawingArea *da,
 
       if (displayed_frame->frame_counter == 0)
         {
-          GdkFrameClock *frame_clock = sit_widget_get_frame_clock (window);
-          displayed_frame->frame_counter = gdk_frame_clock_get_frame_counter (frame_clock);
+          SitFrameClock *frame_clock = sit_widget_get_frame_clock (window);
+          displayed_frame->frame_counter = sit_frame_clock_get_frame_counter (frame_clock);
         }
     }
 }
@@ -230,7 +230,7 @@ on_draw (SitDrawingArea *da,
 static void
 collect_old_frames (void)
 {
-  GdkFrameClock *frame_clock = sit_widget_get_frame_clock (window);
+  SitFrameClock *frame_clock = sit_widget_get_frame_clock (window);
   GList *l, *l_next;
 
   for (l = past_frames; l; l = l_next)
@@ -239,16 +239,16 @@ collect_old_frames (void)
       gboolean remove = FALSE;
       l_next = l->next;
 
-      GdkFrameTimings *timings = gdk_frame_clock_get_timings (frame_clock,
+      SitFrameTimings *timings = sit_frame_clock_get_timings (frame_clock,
                                                               frame_data->frame_counter);
       if (timings == NULL)
         {
           remove = TRUE;
         }
-      else if (gdk_frame_timings_get_complete (timings))
+      else if (sit_frame_timings_get_complete (timings))
         {
-          gint64 presentation_time = gdk_frame_timings_get_predicted_presentation_time (timings);
-          gint64 refresh_interval = gdk_frame_timings_get_refresh_interval (timings);
+          gint64 presentation_time = sit_frame_timings_get_predicted_presentation_time (timings);
+          gint64 refresh_interval = sit_frame_timings_get_refresh_interval (timings);
 
           if (pll &&
               presentation_time && refresh_interval &&
@@ -301,19 +301,19 @@ print_statistics (void)
 }
 
 static void
-on_update (GdkFrameClock *frame_clock,
+on_update (SitFrameClock *frame_clock,
            gpointer       data)
 {
-  GdkFrameTimings *timings = gdk_frame_clock_get_current_timings (frame_clock);
-  gint64 frame_time = gdk_frame_timings_get_frame_time (timings);
-  gint64 predicted_presentation_time = gdk_frame_timings_get_predicted_presentation_time (timings);
+  SitFrameTimings *timings = sit_frame_clock_get_current_timings (frame_clock);
+  gint64 frame_time = sit_frame_timings_get_frame_time (timings);
+  gint64 predicted_presentation_time = sit_frame_timings_get_predicted_presentation_time (timings);
   gint64 refresh_interval;
   FrameData *pending_frame;
 
   if (clock_time_base == 0)
     clock_time_base = frame_time + PRE_BUFFER_TIME;
 
-  gdk_frame_clock_get_refresh_info (frame_clock, frame_time,
+  sit_frame_clock_get_refresh_info (frame_clock, frame_time,
                                     &refresh_interval, NULL);
 
   pending_frame = peek_pending_frame ();
@@ -346,7 +346,7 @@ on_update (GdkFrameClock *frame_clock,
       g_assert (displayed_frame);
       displayed_frame->clock_time = stream_time_to_clock_time (displayed_frame->stream_time);
 
-      displayed_frame->frame_counter = gdk_frame_timings_get_frame_counter (timings);
+      displayed_frame->frame_counter = sit_frame_timings_get_frame_counter (timings);
       variable_add (&time_factor_stats, time_factor);
 
       collect_old_frames ();
@@ -378,7 +378,7 @@ main(int argc, char **argv)
 {
   SitWidget *da;
   GError *error = NULL;
-  GdkFrameClock *frame_clock;
+  SitFrameClock *frame_clock;
   GOptionContext *context;
   gboolean done = FALSE;
 
@@ -415,7 +415,7 @@ main(int argc, char **argv)
   frame_clock = sit_widget_get_frame_clock (window);
   g_signal_connect (frame_clock, "update",
                     G_CALLBACK (on_update), NULL);
-  gdk_frame_clock_begin_updating (frame_clock);
+  sit_frame_clock_begin_updating (frame_clock);
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

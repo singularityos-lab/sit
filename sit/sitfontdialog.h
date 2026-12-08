@@ -22,7 +22,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 #include <sit/sitfilter.h>
 
@@ -30,48 +30,48 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FONT_DIALOG (sit_font_dialog_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitFontDialog, sit_font_dialog, SIT, FONT_DIALOG, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFontDialog *  sit_font_dialog_new           (void);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *     sit_font_dialog_get_title     (SitFontDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_set_title     (SitFontDialog        *self,
                                                 const char           *title);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_font_dialog_get_modal     (SitFontDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_set_modal     (SitFontDialog        *self,
                                                 gboolean              modal);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoLanguage *  sit_font_dialog_get_language  (SitFontDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_set_language  (SitFontDialog        *self,
                                                 PangoLanguage        *language);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoFontMap *   sit_font_dialog_get_font_map  (SitFontDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_set_font_map  (SitFontDialog        *self,
                                                 PangoFontMap         *fontmap);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFilter *      sit_font_dialog_get_filter    (SitFontDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_set_filter    (SitFontDialog        *self,
                                                 SitFilter            *filter);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_choose_family (SitFontDialog        *self,
                                                 SitWindow            *parent,
                                                 PangoFontFamily      *initial_value,
@@ -79,14 +79,14 @@ void             sit_font_dialog_choose_family (SitFontDialog        *self,
                                                 GAsyncReadyCallback   callback,
                                                 gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoFontFamily *
                  sit_font_dialog_choose_family_finish
                                                (SitFontDialog         *self,
                                                 GAsyncResult          *result,
                                                 GError               **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_choose_face   (SitFontDialog        *self,
                                                 SitWindow            *parent,
                                                 PangoFontFace        *initial_value,
@@ -94,13 +94,13 @@ void             sit_font_dialog_choose_face   (SitFontDialog        *self,
                                                 GAsyncReadyCallback   callback,
                                                 gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoFontFace *  sit_font_dialog_choose_face_finish
                                                (SitFontDialog         *self,
                                                 GAsyncResult          *result,
                                                 GError               **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_choose_font   (SitFontDialog        *self,
                                                 SitWindow            *parent,
                                                 PangoFontDescription *initial_value,
@@ -108,14 +108,14 @@ void             sit_font_dialog_choose_font   (SitFontDialog        *self,
                                                 GAsyncReadyCallback   callback,
                                                 gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoFontDescription *
                  sit_font_dialog_choose_font_finish
                                                (SitFontDialog         *self,
                                                 GAsyncResult          *result,
                                                 GError               **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_choose_font_and_features
                                                (SitFontDialog        *self,
                                                 SitWindow            *parent,
@@ -124,7 +124,7 @@ void             sit_font_dialog_choose_font_and_features
                                                 GAsyncReadyCallback   callback,
                                                 gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean        sit_font_dialog_choose_font_and_features_finish
                                                (SitFontDialog         *self,
                                                 GAsyncResult          *result,

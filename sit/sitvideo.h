@@ -31,51 +31,51 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_VIDEO         (sit_video_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitVideo, sit_video, SIT, VIDEO, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_video_new                           (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_video_new_for_media_stream          (SitMediaStream         *stream);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_video_new_for_file                  (GFile                  *file);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_video_new_for_filename              (const char             *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_video_new_for_resource              (const char             *resource_path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *sit_video_get_media_stream              (SitVideo               *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_media_stream              (SitVideo               *self,
                                                          SitMediaStream         *stream);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GFile *         sit_video_get_file                      (SitVideo               *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_file                      (SitVideo               *self,
                                                          GFile                  *file);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_filename                  (SitVideo               *self,
                                                          const char             *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_resource                  (SitVideo               *self,
                                                          const char             *resource_path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_video_get_autoplay                  (SitVideo               *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_autoplay                  (SitVideo               *self,
                                                          gboolean                autoplay);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_video_get_loop                      (SitVideo               *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_video_set_loop                      (SitVideo               *self,
                                                          gboolean                loop);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitGraphicsOffloadEnabled
                 sit_video_get_graphics_offload          (SitVideo               *self);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void            sit_video_set_graphics_offload          (SitVideo               *self,
                                                          SitGraphicsOffloadEnabled enabled);
 

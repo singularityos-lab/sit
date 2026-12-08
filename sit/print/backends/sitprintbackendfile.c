@@ -587,7 +587,7 @@ file_printer_output_file_format_changed (SitPrinterOption    *format_option,
     return;
 
   uri_option = sit_printer_option_set_lookup (data->set,
-                                              "gtk-main-page-custom-input");
+                                              "sit-main-page-custom-input");
 
   if (uri_option && uri_option->value)
     {
@@ -653,7 +653,7 @@ file_printer_get_options (SitPrinter           *printer,
 
   set = sit_printer_option_set_new ();
 
-  option = sit_printer_option_new ("gtk-n-up", _("Pages per _sheet:"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+  option = sit_printer_option_new ("sit-n-up", _("Pages per _sheet:"), SIT_PRINTER_OPTION_TYPE_PICKONE);
   sit_printer_option_choices_from_array (option, G_N_ELEMENTS (n_up),
                                          n_up, n_up /* FIXME i18n (localised digits)! */);
   if (settings)
@@ -723,7 +723,7 @@ file_printer_get_options (SitPrinter           *printer,
 
   uri = output_file_from_settings (settings, supported_formats[current_format]);
 
-  option = sit_printer_option_new ("gtk-main-page-custom-input", _("File"), 
+  option = sit_printer_option_new ("sit-main-page-custom-input", _("File"), 
 				   SIT_PRINTER_OPTION_TYPE_FILESAVE);
   sit_printer_option_set_activates_default (option, TRUE);
   sit_printer_option_set (option, uri);
@@ -764,18 +764,18 @@ file_printer_get_settings_from_options (SitPrinter          *printer,
 {
   SitPrinterOption *option;
 
-  option = sit_printer_option_set_lookup (options, "gtk-main-page-custom-input");
+  option = sit_printer_option_set_lookup (options, "sit-main-page-custom-input");
   sit_print_settings_set (settings, SIT_PRINT_SETTINGS_OUTPUT_URI, option->value);
 
   option = sit_printer_option_set_lookup (options, "output-file-format");
   if (option)
     sit_print_settings_set (settings, SIT_PRINT_SETTINGS_OUTPUT_FILE_FORMAT, option->value);
 
-  option = sit_printer_option_set_lookup (options, "gtk-n-up");
+  option = sit_printer_option_set_lookup (options, "sit-n-up");
   if (option)
     sit_print_settings_set (settings, SIT_PRINT_SETTINGS_NUMBER_UP, option->value);
 
-  option = sit_printer_option_set_lookup (options, "gtk-n-up-layout");
+  option = sit_printer_option_set_lookup (options, "sit-n-up-layout");
   if (option)
     sit_print_settings_set (settings, SIT_PRINT_SETTINGS_NUMBER_UP_LAYOUT, option->value);
 }

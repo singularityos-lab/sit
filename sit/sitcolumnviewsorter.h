@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitsorter.h>
 #include <sit/sitcolumnviewcolumn.h>
 
@@ -31,19 +31,19 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_COLUMN_VIEW_SORTER             (sit_column_view_sorter_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitColumnViewSorter, sit_column_view_sorter, SIT, COLUMN_VIEW_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitColumnViewColumn *   sit_column_view_sorter_get_primary_sort_column (SitColumnViewSorter *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitSortType             sit_column_view_sorter_get_primary_sort_order  (SitColumnViewSorter *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 guint                   sit_column_view_sorter_get_n_sort_columns      (SitColumnViewSorter *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitColumnViewColumn *   sit_column_view_sorter_get_nth_sort_column     (SitColumnViewSorter *self,
                                                                         guint                position,
                                                                         SitSortType         *sort_order);

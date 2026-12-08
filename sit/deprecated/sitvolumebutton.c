@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -48,7 +48,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *   <img alt="An example SitVolumeButton" src="volumebutton.png">
  * </picture>
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 
 typedef struct _SitVolumeButtonClass  SitVolumeButtonClass;
@@ -174,7 +174,7 @@ sit_volume_button_class_init (SitVolumeButtonClass *klass)
    * Note that if the symbolic icons are not available in your installed
    * theme, then the normal (potentially colorful) icons will be used.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class,
                                    PROP_SYMBOLIC,
@@ -184,7 +184,7 @@ sit_volume_button_class_init (SitVolumeButtonClass *klass)
 
   /* Bind class to template
    */
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitvolumebutton.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitvolumebutton.ui");
   sit_widget_class_bind_template_callback (widget_class, cb_query_tooltip);
   sit_widget_class_bind_template_callback (widget_class, cb_value_changed);
 }
@@ -208,7 +208,7 @@ sit_volume_button_init (SitVolumeButton *button)
  *
  * Returns: a new `SitVolumeButton`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_volume_button_new (void)

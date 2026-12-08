@@ -19,7 +19,7 @@
 #pragma once
 
 #include <sit/sitfilefilter.h>
-#include <gdk/gdkconfig.h>
+#include <sit/display/sitdisplayconfig.h>
 
 
 

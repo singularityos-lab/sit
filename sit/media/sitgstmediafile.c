@@ -32,7 +32,7 @@ struct _SitGstMediaFile
 
   GstPlay *play;
   GstPlaySignalAdapter *play_adapter;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   GstElement *playbin;
 };
 
@@ -48,49 +48,49 @@ static GQuark loop_quark;
 static GQuark source_quark;
 
 static void
-sit_gst_media_file_paintable_snapshot (GdkPaintable *paintable,
-                                       GdkSnapshot  *snapshot,
+sit_gst_media_file_paintable_snapshot (SitPaintable *paintable,
+                                       SitSnapshotBase  *snapshot,
                                        double        width,
                                        double        height)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
 
-  gdk_paintable_snapshot (self->paintable, snapshot, width, height);
+  sit_paintable_snapshot (self->paintable, snapshot, width, height);
 }
 
-static GdkPaintable *
-sit_gst_media_file_paintable_get_current_image (GdkPaintable *paintable)
+static SitPaintable *
+sit_gst_media_file_paintable_get_current_image (SitPaintable *paintable)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
 
-  return gdk_paintable_get_current_image (self->paintable);
-}
-
-static int
-sit_gst_media_file_paintable_get_intrinsic_width (GdkPaintable *paintable)
-{
-  SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
-
-  return gdk_paintable_get_intrinsic_width (self->paintable);
+  return sit_paintable_get_current_image (self->paintable);
 }
 
 static int
-sit_gst_media_file_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_gst_media_file_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
 
-  return gdk_paintable_get_intrinsic_height (self->paintable);
+  return sit_paintable_get_intrinsic_width (self->paintable);
 }
 
-static double sit_gst_media_file_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+static int
+sit_gst_media_file_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
 
-  return gdk_paintable_get_intrinsic_aspect_ratio (self->paintable);
+  return sit_paintable_get_intrinsic_height (self->paintable);
+}
+
+static double sit_gst_media_file_paintable_get_intrinsic_aspect_ratio (SitPaintable *paintable)
+{
+  SitGstMediaFile *self = SIT_GST_MEDIA_FILE (paintable);
+
+  return sit_paintable_get_intrinsic_aspect_ratio (self->paintable);
 };
 
 static void
-sit_gst_media_file_paintable_init (GdkPaintableInterface *iface)
+sit_gst_media_file_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_gst_media_file_paintable_snapshot;
   iface->get_current_image = sit_gst_media_file_paintable_get_current_image;
@@ -100,7 +100,7 @@ sit_gst_media_file_paintable_init (GdkPaintableInterface *iface)
 }
 
 SIT_DEFINE_BUILTIN_MODULE_TYPE_WITH_CODE (SitGstMediaFile, sit_gst_media_file, SIT_TYPE_MEDIA_FILE,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 sit_gst_media_file_paintable_init);
                          g_io_extension_point_implement (SIT_MEDIA_FILE_EXTENSION_POINT_NAME,
                                                          g_define_type_id,
@@ -156,9 +156,9 @@ static void
 sit_gst_media_file_about_to_finish_cb (GstElement *playbin,
                                       gpointer    data)
 {
-  /* This signal runs on a streaming thread, so don't access GTK objects. */
+  /* This signal runs on a streaming thread, so don't access SIT objects. */
   if (g_object_get_qdata (G_OBJECT (playbin), loop_quark))
-    g_object_set (playbin, "uri", "gtk-media-stream://", NULL);
+    g_object_set (playbin, "uri", "sit-media-stream://", NULL);
 }
 
 static void
@@ -342,7 +342,7 @@ sit_gst_media_file_open (SitMediaFile *media_file)
   g_object_set_qdata_full (G_OBJECT (self->playbin), source_quark,
                           g_object_ref (source), g_object_unref);
 
-  gst_play_set_uri (self->play, "gtk-media-stream://");
+  gst_play_set_uri (self->play, "sit-media-stream://");
 
   gst_play_pause (self->play);
 }
@@ -387,7 +387,7 @@ sit_gst_media_file_seek (SitMediaStream *stream,
 
 static void
 sit_gst_media_file_realize (SitMediaStream *stream,
-                            GdkSurface     *surface)
+                            SitSurface     *surface)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (stream);
 
@@ -396,7 +396,7 @@ sit_gst_media_file_realize (SitMediaStream *stream,
 
 static void
 sit_gst_media_file_unrealize (SitMediaStream *stream,
-                              GdkSurface     *surface)
+                              SitSurface     *surface)
 {
   SitGstMediaFile *self = SIT_GST_MEDIA_FILE (stream);
 
@@ -411,8 +411,8 @@ sit_gst_media_file_dispose (GObject *object)
   sit_gst_media_file_destroy_play (self);
   if (self->paintable)
     {
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_size, self);
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_contents, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_size, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_contents, self);
       g_clear_object (&self->paintable);
     }
 
@@ -426,8 +426,8 @@ sit_gst_media_file_class_init (SitGstMediaFileClass *klass)
   SitMediaStreamClass *stream_class = SIT_MEDIA_STREAM_CLASS (klass);
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  loop_quark = g_quark_from_static_string ("gtk-gst-loop");
-  source_quark = g_quark_from_static_string ("gtk-gst-source");
+  loop_quark = g_quark_from_static_string ("sit-gst-loop");
+  source_quark = g_quark_from_static_string ("sit-gst-source");
 
   gst_element_register (NULL, "SitGstBin", GST_RANK_PRIMARY, SIT_TYPE_GST_BIN);
 
@@ -448,6 +448,6 @@ static void
 sit_gst_media_file_init (SitGstMediaFile *self)
 {
   self->paintable = sit_gst_paintable_new ();
-  g_signal_connect_swapped (self->paintable, "invalidate-size", G_CALLBACK (gdk_paintable_invalidate_size), self);
-  g_signal_connect_swapped (self->paintable, "invalidate-contents", G_CALLBACK (gdk_paintable_invalidate_contents), self);
+  g_signal_connect_swapped (self->paintable, "invalidate-size", G_CALLBACK (sit_paintable_invalidate_size), self);
+  g_signal_connect_swapped (self->paintable, "invalidate-contents", G_CALLBACK (sit_paintable_invalidate_contents), self);
 }

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -89,96 +89,96 @@ typedef enum
 } SitPolicyType;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_scrolled_window_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_scrolled_window_new               (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_hadjustment   (SitScrolledWindow *scrolled_window,
                                                       SitAdjustment     *hadjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_vadjustment   (SitScrolledWindow *scrolled_window,
                                                       SitAdjustment     *vadjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment* sit_scrolled_window_get_hadjustment   (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment* sit_scrolled_window_get_vadjustment   (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_scrolled_window_get_hscrollbar    (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_scrolled_window_get_vscrollbar    (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_policy        (SitScrolledWindow *scrolled_window,
                                                       SitPolicyType      hscrollbar_policy,
                                                       SitPolicyType      vscrollbar_policy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_get_policy        (SitScrolledWindow *scrolled_window,
                                                       SitPolicyType     *hscrollbar_policy,
                                                       SitPolicyType     *vscrollbar_policy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_placement     (SitScrolledWindow *scrolled_window,
                                                       SitCornerType      window_placement);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_unset_placement   (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCornerType  sit_scrolled_window_get_placement     (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_has_frame     (SitScrolledWindow *scrolled_window,
                                                       gboolean           has_frame);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_scrolled_window_get_has_frame     (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_scrolled_window_get_min_content_width  (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_min_content_width  (SitScrolledWindow *scrolled_window,
                                                            int                width);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_scrolled_window_get_min_content_height (SitScrolledWindow *scrolled_window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_min_content_height (SitScrolledWindow *scrolled_window,
                                                            int                height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_kinetic_scrolling  (SitScrolledWindow *scrolled_window,
                                                            gboolean           kinetic_scrolling);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_scrolled_window_get_kinetic_scrolling  (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_overlay_scrolling  (SitScrolledWindow *scrolled_window,
                                                            gboolean           overlay_scrolling);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_scrolled_window_get_overlay_scrolling (SitScrolledWindow   *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_max_content_width  (SitScrolledWindow *scrolled_window,
                                                            int                width);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_scrolled_window_get_max_content_width  (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_max_content_height (SitScrolledWindow *scrolled_window,
                                                            int                height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_scrolled_window_get_max_content_height (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_propagate_natural_width  (SitScrolledWindow *scrolled_window,
                                                                  gboolean           propagate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_scrolled_window_get_propagate_natural_width  (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_propagate_natural_height (SitScrolledWindow *scrolled_window,
                                                                  gboolean           propagate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_scrolled_window_get_propagate_natural_height (SitScrolledWindow *scrolled_window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrolled_window_set_child        (SitScrolledWindow *scrolled_window,
                                                      SitWidget         *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget     *sit_scrolled_window_get_child        (SitScrolledWindow *scrolled_window);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitScrolledWindow, g_object_unref)

@@ -33,8 +33,8 @@ target_destroyed (gpointer  data,
 SitPointerFocus *
 sit_pointer_focus_new (SitWindow        *toplevel,
                        SitWidget        *widget,
-                       GdkDevice        *device,
-                       GdkEventSequence *sequence,
+                       SitDevice        *device,
+                       SitEventSequence *sequence,
                        double            x,
                        double            y)
 {

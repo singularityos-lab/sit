@@ -33,7 +33,7 @@
 #include "sittext.h"
 #include "sitnative.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdkprofilerprivate.h"
+#include "sit/display/sitprofilerprivate.h"
 #include "sitmain.h"
 #include "sitprivate.h"
 
@@ -186,11 +186,11 @@ sit_emoji_chooser_child_class_init (SitEmojiChooserChildClass *class)
   sit_widget_class_install_action (widget_class, "menu.popup", NULL, sit_emoji_chooser_child_popup_menu);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 
@@ -414,17 +414,17 @@ add_recent_item (SitEmojiChooser *chooser,
 static gboolean
 should_close (SitEmojiChooser *chooser)
 {
-  GdkDisplay *display;
-  GdkSeat *seat;
-  GdkDevice *device;
-  GdkModifierType state;
+  SitDisplay *display;
+  SitSeat *seat;
+  SitDevice *device;
+  SitModifierType state;
 
   display = sit_widget_get_display (SIT_WIDGET (chooser));
-  seat = gdk_display_get_default_seat (display);
-  device = gdk_seat_get_keyboard (seat);
-  state = gdk_device_get_modifier_state (device);
+  seat = sit_display_get_default_seat (display);
+  device = sit_seat_get_keyboard (seat);
+  state = sit_device_get_modifier_state (device);
 
-  return (state & GDK_CONTROL_MASK) == 0;
+  return (state & SIT_CONTROL_MASK) == 0;
 }
 
 static void
@@ -633,7 +633,7 @@ get_emoji_data_by_language (const char *lang)
   char *path;
   GError *error = NULL;
 
-  path = g_strconcat ("/org/gtk/libgtk/emoji/", lang, ".data", NULL);
+  path = g_strconcat ("/org/sinty/sit/emoji/", lang, ".data", NULL);
   bytes = g_resources_lookup_data (path, 0, &error);
   if (bytes)
     {
@@ -777,7 +777,7 @@ populate_emoji_chooser (gpointer data)
       now = g_get_monotonic_time ();
       if (now > start + 200) /* 2 ms */
         {
-          gdk_profiler_add_mark (start * 1000, (now - start) * 1000, "Emojichooser populate", NULL);
+          sit_profiler_add_mark (start * 1000, (now - start) * 1000, "Emojichooser populate", NULL);
           return G_SOURCE_CONTINUE;
         }
     }
@@ -787,7 +787,7 @@ populate_emoji_chooser (gpointer data)
   chooser->box = NULL;
   chooser->populate_idle = 0;
 
-  gdk_profiler_end_mark (start, "Emojichooser populate (finish)", NULL);
+  sit_profiler_end_mark (start, "Emojichooser populate (finish)", NULL);
 
   return G_SOURCE_REMOVE;
 }
@@ -1061,7 +1061,7 @@ sit_emoji_chooser_init (SitEmojiChooser *chooser)
   populate_recent_section (chooser);
 
   chooser->populate_idle = g_idle_add (populate_emoji_chooser, chooser);
-  gdk_source_set_static_name_by_id (chooser->populate_idle, "[gtk] populate_emoji_chooser");
+  sit_source_set_static_name_by_id (chooser->populate_idle, "[sit] populate_emoji_chooser");
 }
 
 static void
@@ -1328,7 +1328,7 @@ sit_emoji_chooser_class_init (SitEmojiChooserClass *klass)
                                         NULL,
                                         G_TYPE_NONE, 1, G_TYPE_STRING|G_SIGNAL_TYPE_STATIC_SCOPE);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitemojichooser.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitemojichooser.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitEmojiChooser, search_entry);
   sit_widget_class_bind_template_child (widget_class, SitEmojiChooser, stack);
@@ -1389,9 +1389,9 @@ sit_emoji_chooser_class_init (SitEmojiChooserClass *klass)
   sit_widget_class_install_action (widget_class, "scroll.section", "i",
                                    sit_emoji_chooser_scroll_section);
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_n, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_n, SIT_CONTROL_MASK,
                                        "scroll.section", "i", 1);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_p, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_p, SIT_CONTROL_MASK,
                                        "scroll.section", "i", -1);
 }
 

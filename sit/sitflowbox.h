@@ -80,93 +80,93 @@ struct _SitFlowBoxChildClass
 typedef SitWidget * (*SitFlowBoxCreateWidgetFunc) (gpointer item,
                                                    gpointer  user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_flow_box_child_get_type            (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*            sit_flow_box_child_new                 (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_child_set_child          (SitFlowBoxChild *self,
                                                              SitWidget       *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_flow_box_child_get_child          (SitFlowBoxChild *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_flow_box_child_get_index           (SitFlowBoxChild *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_flow_box_child_is_selected         (SitFlowBoxChild *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_child_changed             (SitFlowBoxChild *child);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_flow_box_get_type                  (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget            *sit_flow_box_new                       (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_bind_model                (SitFlowBox                 *box,
                                                               GListModel                 *model,
                                                               SitFlowBoxCreateWidgetFunc  create_widget_func,
                                                               gpointer                    user_data,
                                                               GDestroyNotify              user_data_free_func);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_homogeneous           (SitFlowBox           *box,
                                                               gboolean              homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_flow_box_get_homogeneous           (SitFlowBox           *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_row_spacing           (SitFlowBox           *box,
                                                               guint                 spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                 sit_flow_box_get_row_spacing           (SitFlowBox           *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_column_spacing        (SitFlowBox           *box,
                                                               guint                 spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                 sit_flow_box_get_column_spacing        (SitFlowBox           *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_min_children_per_line (SitFlowBox           *box,
                                                               guint                 n_children);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                 sit_flow_box_get_min_children_per_line (SitFlowBox           *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_max_children_per_line (SitFlowBox           *box,
                                                               guint                 n_children);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                 sit_flow_box_get_max_children_per_line (SitFlowBox           *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_activate_on_single_click (SitFlowBox        *box,
                                                                  gboolean           single);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_flow_box_get_activate_on_single_click (SitFlowBox        *box);
 
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 void                  sit_flow_box_prepend                      (SitFlowBox        *self,
                                                                  SitWidget         *child);
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 void                  sit_flow_box_append                       (SitFlowBox        *self,
                                                                  SitWidget         *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_insert                       (SitFlowBox        *box,
                                                                  SitWidget         *widget,
                                                                  int                position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_remove                       (SitFlowBox        *box,
                                                                  SitWidget         *widget);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                  sit_flow_box_remove_all                   (SitFlowBox        *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFlowBoxChild      *sit_flow_box_get_child_at_index           (SitFlowBox        *box,
                                                                  int                idx);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFlowBoxChild      *sit_flow_box_get_child_at_pos             (SitFlowBox        *box,
                                                                  int                x,
                                                                  int                y);
@@ -175,55 +175,55 @@ typedef void (* SitFlowBoxForeachFunc) (SitFlowBox      *box,
                                         SitFlowBoxChild *child,
                                         gpointer         user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_selected_foreach             (SitFlowBox        *box,
                                                                  SitFlowBoxForeachFunc func,
                                                                  gpointer           data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList                *sit_flow_box_get_selected_children        (SitFlowBox        *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_select_child                 (SitFlowBox        *box,
                                                                  SitFlowBoxChild   *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_unselect_child               (SitFlowBox        *box,
                                                                  SitFlowBoxChild   *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_select_all                   (SitFlowBox        *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_unselect_all                 (SitFlowBox        *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_selection_mode           (SitFlowBox        *box,
                                                                  SitSelectionMode   mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionMode      sit_flow_box_get_selection_mode           (SitFlowBox        *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_hadjustment              (SitFlowBox        *box,
                                                                  SitAdjustment     *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_vadjustment              (SitFlowBox        *box,
                                                                  SitAdjustment     *adjustment);
 
 typedef gboolean (*SitFlowBoxFilterFunc) (SitFlowBoxChild *child,
                                           gpointer         user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_filter_func              (SitFlowBox        *box,
                                                                  SitFlowBoxFilterFunc filter_func,
                                                                  gpointer             user_data,
                                                                  GDestroyNotify       destroy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_invalidate_filter            (SitFlowBox        *box);
 
 typedef int (*SitFlowBoxSortFunc) (SitFlowBoxChild *child1,
                                    SitFlowBoxChild *child2,
                                    gpointer         user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_set_sort_func                (SitFlowBox        *box,
                                                                  SitFlowBoxSortFunc  sort_func,
                                                                  gpointer            user_data,
                                                                  GDestroyNotify      destroy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_flow_box_invalidate_sort              (SitFlowBox         *box);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFlowBox, g_object_unref)

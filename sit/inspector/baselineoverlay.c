@@ -40,7 +40,7 @@ recurse_child_widgets (SitWidget   *widget,
 
   if (baseline != -1)
     {
-      GdkRGBA red = {1, 0, 0, 1};
+      SitRGBA red = {1, 0, 0, 1};
       graphene_rect_t bounds;
       int width;
 
@@ -80,7 +80,7 @@ recurse_child_widgets (SitWidget   *widget,
 static void
 sit_baseline_overlay_snapshot (SitInspectorOverlay *overlay,
                                SitSnapshot         *snapshot,
-                               GskRenderNode       *node,
+                               SitRenderNode       *node,
                                SitWidget           *widget)
 {
   recurse_child_widgets (widget, snapshot);

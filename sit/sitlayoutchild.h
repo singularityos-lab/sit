@@ -10,7 +10,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_LAYOUT_CHILD (sit_layout_child_get_type())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitLayoutChild, sit_layout_child, SIT, LAYOUT_CHILD, GObject)
 
 struct _SitLayoutChildClass
@@ -19,9 +19,9 @@ struct _SitLayoutChildClass
   GObjectClass parent_class;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_layout_child_get_layout_manager     (SitLayoutChild *layout_child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_layout_child_get_child_widget       (SitLayoutChild *layout_child);
 
 G_END_DECLS

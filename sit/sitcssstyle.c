@@ -23,7 +23,7 @@
 #include "sitcssstyleprivate.h"
 
 #include "sitcssanimationprivate.h"
-#include "gsk/gsksymbolicpaintable.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "sitcssarrayvalueprivate.h"
 #include "sitcsscustompropertypoolprivate.h"
 #include "sitcssenumvalueprivate.h"
@@ -715,8 +715,8 @@ sit_css_style_get_pango_attributes (SitCssStyle *style)
   PangoAttrList *attrs = NULL;
   SitTextDecorationLine decoration_line;
   SitTextDecorationStyle decoration_style;
-  const GdkRGBA *color;
-  const GdkRGBA *decoration_color;
+  const SitRGBA *color;
+  const SitRGBA *decoration_color;
   gboolean has_decoration_color;
   double letter_spacing;
 
@@ -727,7 +727,7 @@ sit_css_style_get_pango_attributes (SitCssStyle *style)
   color = sit_css_color_value_get_rgba (style->used->color);
   decoration_color = sit_css_color_value_get_rgba (style->used->text_decoration_color);
 
-  has_decoration_color = !gdk_rgba_equal (color, decoration_color);
+  has_decoration_color = !sit_rgba_equal (color, decoration_color);
 
   if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_UNDERLINE)
     {
@@ -875,7 +875,7 @@ sit_css_style_get_pango_font (SitCssStyle *style)
 
 void
 sit_css_style_lookup_symbolic_colors (SitCssStyle *style,
-                                      GdkRGBA      color_out[5])
+                                      SitRGBA      color_out[5])
 {
   const char *names[5] = {
     [SIT_SYMBOLIC_COLOR_ERROR] = "error",

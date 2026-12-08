@@ -38,7 +38,7 @@
  * that previous filter results are no longer valid and that items should
  * be checked again via [method@Sit.Filter.match].
  *
- * GTK provides various pre-made filter implementations for common filtering
+ * SIT provides various pre-made filter implementations for common filtering
  * operations. These filters often include properties that can be linked to
  * various widgets to easily allow searches.
  *

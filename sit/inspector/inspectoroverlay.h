@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sit/sittypes.h"
 
 G_BEGIN_DECLS
@@ -34,14 +34,14 @@ struct _SitInspectorOverlayClass
 
   void                  (* snapshot)                            (SitInspectorOverlay    *self,
                                                                  SitSnapshot            *snapshot,
-                                                                 GskRenderNode          *node,
+                                                                 SitRenderNode          *node,
                                                                  SitWidget              *widget);
   void                  (* queue_draw)                          (SitInspectorOverlay    *self);
 };
 
 void                    sit_inspector_overlay_snapshot          (SitInspectorOverlay    *self,
                                                                  SitSnapshot            *snapshot,
-                                                                 GskRenderNode          *node,
+                                                                 SitRenderNode          *node,
                                                                  SitWidget              *widget);
 void                    sit_inspector_overlay_queue_draw        (SitInspectorOverlay    *self);
 

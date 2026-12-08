@@ -1,4 +1,4 @@
-/* gtkpasswordentrybufferprivate.h: Entry buffer using secure allocation
+/* sitpasswordentrybufferprivate.h: Entry buffer using secure allocation
  *
  * Copyright 2020  GNOME Foundation
  *
@@ -26,10 +26,10 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_PASSWORD_ENTRY_BUFFER (sit_password_entry_buffer_get_type())
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 G_DECLARE_FINAL_TYPE (SitPasswordEntryBuffer, sit_password_entry_buffer, SIT, PASSWORD_ENTRY_BUFFER, SitEntryBuffer)
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 SitEntryBuffer *        sit_password_entry_buffer_new   (void);
 
 G_END_DECLS

@@ -34,7 +34,7 @@ typedef struct _SitTextClass         SitTextClass;
  * SitTextClass:
  * @parent_class: The parent class.
  * @activate: Class handler for the `SitText::activate` signal. The default
- *   implementation activates the gtk.activate-default action.
+ *   implementation activates the sit.activate-default action.
  * @move_cursor: Class handler for the `SitText::move-cursor` signal. The
  *   default implementation specifies the standard `SitText` cursor movement
  *   behavior.

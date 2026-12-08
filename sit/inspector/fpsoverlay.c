@@ -27,9 +27,9 @@
 #include "sitmain.h"
 
 /* duration before we start fading in us */
-#define GDK_FPS_OVERLAY_LINGER_DURATION (1000 * 1000)
+#define SIT_FPS_OVERLAY_LINGER_DURATION (1000 * 1000)
 /* duration when fade is finished in us */
-#define GDK_FPS_OVERLAY_FADE_DURATION (500 * 1000)
+#define SIT_FPS_OVERLAY_FADE_DURATION (500 * 1000)
 
 typedef struct _SitFpsInfo SitFpsInfo;
 
@@ -41,7 +41,7 @@ struct _SitFpsInfo
   int width, height, baseline;
 
   gint64 last_frame;
-  GskRenderNode *last_node;
+  SitRenderNode *last_node;
 };
 
 struct _SitFpsOverlay
@@ -67,7 +67,7 @@ sit_fps_info_free (gpointer data)
   g_clear_pointer (&info->digits, pango_glyph_string_free);
   g_clear_object (&info->font);
 
-  gsk_render_node_unref (info->last_node);
+  sit_render_node_unref (info->last_node);
 
   g_free (info);
 }
@@ -117,21 +117,21 @@ sit_fps_info_new (SitWidget *widget)
 static double
 sit_fps_overlay_get_fps (SitWidget *widget)
 {
-  GdkFrameClock *frame_clock;
+  SitFrameClock *frame_clock;
 
   frame_clock = sit_widget_get_frame_clock (widget);
   if (frame_clock == NULL)
     return 0.0;
 
-  return gdk_frame_clock_get_fps (frame_clock);
+  return sit_frame_clock_get_fps (frame_clock);
 }
 
 static gboolean
 sit_fps_overlay_force_redraw (SitWidget     *widget,
-                              GdkFrameClock *clock,
+                              SitFrameClock *clock,
                               gpointer       unused)
 {
-  gdk_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
+  sit_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
 
   return G_SOURCE_REMOVE;
 }
@@ -139,7 +139,7 @@ sit_fps_overlay_force_redraw (SitWidget     *widget,
 static void
 sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
                           SitSnapshot         *snapshot,
-                          GskRenderNode       *node,
+                          SitRenderNode       *node,
                           SitWidget           *widget)
 {
   SitFpsOverlay *self = SIT_FPS_OVERLAY (overlay);
@@ -150,7 +150,7 @@ sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
   gboolean has_bounds;
   double overlay_opacity;
 
-  now = gdk_frame_clock_get_frame_time (sit_widget_get_frame_clock (widget));
+  now = sit_frame_clock_get_frame_time (sit_widget_get_frame_clock (widget));
   info = g_hash_table_lookup (self->infos, widget);
   if (info == NULL)
     {
@@ -159,22 +159,22 @@ sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
     }
   if (info->last_node != node)
     {
-      g_clear_pointer (&info->last_node, gsk_render_node_unref);
-      info->last_node = gsk_render_node_ref (node);
+      g_clear_pointer (&info->last_node, sit_render_node_unref);
+      info->last_node = sit_render_node_ref (node);
       info->last_frame = now;
       overlay_opacity = 1.0;
     }
   else
     {
-      if (now - info->last_frame > GDK_FPS_OVERLAY_LINGER_DURATION + GDK_FPS_OVERLAY_FADE_DURATION)
+      if (now - info->last_frame > SIT_FPS_OVERLAY_LINGER_DURATION + SIT_FPS_OVERLAY_FADE_DURATION)
         {
           g_hash_table_remove (self->infos, widget);
           return;
         }
-      else if (now - info->last_frame > GDK_FPS_OVERLAY_LINGER_DURATION)
+      else if (now - info->last_frame > SIT_FPS_OVERLAY_LINGER_DURATION)
         {
-          overlay_opacity = 1.0 - (double) (now - info->last_frame - GDK_FPS_OVERLAY_LINGER_DURATION)
-                                  / GDK_FPS_OVERLAY_FADE_DURATION;
+          overlay_opacity = 1.0 - (double) (now - info->last_frame - SIT_FPS_OVERLAY_LINGER_DURATION)
+                                  / SIT_FPS_OVERLAY_FADE_DURATION;
         }
       else
         {
@@ -206,7 +206,7 @@ sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
   fps = sit_fps_overlay_get_fps (widget);
   if (fps != 0.0)
     {
-      GskRenderNode *fps_node;
+      SitRenderNode *fps_node;
       char fps_string[40];
       gboolean bg_drawn = FALSE;
       float bg_x = 0;
@@ -224,7 +224,7 @@ sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
               if (!bg_drawn)
                 {
                   sit_snapshot_append_color (snapshot,
-                                             &(GdkRGBA) { 0, 0, 0, 0.5 },
+                                             &(SitRGBA) { 0, 0, 0, 0.5 },
                                              &GRAPHENE_RECT_INIT (bg_x - 1, -1,
                                                                   info->width + 2 - bg_x, info->height + 2));
                   bg_drawn = TRUE;
@@ -235,12 +235,12 @@ sit_fps_overlay_snapshot (SitInspectorOverlay *overlay,
             }
         }
 
-      fps_node = gsk_text_node_new (info->font,
+      fps_node = sit_text_node_new (info->font,
                                     info->glyphs,
-                                    &(GdkRGBA) { 1, 1, 1, 1 },
+                                    &(SitRGBA) { 1, 1, 1, 1 },
                                     &GRAPHENE_POINT_INIT (0, info->baseline));
       sit_snapshot_append_node (snapshot, fps_node);
-      gsk_render_node_unref (fps_node);
+      sit_render_node_unref (fps_node);
     }
 
   if (overlay_opacity < 1.0)
@@ -260,9 +260,9 @@ sit_fps_overlay_queue_draw (SitInspectorOverlay *overlay)
   g_hash_table_iter_init (&iter, self->infos);
   while (g_hash_table_iter_next (&iter, &widget, NULL))
     {
-      GdkSurface *surface = sit_native_get_surface (sit_widget_get_native (widget));
+      SitSurface *surface = sit_native_get_surface (sit_widget_get_native (widget));
       if (surface)
-        gdk_surface_queue_render (surface);
+        sit_surface_queue_render (surface);
     }
 }
 

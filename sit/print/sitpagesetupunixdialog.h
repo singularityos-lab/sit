@@ -33,20 +33,20 @@ G_BEGIN_DECLS
 typedef struct _SitPageSetupUnixDialog SitPageSetupUnixDialog;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType 		  sit_page_setup_unix_dialog_get_type	        (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *       sit_page_setup_unix_dialog_new                (const char             *title,
 								 SitWindow              *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_page_setup_unix_dialog_set_page_setup     (SitPageSetupUnixDialog *dialog,
 								 SitPageSetup           *page_setup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSetup *    sit_page_setup_unix_dialog_get_page_setup     (SitPageSetupUnixDialog *dialog);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_page_setup_unix_dialog_set_print_settings (SitPageSetupUnixDialog *dialog,
 								 SitPrintSettings       *print_settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *sit_page_setup_unix_dialog_get_print_settings (SitPageSetupUnixDialog *dialog);
 
 G_END_DECLS

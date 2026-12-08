@@ -634,7 +634,7 @@ sit_app_chooser_dialog_class_init (SitAppChooserDialogClass *klass)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitappchooserdialog.ui");
+					       "/org/sinty/sit/ui/sitappchooserdialog.ui");
   sit_widget_class_bind_template_child (widget_class, SitAppChooserDialog, label);
   sit_widget_class_bind_template_child (widget_class, SitAppChooserDialog, show_more_button);
   sit_widget_class_bind_template_child (widget_class, SitAppChooserDialog, software_button);
@@ -686,7 +686,7 @@ set_parent_and_flags (SitWidget      *dialog,
  *
  * Returns: a newly created `SitAppChooserDialog`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_app_chooser_dialog_new (SitWindow      *parent,
@@ -718,7 +718,7 @@ sit_app_chooser_dialog_new (SitWindow      *parent,
  *
  * Returns: a newly created `SitAppChooserDialog`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_app_chooser_dialog_new_for_content_type (SitWindow      *parent,
@@ -746,7 +746,7 @@ sit_app_chooser_dialog_new_for_content_type (SitWindow      *parent,
  *
  * Returns: (transfer none): the `SitAppChooserWidget` of @self
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_app_chooser_dialog_get_widget (SitAppChooserDialog *self)
@@ -765,7 +765,7 @@ sit_app_chooser_dialog_get_widget (SitAppChooserDialog *self)
  *
  * If the heading is not set, the dialog displays a default text.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_dialog_set_heading (SitAppChooserDialog *self,
@@ -801,7 +801,7 @@ sit_app_chooser_dialog_set_heading (SitAppChooserDialog *self,
  * Returns: (nullable): the text to display at the top of the dialog,
  *   or %NULL, in which case a default text is displayed
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 const char *
 sit_app_chooser_dialog_get_heading (SitAppChooserDialog *self)

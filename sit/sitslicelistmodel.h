@@ -32,28 +32,28 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SLICE_LIST_MODEL (sit_slice_list_model_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitSliceListModel, sit_slice_list_model, SIT, SLICE_LIST_MODEL, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSliceListModel *     sit_slice_list_model_new                (GListModel             *model,
                                                                  guint                   offset,
                                                                  guint                   size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_slice_list_model_set_model          (SitSliceListModel      *self,
                                                                  GListModel             *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_slice_list_model_get_model          (SitSliceListModel      *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_slice_list_model_set_offset         (SitSliceListModel      *self,
                                                                  guint                   offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_slice_list_model_get_offset         (SitSliceListModel      *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_slice_list_model_set_size           (SitSliceListModel      *self,
                                                                  guint                   size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_slice_list_model_get_size           (SitSliceListModel      *self);
 
 G_END_DECLS

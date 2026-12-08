@@ -98,14 +98,14 @@ input_stream_to_bytes (GInputStream *in)
 
 char *
 diff_node_with_file (const char     *file,
-                     GskRenderNode  *node,
+                     SitRenderNode  *node,
                      GError        **error)
 {
   GInputStream *old, *new;
   GOutputStream *out;
   char *fbase;
   GBytes *data;
-  GskRenderNode *old_node;
+  SitRenderNode *old_node;
   GBytes *bytes1, *bytes2;
   char *diff;
   int ret;
@@ -115,7 +115,7 @@ diff_node_with_file (const char     *file,
     return NULL;
 
   if (node)
-    bytes2 = gsk_render_node_serialize (node);
+    bytes2 = sit_render_node_serialize (node);
   else
     bytes2 = g_bytes_new_static ("", 0);
   new = g_memory_input_stream_new_from_bytes (bytes2);
@@ -137,21 +137,21 @@ diff_node_with_file (const char     *file,
 
   old = file_get_input_stream (file, error);
   data = input_stream_to_bytes (old);
-  old_node = gsk_render_node_deserialize (data, NULL, NULL);
+  old_node = sit_render_node_deserialize (data, NULL, NULL);
   g_assert (old_node != NULL);
 
   g_bytes_unref (data);
   g_object_unref (old);
 
-  bytes1 = gsk_render_node_serialize (old_node);
+  bytes1 = sit_render_node_serialize (old_node);
   if (node)
-    bytes2 = gsk_render_node_serialize (node);
+    bytes2 = sit_render_node_serialize (node);
   else
     bytes2 = g_bytes_new_static ("", 0);
 
   diff = diff_bytes (file, bytes1, bytes2);
 
-  gsk_render_node_unref (old_node);
+  sit_render_node_unref (old_node);
 
   g_bytes_unref (bytes1);
   g_bytes_unref (bytes2);

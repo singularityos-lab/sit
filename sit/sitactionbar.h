@@ -33,31 +33,31 @@ G_BEGIN_DECLS
 
 typedef struct _SitActionBar              SitActionBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_action_bar_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_action_bar_new               (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_action_bar_get_center_widget (SitActionBar *action_bar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_action_bar_set_center_widget (SitActionBar *action_bar,
                                                SitWidget    *center_widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_action_bar_pack_start        (SitActionBar *action_bar,
                                                SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_action_bar_pack_end          (SitActionBar *action_bar,
                                                SitWidget    *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_action_bar_remove            (SitActionBar *action_bar,
                                                SitWidget    *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_action_bar_set_revealed       (SitActionBar *action_bar,
                                                gboolean      revealed);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_action_bar_get_revealed       (SitActionBar *action_bar);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitActionBar, g_object_unref)

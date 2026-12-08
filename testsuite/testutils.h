@@ -1,7 +1,7 @@
 #pragma once
 
 #include <glib.h>
-#include <gsk/gsk.h>
+#include <sit/render.h>
 
 char *          diff_bytes                              (const char     *file,
                                                          GBytes         *input1,
@@ -15,5 +15,5 @@ char *          diff_bytes_with_file                    (const char     *file1,
                                                          GBytes         *bytes,
                                                          GError        **error);
 char *          diff_node_with_file                     (const char     *file1,
-                                                         GskRenderNode  *node,
+                                                         SitRenderNode  *node,
                                                          GError        **error);

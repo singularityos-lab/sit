@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -35,46 +35,46 @@
 /* --- functions --- */
 /**
  * sit_accelerator_valid:
- * @keyval: a GDK keyval
+ * @keyval: a SIT keyval
  * @modifiers: modifier mask
  *
  * Determines whether a given keyval and modifier mask constitute
  * a valid keyboard accelerator.
  *
- * For example, the `GDK_KEY_a` keyval plus `GDK_CONTROL_MASK` mask is valid,
+ * For example, the `SIT_KEY_a` keyval plus `SIT_CONTROL_MASK` mask is valid,
  * and matches the “Ctrl+a” accelerator. But, you can't, for instance, use
- * the `GDK_KEY_Control_L` keyval as an accelerator.
+ * the `SIT_KEY_Control_L` keyval as an accelerator.
  *
  * Returns: true if the accelerator is valid
  */
 gboolean
 sit_accelerator_valid (guint           keyval,
-                       GdkModifierType modifiers)
+                       SitModifierType modifiers)
 {
   static const guint invalid_accelerator_vals[] = {
-    GDK_KEY_Shift_L, GDK_KEY_Shift_R, GDK_KEY_Shift_Lock,
-    GDK_KEY_Caps_Lock, GDK_KEY_ISO_Lock, GDK_KEY_Control_L,
-    GDK_KEY_Control_R, GDK_KEY_Meta_L, GDK_KEY_Meta_R,
-    GDK_KEY_Alt_L, GDK_KEY_Alt_R, GDK_KEY_Super_L, GDK_KEY_Super_R,
-    GDK_KEY_Hyper_L, GDK_KEY_Hyper_R, GDK_KEY_ISO_Level3_Shift,
-    GDK_KEY_ISO_Next_Group, GDK_KEY_ISO_Prev_Group,
-    GDK_KEY_ISO_First_Group, GDK_KEY_ISO_Last_Group,
-    GDK_KEY_Mode_switch, GDK_KEY_Num_Lock, GDK_KEY_Multi_key,
-    GDK_KEY_Scroll_Lock, GDK_KEY_Sys_Req,
-    GDK_KEY_Tab, GDK_KEY_ISO_Left_Tab, GDK_KEY_KP_Tab,
-    GDK_KEY_First_Virtual_Screen, GDK_KEY_Prev_Virtual_Screen,
-    GDK_KEY_Next_Virtual_Screen, GDK_KEY_Last_Virtual_Screen,
-    GDK_KEY_Terminate_Server, GDK_KEY_AudibleBell_Enable,
+    SIT_KEY_Shift_L, SIT_KEY_Shift_R, SIT_KEY_Shift_Lock,
+    SIT_KEY_Caps_Lock, SIT_KEY_ISO_Lock, SIT_KEY_Control_L,
+    SIT_KEY_Control_R, SIT_KEY_Meta_L, SIT_KEY_Meta_R,
+    SIT_KEY_Alt_L, SIT_KEY_Alt_R, SIT_KEY_Super_L, SIT_KEY_Super_R,
+    SIT_KEY_Hyper_L, SIT_KEY_Hyper_R, SIT_KEY_ISO_Level3_Shift,
+    SIT_KEY_ISO_Next_Group, SIT_KEY_ISO_Prev_Group,
+    SIT_KEY_ISO_First_Group, SIT_KEY_ISO_Last_Group,
+    SIT_KEY_Mode_switch, SIT_KEY_Num_Lock, SIT_KEY_Multi_key,
+    SIT_KEY_Scroll_Lock, SIT_KEY_Sys_Req,
+    SIT_KEY_Tab, SIT_KEY_ISO_Left_Tab, SIT_KEY_KP_Tab,
+    SIT_KEY_First_Virtual_Screen, SIT_KEY_Prev_Virtual_Screen,
+    SIT_KEY_Next_Virtual_Screen, SIT_KEY_Last_Virtual_Screen,
+    SIT_KEY_Terminate_Server, SIT_KEY_AudibleBell_Enable,
     0
   };
   static const guint invalid_unmodified_vals[] = {
-    GDK_KEY_Up, GDK_KEY_Down, GDK_KEY_Left, GDK_KEY_Right,
-    GDK_KEY_KP_Up, GDK_KEY_KP_Down, GDK_KEY_KP_Left, GDK_KEY_KP_Right,
+    SIT_KEY_Up, SIT_KEY_Down, SIT_KEY_Left, SIT_KEY_Right,
+    SIT_KEY_KP_Up, SIT_KEY_KP_Down, SIT_KEY_KP_Left, SIT_KEY_KP_Right,
     0
   };
   const guint *ac_val;
 
-  modifiers &= GDK_MODIFIER_MASK;
+  modifiers &= SIT_MODIFIER_MASK;
 
   if (keyval <= 0xFF)
     return keyval >= 0x20;
@@ -228,7 +228,7 @@ is_keycode (const char *string)
 /**
  * sit_accelerator_parse_with_keycode:
  * @accelerator: string representing an accelerator
- * @display: (nullable): the `GdkDisplay` to look up @accelerator_codes in
+ * @display: (nullable): the `SitDisplay` to look up @accelerator_codes in
  * @accelerator_key: (out) (optional): return location for accelerator keyval
  * @accelerator_codes: (out) (array zero-terminated=1) (transfer full) (optional):
  *   return location for accelerator keycodes
@@ -254,13 +254,13 @@ is_keycode (const char *string)
  */
 gboolean
 sit_accelerator_parse_with_keycode (const char      *accelerator,
-                                    GdkDisplay      *display,
+                                    SitDisplay      *display,
                                     guint           *accelerator_key,
                                     guint          **accelerator_codes,
-                                    GdkModifierType *accelerator_mods)
+                                    SitModifierType *accelerator_mods)
 {
   guint keyval;
-  GdkModifierType mods;
+  SitModifierType mods;
   int len;
   gboolean error;
 
@@ -274,7 +274,7 @@ sit_accelerator_parse_with_keycode (const char      *accelerator,
   g_return_val_if_fail (accelerator != NULL, FALSE);
 
   if (!display)
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
   error = FALSE;
   keyval = 0;
@@ -288,61 +288,61 @@ sit_accelerator_parse_with_keycode (const char      *accelerator,
             {
               accelerator += 9;
               len -= 9;
-              mods |= GDK_CONTROL_MASK;
+              mods |= SIT_CONTROL_MASK;
             }
           else if (len >= 9 && is_control (accelerator))
             {
               accelerator += 9;
               len -= 9;
-              mods |= GDK_CONTROL_MASK;
+              mods |= SIT_CONTROL_MASK;
             }
           else if (len >= 7 && is_shift (accelerator))
             {
               accelerator += 7;
               len -= 7;
-              mods |= GDK_SHIFT_MASK;
+              mods |= SIT_SHIFT_MASK;
             }
           else if (len >= 6 && is_shft (accelerator))
             {
               accelerator += 6;
               len -= 6;
-              mods |= GDK_SHIFT_MASK;
+              mods |= SIT_SHIFT_MASK;
             }
           else if (len >= 6 && is_ctrl (accelerator))
             {
               accelerator += 6;
               len -= 6;
-              mods |= GDK_CONTROL_MASK;
+              mods |= SIT_CONTROL_MASK;
             }
           else if (len >= 5 && is_ctl (accelerator))
             {
               accelerator += 5;
               len -= 5;
-              mods |= GDK_CONTROL_MASK;
+              mods |= SIT_CONTROL_MASK;
             }
           else if (len >= 5 && is_alt (accelerator))
             {
               accelerator += 5;
               len -= 5;
-              mods |= GDK_ALT_MASK;
+              mods |= SIT_ALT_MASK;
             }
           else if (len >= 6 && is_meta (accelerator))
             {
               accelerator += 6;
               len -= 6;
-              mods |= GDK_META_MASK;
+              mods |= SIT_META_MASK;
             }
           else if (len >= 7 && is_hyper (accelerator))
             {
               accelerator += 7;
               len -= 7;
-              mods |= GDK_HYPER_MASK;
+              mods |= SIT_HYPER_MASK;
             }
           else if (len >= 7 && is_super (accelerator))
             {
               accelerator += 7;
               len -= 7;
-              mods |= GDK_SUPER_MASK;
+              mods |= SIT_SUPER_MASK;
             }
           else
             {
@@ -406,8 +406,8 @@ sit_accelerator_parse_with_keycode (const char      *accelerator,
             }
           else
             {
-              keyval = gdk_keyval_from_name (accelerator);
-              if (keyval == GDK_KEY_VoidSymbol)
+              keyval = sit_keyval_from_name (accelerator);
+              if (keyval == SIT_KEY_VoidSymbol)
                 {
                   error = TRUE;
                   goto out;
@@ -416,10 +416,10 @@ sit_accelerator_parse_with_keycode (const char      *accelerator,
 
           if (keyval && accelerator_codes != NULL)
             {
-              GdkKeymapKey *keys;
+              SitKeymapKey *keys;
               int n_keys, i, j;
 
-              if (!gdk_display_map_keyval (display, keyval, &keys, &n_keys))
+              if (!sit_display_map_keyval (display, keyval, &keys, &n_keys))
                 {
                   /* Not in keymap */
                   error = TRUE;
@@ -475,7 +475,7 @@ out:
     keyval = mods = 0;
 
   if (accelerator_key)
-    *accelerator_key = gdk_keyval_to_lower (keyval);
+    *accelerator_key = sit_keyval_to_lower (keyval);
   if (accelerator_mods)
     *accelerator_mods = mods;
 
@@ -496,19 +496,19 @@ out:
  * The parser is fairly liberal and allows lower or upper case, and also
  * abbreviations such as “`<Ctl>`” and “`<Ctrl>`”.
  *
- * Key names are parsed using [func@Gdk.keyval_from_name]. For character keys
+ * Key names are parsed using [func@Sit.keyval_from_name]. For character keys
  * the name is not the symbol, but the lowercase name, e.g. one would use
  * “`<Ctrl>minus`” instead of “`<Ctrl>-`”.
  *
  * Modifiers are enclosed in angular brackets `<>`, and match the
- * [flags@Gdk.ModifierType] mask:
+ * [flags@Sit.ModifierType] mask:
  *
- * - `<Shift>` for `GDK_SHIFT_MASK`
- * - `<Ctrl>` for `GDK_CONTROL_MASK`
- * - `<Alt>` for `GDK_ALT_MASK`
- * - `<Meta>` for `GDK_META_MASK`
- * - `<Super>` for `GDK_SUPER_MASK`
- * - `<Hyper>` for `GDK_HYPER_MASK`
+ * - `<Shift>` for `SIT_SHIFT_MASK`
+ * - `<Ctrl>` for `SIT_CONTROL_MASK`
+ * - `<Alt>` for `SIT_ALT_MASK`
+ * - `<Meta>` for `SIT_META_MASK`
+ * - `<Super>` for `SIT_SUPER_MASK`
+ * - `<Hyper>` for `SIT_HYPER_MASK`
  *
  * If the parse operation fails, @accelerator_key and @accelerator_mods will
  * be set to 0 (zero).
@@ -518,14 +518,14 @@ out:
 gboolean
 sit_accelerator_parse (const char      *accelerator,
                        guint           *accelerator_key,
-                       GdkModifierType *accelerator_mods)
+                       SitModifierType *accelerator_mods)
 {
   return sit_accelerator_parse_with_keycode (accelerator, NULL, accelerator_key, NULL, accelerator_mods);
 }
 
 /**
  * sit_accelerator_name_with_keycode:
- * @display: (nullable): a `GdkDisplay`
+ * @display: (nullable): a `SitDisplay`
  * @accelerator_key: accelerator keyval
  * @keycode: accelerator keycode
  * @accelerator_mods: accelerator modifier mask
@@ -540,10 +540,10 @@ sit_accelerator_parse (const char      *accelerator,
  * Returns: a newly allocated accelerator name.
  */
 char *
-sit_accelerator_name_with_keycode (GdkDisplay      *display,
+sit_accelerator_name_with_keycode (SitDisplay      *display,
                                    guint            accelerator_key,
                                    guint            keycode,
-                                   GdkModifierType  accelerator_mods)
+                                   SitModifierType  accelerator_mods)
 {
   char *sit_name;
 
@@ -568,7 +568,7 @@ sit_accelerator_name_with_keycode (GdkDisplay      *display,
  * Converts an accelerator keyval and modifier mask into a string
  * that can be parsed by [func@Sit.accelerator_parse].
  *
- * For example, if you pass in `GDK_KEY_q` and `GDK_CONTROL_MASK`,
+ * For example, if you pass in `SIT_KEY_q` and `SIT_CONTROL_MASK`,
  * this function returns `<Control>q`.
  *
  * If you need to display accelerators in the user interface,
@@ -578,7 +578,7 @@ sit_accelerator_name_with_keycode (GdkDisplay      *display,
  */
 char *
 sit_accelerator_name (guint           accelerator_key,
-                      GdkModifierType accelerator_mods)
+                      SitModifierType accelerator_mods)
 {
 #define TXTLEN(s) sizeof (s) - 1
   static const struct {
@@ -586,24 +586,24 @@ sit_accelerator_name (guint           accelerator_key,
     const char *text;
     gsize text_len;
   } mask_text[] = {
-    { GDK_SHIFT_MASK,   "<Shift>",   TXTLEN ("<Shift>") },
-    { GDK_CONTROL_MASK, "<Control>", TXTLEN ("<Control>") },
-    { GDK_ALT_MASK,     "<Alt>",     TXTLEN ("<Alt>") },
-    { GDK_META_MASK,    "<Meta>",    TXTLEN ("<Meta>") },
-    { GDK_SUPER_MASK,   "<Super>",   TXTLEN ("<Super>") },
-    { GDK_HYPER_MASK,   "<Hyper>",   TXTLEN ("<Hyper>") }
+    { SIT_SHIFT_MASK,   "<Shift>",   TXTLEN ("<Shift>") },
+    { SIT_CONTROL_MASK, "<Control>", TXTLEN ("<Control>") },
+    { SIT_ALT_MASK,     "<Alt>",     TXTLEN ("<Alt>") },
+    { SIT_META_MASK,    "<Meta>",    TXTLEN ("<Meta>") },
+    { SIT_SUPER_MASK,   "<Super>",   TXTLEN ("<Super>") },
+    { SIT_HYPER_MASK,   "<Hyper>",   TXTLEN ("<Hyper>") }
   };
 #undef TXTLEN
-  GdkModifierType saved_mods;
+  SitModifierType saved_mods;
   guint l;
   guint name_len;
   const char *keyval_name;
   char *accelerator;
   int i;
 
-  accelerator_mods &= GDK_MODIFIER_MASK;
+  accelerator_mods &= SIT_MODIFIER_MASK;
 
-  keyval_name = gdk_keyval_name (gdk_keyval_to_lower (accelerator_key));
+  keyval_name = sit_keyval_name (sit_keyval_to_lower (accelerator_key));
   if (!keyval_name)
     keyval_name = "";
 
@@ -641,7 +641,7 @@ sit_accelerator_name (guint           accelerator_key,
 
 /**
  * sit_accelerator_get_label_with_keycode:
- * @display: (nullable): a `GdkDisplay`
+ * @display: (nullable): a `SitDisplay`
  * @accelerator_key: accelerator keyval
  * @keycode: accelerator keycode
  * @accelerator_mods: accelerator modifier mask
@@ -659,10 +659,10 @@ sit_accelerator_name (guint           accelerator_key,
  * Returns: (transfer full): a newly-allocated string representing the accelerator
  */
 char *
-sit_accelerator_get_label_with_keycode (GdkDisplay      *display,
+sit_accelerator_get_label_with_keycode (SitDisplay      *display,
                                         guint            accelerator_key,
                                         guint            keycode,
-                                        GdkModifierType  accelerator_mods)
+                                        SitModifierType  accelerator_mods)
 {
   char *sit_label;
 
@@ -739,7 +739,7 @@ append_separator (GString *string)
  */
 char *
 sit_accelerator_get_label (guint           accelerator_key,
-                           GdkModifierType accelerator_mods)
+                           SitModifierType accelerator_mods)
 {
   GString *gstring;
 
@@ -753,12 +753,12 @@ sit_accelerator_get_label (guint           accelerator_key,
 void
 sit_accelerator_print_label (GString        *gstring,
                              guint           accelerator_key,
-                             GdkModifierType accelerator_mods)
+                             SitModifierType accelerator_mods)
 {
   gboolean seen_mod = FALSE;
   gunichar ch;
 
-  if (accelerator_mods & GDK_SHIFT_MASK)
+  if (accelerator_mods & SIT_SHIFT_MASK)
     {
       /* This is the text that should appear next to menu accelerators
        * that use the shift key. If the text on this key isn't typically
@@ -769,7 +769,7 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_CONTROL_MASK)
+  if (accelerator_mods & SIT_CONTROL_MASK)
     {
       if (seen_mod)
         append_separator (gstring);
@@ -783,7 +783,7 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_ALT_MASK)
+  if (accelerator_mods & SIT_ALT_MASK)
     {
       if (seen_mod)
         append_separator (gstring);
@@ -797,7 +797,7 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_SUPER_MASK)
+  if (accelerator_mods & SIT_SUPER_MASK)
     {
       if (seen_mod)
         append_separator (gstring);
@@ -811,7 +811,7 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_HYPER_MASK)
+  if (accelerator_mods & SIT_HYPER_MASK)
     {
       if (seen_mod)
         append_separator (gstring);
@@ -825,7 +825,7 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_META_MASK)
+  if (accelerator_mods & SIT_META_MASK)
     {
       if (seen_mod)
         append_separator (gstring);
@@ -839,14 +839,14 @@ sit_accelerator_print_label (GString        *gstring,
       seen_mod = TRUE;
     }
 
-  ch = gdk_keyval_to_unicode (accelerator_key);
+  ch = sit_keyval_to_unicode (accelerator_key);
   if (ch && (ch == ' ' || g_unichar_isgraph (ch)))
     {
       if (seen_mod)
         append_separator (gstring);
 
-      if (accelerator_key >= GDK_KEY_KP_Space &&
-          accelerator_key <= GDK_KEY_KP_9)
+      if (accelerator_key >= SIT_KEY_KP_Space &&
+          accelerator_key <= SIT_KEY_KP_9)
         {
           /* Translators: "KP" means "numeric key pad". This string will
            * be used in accelerators such as "Ctrl+Shift+KP 1" in menus,
@@ -873,7 +873,7 @@ sit_accelerator_print_label (GString        *gstring,
     {
       const char *tmp;
 
-      tmp = gdk_keyval_name (gdk_keyval_to_lower (accelerator_key));
+      tmp = sit_keyval_name (sit_keyval_to_lower (accelerator_key));
       if (tmp != NULL)
         {
           if (seen_mod)
@@ -901,605 +901,605 @@ keyval_get_accessible_name (guint accelerator_key)
 {
   switch (accelerator_key)
   {
-    case GDK_KEY_Alt_L:
-    case GDK_KEY_Alt_R:
+    case SIT_KEY_Alt_L:
+    case SIT_KEY_Alt_R:
       return "Alt";
 
-    case GDK_KEY_Mode_switch:
-    case GDK_KEY_ISO_Level3_Shift:
-    case GDK_KEY_ISO_Level3_Latch:
-    case GDK_KEY_ISO_Level3_Lock:
-    case GDK_KEY_ISO_Level5_Shift:
-    case GDK_KEY_ISO_Level5_Latch:
-    case GDK_KEY_ISO_Level5_Lock:
+    case SIT_KEY_Mode_switch:
+    case SIT_KEY_ISO_Level3_Shift:
+    case SIT_KEY_ISO_Level3_Latch:
+    case SIT_KEY_ISO_Level3_Lock:
+    case SIT_KEY_ISO_Level5_Shift:
+    case SIT_KEY_ISO_Level5_Latch:
+    case SIT_KEY_ISO_Level5_Lock:
       return "AltGraph";
 
-    case GDK_KEY_Caps_Lock:
+    case SIT_KEY_Caps_Lock:
       return "CapsLock";
 
-    case GDK_KEY_Control_L:
-    case GDK_KEY_Control_R:
+    case SIT_KEY_Control_L:
+    case SIT_KEY_Control_R:
       return "Control";
 
     /* Firefox treats these as "Alt" */
-    case GDK_KEY_Meta_L:
-    case GDK_KEY_Meta_R:
+    case SIT_KEY_Meta_L:
+    case SIT_KEY_Meta_R:
       return "Meta";
 
-    case GDK_KEY_Num_Lock:
+    case SIT_KEY_Num_Lock:
       return "NumLock";
 
-    case GDK_KEY_Scroll_Lock:
+    case SIT_KEY_Scroll_Lock:
       return "ScrollLock";
 
-    case GDK_KEY_Shift_L:
-    case GDK_KEY_Shift_R:
-    case GDK_KEY_Shift_Lock:
+    case SIT_KEY_Shift_L:
+    case SIT_KEY_Shift_R:
+    case SIT_KEY_Shift_Lock:
       return "Shift";
 
     /* Firefox treats these as "Meta" */
-    case GDK_KEY_Super_L:
-    case GDK_KEY_Super_R:
+    case SIT_KEY_Super_L:
+    case SIT_KEY_Super_R:
       return "Super";
 
     /* Firefox treats these as "Meta" */
-    case GDK_KEY_Hyper_L:
-    case GDK_KEY_Hyper_R:
+    case SIT_KEY_Hyper_L:
+    case SIT_KEY_Hyper_R:
       return "Hyper";
 
-    case GDK_KEY_Return:
-    case GDK_KEY_KP_Enter:
-    case GDK_KEY_ISO_Enter:
-    case GDK_KEY_3270_Enter:
+    case SIT_KEY_Return:
+    case SIT_KEY_KP_Enter:
+    case SIT_KEY_ISO_Enter:
+    case SIT_KEY_3270_Enter:
       return "Enter";
 
-    case GDK_KEY_Tab:
-    case GDK_KEY_ISO_Left_Tab:
-    case GDK_KEY_KP_Tab:
+    case SIT_KEY_Tab:
+    case SIT_KEY_ISO_Left_Tab:
+    case SIT_KEY_KP_Tab:
       return "Tab";
 
-    case GDK_KEY_Down:
-    case GDK_KEY_KP_Down:
+    case SIT_KEY_Down:
+    case SIT_KEY_KP_Down:
       return "ArrowDown";
 
-    case GDK_KEY_Left:
-    case GDK_KEY_KP_Left:
+    case SIT_KEY_Left:
+    case SIT_KEY_KP_Left:
       return "ArrowLeft";
 
-    case GDK_KEY_Right:
-    case GDK_KEY_KP_Right:
+    case SIT_KEY_Right:
+    case SIT_KEY_KP_Right:
       return "ArrowRight";
 
-    case GDK_KEY_Up:
-    case GDK_KEY_KP_Up:
+    case SIT_KEY_Up:
+    case SIT_KEY_KP_Up:
       return "ArrowUp";
 
-    case GDK_KEY_End:
-    case GDK_KEY_KP_End:
+    case SIT_KEY_End:
+    case SIT_KEY_KP_End:
       return "End";
 
-    case GDK_KEY_Home:
-    case GDK_KEY_KP_Home:
+    case SIT_KEY_Home:
+    case SIT_KEY_KP_Home:
       return "Home";
 
-    case GDK_KEY_Page_Down:
-    case GDK_KEY_KP_Page_Down:
+    case SIT_KEY_Page_Down:
+    case SIT_KEY_KP_Page_Down:
       return "PageDown";
 
-    case GDK_KEY_Page_Up:
-    case GDK_KEY_KP_Page_Up:
+    case SIT_KEY_Page_Up:
+    case SIT_KEY_KP_Page_Up:
       return "PageUp";
 
-    case GDK_KEY_BackSpace:
+    case SIT_KEY_BackSpace:
       return "Backspace";
 
-    case GDK_KEY_Clear:
+    case SIT_KEY_Clear:
       return "Clear";
 
-    case GDK_KEY_Copy:
+    case SIT_KEY_Copy:
       return "Copy";
 
-    case GDK_KEY_3270_CursorSelect:
+    case SIT_KEY_3270_CursorSelect:
       return "CrSel";
 
-    case GDK_KEY_Cut:
+    case SIT_KEY_Cut:
       return "Cut";
 
-    case GDK_KEY_Delete:
-    case GDK_KEY_KP_Delete:
+    case SIT_KEY_Delete:
+    case SIT_KEY_KP_Delete:
       return "Delete";
 
-    case GDK_KEY_3270_EraseEOF:
+    case SIT_KEY_3270_EraseEOF:
       return "EraseEof";
 
-    case GDK_KEY_3270_ExSelect:
+    case SIT_KEY_3270_ExSelect:
       return "ExSel";
 
-    case GDK_KEY_Insert:
-    case GDK_KEY_KP_Insert:
+    case SIT_KEY_Insert:
+    case SIT_KEY_KP_Insert:
       return "Insert";
 
-    case GDK_KEY_Paste:
+    case SIT_KEY_Paste:
       return "Paste";
 
-    case GDK_KEY_Redo:
+    case SIT_KEY_Redo:
       return "Redo";
 
-    case GDK_KEY_Undo:
+    case SIT_KEY_Undo:
       return "Undo";
 
-    case GDK_KEY_3270_Attn:
+    case SIT_KEY_3270_Attn:
       return "Attn";
 
-    case GDK_KEY_Cancel:
+    case SIT_KEY_Cancel:
       return "Cancel";
 
-    case GDK_KEY_Menu:
+    case SIT_KEY_Menu:
       return "ContextMenu";
 
-    case GDK_KEY_Escape:
+    case SIT_KEY_Escape:
       return "Escape";
 
-    case GDK_KEY_Execute:
+    case SIT_KEY_Execute:
       return "Execute";
 
-    case GDK_KEY_Find:
+    case SIT_KEY_Find:
       return "Find";
 
-    case GDK_KEY_Help:
+    case SIT_KEY_Help:
       return "Help";
 
-    case GDK_KEY_Pause:
-    case GDK_KEY_Break:
+    case SIT_KEY_Pause:
+    case SIT_KEY_Break:
       return "Pause";
 
-    case GDK_KEY_3270_Play:
+    case SIT_KEY_3270_Play:
       return "Play";
 
-    case GDK_KEY_Select:
+    case SIT_KEY_Select:
       return "Select";
 
-    case GDK_KEY_ZoomIn:
+    case SIT_KEY_ZoomIn:
       return "ZoomIn";
 
-    case GDK_KEY_ZoomOut:
+    case SIT_KEY_ZoomOut:
       return "ZoomOut";
 
-    case GDK_KEY_MonBrightnessDown:
+    case SIT_KEY_MonBrightnessDown:
       return "BrightnessDown";
 
-    case GDK_KEY_MonBrightnessUp:
+    case SIT_KEY_MonBrightnessUp:
       return "BrightnessUp";
 
-    case GDK_KEY_Eject:
+    case SIT_KEY_Eject:
       return "Eject";
 
-    case GDK_KEY_LogOff:
+    case SIT_KEY_LogOff:
       return "LogOff";
 
-    case GDK_KEY_PowerDown:
-    case GDK_KEY_PowerOff:
+    case SIT_KEY_PowerDown:
+    case SIT_KEY_PowerOff:
       return "PowerOff";
 
-    case GDK_KEY_3270_PrintScreen:
-    case GDK_KEY_Print:
-    case GDK_KEY_Sys_Req:
+    case SIT_KEY_3270_PrintScreen:
+    case SIT_KEY_Print:
+    case SIT_KEY_Sys_Req:
       return "PrintScreen";
 
-    case GDK_KEY_Hibernate:
+    case SIT_KEY_Hibernate:
       return "Hibernate";
 
-    case GDK_KEY_Standby:
-    case GDK_KEY_Suspend:
-    case GDK_KEY_Sleep:
+    case SIT_KEY_Standby:
+    case SIT_KEY_Suspend:
+    case SIT_KEY_Sleep:
       return "Standby";
 
-    case GDK_KEY_WakeUp:
+    case SIT_KEY_WakeUp:
       return "WakeUp";
 
-    case GDK_KEY_MultipleCandidate:
+    case SIT_KEY_MultipleCandidate:
       return "AllCandidates";
 
-    case GDK_KEY_Eisu_Shift:
-    case GDK_KEY_Eisu_toggle:
+    case SIT_KEY_Eisu_Shift:
+    case SIT_KEY_Eisu_toggle:
       return "Alphanumeric";
 
-    case GDK_KEY_Codeinput:
+    case SIT_KEY_Codeinput:
       return "CodeInput";
 
-    case GDK_KEY_Multi_key:
+    case SIT_KEY_Multi_key:
       return "Compose";
 
-    case GDK_KEY_Henkan:
+    case SIT_KEY_Henkan:
       return "Convert";
 
-    case GDK_KEY_dead_grave:
-    case GDK_KEY_dead_acute:
-    case GDK_KEY_dead_circumflex:
-    case GDK_KEY_dead_tilde:
-    case GDK_KEY_dead_macron:
-    case GDK_KEY_dead_breve:
-    case GDK_KEY_dead_abovedot:
-    case GDK_KEY_dead_diaeresis:
-    case GDK_KEY_dead_abovering:
-    case GDK_KEY_dead_doubleacute:
-    case GDK_KEY_dead_caron:
-    case GDK_KEY_dead_cedilla:
-    case GDK_KEY_dead_ogonek:
-    case GDK_KEY_dead_iota:
-    case GDK_KEY_dead_voiced_sound:
-    case GDK_KEY_dead_semivoiced_sound:
-    case GDK_KEY_dead_belowdot:
-    case GDK_KEY_dead_hook:
-    case GDK_KEY_dead_horn:
-    case GDK_KEY_dead_stroke:
-    case GDK_KEY_dead_abovecomma:
-    case GDK_KEY_dead_abovereversedcomma:
-    case GDK_KEY_dead_doublegrave:
-    case GDK_KEY_dead_belowring:
-    case GDK_KEY_dead_belowmacron:
-    case GDK_KEY_dead_belowcircumflex:
-    case GDK_KEY_dead_belowtilde:
-    case GDK_KEY_dead_belowbreve:
-    case GDK_KEY_dead_belowdiaeresis:
-    case GDK_KEY_dead_invertedbreve:
-    case GDK_KEY_dead_belowcomma:
-    case GDK_KEY_dead_currency:
-    case GDK_KEY_dead_a:
-    case GDK_KEY_dead_A:
-    case GDK_KEY_dead_e:
-    case GDK_KEY_dead_E:
-    case GDK_KEY_dead_i:
-    case GDK_KEY_dead_I:
-    case GDK_KEY_dead_o:
-    case GDK_KEY_dead_O:
-    case GDK_KEY_dead_u:
-    case GDK_KEY_dead_U:
-    case GDK_KEY_dead_small_schwa:
-    case GDK_KEY_dead_capital_schwa:
-    case GDK_KEY_dead_greek:
+    case SIT_KEY_dead_grave:
+    case SIT_KEY_dead_acute:
+    case SIT_KEY_dead_circumflex:
+    case SIT_KEY_dead_tilde:
+    case SIT_KEY_dead_macron:
+    case SIT_KEY_dead_breve:
+    case SIT_KEY_dead_abovedot:
+    case SIT_KEY_dead_diaeresis:
+    case SIT_KEY_dead_abovering:
+    case SIT_KEY_dead_doubleacute:
+    case SIT_KEY_dead_caron:
+    case SIT_KEY_dead_cedilla:
+    case SIT_KEY_dead_ogonek:
+    case SIT_KEY_dead_iota:
+    case SIT_KEY_dead_voiced_sound:
+    case SIT_KEY_dead_semivoiced_sound:
+    case SIT_KEY_dead_belowdot:
+    case SIT_KEY_dead_hook:
+    case SIT_KEY_dead_horn:
+    case SIT_KEY_dead_stroke:
+    case SIT_KEY_dead_abovecomma:
+    case SIT_KEY_dead_abovereversedcomma:
+    case SIT_KEY_dead_doublegrave:
+    case SIT_KEY_dead_belowring:
+    case SIT_KEY_dead_belowmacron:
+    case SIT_KEY_dead_belowcircumflex:
+    case SIT_KEY_dead_belowtilde:
+    case SIT_KEY_dead_belowbreve:
+    case SIT_KEY_dead_belowdiaeresis:
+    case SIT_KEY_dead_invertedbreve:
+    case SIT_KEY_dead_belowcomma:
+    case SIT_KEY_dead_currency:
+    case SIT_KEY_dead_a:
+    case SIT_KEY_dead_A:
+    case SIT_KEY_dead_e:
+    case SIT_KEY_dead_E:
+    case SIT_KEY_dead_i:
+    case SIT_KEY_dead_I:
+    case SIT_KEY_dead_o:
+    case SIT_KEY_dead_O:
+    case SIT_KEY_dead_u:
+    case SIT_KEY_dead_U:
+    case SIT_KEY_dead_small_schwa:
+    case SIT_KEY_dead_capital_schwa:
+    case SIT_KEY_dead_greek:
       return "Dead";
 
-    case GDK_KEY_ISO_First_Group:
+    case SIT_KEY_ISO_First_Group:
       return "GroupFirst";
 
-    case GDK_KEY_ISO_Last_Group:
+    case SIT_KEY_ISO_Last_Group:
       return "GroupLast";
 
-    case GDK_KEY_ISO_Next_Group:
+    case SIT_KEY_ISO_Next_Group:
       return "GroupNext";
 
-    case GDK_KEY_ISO_Prev_Group:
+    case SIT_KEY_ISO_Prev_Group:
       return "GroupPrevious";
 
-    case GDK_KEY_Muhenkan:
+    case SIT_KEY_Muhenkan:
       return "NonConvert";
 
-    case GDK_KEY_PreviousCandidate:
+    case SIT_KEY_PreviousCandidate:
       return "PreviousCandidate";
 
-    case GDK_KEY_SingleCandidate:
+    case SIT_KEY_SingleCandidate:
       return "SingleCandidate";
 
-    case GDK_KEY_Hankaku:
+    case SIT_KEY_Hankaku:
       return "Hankaku";
 
-    case GDK_KEY_Hiragana:
+    case SIT_KEY_Hiragana:
       return "Hiragana";
 
-    case GDK_KEY_Hiragana_Katakana:
+    case SIT_KEY_Hiragana_Katakana:
       return "HiraganaKatakana";
 
-    case GDK_KEY_Kana_Lock:
-    case GDK_KEY_Kana_Shift:
+    case SIT_KEY_Kana_Lock:
+    case SIT_KEY_Kana_Shift:
       return "KanaMode";
 
-    case GDK_KEY_Kanji:
+    case SIT_KEY_Kanji:
       return "KanjiMode";
 
-    case GDK_KEY_Katakana:
+    case SIT_KEY_Katakana:
       return "Katakana";
 
-    case GDK_KEY_Romaji:
+    case SIT_KEY_Romaji:
       return "Romaji";
 
-    case GDK_KEY_Zenkaku:
+    case SIT_KEY_Zenkaku:
       return "Zenkaku";
 
-    case GDK_KEY_Zenkaku_Hankaku:
+    case SIT_KEY_Zenkaku_Hankaku:
       return "ZenkakuHankaku";
 
-    case GDK_KEY_F1:
-    case GDK_KEY_KP_F1:
+    case SIT_KEY_F1:
+    case SIT_KEY_KP_F1:
       return "F1";
 
-    case GDK_KEY_F2:
-    case GDK_KEY_KP_F2:
+    case SIT_KEY_F2:
+    case SIT_KEY_KP_F2:
       return "F2";
 
-    case GDK_KEY_F3:
-    case GDK_KEY_KP_F3:
+    case SIT_KEY_F3:
+    case SIT_KEY_KP_F3:
       return "F3";
 
-    case GDK_KEY_F4:
-    case GDK_KEY_KP_F4:
+    case SIT_KEY_F4:
+    case SIT_KEY_KP_F4:
       return "F4";
 
-    case GDK_KEY_F5:
+    case SIT_KEY_F5:
       return "F5";
 
-    case GDK_KEY_F6:
+    case SIT_KEY_F6:
       return "F6";
 
-    case GDK_KEY_F7:
+    case SIT_KEY_F7:
       return "F7";
 
-    case GDK_KEY_F8:
+    case SIT_KEY_F8:
       return "F8";
 
-    case GDK_KEY_F9:
+    case SIT_KEY_F9:
       return "F9";
 
-    case GDK_KEY_F10:
+    case SIT_KEY_F10:
       return "F10";
 
-    case GDK_KEY_F11:
+    case SIT_KEY_F11:
       return "F11";
 
-    case GDK_KEY_F12:
+    case SIT_KEY_F12:
       return "F12";
 
-    case GDK_KEY_F13:
+    case SIT_KEY_F13:
       return "F13";
 
-    case GDK_KEY_F14:
+    case SIT_KEY_F14:
       return "F14";
 
-    case GDK_KEY_F15:
+    case SIT_KEY_F15:
       return "F15";
 
-    case GDK_KEY_F16:
+    case SIT_KEY_F16:
       return "F16";
 
-    case GDK_KEY_F17:
+    case SIT_KEY_F17:
       return "F17";
 
-    case GDK_KEY_F18:
+    case SIT_KEY_F18:
       return "F18";
 
-    case GDK_KEY_F19:
+    case SIT_KEY_F19:
       return "F19";
 
-    case GDK_KEY_F20:
+    case SIT_KEY_F20:
       return "F20";
 
-    case GDK_KEY_F21:
+    case SIT_KEY_F21:
       return "F21";
 
-    case GDK_KEY_F22:
+    case SIT_KEY_F22:
       return "F22";
 
-    case GDK_KEY_F23:
+    case SIT_KEY_F23:
       return "F23";
 
-    case GDK_KEY_F24:
+    case SIT_KEY_F24:
       return "F24";
 
-    case GDK_KEY_F25:
+    case SIT_KEY_F25:
       return "F25";
 
-    case GDK_KEY_F26:
+    case SIT_KEY_F26:
       return "F26";
 
-    case GDK_KEY_F27:
+    case SIT_KEY_F27:
       return "F27";
 
-    case GDK_KEY_F28:
+    case SIT_KEY_F28:
       return "F28";
 
-    case GDK_KEY_F29:
+    case SIT_KEY_F29:
       return "F29";
 
-    case GDK_KEY_F30:
+    case SIT_KEY_F30:
       return "F30";
 
-    case GDK_KEY_F31:
+    case SIT_KEY_F31:
       return "F31";
 
-    case GDK_KEY_F32:
+    case SIT_KEY_F32:
       return "F32";
 
-    case GDK_KEY_F33:
+    case SIT_KEY_F33:
       return "F33";
 
-    case GDK_KEY_F34:
+    case SIT_KEY_F34:
       return "F34";
 
-    case GDK_KEY_F35:
+    case SIT_KEY_F35:
       return "F35";
 
-    case GDK_KEY_Close:
+    case SIT_KEY_Close:
       return "Close";
 
-    case GDK_KEY_MailForward:
+    case SIT_KEY_MailForward:
       return "MailForward";
 
-    case GDK_KEY_Reply:
+    case SIT_KEY_Reply:
       return "MailReply";
 
-    case GDK_KEY_Send:
+    case SIT_KEY_Send:
       return "MailSend";
 
-    case GDK_KEY_AudioForward:
+    case SIT_KEY_AudioForward:
       return "MediaFastForward";
 
-    case GDK_KEY_AudioPause:
+    case SIT_KEY_AudioPause:
       return "MediaPause";
 
-    case GDK_KEY_AudioPlay:
+    case SIT_KEY_AudioPlay:
       return "MediaPlay";
 
-    case GDK_KEY_AudioRecord:
+    case SIT_KEY_AudioRecord:
       return "MediaRecord";
 
-    case GDK_KEY_AudioRewind:
+    case SIT_KEY_AudioRewind:
       return "MediaRewind";
 
-    case GDK_KEY_AudioStop:
+    case SIT_KEY_AudioStop:
       return "MediaStop";
 
-    case GDK_KEY_AudioNext:
+    case SIT_KEY_AudioNext:
       return "MediaTrackNext";
 
-    case GDK_KEY_AudioPrev:
+    case SIT_KEY_AudioPrev:
       return "MediaTrackPrevious";
 
-    case GDK_KEY_New:
+    case SIT_KEY_New:
       return "New";
 
-    case GDK_KEY_Open:
+    case SIT_KEY_Open:
       return "Open";
 
-    case GDK_KEY_Save:
+    case SIT_KEY_Save:
       return "Save";
 
-    case GDK_KEY_Spell:
+    case SIT_KEY_Spell:
       return "SpellCheck";
 
-    case GDK_KEY_AudioLowerVolume:
+    case SIT_KEY_AudioLowerVolume:
       return "AudioVolumeDown";
 
-    case GDK_KEY_AudioRaiseVolume:
+    case SIT_KEY_AudioRaiseVolume:
       return "AudioVolumeUp";
 
-    case GDK_KEY_AudioMute:
+    case SIT_KEY_AudioMute:
       return "AudioVolumeMute";
 
-    case GDK_KEY_Calculator:
+    case SIT_KEY_Calculator:
       return "LaunchCalculator";
 
-    case GDK_KEY_Calendar:
+    case SIT_KEY_Calendar:
       return "LaunchCalendar";
 
-    case GDK_KEY_Mail:
+    case SIT_KEY_Mail:
       return "LaunchMail";
 
-    case GDK_KEY_CD:
-    case GDK_KEY_Video:
-    case GDK_KEY_AudioMedia:
+    case SIT_KEY_CD:
+    case SIT_KEY_Video:
+    case SIT_KEY_AudioMedia:
       return "LaunchMediaPlayer";
 
-    case GDK_KEY_Music:
+    case SIT_KEY_Music:
       return "LaunchMusicPlayer";
 
-    case GDK_KEY_MyComputer:
-    case GDK_KEY_Explorer:
+    case SIT_KEY_MyComputer:
+    case SIT_KEY_Explorer:
       return "LaunchMyComputer";
 
-    case GDK_KEY_ScreenSaver:
+    case SIT_KEY_ScreenSaver:
       return "LaunchScreenSaver";
 
-    case GDK_KEY_Excel:
+    case SIT_KEY_Excel:
       return "LaunchSpreadsheet";
 
-    case GDK_KEY_WWW:
+    case SIT_KEY_WWW:
       return "LaunchWebBrowser";
 
-    case GDK_KEY_WebCam:
+    case SIT_KEY_WebCam:
       return "LaunchWebCam";
 
-    case GDK_KEY_Word:
+    case SIT_KEY_Word:
       return "LaunchWordProcessor";
 
-    case GDK_KEY_Launch0:
+    case SIT_KEY_Launch0:
       return "LaunchApplication1";
 
-    case GDK_KEY_Launch1:
+    case SIT_KEY_Launch1:
       return "LaunchApplication2";
 
-    case GDK_KEY_Launch2:
+    case SIT_KEY_Launch2:
       return "LaunchApplication3";
 
-    case GDK_KEY_Launch3:
+    case SIT_KEY_Launch3:
       return "LaunchApplication4";
 
-    case GDK_KEY_Launch4:
+    case SIT_KEY_Launch4:
       return "LaunchApplication5";
 
-    case GDK_KEY_Launch5:
+    case SIT_KEY_Launch5:
       return "LaunchApplication6";
 
-    case GDK_KEY_Launch6:
+    case SIT_KEY_Launch6:
       return "LaunchApplication7";
 
-    case GDK_KEY_Launch7:
+    case SIT_KEY_Launch7:
       return "LaunchApplication8";
 
-    case GDK_KEY_Launch8:
+    case SIT_KEY_Launch8:
       return "LaunchApplication9";
 
-    case GDK_KEY_Launch9:
+    case SIT_KEY_Launch9:
       return "LaunchApplication10";
 
-    case GDK_KEY_LaunchA:
+    case SIT_KEY_LaunchA:
       return "LaunchApplication11";
 
-    case GDK_KEY_LaunchB:
+    case SIT_KEY_LaunchB:
       return "LaunchApplication12";
 
-    case GDK_KEY_LaunchC:
+    case SIT_KEY_LaunchC:
       return "LaunchApplication13";
 
-    case GDK_KEY_LaunchD:
+    case SIT_KEY_LaunchD:
       return "LaunchApplication14";
 
-    case GDK_KEY_LaunchE:
+    case SIT_KEY_LaunchE:
       return "LaunchApplication15";
 
-    case GDK_KEY_LaunchF:
+    case SIT_KEY_LaunchF:
       return "LaunchApplication16";
 
-    case GDK_KEY_Back:
+    case SIT_KEY_Back:
       return "BrowserBack";
 
-    case GDK_KEY_Forward:
+    case SIT_KEY_Forward:
       return "BrowserForward";
 
-    case GDK_KEY_HomePage:
+    case SIT_KEY_HomePage:
       return "BrowserHome";
 
-    case GDK_KEY_Refresh:
-    case GDK_KEY_Reload:
+    case SIT_KEY_Refresh:
+    case SIT_KEY_Reload:
       return "BrowserRefresh";
 
-    case GDK_KEY_Search:
+    case SIT_KEY_Search:
       return "BrowserSearch";
 
-    case GDK_KEY_Stop:
+    case SIT_KEY_Stop:
       return "BrowserStop";
 
-    case GDK_KEY_Red:
+    case SIT_KEY_Red:
       return "ColorF0Red";
 
-    case GDK_KEY_Green:
+    case SIT_KEY_Green:
       return "ColorF1Green";
 
-    case GDK_KEY_Yellow:
+    case SIT_KEY_Yellow:
       return "ColorF2Yellow";
 
-    case GDK_KEY_Blue:
+    case SIT_KEY_Blue:
       return "ColorF3Blue";
 
-    case GDK_KEY_BrightnessAdjust:
+    case SIT_KEY_BrightnessAdjust:
       return "Dimmer";
 
-    case GDK_KEY_AudioRandomPlay:
+    case SIT_KEY_AudioRandomPlay:
       return "RandomToggle";
 
-    case GDK_KEY_Subtitle:
+    case SIT_KEY_Subtitle:
       return "Subtitle";
 
-    case GDK_KEY_Next_VMode:
+    case SIT_KEY_Next_VMode:
       return "VideoModeNext";
 
     default:
@@ -1513,7 +1513,7 @@ append_keyval_accessible_graph (guint    accelerator_key,
 {
   gunichar ch;
 
-  ch = gdk_keyval_to_unicode (accelerator_key);
+  ch = sit_keyval_to_unicode (accelerator_key);
   if (ch == ' ')
     {
       /* The [WAI-ARIA](https://www.w3.org/TR/wai-aria/#aria-keyshortcuts)
@@ -1570,20 +1570,20 @@ append_keyval_accessible_name (guint    accelerator_key,
  */
 char *
 sit_accelerator_get_accessible_label (guint           accelerator_key,
-                                      GdkModifierType accelerator_mods)
+                                      SitModifierType accelerator_mods)
 {
   GString *gstring;
   gboolean seen_mod = FALSE;
 
   gstring = g_string_new (NULL);
 
-  if (accelerator_mods & GDK_SHIFT_MASK)
+  if (accelerator_mods & SIT_SHIFT_MASK)
     {
       g_string_append (gstring, "Shift");
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_CONTROL_MASK)
+  if (accelerator_mods & SIT_CONTROL_MASK)
     {
       if (seen_mod)
         g_string_append (gstring, "+");
@@ -1592,7 +1592,7 @@ sit_accelerator_get_accessible_label (guint           accelerator_key,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_ALT_MASK)
+  if (accelerator_mods & SIT_ALT_MASK)
     {
       if (seen_mod)
         g_string_append (gstring, "+");
@@ -1601,7 +1601,7 @@ sit_accelerator_get_accessible_label (guint           accelerator_key,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_SUPER_MASK)
+  if (accelerator_mods & SIT_SUPER_MASK)
     {
       if (seen_mod)
         g_string_append (gstring, "+");
@@ -1613,7 +1613,7 @@ sit_accelerator_get_accessible_label (guint           accelerator_key,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_HYPER_MASK)
+  if (accelerator_mods & SIT_HYPER_MASK)
     {
       if (seen_mod)
         g_string_append (gstring, "+");
@@ -1625,7 +1625,7 @@ sit_accelerator_get_accessible_label (guint           accelerator_key,
       seen_mod = TRUE;
     }
 
-  if (accelerator_mods & GDK_META_MASK)
+  if (accelerator_mods & SIT_META_MASK)
     {
       if (seen_mod)
         g_string_append (gstring, "+");
@@ -1653,13 +1653,13 @@ sit_accelerator_get_accessible_label (guint           accelerator_key,
  *
  * The modifier mask determines which modifiers are considered significant
  * for keyboard accelerators. This includes all keyboard modifiers except
- * for `GDK_LOCK_MASK`.
+ * for `SIT_LOCK_MASK`.
  *
  * Returns: the modifier mask for accelerators
  */
-GdkModifierType
+SitModifierType
 sit_accelerator_get_default_mod_mask (void)
 {
-  return GDK_CONTROL_MASK|GDK_SHIFT_MASK|GDK_ALT_MASK|
-         GDK_SUPER_MASK|GDK_HYPER_MASK|GDK_META_MASK;
+  return SIT_CONTROL_MASK|SIT_SHIFT_MASK|SIT_ALT_MASK|
+         SIT_SUPER_MASK|SIT_HYPER_MASK|SIT_META_MASK;
 }

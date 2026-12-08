@@ -6,8 +6,8 @@ on_action_beep (GSimpleAction *action,
                 GVariant      *parameter,
                 void          *user_data)
 {
-  GdkDisplay *display = gdk_display_get_default ();
-  gdk_display_beep (display);
+  SitDisplay *display = sit_display_get_default ();
+  sit_display_beep (display);
 }
 
 static void
@@ -16,7 +16,7 @@ on_application_activate (GApplication *gapplication,
 {
   SitApplication *application = SIT_APPLICATION (gapplication);
   SitCssProvider *css_provider = sit_css_provider_new ();
-  GdkDisplay *display = gdk_display_get_default ();
+  SitDisplay *display = sit_display_get_default ();
 
   GSimpleAction *action;
   SitWidget *box;
@@ -34,7 +34,7 @@ on_application_activate (GApplication *gapplication,
     /* :iconic == TRUE */
     "button.model { background: yellow; }"
     , -1);
-  g_assert (GDK_IS_DISPLAY (display));
+  g_assert (SIT_IS_DISPLAY (display));
   sit_style_context_add_provider_for_display (display,
                                               SIT_STYLE_PROVIDER (css_provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -85,7 +85,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  SitApplication *application = sit_application_new ("org.gtk.test.modelbutton",
+  SitApplication *application = sit_application_new ("org.sinty.sit.test.modelbutton",
                                                      G_APPLICATION_DEFAULT_FLAGS);
   int result;
 

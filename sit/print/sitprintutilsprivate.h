@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include "sitenums.h"
 
 

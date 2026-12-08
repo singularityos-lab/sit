@@ -27,7 +27,7 @@
 #include "sitprivate.h"
 #include <glib/gi18n-lib.h>
 
-#include "gdk/gdkconstructorprivate.h"
+#include "sit/display/sitconstructorprivate.h"
 #include "sittypebuiltins.h"
 
 #ifdef G_OS_UNIX
@@ -325,7 +325,7 @@ sit_application_impl_dbus_startup (SitApplicationImpl *impl,
   dbus->object_path = g_application_get_dbus_object_path (G_APPLICATION (impl->application));
   dbus->unique_name = g_dbus_connection_get_unique_name (dbus->session);
 
-  if (!gdk_display_should_use_portal (impl->display, PORTAL_INHIBIT_INTERFACE, 0))
+  if (!sit_display_should_use_portal (impl->display, PORTAL_INHIBIT_INTERFACE, 0))
     return;
 
   dbus->inhibit_proxy = sit_application_get_proxy_if_service_present (dbus->session,

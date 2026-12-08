@@ -44,7 +44,7 @@ struct _SitListBaseClass
 
   gboolean             (* get_allocation)                       (SitListBase            *self,
                                                                  guint                   pos,
-                                                                 GdkRectangle           *area);
+                                                                 SitRectangle           *area);
   gboolean             (* get_position_from_allocation)         (SitListBase            *self,
                                                                  int                     across,
                                                                  int                     along,

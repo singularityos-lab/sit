@@ -40,22 +40,22 @@ G_BEGIN_DECLS
 typedef struct _SitSwitch               SitSwitch;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_switch_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_switch_new          (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_switch_set_active   (SitSwitch *self,
                                          gboolean   is_active);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_switch_get_active   (SitSwitch *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_switch_set_state   (SitSwitch *self,
                                         gboolean   state);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_switch_get_state   (SitSwitch *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSwitch, g_object_unref)

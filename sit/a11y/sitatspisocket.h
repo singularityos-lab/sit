@@ -21,7 +21,7 @@
 
 #pragma once
 
-#if !defined (__GTKATSPI_H_INSIDE__) && !defined (SIT_COMPILATION)
+#if !defined (__SITATSPI_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <sit/a11y/sitatspi.h> can be included directly."
 #endif
 
@@ -31,18 +31,18 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_AT_SPI_SOCKET (sit_at_spi_socket_get_type())
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 G_DECLARE_FINAL_TYPE (SitAtSpiSocket, sit_at_spi_socket, SIT, AT_SPI_SOCKET, GObject)
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitAccessible * sit_at_spi_socket_new (const char  *bus_name,
                                        const char  *object_path,
                                        GError     **error);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 const char * sit_at_spi_socket_get_bus_name (SitAtSpiSocket *self);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 const char * sit_at_spi_socket_get_object_path (SitAtSpiSocket *self);
 
 G_END_DECLS

@@ -1,6 +1,6 @@
 styletest_env = environment()
 styletest_env.set('SIT_A11Y', 'test')
-styletest_env.set('GSK_RENDERER', 'cairo')
+styletest_env.set('SIT_RENDERER', 'cairo')
 styletest_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 styletest_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
 styletest_env.set('GSETTINGS_BACKEND', 'memory')
@@ -17,7 +17,7 @@ test_style = executable('test-css-style',
   sources: ['test-css-style.c', cssresources],
   c_args: common_cflags,
   link_with: testutils_lib,
-  dependencies: libgtk_dep,
+  dependencies: libsit_dep,
 )
 
 test('style', test_style,

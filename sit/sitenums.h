@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -29,7 +29,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/version/gdkversionmacros.h>
+#include <sit/display/version/sitversionmacros.h>
 
 
 G_BEGIN_DECLS
@@ -86,9 +86,9 @@ typedef enum
   SIT_ALIGN_START,
   SIT_ALIGN_END,
   SIT_ALIGN_CENTER,
-  SIT_ALIGN_BASELINE_FILL GDK_AVAILABLE_ENUMERATOR_IN_4_12,
-  SIT_ALIGN_BASELINE GDK_DEPRECATED_ENUMERATOR_IN_4_12_FOR(SIT_ALIGN_BASELINE_FILL) = SIT_ALIGN_CENTER + 1,
-  SIT_ALIGN_BASELINE_CENTER GDK_AVAILABLE_ENUMERATOR_IN_4_12,
+  SIT_ALIGN_BASELINE_FILL SIT_AVAILABLE_ENUMERATOR_IN_4_12,
+  SIT_ALIGN_BASELINE SIT_DEPRECATED_ENUMERATOR_IN_4_12_FOR(SIT_ALIGN_BASELINE_FILL) = SIT_ALIGN_CENTER + 1,
+  SIT_ALIGN_BASELINE_CENTER SIT_AVAILABLE_ENUMERATOR_IN_4_12,
 } SitAlign;
 
 /**
@@ -228,7 +228,7 @@ typedef enum
  * All widgets which use `SitIconSize` set the normal-icons or
  * large-icons style classes correspondingly, and let themes
  * determine the actual size to be used with the
- * `-gtk-icon-size` CSS property.
+ * `-sit-icon-size` CSS property.
  */
 typedef enum
 {
@@ -244,7 +244,7 @@ typedef enum
  * @SIT_SENSITIVITY_ON: The control is always sensitive
  * @SIT_SENSITIVITY_OFF: The control is always insensitive
  *
- * Determines how GTK handles the sensitivity of various controls,
+ * Determines how SIT handles the sensitivity of various controls,
  * such as combo box buttons.
  */
 typedef enum
@@ -384,7 +384,7 @@ typedef enum
  * @SIT_NATURAL_WRAP_INHERIT: Inherit the minimum size request.
  *   In particular, this should be used with %PANGO_WRAP_CHAR.
  * @SIT_NATURAL_WRAP_NONE: Try not to wrap the text. This mode is the
- *   closest to GTK3's behavior but can lead to a wide label leaving
+ *   closest to SIT3's behavior but can lead to a wide label leaving
  *   lots of empty space below the text.
  * @SIT_NATURAL_WRAP_WORD: Attempt to wrap at word boundaries. This
  *   is useful in particular when using %PANGO_WRAP_WORD_CHAR as the
@@ -853,7 +853,7 @@ typedef enum
  * Describes a widget state.
  *
  * Widget states are used to match the widget against CSS pseudo-classes.
- * Note that GTK extends the regular CSS classes and sometimes uses
+ * Note that SIT extends the regular CSS classes and sometimes uses
  * different names.
  */
 typedef enum
@@ -1065,7 +1065,7 @@ typedef enum
  * @SIT_EVENT_SEQUENCE_CLAIMED: The sequence is handled and grabbed.
  * @SIT_EVENT_SEQUENCE_DENIED: The sequence is denied.
  *
- * Describes the state of a [struct@Gdk.EventSequence] in a [class@Gesture].
+ * Describes the state of a [struct@Sit.EventSequence] in a [class@Gesture].
  */
 typedef enum
 {
@@ -1126,15 +1126,15 @@ typedef enum {
 
 /**
  * SitSystemSetting:
- * @SIT_SYSTEM_SETTING_DPI: the [property@Sit.Settings:gtk-xft-dpi] setting has changed
- * @SIT_SYSTEM_SETTING_FONT_NAME: The [property@Sit.Settings:gtk-font-name] setting has changed
+ * @SIT_SYSTEM_SETTING_DPI: the [property@Sit.Settings:sit-xft-dpi] setting has changed
+ * @SIT_SYSTEM_SETTING_FONT_NAME: The [property@Sit.Settings:sit-font-name] setting has changed
  * @SIT_SYSTEM_SETTING_FONT_CONFIG: The font configuration has changed in a way that
  *   requires text to be redrawn. This can be any of the
- *   [property@Sit.Settings:gtk-xft-antialias],
- *   [property@Sit.Settings:gtk-xft-hinting],
- *   [property@Sit.Settings:gtk-xft-hintstyle],
- *   [property@Sit.Settings:gtk-xft-rgba] or
- *   [property@Sit.Settings:gtk-fontconfig-timestamp] settings
+ *   [property@Sit.Settings:sit-xft-antialias],
+ *   [property@Sit.Settings:sit-xft-hinting],
+ *   [property@Sit.Settings:sit-xft-hintstyle],
+ *   [property@Sit.Settings:sit-xft-rgba] or
+ *   [property@Sit.Settings:sit-fontconfig-timestamp] settings
  * @SIT_SYSTEM_SETTING_DISPLAY: The display has changed
  * @SIT_SYSTEM_SETTING_ICON_THEME: The icon theme has changed in a way that requires
  *   icons to be looked up again
@@ -1184,10 +1184,10 @@ typedef enum {
  * @SIT_ACCESSIBLE_ROLE_FEED: Unused
  * @SIT_ACCESSIBLE_ROLE_FORM: Unused
  * @SIT_ACCESSIBLE_ROLE_GENERIC: A nameless container that has no semantic meaning
- *   of its own. This is the role that GTK uses by default for widgets.
+ *   of its own. This is the role that SIT uses by default for widgets.
  * @SIT_ACCESSIBLE_ROLE_GRID: A grid of items.
  * @SIT_ACCESSIBLE_ROLE_GRID_CELL: An item in a grid or tree grid.
- * @SIT_ACCESSIBLE_ROLE_GROUP: An element that groups multiple related widgets. GTK uses
+ * @SIT_ACCESSIBLE_ROLE_GROUP: An element that groups multiple related widgets. SIT uses
  *   this role for various containers, like [class@Sit.HeaderBar] or [class@Sit.Notebook].
  * @SIT_ACCESSIBLE_ROLE_HEADING: Unused
  * @SIT_ACCESSIBLE_ROLE_IMG: An image.
@@ -1282,7 +1282,7 @@ typedef enum {
  *
  * A toplevel element of a graphical user interface.
  *
- * This is the role that GTK uses by default for windows.
+ * This is the role that SIT uses by default for windows.
  *
  * Since: 4.12
  */
@@ -1406,13 +1406,13 @@ typedef enum {
   SIT_ACCESSIBLE_ROLE_TREE_ITEM,
   SIT_ACCESSIBLE_ROLE_WIDGET,
   SIT_ACCESSIBLE_ROLE_WINDOW,
-  SIT_ACCESSIBLE_ROLE_TOGGLE_BUTTON GDK_AVAILABLE_ENUMERATOR_IN_4_10,
-  SIT_ACCESSIBLE_ROLE_APPLICATION GDK_AVAILABLE_ENUMERATOR_IN_4_12,
-  SIT_ACCESSIBLE_ROLE_PARAGRAPH GDK_AVAILABLE_ENUMERATOR_IN_4_14,
-  SIT_ACCESSIBLE_ROLE_BLOCK_QUOTE GDK_AVAILABLE_ENUMERATOR_IN_4_14,
-  SIT_ACCESSIBLE_ROLE_ARTICLE GDK_AVAILABLE_ENUMERATOR_IN_4_14,
-  SIT_ACCESSIBLE_ROLE_COMMENT GDK_AVAILABLE_ENUMERATOR_IN_4_14,
-  SIT_ACCESSIBLE_ROLE_TERMINAL GDK_AVAILABLE_ENUMERATOR_IN_4_14
+  SIT_ACCESSIBLE_ROLE_TOGGLE_BUTTON SIT_AVAILABLE_ENUMERATOR_IN_4_10,
+  SIT_ACCESSIBLE_ROLE_APPLICATION SIT_AVAILABLE_ENUMERATOR_IN_4_12,
+  SIT_ACCESSIBLE_ROLE_PARAGRAPH SIT_AVAILABLE_ENUMERATOR_IN_4_14,
+  SIT_ACCESSIBLE_ROLE_BLOCK_QUOTE SIT_AVAILABLE_ENUMERATOR_IN_4_14,
+  SIT_ACCESSIBLE_ROLE_ARTICLE SIT_AVAILABLE_ENUMERATOR_IN_4_14,
+  SIT_ACCESSIBLE_ROLE_COMMENT SIT_AVAILABLE_ENUMERATOR_IN_4_14,
+  SIT_ACCESSIBLE_ROLE_TERMINAL SIT_AVAILABLE_ENUMERATOR_IN_4_14
 } SitAccessibleRole;
 
 /**
@@ -1458,7 +1458,7 @@ typedef enum {
   SIT_ACCESSIBLE_STATE_INVALID,
   SIT_ACCESSIBLE_STATE_PRESSED,
   SIT_ACCESSIBLE_STATE_SELECTED,
-  SIT_ACCESSIBLE_STATE_VISITED GDK_AVAILABLE_ENUMERATOR_IN_4_12
+  SIT_ACCESSIBLE_STATE_VISITED SIT_AVAILABLE_ENUMERATOR_IN_4_12
 } SitAccessibleState;
 
 /**
@@ -1621,7 +1621,7 @@ typedef enum {
  * Identifies the element (or elements) that are labeled by the
  * current element. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1631,7 +1631,7 @@ typedef enum {
  * Identifies the element (or elements) that are described by
  * the current element. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1641,7 +1641,7 @@ typedef enum {
  * Identifies the element (or elements) that the current
  * element is controlled by. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1651,7 +1651,7 @@ typedef enum {
  * Identifies the element (or elements) for which the current
  * element provides additional information. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1661,7 +1661,7 @@ typedef enum {
  * Identifies the element (or elements) for which the current
  * element provides an error message. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1673,7 +1673,7 @@ typedef enum {
  * assistive technology to override the general default of reading in
  * document source order. Value type: reference
  *
- * This relation is managed by GTK and should not be set from application code.
+ * This relation is managed by SIT and should not be set from application code.
  *
  * Since: 4.18
  */
@@ -1838,8 +1838,8 @@ typedef enum { /*< prefix=SIT_POPOVER_MENU >*/
  * @SIT_FONT_RENDERING_MANUAL: Follow low-level font-related settings
  *   when configuring font rendering
  *
- * Values for the [property@Sit.Settings:gtk-font-rendering] setting
- * that influence how GTK renders fonts.
+ * Values for the [property@Sit.Settings:sit-font-rendering] setting
+ * that influence how SIT renders fonts.
  *
  * Since: 4.16
  */
@@ -1878,7 +1878,7 @@ typedef enum {
  * @SIT_INTERFACE_COLOR_SCHEME_DARK: A dark color scheme is used
  * @SIT_INTERFACE_COLOR_SCHEME_LIGHT: A light color scheme is used
  *
- * Values for the [property@Sit.Settings:gtk-interface-color-scheme]
+ * Values for the [property@Sit.Settings:sit-interface-color-scheme]
  * and [property@Sit.CssProvider:prefers-color-scheme] properties
  * that indicates what color scheme is used.
  *
@@ -1903,7 +1903,7 @@ typedef enum {
  * @SIT_INTERFACE_CONTRAST_MORE: More contrast is preferred
  * @SIT_INTERFACE_CONTRAST_LESS: Less contrast is preferred
  *
- * Values for the [property@Sit.Settings:gtk-interface-contrast]
+ * Values for the [property@Sit.Settings:sit-interface-contrast]
  * and [property@Sit.CssProvider:prefers-contrast] properties
  * that indicates the preferred level of contrast.
  *
@@ -1929,7 +1929,7 @@ typedef enum {
  *   animation that either trigger discomfort for those with vestibular
  *   motion sensitivity, or distraction for those with attention deficits
  *
- * Values for the [property@Sit.Settings:gtk-interface-reduced-motion]
+ * Values for the [property@Sit.Settings:sit-interface-reduced-motion]
  * and [property@Sit.CssProvider:prefers-reduced-motion] properties
  * that indicates the preferred level of motion animations.
  *

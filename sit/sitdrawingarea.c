@@ -19,15 +19,15 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
 #include "sitdrawingarea.h"
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 
 typedef struct _SitDrawingAreaPrivate SitDrawingAreaPrivate;
@@ -72,7 +72,7 @@ static guint signals[LAST_SIGNAL] = { 0, };
  *
  * - The [signal@Sit.Widget::realize] signal to take any necessary actions
  *   when the widget is instantiated on a particular display.
- *   (Create GDK resources in response to this signal.)
+ *   (Create SIT resources in response to this signal.)
  *
  * - The [signal@Sit.DrawingArea::resize] signal to take any necessary
  *   actions when the widget changes size.
@@ -94,7 +94,7 @@ static guint signals[LAST_SIGNAL] = { 0, };
  *                int             height,
  *                gpointer        data)
  * {
- *   GdkRGBA color;
+ *   SitRGBA color;
  *
  *   cairo_arc (cr,
  *              width / 2.0, height / 2.0,
@@ -103,7 +103,7 @@ static guint signals[LAST_SIGNAL] = { 0, };
  *
  *   sit_widget_get_color (SIT_WIDGET (area),
  *                         &color);
- *   gdk_cairo_set_source_rgba (cr, &color);
+ *   sit_cairo_set_source_rgba (cr, &color);
  *
  *   cairo_fill (cr);
  * }
@@ -130,8 +130,8 @@ static guint signals[LAST_SIGNAL] = { 0, };
  * This will cause the drawing area to call the draw function again.
  *
  * The available routines for drawing are documented in the
- * [Cairo documentation](https://www.cairographics.org/manual/); GDK
- * offers additional API to integrate with Cairo, like [func@Gdk.cairo_set_source_rgba].
+ * [Cairo documentation](https://www.cairographics.org/manual/); SIT
+ * offers additional API to integrate with Cairo, like [func@Sit.cairo_set_source_rgba].
  *
  * To receive mouse events on a drawing area, you will need to use
  * event controllers. To receive keyboard events, you will need to set
@@ -320,11 +320,11 @@ sit_drawing_area_class_init (SitDrawingAreaClass *class)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitDrawingAreaClass, resize),
                   NULL, NULL,
-                  _gdk_marshal_VOID__INT_INT,
+                  _sit_display_marshal_VOID__INT_INT,
                   G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
   g_signal_set_va_marshaller (signals[RESIZE],
                               G_TYPE_FROM_CLASS (class),
-                              _gdk_marshal_VOID__INT_INTv);
+                              _sit_display_marshal_VOID__INT_INTv);
 }
 
 static void
@@ -457,12 +457,12 @@ sit_drawing_area_get_content_height (SitDrawingArea *self)
  * Setting a draw function is the main thing you want to do when using
  * a drawing area.
  *
- * The draw function is called whenever GTK needs to draw the contents
+ * The draw function is called whenever SIT needs to draw the contents
  * of the drawing area to the screen.
  *
- * The draw function will be called during the drawing stage of GTK.
+ * The draw function will be called during the drawing stage of SIT.
  * In the drawing stage it is not allowed to change properties of any
- * GTK widgets or call any functions that would cause any properties
+ * SIT widgets or call any functions that would cause any properties
  * to be changed. You should restrict yourself exclusively to drawing
  * your contents in the draw function.
  *

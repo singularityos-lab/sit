@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -78,7 +78,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *
  * Clicking a button that was added as an action widget will emit the
  * [signal@Sit.Dialog::response] signal with a response ID that you specified.
- * GTK will never assign a meaning to positive response IDs; these are
+ * SIT will never assign a meaning to positive response IDs; these are
  * entirely user-defined. But for convenience, you can use the response
  * IDs in the [enum@Sit.ResponseType] enumeration (these all have values
  * less than zero). If a dialog receives a delete event, the
@@ -269,7 +269,7 @@ sit_dialog_set_use_header_bar_from_setting (SitDialog *dialog)
   g_assert (!priv->constructed);
 
   g_object_get (sit_widget_get_settings (SIT_WIDGET (dialog)),
-                "gtk-dialogs-use-header", &priv->use_header_bar,
+                "sit-dialogs-use-header", &priv->use_header_bar,
                 NULL);
 }
 
@@ -477,7 +477,7 @@ sit_dialog_finalize (GObject *obj)
 
   while (priv->action_widgets)
     g_object_set_data (G_OBJECT (priv->action_widgets->widget),
-                       "gtk-dialog-response-data", NULL);
+                       "sit-dialog-response-data", NULL);
 
   g_object_unref (priv->size_group);
 
@@ -563,12 +563,12 @@ sit_dialog_class_init (SitDialogClass *class)
    *
    * Builtin `SitDialog` subclasses such as [class@Sit.ColorChooserDialog]
    * set this property according to platform conventions (using the
-   * [property@Sit.Settings:gtk-dialogs-use-header] setting).
+   * [property@Sit.Settings:sit-dialogs-use-header] setting).
    *
    * Here is how you can achieve the same:
    *
    * ```c
-   * g_object_get (settings, "gtk-dialogs-use-header", &header, NULL);
+   * g_object_get (settings, "sit-dialogs-use-header", &header, NULL);
    * dialog = g_object_new (SIT_TYPE_DIALOG, header, TRUE, NULL);
    * ```
    *
@@ -580,11 +580,11 @@ sit_dialog_class_init (SitDialogClass *class)
                                                      -1, 1, -1,
                                                      SIT_PARAM_READWRITE|G_PARAM_CONSTRUCT_ONLY));
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Escape, 0, "close", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Escape, 0, "close", NULL);
 
   /* Bind class to template
    */
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitdialog.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitdialog.ui");
   sit_widget_class_bind_template_child_internal_private (widget_class, SitDialog, headerbar);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitDialog, action_area);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitDialog, content_area);
@@ -840,7 +840,7 @@ get_response_data (SitDialog *dialog,
   SitDialogPrivate *priv = sit_dialog_get_instance_private (dialog);
 
   ResponseData *ad = g_object_get_data (G_OBJECT (widget),
-                                        "gtk-dialog-response-data");
+                                        "sit-dialog-response-data");
 
   if (ad == NULL && create)
     {
@@ -848,7 +848,7 @@ get_response_data (SitDialog *dialog,
       ad->dialog = dialog;
       ad->widget = widget;
       g_object_set_data_full (G_OBJECT (widget),
-                              I_("gtk-dialog-response-data"),
+                              I_("sit-dialog-response-data"),
                               ad,
                               response_data_free);
       ad->next = priv->action_widgets;
@@ -866,7 +866,7 @@ get_response_data (SitDialog *dialog,
  *
  * Adds an activatable widget to the action area of a `SitDialog`.
  *
- * GTK connects a signal handler that will emit the
+ * SIT connects a signal handler that will emit the
  * [signal@Sit.Dialog::response] signal on the dialog when the widget
  * is activated. The widget is appended to the end of the dialog’s action
  * area.
@@ -910,7 +910,7 @@ sit_dialog_add_action_widget (SitDialog *dialog,
  *
  * Adds a button with the given text.
  *
- * GTK arranges things so that clicking the button will emit the
+ * SIT arranges things so that clicking the button will emit the
  * [signal@Sit.Dialog::response] signal with the given @response_id.
  * The button is appended to the end of the dialog’s action area.
  * The button widget is returned, but usually you don’t need it.

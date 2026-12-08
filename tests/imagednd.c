@@ -21,7 +21,7 @@
 typedef struct
 {
   SitWidget *picture;
-  GdkDrop *drop;
+  SitDropOperation *drop;
   GFile *file;
 } DropData;
 
@@ -47,14 +47,14 @@ save_finish (GObject      *source,
     {
       g_print ("Saving failed: %s\n", error->message);
       g_error_free (error);
-      gdk_drop_finish (data->drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (data->drop, SIT_ACTION_NONE);
       drop_data_free (data);
       return;
     }
 
   sit_picture_set_file (SIT_PICTURE (data->picture), data->file);
 
-  gdk_drop_finish (data->drop, GDK_ACTION_COPY);
+  sit_drop_operation_finish (data->drop, SIT_ACTION_COPY);
   drop_data_free (data);
 }
 
@@ -63,7 +63,7 @@ drop_done (GObject      *source,
            GAsyncResult *result,
            gpointer      user_data)
 {
-  GdkDrop *drop = GDK_DROP (source);
+  SitDropOperation *drop = SIT_DROP_OPERATION (source);
   SitWidget *picture = user_data;
   const char *mime_type;
   GInputStream *input;
@@ -72,12 +72,12 @@ drop_done (GObject      *source,
   DropData *data;
   GError *error = NULL;
 
-  input = gdk_drop_read_finish (drop, result, &mime_type, &error);
+  input = sit_drop_operation_read_finish (drop, result, &mime_type, &error);
   if (!input)
     {
       g_print ("Drop failed: %s\n", error->message);
       g_error_free (error);
-      gdk_drop_finish (drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (drop, SIT_ACTION_NONE);
       return;
     }
 
@@ -98,7 +98,7 @@ drop_done (GObject      *source,
       g_print ("Saving failed: %s\n", error->message);
       g_clear_error (&error);
       g_clear_object (&input);
-      gdk_drop_finish (drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (drop, SIT_ACTION_NONE);
       return;
     }
 
@@ -128,12 +128,12 @@ static const char *mime_types[] = {
 
 static gboolean
 drop_cb (SitEventController *controller,
-         GdkDrop            *drop,
+         SitDropOperation            *drop,
          double              x,
          double              y,
          gpointer            user_data)
 {
-  gdk_drop_read_async (drop,
+  sit_drop_operation_read_async (drop,
                        mime_types,
                        G_PRIORITY_DEFAULT,
                        NULL,
@@ -148,7 +148,7 @@ main (int argc, char *argv[])
 {
   SitWidget *window, *picture;
   gboolean done = FALSE;
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
   SitDropTargetAsync *target;
 
   sit_init ();
@@ -156,11 +156,11 @@ main (int argc, char *argv[])
   window = sit_window_new ();
   sit_window_set_resizable (SIT_WINDOW (window), FALSE);
 
-  picture = sit_picture_new_for_resource ("/org/gtk/libgtk/icons/16x16/status/image-missing.png");
+  picture = sit_picture_new_for_resource ("/org/sinty/sit/icons/16x16/status/image-missing.png");
 
-  formats = gdk_content_formats_new (mime_types, G_N_ELEMENTS (mime_types) - 1);
-  target = sit_drop_target_async_new (formats, GDK_ACTION_COPY);
-  gdk_content_formats_unref (formats);
+  formats = sit_content_formats_new (mime_types, G_N_ELEMENTS (mime_types) - 1);
+  target = sit_drop_target_async_new (formats, SIT_ACTION_COPY);
+  sit_content_formats_unref (formats);
 
   g_signal_connect (target, "drop", G_CALLBACK (drop_cb), NULL);
   sit_widget_add_controller (picture, SIT_EVENT_CONTROLLER (target));

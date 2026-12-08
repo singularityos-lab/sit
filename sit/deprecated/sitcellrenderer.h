@@ -138,27 +138,27 @@ struct _SitCellRendererClass
   void               (* get_aligned_area)                (SitCellRenderer      *cell,
                                                           SitWidget            *widget,
 							  SitCellRendererState  flags,
-                                                          const GdkRectangle   *cell_area,
-                                                          GdkRectangle         *aligned_area);
+                                                          const SitRectangle   *cell_area,
+                                                          SitRectangle         *aligned_area);
   void               (* snapshot)                        (SitCellRenderer      *cell,
                                                           SitSnapshot          *snapshot,
                                                           SitWidget            *widget,
-                                                          const GdkRectangle   *background_area,
-                                                          const GdkRectangle   *cell_area,
+                                                          const SitRectangle   *background_area,
+                                                          const SitRectangle   *cell_area,
                                                           SitCellRendererState  flags);
   gboolean           (* activate)                        (SitCellRenderer      *cell,
-                                                          GdkEvent             *event,
+                                                          SitEvent             *event,
                                                           SitWidget            *widget,
                                                           const char           *path,
-                                                          const GdkRectangle   *background_area,
-                                                          const GdkRectangle   *cell_area,
+                                                          const SitRectangle   *background_area,
+                                                          const SitRectangle   *cell_area,
                                                           SitCellRendererState  flags);
   SitCellEditable *  (* start_editing)                   (SitCellRenderer      *cell,
-                                                          GdkEvent             *event,
+                                                          SitEvent             *event,
                                                           SitWidget            *widget,
                                                           const char           *path,
-                                                          const GdkRectangle   *background_area,
-                                                          const GdkRectangle   *cell_area,
+                                                          const SitRectangle   *background_area,
+                                                          const SitRectangle   *cell_area,
                                                           SitCellRendererState  flags);
 
   /* Signals */
@@ -171,140 +171,140 @@ struct _SitCellRendererClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType              sit_cell_renderer_get_type       (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitSizeRequestMode sit_cell_renderer_get_request_mode               (SitCellRenderer    *cell);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_preferred_width            (SitCellRenderer    *cell,
                                                                      SitWidget          *widget,
                                                                      int                *minimum_size,
                                                                      int                *natural_size);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_preferred_height_for_width (SitCellRenderer    *cell,
                                                                      SitWidget          *widget,
                                                                      int                 width,
                                                                      int                *minimum_height,
                                                                      int                *natural_height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_preferred_height           (SitCellRenderer    *cell,
                                                                      SitWidget          *widget,
                                                                      int                *minimum_size,
                                                                      int                *natural_size);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_preferred_width_for_height (SitCellRenderer    *cell,
                                                                      SitWidget          *widget,
                                                                      int                 height,
                                                                      int                *minimum_width,
                                                                      int                *natural_width);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_preferred_size             (SitCellRenderer    *cell,
                                                                      SitWidget          *widget,
                                                                      SitRequisition     *minimum_size,
                                                                      SitRequisition     *natural_size);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void               sit_cell_renderer_get_aligned_area               (SitCellRenderer    *cell,
 								     SitWidget          *widget,
 								     SitCellRendererState flags,
-								     const GdkRectangle *cell_area,
-								     GdkRectangle       *aligned_area);
-GDK_DEPRECATED_IN_4_10
+								     const SitRectangle *cell_area,
+								     SitRectangle       *aligned_area);
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_snapshot       (SitCellRenderer      *cell,
                                                    SitSnapshot          *snapshot,
 						   SitWidget            *widget,
-						   const GdkRectangle   *background_area,
-						   const GdkRectangle   *cell_area,
+						   const SitRectangle   *background_area,
+						   const SitRectangle   *cell_area,
 						   SitCellRendererState  flags);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_activate       (SitCellRenderer      *cell,
-						   GdkEvent             *event,
+						   SitEvent             *event,
 						   SitWidget            *widget,
 						   const char           *path,
-						   const GdkRectangle   *background_area,
-						   const GdkRectangle   *cell_area,
+						   const SitRectangle   *background_area,
+						   const SitRectangle   *cell_area,
 						   SitCellRendererState  flags);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellEditable *sit_cell_renderer_start_editing  (SitCellRenderer      *cell,
-						   GdkEvent             *event,
+						   SitEvent             *event,
 						   SitWidget            *widget,
 						   const char           *path,
-						   const GdkRectangle   *background_area,
-						   const GdkRectangle   *cell_area,
+						   const SitRectangle   *background_area,
+						   const SitRectangle   *cell_area,
 						   SitCellRendererState  flags);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_fixed_size (SitCellRenderer      *cell,
 						   int                   width,
 						   int                   height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_get_fixed_size (SitCellRenderer      *cell,
 						   int                  *width,
 						   int                  *height);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_alignment  (SitCellRenderer      *cell,
                                                    float                 xalign,
                                                    float                 yalign);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_get_alignment  (SitCellRenderer      *cell,
                                                    float                *xalign,
                                                    float                *yalign);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_padding    (SitCellRenderer      *cell,
                                                    int                   xpad,
                                                    int                   ypad);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_get_padding    (SitCellRenderer      *cell,
                                                    int                  *xpad,
                                                    int                  *ypad);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_visible    (SitCellRenderer      *cell,
                                                    gboolean              visible);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_get_visible    (SitCellRenderer      *cell);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_sensitive  (SitCellRenderer      *cell,
                                                    gboolean              sensitive);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_get_sensitive  (SitCellRenderer      *cell);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_is_activatable (SitCellRenderer      *cell);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_is_expander (SitCellRenderer     *cell,
                                                     gboolean             is_expander);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_get_is_expander (SitCellRenderer     *cell);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_set_is_expanded (SitCellRenderer     *cell,
                                                     gboolean             is_expanded);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_get_is_expanded (SitCellRenderer     *cell);
 
 
 
 
 /* For use by cell renderer implementations only */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_stop_editing   (SitCellRenderer      *cell,
                                                    gboolean              canceled);
 
 
 void            _sit_cell_renderer_calc_offset    (SitCellRenderer      *cell,
-                                                   const GdkRectangle   *cell_area,
+                                                   const SitRectangle   *cell_area,
                                                    SitTextDirection      direction,
                                                    int                   width,
                                                    int                   height,
                                                    int                  *x_offset,
                                                    int                  *y_offset);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitStateFlags   sit_cell_renderer_get_state       (SitCellRenderer      *cell,
                                                    SitWidget            *widget,
                                                    SitCellRendererState  cell_state);

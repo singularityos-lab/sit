@@ -5,17 +5,17 @@ widgetfactory_resources = gnome.compile_resources('widgetfactory_resources',
   source_dir: meson.current_source_dir(),
 )
 
-executable('gtk4-widget-factory',
+executable('sit-widget-factory',
   sources: ['widget-factory.c', widgetfactory_resources],
   c_args: common_cflags,
-  dependencies: [ libgtk_dep, gmodule_headers_dep, profile_conf_h ],
+  dependencies: [ libsit_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
   link_args: extra_demo_ldflags,
   install: true,
 )
 
 # desktop file
-install_data('org.gtk.WidgetFactory4.desktop', install_dir: sit_applicationsdir)
+install_data('org.sinty.sit.WidgetFactory4.desktop', install_dir: sit_applicationsdir)
 
 # icons
 icontheme_dir = join_paths(sit_datadir, 'icons/hicolor')
@@ -26,15 +26,15 @@ endforeach
 
 # appdata
 configure_file(
-  input: 'org.gtk.WidgetFactory4.appdata.xml.in',
-  output: 'org.gtk.WidgetFactory4.appdata.xml',
+  input: 'org.sinty.sit.WidgetFactory4.appdata.xml.in',
+  output: 'org.sinty.sit.WidgetFactory4.appdata.xml',
   configuration: appdata_config,
   install_dir: sit_appdatadir
 )
 
 if bash.found()
   install_data([ 'completion' ],
-    rename: [ 'gtk4-widget-factory' ],
+    rename: [ 'sit-widget-factory' ],
     install_dir: bash_comp_inst_dir,
     install_tag: 'bin',
   )

@@ -31,7 +31,7 @@
 #include "sitdebug.h"
 #include "sitwindow.h"
 #include "sitprivate.h"
-#include "gdkprivate.h"
+#include "sitdisplayprivate.h"
 
 #include "a11y/atspi/atspi-accessible.h"
 #include "a11y/atspi/atspi-application.h"
@@ -283,7 +283,7 @@ handle_accessible_method (GDBusConnection       *connection,
       GVariantBuilder builder = G_VARIANT_BUILDER_INIT (G_VARIANT_TYPE ("(a{ss})"));
 
       g_variant_builder_open (&builder, G_VARIANT_TYPE ("a{ss}"));
-      g_variant_builder_add (&builder, "{ss}", "toolkit", "GTK");
+      g_variant_builder_add (&builder, "{ss}", "toolkit", "SIT");
       g_variant_builder_close (&builder);
 
       g_dbus_method_invocation_return_value (invocation, g_variant_builder_end (&builder));
@@ -777,7 +777,7 @@ on_registration_reply (GObject      *gobject,
    * sandbox to allow event registration signals to propagate, so we
    * check if the version of the Flatpak portal is recent enough.
    */
-  if (gdk_running_in_sandbox () &&
+  if (sit_running_in_sandbox () &&
       !check_flatpak_portal_version (7))
     {
       SIT_DEBUG (A11Y, "Sandboxed does not allow event listener registration");
@@ -851,7 +851,7 @@ root_register (gpointer user_data)
    *  4. the registration concludes when the Embed method returns us the desktop
    *     name and object path
    */
-  self->toolkit_name = "GTK";
+  self->toolkit_name = "SIT";
   self->version = PACKAGE_VERSION;
   self->atspi_version = ATSPI_VERSION;
   self->root_path = ATSPI_ROOT_PATH;
@@ -931,7 +931,7 @@ sit_at_spi_root_queue_register (SitAtSpiRoot             *self,
   data->register_func = func;
 
   self->register_id = g_idle_add (root_register, data);
-  gdk_source_set_static_name_by_id (self->register_id, "[gtk] ATSPI root registration");
+  sit_source_set_static_name_by_id (self->register_id, "[sit] ATSPI root registration");
 }
 
 void
@@ -995,7 +995,7 @@ sit_at_spi_root_constructed (GObject *gobject)
       else
         base_name = g_strdup (program_name);
 
-      self->base_path = g_strconcat ("/org/gtk/application/",
+      self->base_path = g_strconcat ("/org/sinty/sit/application/",
                                      base_name,
                                      "/a11y",
                                      NULL);

@@ -23,7 +23,7 @@
 
 /* Define the following to print adds and removals to stdout.
  * The format of the printout will be suitable for addition as a new test to
- * testsuite/gtk/rbtree-crash.c
+ * testsuite/sit/rbtree-crash.c
  * by just grepping the printouts from the relevant rbtree.
  *
  * This is meant to be a trivial way to add rbtree tests to the testsuite.

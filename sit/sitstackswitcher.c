@@ -67,7 +67,7 @@
  *
  * # Orientable
  *
- * Since GTK 4.4, `SitStackSwitcher` implements `SitOrientable` allowing
+ * Since SIT 4.4, `SitStackSwitcher` implements `SitOrientable` allowing
  * the stack switcher to be made vertical with
  * `sit_orientable_set_orientation()`.
  */
@@ -218,7 +218,7 @@ sit_stack_switcher_switch_timeout (gpointer data)
 {
   SitWidget *button = data;
 
-  g_object_steal_data (G_OBJECT (button), "-gtk-switch-timer");
+  g_object_steal_data (G_OBJECT (button), "-sit-switch-timer");
 
   if (button)
     sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (button), TRUE);
@@ -246,8 +246,8 @@ sit_stack_switcher_drag_enter (SitDropControllerMotion *motion,
       guint switch_timer = g_timeout_add (TIMEOUT_EXPAND,
                                           sit_stack_switcher_switch_timeout,
                                           button);
-      gdk_source_set_static_name_by_id (switch_timer, "[gtk] sit_stack_switcher_switch_timeout");
-      g_object_set_data_full (G_OBJECT (button), "-gtk-switch-timer", GUINT_TO_POINTER (switch_timer), clear_timer);
+      sit_source_set_static_name_by_id (switch_timer, "[sit] sit_stack_switcher_switch_timeout");
+      g_object_set_data_full (G_OBJECT (button), "-sit-switch-timer", GUINT_TO_POINTER (switch_timer), clear_timer);
     }
 }
 
@@ -258,7 +258,7 @@ sit_stack_switcher_drag_leave (SitDropControllerMotion *motion,
   SitWidget *button = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (motion));
   guint switch_timer;
 
-  switch_timer = GPOINTER_TO_UINT (g_object_steal_data (G_OBJECT (button), "-gtk-switch-timer"));
+  switch_timer = GPOINTER_TO_UINT (g_object_steal_data (G_OBJECT (button), "-sit-switch-timer"));
   if (switch_timer)
     g_source_remove (switch_timer);
 }

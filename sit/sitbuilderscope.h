@@ -29,7 +29,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_BUILDER_SCOPE               (sit_builder_scope_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_INTERFACE (SitBuilderScope, sit_builder_scope, SIT, BUILDER_SCOPE, GObject)
 
 /**
@@ -100,16 +100,16 @@ struct _SitBuilderCScopeClass
 
 #define SIT_TYPE_BUILDER_CSCOPE               (sit_builder_cscope_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitBuilderCScope, sit_builder_cscope, SIT, BUILDER_CSCOPE, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilderScope *       sit_builder_cscope_new                  (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_builder_cscope_add_callback_symbol  (SitBuilderCScope       *self,
                                                                  const char             *callback_name,
                                                                  GCallback               callback_symbol);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_builder_cscope_add_callback_symbols (SitBuilderCScope       *self,
                                                                  const char             *first_callback_name,
                                                                  GCallback               first_callback_symbol,
@@ -118,7 +118,7 @@ void                    sit_builder_cscope_add_callback_symbols (SitBuilderCScop
 #define sit_builder_cscope_add_callback(scope, callback) \
   sit_builder_cscope_add_callback_symbol (SIT_BUILDER_CSCOPE (scope), #callback, G_CALLBACK (callback))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GCallback               sit_builder_cscope_lookup_callback_symbol(SitBuilderCScope      *self,
                                                                   const char            *callback_name);
 

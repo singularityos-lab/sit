@@ -52,7 +52,7 @@ static GParamSpec *properties[NUM_PROPERTIES];
 
 /* {{{ Callbacks */
 
-static GdkPaintable *
+static SitPaintable *
 transform_get_icon (GObject      *object,
                     unsigned int  position)
 {
@@ -70,7 +70,7 @@ transform_get_icon (GObject      *object,
   if (position == SIT_INVALID_LIST_POSITION)
     return NULL;
 
-  path = g_strdup_printf ("/org/gtk/Shaper/%s.svg", names[position]);
+  path = g_strdup_printf ("/org/sinty/sit/Shaper/%s.svg", names[position]);
 
   return g_object_new (SIT_TYPE_SVG,
                        "resource", path,
@@ -353,7 +353,7 @@ transform_editor_class_init (TransformEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/transform-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/transform-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, TransformEditor, box);
   sit_widget_class_bind_template_child (widget_class, TransformEditor, primitive_transform);

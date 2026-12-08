@@ -22,55 +22,55 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_FILE_LAUNCHER (sit_file_launcher_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitFileLauncher, sit_file_launcher, SIT, FILE_LAUNCHER, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFileLauncher * sit_file_launcher_new                          (GFile               *file);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile           * sit_file_launcher_get_file                     (SitFileLauncher     *self);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void              sit_file_launcher_set_file                     (SitFileLauncher     *self,
                                                                   GFile               *file);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean          sit_file_launcher_get_always_ask               (SitFileLauncher     *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void              sit_file_launcher_set_always_ask               (SitFileLauncher     *self,
                                                                   gboolean             always_ask);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 gboolean          sit_file_launcher_get_writable                 (SitFileLauncher     *self);
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void              sit_file_launcher_set_writable                 (SitFileLauncher     *self,
                                                                   gboolean             writable);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_launcher_launch                        (SitFileLauncher     *self,
                                                                   SitWindow           *parent,
                                                                   GCancellable        *cancellable,
                                                                   GAsyncReadyCallback  callback,
                                                                   gpointer             user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_file_launcher_launch_finish                 (SitFileLauncher     *self,
                                                                   GAsyncResult        *result,
                                                                   GError             **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_launcher_open_containing_folder        (SitFileLauncher     *self,
                                                                   SitWindow           *parent,
                                                                   GCancellable        *cancellable,
                                                                   GAsyncReadyCallback  callback,
                                                                   gpointer             user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_file_launcher_open_containing_folder_finish (SitFileLauncher     *self,
                                                                   GAsyncResult        *result,
                                                                   GError             **error);

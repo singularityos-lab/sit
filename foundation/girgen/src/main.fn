@@ -47,10 +47,12 @@ fn applyEntry(&world universe, &found listing, fields texts.List) void {
     }
     if key == "type" {
         world.wantedTypes.Append(found.namespace + "." + value)
+        world.typeOwners.Append(text.Copy(found.packageName))
         return
     }
     if key == "call" {
         world.wantedCalls.Append(text.Copy(value))
+        world.callOwners.Append(text.Copy(found.packageName))
         return
     }
     if key == "signal" && fields.Len() > 2 {
@@ -65,13 +67,13 @@ fn emitPackage(
     found listing,
     root String
 ) Result<void, String> {
-    const home = text.Copy(found.namespace)
+    const home = text.Copy(found.packageName)
     var out = newOutput()
     emitTypes(&out, world, home)
     emitFunctions(&out, world, home)
     var body = texts.Join(out.lines, "\n") + "\n" +
         texts.Join(out.externs, "\n") + "\n"
-    const header = "package sit." + found.packageName + "\n" +
+    const header = "package " + fullPackage(found.packageName) + "\n" +
         importsFor(world, found.packageName, body)
     const path = root + "/" + found.packageName + "/src/generated.fn"
     fs.WriteTextAtomic(path, header + body, 67108864) else {
@@ -91,7 +93,7 @@ fn importsFor(world universe, home String, body String) String {
     while true {
         const next = nextImport(world, home, body, last)
         if next == "" break
-        lines.Append("import sit." + next)
+        lines.Append("import " + fullPackage(next))
         last = next
     }
     if lines.Len() == 0 return ""
@@ -118,7 +120,7 @@ fn emitTypes(&out output, world universe, home String) void {
     while index < world.typeNames.Len() {
         const fq = world.typeNames.At(index)
         const kind = world.typeKinds.At(index)
-        if namespaceOf(fq) == home && isWanted(world, fq) {
+        if isWanted(world, fq) && ownerOf(world, fq) == home {
             emitType(&out, world, home, index, kind)
         }
         index += 1
@@ -150,8 +152,7 @@ fn emitFunctions(&out output, world universe, home String) void {
     while index < world.callables.Len() {
         const item = decodeCallable(world.callables.At(index))
         index += 1
-        if callableNamespace(item) != home continue
-        if !world.wantedCalls.Contains(item.cName) continue
+        if callOwner(world, item.cName) != home continue
         if item.kind == "method" continue
         emitCallable(&out, world, home, "", item, functionName(item))
     }
@@ -218,6 +219,10 @@ fn loadOne(
 ) String {
     const entry = readListing(&world, root, name) else error {
         return error
+    }
+    if world.namespaces.Contains(entry.namespace) {
+        register(&world, entry.namespace, entry.packageName)
+        return ""
     }
     const path = locate(girs, entry.namespace + "-" + entry.version + ".gir")
     const source = readRepository(path) else error {

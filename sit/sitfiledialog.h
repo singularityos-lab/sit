@@ -22,7 +22,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 #include <sit/sitfilefilter.h>
 
@@ -30,119 +30,119 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FILE_DIALOG (sit_file_dialog_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitFileDialog, sit_file_dialog, SIT, FILE_DIALOG, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFileDialog * sit_file_dialog_new                  (void);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_file_dialog_get_title            (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_file_dialog_set_title            (SitFileDialog        *self,
                                                       const char           *title);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean        sit_file_dialog_get_modal            (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_file_dialog_set_modal            (SitFileDialog        *self,
                                                       gboolean              modal);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GListModel *     sit_file_dialog_get_filters         (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_filters         (SitFileDialog        *self,
                                                       GListModel           *filters);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFileFilter *  sit_file_dialog_get_default_filter  (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_default_filter  (SitFileDialog        *self,
                                                       SitFileFilter        *filter);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile *          sit_file_dialog_get_initial_folder  (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_initial_folder  (SitFileDialog        *self,
                                                       GFile                *folder);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *     sit_file_dialog_get_initial_name    (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_initial_name    (SitFileDialog        *self,
                                                       const char           *name);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile *          sit_file_dialog_get_initial_file    (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_initial_file    (SitFileDialog        *self,
                                                       GFile                *file);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_file_dialog_get_accept_label     (SitFileDialog        *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_set_accept_label    (SitFileDialog        *self,
                                                       const char           *accept_label);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_open                (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile *          sit_file_dialog_open_finish         (SitFileDialog        *self,
                                                       GAsyncResult         *result,
                                                       GError              **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_select_folder       (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile *          sit_file_dialog_select_folder_finish
                                                      (SitFileDialog        *self,
                                                       GAsyncResult         *result,
                                                       GError              **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_save                (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GFile *          sit_file_dialog_save_finish         (SitFileDialog        *self,
                                                       GAsyncResult         *result,
                                                       GError               **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_open_multiple       (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GListModel *     sit_file_dialog_open_multiple_finish
                                                      (SitFileDialog        *self,
                                                       GAsyncResult         *result,
                                                       GError              **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_file_dialog_select_multiple_folders
                                                      (SitFileDialog        *self,
                                                       SitWindow            *parent,
@@ -150,26 +150,26 @@ void             sit_file_dialog_select_multiple_folders
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 GListModel *     sit_file_dialog_select_multiple_folders_finish
                                                      (SitFileDialog        *self,
                                                       GAsyncResult         *result,
                                                       GError              **error);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void             sit_file_dialog_open_text_file      (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 GFile *          sit_file_dialog_open_text_file_finish (SitFileDialog        *self,
                                                         GAsyncResult         *result,
                                                         const char          **encoding,
                                                         GError              **error);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void             sit_file_dialog_open_multiple_text_files
                                                      (SitFileDialog        *self,
                                                       SitWindow            *parent,
@@ -177,7 +177,7 @@ void             sit_file_dialog_open_multiple_text_files
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 GListModel *     sit_file_dialog_open_multiple_text_files_finish
                                                      (SitFileDialog        *self,
                                                       GAsyncResult         *result,
@@ -185,14 +185,14 @@ GListModel *     sit_file_dialog_open_multiple_text_files_finish
                                                       GError              **error);
 
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void             sit_file_dialog_save_text_file      (SitFileDialog        *self,
                                                       SitWindow            *parent,
                                                       GCancellable         *cancellable,
                                                       GAsyncReadyCallback   callback,
                                                       gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 GFile *          sit_file_dialog_save_text_file_finish (SitFileDialog        *self,
                                                         GAsyncResult         *result,
                                                         const char          **encoding,

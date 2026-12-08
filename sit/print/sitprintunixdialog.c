@@ -53,7 +53,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *   <img alt="An example SitPrintUnixDialog" src="printdialog.png">
  * </picture>
  *
- * It can be used very much like any other GTK dialog, at the cost of
+ * It can be used very much like any other SIT dialog, at the cost of
  * the portability offered by the high-level printing API with
  * [class@Sit.PrintOperation].
  *
@@ -363,13 +363,13 @@ static const char *css_data = ""
 static void
 ensure_fallback_style (void)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
   SitCssProvider *provider;
 
   if (!sit_is_initialized ())
     return;
 
-  display = gdk_display_get_default ();
+  display = sit_display_get_default ();
   if (!display)
     return;
 
@@ -497,7 +497,7 @@ sit_print_unix_dialog_class_init (SitPrintUnixDialogClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/print/ui/sitprintunixdialog.ui");
+					       "/org/sinty/sit/print/ui/sitprintunixdialog.ui");
 
   /* SitTreeView / SitTreeModel */
   sit_widget_class_bind_template_child (widget_class, SitPrintUnixDialog, printer_list);
@@ -643,7 +643,7 @@ error_dialogs (SitPrintUnixDialog *dialog,
             {
               SitPrinterOption *option =
                 sit_printer_option_set_lookup (dialog->options,
-                                               "gtk-main-page-custom-input");
+                                               "sit-main-page-custom-input");
 
               if (option != NULL &&
                   option->type == SIT_PRINTER_OPTION_TYPE_FILESAVE)
@@ -1351,7 +1351,7 @@ add_option_to_table (SitPrinterOption *option,
 
   table = SIT_GRID (user_data);
 
-  if (g_str_has_prefix (option->name, "gtk-"))
+  if (g_str_has_prefix (option->name, "sit-"))
     return;
 
   row = grid_rows (table);
@@ -1395,7 +1395,7 @@ update_print_at_option (SitPrintUnixDialog *dialog)
 {
   SitPrinterOption *option;
 
-  option = sit_printer_option_set_lookup (dialog->options, "gtk-print-time");
+  option = sit_printer_option_set_lookup (dialog->options, "sit-print-time");
 
   if (option == NULL)
     return;
@@ -1410,7 +1410,7 @@ update_print_at_option (SitPrintUnixDialog *dialog)
   else
     sit_printer_option_set (option, "now");
 
-  option = sit_printer_option_set_lookup (dialog->options, "gtk-print-time-text");
+  option = sit_printer_option_set_lookup (dialog->options, "sit-print-time-text");
   if (option != NULL)
     {
       const char *text;
@@ -1426,7 +1426,7 @@ setup_print_at (SitPrintUnixDialog *dialog)
 {
   SitPrinterOption *option;
 
-  option = sit_printer_option_set_lookup (dialog->options, "gtk-print-time");
+  option = sit_printer_option_set_lookup (dialog->options, "sit-print-time");
 
   if (option == NULL)
     {
@@ -1456,7 +1456,7 @@ setup_print_at (SitPrintUnixDialog *dialog)
   else
     sit_check_button_set_active (SIT_CHECK_BUTTON (dialog->print_now_radio), TRUE);
 
-  option = sit_printer_option_set_lookup (dialog->options, "gtk-print-time-text");
+  option = sit_printer_option_set_lookup (dialog->options, "sit-print-time-text");
   if (option != NULL)
     sit_editable_set_text (SIT_EDITABLE (dialog->print_at_entry), option->value);
 
@@ -1488,18 +1488,18 @@ update_dialog_from_settings (SitPrintUnixDialog *dialog)
        return;
     }
 
-  setup_option (dialog, "gtk-n-up", dialog->pages_per_sheet);
-  setup_option (dialog, "gtk-n-up-layout", dialog->number_up_layout);
-  setup_option (dialog, "gtk-duplex", dialog->duplex);
-  setup_option (dialog, "gtk-paper-type", dialog->paper_type);
-  setup_option (dialog, "gtk-paper-source", dialog->paper_source);
-  setup_option (dialog, "gtk-output-tray", dialog->output_tray);
+  setup_option (dialog, "sit-n-up", dialog->pages_per_sheet);
+  setup_option (dialog, "sit-n-up-layout", dialog->number_up_layout);
+  setup_option (dialog, "sit-duplex", dialog->duplex);
+  setup_option (dialog, "sit-paper-type", dialog->paper_type);
+  setup_option (dialog, "sit-paper-source", dialog->paper_source);
+  setup_option (dialog, "sit-output-tray", dialog->output_tray);
 
   has_job = FALSE;
-  has_job |= setup_option (dialog, "gtk-job-prio", dialog->job_prio);
-  has_job |= setup_option (dialog, "gtk-billing-info", dialog->billing_info);
-  has_job |= setup_option (dialog, "gtk-cover-before", dialog->cover_before);
-  has_job |= setup_option (dialog, "gtk-cover-after", dialog->cover_after);
+  has_job |= setup_option (dialog, "sit-job-prio", dialog->job_prio);
+  has_job |= setup_option (dialog, "sit-billing-info", dialog->billing_info);
+  has_job |= setup_option (dialog, "sit-cover-before", dialog->cover_before);
+  has_job |= setup_option (dialog, "sit-cover-after", dialog->cover_after);
   has_job |= setup_print_at (dialog);
 
   sit_widget_set_visible (dialog->job_page, has_job);
@@ -1796,7 +1796,7 @@ schedule_idle_mark_conflicts (SitPrintUnixDialog *dialog)
 
   dialog->mark_conflicts_id = g_idle_add (mark_conflicts_callback, dialog);
   g_source_set_static_name (g_main_context_find_source_by_id (NULL, dialog->mark_conflicts_id),
-                            "[gtk] mark_conflicts_callback");
+                            "[sit] mark_conflicts_callback");
 }
 
 static void
@@ -2288,7 +2288,7 @@ dialog_get_number_up_layout (SitPrintUnixDialog *dialog)
 
   if (val[0] == '\0' && dialog->options)
     {
-      SitPrinterOption *option = sit_printer_option_set_lookup (dialog->options, "gtk-n-up-layout");
+      SitPrinterOption *option = sit_printer_option_set_lookup (dialog->options, "sit-n-up-layout");
       if (option)
         val = option->value;
     }
@@ -2320,7 +2320,7 @@ draw_page (SitDrawingArea *da,
   PangoLayout *layout;
   PangoFontDescription *font;
   char *text;
-  GdkRGBA color;
+  SitRGBA color;
   SitNumberUpLayout number_up_layout;
   int start_x, end_x, start_y, end_y;
   int dx, dy;
@@ -2527,7 +2527,7 @@ draw_page (SitDrawingArea *da,
         break;
     }
 
-  gdk_cairo_set_source_rgba (cr, &color);
+  sit_cairo_set_source_rgba (cr, &color);
   if (horizontal)
     for (y = start_y; y != end_y + dy; y += dy)
       {
@@ -2630,7 +2630,7 @@ draw_page (SitDrawingArea *da,
         cairo_translate (cr, pos_x + w + 2 * RULER_DISTANCE,
                              (height - layout_h / PANGO_SCALE) / 2);
 
-      gdk_cairo_set_source_rgba (cr, &color);
+      sit_cairo_set_source_rgba (cr, &color);
       pango_cairo_show_layout (cr, layout);
 
       cairo_restore (cr);
@@ -2648,7 +2648,7 @@ draw_page (SitDrawingArea *da,
       cairo_translate (cr, (width - layout_w / PANGO_SCALE) / 2,
                            pos_y + h + 2 * RULER_DISTANCE);
 
-      gdk_cairo_set_source_rgba (cr, &color);
+      sit_cairo_set_source_rgba (cr, &color);
       pango_cairo_show_layout (cr, layout);
 
       g_object_unref (layout);
@@ -2657,7 +2657,7 @@ draw_page (SitDrawingArea *da,
 
       cairo_set_line_width (cr, 1);
 
-      gdk_cairo_set_source_rgba (cr, &color);
+      sit_cairo_set_source_rgba (cr, &color);
 
       if (ltr)
         {
@@ -2727,7 +2727,7 @@ update_number_up_layout (SitPrintUnixDialog *dialog)
     {
       if (dialog->number_up_layout_n_option == NULL)
         {
-          dialog->number_up_layout_n_option = sit_printer_option_set_lookup (set, "gtk-n-up-layout");
+          dialog->number_up_layout_n_option = sit_printer_option_set_lookup (set, "sit-n-up-layout");
           if (dialog->number_up_layout_n_option == NULL)
             {
               const char *n_up_layout[] = { "lrtb", "lrbt", "rltb", "rlbt", "tblr", "tbrl", "btlr", "btrl" };
@@ -2740,7 +2740,7 @@ update_number_up_layout (SitPrintUnixDialog *dialog)
                                                     N_("Bottom to top, left to right"), N_("Bottom to top, right to left") };
               int i;
 
-              dialog->number_up_layout_n_option = sit_printer_option_new ("gtk-n-up-layout",
+              dialog->number_up_layout_n_option = sit_printer_option_new ("sit-n-up-layout",
                                                                         _("Page Ordering"),
                                                                         SIT_PRINTER_OPTION_TYPE_PICKONE);
               sit_printer_option_allocate_choices (dialog->number_up_layout_n_option, 8);
@@ -2753,7 +2753,7 @@ update_number_up_layout (SitPrintUnixDialog *dialog)
             }
           g_object_ref (dialog->number_up_layout_n_option);
 
-          dialog->number_up_layout_2_option = sit_printer_option_new ("gtk-n-up-layout",
+          dialog->number_up_layout_2_option = sit_printer_option_new ("sit-n-up-layout",
                                                                     _("Page Ordering"),
                                                                     SIT_PRINTER_OPTION_TYPE_PICKONE);
           sit_printer_option_allocate_choices (dialog->number_up_layout_2_option, 2);
@@ -2790,7 +2790,7 @@ update_number_up_layout (SitPrintUnixDialog *dialog)
 
       layout = dialog_get_number_up_layout (dialog);
 
-      old_option = sit_printer_option_set_lookup (set, "gtk-n-up-layout");
+      old_option = sit_printer_option_set_lookup (set, "sit-n-up-layout");
       if (old_option != NULL)
         sit_printer_option_set_remove (set, old_option);
 
@@ -2846,7 +2846,7 @@ update_number_up_layout (SitPrintUnixDialog *dialog)
         }
     }
 
-  setup_option (dialog, "gtk-n-up-layout", dialog->number_up_layout);
+  setup_option (dialog, "sit-n-up-layout", dialog->number_up_layout);
 
   if (dialog->number_up_layout != NULL)
     sit_widget_set_sensitive (SIT_WIDGET (dialog->number_up_layout),

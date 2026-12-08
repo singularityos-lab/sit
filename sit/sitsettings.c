@@ -29,18 +29,18 @@
 #include "sitversion.h"
 #include "sitwidgetprivate.h"
 
-#include "gdk/gdkdisplayprivate.h"
+#include "sit/display/sitdisplaydisplayprivate.h"
 
 #include <string.h>
 
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
 #include <pango/pangofc-fontmap.h>
 #endif
 
-#ifdef GDK_WINDOWING_BROADWAY
-#include "broadway/gdkbroadway.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "broadway/sitbroadway.h"
 #endif
 
 
@@ -52,7 +52,7 @@
  *
  * Provides a mechanism to share global settings between applications.
  *
- * GTK relies on the platform-specific API for getting desktop-wide
+ * SIT relies on the platform-specific API for getting desktop-wide
  * settings.
  *
  * On Wayland, the settings are obtained via a settings portal that
@@ -64,12 +64,12 @@
  *
  * On macOS, the settings are obtained from `NSUserDefaults`.
  *
- * In the absence of these sharing mechanisms, GTK reads default values for
- * settings from `settings.ini` files in `/etc/gtk-4.0`, `$XDG_CONFIG_DIRS/gtk-4.0`
- * and `$XDG_CONFIG_HOME/gtk-4.0`. These files must be valid key files (see
+ * In the absence of these sharing mechanisms, SIT reads default values for
+ * settings from `settings.ini` files in `/etc/sit-1`, `$XDG_CONFIG_DIRS/sit-1`
+ * and `$XDG_CONFIG_HOME/sit-1`. These files must be valid key files (see
  * `GKeyFile`), and have a section called Settings. Themes can also provide
  * default values for settings by installing a `settings.ini` file
- * next to their `gtk.css` file.
+ * next to their `sit.css` file.
  *
  * Applications can override system-wide settings by setting the property
  * of the `SitSettings` object with g_object_set(). This should be restricted
@@ -116,7 +116,7 @@ struct _SitSettings
 
   GData *queued_settings;      /* of type SitSettingsValue* */
   SitSettingsPropertyValue *property_values;
-  GdkDisplay *display;
+  SitDisplay *display;
   GSList *style_cascades;
   SitCssProvider *theme_provider;
   int font_size;
@@ -230,12 +230,12 @@ static void    settings_update_xsettings         (SitSettings           *setting
 static void sit_settings_load_from_key_file      (SitSettings           *settings,
                                                   const char            *path,
                                                   SitSettingsSource      source);
-static void settings_update_provider             (GdkDisplay            *display,
+static void settings_update_provider             (SitDisplay            *display,
                                                   SitCssProvider       **old,
                                                   SitCssProvider        *new);
 
 /* --- variables --- */
-static GQuark            quark_gtk_settings = 0;
+static GQuark            quark_sit_settings = 0;
 
 static GPtrArray *display_settings;
 
@@ -273,19 +273,19 @@ sit_settings_init (SitSettings *settings)
   sit_settings_load_from_key_file (settings, path, SIT_SETTINGS_SOURCE_DEFAULT);
   g_free (path);
 
-  path = g_build_filename (_sit_get_sysconfdir (), "gtk-4.0", "settings.ini", NULL);
+  path = g_build_filename (_sit_get_sysconfdir (), "sit-1", "settings.ini", NULL);
   sit_settings_load_from_key_file (settings, path, SIT_SETTINGS_SOURCE_DEFAULT);
   g_free (path);
 
   config_dirs = g_get_system_config_dirs ();
   for (i = 0; config_dirs[i] != NULL; i++)
     {
-      path = g_build_filename (config_dirs[i], "gtk-4.0", "settings.ini", NULL);
+      path = g_build_filename (config_dirs[i], "sit-1", "settings.ini", NULL);
       sit_settings_load_from_key_file (settings, path, SIT_SETTINGS_SOURCE_DEFAULT);
       g_free (path);
     }
 
-  path = g_build_filename (g_get_user_config_dir (), "gtk-4.0", "settings.ini", NULL);
+  path = g_build_filename (g_get_user_config_dir (), "sit-1", "settings.ini", NULL);
   sit_settings_load_from_key_file (settings, path, SIT_SETTINGS_SOURCE_DEFAULT);
   g_free (path);
 
@@ -307,187 +307,187 @@ sit_settings_class_init (SitSettingsClass *class)
   gobject_class->set_property = sit_settings_set_property;
   gobject_class->notify = sit_settings_notify;
 
-  quark_gtk_settings = g_quark_from_static_string ("gtk-settings");
+  quark_sit_settings = g_quark_from_static_string ("sit-settings");
 
   /**
-   * SitSettings:gtk-double-click-time:
+   * SitSettings:sit-double-click-time:
    *
    * The maximum time to allow between two clicks for them to be considered
    * a double click, in milliseconds.
    */
-  pspecs[PROP_DOUBLE_CLICK_TIME] = g_param_spec_int ("gtk-double-click-time", NULL, NULL,
+  pspecs[PROP_DOUBLE_CLICK_TIME] = g_param_spec_int ("sit-double-click-time", NULL, NULL,
                                                      0, G_MAXINT, 400,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-double-click-distance:
+   * SitSettings:sit-double-click-distance:
    *
    * The maximum distance allowed between two clicks for them to be considered
    * a double click, in pixels.
    */
-  pspecs[PROP_DOUBLE_CLICK_DISTANCE] = g_param_spec_int ("gtk-double-click-distance", NULL, NULL,
+  pspecs[PROP_DOUBLE_CLICK_DISTANCE] = g_param_spec_int ("sit-double-click-distance", NULL, NULL,
                                                          0, G_MAXINT, 5,
                                                          SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-blink:
+   * SitSettings:sit-cursor-blink:
    *
    * Whether the cursor should blink.
    *
-   * Also see the [property@Sit.Settings:gtk-cursor-blink-timeout] setting,
+   * Also see the [property@Sit.Settings:sit-cursor-blink-timeout] setting,
    * which allows more flexible control over cursor blinking.
    */
-  pspecs[PROP_CURSOR_BLINK] = g_param_spec_boolean ("gtk-cursor-blink", NULL, NULL,
+  pspecs[PROP_CURSOR_BLINK] = g_param_spec_boolean ("sit-cursor-blink", NULL, NULL,
                                                     TRUE,
                                                     SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-blink-time:
+   * SitSettings:sit-cursor-blink-time:
    *
    * Length of the cursor blink cycle, in milliseconds.
    */
-  pspecs[PROP_CURSOR_BLINK_TIME] = g_param_spec_int ("gtk-cursor-blink-time", NULL, NULL,
+  pspecs[PROP_CURSOR_BLINK_TIME] = g_param_spec_int ("sit-cursor-blink-time", NULL, NULL,
                                                      100, G_MAXINT, 1200,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-blink-timeout:
+   * SitSettings:sit-cursor-blink-timeout:
    *
    * Time after which the cursor stops blinking, in seconds.
    *
    * The timer is reset after each user interaction.
    *
    * Setting this to zero has the same effect as setting
-   * [property@Sit.Settings:gtk-cursor-blink] to %FALSE.
+   * [property@Sit.Settings:sit-cursor-blink] to %FALSE.
    */
-  pspecs[PROP_CURSOR_BLINK_TIMEOUT] = g_param_spec_int ("gtk-cursor-blink-timeout", NULL, NULL,
+  pspecs[PROP_CURSOR_BLINK_TIMEOUT] = g_param_spec_int ("sit-cursor-blink-timeout", NULL, NULL,
                                                         1, G_MAXINT, 10,
                                                         SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-split-cursor:
+   * SitSettings:sit-split-cursor:
    *
    * Whether two cursors should be displayed for mixed left-to-right and
    * right-to-left text.
    */
-  pspecs[PROP_SPLIT_CURSOR] = g_param_spec_boolean ("gtk-split-cursor", NULL, NULL,
+  pspecs[PROP_SPLIT_CURSOR] = g_param_spec_boolean ("sit-split-cursor", NULL, NULL,
                                                     FALSE,
                                                     SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-aspect-ratio:
+   * SitSettings:sit-cursor-aspect-ratio:
    *
    * The aspect ratio of the text caret.
    */
-  pspecs[PROP_CURSOR_ASPECT_RATIO] = g_param_spec_double ("gtk-cursor-aspect-ratio", NULL, NULL,
+  pspecs[PROP_CURSOR_ASPECT_RATIO] = g_param_spec_double ("sit-cursor-aspect-ratio", NULL, NULL,
                                                           0.0, 1.0, 0.04,
                                                           SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-theme-name:
+   * SitSettings:sit-theme-name:
    *
    * Name of the theme to load.
    *
    * See [class@Sit.CssProvider] for details about how
-   * GTK finds the CSS stylesheet for a theme.
+   * SIT finds the CSS stylesheet for a theme.
    */
-  pspecs[PROP_THEME_NAME] = g_param_spec_string ("gtk-theme-name", NULL, NULL,
+  pspecs[PROP_THEME_NAME] = g_param_spec_string ("sit-theme-name", NULL, NULL,
                                                  SIT_THEME_NAME,
                                                  SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-icon-theme-name:
+   * SitSettings:sit-icon-theme-name:
    *
    * Name of the icon theme to use.
    *
    * See [class@Sit.IconTheme] for details about how
-   * GTK handles icon themes.
+   * SIT handles icon themes.
    */
-  pspecs[PROP_ICON_THEME_NAME] = g_param_spec_string ("gtk-icon-theme-name", NULL, NULL,
+  pspecs[PROP_ICON_THEME_NAME] = g_param_spec_string ("sit-icon-theme-name", NULL, NULL,
                                                       DEFAULT_ICON_THEME,
                                                       SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-dnd-drag-threshold:
+   * SitSettings:sit-dnd-drag-threshold:
    *
    * The number of pixels the cursor can move before dragging.
    */
-  pspecs[PROP_DND_DRAG_THRESHOLD] = g_param_spec_int ("gtk-dnd-drag-threshold", NULL, NULL,
+  pspecs[PROP_DND_DRAG_THRESHOLD] = g_param_spec_int ("sit-dnd-drag-threshold", NULL, NULL,
                                                       1, G_MAXINT, 8,
                                                       SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-font-name:
+   * SitSettings:sit-font-name:
    *
    * The default font to use.
    *
-   * GTK uses the family name and size from this string.
+   * SIT uses the family name and size from this string.
    */
-  pspecs[PROP_FONT_NAME] = g_param_spec_string ("gtk-font-name", NULL, NULL,
+  pspecs[PROP_FONT_NAME] = g_param_spec_string ("sit-font-name", NULL, NULL,
                                                 "Sans 10",
                                                 SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-xft-antialias:
+   * SitSettings:sit-xft-antialias:
    *
    * Whether to antialias fonts.
    *
    * The values are 0 for no, 1 for yes, or -1 for the system default.
    */
-  pspecs[PROP_XFT_ANTIALIAS] = g_param_spec_int ("gtk-xft-antialias", NULL, NULL,
+  pspecs[PROP_XFT_ANTIALIAS] = g_param_spec_int ("sit-xft-antialias", NULL, NULL,
                                                  -1, 1, -1,
                                                  SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-xft-hinting:
+   * SitSettings:sit-xft-hinting:
    *
    * Whether to enable font hinting.
    *
    * The values are 0 for no, 1 for yes, or -1 for the system default.
    */
-  pspecs[PROP_XFT_HINTING] = g_param_spec_int ("gtk-xft-hinting", NULL, NULL,
+  pspecs[PROP_XFT_HINTING] = g_param_spec_int ("sit-xft-hinting", NULL, NULL,
                                                -1, 1, -1,
                                                SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-xft-hintstyle:
+   * SitSettings:sit-xft-hintstyle:
    *
    * What degree of font hinting to use.
    *
    * The possible vaues are hintnone, hintslight,
    * hintmedium, hintfull.
    */
-  pspecs[PROP_XFT_HINTSTYLE] = g_param_spec_string ("gtk-xft-hintstyle", NULL, NULL,
+  pspecs[PROP_XFT_HINTSTYLE] = g_param_spec_string ("sit-xft-hintstyle", NULL, NULL,
                                                     NULL,
                                                     SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-xft-rgba:
+   * SitSettings:sit-xft-rgba:
    *
    * The type of subpixel antialiasing to use.
    *
    * The possible values are none, rgb, bgr, vrgb, vbgr.
    *
-   * Note that GSK does not support subpixel antialiasing, and this
-   * setting has no effect on font rendering in GTK.
+   * Note that SIT does not support subpixel antialiasing, and this
+   * setting has no effect on font rendering in SIT.
    */
-  pspecs[PROP_XFT_RGBA] = g_param_spec_string ("gtk-xft-rgba", NULL, NULL,
+  pspecs[PROP_XFT_RGBA] = g_param_spec_string ("sit-xft-rgba", NULL, NULL,
                                                NULL,
                                                SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-xft-dpi:
+   * SitSettings:sit-xft-dpi:
    *
    * The font resolution, in 1024 * dots/inch.
    *
    * -1 to use the default value.
    */
-  pspecs[PROP_XFT_DPI] = g_param_spec_int ("gtk-xft-dpi", NULL, NULL,
+  pspecs[PROP_XFT_DPI] = g_param_spec_int ("sit-xft-dpi", NULL, NULL,
                                            -1, 1024*1024, -1,
                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-hint-font-metrics:
+   * SitSettings:sit-hint-font-metrics:
    *
    * Whether hinting should be applied to font metrics.
    *
@@ -496,43 +496,43 @@ sit_settings_class_init (SitSettingsClass *class)
    *
    * Since: 4.6
    */
-  pspecs[PROP_HINT_FONT_METRICS] = g_param_spec_boolean ("gtk-hint-font-metrics", NULL, NULL,
+  pspecs[PROP_HINT_FONT_METRICS] = g_param_spec_boolean ("sit-hint-font-metrics", NULL, NULL,
                                                          TRUE,
                                                          SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-theme-name:
+   * SitSettings:sit-cursor-theme-name:
    *
    * Name of the cursor theme to use.
    *
    * Use %NULL to use the default theme.
    */
-  pspecs[PROP_CURSOR_THEME_NAME] = g_param_spec_string ("gtk-cursor-theme-name", NULL, NULL,
+  pspecs[PROP_CURSOR_THEME_NAME] = g_param_spec_string ("sit-cursor-theme-name", NULL, NULL,
                                                         NULL,
                                                         SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-cursor-theme-size:
+   * SitSettings:sit-cursor-theme-size:
    *
    * The size to use for cursors.
    *
    * 0 means to use the default size.
    */
-  pspecs[PROP_CURSOR_THEME_SIZE] = g_param_spec_int ("gtk-cursor-theme-size", NULL, NULL,
+  pspecs[PROP_CURSOR_THEME_SIZE] = g_param_spec_int ("sit-cursor-theme-size", NULL, NULL,
                                                      0, 128, 0,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-alternative-button-order:
+   * SitSettings:sit-alternative-button-order:
    *
    * Whether buttons in dialogs should use the alternative button order.
    */
-  pspecs[PROP_ALTERNATIVE_BUTTON_ORDER] = g_param_spec_boolean ("gtk-alternative-button-order", NULL, NULL,
+  pspecs[PROP_ALTERNATIVE_BUTTON_ORDER] = g_param_spec_boolean ("sit-alternative-button-order", NULL, NULL,
                                                                 FALSE,
                                                                 SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-alternative-sort-arrows:
+   * SitSettings:sit-alternative-sort-arrows:
    *
    * Controls the direction of the sort indicators in sorted list and tree
    * views.
@@ -540,59 +540,59 @@ sit_settings_class_init (SitSettingsClass *class)
    * By default an arrow pointing down means the column is sorted
    * in ascending order. When set to %TRUE, this order will be inverted.
    */
-  pspecs[PROP_ALTERNATIVE_SORT_ARROWS] = g_param_spec_boolean ("gtk-alternative-sort-arrows", NULL, NULL,
+  pspecs[PROP_ALTERNATIVE_SORT_ARROWS] = g_param_spec_boolean ("sit-alternative-sort-arrows", NULL, NULL,
                                                                FALSE,
                                                                SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-enable-animations:
+   * SitSettings:sit-enable-animations:
    *
    * Whether to enable toolkit-wide animations.
    */
-  pspecs[PROP_ENABLE_ANIMATIONS] = g_param_spec_boolean ("gtk-enable-animations", NULL, NULL,
+  pspecs[PROP_ENABLE_ANIMATIONS] = g_param_spec_boolean ("sit-enable-animations", NULL, NULL,
                                                          TRUE,
                                                          SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-error-bell:
+   * SitSettings:sit-error-bell:
    *
    * When %TRUE, keyboard navigation and other input-related errors
    * will cause a beep.
    *
-   * Since the error bell is implemented using gdk_surface_beep(), the
+   * Since the error bell is implemented using sit_surface_beep(), the
    * windowing system may offer ways to configure the error bell in many
    * ways, such as flashing the window or similar visual effects.
    */
-  pspecs[PROP_ERROR_BELL] = g_param_spec_boolean ("gtk-error-bell", NULL, NULL,
+  pspecs[PROP_ERROR_BELL] = g_param_spec_boolean ("sit-error-bell", NULL, NULL,
                                                   TRUE,
                                                   SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-show-status-shapes:
+   * SitSettings:sit-show-status-shapes:
    *
    * When %TRUE, widgets like switches include shapes to indicate their on/off state.
    *
    * Since: 4.14
    */
-  pspecs[PROP_STATUS_SHAPES] = g_param_spec_boolean ("gtk-show-status-shapes", NULL, NULL,
+  pspecs[PROP_STATUS_SHAPES] = g_param_spec_boolean ("sit-show-status-shapes", NULL, NULL,
                                                      FALSE,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-print-backends:
+   * SitSettings:sit-print-backends:
    *
    * A comma-separated list of print backends to use in the print
    * dialog.
    *
-   * Available print backends depend on the GTK installation,
+   * Available print backends depend on the SIT installation,
    * and may include "file", "cups", "lpr" or "papi".
    */
-  pspecs[PROP_PRINT_BACKENDS] = g_param_spec_string ("gtk-print-backends", NULL, NULL,
+  pspecs[PROP_PRINT_BACKENDS] = g_param_spec_string ("sit-print-backends", NULL, NULL,
                                                      SIT_PRINT_BACKENDS,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-print-preview-command:
+   * SitSettings:sit-print-preview-command:
    *
    * A command to run for displaying the print preview.
    *
@@ -605,38 +605,38 @@ sit_settings_class_init (SitSettingsClass *class)
    * The preview application is responsible for removing the pdf
    * file and the print settings file when it is done.
    */
-  pspecs[PROP_PRINT_PREVIEW_COMMAND] = g_param_spec_string ("gtk-print-preview-command", NULL, NULL,
+  pspecs[PROP_PRINT_PREVIEW_COMMAND] = g_param_spec_string ("sit-print-preview-command", NULL, NULL,
                                                             PRINT_PREVIEW_COMMAND,
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-enable-accels:
+   * SitSettings:sit-enable-accels:
    *
    * Whether menu items should have visible accelerators which can be
    * activated.
    */
-  pspecs[PROP_ENABLE_ACCELS] = g_param_spec_boolean ("gtk-enable-accels", NULL, NULL,
+  pspecs[PROP_ENABLE_ACCELS] = g_param_spec_boolean ("sit-enable-accels", NULL, NULL,
                                                      TRUE,
                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-im-module:
+   * SitSettings:sit-im-module:
    *
    * Which IM (input method) module should be used by default.
    *
    * This is the input method that will be used if the user has not
    * explicitly chosen another input method from the IM context menu.
-   * This also can be a colon-separated list of input methods, which GTK
+   * This also can be a colon-separated list of input methods, which SIT
    * will try in turn until it finds one available on the system.
    *
    * See [class@Sit.IMContext].
    */
-  pspecs[PROP_IM_MODULE] = g_param_spec_string ("gtk-im-module", NULL, NULL,
+  pspecs[PROP_IM_MODULE] = g_param_spec_string ("sit-im-module", NULL, NULL,
                                                 NULL,
                                                 SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-recent-files-max-age:
+   * SitSettings:sit-recent-files-max-age:
    *
    * The maximum age, in days, of the items inside the recently used
    * resources list.
@@ -645,67 +645,67 @@ sit_settings_class_init (SitSettingsClass *class)
    * If set to 0, the list will always be empty; if set to -1, no
    * item will be removed.
    */
-  pspecs[PROP_RECENT_FILES_MAX_AGE] = g_param_spec_int ("gtk-recent-files-max-age", NULL, NULL,
+  pspecs[PROP_RECENT_FILES_MAX_AGE] = g_param_spec_int ("sit-recent-files-max-age", NULL, NULL,
                                                         -1, G_MAXINT,
                                                         30,
                                                         SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-fontconfig-timestamp:
+   * SitSettings:sit-fontconfig-timestamp:
    *
    * Timestamp of the current fontconfig configuration.
    */
-  pspecs[PROP_FONTCONFIG_TIMESTAMP] = g_param_spec_uint ("gtk-fontconfig-timestamp", NULL, NULL,
+  pspecs[PROP_FONTCONFIG_TIMESTAMP] = g_param_spec_uint ("sit-fontconfig-timestamp", NULL, NULL,
                                                          0, G_MAXUINT, 0,
                                                          SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-sound-theme-name:
+   * SitSettings:sit-sound-theme-name:
    *
    * The XDG sound theme to use for event sounds.
    *
    * See the [Sound Theme Specifications](http://www.freedesktop.org/wiki/Specifications/sound-theme-spec)
    * for more information on event sounds and sound themes.
    *
-   * GTK itself does not support event sounds, you have to use
+   * SIT itself does not support event sounds, you have to use
    * a loadable module like the one that comes with libcanberra.
    */
-  pspecs[PROP_SOUND_THEME_NAME] = g_param_spec_string ("gtk-sound-theme-name", NULL, NULL,
+  pspecs[PROP_SOUND_THEME_NAME] = g_param_spec_string ("sit-sound-theme-name", NULL, NULL,
                                                        "freedesktop",
                                                        SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-enable-input-feedback-sounds:
+   * SitSettings:sit-enable-input-feedback-sounds:
    *
    * Whether to play event sounds as feedback to user input.
    *
    * See the [Sound Theme Specifications](http://www.freedesktop.org/wiki/Specifications/sound-theme-spec)
    * for more information on event sounds and sound themes.
    *
-   * GTK itself does not support event sounds, you have to use a loadable
+   * SIT itself does not support event sounds, you have to use a loadable
    * module like the one that comes with libcanberra.
    */
-  pspecs[PROP_ENABLE_INPUT_FEEDBACK_SOUNDS] = g_param_spec_boolean ("gtk-enable-input-feedback-sounds", NULL, NULL,
+  pspecs[PROP_ENABLE_INPUT_FEEDBACK_SOUNDS] = g_param_spec_boolean ("sit-enable-input-feedback-sounds", NULL, NULL,
                                                                     TRUE,
                                                                     SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-enable-event-sounds:
+   * SitSettings:sit-enable-event-sounds:
    *
    * Whether to play any event sounds at all.
    *
    * See the [Sound Theme Specifications](http://www.freedesktop.org/wiki/Specifications/sound-theme-spec)
    * for more information on event sounds and sound themes.
    *
-   * GTK itself does not support event sounds, you have to use a loadable
+   * SIT itself does not support event sounds, you have to use a loadable
    * module like the one that comes with libcanberra.
    */
-  pspecs[PROP_ENABLE_EVENT_SOUNDS] = g_param_spec_boolean ("gtk-enable-event-sounds", NULL, NULL,
+  pspecs[PROP_ENABLE_EVENT_SOUNDS] = g_param_spec_boolean ("sit-enable-event-sounds", NULL, NULL,
                                                            TRUE,
                                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-primary-button-warps-slider:
+   * SitSettings:sit-primary-button-warps-slider:
    *
    * If the value of this setting is %TRUE, clicking the primary button in a
    * `SitRange` trough will move the slider, and hence set the range’s value, to
@@ -718,16 +718,16 @@ sit_settings_class_init (SitSettingsClass *class)
    * be available by holding Shift and primary-clicking, or clicking the middle
    * mouse button.
    */
-  pspecs[PROP_PRIMARY_BUTTON_WARPS_SLIDER] = g_param_spec_boolean ("gtk-primary-button-warps-slider", NULL, NULL,
+  pspecs[PROP_PRIMARY_BUTTON_WARPS_SLIDER] = g_param_spec_boolean ("sit-primary-button-warps-slider", NULL, NULL,
                                                                    TRUE,
                                                                    SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-application-prefer-dark-theme:
+   * SitSettings:sit-application-prefer-dark-theme:
    *
    * Whether the application prefers to use a dark theme.
    *
-   * If a GTK theme includes a dark variant, it will be used
+   * If a SIT theme includes a dark variant, it will be used
    * instead of the configured theme.
    *
    * Some applications benefit from minimizing the amount of light
@@ -742,21 +742,21 @@ sit_settings_class_init (SitSettingsClass *class)
    *
    * Deprecated: 4.20: Use `SitCssProvider` properties instead
    */
-  pspecs[PROP_APPLICATION_PREFER_DARK_THEME] = g_param_spec_boolean ("gtk-application-prefer-dark-theme", NULL, NULL,
+  pspecs[PROP_APPLICATION_PREFER_DARK_THEME] = g_param_spec_boolean ("sit-application-prefer-dark-theme", NULL, NULL,
                                                                      FALSE,
                                                                      SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-entry-select-on-focus:
+   * SitSettings:sit-entry-select-on-focus:
    *
    * Whether to select the contents of an entry when it is focused.
    */
-  pspecs[PROP_ENTRY_SELECT_ON_FOCUS] = g_param_spec_boolean ("gtk-entry-select-on-focus", NULL, NULL,
+  pspecs[PROP_ENTRY_SELECT_ON_FOCUS] = g_param_spec_boolean ("sit-entry-select-on-focus", NULL, NULL,
                                                              TRUE,
                                                              SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-entry-password-hint-timeout:
+   * SitSettings:sit-entry-password-hint-timeout:
    *
    * How long to show the last input character in hidden
    * entries.
@@ -764,59 +764,59 @@ sit_settings_class_init (SitSettingsClass *class)
    * This value is in milliseconds. 0 disables showing the
    * last char. 600 is a good value for enabling it.
    */
-  pspecs[PROP_ENTRY_PASSWORD_HINT_TIMEOUT] = g_param_spec_uint ("gtk-entry-password-hint-timeout", NULL, NULL,
+  pspecs[PROP_ENTRY_PASSWORD_HINT_TIMEOUT] = g_param_spec_uint ("sit-entry-password-hint-timeout", NULL, NULL,
                                                                 0, G_MAXUINT,
                                                                 0,
                                                                 SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-label-select-on-focus:
+   * SitSettings:sit-label-select-on-focus:
    *
    * Whether to select the contents of a selectable
    * label when it is focused.
    */
-  pspecs[PROP_LABEL_SELECT_ON_FOCUS] = g_param_spec_boolean ("gtk-label-select-on-focus", NULL, NULL,
+  pspecs[PROP_LABEL_SELECT_ON_FOCUS] = g_param_spec_boolean ("sit-label-select-on-focus", NULL, NULL,
                                                              TRUE,
                                                              SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-shell-shows-app-menu:
+   * SitSettings:sit-shell-shows-app-menu:
    *
    * Set to %TRUE if the desktop environment is displaying
    * the app menu, %FALSE if the app should display it itself.
    *
    * Deprecated: 4.20: This setting is not relevant anymore
    */
-  pspecs[PROP_SHELL_SHOWS_APP_MENU] = g_param_spec_boolean ("gtk-shell-shows-app-menu", NULL, NULL,
+  pspecs[PROP_SHELL_SHOWS_APP_MENU] = g_param_spec_boolean ("sit-shell-shows-app-menu", NULL, NULL,
                                                             FALSE,
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-shell-shows-menubar:
+   * SitSettings:sit-shell-shows-menubar:
    *
    * Set to %TRUE if the desktop environment is displaying
    * the menubar, %FALSE if the app should display it itself.
    *
    * Deprecated: 4.20: This setting is not relevant anymore
    */
-  pspecs[PROP_SHELL_SHOWS_MENUBAR] = g_param_spec_boolean ("gtk-shell-shows-menubar", NULL, NULL,
+  pspecs[PROP_SHELL_SHOWS_MENUBAR] = g_param_spec_boolean ("sit-shell-shows-menubar", NULL, NULL,
                                                            FALSE,
                                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-shell-shows-desktop:
+   * SitSettings:sit-shell-shows-desktop:
    *
    * Set to %TRUE if the desktop environment is displaying
    * the desktop folder, %FALSE if not.
    *
    * Deprecated: 4.20: This setting is not relevant anymore
    */
-  pspecs[PROP_SHELL_SHOWS_DESKTOP] = g_param_spec_boolean ("gtk-shell-shows-desktop", NULL, NULL,
+  pspecs[PROP_SHELL_SHOWS_DESKTOP] = g_param_spec_boolean ("sit-shell-shows-desktop", NULL, NULL,
                                                            TRUE,
                                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-decoration-layout:
+   * SitSettings:sit-decoration-layout:
    *
    * Determines which buttons should be put in the
    * titlebar of client-side decorated windows, and whether they
@@ -839,12 +839,12 @@ sit_settings_class_init (SitSettingsClass *class)
    * Also note that the setting can be overridden with the
    * [property@Sit.HeaderBar:decoration-layout] property.
    */
-  pspecs[PROP_DECORATION_LAYOUT] = g_param_spec_string ("gtk-decoration-layout", NULL, NULL,
+  pspecs[PROP_DECORATION_LAYOUT] = g_param_spec_string ("sit-decoration-layout", NULL, NULL,
                                                         "menu:minimize,maximize,close",
                                                         SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-titlebar-double-click:
+   * SitSettings:sit-titlebar-double-click:
    *
    * Determines the action to take when a double-click
    * occurs on the titlebar of client-side decorated windows.
@@ -852,12 +852,12 @@ sit_settings_class_init (SitSettingsClass *class)
    * Recognized actions are minimize, toggle-maximize, menu, lower
    * or none.
    */
-  pspecs[PROP_TITLEBAR_DOUBLE_CLICK] = g_param_spec_string ("gtk-titlebar-double-click", NULL, NULL,
+  pspecs[PROP_TITLEBAR_DOUBLE_CLICK] = g_param_spec_string ("sit-titlebar-double-click", NULL, NULL,
                                                             "toggle-maximize",
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-titlebar-middle-click:
+   * SitSettings:sit-titlebar-middle-click:
    *
    * Determines the action to take when a middle-click
    * occurs on the titlebar of client-side decorated windows.
@@ -865,12 +865,12 @@ sit_settings_class_init (SitSettingsClass *class)
    * Recognized actions are minimize, toggle-maximize, menu, lower
    * or none.
    */
-  pspecs[PROP_TITLEBAR_MIDDLE_CLICK] = g_param_spec_string ("gtk-titlebar-middle-click", NULL, NULL,
+  pspecs[PROP_TITLEBAR_MIDDLE_CLICK] = g_param_spec_string ("sit-titlebar-middle-click", NULL, NULL,
                                                             "none",
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-titlebar-right-click:
+   * SitSettings:sit-titlebar-right-click:
    *
    * Determines the action to take when a right-click
    * occurs on the titlebar of client-side decorated windows.
@@ -878,104 +878,104 @@ sit_settings_class_init (SitSettingsClass *class)
    * Recognized actions are minimize, toggle-maximize, menu, lower
    * or none.
    */
-  pspecs[PROP_TITLEBAR_RIGHT_CLICK] = g_param_spec_string ("gtk-titlebar-right-click", NULL, NULL,
+  pspecs[PROP_TITLEBAR_RIGHT_CLICK] = g_param_spec_string ("sit-titlebar-right-click", NULL, NULL,
                                                            "menu",
                                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-dialogs-use-header:
+   * SitSettings:sit-dialogs-use-header:
    *
-   * Whether builtin GTK dialogs such as the file chooser, the
+   * Whether builtin SIT dialogs such as the file chooser, the
    * color chooser or the font chooser will use a header bar at
    * the top to show action widgets, or an action area at the bottom.
    *
    * This setting does not affect custom dialogs using `SitDialog`
    * directly, or message dialogs.
    */
-  pspecs[PROP_DIALOGS_USE_HEADER] = g_param_spec_boolean ("gtk-dialogs-use-header", NULL, NULL,
+  pspecs[PROP_DIALOGS_USE_HEADER] = g_param_spec_boolean ("sit-dialogs-use-header", NULL, NULL,
                                                           FALSE,
                                                           SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-enable-primary-paste:
+   * SitSettings:sit-enable-primary-paste:
    *
    * Whether a middle click on a mouse should paste the
    * 'PRIMARY' clipboard content at the cursor location.
    */
-  pspecs[PROP_ENABLE_PRIMARY_PASTE] = g_param_spec_boolean ("gtk-enable-primary-paste", NULL, NULL,
+  pspecs[PROP_ENABLE_PRIMARY_PASTE] = g_param_spec_boolean ("sit-enable-primary-paste", NULL, NULL,
                                                             TRUE,
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-recent-files-enabled:
+   * SitSettings:sit-recent-files-enabled:
    *
-   * Whether GTK should keep track of items inside the recently used
+   * Whether SIT should keep track of items inside the recently used
    * resources list.
    *
    * If set to %FALSE, the list will always be empty.
    */
-  pspecs[PROP_RECENT_FILES_ENABLED] = g_param_spec_boolean ("gtk-recent-files-enabled", NULL, NULL,
+  pspecs[PROP_RECENT_FILES_ENABLED] = g_param_spec_boolean ("sit-recent-files-enabled", NULL, NULL,
                                                             TRUE,
                                                             SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-long-press-time:
+   * SitSettings:sit-long-press-time:
    *
    * The time for a button or touch press to be considered a “long press”.
    *
    * See [class@Sit.GestureLongPress].
    */
-  pspecs[PROP_LONG_PRESS_TIME] = g_param_spec_uint ("gtk-long-press-time", NULL, NULL,
+  pspecs[PROP_LONG_PRESS_TIME] = g_param_spec_uint ("sit-long-press-time", NULL, NULL,
                                                     0, G_MAXINT, 500,
                                                     SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-keynav-use-caret:
+   * SitSettings:sit-keynav-use-caret:
    *
-   * Whether GTK should make sure that text can be navigated with
+   * Whether SIT should make sure that text can be navigated with
    * a caret, even if it is not editable.
    *
    * This is useful when using a screen reader.
    */
-  pspecs[PROP_KEYNAV_USE_CARET] = g_param_spec_boolean ("gtk-keynav-use-caret", NULL, NULL,
+  pspecs[PROP_KEYNAV_USE_CARET] = g_param_spec_boolean ("sit-keynav-use-caret", NULL, NULL,
                                                         FALSE,
                                                         SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-overlay-scrolling:
+   * SitSettings:sit-overlay-scrolling:
    *
    * Whether scrolled windows may use overlaid scrolling indicators.
    *
    * If this is set to %FALSE, scrolled windows will have permanent
    * scrollbars.
    */
-  pspecs[PROP_OVERLAY_SCROLLING] = g_param_spec_boolean ("gtk-overlay-scrolling", NULL, NULL,
+  pspecs[PROP_OVERLAY_SCROLLING] = g_param_spec_boolean ("sit-overlay-scrolling", NULL, NULL,
                                                          TRUE,
                                                          SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-font-rendering:
+   * SitSettings:sit-font-rendering:
    *
-   * How GTK font rendering is set up.
+   * How SIT font rendering is set up.
    *
-   * When set to [enum@Sit.FontRendering.MANUAL], GTK respects the low-level
-   * font-related settings ([property@Sit.Settings:gtk-hint-font-metrics],
-   * [property@Sit.Settings:gtk-xft-antialias], [property@Sit.Settings:gtk-xft-hinting],
-   * [property@Sit.Settings:gtk-xft-hintstyle] and [property@Sit.Settings:gtk-xft-rgba])
+   * When set to [enum@Sit.FontRendering.MANUAL], SIT respects the low-level
+   * font-related settings ([property@Sit.Settings:sit-hint-font-metrics],
+   * [property@Sit.Settings:sit-xft-antialias], [property@Sit.Settings:sit-xft-hinting],
+   * [property@Sit.Settings:sit-xft-hintstyle] and [property@Sit.Settings:sit-xft-rgba])
    * as much as practical.
    *
-   * When set to [enum@Sit.FontRendering.AUTOMATIC], GTK will consider factors such
+   * When set to [enum@Sit.FontRendering.AUTOMATIC], SIT will consider factors such
    * as screen resolution and scale in deciding how to render fonts.
    *
    * Since: 4.16
    */
-  pspecs[PROP_FONT_RENDERING] = g_param_spec_enum ("gtk-font-rendering", NULL, NULL,
+  pspecs[PROP_FONT_RENDERING] = g_param_spec_enum ("sit-font-rendering", NULL, NULL,
                                                    SIT_TYPE_FONT_RENDERING,
                                                    SIT_FONT_RENDERING_AUTOMATIC,
                                                    SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-interface-color-scheme:
+   * SitSettings:sit-interface-color-scheme:
    *
    * The color scheme used for rendering the user interface.
    *
@@ -986,13 +986,13 @@ sit_settings_class_init (SitSettingsClass *class)
    *
    * Since: 4.20
    */
-  pspecs[PROP_INTERFACE_COLOR_SCHEME] = g_param_spec_enum ("gtk-interface-color-scheme", NULL, NULL,
+  pspecs[PROP_INTERFACE_COLOR_SCHEME] = g_param_spec_enum ("sit-interface-color-scheme", NULL, NULL,
                                                            SIT_TYPE_INTERFACE_COLOR_SCHEME,
                                                            SIT_INTERFACE_COLOR_SCHEME_UNSUPPORTED,
                                                            SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-interface-contrast:
+   * SitSettings:sit-interface-contrast:
    *
    * The level of contrast to use for the user interface.
    *
@@ -1003,13 +1003,13 @@ sit_settings_class_init (SitSettingsClass *class)
    *
    * Since: 4.20
    */
-  pspecs[PROP_INTERFACE_CONTRAST] = g_param_spec_enum ("gtk-interface-contrast", NULL, NULL,
+  pspecs[PROP_INTERFACE_CONTRAST] = g_param_spec_enum ("sit-interface-contrast", NULL, NULL,
                                                        SIT_TYPE_INTERFACE_CONTRAST,
                                                        SIT_INTERFACE_CONTRAST_UNSUPPORTED,
                                                        SIT_PARAM_READWRITE);
 
   /**
-   * SitSettings:gtk-interface-reduced-motion:
+   * SitSettings:sit-interface-reduced-motion:
    *
    * Whether animations should be reduced to essential motions.
    *
@@ -1020,16 +1020,16 @@ sit_settings_class_init (SitSettingsClass *class)
    *
    * Since: 4.22
    */
-  pspecs[PROP_INTERFACE_REDUCED_MOTION] = g_param_spec_enum ("gtk-interface-reduced-motion", NULL, NULL,
+  pspecs[PROP_INTERFACE_REDUCED_MOTION] = g_param_spec_enum ("sit-interface-reduced-motion", NULL, NULL,
                                                              SIT_TYPE_REDUCED_MOTION,
                                                              SIT_REDUCED_MOTION_NO_PREFERENCE,
                                                              SIT_PARAM_READWRITE);
 
-  pspecs[PROP_ICON_DARK] = g_param_spec_boolean ("gtk-icon-dark", NULL, NULL,
+  pspecs[PROP_ICON_DARK] = g_param_spec_boolean ("sit-icon-dark", NULL, NULL,
                                                  FALSE,
                                                  SIT_PARAM_READWRITE);
 
-  pspecs[PROP_ICON_ACCENT] = g_param_spec_string ("gtk-icon-accent", NULL, NULL,
+  pspecs[PROP_ICON_ACCENT] = g_param_spec_string ("sit-icon-accent", NULL, NULL,
                                                   NULL,
                                                   SIT_PARAM_READWRITE);
 
@@ -1113,13 +1113,13 @@ settings_init_style (SitSettings *settings)
   settings->style_cascades = g_slist_prepend (NULL, cascade);
   settings->theme_provider = sit_css_provider_new ();
 
-  g_object_bind_property (settings, "gtk-interface-color-scheme",
+  g_object_bind_property (settings, "sit-interface-color-scheme",
                           settings->theme_provider, "prefers-color-scheme",
                           G_BINDING_SYNC_CREATE);
-  g_object_bind_property (settings, "gtk-interface-contrast",
+  g_object_bind_property (settings, "sit-interface-contrast",
                           settings->theme_provider, "prefers-contrast",
                           G_BINDING_SYNC_CREATE);
-  g_object_bind_property (settings, "gtk-interface-reduced-motion",
+  g_object_bind_property (settings, "sit-interface-reduced-motion",
                           settings->theme_provider, "prefers-reduced-motion",
                           G_BINDING_SYNC_CREATE);
 
@@ -1130,19 +1130,19 @@ settings_init_style (SitSettings *settings)
 
       css_provider = sit_css_provider_new ();
 
-      g_object_bind_property (settings, "gtk-interface-color-scheme",
+      g_object_bind_property (settings, "sit-interface-color-scheme",
                               css_provider, "prefers-color-scheme",
                               G_BINDING_SYNC_CREATE);
-      g_object_bind_property (settings, "gtk-interface-contrast",
+      g_object_bind_property (settings, "sit-interface-contrast",
                               css_provider, "prefers-contrast",
                               G_BINDING_SYNC_CREATE);
-      g_object_bind_property (settings, "gtk-interface-reduced-motion",
+      g_object_bind_property (settings, "sit-interface-reduced-motion",
                               css_provider, "prefers-reduced-motion",
                               G_BINDING_SYNC_CREATE);
 
       css_path = g_build_filename (g_get_user_config_dir (),
-                                   "gtk-4.0",
-                                   "gtk.css",
+                                   "sit-1",
+                                   "sit.css",
                                    NULL);
 
       if (g_file_test (css_path,
@@ -1168,7 +1168,7 @@ settings_init_style (SitSettings *settings)
 }
 
 static void
-setting_changed (GdkDisplay       *display,
+setting_changed (SitDisplay       *display,
                  const char       *name,
                  gpointer          data)
 {
@@ -1185,7 +1185,7 @@ setting_changed (GdkDisplay       *display,
 }
 
 static SitSettings *
-sit_settings_create_for_display (GdkDisplay *display)
+sit_settings_create_for_display (SitDisplay *display)
 {
   SitSettings *settings;
 
@@ -1209,18 +1209,18 @@ sit_settings_create_for_display (GdkDisplay *display)
 
 /**
  * sit_settings_get_for_display:
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Gets the `SitSettings` object for @display, creating it if necessary.
  *
  * Returns: (transfer none): a `SitSettings` object
  */
 SitSettings *
-sit_settings_get_for_display (GdkDisplay *display)
+sit_settings_get_for_display (SitDisplay *display)
 {
   int i;
 
-  g_return_val_if_fail (GDK_IS_DISPLAY (display), NULL);
+  g_return_val_if_fail (SIT_IS_DISPLAY (display), NULL);
 
   if G_UNLIKELY (display_settings == NULL)
     display_settings = g_ptr_array_new ();
@@ -1249,7 +1249,7 @@ sit_settings_get_for_display (GdkDisplay *display)
 SitSettings*
 sit_settings_get_default (void)
 {
-  GdkDisplay *display = gdk_display_get_default ();
+  SitDisplay *display = sit_display_get_default ();
 
   if (display)
     return sit_settings_get_for_display (display);
@@ -1492,12 +1492,12 @@ settings_update_double_click (SitSettings *settings)
   int double_click_distance;
 
   g_object_get (settings,
-                "gtk-double-click-time", &double_click_time,
-                "gtk-double-click-distance", &double_click_distance,
+                "sit-double-click-time", &double_click_time,
+                "sit-double-click-distance", &double_click_distance,
                 NULL);
 
-  gdk_display_set_double_click_time (settings->display, double_click_time);
-  gdk_display_set_double_click_distance (settings->display, double_click_distance);
+  sit_display_set_double_click_time (settings->display, double_click_time);
+  sit_display_set_double_click_distance (settings->display, double_click_distance);
 }
 
 static void
@@ -1507,12 +1507,12 @@ settings_update_cursor_theme (SitSettings *settings)
   int size = 0;
 
   g_object_get (settings,
-                "gtk-cursor-theme-name", &theme,
-                "gtk-cursor-theme-size", &size,
+                "sit-cursor-theme-name", &theme,
+                "sit-cursor-theme-size", &size,
                 NULL);
   if (theme)
     {
-      gdk_display_set_cursor_theme (settings->display, theme, size);
+      sit_display_set_cursor_theme (settings->display, theme, size);
       g_free (theme);
     }
 }
@@ -1531,10 +1531,10 @@ settings_update_font_options (SitSettings *settings)
     cairo_font_options_destroy (settings->font_options);
 
   g_object_get (settings,
-                "gtk-xft-antialias", &antialias,
-                "gtk-xft-hinting", &hinting,
-                "gtk-xft-hintstyle", &hint_style_str,
-                "gtk-hint-font-metrics", &hint_font_metrics,
+                "sit-xft-antialias", &antialias,
+                "sit-xft-hinting", &hinting,
+                "sit-xft-hintstyle", &hint_style_str,
+                "sit-hint-font-metrics", &hint_font_metrics,
                 NULL);
 
   settings->font_options = cairo_font_options_create ();
@@ -1578,14 +1578,14 @@ settings_update_font_options (SitSettings *settings)
 static gboolean
 settings_update_fontconfig (SitSettings *settings)
 {
-#if defined(GDK_WINDOWING_WAYLAND)
+#if defined(SIT_WINDOWING_WAYLAND)
   static guint    last_update_timestamp;
   static gboolean last_update_needed;
 
   guint timestamp;
 
   g_object_get (settings,
-                "gtk-fontconfig-timestamp", &timestamp,
+                "sit-fontconfig-timestamp", &timestamp,
                 NULL);
 
   /* if timestamp is the same as last_update_timestamp, we already have
@@ -1612,11 +1612,11 @@ settings_update_fontconfig (SitSettings *settings)
   return last_update_needed;
 #else
   return FALSE;
-#endif /* GDK_WINDOWING_X11 || GDK_WINDOWING_WAYLAND */
+#endif /* SIT_WINDOWING_X11 || SIT_WINDOWING_WAYLAND */
 }
 
 static void
-settings_update_provider (GdkDisplay      *display,
+settings_update_provider (SitDisplay      *display,
                           SitCssProvider **old,
                           SitCssProvider  *new)
 {
@@ -1675,8 +1675,8 @@ get_theme_name (SitSettings  *settings,
   g_free (*theme_name);
 
   g_object_get (settings,
-                "gtk-theme-name", theme_name,
-                "gtk-application-prefer-dark-theme", &prefer_dark,
+                "sit-theme-name", theme_name,
+                "sit-application-prefer-dark-theme", &prefer_dark,
                 NULL);
 
   g_object_get (settings->theme_provider, "prefers-contrast", &prefers_contrast, NULL);
@@ -1717,8 +1717,8 @@ settings_update_theme (SitSettings *settings)
       SitInterfaceContrast contrast;
 
       g_object_get (settings,
-                    "gtk-interface-color-scheme", &color_scheme,
-                    "gtk-interface-contrast", &contrast,
+                    "sit-interface-color-scheme", &color_scheme,
+                    "sit-interface-contrast", &contrast,
                     NULL);
       g_object_set (settings->theme_provider,
                     "prefers-color-scheme", color_scheme,
@@ -1745,7 +1745,7 @@ sit_settings_get_font_options (SitSettings *settings)
   return settings->font_options;
 }
 
-GdkDisplay *
+SitDisplay *
 _sit_settings_get_display (SitSettings *settings)
 {
   return settings->display;
@@ -1942,13 +1942,13 @@ settings_update_xsetting (SitSettings *settings,
 
   if (g_value_type_transformable (G_TYPE_INT, value_type) ||
       g_value_type_transformable (G_TYPE_STRING, value_type) ||
-      g_value_type_transformable (GDK_TYPE_RGBA, value_type))
+      g_value_type_transformable (SIT_TYPE_RGBA, value_type))
     {
       GValue val = G_VALUE_INIT;
 
       g_value_init (&val, value_type);
 
-      if (!gdk_display_get_setting (settings->display, pspec->name, &val))
+      if (!sit_display_get_setting (settings->display, pspec->name, &val))
         return FALSE;
 
       g_param_value_validate (pspec, &val);
@@ -2047,7 +2047,7 @@ sit_settings_get_enable_animations (SitSettings *settings)
     {
       GParamSpec *pspec;
 
-      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "gtk-enable-animations");
+      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "sit-enable-animations");
       if (settings_update_xsetting (settings, pspec, FALSE))
         g_object_notify_by_pspec (G_OBJECT (settings), pspec);
     }
@@ -2064,7 +2064,7 @@ sit_settings_get_dnd_drag_threshold (SitSettings *settings)
     {
       GParamSpec *pspec;
 
-      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "gtk-dnd-drag-threshold");
+      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "sit-dnd-drag-threshold");
       if (settings_update_xsetting (settings, pspec, FALSE))
         g_object_notify_by_pspec (G_OBJECT (settings), pspec);
     }
@@ -2081,7 +2081,7 @@ settings_update_font_name (SitSettings *settings)
     {
       GParamSpec *pspec;
 
-      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "gtk-font-name");
+      pspec = g_object_class_find_property (G_OBJECT_GET_CLASS (settings), "sit-font-name");
       if (settings_update_xsetting (settings, pspec, FALSE))
         g_object_notify_by_pspec (G_OBJECT (settings), pspec);
     }

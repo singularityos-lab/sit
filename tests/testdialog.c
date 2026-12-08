@@ -238,7 +238,7 @@ show_dialog_flex_template (SitWindow *parent)
   gboolean use_header;
 
   g_object_get (sit_settings_get_default (),
-                "gtk-dialogs-use-header", &use_header,
+                "sit-dialogs-use-header", &use_header,
                 NULL);
   dialog = g_object_new (my_dialog_get_type (),
                          "title", "Flexible Template",
@@ -385,7 +385,7 @@ main (int argc, char *argv[])
   sit_flow_box_insert (SIT_FLOW_BOX (box), button, -1);
 
   button = sit_check_button_new_with_label ("Dialogs have headers");
-  g_object_bind_property (sit_settings_get_default (), "gtk-dialogs-use-header",
+  g_object_bind_property (sit_settings_get_default (), "sit-dialogs-use-header",
                           button, "active",
                           G_BINDING_BIDIRECTIONAL|G_BINDING_SYNC_CREATE);
   sit_widget_set_halign (button, SIT_ALIGN_CENTER);

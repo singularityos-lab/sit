@@ -39,24 +39,24 @@ G_BEGIN_DECLS
 
 typedef struct _SitAppChooserDialog        SitAppChooserDialog;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_app_chooser_dialog_get_type             (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *   sit_app_chooser_dialog_new                  (SitWindow           *parent,
                                                            SitDialogFlags       flags,
                                                            GFile               *file);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *   sit_app_chooser_dialog_new_for_content_type (SitWindow           *parent,
                                                            SitDialogFlags       flags,
                                                            const char          *content_type);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *   sit_app_chooser_dialog_get_widget           (SitAppChooserDialog *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_app_chooser_dialog_set_heading          (SitAppChooserDialog *self,
                                                            const char          *heading);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char * sit_app_chooser_dialog_get_heading          (SitAppChooserDialog *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAppChooserDialog, g_object_unref)

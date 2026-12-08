@@ -127,8 +127,8 @@
  *
  * - "label": a user-visible string to display
  * - "icon": icon name to display
- * - "gtk-macos-special": (macOS only, ignored by others) Add special meaning to a menu
- *     in the macOS menu bar. See [Using GTK on Apple macOS](osx.html).
+ * - "sit-macos-special": (macOS only, ignored by others) Add special meaning to a menu
+ *     in the macOS menu bar. See [Using SIT on Apple macOS](osx.html).
  *
  * Menu items will also show accelerators, which are usually associated
  * with actions via [method@Sit.Application.set_accels_for_action],
@@ -353,7 +353,7 @@ sit_popover_menu_init (SitPopoverMenu *popover)
     {
       controller = controllers[i];
       if (SIT_IS_SHORTCUT_CONTROLLER (controller) &&
-          strcmp (sit_event_controller_get_name (controller), "gtk-shortcut-manager-capture") == 0)
+          strcmp (sit_event_controller_get_name (controller), "sit-shortcut-manager-capture") == 0)
         sit_shortcut_controller_set_mnemonics_modifiers (SIT_SHORTCUT_CONTROLLER (controller), 0);
     }
   g_free (controllers);
@@ -534,13 +534,13 @@ sit_popover_menu_focus (SitWidget        *widget,
 
 static void
 add_tab_bindings (SitWidgetClass   *widget_class,
-                  GdkModifierType   modifiers,
+                  SitModifierType   modifiers,
                   SitDirectionType  direction)
 {
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Tab, modifiers,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Tab, modifiers,
                                        "move-focus",
                                        "(i)", direction);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Tab, modifiers,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Tab, modifiers,
                                        "move-focus",
                                        "(i)", direction);
 }
@@ -550,18 +550,18 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                     guint             keysym,
                     SitDirectionType  direction)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class, keysym, 0,
                                        "move-focus",
                                        "(i)", direction);
-  sit_widget_class_add_binding_signal (widget_class, keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", direction);
   sit_widget_class_add_binding_signal (widget_class, keypad_keysym, 0,
                                        "move-focus",
                                        "(i)", direction);
-  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", direction);
 }
@@ -650,25 +650,25 @@ sit_popover_menu_class_init (SitPopoverMenuClass *klass)
                                                        G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS
                                                          | G_PARAM_EXPLICIT_NOTIFY));
 
-  add_arrow_bindings (widget_class, GDK_KEY_Up, SIT_DIR_UP);
-  add_arrow_bindings (widget_class, GDK_KEY_Down, SIT_DIR_DOWN);
-  add_arrow_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT);
-  add_arrow_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT);
+  add_arrow_bindings (widget_class, SIT_KEY_Up, SIT_DIR_UP);
+  add_arrow_bindings (widget_class, SIT_KEY_Down, SIT_DIR_DOWN);
+  add_arrow_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT);
+  add_arrow_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT);
 
   add_tab_bindings (widget_class, 0, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
+  add_tab_bindings (widget_class, SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Return, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Return, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_ISO_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_ISO_Enter, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Enter, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_space, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Space, 0,
                                        "activate-default", NULL);
 
   sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_MENU);

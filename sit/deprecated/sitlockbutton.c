@@ -83,7 +83,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * [property@Sit.LockButton:tooltip-unlock] and
  * [property@Sit.LockButton:tooltip-not-authorized] properties.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 
 struct _SitLockButton
@@ -286,7 +286,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The `GPermission object controlling this button.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_PERMISSION,
     g_param_spec_object ("permission", NULL, NULL,
@@ -299,7 +299,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The text to display when prompting the user to lock.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_TEXT_LOCK,
     g_param_spec_string ("text-lock", NULL, NULL,
@@ -313,7 +313,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The text to display when prompting the user to unlock.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_TEXT_UNLOCK,
     g_param_spec_string ("text-unlock", NULL, NULL,
@@ -327,7 +327,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The tooltip to display when prompting the user to lock.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_TOOLTIP_LOCK,
     g_param_spec_string ("tooltip-lock", NULL, NULL,
@@ -341,7 +341,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The tooltip to display when prompting the user to unlock.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_TOOLTIP_UNLOCK,
     g_param_spec_string ("tooltip-unlock", NULL, NULL,
@@ -355,7 +355,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
    *
    * The tooltip to display when the user cannot obtain authorization.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class, PROP_TOOLTIP_NOT_AUTHORIZED,
     g_param_spec_string ("tooltip-not-authorized", NULL, NULL,
@@ -366,7 +366,7 @@ sit_lock_button_class_init (SitLockButtonClass *klass)
 
   /* Bind class to template
    */
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitlockbutton.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitlockbutton.ui");
   sit_widget_class_bind_template_child (widget_class, SitLockButton, box);
   sit_widget_class_bind_template_child (widget_class, SitLockButton, image);
   sit_widget_class_bind_template_child (widget_class, SitLockButton, label_lock);
@@ -538,7 +538,7 @@ sit_lock_button_clicked (SitButton *widget)
  *
  * Returns: a new `SitLockButton`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_lock_button_new (GPermission *permission)
@@ -556,7 +556,7 @@ sit_lock_button_new (GPermission *permission)
  *
  * Returns: (transfer none) (nullable): the `GPermission` of @button
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 GPermission *
 sit_lock_button_get_permission (SitLockButton *button)
@@ -573,7 +573,7 @@ sit_lock_button_get_permission (SitLockButton *button)
  *
  * Sets the `GPermission` object that controls @button.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_lock_button_set_permission (SitLockButton *button,

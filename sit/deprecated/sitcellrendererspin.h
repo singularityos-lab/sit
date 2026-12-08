@@ -31,9 +31,9 @@ G_BEGIN_DECLS
 
 typedef struct _SitCellRendererSpin        SitCellRendererSpin;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_cell_renderer_spin_get_type (void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellRenderer *sit_cell_renderer_spin_new      (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellRendererSpin, g_object_unref)

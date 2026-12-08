@@ -127,8 +127,8 @@ baseline_widget_snapshot (SitWidget   *widget,
   int height, baseline;
   graphene_rect_t bounds;
   float widths[4];
-  GdkRGBA colors[4];
-  GskRoundedRect outline;
+  SitRGBA colors[4];
+  SitRoundedRect outline;
 
   height = sit_widget_get_height (widget);
   baseline = sit_widget_get_baseline (widget);
@@ -151,15 +151,15 @@ baseline_widget_snapshot (SitWidget   *widget,
   bounds.size.height = self->above;
 
   if (self->below >= 0)
-    sit_snapshot_append_color (snapshot, &(GdkRGBA){1, 1, 0, 0.2}, &bounds);
+    sit_snapshot_append_color (snapshot, &(SitRGBA){1, 1, 0, 0.2}, &bounds);
   else
-    sit_snapshot_append_color (snapshot, &(GdkRGBA){0, 1, 0, 0.2}, &bounds);
+    sit_snapshot_append_color (snapshot, &(SitRGBA){0, 1, 0, 0.2}, &bounds);
 
-  outline = GSK_ROUNDED_RECT_INIT (0, 0, self->across, self->above);
+  outline = SIT_ROUNDED_RECT_INIT (0, 0, self->across, self->above);
   for (int i = 0; i < 4; i++)
     {
       widths[i] = 1.;
-      gdk_rgba_parse (&colors[i], "black");
+      sit_rgba_parse (&colors[i], "black");
     }
 
   sit_snapshot_append_border (snapshot, &outline, widths, colors);
@@ -178,13 +178,13 @@ baseline_widget_snapshot (SitWidget   *widget,
       bounds.origin.y = 0;
       bounds.size.width = self->across;
       bounds.size.height = self->below;
-      sit_snapshot_append_color (snapshot, &(GdkRGBA){0, 0, 1, 0.2}, &bounds);
+      sit_snapshot_append_color (snapshot, &(SitRGBA){0, 0, 1, 0.2}, &bounds);
 
-      outline = GSK_ROUNDED_RECT_INIT (0, 0, self->across, self->below);
+      outline = SIT_ROUNDED_RECT_INIT (0, 0, self->across, self->below);
       for (int i = 0; i < 4; i++)
         {
           widths[i] = 1.;
-          gdk_rgba_parse (&colors[i], "black");
+          sit_rgba_parse (&colors[i], "black");
         }
 
       sit_snapshot_append_border (snapshot, &outline, widths, colors);

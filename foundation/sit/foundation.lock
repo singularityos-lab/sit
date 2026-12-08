@@ -1,0 +1,30 @@
+format foundation.lock/v1
+root sit 0.1.0
+target linux
+native c sit - sha256:093dd40cd6ee3e23629ebe9b41df6ca7c67371f4f922ce653ab36ad139632efb
+package sit.display 0.1.0 sha256:ca051e67579082d20d7f76667fc87401a7128dd7f306ad00079ad3d133b8e9c9 registry foundation
+package sit.gio 0.1.1 sha256:fcd43f936a6d330e3d7934e32e2472170edc0df1034b271764d36bdf49afd1ed registry foundation
+package sit.glib 0.1.2 sha256:acc6b2fd012027cc7be9b07270e7b6756fcfa5dbf6395be803ccb44b34ab671e registry foundation
+package sit.gobject 0.1.1 sha256:798e57efc66c46ae9ef1058f1a3ad760ac8a4459b8969e14f6c399f6867f6985 registry foundation
+package sit.pango 0.1.0 sha256:e503e146a13b0b9056c68f0319ab68e13b319974c9001a1a2030bdc0f62b05b3 registry foundation
+package sit.render 0.1.0 sha256:a927a89f3a87195cc292b861aa28103d5e2b51c4319574fb72f7502d88138d54 registry foundation
+edge sit sit.display
+edge sit sit.gio
+edge sit sit.glib
+edge sit sit.gobject
+edge sit sit.pango
+edge sit sit.render
+edge sit.display sit.gio
+edge sit.display sit.glib
+edge sit.display sit.gobject
+edge sit.display sit.pango
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib
+edge sit.pango sit.glib
+edge sit.pango sit.gobject
+edge sit.render sit.display
+edge sit.render sit.gio
+edge sit.render sit.glib
+edge sit.render sit.gobject
+edge sit.render sit.pango

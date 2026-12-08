@@ -58,82 +58,82 @@ struct _SitGridClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_grid_get_type               (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_grid_new                    (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_attach                 (SitGrid         *grid,
                                             SitWidget       *child,
                                             int              column,
                                             int              row,
                                             int              width,
                                             int              height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_attach_next_to         (SitGrid         *grid,
                                             SitWidget       *child,
                                             SitWidget       *sibling,
                                             SitPositionType  side,
                                             int              width,
                                             int              height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_grid_get_child_at           (SitGrid         *grid,
                                             int              column,
                                             int              row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_remove                 (SitGrid         *grid,
                                             SitWidget       *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_insert_row             (SitGrid         *grid,
                                             int              position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_insert_column          (SitGrid         *grid,
                                             int              position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_remove_row             (SitGrid         *grid,
                                             int              position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_remove_column          (SitGrid         *grid,
                                             int              position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_insert_next_to         (SitGrid         *grid,
                                             SitWidget       *sibling,
                                             SitPositionType  side);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_row_homogeneous    (SitGrid         *grid,
                                             gboolean         homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_grid_get_row_homogeneous    (SitGrid         *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_row_spacing        (SitGrid         *grid,
                                             guint            spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint      sit_grid_get_row_spacing        (SitGrid         *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_column_homogeneous (SitGrid         *grid,
                                             gboolean         homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_grid_get_column_homogeneous (SitGrid         *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_column_spacing     (SitGrid         *grid,
                                             guint            spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint      sit_grid_get_column_spacing     (SitGrid         *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_row_baseline_position (SitGrid      *grid,
                                                int           row,
                                                SitBaselinePosition pos);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition sit_grid_get_row_baseline_position (SitGrid      *grid,
                                                         int           row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_set_baseline_row       (SitGrid         *grid,
                                             int              row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int        sit_grid_get_baseline_row       (SitGrid         *grid);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_grid_query_child            (SitGrid         *grid,
                                             SitWidget       *child,
                                             int             *column,

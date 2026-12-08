@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtkprinteroptionset.h: printer option set
+ * sitprinteroptionset.h: printer option set
  * Copyright (C) 2006, Red Hat, Inc.
  *
  * This library is free software; you can redistribute it and/or
@@ -27,7 +27,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include "sitprinteroptionprivate.h"
 
 G_BEGIN_DECLS
@@ -66,29 +66,29 @@ typedef void (*SitPrinterOptionSetFunc) (SitPrinterOption  *option,
 					 gpointer           user_data);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType   sit_printer_option_set_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinterOptionSet *sit_printer_option_set_new              (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_printer_option_set_add              (SitPrinterOptionSet     *set,
 							      SitPrinterOption        *option);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_printer_option_set_remove           (SitPrinterOptionSet     *set,
 							      SitPrinterOption        *option);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinterOption *   sit_printer_option_set_lookup           (SitPrinterOptionSet     *set,
 							      const char              *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_printer_option_set_foreach          (SitPrinterOptionSet     *set,
 							      SitPrinterOptionSetFunc  func,
 							      gpointer                 user_data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_printer_option_set_clear_conflicts  (SitPrinterOptionSet     *set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *              sit_printer_option_set_get_groups       (SitPrinterOptionSet     *set);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_printer_option_set_foreach_in_group (SitPrinterOptionSet     *set,
 							      const char              *group,
 							      SitPrinterOptionSetFunc  func,

@@ -46,7 +46,7 @@
  * finished with the dialog.
  *
  * Note that unlike `SitDialog`, `SitNativeDialog` objects are not
- * toplevel widgets, and GTK does not keep them alive. It is your
+ * toplevel widgets, and SIT does not keep them alive. It is your
  * responsibility to keep a reference until you are done with the
  * object.
  */

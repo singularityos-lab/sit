@@ -282,7 +282,7 @@ sit_media_controls_class_init (SitMediaControlsClass *klass)
 
   g_object_class_install_properties (gobject_class, N_PROPS, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitmediacontrols.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitmediacontrols.ui");
   sit_widget_class_bind_template_child (widget_class, SitMediaControls, time_adjustment);
   sit_widget_class_bind_template_child (widget_class, SitMediaControls, volume_adjustment);
   sit_widget_class_bind_template_child (widget_class, SitMediaControls, box);

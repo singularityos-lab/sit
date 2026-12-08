@@ -135,31 +135,31 @@ struct _SitTreeSortableIface
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType    sit_tree_sortable_get_type              (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_tree_sortable_sort_column_changed   (SitTreeSortable        *sortable);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_tree_sortable_get_sort_column_id    (SitTreeSortable        *sortable,
 						  int                    *sort_column_id,
 						  SitSortType            *order);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_tree_sortable_set_sort_column_id    (SitTreeSortable        *sortable,
 						  int                     sort_column_id,
 						  SitSortType             order);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_tree_sortable_set_sort_func         (SitTreeSortable        *sortable,
 						  int                     sort_column_id,
 						  SitTreeIterCompareFunc  sort_func,
 						  gpointer                user_data,
 						  GDestroyNotify          destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_tree_sortable_set_default_sort_func (SitTreeSortable        *sortable,
 						  SitTreeIterCompareFunc  sort_func,
 						  gpointer                user_data,
 						  GDestroyNotify          destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_tree_sortable_has_default_sort_func (SitTreeSortable        *sortable);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTreeSortable, g_object_unref)

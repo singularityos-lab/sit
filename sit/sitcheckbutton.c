@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -607,11 +607,11 @@ static void
 sit_check_button_class_init (SitCheckButtonClass *class)
 {
   const guint activate_keyvals[] = {
-    GDK_KEY_space,
-    GDK_KEY_KP_Space,
-    GDK_KEY_Return,
-    GDK_KEY_ISO_Enter,
-    GDK_KEY_KP_Enter
+    SIT_KEY_space,
+    SIT_KEY_KP_Space,
+    SIT_KEY_Return,
+    SIT_KEY_ISO_Enter,
+    SIT_KEY_KP_Enter
   };
   GObjectClass *object_class = G_OBJECT_CLASS (class);
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
@@ -776,7 +776,7 @@ sit_check_button_init (SitCheckButton *self)
   gesture = sit_gesture_click_new ();
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture), FALSE);
   sit_gesture_single_set_exclusive (SIT_GESTURE_SINGLE (gesture), TRUE);
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_PRIMARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_PRIMARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (click_pressed_cb), self);
   g_signal_connect (gesture, "released", G_CALLBACK (click_released_cb), self);
   sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (gesture), SIT_PHASE_CAPTURE);

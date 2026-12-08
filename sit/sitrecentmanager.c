@@ -33,7 +33,7 @@
  *
  * `SitRecentManager` acts like a database of all the recently
  * used files. You can create new `SitRecentManager` objects, but
- * it is more efficient to use the default manager created by GTK.
+ * it is more efficient to use the default manager created by SIT.
  *
  * Adding a new recently used file is as simple as:
  *
@@ -74,13 +74,13 @@
  * [struct@Sit.RecentInfo].
  *
  * Note that the maximum age of the recently used files list is
- * controllable through the [property@Sit.Settings:gtk-recent-files-max-age]
+ * controllable through the [property@Sit.Settings:sit-recent-files-max-age]
  * property.
  */
 
 #include "config.h"
 
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 #include <sys/types.h>
 #include <sys/stat.h>
 #ifdef HAVE_UNISTD_H
@@ -261,7 +261,7 @@ has_case_prefix (const char *haystack,
 GQuark
 sit_recent_manager_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-recent-manager-error-quark");
+  return g_quark_from_static_string ("sit-recent-manager-error-quark");
 }
 
 static void
@@ -334,7 +334,7 @@ sit_recent_manager_init (SitRecentManager *manager)
 
   settings = sit_settings_get_default ();
   if (settings)
-    g_signal_connect_swapped (settings, "notify::gtk-recent-files-enabled",
+    g_signal_connect_swapped (settings, "notify::sit-recent-files-enabled",
                               G_CALLBACK (sit_recent_manager_enabled_changed), manager);
 }
 
@@ -482,8 +482,8 @@ sit_recent_manager_real_changed (SitRecentManager *manager)
           settings = sit_settings_get_default ();
           if (settings)
             g_object_get (G_OBJECT (settings),
-                          "gtk-recent-files-max-age", &age,
-                          "gtk-recent-files-enabled", &enabled,
+                          "sit-recent-files-max-age", &age,
+                          "sit-recent-files-enabled", &enabled,
                           NULL);
           else
             {
@@ -1194,7 +1194,7 @@ sit_recent_manager_add_full (SitRecentManager    *manager,
     }
 
   settings = sit_settings_get_default ();
-  g_object_get (G_OBJECT (settings), "gtk-recent-files-enabled", &enabled, NULL);
+  g_object_get (G_OBJECT (settings), "sit-recent-files-enabled", &enabled, NULL);
   if (!enabled)
     return TRUE;
 
@@ -1646,7 +1646,7 @@ sit_recent_manager_changed (SitRecentManager *manager)
   if (manager->priv->changed_timeout == 0)
     {
       manager->priv->changed_timeout = g_timeout_add (250, emit_manager_changed, manager);
-      gdk_source_set_static_name_by_id (manager->priv->changed_timeout, "[gtk] emit_manager_changed");
+      sit_source_set_static_name_by_id (manager->priv->changed_timeout, "[sit] emit_manager_changed");
     }
   else
     {

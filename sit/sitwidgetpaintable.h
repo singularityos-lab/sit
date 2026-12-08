@@ -25,15 +25,15 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_WIDGET_PAINTABLE (sit_widget_paintable_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitWidgetPaintable, sit_widget_paintable, SIT, WIDGET_PAINTABLE, GObject)
 
-GDK_AVAILABLE_IN_ALL
-GdkPaintable *  sit_widget_paintable_new                (SitWidget              *widget);
+SIT_AVAILABLE_IN_ALL
+SitPaintable *  sit_widget_paintable_new                (SitWidget              *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_widget_paintable_get_widget         (SitWidgetPaintable     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_widget_paintable_set_widget         (SitWidgetPaintable     *self,
                                                          SitWidget              *widget);
 

@@ -45,7 +45,7 @@ struct _SitInspectorCssEditorPrivate
 {
   SitWidget *view;
   SitTextBuffer *text;
-  GdkDisplay *display;
+  SitDisplay *display;
   SitCssProvider *provider;
   SitSwitch *enable_switch;
   SitDropDown *color_scheme;
@@ -138,7 +138,7 @@ set_initial_text (SitInspectorCssEditor *ce)
     sit_switch_set_active (SIT_SWITCH (ce->priv->enable_switch), FALSE);
   else
     initial_text = g_strconcat ("/*\n",
-                                _("You can type here any CSS rule recognized by GTK."), "\n",
+                                _("You can type here any CSS rule recognized by SIT."), "\n",
                                 _("You can temporarily disable this custom CSS by toggling the switch above."), "\n\n",
                                 _("Changes are applied instantly and globally, for the whole application."), "\n",
                                 "*/\n\n", NULL);
@@ -301,9 +301,9 @@ settings_changed (SitDropDown           *dropdown,
   SitReducedMotion system_reduced_motion;
 
   g_object_get (sit_settings_get_for_display (ce->priv->display),
-                "gtk-interface-color-scheme", &system_color_scheme,
-                "gtk-interface-contrast", &system_contrast,
-                "gtk-interface-reduced-motion", &system_reduced_motion,
+                "sit-interface-color-scheme", &system_color_scheme,
+                "sit-interface-contrast", &system_contrast,
+                "sit-interface-reduced-motion", &system_reduced_motion,
                 NULL);
 
   if (color_scheme == SIT_INTERFACE_COLOR_SCHEME_DEFAULT)
@@ -430,15 +430,15 @@ destroy_provider (SitInspectorCssEditor *ce)
 
 static void
 add_provider (SitInspectorCssEditor *ce,
-              GdkDisplay *display)
+              SitDisplay *display)
 {
   SitSettings *settings = sit_settings_get_for_display (display);
 
-  g_signal_connect_object (settings, "notify::gtk-interface-color-scheme",
+  g_signal_connect_object (settings, "notify::sit-interface-color-scheme",
                            G_CALLBACK (system_settings_changed), ce, 0);
-  g_signal_connect_object (settings, "notify::gtk-interface-contrast",
+  g_signal_connect_object (settings, "notify::sit-interface-contrast",
                            G_CALLBACK (system_settings_changed), ce, 0);
-  g_signal_connect_object (settings, "notify::gtk-interface-reduced-motion",
+  g_signal_connect_object (settings, "notify::sit-interface-reduced-motion",
                            G_CALLBACK (system_settings_changed), ce, 0);
 
   system_settings_changed (settings, NULL, ce);
@@ -450,7 +450,7 @@ add_provider (SitInspectorCssEditor *ce,
 
 static void
 remove_provider (SitInspectorCssEditor *ce,
-                 GdkDisplay *display)
+                 SitDisplay *display)
 {
   sit_style_context_remove_provider_for_display (display,
                                                  SIT_STYLE_PROVIDER (ce->priv->provider));
@@ -497,7 +497,7 @@ sit_inspector_css_editor_class_init (SitInspectorCssEditorClass *klass)
   object_class->constructed = constructed;
   object_class->finalize = finalize;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/css-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/css-editor.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorCssEditor, text);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorCssEditor, view);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorCssEditor, enable_switch);
@@ -514,7 +514,7 @@ sit_inspector_css_editor_class_init (SitInspectorCssEditorClass *klass)
 
 void
 sit_inspector_css_editor_set_display (SitInspectorCssEditor *ce,
-                                      GdkDisplay *display)
+                                      SitDisplay *display)
 {
   ce->priv->display = display;
   add_provider (ce, display);

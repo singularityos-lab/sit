@@ -21,7 +21,7 @@
 #include "config.h"
 
 #include "sitapplication.h"
-#include "gdkprofilerprivate.h"
+#include "sitprofilerprivate.h"
 
 #include <stdlib.h>
 
@@ -38,7 +38,7 @@
 #include "sitprivate.h"
 #include "sittypebuiltins.h"
 
-/* NB: please do not add backend-specific GDK headers here.  This should
+/* NB: please do not add backend-specific SIT headers here.  This should
  * be abstracted via SitApplicationImpl.
  */
 
@@ -48,10 +48,10 @@
  *
  * A high-level API for writing applications.
  *
- * `SitApplication` supports many aspects of writing a GTK application
+ * `SitApplication` supports many aspects of writing a SIT application
  * in a convenient fashion, without enforcing a one-size-fits-all model.
  *
- * Currently, it handles GTK initialization, application uniqueness, session
+ * Currently, it handles SIT initialization, application uniqueness, session
  * management, provides some basic scriptability and desktop shell integration
  * by exporting actions and menus and manages a list of toplevel windows whose
  * life-cycle is automatically tied to the life-cycle of your application.
@@ -132,12 +132,12 @@
  * ## A simple application
  *
  * [A simple example](https://gitlab.gnome.org/GNOME/gtk/tree/main/examples/bp/bloatpad.c)
- * is available in the GTK source code repository
+ * is available in the SIT source code repository
  *
  * ## See Also
  *
  * - [Using SitApplication](https://developer.gnome.org/documentation/tutorials/application.html)
- * - [Getting Started with GTK: Basics](getting_started.html#basics)
+ * - [Getting Started with SIT: Basics](getting_started.html#basics)
  */
 
 enum {
@@ -236,7 +236,7 @@ sit_application_load_resources (SitApplication *application)
     SitIconTheme *default_theme;
     char *iconspath;
 
-    default_theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
+    default_theme = sit_icon_theme_get_for_display (sit_display_get_default ());
     iconspath = g_strconcat (base_path, optional_slash, "icons/", NULL);
     sit_icon_theme_add_resource_path (default_theme, iconspath);
     g_free (iconspath);
@@ -289,7 +289,7 @@ sit_application_set_window_icon (SitApplication *application)
   if (sit_window_get_default_icon_name () != NULL)
     return;
 
-  default_theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
+  default_theme = sit_icon_theme_get_for_display (sit_display_get_default ());
   appid = g_application_get_application_id (G_APPLICATION (application));
 
   if (appid == NULL || !sit_icon_theme_has_icon (default_theme, appid))
@@ -306,26 +306,26 @@ sit_application_startup (GApplication *g_application)
   gint64 before G_GNUC_UNUSED;
   gint64 before2 G_GNUC_UNUSED;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   G_APPLICATION_CLASS (sit_application_parent_class)->startup (g_application);
 
   sit_action_muxer_insert (priv->muxer, "app", G_ACTION_GROUP (application));
 
-  gdk_set_portals_app_id (g_application_get_application_id (g_application));
+  sit_set_portals_app_id (g_application_get_application_id (g_application));
 
-  before2 = GDK_PROFILER_CURRENT_TIME;
+  before2 = SIT_PROFILER_CURRENT_TIME;
   sit_init ();
-  gdk_profiler_end_mark (before2, "sit_init", NULL);
+  sit_profiler_end_mark (before2, "sit_init", NULL);
 
-  priv->impl = sit_application_impl_new (application, gdk_display_get_default ());
+  priv->impl = sit_application_impl_new (application, sit_display_get_default ());
 
   sit_application_impl_startup (priv->impl, priv->support_save);
 
   sit_application_load_resources (application);
   sit_application_set_window_icon (application);
 
-  gdk_profiler_end_mark (before, "Application startup", NULL);
+  sit_profiler_end_mark (before, "Application startup", NULL);
 }
 
 static void
@@ -373,7 +373,7 @@ sit_application_add_platform_data (GApplication    *application,
    *
    * So we do all the things... which currently is just one thing.
    */
-  const char *startup_id = gdk_get_startup_notification_id ();
+  const char *startup_id = sit_get_startup_notification_id ();
 
   if (startup_id && g_utf8_validate (startup_id, -1, NULL))
     {
@@ -717,10 +717,10 @@ sit_application_class_init (SitApplicationClass *class)
    *
    * Set this property to true to register with the session manager.
    *
-   * This will make GTK track the session state (such as the
+   * This will make SIT track the session state (such as the
    * [property@Sit.Application:screensaver-active] property).
    *
-   * Deprecated: 4.22: This property is ignored. GTK always registers
+   * Deprecated: 4.22: This property is ignored. SIT always registers
    * with the session manager
    */
   sit_application_props[PROP_REGISTER_SESSION] =
@@ -731,7 +731,7 @@ sit_application_class_init (SitApplicationClass *class)
   /**
    * SitApplication:screensaver-active:
    *
-   * This property is true if GTK believes that the screensaver
+   * This property is true if SIT believes that the screensaver
    * is currently active.
    *
    * Tracking the screensaver state is currently only supported on
@@ -779,7 +779,7 @@ sit_application_class_init (SitApplicationClass *class)
  * Concretely, [func@Sit.init] is called in the default handler for the
  * `GApplication::startup` signal. Therefore, `SitApplication` subclasses
  * should always chain up in their [vfunc@GIO.Application.startup] handler
- * before using any GTK API.
+ * before using any SIT API.
  *
  * Note that commandline arguments are not passed to [func@Sit.init].
  *
@@ -821,7 +821,7 @@ sit_application_new (const char        *application_id,
  * will remain until the window is destroyed, but you can explicitly
  * remove it with [method@Sit.Application.remove_window].
  *
- * GTK will keep the application running as long as it has any windows.
+ * SIT will keep the application running as long as it has any windows.
  **/
 void
 sit_application_add_window (SitApplication *application,
@@ -1380,13 +1380,13 @@ collect_window_state (SitApplication *application,
  *
  * (a{sv}a{sv}a(a{sv}a{sv}))
  *
- *  - the first a{sv} contains global GTK state
+ *  - the first a{sv} contains global SIT state
  *  - the second a{sv} contains global application state
  *  - the last array contains per-window state. For each
- *    window there is a tuple of per-window GTK state and
+ *    window there is a tuple of per-window SIT state and
  *    application state
  *
- *  Global GTK state is applied during startup (since it contains
+ *  Global SIT state is applied during startup (since it contains
  *  IDs that are needed for session registration). All other state
  *  is applied during activate.
  */

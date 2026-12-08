@@ -23,7 +23,7 @@
 #include "sitcolorutils.h"
 #include "sitgesturedrag.h"
 #include "sitgesturelongpress.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitprivate.h"
 #include "siteventcontrollerkey.h"
 #include "sitshortcutcontroller.h"
@@ -39,7 +39,7 @@ struct _SitColorPlane
   SitAdjustment *s_adj;
   SitAdjustment *v_adj;
 
-  GdkTexture *texture;
+  SitTexture *texture;
 };
 
 typedef struct
@@ -91,8 +91,8 @@ plane_snapshot (SitWidget   *widget,
                                &GRAPHENE_RECT_INIT (0, 0, width, height));
   if (sit_widget_has_visible_focus (widget))
     {
-      const GdkRGBA c1 = { 1.0, 1.0, 1.0, 0.6 };
-      const GdkRGBA c2 = { 0.0, 0.0, 0.0, 0.8 };
+      const SitRGBA c1 = { 1.0, 1.0, 1.0, 0.6 };
+      const SitRGBA c2 = { 0.0, 0.0, 0.0, 0.8 };
 
       /* Crosshair border */
       sit_snapshot_append_color (snapshot, &c1,
@@ -108,7 +108,7 @@ plane_snapshot (SitWidget   *widget,
     }
   else
     {
-      const GdkRGBA c = { 0.8, 0.8, 0.8, 0.8 };
+      const SitRGBA c = { 0.8, 0.8, 0.8, 0.8 };
 
       /* Horizontal */
       sit_snapshot_append_color (snapshot, &c,
@@ -166,8 +166,8 @@ create_texture (SitWidget *widget)
     }
 
   bytes = g_bytes_new_take (data, height * stride);
-  plane->texture = gdk_memory_texture_new (width, height,
-                                           GDK_MEMORY_R8G8B8,
+  plane->texture = sit_memory_texture_new (width, height,
+                                           SIT_MEMORY_R8G8B8,
                                            bytes,
                                            stride);
   g_bytes_unref (bytes);
@@ -292,28 +292,28 @@ static gboolean
 key_controller_key_pressed (SitEventControllerKey *controller,
                             guint                  keyval,
                             guint                  keycode,
-                            GdkModifierType        state,
+                            SitModifierType        state,
                             SitWidget             *widget)
 {
   SitColorPlane *plane = SIT_COLOR_PLANE (widget);
   double step;
 
-  if ((state & GDK_ALT_MASK) != 0)
+  if ((state & SIT_ALT_MASK) != 0)
     step = 0.1;
   else
     step = 0.01;
 
-  if (keyval == GDK_KEY_Up ||
-      keyval == GDK_KEY_KP_Up)
+  if (keyval == SIT_KEY_Up ||
+      keyval == SIT_KEY_KP_Up)
     sv_move (plane, step, 0);
-  else if (keyval == GDK_KEY_Down ||
-           keyval == GDK_KEY_KP_Down)
+  else if (keyval == SIT_KEY_Down ||
+           keyval == SIT_KEY_KP_Down)
     sv_move (plane, -step, 0);
-  else if (keyval == GDK_KEY_Left ||
-           keyval == GDK_KEY_KP_Left)
+  else if (keyval == SIT_KEY_Left ||
+           keyval == SIT_KEY_KP_Left)
     sv_move (plane, 0, -step);
-  else if (keyval == GDK_KEY_Right ||
-           keyval == GDK_KEY_KP_Right)
+  else if (keyval == SIT_KEY_Right ||
+           keyval == SIT_KEY_KP_Right)
     sv_move (plane, 0, step);
   else
     return FALSE;
@@ -331,14 +331,14 @@ plane_drag_gesture_begin (SitGestureDrag *gesture,
 
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
 
-  if (button == GDK_BUTTON_SECONDARY)
+  if (button == SIT_BUTTON_SECONDARY)
     {
       sit_widget_activate_action (plane,
                                   "color.edit",
                                   "s", sit_widget_get_name (plane));
     }
 
-  if (button != GDK_BUTTON_PRIMARY)
+  if (button != SIT_BUTTON_PRIMARY)
     {
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_DENIED);
       return;
@@ -406,8 +406,8 @@ sit_color_plane_init (SitColorPlane *plane)
   sit_widget_add_controller (SIT_WIDGET (plane), controller);
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_F10, GDK_SHIFT_MASK),
-                                         sit_keyval_trigger_new (GDK_KEY_Menu, 0));
+  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_F10, SIT_SHIFT_MASK),
+                                         sit_keyval_trigger_new (SIT_KEY_Menu, 0));
   action = sit_named_action_new ("color.edit");
   shortcut = sit_shortcut_new_with_arguments (trigger, action, "s", "sv");
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);

@@ -308,7 +308,7 @@ sit_uri_launcher_launch (SitUriLauncher      *self,
                          gpointer             user_data)
 {
   GTask *task;
-  GdkDisplay *display;
+  SitDisplay *display;
   GError *error = NULL;
 
   g_return_if_fail (SIT_IS_URI_LAUNCHER (self));
@@ -339,16 +339,16 @@ sit_uri_launcher_launch (SitUriLauncher      *self,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
+  if (sit_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
     {
       sit_openuri_portal_open_uri_async (self->uri, parent, cancellable, open_done, task);
     }
   else
     {
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      sit_show_uri_full (parent, self->uri, GDK_CURRENT_TIME, cancellable, show_uri_done, task);
+      sit_show_uri_full (parent, self->uri, SIT_CURRENT_TIME, cancellable, show_uri_done, task);
 G_GNUC_END_IGNORE_DEPRECATIONS
     }
 }
@@ -401,7 +401,7 @@ gboolean
 sit_uri_launcher_can_launch (SitUriLauncher *self,
                              SitWindow      *parent)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (self->uri == NULL)
     return FALSE;
@@ -412,9 +412,9 @@ sit_uri_launcher_can_launch (SitUriLauncher *self,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
+  if (sit_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
     return sit_openuri_portal_can_open (self->uri);
 
   return sit_can_show_uri (self->uri);

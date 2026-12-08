@@ -3,11 +3,6 @@ package sit.girgen
 import std.text
 import texts
 
-fn callableNamespace(item callable) String {
-    if text.Contains(item.owner, ".") return namespaceOf(item.owner)
-    text.Copy(item.owner)
-}
-
 fn emitEnum(&out output, world universe, home String, index i32) void {
     const fq = world.typeNames.At(index)
     const name = shortName(fq)
@@ -170,7 +165,7 @@ fn emitContract(&out output, world universe, home String, index i32) void {
     }
     emitMembers(&out, world, home, fq)
     out.lines.Append("}")
-    emitWrapper(&out, world, home, name)
+    emitWrapper(&out, world, home, fq)
 }
 
 fn contractHead(&lines texts.List, head String, parents texts.List) void {
@@ -214,8 +209,14 @@ fn emitWrapper(
     &out output,
     world universe,
     home String,
-    name String
+    fq String
 ) void {
+    const name = shortName(fq)
+    const counted = lifetimeOf(world, fq)
+    if counted != "" {
+        emitCountedWrapper(&out, name, counted)
+        return
+    }
     const unref = helper(world, home, "GObject", "Unref")
     const owning = helper(world, home, "GObject", "Own")
     out.lines.Append("")
@@ -271,6 +272,103 @@ fn emitWrapper(
     emitOptional(&out, name)
 }
 
+fn emitCountedWrapper(&out output, name String, counted String) void {
+    const functions = texts.Split(counted, 44)
+    const reference = "nativeTake" + name
+    const release = "nativeRelease" + name
+    var pointerOnly = texts.NewList()
+    pointerOnly.Append("p0 *void")
+    out.externs.Append("")
+    signatureLines(
+        &out.externs,
+        "",
+        "extern c fn " + reference,
+        pointerOnly,
+        " *void as " + functions.At(0)
+    )
+    out.externs.Append("")
+    signatureLines(
+        &out.externs,
+        "",
+        "extern c fn " + release,
+        pointerOnly,
+        " void as " + functions.At(1)
+    )
+    out.lines.Append("")
+    out.lines.Append("// Holds one reference to a native " + name + ".")
+    out.lines.Append("struct " + name + " implements Is" + name + " {")
+    out.lines.Append("    handle *void")
+    out.lines.Append("")
+    out.lines.Append("    // Returns the native instance.")
+    out.lines.Append("    //")
+    out.lines.Append(
+        "    // SAFETY: the pointer is valid while this wrapper is alive."
+    )
+    out.lines.Append("    fn Pointer(self) *void {")
+    out.lines.Append("        self.handle")
+    out.lines.Append("    }")
+    out.lines.Append("")
+    out.lines.Append("    // Tells that the wrapper holds no instance.")
+    out.lines.Append("    fn IsNull(self) bool {")
+    out.lines.Append("        isNull(self.handle)")
+    out.lines.Append("    }")
+    out.lines.Append("")
+    out.lines.Append("    fn drop(&self) void {")
+    out.lines.Append("        if isNull(self.handle) return")
+    out.lines.Append("        // SAFETY: the wrapper owns one reference.")
+    out.lines.Append("        unsafe {")
+    out.lines.Append("            " + release + "(self.handle)")
+    out.lines.Append("        }")
+    out.lines.Append("    }")
+    out.lines.Append("}")
+    out.lines.Append("")
+    out.lines.Append(
+        "// Wraps a native " +
+        name +
+        ", taking its reference when full."
+    )
+    out.lines.Append("//")
+    out.lines.Append(
+        "// SAFETY: the pointer must be a live " +
+        name +
+        " instance."
+    )
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "From",
+        pointerParams(),
+        " " + name + " {"
+    )
+    out.lines.Append("    if full return " + name + " { handle = pointer }")
+    out.lines.Append("    // SAFETY: the caller passes a live instance.")
+    out.lines.Append("    unsafe {")
+    out.lines.Append("        return " + name + " {")
+    out.lines.Append("            handle = " + reference + "(pointer)")
+    out.lines.Append("        }")
+    out.lines.Append("    }")
+    out.lines.Append("}")
+    out.lines.Append("")
+    out.lines.Append(
+        "// Takes one reference to a native " +
+        name +
+        "."
+    )
+    out.lines.Append("//")
+    out.lines.Append(
+        "// SAFETY: the pointer must be a live " +
+        name +
+        " instance."
+    )
+    out.lines.Append("fn Retain" + name + "(pointer *void) *void {")
+    out.lines.Append("    // SAFETY: the caller passes a live instance.")
+    out.lines.Append("    unsafe {")
+    out.lines.Append("        return " + reference + "(pointer)")
+    out.lines.Append("    }")
+    out.lines.Append("}")
+    emitOptional(&out, name)
+}
+
 fn emitOptional(&out output, name String) void {
     out.lines.Append("")
     out.lines.Append("// Wraps a native " + name + " that may be null.")
@@ -306,12 +404,14 @@ fn emitOptional(&out output, name String) void {
         name +
         "."
     )
-    out.lines.Append(
-        "fn " +
-        name +
-        "FromNullable(pointer *void) " +
-        name +
-        " {"
+    var nullableParams = texts.NewList()
+    nullableParams.Append("pointer *void")
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "FromNullable",
+        nullableParams,
+        " " + name + " {"
     )
     out.lines.Append(
         "    if isNull(pointer) return " +

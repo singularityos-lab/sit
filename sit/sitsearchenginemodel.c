@@ -21,7 +21,7 @@
 
 #include <gio/gio.h>
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include "sitsearchenginemodelprivate.h"
 #include "sitfilechooserutils.h"
@@ -127,7 +127,7 @@ sit_search_engine_model_start (SitSearchEngine *engine)
     return;
 
   model->idle = g_idle_add (do_search, engine);
-  gdk_source_set_static_name_by_id (model->idle, "[gtk] sit_search_engine_model_start");
+  sit_source_set_static_name_by_id (model->idle, "[sit] sit_search_engine_model_start");
 }
 
 static void

@@ -19,7 +19,7 @@
 
 #include <glib-object.h>
 #include <cairo.h>
-#include <gsk/gsk.h>
+#include <sit/render.h>
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
 
@@ -27,23 +27,23 @@
 
 G_BEGIN_DECLS
 
-double          _sit_rounded_box_guess_length                   (const GskRoundedRect   *box,
+double          _sit_rounded_box_guess_length                   (const SitRoundedRect   *box,
                                                                  SitCssSide              side);
 
-void            _sit_rounded_box_path_side                      (const GskRoundedRect   *box,
+void            _sit_rounded_box_path_side                      (const SitRoundedRect   *box,
                                                                  cairo_t                *cr,
                                                                  SitCssSide              side);
-void            _sit_rounded_box_path_top                       (const GskRoundedRect   *outer,
-                                                                 const GskRoundedRect   *inner,
+void            _sit_rounded_box_path_top                       (const SitRoundedRect   *outer,
+                                                                 const SitRoundedRect   *inner,
                                                                  cairo_t                *cr);
-void            _sit_rounded_box_path_right                     (const GskRoundedRect   *outer,
-                                                                 const GskRoundedRect   *inner,
+void            _sit_rounded_box_path_right                     (const SitRoundedRect   *outer,
+                                                                 const SitRoundedRect   *inner,
                                                                  cairo_t                *cr);
-void            _sit_rounded_box_path_bottom                    (const GskRoundedRect   *outer,
-                                                                 const GskRoundedRect   *inner,
+void            _sit_rounded_box_path_bottom                    (const SitRoundedRect   *outer,
+                                                                 const SitRoundedRect   *inner,
                                                                  cairo_t                *cr);
-void            _sit_rounded_box_path_left                      (const GskRoundedRect   *outer,
-                                                                 const GskRoundedRect   *inner,
+void            _sit_rounded_box_path_left                      (const SitRoundedRect   *outer,
+                                                                 const SitRoundedRect   *inner,
                                                                  cairo_t                *cr);
 
 G_END_DECLS

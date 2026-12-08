@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
 #include <sit/sitborder.h>
@@ -45,30 +45,30 @@ struct _SitScrollableInterface
 };
 
 /* Public API */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                sit_scrollable_get_type               (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment       *sit_scrollable_get_hadjustment        (SitScrollable       *scrollable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_scrollable_set_hadjustment        (SitScrollable       *scrollable,
 							    SitAdjustment       *hadjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment       *sit_scrollable_get_vadjustment        (SitScrollable       *scrollable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_scrollable_set_vadjustment        (SitScrollable       *scrollable,
 							    SitAdjustment       *vadjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitScrollablePolicy  sit_scrollable_get_hscroll_policy     (SitScrollable       *scrollable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_scrollable_set_hscroll_policy     (SitScrollable       *scrollable,
 							    SitScrollablePolicy  policy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitScrollablePolicy  sit_scrollable_get_vscroll_policy     (SitScrollable       *scrollable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                 sit_scrollable_set_vscroll_policy     (SitScrollable       *scrollable,
 							    SitScrollablePolicy  policy);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean             sit_scrollable_get_border             (SitScrollable       *scrollable,
                                                             SitBorder           *border);
 

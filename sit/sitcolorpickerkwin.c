@@ -129,7 +129,7 @@ color_picked (GObject      *source,
     }
   else
     {
-      GdkRGBA c;
+      SitRGBA c;
       guint32 color;
 
       g_variant_get (ret, "(u)", &color);
@@ -139,7 +139,7 @@ color_picked (GObject      *source,
       c.red   = ((color >> 16) & 0xff) / 255.0; 
       c.alpha = ((color >> 24) & 0xff) / 255.0; 
 
-      g_task_return_pointer (picker->task, gdk_rgba_copy (&c), (GDestroyNotify)gdk_rgba_free);
+      g_task_return_pointer (picker->task, sit_rgba_copy (&c), (GDestroyNotify)sit_rgba_free);
 
       g_variant_unref (ret);
     }
@@ -169,7 +169,7 @@ sit_color_picker_kwin_pick (SitColorPicker      *cp,
                      picker);
 }
 
-static GdkRGBA *
+static SitRGBA *
 sit_color_picker_kwin_pick_finish (SitColorPicker  *cp,
                                    GAsyncResult    *res,
                                    GError         **error)

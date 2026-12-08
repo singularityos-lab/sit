@@ -33,7 +33,7 @@
 * To activate a `SitShortcutAction` manually, [method@Sit.ShortcutAction.activate]
 * can be called.
 *
-* GTK provides various actions:
+* SIT provides various actions:
 *
 *  - [class@Sit.MnemonicAction]: a shortcut action that calls
 *    sit_widget_mnemonic_activate()
@@ -163,7 +163,7 @@ sit_shortcut_action_activate (SitShortcutAction      *self,
   if (SIT_DEBUG_CHECK (KEYBINDINGS))
     {
       char *act = sit_shortcut_action_to_string (self);
-      gdk_debug_message ("Shortcut action activate on %s: %s", G_OBJECT_TYPE_NAME (widget), act);
+      sit_debug_message ("Shortcut action activate on %s: %s", G_OBJECT_TYPE_NAME (widget), act);
       g_free (act);
     }
 
@@ -698,7 +698,7 @@ binding_compose_params (SitWidget     *widget,
 
               g_type_class_unref (class);
             }
-          /* This is just a hack for compatibility with GTK 1.2 where a string
+          /* This is just a hack for compatibility with SIT 1.2 where a string
            * could be used for a single flag value / without the support for multiple
            * values in sit_rc_parse_flags(), this isn't very useful.
            */

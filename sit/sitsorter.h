@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 G_BEGIN_DECLS
@@ -69,7 +69,7 @@ typedef enum {
 
 #define SIT_TYPE_SORTER             (sit_sorter_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitSorter, sit_sorter, SIT, SORTER, GObject)
 
 /**
@@ -102,15 +102,15 @@ struct _SitSorterClass
   void (*_sit_reserved8) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitOrdering             sit_sorter_compare                      (SitSorter              *self,
                                                                  gpointer                item1,
                                                                  gpointer                item2);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSorterOrder          sit_sorter_get_order                    (SitSorter              *self);
 
 /* for sorter implementations */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_sorter_changed                      (SitSorter              *self,
                                                                  SitSorterChange         change);
 

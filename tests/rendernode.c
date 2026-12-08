@@ -14,8 +14,8 @@ static GOptionEntry options[] = {
 };
 
 static void
-deserialize_error_func (const GskParseLocation *start,
-                        const GskParseLocation *end,
+deserialize_error_func (const SitParseLocation *start,
+                        const SitParseLocation *end,
                         const GError           *error,
                         gpointer                user_data)
 {
@@ -41,7 +41,7 @@ int
 main(int argc, char **argv)
 {
   cairo_surface_t *surface;
-  GskRenderNode *node;
+  SitRenderNode *node;
   GError *error = NULL;
   GBytes *bytes;
   gint64 start, end;
@@ -49,7 +49,7 @@ main(int argc, char **argv)
   gsize len;
   int run;
   GOptionContext *context;
-  GdkTexture *texture;
+  SitTexture *texture;
 
   context = g_option_context_new ("NODE-FILE PNG-FILE");
   g_option_context_add_main_entries (context, options, NULL);
@@ -91,7 +91,7 @@ main(int argc, char **argv)
     }
 
   start = g_get_monotonic_time ();
-  node = gsk_render_node_deserialize (bytes, deserialize_error_func, NULL);
+  node = sit_render_node_deserialize (bytes, deserialize_error_func, NULL);
   end = g_get_monotonic_time ();
   if (benchmark)
     {
@@ -113,7 +113,7 @@ main(int argc, char **argv)
       int width, height, stride;
       guchar *pixels;
 
-      gsk_render_node_get_bounds (node, &bounds);
+      sit_render_node_get_bounds (node, &bounds);
       width = ceil (bounds.size.width);
       height = ceil (bounds.size.height);
       stride = width * 4;
@@ -133,7 +133,7 @@ main(int argc, char **argv)
               cairo_restore (cr);
             }
           start = g_get_monotonic_time ();
-          gsk_render_node_draw (node, cr);
+          sit_render_node_draw (node, cr);
           end = g_get_monotonic_time ();
           if (benchmark)
             g_print ("Run %d: Rendered fallback in %.4gs\n", run, (double) (end - start) / G_USEC_PER_SEC);
@@ -143,19 +143,19 @@ main(int argc, char **argv)
       cairo_surface_destroy (surface);
 
       bytes = g_bytes_new_take (pixels, stride * height);
-      texture = gdk_memory_texture_new (width, height,
-                                        GDK_MEMORY_DEFAULT,
+      texture = sit_memory_texture_new (width, height,
+                                        SIT_MEMORY_DEFAULT,
                                         bytes,
                                         stride);
       g_bytes_unref (bytes);
     }
   else
     {
-      GskRenderer *renderer;
-      GdkSurface *window;
+      SitRenderer *renderer;
+      SitSurface *window;
 
-      window = gdk_surface_new_toplevel (gdk_display_get_default());
-      renderer = gsk_renderer_new_for_surface (window);
+      window = sit_surface_new_toplevel (sit_display_get_default());
+      renderer = sit_renderer_new_for_surface (window);
       texture = NULL; /* poor gcc can't see that runs > 0 */
 
       for (run = 0; run < runs; run++)
@@ -163,22 +163,22 @@ main(int argc, char **argv)
           if (run > 0)
             g_object_unref (texture);
           start = g_get_monotonic_time ();
-          texture = gsk_renderer_render_texture (renderer, node, NULL);
+          texture = sit_renderer_render_texture (renderer, node, NULL);
           end = g_get_monotonic_time ();
           if (benchmark)
             g_print ("Run %u: Rendered using %s in %.4gs\n", run, G_OBJECT_TYPE_NAME (renderer), (double) (end - start) / G_USEC_PER_SEC);
         }
 
-      gsk_renderer_unrealize (renderer);
+      sit_renderer_unrealize (renderer);
       g_object_unref (window);
       g_object_unref (renderer);
     }
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
   if (argc > 2)
     {
-      if (!gdk_texture_save_to_png (texture, argv[2]))
+      if (!sit_texture_save_to_png (texture, argv[2]))
         {
           g_object_unref (texture);
           g_print ("Failed to save PNG file\n");

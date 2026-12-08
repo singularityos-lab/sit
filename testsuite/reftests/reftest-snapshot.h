@@ -22,6 +22,6 @@
 G_BEGIN_DECLS
 
 G_MODULE_EXPORT
-GdkTexture *            reftest_snapshot_ui_file                (const char     *ui_file);
+SitTexture *            reftest_snapshot_ui_file                (const char     *ui_file);
 
 G_END_DECLS

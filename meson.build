@@ -93,7 +93,7 @@ add_project_arguments(sit_debug_cflags, language: 'c')
 # backwards binary compatibility with for all interfaces a module
 # might. Unless we add module-only API with lower stability
 # guarantees, this should be unchanged until we break binary compat
-# for GTK+.
+# for SIT.
 sit_binary_version = '4.0.0'
 
 sit_binary_age = 100 * sit_minor_version + sit_micro_version
@@ -101,7 +101,7 @@ sit_binary_age = 100 * sit_minor_version + sit_micro_version
 sit_soversion = '1'
 sit_library_version = '1.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit_interface_age)
 
-sit_api_version = '4.0'
+sit_api_version = '1'
 
 wayland_enabled  = get_option('wayland-backend')
 broadway_enabled = get_option('broadway-backend')
@@ -209,7 +209,7 @@ cdata.set('HAVE_BACKTRACE', cc.has_function('backtrace', prefix: '#include <exec
 
 # Disable deprecation checks for all libraries we depend on on stable branches.
 # This is so newer versions of those libraries don't cause more warnings with
-# a stable GTK version.
+# a stable SIT version.
 #
 # We don't ever want to turn off deprecation warnings for development cycles,
 # however, because that's where we get rid of deprecated API we use.
@@ -310,9 +310,9 @@ common_ldflags = cc.get_supported_link_arguments([
 ])
 
 confinc = include_directories('.')
-gdkinc = include_directories('gdk')
-gskinc = include_directories('gsk')
-gtkinc = include_directories('sit')
+sitdisplayinc = include_directories('sit/display')
+sitrenderinc = include_directories('sit/render')
+sitinc = include_directories('sit')
 testinc = include_directories('tests')
 
 harfbuzz_fallback_options = [
@@ -534,7 +534,7 @@ if not get_option('sysprof').disabled()
     default_options: [
       'agent=false',
       'examples=false',
-      'gtk=false',
+      'sit=false',
       'tests=false',
       'tools=false',
       'libsysprof=true',
@@ -678,10 +678,10 @@ profile_conf_h = declare_dependency(
   )
 )
 
-subdir('gdk/version')
+subdir('sit/display/version')
 subdir('sit/css')
-subdir('gdk')
-subdir('gsk')
+subdir('sit/display')
+subdir('sit/render')
 subdir('sit')
 if host_machine.system() == 'linux'
   subdir('sitvfs')
@@ -718,23 +718,23 @@ configure_file(output: 'config.h',
 
 # Requires
 pango_pkgname = 'pango'
-gdk_packages = [
+sit_display_packages = [
   '@0@ @1@'.format(pango_pkgname, pango_req),
   'pangocairo @0@'.format(pango_req),
 ]
 
 if cairo_pkg_found
-  gdk_packages += 'cairo @0@'.format(cairo_req)
+  sit_display_packages += 'cairo @0@'.format(cairo_req)
 endif
 if cairogobj_pkg_found
-  gdk_packages += 'cairo-gobject @0@'.format(cairo_req)
+  sit_display_packages += 'cairo-gobject @0@'.format(cairo_req)
 endif
 
 if vulkan_pkg_found
-  gdk_packages += ' vulkan'
+  sit_display_packages += ' vulkan'
 endif
 
-gsk_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
+sit_render_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
 sit_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
 
 enabled_backends = []
@@ -750,15 +750,15 @@ common_pc_variables = [
   'sit_host=@0@-@1@'.format(host_machine.cpu_family(), host_machine.system()), # FIXME
 ]
 
-pkg_config.generate(libgtk,
+pkg_config.generate(libsit,
   filebase: 'sit-1',
   unescaped_variables: common_pc_variables,
   name: 'SIT',
   description: 'Singularity Interface Toolkit',
-  requires: gdk_packages + gsk_packages + sit_packages,
+  requires: sit_display_packages + sit_render_packages + sit_packages,
   subdirs: ['sit-1'],
 )
-meson.override_dependency('sit-1', libgtk_dep)
+meson.override_dependency('sit-1', libsit_dep)
 
 foreach backend: enabled_backends
   pkg = 'sit-1-@0@'.format(backend)
@@ -769,7 +769,7 @@ foreach backend: enabled_backends
     description: 'Singularity Interface Toolkit',
     requires: ['sit-1', get_variable('@0@_public_deps'.format(backend), [])],
   )
-  meson.override_dependency(pkg, libgtk_dep)
+  meson.override_dependency(pkg, libsit_dep)
 endforeach
 
 foreach a11y_backend: sit_a11y_backends
@@ -781,7 +781,7 @@ foreach a11y_backend: sit_a11y_backends
     description: sit_a11y_backend_info[a11y_backend]['description'],
     requires: ['sit-1', get_variable('@0@_public_deps'.format(a11y_backend), [])],
   )
-  meson.override_dependency(pkg, libgtk_dep)
+  meson.override_dependency(pkg, libsit_dep)
 endforeach
 
 if os_unix
@@ -793,7 +793,7 @@ if os_unix
     requires: 'sit-1',
     subdirs: ['sit-1/unix-print'],
   )
-  meson.override_dependency('sit-1-unix-print', libgtk_dep)
+  meson.override_dependency('sit-1-unix-print', libsit_dep)
 endif
 
 
@@ -811,7 +811,7 @@ if not meson.is_subproject()
   meson.add_dist_script('build-aux/meson/dist-data.py')
 endif
 
-install_data('gtk.supp',
+install_data('sit.supp',
   install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
 
 

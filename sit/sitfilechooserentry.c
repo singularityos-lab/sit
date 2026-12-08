@@ -92,7 +92,7 @@ static gboolean sit_file_chooser_entry_grab_focus     (SitWidget        *widget)
 static gboolean sit_file_chooser_entry_tab_handler    (SitEventControllerKey *key,
                                                        guint                  keyval,
                                                        guint                  keycode,
-                                                       GdkModifierType        state,
+                                                       SitModifierType        state,
                                                        SitFileChooserEntry   *chooser_entry);
 
 
@@ -466,27 +466,27 @@ static gboolean
 sit_file_chooser_entry_tab_handler (SitEventControllerKey *key,
                                     guint                  keyval,
                                     guint                  keycode,
-                                    GdkModifierType        state,
+                                    SitModifierType        state,
                                     SitFileChooserEntry   *chooser_entry)
 {
   SitEditable *editable = SIT_EDITABLE (chooser_entry);
   int start, end;
 
-  if (keyval == GDK_KEY_Escape &&
+  if (keyval == SIT_KEY_Escape &&
       chooser_entry->eat_escape)
     {
       g_signal_emit (chooser_entry, signals[HIDE_ENTRY], 0);
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
   if (!chooser_entry->eat_tabs)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
-  if (keyval != GDK_KEY_Tab)
-    return GDK_EVENT_PROPAGATE;
+  if (keyval != SIT_KEY_Tab)
+    return SIT_EVENT_PROPAGATE;
 
-  if ((state & GDK_CONTROL_MASK) == GDK_CONTROL_MASK)
-    return GDK_EVENT_PROPAGATE;
+  if ((state & SIT_CONTROL_MASK) == SIT_CONTROL_MASK)
+    return SIT_EVENT_PROPAGATE;
 
   /* This is a bit evil -- it makes Tab never leave the entry. It basically
    * makes it 'safe' for people to hit. */
@@ -497,7 +497,7 @@ sit_file_chooser_entry_tab_handler (SitEventControllerKey *key,
   else
     start_explicit_completion (chooser_entry);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static void
@@ -741,7 +741,7 @@ refresh_current_folder_and_file_part (SitFileChooserEntry *chooser_entry)
  * @eat_escape: If %TRUE, capture Escape key presses and emit ::hide-entry
  *
  * Creates a new `SitFileChooserEntry` object. `SitFileChooserEntry`
- * is an internal implementation widget for the GTK file chooser
+ * is an internal implementation widget for the SIT file chooser
  * which is an entry with completion with respect to a
  * `SitFileSystem` object.
  *

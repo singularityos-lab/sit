@@ -375,14 +375,14 @@ response_cb (GTask *task,
   if (response == SIT_RESPONSE_OK)
     {
       SitColorChooserDialog *window;
-      GdkRGBA color;
+      SitRGBA color;
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
       window = SIT_COLOR_CHOOSER_DIALOG (g_task_get_task_data (task));
       sit_color_chooser_get_rgba (SIT_COLOR_CHOOSER (window), &color);
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-      g_task_return_pointer (task, gdk_rgba_copy (&color), (GDestroyNotify) gdk_rgba_free);
+      g_task_return_pointer (task, sit_rgba_copy (&color), (GDestroyNotify) sit_rgba_free);
     }
   else if (response == SIT_RESPONSE_CLOSE)
     g_task_return_new_error (task, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_CANCELLED, "Cancelled by application");
@@ -398,7 +398,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 static SitWidget *
 create_color_chooser (SitColorDialog *self,
                       SitWindow      *parent,
-                      const GdkRGBA  *initial_color)
+                      const SitRGBA  *initial_color)
 {
   SitWidget *window;
   char *title;
@@ -439,7 +439,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 void
 sit_color_dialog_choose_rgba (SitColorDialog       *self,
                               SitWindow            *parent,
-                              const GdkRGBA        *initial_color,
+                              const SitRGBA        *initial_color,
                               GCancellable         *cancellable,
                               GAsyncReadyCallback   callback,
                               gpointer              user_data)
@@ -478,7 +478,7 @@ sit_color_dialog_choose_rgba (SitColorDialog       *self,
  *
  * Since: 4.10
  */
-GdkRGBA *
+SitRGBA *
 sit_color_dialog_choose_rgba_finish (SitColorDialog  *self,
                                      GAsyncResult    *result,
                                      GError         **error)

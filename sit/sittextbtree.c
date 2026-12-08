@@ -67,7 +67,7 @@
 #include "sittextmarkprivate.h"
 #include "sittextsegmentprivate.h"
 #include "sitpangoprivate.h"
-#include "gdkprivate.h"
+#include "sitdisplayprivate.h"
 
 /*
  * Types
@@ -584,7 +584,7 @@ sit_text_btree_resolve_bidi (SitTextIter *start,
             {
 	      PangoDirection pango_dir;
 
-              pango_dir = gdk_find_base_dir (seg->body.chars, seg->byte_count);
+              pango_dir = sit_find_base_dir (seg->body.chars, seg->byte_count);
 
               if (pango_dir != PANGO_DIRECTION_NEUTRAL)
                 {
@@ -1285,7 +1285,7 @@ insert_paintable_or_widget_segment (SitTextIter        *iter,
 
 void
 _sit_text_btree_insert_paintable (SitTextIter  *iter,
-                                  GdkPaintable *paintable)
+                                  SitPaintable *paintable)
 {
   SitTextLineSegment *seg;
 

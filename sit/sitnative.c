@@ -30,7 +30,7 @@
 #include "sitnativeprivate.h"
 #include "sitwidgetprivate.h"
 
-#include "gdk/gdksurfaceprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
 
 typedef struct _SitNativePrivate
 {
@@ -41,12 +41,12 @@ typedef struct _SitNativePrivate
   gulong leave_monitor_handler_id;
 } SitNativePrivate;
 
-static GQuark quark_gtk_native_private;
+static GQuark quark_sit_native_private;
 
 /**
  * SitNative:
  *
- * An interface for widgets that have their own [class@Gdk.Surface].
+ * An interface for widgets that have their own [class@Sit.Surface].
  *
  * The obvious example of a `SitNative` is `SitWindow`.
  *
@@ -57,14 +57,14 @@ static GQuark quark_gtk_native_private;
  * It is also possible to find the `SitNative` to which a surface
  * belongs, with [func@Sit.Native.get_for_surface].
  *
- * In addition to a [class@Gdk.Surface], a `SitNative` also provides
- * a [class@Gsk.Renderer] for rendering on that surface. To get the
+ * In addition to a [class@Sit.Surface], a `SitNative` also provides
+ * a [class@Sit.Renderer] for rendering on that surface. To get the
  * renderer, use [method@Sit.Native.get_renderer].
  */
 
 G_DEFINE_INTERFACE (SitNative, sit_native, SIT_TYPE_WIDGET)
 
-static GskRenderer *
+static SitRenderer *
 sit_native_default_get_renderer (SitNative *self)
 {
   return NULL;
@@ -93,11 +93,11 @@ sit_native_default_init (SitNativeInterface *iface)
   iface->get_surface_transform = sit_native_default_get_surface_transform;
   iface->layout = sit_native_default_layout;
 
-  quark_gtk_native_private = g_quark_from_static_string ("gtk-native-private");
+  quark_sit_native_private = g_quark_from_static_string ("sit-native-private");
 }
 
 static void
-frame_clock_update_cb (GdkFrameClock *clock,
+frame_clock_update_cb (SitFrameClock *clock,
                        SitNative     *native)
 {
   if (SIT_IS_ROOT (native))
@@ -113,7 +113,7 @@ sit_native_layout (SitNative *self,
 }
 
 static void
-surface_layout_cb (GdkSurface *surface,
+surface_layout_cb (SitSurface *surface,
                    int         width,
                    int         height,
                    SitNative  *native)
@@ -125,7 +125,7 @@ surface_layout_cb (GdkSurface *surface,
 }
 
 static void
-scale_changed_cb (GdkSurface *surface,
+scale_changed_cb (SitSurface *surface,
                   GParamSpec *pspec,
                   SitNative  *native)
 {
@@ -133,8 +133,8 @@ scale_changed_cb (GdkSurface *surface,
 }
 
 static void
-monitor_changed_cb (GdkSurface *surface,
-                    GdkMonitor *monitor,
+monitor_changed_cb (SitSurface *surface,
+                    SitMonitor *monitor,
                     SitNative  *native)
 {
   sit_widget_monitor_changed (SIT_WIDGET (native));
@@ -165,15 +165,15 @@ verify_priv_unrealized (gpointer user_data)
 void
 sit_native_realize (SitNative *self)
 {
-  GdkSurface *surface;
-  GdkFrameClock *clock;
+  SitSurface *surface;
+  SitFrameClock *clock;
   SitNativePrivate *priv;
 
   g_return_if_fail (g_object_get_qdata (G_OBJECT (self),
-                                        quark_gtk_native_private) == NULL);
+                                        quark_sit_native_private) == NULL);
 
   surface = sit_native_get_surface (self);
-  clock = gdk_surface_get_frame_clock (surface);
+  clock = sit_surface_get_frame_clock (surface);
   g_return_if_fail (clock != NULL);
 
   priv = g_new0 (SitNativePrivate, 1);
@@ -196,7 +196,7 @@ sit_native_realize (SitNative *self)
                                                      self);
 
   g_object_set_qdata_full (G_OBJECT (self),
-                           quark_gtk_native_private,
+                           quark_sit_native_private,
                            priv,
                            verify_priv_unrealized);
 }
@@ -213,14 +213,14 @@ void
 sit_native_unrealize (SitNative *self)
 {
   SitNativePrivate *priv;
-  GdkSurface *surface;
-  GdkFrameClock *clock;
+  SitSurface *surface;
+  SitFrameClock *clock;
 
-  priv = g_object_get_qdata (G_OBJECT (self), quark_gtk_native_private);
+  priv = g_object_get_qdata (G_OBJECT (self), quark_sit_native_private);
   g_return_if_fail (priv != NULL);
 
   surface = sit_native_get_surface (self);
-  clock = gdk_surface_get_frame_clock (surface);
+  clock = sit_surface_get_frame_clock (surface);
   g_return_if_fail (clock != NULL);
 
   g_clear_signal_handler (&priv->update_handler_id, clock);
@@ -229,7 +229,7 @@ sit_native_unrealize (SitNative *self)
   g_clear_signal_handler (&priv->enter_monitor_handler_id, surface);
   g_clear_signal_handler (&priv->leave_monitor_handler_id, surface);
 
-  g_object_set_qdata (G_OBJECT (self), quark_gtk_native_private, NULL);
+  g_object_set_qdata (G_OBJECT (self), quark_sit_native_private, NULL);
 }
 
 /**
@@ -240,7 +240,7 @@ sit_native_unrealize (SitNative *self)
  *
  * Returns: (transfer none) (nullable): the surface of @self
  */
-GdkSurface *
+SitSurface *
 sit_native_get_surface (SitNative *self)
 {
   g_return_val_if_fail (SIT_IS_NATIVE (self), NULL);
@@ -256,7 +256,7 @@ sit_native_get_surface (SitNative *self)
  *
  * Returns: (transfer none) (nullable): the renderer for @self
  */
-GskRenderer *
+SitRenderer *
 sit_native_get_renderer (SitNative *self)
 {
   g_return_val_if_fail (SIT_IS_NATIVE (self), NULL);
@@ -289,18 +289,18 @@ sit_native_get_surface_transform (SitNative *self,
 
 /**
  * sit_native_get_for_surface:
- * @surface: a `GdkSurface`
+ * @surface: a `SitSurface`
  *
  * Finds the `SitNative` associated with the surface.
  *
  * Returns: (transfer none) (nullable): the `SitNative` that is associated with @surface
  */
 SitNative *
-sit_native_get_for_surface (GdkSurface *surface)
+sit_native_get_for_surface (SitSurface *surface)
 {
   SitWidget *widget;
 
-  widget = (SitWidget *)gdk_surface_get_widget (surface);
+  widget = (SitWidget *)sit_surface_get_widget (surface);
 
   if (widget && SIT_IS_NATIVE (widget))
     return SIT_NATIVE (widget);
@@ -312,15 +312,15 @@ void
 sit_native_queue_relayout (SitNative *self)
 {
   SitWidget *widget = SIT_WIDGET (self);
-  GdkSurface *surface;
-  GdkFrameClock *clock;
+  SitSurface *surface;
+  SitFrameClock *clock;
 
   surface = sit_widget_get_surface (widget);
   clock = sit_widget_get_frame_clock (widget);
   if (clock == NULL)
     return;
 
-  gdk_frame_clock_request_phase (clock, GDK_FRAME_CLOCK_PHASE_UPDATE);
-  gdk_surface_request_layout (surface);
+  sit_frame_clock_request_phase (clock, SIT_FRAME_CLOCK_PHASE_UPDATE);
+  sit_surface_request_layout (surface);
 }
 

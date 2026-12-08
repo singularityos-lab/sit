@@ -36,7 +36,7 @@
 #include "sitscrollable.h"
 #include "sitscrollinfoprivate.h"
 #include "sitsingleselection.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 
@@ -350,7 +350,7 @@ sit_list_base_move_focus (SitListBase    *self,
 static gboolean
 sit_list_base_get_allocation (SitListBase  *self,
                               guint         pos,
-                              GdkRectangle *area)
+                              SitRectangle *area)
 {
   return SIT_LIST_BASE_GET_CLASS (self)->get_allocation (self, pos, area);
 }
@@ -366,7 +366,7 @@ sit_list_base_get_allocation (SitListBase  *self,
  *   Selections are usually extended from the last selected
  *   position if the user presses the `<Ctrl>` key.
  *
- * Selects the item at @pos according to how GTK list widgets modify
+ * Selects the item at @pos according to how SIT list widgets modify
  * selections, both when clicking rows with the mouse or when using
  * the keyboard.
  **/
@@ -893,7 +893,7 @@ sit_list_base_scroll_to_item (SitListBase   *self,
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
   double align_along, align_across;
   SitPackType side_along, side_across;
-  GdkRectangle area, viewport;
+  SitRectangle area, viewport;
   int x, y;
 
   if (!sit_list_base_get_allocation (SIT_LIST_BASE (self), pos, &area))
@@ -1213,17 +1213,17 @@ sit_list_base_add_move_binding (SitWidgetClass *widget_class,
                                 "(ubbbi)", orientation, TRUE, FALSE, FALSE, amount);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_CONTROL_MASK,
+                                SIT_CONTROL_MASK,
                                 sit_list_base_move_cursor,
                                 "(ubbbi)", orientation, FALSE, FALSE, FALSE, amount);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_SHIFT_MASK,
+                                SIT_SHIFT_MASK,
                                 sit_list_base_move_cursor,
                                 "(ubbbi)", orientation, TRUE, FALSE, TRUE, amount);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 sit_list_base_move_cursor,
                                 "(ubbbi)", orientation, TRUE, TRUE, TRUE, amount);
 }
@@ -1240,17 +1240,17 @@ sit_list_base_add_custom_move_binding (SitWidgetClass  *widget_class,
                                 "(bbb)", TRUE, FALSE, FALSE);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_CONTROL_MASK,
+                                SIT_CONTROL_MASK,
                                 callback,
                                 "(bbb)", FALSE, FALSE, FALSE);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_SHIFT_MASK,
+                                SIT_SHIFT_MASK,
                                 callback,
                                 "(bbb)", TRUE, FALSE, TRUE);
   sit_widget_class_add_binding (widget_class,
                                 keyval,
-                                GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 callback,
                                 "(bbb)", TRUE, TRUE, TRUE);
 }
@@ -1356,33 +1356,33 @@ sit_list_base_class_init (SitListBaseClass *klass)
                                    NULL,
                                    sit_list_base_unselect_all);
 
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_Up, SIT_ORIENTATION_VERTICAL, -1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_KP_Up, SIT_ORIENTATION_VERTICAL, -1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_Down, SIT_ORIENTATION_VERTICAL, 1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_KP_Down, SIT_ORIENTATION_VERTICAL, 1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_Left, SIT_ORIENTATION_HORIZONTAL, -1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_KP_Left, SIT_ORIENTATION_HORIZONTAL, -1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_Right, SIT_ORIENTATION_HORIZONTAL, 1);
-  sit_list_base_add_move_binding (widget_class, GDK_KEY_KP_Right, SIT_ORIENTATION_HORIZONTAL, 1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_Up, SIT_ORIENTATION_VERTICAL, -1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_KP_Up, SIT_ORIENTATION_VERTICAL, -1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_Down, SIT_ORIENTATION_VERTICAL, 1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_KP_Down, SIT_ORIENTATION_VERTICAL, 1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_Left, SIT_ORIENTATION_HORIZONTAL, -1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_KP_Left, SIT_ORIENTATION_HORIZONTAL, -1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_Right, SIT_ORIENTATION_HORIZONTAL, 1);
+  sit_list_base_add_move_binding (widget_class, SIT_KEY_KP_Right, SIT_ORIENTATION_HORIZONTAL, 1);
 
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_Home, sit_list_base_move_cursor_to_start);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_KP_Home, sit_list_base_move_cursor_to_start);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_End, sit_list_base_move_cursor_to_end);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_KP_End, sit_list_base_move_cursor_to_end);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_Page_Up, sit_list_base_move_cursor_page_up);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_KP_Page_Up, sit_list_base_move_cursor_page_up);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_Page_Down, sit_list_base_move_cursor_page_down);
-  sit_list_base_add_custom_move_binding (widget_class, GDK_KEY_KP_Page_Down, sit_list_base_move_cursor_page_down);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_Home, sit_list_base_move_cursor_to_start);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_KP_Home, sit_list_base_move_cursor_to_start);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_End, sit_list_base_move_cursor_to_end);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_KP_End, sit_list_base_move_cursor_to_end);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_Page_Up, sit_list_base_move_cursor_page_up);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_KP_Page_Up, sit_list_base_move_cursor_page_up);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_Page_Down, sit_list_base_move_cursor_page_down);
+  sit_list_base_add_custom_move_binding (widget_class, SIT_KEY_KP_Page_Down, sit_list_base_move_cursor_page_down);
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_a, GDK_CONTROL_MASK, "list.select-all", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_slash, GDK_CONTROL_MASK, "list.select-all", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_A, GDK_CONTROL_MASK | GDK_SHIFT_MASK, "list.unselect-all", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_backslash, GDK_CONTROL_MASK, "list.unselect-all", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_a, SIT_CONTROL_MASK, "list.select-all", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_slash, SIT_CONTROL_MASK, "list.select-all", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_A, SIT_CONTROL_MASK | SIT_SHIFT_MASK, "list.unselect-all", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_backslash, SIT_CONTROL_MASK, "list.unselect-all", NULL);
 }
 
 static gboolean
 autoscroll_cb (SitWidget     *widget,
-               GdkFrameClock *frame_clock,
+               SitFrameClock *frame_clock,
                gpointer       data)
 {
   SitListBase *self = data;
@@ -1617,13 +1617,13 @@ sit_list_base_widget_to_list (SitListBase *self,
 
 static SitBitset *
 sit_list_base_get_items_in_rect (SitListBase        *self,
-                                 const GdkRectangle *rect)
+                                 const SitRectangle *rect)
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
-  GdkRectangle bounds;
+  SitRectangle bounds;
 
   sit_list_item_manager_get_tile_bounds (priv->item_manager, &bounds);
-  if (!gdk_rectangle_intersect (&bounds, rect, &bounds))
+  if (!sit_rectangle_intersect (&bounds, rect, &bounds))
     return sit_bitset_new_empty ();
 
   return SIT_LIST_BASE_GET_CLASS (self)->get_items_in_rect (self, &bounds);
@@ -1631,7 +1631,7 @@ sit_list_base_get_items_in_rect (SitListBase        *self,
 
 static gboolean
 sit_list_base_get_rubberband_coords (SitListBase  *self,
-                                     GdkRectangle *rect)
+                                     SitRectangle *rect)
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
   int x1, x2, y1, y2;
@@ -1646,7 +1646,7 @@ sit_list_base_get_rubberband_coords (SitListBase  *self,
     }
   else
     {
-      GdkRectangle area;
+      SitRectangle area;
       guint pos = sit_list_item_tracker_get_position (priv->item_manager, priv->rubberband->start_tracker);
 
       if (sit_list_base_get_allocation (self, pos, &area))
@@ -1679,7 +1679,7 @@ sit_list_base_allocate_rubberband (SitListBase *self,
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
   SitRequisition min_size;
-  GdkRectangle rect;
+  SitRectangle rect;
   int offset_x, offset_y;
 
   if (!sit_list_base_get_rubberband_coords (self, &rect))
@@ -1750,7 +1750,7 @@ sit_list_base_apply_rubberband_selection (SitListBase *self,
   if (model != NULL)
     {
       SitBitset *selected, *mask, *result;
-      GdkRectangle rect;
+      SitRectangle rect;
       SitBitset *rubberband_selection;
 
       if (!sit_list_base_get_rubberband_coords (self, &rect))
@@ -1844,7 +1844,7 @@ sit_list_base_update_rubberband_selection (SitListBase *self)
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
   SitListTile *tile;
-  GdkRectangle rect;
+  SitRectangle rect;
   guint pos;
   SitBitset *rubberband_selection;
 
@@ -1897,19 +1897,19 @@ get_selection_modifiers (SitGesture *gesture,
                          gboolean   *modify,
                          gboolean   *extend)
 {
-  GdkEventSequence *sequence;
-  GdkEvent *event;
-  GdkModifierType state;
+  SitEventSequence *sequence;
+  SitEvent *event;
+  SitModifierType state;
 
   *modify = FALSE;
   *extend = FALSE;
 
   sequence = sit_gesture_get_last_updated_sequence (gesture);
   event = sit_gesture_get_last_event (gesture, sequence);
-  state = gdk_event_get_modifier_state (event);
-  if ((state & GDK_CONTROL_MASK) == GDK_CONTROL_MASK)
+  state = sit_event_get_modifier_state (event);
+  if ((state & SIT_CONTROL_MASK) == SIT_CONTROL_MASK)
     *modify = TRUE;
-  if ((state & GDK_SHIFT_MASK) == GDK_SHIFT_MASK)
+  if ((state & SIT_SHIFT_MASK) == SIT_SHIFT_MASK)
     *extend = TRUE;
 
 }
@@ -1943,7 +1943,7 @@ sit_list_base_drag_end (SitGestureDrag *gesture,
                         SitListBase    *self)
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   gboolean modify, extend;
 
   if (!priv->rubberband)
@@ -2112,7 +2112,7 @@ static void
 sit_list_base_update_adjustments (SitListBase *self)
 {
   SitListBasePrivate *priv = sit_list_base_get_instance_private (self);
-  GdkRectangle bounds;
+  SitRectangle bounds;
   int value_along, value_across;
   int page_along, page_across;
   guint pos;
@@ -2132,7 +2132,7 @@ sit_list_base_update_adjustments (SitListBase *self)
     }
   else
     {
-      GdkRectangle area;
+      SitRectangle area;
 
       if (sit_list_base_get_allocation (self, pos, &area))
         {

@@ -75,18 +75,18 @@ sit_gesture_swipe_finalize (GObject *object)
 
 static gboolean
 sit_gesture_swipe_filter_event (SitEventController *controller,
-                                GdkEvent           *event)
+                                SitEvent           *event)
 {
   /* Let touchpad swipe and hold events go through, only if they match n-points */
-  if (gdk_event_get_event_type (event) == GDK_TOUCHPAD_SWIPE ||
-      gdk_event_get_event_type (event) == GDK_TOUCHPAD_HOLD)
+  if (sit_event_get_event_type (event) == SIT_TOUCHPAD_SWIPE ||
+      sit_event_get_event_type (event) == SIT_TOUCHPAD_HOLD)
     {
       guint n_points;
       guint n_fingers;
 
       g_object_get (G_OBJECT (controller), "n-points", &n_points, NULL);
 
-      n_fingers = gdk_touchpad_event_get_n_fingers (event);
+      n_fingers = sit_touchpad_event_get_n_fingers (event);
 
       if (n_fingers == n_points)
         return FALSE;
@@ -113,7 +113,7 @@ _sit_gesture_swipe_clear_backlog (SitGestureSwipe *gesture,
 
 static void
 sit_gesture_swipe_append_event (SitGestureSwipe  *swipe,
-                                GdkEventSequence *sequence)
+                                SitEventSequence *sequence)
 {
   SitGestureSwipePrivate *priv;
   EventData new;
@@ -132,7 +132,7 @@ sit_gesture_swipe_append_event (SitGestureSwipe  *swipe,
 
 static void
 sit_gesture_swipe_update (SitGesture       *gesture,
-                          GdkEventSequence *sequence)
+                          SitEventSequence *sequence)
 {
   SitGestureSwipe *swipe = SIT_GESTURE_SWIPE (gesture);
 
@@ -145,7 +145,7 @@ _sit_gesture_swipe_calculate_velocity (SitGestureSwipe *gesture,
                                        double          *velocity_y)
 {
   SitGestureSwipePrivate *priv;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   guint32 evtime;
 
   priv = sit_gesture_swipe_get_instance_private (gesture);
@@ -169,11 +169,11 @@ _sit_gesture_swipe_cleanup (SitGestureSwipe *swipe)
 
 static void
 sit_gesture_swipe_end (SitGesture       *gesture,
-                       GdkEventSequence *sequence)
+                       SitEventSequence *sequence)
 {
   SitGestureSwipe *swipe = SIT_GESTURE_SWIPE (gesture);
   double velocity_x, velocity_y;
-  GdkEventSequence *seq;
+  SitEventSequence *seq;
 
   seq = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 

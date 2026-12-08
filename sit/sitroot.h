@@ -23,23 +23,23 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwidget.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_ROOT               (sit_root_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_INTERFACE (SitRoot, sit_root, SIT, ROOT, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
-GdkDisplay * sit_root_get_display (SitRoot *self);
+SIT_AVAILABLE_IN_ALL
+SitDisplay * sit_root_get_display (SitRoot *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_root_set_focus (SitRoot   *self,
                                 SitWidget *focus);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_root_get_focus (SitRoot   *self);
 
 G_END_DECLS

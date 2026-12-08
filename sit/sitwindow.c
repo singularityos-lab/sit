@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -55,7 +55,7 @@
 #include "sitshortcutmanager.h"
 #include "sitshortcuttrigger.h"
 #include "sitsizerequest.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 #include "sitwindowgroup.h"
@@ -66,13 +66,13 @@
 
 #include "inspector/window.h"
 
-#include "gdk/gdkprofilerprivate.h"
-#include "gdk/gdksurfaceprivate.h"
-#include "gdk/gdktextureprivate.h"
-#include "gdk/gdktoplevelprivate.h"
+#include "sit/display/sitprofilerprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
+#include "sit/display/sittextureprivate.h"
+#include "sit/display/sittoplevelprivate.h"
 
-#include "gsk/gskrendererprivate.h"
-#include "gsk/gskroundedrectprivate.h"
+#include "sit/render/sitrendererprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
 
 #include <cairo-gobject.h>
 #include <errno.h>
@@ -84,22 +84,22 @@
 
 
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
-#include "wayland/gdkdisplay-wayland.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
+#include "wayland/sitdisplay-wayland.h"
 #endif
 
 
-#ifdef GDK_WINDOWING_BROADWAY
-#include "broadway/gdkbroadway.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "broadway/sitbroadway.h"
 #endif
 
-#define GDK_ARRAY_ELEMENT_TYPE SitWidget *
-#define GDK_ARRAY_TYPE_NAME SitWidgetStack
-#define GDK_ARRAY_NAME sit_widget_stack
-#define GDK_ARRAY_FREE_FUNC g_object_unref
-#define GDK_ARRAY_PREALLOC 16
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_ELEMENT_TYPE SitWidget *
+#define SIT_ARRAY_TYPE_NAME SitWidgetStack
+#define SIT_ARRAY_NAME sit_widget_stack
+#define SIT_ARRAY_FREE_FUNC g_object_unref
+#define SIT_ARRAY_PREALLOC 16
+#include "sit/display/sitarrayimpl.c"
 
 /**
  * SitWindow:
@@ -177,10 +177,10 @@
  *
  * `SitWindow` uses the [enum@Sit.AccessibleRole.window] role.
  *
- * From GTK 4.12 to 4.18, it used the [enum@Sit.AccessibleRole.application] role.
+ * From SIT 4.12 to 4.18, it used the [enum@Sit.AccessibleRole.application] role.
  */
 
-#define MENU_BAR_ACCEL GDK_KEY_F10
+#define MENU_BAR_ACCEL SIT_KEY_F10
 #define RESIZE_HANDLE_SIZE 12 /* Width of resize borders */
 #define RESIZE_HANDLE_CORNER_SIZE 24 /* How resize corners extend */
 #define MNEMONICS_DELAY 300 /* ms */
@@ -206,7 +206,7 @@ typedef struct
   SitWindow             *transient_parent;
   SitWindowGeometryInfo *geometry_info;
   SitWindowGroup        *group;
-  GdkDisplay            *display;
+  SitDisplay            *display;
   SitApplication        *application;
 
   int default_width;
@@ -232,7 +232,7 @@ typedef struct
 
   SitWidget *sit_border_widget;
   cairo_region_t *sit_input_region;
-  GskRoundedRect sit_input_box;
+  SitRoundedRect sit_input_box;
   double sit_input_x;
   double sit_input_y;
   int sit_input_width;
@@ -240,10 +240,10 @@ typedef struct
   guint sit_input_edges;
   SitBorder sit_input_handle;
 
-  GdkMonitor *initial_fullscreen_monitor;
+  SitMonitor *initial_fullscreen_monitor;
   guint      edge_constraints;
 
-  GdkToplevelState state;
+  SitToplevelState state;
 
   /* The following flags are initially TRUE (before a window is mapped).
    * They cause us to compute a configure request that involves
@@ -281,8 +281,8 @@ typedef struct
   SitGesture *click_gesture;
   SitEventController *application_shortcut_controller;
 
-  GdkSurface  *surface;
-  GskRenderer *renderer;
+  SitSurface  *surface;
+  SitRenderer *renderer;
 
   GList *foci;
 
@@ -292,7 +292,7 @@ typedef struct
 
   SitWindowGravity gravity;
 
-  GdkCursor *resize_cursor;
+  SitCursor *resize_cursor;
 
   SitEventController *menubar_controller;
 } SitWindowPrivate;
@@ -349,7 +349,7 @@ enum {
 
 static GParamSpec *window_props[LAST_ARG] = { NULL, };
 
-/* Must be kept in sync with GdkSurfaceEdge ! */
+/* Must be kept in sync with SitSurfaceEdge ! */
 typedef enum
 {
   SIT_WINDOW_REGION_EDGE_NW,
@@ -372,9 +372,9 @@ typedef struct
 } SitWindowIconInfo;
 
 typedef struct {
-  GdkGeometry    geometry; /* Last set of geometry hints we set */
-  GdkSurfaceHints flags;
-  GdkRectangle   configure_request;
+  SitGeometry    geometry; /* Last set of geometry hints we set */
+  SitSurfaceHints flags;
+  SitRectangle   configure_request;
 } SitWindowLastGeometryInfo;
 
 struct _SitWindowGeometryInfo
@@ -397,31 +397,31 @@ static void sit_window_size_allocate      (SitWidget         *widget,
                                            int                  baseline);
 static gboolean sit_window_close_request  (SitWindow         *window);
 static gboolean sit_window_handle_focus   (SitWidget         *widget,
-                                           GdkEvent          *event,
+                                           SitEvent          *event,
                                            double             x,
                                            double             y);
 static gboolean sit_window_key_pressed    (SitWidget         *widget,
                                            guint              keyval,
                                            guint              keycode,
-                                           GdkModifierType    state,
+                                           SitModifierType    state,
                                            gpointer           data);
 static gboolean sit_window_key_released   (SitWidget         *widget,
                                            guint              keyval,
                                            guint              keycode,
-                                           GdkModifierType    state,
+                                           SitModifierType    state,
                                            gpointer           data);
 
 static void     surface_state_changed     (SitWidget          *widget);
 static void     surface_size_changed      (SitWidget          *widget,
                                            int                 width,
                                            int                 height);
-static gboolean surface_render            (GdkSurface         *surface,
+static gboolean surface_render            (SitSurface         *surface,
                                            cairo_region_t     *region,
                                            SitWidget          *widget);
-static gboolean surface_event             (GdkSurface         *surface,
-                                           GdkEvent           *event,
+static gboolean surface_event             (SitSurface         *surface,
+                                           SitEvent           *event,
                                            SitWidget          *widget);
-static void     after_paint               (GdkFrameClock      *clock,
+static void     after_paint               (SitFrameClock      *clock,
                                            SitWindow          *window);
 
 static int sit_window_focus              (SitWidget        *widget,
@@ -480,7 +480,7 @@ static void _sit_window_set_is_active (SitWindow *window,
 			               gboolean   is_active);
 static void sit_window_present_toplevel (SitWindow *window);
 static void sit_window_update_toplevel (SitWindow         *window,
-                                        GdkToplevelLayout *layout);
+                                        SitToplevelLayout *layout);
 
 static void sit_window_release_application (SitWindow *window);
 
@@ -489,7 +489,7 @@ static guint        window_signals[LAST_SIGNAL] = { 0 };
 static char        *default_icon_name = NULL;
 static gboolean     disable_startup_notification = FALSE;
 
-static GQuark       quark_gtk_window_icon_info = 0;
+static GQuark       quark_sit_window_icon_info = 0;
 
 static SitBuildableIface *parent_buildable_iface;
 
@@ -572,14 +572,14 @@ sit_window_accessible_interface_init (SitAccessibleInterface *iface)
 
 static void
 add_tab_bindings (SitWidgetClass   *widget_class,
-		  GdkModifierType   modifiers,
+		  SitModifierType   modifiers,
 		  SitDirectionType  direction)
 {
   SitShortcut *shortcut;
 
   shortcut = sit_shortcut_new_with_arguments (
-                 sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_Tab, modifiers),
-                                              sit_keyval_trigger_new (GDK_KEY_KP_Tab, modifiers)),
+                 sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_Tab, modifiers),
+                                              sit_keyval_trigger_new (SIT_KEY_KP_Tab, modifiers)),
                  sit_signal_action_new ("move-focus"),
                  "(i)", direction);
 
@@ -593,13 +593,13 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
 		    guint             keysym,
 		    SitDirectionType  direction)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class, keysym, 0,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -607,7 +607,7 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -617,7 +617,7 @@ static guint32
 extract_time_from_startup_id (const char * startup_id)
 {
   char *timestr = g_strrstr (startup_id, "_TIME");
-  guint32 retval = GDK_CURRENT_TIME;
+  guint32 retval = SIT_CURRENT_TIME;
 
   if (timestr)
     {
@@ -758,61 +758,61 @@ sit_window_get_request_mode (SitWidget *widget)
     return SIT_SIZE_REQUEST_CONSTANT_SIZE;
 }
 
-static GdkGravity
-get_gdk_gravity (SitWindow *window)
+static SitGravity
+get_sit_gravity (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
   switch (priv->gravity)
     {
     case SIT_WINDOW_GRAVITY_TOP_LEFT:
-      return GDK_GRAVITY_NORTH_WEST;
+      return SIT_GRAVITY_NORTH_WEST;
     case SIT_WINDOW_GRAVITY_TOP:
-      return GDK_GRAVITY_NORTH;
+      return SIT_GRAVITY_NORTH;
     case SIT_WINDOW_GRAVITY_TOP_RIGHT:
-      return GDK_GRAVITY_NORTH_EAST;
+      return SIT_GRAVITY_NORTH_EAST;
     case SIT_WINDOW_GRAVITY_LEFT:
-      return GDK_GRAVITY_WEST;
+      return SIT_GRAVITY_WEST;
     case SIT_WINDOW_GRAVITY_CENTER:
-      return GDK_GRAVITY_CENTER;
+      return SIT_GRAVITY_CENTER;
     case SIT_WINDOW_GRAVITY_RIGHT:
-      return GDK_GRAVITY_EAST;
+      return SIT_GRAVITY_EAST;
     case SIT_WINDOW_GRAVITY_BOTTOM_LEFT:
-      return GDK_GRAVITY_SOUTH_WEST;
+      return SIT_GRAVITY_SOUTH_WEST;
     case SIT_WINDOW_GRAVITY_BOTTOM:
-      return GDK_GRAVITY_SOUTH;
+      return SIT_GRAVITY_SOUTH;
     case SIT_WINDOW_GRAVITY_BOTTOM_RIGHT:
-      return GDK_GRAVITY_SOUTH_EAST;
+      return SIT_GRAVITY_SOUTH_EAST;
     case SIT_WINDOW_GRAVITY_TOP_START:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_NORTH_EAST;
+        return SIT_GRAVITY_NORTH_EAST;
       else
-        return GDK_GRAVITY_NORTH_WEST;
+        return SIT_GRAVITY_NORTH_WEST;
     case SIT_WINDOW_GRAVITY_TOP_END:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_NORTH_WEST;
+        return SIT_GRAVITY_NORTH_WEST;
       else
-        return GDK_GRAVITY_NORTH_EAST;
+        return SIT_GRAVITY_NORTH_EAST;
     case SIT_WINDOW_GRAVITY_START:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_EAST;
+        return SIT_GRAVITY_EAST;
       else
-        return GDK_GRAVITY_WEST;
+        return SIT_GRAVITY_WEST;
     case SIT_WINDOW_GRAVITY_END:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_WEST;
+        return SIT_GRAVITY_WEST;
       else
-        return GDK_GRAVITY_EAST;
+        return SIT_GRAVITY_EAST;
     case SIT_WINDOW_GRAVITY_BOTTOM_START:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_SOUTH_EAST;
+        return SIT_GRAVITY_SOUTH_EAST;
       else
-        return GDK_GRAVITY_SOUTH_WEST;
+        return SIT_GRAVITY_SOUTH_WEST;
     case SIT_WINDOW_GRAVITY_BOTTOM_END:
       if (sit_widget_get_direction (SIT_WIDGET (window)) == SIT_TEXT_DIR_RTL)
-        return GDK_GRAVITY_SOUTH_WEST;
+        return SIT_GRAVITY_SOUTH_WEST;
       else
-        return GDK_GRAVITY_SOUTH_EAST;
+        return SIT_GRAVITY_SOUTH_EAST;
     default:
       g_assert_not_reached ();
     }
@@ -826,7 +826,7 @@ sit_window_direction_changed (SitWidget        *widget,
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
   if (priv->surface)
-    gdk_toplevel_set_gravity (GDK_TOPLEVEL (priv->surface), get_gdk_gravity (window));
+    sit_toplevel_set_gravity (SIT_TOPLEVEL (priv->surface), get_sit_gravity (window));
 }
 
 static void
@@ -835,7 +835,7 @@ sit_window_class_init (SitWindowClass *klass)
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  quark_gtk_window_icon_info = g_quark_from_static_string ("gtk-window-icon-info");
+  quark_sit_window_icon_info = g_quark_from_static_string ("sit-window-icon-info");
 
   if (toplevel_list == NULL)
     toplevel_list = g_list_store_new (SIT_TYPE_WIDGET);
@@ -955,7 +955,7 @@ sit_window_class_init (SitWindowClass *klass)
    *
    * Whether mnemonics are currently visible in this window.
    *
-   * This property is maintained by GTK based on user input,
+   * This property is maintained by SIT based on user input,
    * and should not be set by applications.
    */
   window_props[PROP_MNEMONICS_VISIBLE] =
@@ -968,7 +968,7 @@ sit_window_class_init (SitWindowClass *klass)
    *
    * Whether 'focus rectangles' are currently visible in this window.
    *
-   * This property is maintained by GTK based on user input
+   * This property is maintained by SIT based on user input
    * and should not be set by applications.
    */
   window_props[PROP_FOCUS_VISIBLE] =
@@ -995,7 +995,7 @@ sit_window_class_init (SitWindowClass *klass)
    */
   window_props[PROP_DISPLAY] =
       g_param_spec_object ("display", NULL, NULL,
-                           GDK_TYPE_DISPLAY,
+                           SIT_TYPE_DISPLAY,
                            SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -1328,32 +1328,32 @@ sit_window_class_init (SitWindowClass *klass)
   sit_widget_class_install_action (widget_class, "window.close", NULL,
                                    sit_window_activate_close);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_space, 0,
                                        "activate-focus", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Space, 0,
                                        "activate-focus", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Return, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Return, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_ISO_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_ISO_Enter, 0,
                                        "activate-default", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Enter, 0,
                                        "activate-default", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_I, GDK_CONTROL_MASK|GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_I, SIT_CONTROL_MASK|SIT_SHIFT_MASK,
                                        "enable-debugging", "(b)", FALSE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_D, GDK_CONTROL_MASK|GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_D, SIT_CONTROL_MASK|SIT_SHIFT_MASK,
                                        "enable-debugging", "(b)", TRUE);
 
-  add_arrow_bindings (widget_class, GDK_KEY_Up, SIT_DIR_UP);
-  add_arrow_bindings (widget_class, GDK_KEY_Down, SIT_DIR_DOWN);
-  add_arrow_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT);
-  add_arrow_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT);
+  add_arrow_bindings (widget_class, SIT_KEY_Up, SIT_DIR_UP);
+  add_arrow_bindings (widget_class, SIT_KEY_Down, SIT_DIR_DOWN);
+  add_arrow_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT);
+  add_arrow_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT);
 
   add_tab_bindings (widget_class, 0, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
+  add_tab_bindings (widget_class, SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
 
   sit_widget_class_set_css_name (widget_class, I_("window"));
 
@@ -1481,26 +1481,26 @@ sit_window_close (SitWindow *window)
 }
 
 static guint
-constraints_for_edge (GdkSurfaceEdge edge)
+constraints_for_edge (SitSurfaceEdge edge)
 {
   switch (edge)
     {
-    case GDK_SURFACE_EDGE_NORTH_WEST:
-      return GDK_TOPLEVEL_STATE_LEFT_RESIZABLE | GDK_TOPLEVEL_STATE_TOP_RESIZABLE;
-    case GDK_SURFACE_EDGE_NORTH:
-      return GDK_TOPLEVEL_STATE_TOP_RESIZABLE;
-    case GDK_SURFACE_EDGE_NORTH_EAST:
-      return GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE | GDK_TOPLEVEL_STATE_TOP_RESIZABLE;
-    case GDK_SURFACE_EDGE_WEST:
-      return GDK_TOPLEVEL_STATE_LEFT_RESIZABLE;
-    case GDK_SURFACE_EDGE_EAST:
-      return GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE;
-    case GDK_SURFACE_EDGE_SOUTH_WEST:
-      return GDK_TOPLEVEL_STATE_LEFT_RESIZABLE | GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
-    case GDK_SURFACE_EDGE_SOUTH:
-      return GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
-    case GDK_SURFACE_EDGE_SOUTH_EAST:
-      return GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE | GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
+    case SIT_SURFACE_EDGE_NORTH_WEST:
+      return SIT_TOPLEVEL_STATE_LEFT_RESIZABLE | SIT_TOPLEVEL_STATE_TOP_RESIZABLE;
+    case SIT_SURFACE_EDGE_NORTH:
+      return SIT_TOPLEVEL_STATE_TOP_RESIZABLE;
+    case SIT_SURFACE_EDGE_NORTH_EAST:
+      return SIT_TOPLEVEL_STATE_RIGHT_RESIZABLE | SIT_TOPLEVEL_STATE_TOP_RESIZABLE;
+    case SIT_SURFACE_EDGE_WEST:
+      return SIT_TOPLEVEL_STATE_LEFT_RESIZABLE;
+    case SIT_SURFACE_EDGE_EAST:
+      return SIT_TOPLEVEL_STATE_RIGHT_RESIZABLE;
+    case SIT_SURFACE_EDGE_SOUTH_WEST:
+      return SIT_TOPLEVEL_STATE_LEFT_RESIZABLE | SIT_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
+    case SIT_SURFACE_EDGE_SOUTH:
+      return SIT_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
+    case SIT_SURFACE_EDGE_SOUTH_EAST:
+      return SIT_TOPLEVEL_STATE_RIGHT_RESIZABLE | SIT_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
     default:
       g_warn_if_reached ();
       return 0;
@@ -1538,11 +1538,11 @@ get_resize_edges (SitWindow *window)
   if (!priv->client_decorated || !priv->resizable || priv->fullscreen || priv->maximized)
     return 0;
 
-  constraints = gdk_toplevel_supports_edge_constraints (GDK_TOPLEVEL (priv->surface));
+  constraints = sit_toplevel_supports_edge_constraints (SIT_TOPLEVEL (priv->surface));
   if (!constraints && priv->tiled)
     return 0;
 
-  for (int edge = GDK_SURFACE_EDGE_NORTH_WEST; edge <= GDK_SURFACE_EDGE_SOUTH_EAST; edge++)
+  for (int edge = SIT_SURFACE_EDGE_NORTH_WEST; edge <= SIT_SURFACE_EDGE_SOUTH_EAST; edge++)
     if (!constraints || (priv->edge_constraints & constraints_for_edge (edge)) == constraints_for_edge (edge))
       edges |= 1u << edge;
 
@@ -1570,7 +1570,7 @@ get_resize_handle (SitWindow *window,
 }
 
 static int
-edge_for_border (const GskRoundedRect *border,
+edge_for_border (const SitRoundedRect *border,
                  const SitBorder      *handle_size,
                  guint                 edges,
                  double                x,
@@ -1595,64 +1595,64 @@ edge_for_border (const GskRoundedRect *border,
   if (x < left && x >= left - handle_size->left)
     {
       if (y < top + resize_handle_size && y >= top - handle_size->top)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_WEST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_WEST);
 
       if (y > top + border_rect->size.height - resize_handle_size &&
           y <= top + border_rect->size.height + handle_size->bottom)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_WEST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_WEST);
 
-      return edge_or_minus_one (GDK_SURFACE_EDGE_WEST);
+      return edge_or_minus_one (SIT_SURFACE_EDGE_WEST);
     }
   else if (x > left + border_rect->size.width &&
            x <= left + border_rect->size.width + handle_size->right)
     {
       if (y < top + resize_handle_size  && y >= top - handle_size->top)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_EAST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_EAST);
 
       if (y > top + border_rect->size.height - resize_handle_size &&
           y <= top + border_rect->size.height + handle_size->bottom)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_EAST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_EAST);
 
-      return edge_or_minus_one (GDK_SURFACE_EDGE_EAST);
+      return edge_or_minus_one (SIT_SURFACE_EDGE_EAST);
     }
   else if (y < top && y >= top - handle_size->top)
     {
       if (x < left + resize_handle_size && x >= left - handle_size->left)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_WEST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_WEST);
 
       if (x > left + border_rect->size.width - resize_handle_size &&
           x <= left + border_rect->size.width + handle_size->right)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_EAST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_EAST);
 
-      return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH);
+      return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH);
     }
   else if (y > top + border_rect->size.height &&
            y <= top + border_rect->size.height + handle_size->bottom)
     {
       if (x < left + resize_handle_size && x >= left - handle_size->left)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_WEST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_WEST);
 
       if (x > left + border_rect->size.width - resize_handle_size &&
           x <= left + border_rect->size.width + handle_size->right)
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_EAST);
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_EAST);
 
-      return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH);
+      return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH);
     }
 
   p = GRAPHENE_POINT_INIT (x,y );
-  if (!gsk_rounded_rect_contains_point (border, &p))
+  if (!sit_rounded_rect_contains_point (border, &p))
     {
-      if (gsk_rounded_rect_corner_box_contains_point (border, GSK_CORNER_TOP_LEFT, &p))
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_WEST);
+      if (sit_rounded_rect_corner_box_contains_point (border, SIT_RECT_CORNER_TOP_LEFT, &p))
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_WEST);
 
-      if (gsk_rounded_rect_corner_box_contains_point (border, GSK_CORNER_TOP_RIGHT, &p))
-        return edge_or_minus_one (GDK_SURFACE_EDGE_NORTH_EAST);
+      if (sit_rounded_rect_corner_box_contains_point (border, SIT_RECT_CORNER_TOP_RIGHT, &p))
+        return edge_or_minus_one (SIT_SURFACE_EDGE_NORTH_EAST);
 
-      if (gsk_rounded_rect_corner_box_contains_point (border, GSK_CORNER_BOTTOM_RIGHT, &p))
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_EAST);
+      if (sit_rounded_rect_corner_box_contains_point (border, SIT_RECT_CORNER_BOTTOM_RIGHT, &p))
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_EAST);
 
-      if (gsk_rounded_rect_corner_box_contains_point (border, GSK_CORNER_BOTTOM_LEFT, &p))
-        return edge_or_minus_one (GDK_SURFACE_EDGE_SOUTH_WEST);
+      if (sit_rounded_rect_corner_box_contains_point (border, SIT_RECT_CORNER_BOTTOM_LEFT, &p))
+        return edge_or_minus_one (SIT_SURFACE_EDGE_SOUTH_WEST);
     }
 
   return -1;
@@ -1666,8 +1666,8 @@ get_edge_for_coordinates (SitWindow *window,
                           double     y)
 {
   SitCssBoxes css_boxes;
-  GskRoundedRect sit_border_rect;
-  const GskRoundedRect *border;
+  SitRoundedRect sit_border_rect;
+  const SitRoundedRect *border;
   SitBorder handle_size;
   guint edges = get_resize_edges (window);
 
@@ -1691,10 +1691,10 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
                           SitWindow       *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitWindowRegion region;
-  GdkEvent *event;
-  GdkDevice *device;
+  SitEvent *event;
+  SitDevice *device;
   guint button;
   double tx, ty;
   int edge;
@@ -1707,13 +1707,13 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
   if (!event)
     return;
 
-  if (button != GDK_BUTTON_PRIMARY)
+  if (button != SIT_BUTTON_PRIMARY)
     return;
 
   if (priv->maximized)
     return;
 
-  if (gdk_display_device_is_grabbed (sit_widget_get_display (SIT_WIDGET (window)), device))
+  if (sit_display_device_is_grabbed (sit_widget_get_display (SIT_WIDGET (window)), device))
     return;
 
   if (!priv->client_decorated)
@@ -1728,20 +1728,20 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
 
   sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
 
-  gdk_event_get_position (event, &tx, &ty);
-  gdk_toplevel_begin_resize (GDK_TOPLEVEL (priv->surface),
-                             (GdkSurfaceEdge) region,
+  sit_event_get_position (event, &tx, &ty);
+  sit_toplevel_begin_resize (SIT_TOPLEVEL (priv->surface),
+                             (SitSurfaceEdge) region,
                              device,
-                             GDK_BUTTON_PRIMARY,
+                             SIT_BUTTON_PRIMARY,
                              tx, ty,
-                             gdk_event_get_time (event));
+                             sit_event_get_time (event));
 
   sit_event_controller_reset (SIT_EVENT_CONTROLLER (gesture));
 }
 
 static void
-device_removed_cb (GdkSeat   *seat,
-                   GdkDevice *device,
+device_removed_cb (SitSeat   *seat,
+                   SitDevice *device,
                    gpointer   user_data)
 {
   SitWindow *window = user_data;
@@ -1782,13 +1782,13 @@ sit_window_capture_motion (SitWidget *widget,
   edge = get_edge_for_coordinates (window, x, y);
   if (edge != -1 &&
       priv->resize_cursor &&
-      strcmp (gdk_cursor_get_name (priv->resize_cursor), cursor_names[edge]) == 0)
+      strcmp (sit_cursor_get_name (priv->resize_cursor), cursor_names[edge]) == 0)
     return;
 
   g_clear_object (&priv->resize_cursor);
 
   if (edge != -1)
-    priv->resize_cursor = gdk_cursor_new_from_name (cursor_names[edge], NULL);
+    priv->resize_cursor = sit_cursor_new_from_name (cursor_names[edge], NULL);
 
   sit_window_maybe_update_cursor (window, widget, NULL);
 }
@@ -1836,12 +1836,12 @@ sit_window_activate_close (SitWidget  *widget,
 
 static gboolean
 sit_window_accept_rootwindow_drop (SitDropTargetAsync *self,
-                                   GdkDrop            *drop,
+                                   SitDropOperation            *drop,
                                    double              x,
                                    double              y,
                                    gpointer            unused)
 {
-  gdk_drop_finish (drop, GDK_ACTION_MOVE);
+  sit_drop_operation_finish (drop, SIT_ACTION_MOVE);
 
   return TRUE;
 }
@@ -1851,7 +1851,7 @@ sit_window_init (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   SitWidget *widget;
-  GdkSeat *seat;
+  SitSeat *seat;
   SitEventController *controller;
   SitDropTargetAsync *target;
   SitShortcut *shortcut;
@@ -1868,13 +1868,13 @@ sit_window_init (SitWindow *window)
   priv->need_default_size = TRUE;
   priv->modal = FALSE;
   priv->decorated = TRUE;
-  priv->display = gdk_display_get_default ();
+  priv->display = sit_display_get_default ();
 
   priv->state = 0;
 
   priv->deletable = TRUE;
   priv->startup_id = NULL;
-  priv->initial_timestamp = GDK_CURRENT_TIME;
+  priv->initial_timestamp = SIT_CURRENT_TIME;
   priv->mnemonics_visible = FALSE;
   priv->focus_visible = TRUE;
   priv->initial_fullscreen_monitor = NULL;
@@ -1885,20 +1885,20 @@ sit_window_init (SitWindow *window)
 
   sit_widget_add_css_class (widget, "background");
 
-  target = sit_drop_target_async_new (gdk_content_formats_new ((const char*[1]) { "application/x-rootwindow-drop" }, 1),
-                                      GDK_ACTION_MOVE);
+  target = sit_drop_target_async_new (sit_content_formats_new ((const char*[1]) { "application/x-rootwindow-drop" }, 1),
+                                      SIT_ACTION_MOVE);
   sit_event_controller_set_static_name (SIT_EVENT_CONTROLLER (target),
-                                        "gtk-window-rootwindow-drop");
+                                        "sit-window-rootwindow-drop");
   g_signal_connect (target, "drop", G_CALLBACK (sit_window_accept_rootwindow_drop), NULL);
   sit_widget_add_controller (SIT_WIDGET (window), SIT_EVENT_CONTROLLER (target));
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  seat = sit_display_get_default_seat (sit_widget_get_display (widget));
   if (seat)
     g_signal_connect (seat, "device-removed",
                       G_CALLBACK (device_removed_cb), window);
 
   controller = sit_event_controller_motion_new ();
-  sit_event_controller_set_static_name (controller, "gtk-window-resize-cursor");
+  sit_event_controller_set_static_name (controller, "sit-window-resize-cursor");
   sit_event_controller_set_propagation_phase (controller, SIT_PHASE_CAPTURE);
   sit_event_controller_set_propagation_limit (controller, SIT_LIMIT_NONE);
   g_signal_connect_swapped (controller, "enter",
@@ -1910,7 +1910,7 @@ sit_window_init (SitWindow *window)
   sit_widget_add_controller (widget, controller);
 
   controller = sit_event_controller_key_new ();
-  sit_event_controller_set_static_name (controller, "gtk-window-visible-focus");
+  sit_event_controller_set_static_name (controller, "sit-window-visible-focus");
   sit_event_controller_set_propagation_phase (controller, SIT_PHASE_CAPTURE);
   sit_event_controller_set_propagation_limit (controller, SIT_LIMIT_NONE);
   g_signal_connect_swapped (controller, "key-pressed",
@@ -1920,7 +1920,7 @@ sit_window_init (SitWindow *window)
   sit_widget_add_controller (widget, controller);
 
   controller = sit_event_controller_legacy_new ();
-  sit_event_controller_set_static_name (controller, "gtk-window-toplevel-focus");
+  sit_event_controller_set_static_name (controller, "sit-window-toplevel-focus");
   g_signal_connect_swapped (controller, "event",
                             G_CALLBACK (sit_window_handle_focus), window);
   sit_widget_add_controller (widget, controller);
@@ -1931,7 +1931,7 @@ sit_window_init (SitWindow *window)
   shortcut = sit_shortcut_new (sit_keyval_trigger_new (MENU_BAR_ACCEL, 0),
                                sit_callback_action_new (sit_window_activate_menubar, NULL, NULL));
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);
-  sit_event_controller_set_static_name (controller, "gtk-window-menubar-accel");
+  sit_event_controller_set_static_name (controller, "sit-window-menubar-accel");
   sit_widget_add_controller (widget, controller);
 
   priv->menubar_controller = controller;
@@ -1946,7 +1946,7 @@ sit_window_constructed (GObject *object)
   G_OBJECT_CLASS (sit_window_parent_class)->constructed (object);
 
   priv->click_gesture = sit_gesture_click_new ();
-  sit_event_controller_set_static_name (SIT_EVENT_CONTROLLER (priv->click_gesture), "gtk-window-resize");
+  sit_event_controller_set_static_name (SIT_EVENT_CONTROLLER (priv->click_gesture), "sit-window-resize");
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (priv->click_gesture), 0);
   sit_event_controller_set_propagation_phase (SIT_EVENT_CONTROLLER (priv->click_gesture),
                                               SIT_PHASE_BUBBLE);
@@ -2189,7 +2189,7 @@ sit_window_shortcut_manager_interface_init (SitShortcutManagerInterface *iface)
 {
 }
 
-static GdkDisplay *
+static SitDisplay *
 sit_window_root_get_display (SitRoot *root)
 {
   SitWindow *window = SIT_WINDOW (root);
@@ -2198,7 +2198,7 @@ sit_window_root_get_display (SitRoot *root)
   return priv->display;
 }
 
-static GdkSurface *
+static SitSurface *
 sit_window_native_get_surface (SitNative *native)
 {
   SitWindow *self = SIT_WINDOW (native);
@@ -2207,7 +2207,7 @@ sit_window_native_get_surface (SitNative *native)
   return priv->surface;
 }
 
-static GskRenderer *
+static SitRenderer *
 sit_window_native_get_renderer (SitNative *native)
 {
   SitWindow *self = SIT_WINDOW (native);
@@ -2317,25 +2317,25 @@ sit_window_native_layout (SitNative *native,
    */
   if (sit_widget_needs_allocate (widget))
     {
-      GdkSeat *seat;
+      SitSeat *seat;
 
-      seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+      seat = sit_display_get_default_seat (sit_widget_get_display (widget));
       if (seat)
         {
-          GdkDevice *device;
+          SitDevice *device;
           SitWidget *focus;
 
-          device = gdk_seat_get_pointer (seat);
+          device = sit_seat_get_pointer (seat);
           focus = sit_window_lookup_pointer_focus_widget (SIT_WINDOW (widget),
                                                           device, NULL);
           if (focus)
             {
-              GdkSurface *surface;
+              SitSurface *surface;
 
               surface = sit_native_get_surface (sit_widget_get_native (focus));
 
               if (surface)
-                gdk_surface_request_motion (surface);
+                sit_surface_request_motion (surface);
             }
         }
     }
@@ -2380,7 +2380,7 @@ sit_window_native_interface_init (SitNativeInterface *iface)
  *
  * All top-level windows created by this function are stored
  * in an internal top-level window list. This list can be obtained
- * from [func@Sit.Window.list_toplevels]. Due to GTK keeping a
+ * from [func@Sit.Window.list_toplevels]. Due to SIT keeping a
  * reference to the window internally, this function does not
  * return a reference to the caller.
  *
@@ -2424,7 +2424,7 @@ sit_window_set_title (SitWindow  *window,
   priv->title = new_title;
 
   if (_sit_widget_get_realized (SIT_WIDGET (window)))
-    gdk_toplevel_set_title (GDK_TOPLEVEL (priv->surface), new_title != NULL ? new_title : "");
+    sit_toplevel_set_title (SIT_TOPLEVEL (priv->surface), new_title != NULL ? new_title : "");
 
   sit_accessible_update_property (SIT_ACCESSIBLE (window),
                                   SIT_ACCESSIBLE_PROPERTY_LABEL, priv->title,
@@ -2559,7 +2559,7 @@ _sit_window_notify_keys_changed (SitWindow *window)
   if (!priv->keys_changed_handler)
     {
       priv->keys_changed_handler = g_idle_add (handle_keys_changed, window);
-      gdk_source_set_static_name_by_id (priv->keys_changed_handler, "[gtk] handle_keys_changed");
+      sit_source_set_static_name_by_id (priv->keys_changed_handler, "[sit] handle_keys_changed");
     }
 }
 
@@ -2628,7 +2628,7 @@ sit_window_set_modal (SitWindow *window,
   widget = SIT_WIDGET (window);
 
   if (_sit_widget_get_realized (widget))
-    gdk_toplevel_set_modal (GDK_TOPLEVEL (priv->surface), modal);
+    sit_toplevel_set_modal (SIT_TOPLEVEL (priv->surface), modal);
 
   if (sit_widget_get_visible (widget))
     {
@@ -2771,7 +2771,7 @@ sit_window_transient_parent_realized (SitWidget *parent,
   SitWindowPrivate *priv = sit_window_get_instance_private (SIT_WINDOW (window));
   SitWindowPrivate *parent_priv = sit_window_get_instance_private (SIT_WINDOW (parent));
   if (_sit_widget_get_realized (window))
-    gdk_toplevel_set_transient_for (GDK_TOPLEVEL (priv->surface), parent_priv->surface);
+    sit_toplevel_set_transient_for (SIT_TOPLEVEL (priv->surface), parent_priv->surface);
 }
 
 static void
@@ -2780,7 +2780,7 @@ sit_window_transient_parent_unrealized (SitWidget *parent,
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (SIT_WINDOW (window));
   if (_sit_widget_get_realized (window))
-    gdk_toplevel_set_transient_for (GDK_TOPLEVEL (priv->surface), NULL);
+    sit_toplevel_set_transient_for (SIT_TOPLEVEL (priv->surface), NULL);
 }
 
 static void
@@ -2834,7 +2834,7 @@ sit_window_unset_transient_for (SitWindow *window)
  * window they were spawned from. This allows window managers to e.g.
  * keep the dialog on top of the main window, or center the dialog
  * over the main window. [ctor@Sit.Dialog.new_with_buttons] and other
- * convenience functions in GTK will sometimes call this function on
+ * convenience functions in SIT will sometimes call this function on
  * your behalf.
  *
  * Passing `NULL` for @parent unsets the current transient window.
@@ -2995,7 +2995,7 @@ sit_window_set_application (SitWindow      *window,
 
           app_accels = sit_application_get_application_accels (priv->application);
           priv->application_shortcut_controller = sit_shortcut_controller_new_for_model (sit_application_accels_get_shortcuts (app_accels));
-          sit_event_controller_set_static_name (priv->application_shortcut_controller, "gtk-application-shortcuts");
+          sit_event_controller_set_static_name (priv->application_shortcut_controller, "sit-application-shortcuts");
           sit_event_controller_set_propagation_phase (priv->application_shortcut_controller, SIT_PHASE_CAPTURE);
           sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (priv->application_shortcut_controller), SIT_SHORTCUT_SCOPE_GLOBAL);
           sit_widget_add_controller (SIT_WIDGET (window), priv->application_shortcut_controller);
@@ -3135,22 +3135,22 @@ static gboolean
 sit_window_is_composited (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkDisplay *display;
+  SitDisplay *display;
 
   display = priv->display;
 
-  return gdk_display_is_rgba (display) && gdk_display_is_composited (display);
+  return sit_display_is_rgba (display) && sit_display_is_composited (display);
 }
 
 static gboolean
 sit_window_supports_client_shadow (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkDisplay *display;
+  SitDisplay *display;
 
   display = priv->display;
 
-  return gdk_display_supports_shadow_width (display);
+  return sit_display_supports_shadow_width (display);
 }
 
 static void
@@ -3183,7 +3183,7 @@ sit_window_enable_csd (SitWindow *window)
  * provides various features expected of a titlebar while allowing
  * the addition of child widgets to it.
  *
- * If you set a custom titlebar, GTK will do its best to convince
+ * If you set a custom titlebar, SIT will do its best to convince
  * the window manager not to put its own titlebar on the window.
  * Depending on the system, this function may not work for a window
  * that is already visible, so you set the titlebar before calling
@@ -3268,9 +3268,9 @@ sit_window_get_titlebar (SitWindow *window)
  * Sets whether the window should be decorated.
  *
  * By default, windows are decorated with a title bar, resize
- * controls, etc. Some window managers allow GTK to disable these
+ * controls, etc. Some window managers allow SIT to disable these
  * decorations, creating a borderless window. If you set the decorated
- * property to false using this function, GTK will do its best to
+ * property to false using this function, SIT will do its best to
  * convince the window manager not to decorate the window. Depending on
  * the system, this function may not have any effect when called on a
  * window that is already visible, so you should call it before calling
@@ -3295,7 +3295,7 @@ sit_window_set_decorated (SitWindow *window,
   priv->decorated = setting;
 
   if (priv->surface)
-    gdk_toplevel_set_decorated (GDK_TOPLEVEL (priv->surface), priv->decorated && !priv->client_decorated);
+    sit_toplevel_set_decorated (SIT_TOPLEVEL (priv->surface), priv->decorated && !priv->client_decorated);
 
   update_window_actions (window);
   sit_widget_queue_resize (SIT_WIDGET (window));
@@ -3329,8 +3329,8 @@ sit_window_get_decorated (SitWindow *window)
  * Sets whether the window should be deletable.
  *
  * By default, windows have a close button in the window frame.
- * Some  window managers allow GTK to disable this button. If you
- * set the deletable property to false using this function, GTK
+ * Some  window managers allow SIT to disable this button. If you
+ * set the deletable property to false using this function, SIT
  * will do its best to convince the window manager not to show a
  * close button. Depending on the system, this function may not
  * have any effect when called on a window that is already visible,
@@ -3355,7 +3355,7 @@ sit_window_set_deletable (SitWindow *window,
   priv->deletable = setting;
 
   if (priv->surface)
-    gdk_toplevel_set_deletable (GDK_TOPLEVEL (priv->surface), priv->deletable);
+    sit_toplevel_set_deletable (SIT_TOPLEVEL (priv->surface), priv->deletable);
 
   update_window_actions (window);
 
@@ -3383,7 +3383,7 @@ sit_window_get_deletable (SitWindow *window)
 static SitWindowIconInfo*
 get_icon_info (SitWindow *window)
 {
-  return g_object_get_qdata (G_OBJECT (window), quark_gtk_window_icon_info);
+  return g_object_get_qdata (G_OBJECT (window), quark_sit_window_icon_info);
 }
 
 static void
@@ -3405,7 +3405,7 @@ ensure_icon_info (SitWindow *window)
     {
       info = g_new0 (SitWindowIconInfo, 1);
       g_object_set_qdata_full (G_OBJECT (window),
-                              quark_gtk_window_icon_info,
+                              quark_sit_window_icon_info,
                               info,
                               (GDestroyNotify)free_icon_info);
     }
@@ -3414,43 +3414,43 @@ ensure_icon_info (SitWindow *window)
 }
 
 static int
-icon_size_compare (GdkTexture *a,
-                   GdkTexture *b)
+icon_size_compare (SitTexture *a,
+                   SitTexture *b)
 {
   int area_a, area_b;
 
-  area_a = gdk_texture_get_width (a) * gdk_texture_get_height (a);
-  area_b = gdk_texture_get_width (b) * gdk_texture_get_height (b);
+  area_a = sit_texture_get_width (a) * sit_texture_get_height (a);
+  area_b = sit_texture_get_width (b) * sit_texture_get_height (b);
 
   return area_a - area_b;
 }
 
-static GdkTexture *
-render_paintable_to_texture (GdkPaintable *paintable)
+static SitTexture *
+render_paintable_to_texture (SitPaintable *paintable)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   int width, height;
   cairo_surface_t *surface;
   cairo_t *cr;
-  GdkTexture *texture;
+  SitTexture *texture;
 
-  width = gdk_paintable_get_intrinsic_width (paintable);
-  height = gdk_paintable_get_intrinsic_height (paintable);
+  width = sit_paintable_get_intrinsic_width (paintable);
+  height = sit_paintable_get_intrinsic_height (paintable);
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable, snapshot, width, height);
+  sit_paintable_snapshot (paintable, snapshot, width, height);
   node = sit_snapshot_free_to_node (snapshot);
 
   cr = cairo_create (surface);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_destroy (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
-  texture = gdk_texture_new_for_surface (surface);
+  texture = sit_texture_new_for_surface (surface);
   cairo_surface_destroy (surface);
 
   return texture;
@@ -3464,7 +3464,7 @@ icon_list_from_theme (SitWindow   *window,
   GList *list;
   SitIconTheme *icon_theme;
   SitIconPaintable *info;
-  GdkTexture *texture;
+  SitTexture *texture;
   int *sizes;
   int i;
   int scale;
@@ -3494,7 +3494,7 @@ icon_list_from_theme (SitWindow   *window,
                                            sit_widget_get_direction (SIT_WIDGET (window)),
                                            0);
 
-      texture = render_paintable_to_texture (GDK_PAINTABLE (info));
+      texture = render_paintable_to_texture (SIT_PAINTABLE (info));
       list = g_list_insert_sorted (list, texture, (GCompareFunc) icon_size_compare);
       g_object_unref (info);
     }
@@ -3539,13 +3539,13 @@ sit_window_realize_icon (SitWindow *window)
 
   info->realized = TRUE;
 
-  gdk_toplevel_set_icon_list (GDK_TOPLEVEL (priv->surface), icon_list);
+  sit_toplevel_set_icon_list (SIT_TOPLEVEL (priv->surface), icon_list);
 
   if (info->using_themed_icon)
     g_list_free_full (icon_list, g_object_unref);
 }
 
-GdkPaintable *
+SitPaintable *
 sit_window_get_icon_for_size (SitWindow *window,
                               int        size)
 {
@@ -3569,7 +3569,7 @@ sit_window_get_icon_for_size (SitWindow *window,
   if (info == NULL)
     return NULL;
 
-  return GDK_PAINTABLE (info);
+  return SIT_PAINTABLE (info);
 }
 
 static void
@@ -3702,7 +3702,7 @@ sit_window_set_default_icon_name (const char *name)
  *
  * Returns the fallback icon name for windows.
  *
- * The returned string is owned by GTK and should not
+ * The returned string is owned by SIT and should not
  * be modified. It is only valid until the next call to
  * [func@Sit.Window.set_default_icon_name].
  *
@@ -3898,7 +3898,7 @@ sit_window_finalize (GObject *object)
 {
   SitWindow *window = SIT_WINDOW (object);
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkSeat *seat;
+  SitSeat *seat;
 
   g_free (priv->title);
   sit_window_release_application (window);
@@ -3914,7 +3914,7 @@ sit_window_finalize (GObject *object)
       priv->keys_changed_handler = 0;
     }
 
-  seat = gdk_display_get_default_seat (priv->display);
+  seat = sit_display_get_default_seat (priv->display);
   if (seat)
     g_signal_handlers_disconnect_by_func (seat, device_removed_cb, window);
 
@@ -3961,18 +3961,18 @@ update_window_actions (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   gboolean is_sovereign_window = !priv->modal && !priv->transient_parent;
-  GdkToplevelCapabilities capabilities;
+  SitToplevelCapabilities capabilities;
 
   if (priv->surface)
-    capabilities = gdk_toplevel_get_capabilities (GDK_TOPLEVEL (priv->surface));
+    capabilities = sit_toplevel_get_capabilities (SIT_TOPLEVEL (priv->surface));
   else
-    capabilities = GDK_TOPLEVEL_CAPABILITIES_MINIMIZE |
-                   GDK_TOPLEVEL_CAPABILITIES_MAXIMIZE;
+    capabilities = SIT_TOPLEVEL_CAPABILITIES_MINIMIZE |
+                   SIT_TOPLEVEL_CAPABILITIES_MAXIMIZE;
 
   sit_widget_action_set_enabled (SIT_WIDGET (window), "window.minimize",
-                                 is_sovereign_window && (capabilities & GDK_TOPLEVEL_CAPABILITIES_MINIMIZE));
+                                 is_sovereign_window && (capabilities & SIT_TOPLEVEL_CAPABILITIES_MINIMIZE));
   sit_widget_action_set_enabled (SIT_WIDGET (window), "window.toggle-maximized",
-                                 is_sovereign_window && priv->resizable && (capabilities & GDK_TOPLEVEL_CAPABILITIES_MAXIMIZE));
+                                 is_sovereign_window && priv->resizable && (capabilities & SIT_TOPLEVEL_CAPABILITIES_MAXIMIZE));
   sit_widget_action_set_enabled (SIT_WIDGET (window), "window.close",
                                  priv->deletable);
 
@@ -3990,16 +3990,16 @@ sit_window_should_use_csd (SitWindow *window)
 
   csd_env = g_getenv ("SIT_CSD");
 
-#ifdef GDK_WINDOWING_BROADWAY
-  if (GDK_IS_BROADWAY_DISPLAY (sit_widget_get_display (SIT_WIDGET (window))))
+#ifdef SIT_WINDOWING_BROADWAY
+  if (SIT_IS_BROADWAY_DISPLAY (sit_widget_get_display (SIT_WIDGET (window))))
     return TRUE;
 #endif
 
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (sit_widget_get_display (SIT_WIDGET (window))))
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (sit_widget_get_display (SIT_WIDGET (window))))
     {
-      GdkDisplay *gdk_display = sit_widget_get_display (SIT_WIDGET (window));
-      return !gdk_wayland_display_prefers_ssd (gdk_display);
+      SitDisplay *sit_display = sit_widget_get_display (SIT_WIDGET (window));
+      return !sit_wayland_display_prefers_ssd (sit_display);
     }
 #endif
 
@@ -4047,15 +4047,15 @@ sit_window_hide (SitWidget *widget)
     sit_grab_remove (widget);
 }
 
-static GdkToplevelLayout *
+static SitToplevelLayout *
 sit_window_compute_base_layout (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkToplevelLayout *layout;
+  SitToplevelLayout *layout;
 
-  layout = gdk_toplevel_layout_new ();
+  layout = sit_toplevel_layout_new ();
 
-  gdk_toplevel_layout_set_resizable (layout, priv->resizable);
+  sit_toplevel_layout_set_resizable (layout, priv->resizable);
 
   return layout;
 }
@@ -4064,27 +4064,27 @@ static void
 sit_window_present_toplevel (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkToplevelLayout *layout;
+  SitToplevelLayout *layout;
 
   layout = sit_window_compute_base_layout (window);
   if (priv->is_set_maximized)
-    gdk_toplevel_layout_set_maximized (layout, priv->maximized);
+    sit_toplevel_layout_set_maximized (layout, priv->maximized);
   if (priv->is_set_fullscreen)
-    gdk_toplevel_layout_set_fullscreen (layout, priv->fullscreen,
+    sit_toplevel_layout_set_fullscreen (layout, priv->fullscreen,
                                         priv->initial_fullscreen_monitor);
-  gdk_toplevel_present (GDK_TOPLEVEL (priv->surface), layout);
-  gdk_toplevel_layout_unref (layout);
+  sit_toplevel_present (SIT_TOPLEVEL (priv->surface), layout);
+  sit_toplevel_layout_unref (layout);
 }
 
 static void
 sit_window_update_toplevel (SitWindow         *window,
-                            GdkToplevelLayout *layout)
+                            SitToplevelLayout *layout)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
-    gdk_toplevel_present (GDK_TOPLEVEL (priv->surface), layout);
-  gdk_toplevel_layout_unref (layout);
+    sit_toplevel_present (SIT_TOPLEVEL (priv->surface), layout);
+  sit_toplevel_layout_unref (layout);
 }
 
 static void
@@ -4099,13 +4099,13 @@ sit_window_notify_startup (SitWindow *window)
         {
           /* Make sure we have a "real" id */
           if (!startup_id_is_fake (priv->startup_id))
-            gdk_toplevel_set_startup_id (GDK_TOPLEVEL (priv->surface), priv->startup_id);
+            sit_toplevel_set_startup_id (SIT_TOPLEVEL (priv->surface), priv->startup_id);
 
           g_free (priv->startup_id);
           priv->startup_id = NULL;
         }
       else
-        gdk_toplevel_set_startup_id (GDK_TOPLEVEL (priv->surface), NULL);
+        sit_toplevel_set_startup_id (SIT_TOPLEVEL (priv->surface), NULL);
     }
 }
 
@@ -4131,7 +4131,7 @@ sit_window_map (SitWidget *widget)
   sit_window_present_toplevel (window);
 
   if (priv->minimize_initially)
-    gdk_toplevel_minimize (GDK_TOPLEVEL (priv->surface));
+    sit_toplevel_minimize (SIT_TOPLEVEL (priv->surface));
 
   sit_window_set_theme_variant (window);
 
@@ -4158,7 +4158,7 @@ sit_window_unmap (SitWidget *widget)
   SitWidget *child = priv->child;
 
   SIT_WIDGET_CLASS (sit_window_parent_class)->unmap (widget);
-  gdk_surface_hide (priv->surface);
+  sit_surface_hide (priv->surface);
 
   _sit_window_set_is_active (window, FALSE);
 
@@ -4264,12 +4264,12 @@ _sit_window_invalidate_border_region (SitWindow *window,
 
 gboolean
 _sit_window_get_border_box (SitWindow      *window,
-                            GskRoundedRect *box)
+                            SitRoundedRect *box)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   SitWidget *widget = priv->sit_border_widget;
   graphene_matrix_t matrix;
-  GskRoundedRect border;
+  SitRoundedRect border;
   double xx, yx, xy, yy, dx, dy;
   double x, y, width, height;
   unsigned flip;
@@ -4308,7 +4308,7 @@ _sit_window_get_border_box (SitWindow      *window,
 static void
 add_resize_input (SitWindow            *window,
                   cairo_region_t       *region,
-                  const GskRoundedRect *box,
+                  const SitRoundedRect *box,
                   double                native_x,
                   double                native_y,
                   guint                 edges,
@@ -4319,8 +4319,8 @@ add_resize_input (SitWindow            *window,
   double top = box->bounds.origin.y + native_y;
   double right = left + box->bounds.size.width;
   double bottom = top + box->bounds.size.height;
-  int width = gdk_surface_get_width (priv->surface);
-  int height = gdk_surface_get_height (priv->surface);
+  int width = sit_surface_get_width (priv->surface);
+  int height = sit_surface_get_height (priv->surface);
   int first = CLAMP (ceil (top - RESIZE_HANDLE_SIZE - 0.5), 0, height);
   int last = CLAMP (ceil (bottom + RESIZE_HANDLE_SIZE - 0.5), 0, height);
   int x1 = CLAMP (ceil (left - RESIZE_HANDLE_SIZE - 0.5), 0, width);
@@ -4384,12 +4384,12 @@ static void
 update_realized_window_properties (SitWindow *window)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkRectangle rect;
+  SitRectangle rect;
   SitCssBoxes css_boxes;
   const graphene_rect_t *border_rect;
   double native_x, native_y;
 
-  GskRoundedRect border;
+  SitRoundedRect border;
 
   if (priv->surface == NULL)
     return;
@@ -4400,15 +4400,15 @@ update_realized_window_properties (SitWindow *window)
     {
       cairo_region_t *region;
       guint edges = get_resize_edges (window);
-      int width = gdk_surface_get_width (priv->surface);
-      int height = gdk_surface_get_height (priv->surface);
+      int width = sit_surface_get_width (priv->surface);
+      int height = sit_surface_get_height (priv->surface);
       SitBorder handle_size = { 0 };
 
       if (edges != 0)
         get_resize_handle (window, &handle_size);
 
       if (priv->sit_input_region != NULL &&
-          gsk_rounded_rect_equal (&border, &priv->sit_input_box) &&
+          sit_rounded_rect_equal (&border, &priv->sit_input_box) &&
           native_x == priv->sit_input_x && native_y == priv->sit_input_y &&
           width == priv->sit_input_width && height == priv->sit_input_height &&
           edges == priv->sit_input_edges &&
@@ -4423,7 +4423,7 @@ update_realized_window_properties (SitWindow *window)
         {
           if (edges != 0)
             add_resize_input (window, region, &border, native_x, native_y, edges, &handle_size);
-          gdk_surface_set_input_region (priv->surface, region);
+          sit_surface_set_input_region (priv->surface, region);
           g_clear_pointer (&priv->sit_input_region, cairo_region_destroy);
           priv->sit_input_region = region;
           priv->sit_input_box = border;
@@ -4441,7 +4441,7 @@ update_realized_window_properties (SitWindow *window)
     {
       if (priv->sit_input_region != NULL)
         {
-          gdk_surface_set_input_region (priv->surface, NULL);
+          sit_surface_set_input_region (priv->surface, NULL);
           g_clear_pointer (&priv->sit_input_region, cairo_region_destroy);
         }
       return;
@@ -4464,14 +4464,14 @@ update_realized_window_properties (SitWindow *window)
     {
       cairo_region_t *region = cairo_region_create_rectangle (&rect);
 
-      gdk_surface_set_input_region (priv->surface, region);
+      sit_surface_set_input_region (priv->surface, region);
       cairo_region_destroy (region);
     }
 }
 
 gboolean
 _sit_window_update_border_geometry (SitWindow      *window,
-                                    GskRoundedRect *box)
+                                    SitRoundedRect *box)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
@@ -4657,19 +4657,19 @@ should_remember_size (SitWindow *window)
   if (!priv->resizable)
     return FALSE;
 
-  return !(priv->state & (GDK_TOPLEVEL_STATE_FULLSCREEN |
-                          GDK_TOPLEVEL_STATE_MAXIMIZED |
-                          GDK_TOPLEVEL_STATE_TILED |
-                          GDK_TOPLEVEL_STATE_TOP_TILED |
-                          GDK_TOPLEVEL_STATE_RIGHT_TILED |
-                          GDK_TOPLEVEL_STATE_BOTTOM_TILED |
-                          GDK_TOPLEVEL_STATE_LEFT_TILED |
-                          GDK_TOPLEVEL_STATE_MINIMIZED));
+  return !(priv->state & (SIT_TOPLEVEL_STATE_FULLSCREEN |
+                          SIT_TOPLEVEL_STATE_MAXIMIZED |
+                          SIT_TOPLEVEL_STATE_TILED |
+                          SIT_TOPLEVEL_STATE_TOP_TILED |
+                          SIT_TOPLEVEL_STATE_RIGHT_TILED |
+                          SIT_TOPLEVEL_STATE_BOTTOM_TILED |
+                          SIT_TOPLEVEL_STATE_LEFT_TILED |
+                          SIT_TOPLEVEL_STATE_MINIMIZED));
 }
 
 static void
-toplevel_compute_size (GdkToplevel     *toplevel,
-                       GdkToplevelSize *size,
+toplevel_compute_size (SitToplevel     *toplevel,
+                       SitToplevelSize *size,
                        SitWidget       *widget)
 {
   SitWindow *window = SIT_WINDOW (widget);
@@ -4679,7 +4679,7 @@ toplevel_compute_size (GdkToplevel     *toplevel,
   int bounds_width, bounds_height;
   int min_width, min_height;
 
-  gdk_toplevel_size_get_bounds (size, &bounds_width, &bounds_height);
+  sit_toplevel_size_get_bounds (size, &bounds_width, &bounds_height);
 
   sit_window_compute_default_size (window,
                                    priv->default_width, priv->default_height,
@@ -4702,14 +4702,14 @@ toplevel_compute_size (GdkToplevel     *toplevel,
                               &min_width, &min_height,
                               INCLUDE_CSD_SIZE);
 
-  gdk_toplevel_size_set_min_size (size, min_width, min_height);
+  sit_toplevel_size_set_min_size (size, min_width, min_height);
 
-  gdk_toplevel_size_set_size (size, width, height);
+  sit_toplevel_size_set_size (size, width, height);
 
   if (priv->use_client_shadow)
     {
       get_shadow_width (window, &shadow);
-      gdk_toplevel_size_set_shadow_width (size,
+      sit_toplevel_size_set_shadow_width (size,
                                           shadow.left, shadow.right,
                                           shadow.top, shadow.bottom);
     }
@@ -4722,8 +4722,8 @@ sit_window_realize (SitWidget *widget)
 {
   SitWindow *window = SIT_WINDOW (widget);
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkSurface *surface;
-  GdkFrameClock *frame_clock;
+  SitSurface *surface;
+  SitFrameClock *frame_clock;
   int old_scale;
 
   old_scale = sit_widget_get_scale_factor (widget);
@@ -4751,12 +4751,12 @@ sit_window_realize (SitWidget *widget)
         priv->use_client_shadow = FALSE;
     }
 
-  surface = gdk_surface_new_toplevel (sit_widget_get_display (widget));
+  surface = sit_surface_new_toplevel (sit_widget_get_display (widget));
   priv->surface = surface;
-  gdk_surface_set_widget (surface, widget);
+  sit_surface_set_widget (surface, widget);
 
   if (priv->renderer == NULL)
-    priv->renderer = gsk_renderer_new_for_surface_full (surface, TRUE);
+    priv->renderer = sit_renderer_new_for_surface_full (surface, TRUE);
 
   g_signal_connect_swapped (surface, "notify::state", G_CALLBACK (surface_state_changed), widget);
   g_signal_connect_swapped (surface, "notify::mapped", G_CALLBACK (surface_state_changed), widget);
@@ -4765,7 +4765,7 @@ sit_window_realize (SitWidget *widget)
   g_signal_connect (surface, "event", G_CALLBACK (surface_event), widget);
   g_signal_connect (surface, "compute-size", G_CALLBACK (toplevel_compute_size), widget);
 
-  frame_clock = gdk_surface_get_frame_clock (surface);
+  frame_clock = sit_surface_get_frame_clock (surface);
   g_signal_connect (frame_clock, "after-paint", G_CALLBACK (after_paint), widget);
 
   SIT_WIDGET_CLASS (sit_window_parent_class)->realize (widget);
@@ -4776,16 +4776,16 @@ sit_window_realize (SitWidget *widget)
       _sit_widget_get_realized (SIT_WIDGET (priv->transient_parent)))
     {
       SitWindowPrivate *parent_priv = sit_window_get_instance_private (priv->transient_parent);
-      gdk_toplevel_set_transient_for (GDK_TOPLEVEL (surface), parent_priv->surface);
+      sit_toplevel_set_transient_for (SIT_TOPLEVEL (surface), parent_priv->surface);
     }
 
   if (priv->title)
-    gdk_toplevel_set_title (GDK_TOPLEVEL (surface), priv->title);
+    sit_toplevel_set_title (SIT_TOPLEVEL (surface), priv->title);
 
-  gdk_toplevel_set_decorated (GDK_TOPLEVEL (surface), priv->decorated && !priv->client_decorated);
-  gdk_toplevel_set_deletable (GDK_TOPLEVEL (surface), priv->deletable);
-  gdk_toplevel_set_modal (GDK_TOPLEVEL (surface), priv->modal);
-  gdk_toplevel_set_gravity (GDK_TOPLEVEL (surface), get_gdk_gravity (window));
+  sit_toplevel_set_decorated (SIT_TOPLEVEL (surface), priv->decorated && !priv->client_decorated);
+  sit_toplevel_set_deletable (SIT_TOPLEVEL (surface), priv->deletable);
+  sit_toplevel_set_modal (SIT_TOPLEVEL (surface), priv->modal);
+  sit_toplevel_set_gravity (SIT_TOPLEVEL (surface), get_sit_gravity (window));
 
 
   update_realized_window_properties (window);
@@ -4809,8 +4809,8 @@ sit_window_unrealize (SitWidget *widget)
   SitWindow *window = SIT_WINDOW (widget);
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   SitWindowGeometryInfo *info;
-  GdkSurface *surface;
-  GdkFrameClock *frame_clock;
+  SitSurface *surface;
+  SitFrameClock *frame_clock;
 
   sit_native_unrealize (SIT_NATIVE (window));
 
@@ -4834,7 +4834,7 @@ sit_window_unrealize (SitWidget *widget)
       info->last.flags = 0;
     }
 
-  gsk_renderer_unrealize (priv->renderer);
+  sit_renderer_unrealize (priv->renderer);
 
   /* Icons */
   sit_window_unrealize_icon (window);
@@ -4855,7 +4855,7 @@ sit_window_unrealize (SitWidget *widget)
   g_signal_handlers_disconnect_by_func (surface, surface_event, widget);
   g_signal_handlers_disconnect_by_func (surface, toplevel_compute_size, widget);
 
-  frame_clock = gdk_surface_get_frame_clock (surface);
+  frame_clock = sit_surface_get_frame_clock (surface);
 
   g_signal_handlers_disconnect_by_func (frame_clock, after_paint, widget);
 
@@ -4863,8 +4863,8 @@ sit_window_unrealize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_window_parent_class)->unrealize (widget);
 
-  gdk_surface_set_widget (surface, NULL);
-  g_clear_pointer (&priv->surface, gdk_surface_destroy);
+  sit_surface_set_widget (surface, NULL);
+  g_clear_pointer (&priv->surface, sit_surface_destroy);
 
   priv->use_client_shadow = FALSE;
 }
@@ -4901,14 +4901,14 @@ update_window_style_classes (SitWindow *window)
   else
     {
       sit_widget_remove_css_class (widget, "tiled");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_TOP_TILED, "tiled-top");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_RIGHT_TILED, "tiled-right");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_BOTTOM_TILED, "tiled-bottom");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_LEFT_TILED, "tiled-left");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_TOP_RESIZABLE, "resizable-top");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE, "resizable-right");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE, "resizable-bottom");
-      add_or_remove_class (widget, constraints & GDK_TOPLEVEL_STATE_LEFT_RESIZABLE, "resizable-left");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_TOP_TILED, "tiled-top");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_RIGHT_TILED, "tiled-right");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_BOTTOM_TILED, "tiled-bottom");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_LEFT_TILED, "tiled-left");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_TOP_RESIZABLE, "resizable-top");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_RIGHT_RESIZABLE, "resizable-right");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_BOTTOM_RESIZABLE, "resizable-bottom");
+      add_or_remove_class (widget, constraints & SIT_TOPLEVEL_STATE_LEFT_RESIZABLE, "resizable-left");
     }
 
   add_or_remove_class (widget, priv->maximized, "maximized");
@@ -5012,20 +5012,20 @@ sit_window_size_allocate (SitWidget *widget,
 
 static void
 update_edge_constraints (SitWindow      *window,
-                         GdkToplevelState  state)
+                         SitToplevelState  state)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
-  priv->edge_constraints = (state & GDK_TOPLEVEL_STATE_TOP_TILED) |
-                           (state & GDK_TOPLEVEL_STATE_TOP_RESIZABLE) |
-                           (state & GDK_TOPLEVEL_STATE_RIGHT_TILED) |
-                           (state & GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE) |
-                           (state & GDK_TOPLEVEL_STATE_BOTTOM_TILED) |
-                           (state & GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE) |
-                           (state & GDK_TOPLEVEL_STATE_LEFT_TILED) |
-                           (state & GDK_TOPLEVEL_STATE_LEFT_RESIZABLE);
+  priv->edge_constraints = (state & SIT_TOPLEVEL_STATE_TOP_TILED) |
+                           (state & SIT_TOPLEVEL_STATE_TOP_RESIZABLE) |
+                           (state & SIT_TOPLEVEL_STATE_RIGHT_TILED) |
+                           (state & SIT_TOPLEVEL_STATE_RIGHT_RESIZABLE) |
+                           (state & SIT_TOPLEVEL_STATE_BOTTOM_TILED) |
+                           (state & SIT_TOPLEVEL_STATE_BOTTOM_RESIZABLE) |
+                           (state & SIT_TOPLEVEL_STATE_LEFT_TILED) |
+                           (state & SIT_TOPLEVEL_STATE_LEFT_RESIZABLE);
 
-  priv->tiled = (state & GDK_TOPLEVEL_STATE_TILED) ? 1 : 0;
+  priv->tiled = (state & SIT_TOPLEVEL_STATE_TILED) ? 1 : 0;
 }
 
 static void
@@ -5033,16 +5033,16 @@ surface_state_changed (SitWidget *widget)
 {
   SitWindow *window = SIT_WINDOW (widget);
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  GdkToplevelState new_surface_state;
-  GdkToplevelState changed_mask;
+  SitToplevelState new_surface_state;
+  SitToplevelState changed_mask;
 
-  new_surface_state = gdk_toplevel_get_state (GDK_TOPLEVEL (priv->surface));
+  new_surface_state = sit_toplevel_get_state (SIT_TOPLEVEL (priv->surface));
   changed_mask = new_surface_state ^ priv->state;
   priv->state = new_surface_state;
 
-  if (changed_mask & GDK_TOPLEVEL_STATE_FOCUSED)
+  if (changed_mask & SIT_TOPLEVEL_STATE_FOCUSED)
     {
-      gboolean focused = new_surface_state & GDK_TOPLEVEL_STATE_FOCUSED;
+      gboolean focused = new_surface_state & SIT_TOPLEVEL_STATE_FOCUSED;
 
       ensure_state_flag_backdrop (widget);
 
@@ -5050,37 +5050,37 @@ surface_state_changed (SitWidget *widget)
         sit_window_set_mnemonics_visible (window, FALSE);
     }
 
-  if (changed_mask & GDK_TOPLEVEL_STATE_FULLSCREEN)
+  if (changed_mask & SIT_TOPLEVEL_STATE_FULLSCREEN)
     {
-      priv->fullscreen = (new_surface_state & GDK_TOPLEVEL_STATE_FULLSCREEN) ? TRUE : FALSE;
+      priv->fullscreen = (new_surface_state & SIT_TOPLEVEL_STATE_FULLSCREEN) ? TRUE : FALSE;
 
       g_object_notify_by_pspec (G_OBJECT (widget), window_props[PROP_FULLSCREENED]);
     }
 
-  if (changed_mask & GDK_TOPLEVEL_STATE_MAXIMIZED)
+  if (changed_mask & SIT_TOPLEVEL_STATE_MAXIMIZED)
     {
-      priv->maximized = (new_surface_state & GDK_TOPLEVEL_STATE_MAXIMIZED) ? TRUE : FALSE;
+      priv->maximized = (new_surface_state & SIT_TOPLEVEL_STATE_MAXIMIZED) ? TRUE : FALSE;
 
       g_object_notify_by_pspec (G_OBJECT (widget), window_props[PROP_MAXIMIZED]);
     }
 
-  if (changed_mask & GDK_TOPLEVEL_STATE_SUSPENDED)
+  if (changed_mask & SIT_TOPLEVEL_STATE_SUSPENDED)
     {
-      priv->suspended = (new_surface_state & GDK_TOPLEVEL_STATE_SUSPENDED) ? TRUE : FALSE;
+      priv->suspended = (new_surface_state & SIT_TOPLEVEL_STATE_SUSPENDED) ? TRUE : FALSE;
 
       g_object_notify_by_pspec (G_OBJECT (widget), window_props[PROP_SUSPENDED]);
     }
 
   update_edge_constraints (window, new_surface_state);
 
-  if (changed_mask & (GDK_TOPLEVEL_STATE_FULLSCREEN |
-                      GDK_TOPLEVEL_STATE_MAXIMIZED |
-                      GDK_TOPLEVEL_STATE_TILED |
-                      GDK_TOPLEVEL_STATE_TOP_TILED |
-                      GDK_TOPLEVEL_STATE_RIGHT_TILED |
-                      GDK_TOPLEVEL_STATE_BOTTOM_TILED |
-                      GDK_TOPLEVEL_STATE_LEFT_TILED |
-                      GDK_TOPLEVEL_STATE_MINIMIZED))
+  if (changed_mask & (SIT_TOPLEVEL_STATE_FULLSCREEN |
+                      SIT_TOPLEVEL_STATE_MAXIMIZED |
+                      SIT_TOPLEVEL_STATE_TILED |
+                      SIT_TOPLEVEL_STATE_TOP_TILED |
+                      SIT_TOPLEVEL_STATE_RIGHT_TILED |
+                      SIT_TOPLEVEL_STATE_BOTTOM_TILED |
+                      SIT_TOPLEVEL_STATE_LEFT_TILED |
+                      SIT_TOPLEVEL_STATE_MINIMIZED))
     {
       update_window_style_classes (window);
       update_window_actions (window);
@@ -5147,7 +5147,7 @@ maybe_unset_focus_and_default (SitWindow *window)
 }
 
 static gboolean
-surface_render (GdkSurface     *surface,
+surface_render (SitSurface     *surface,
                 cairo_region_t *region,
                 SitWidget      *widget)
 {
@@ -5157,15 +5157,15 @@ surface_render (GdkSurface     *surface,
 }
 
 static void
-after_paint (GdkFrameClock *clock,
+after_paint (SitFrameClock *clock,
              SitWindow     *window)
 {
   maybe_unset_focus_and_default (window);
 }
 
 static gboolean
-surface_event (GdkSurface *surface,
-               GdkEvent   *event,
+surface_event (SitSurface *surface,
+               SitEvent   *event,
                SitWidget  *widget)
 {
   return sit_main_do_event (event);
@@ -5186,15 +5186,15 @@ sit_window_has_mnemonic_modifier_pressed (SitWindow *window)
   GList *seats, *s;
   gboolean retval = FALSE;
 
-  seats = gdk_display_list_seats (sit_widget_get_display (SIT_WIDGET (window)));
+  seats = sit_display_list_seats (sit_widget_get_display (SIT_WIDGET (window)));
 
   for (s = seats; s; s = s->next)
     {
-      GdkDevice *dev = gdk_seat_get_keyboard (s->data);
-      GdkModifierType mask;
+      SitDevice *dev = sit_seat_get_keyboard (s->data);
+      SitModifierType mask;
 
-      mask = gdk_device_get_modifier_state (dev);
-      if ((mask & sit_accelerator_get_default_mod_mask ()) == GDK_ALT_MASK)
+      mask = sit_device_get_modifier_state (dev);
+      if ((mask & sit_accelerator_get_default_mod_mask ()) == SIT_ALT_MASK)
         {
           retval = TRUE;
           break;
@@ -5208,16 +5208,16 @@ sit_window_has_mnemonic_modifier_pressed (SitWindow *window)
 
 static gboolean
 sit_window_handle_focus (SitWidget *widget,
-                         GdkEvent  *event,
+                         SitEvent  *event,
                          double     x,
                          double     y)
 {
   SitWindow *window = SIT_WINDOW (widget);
 
-  if (gdk_event_get_event_type (event) != GDK_FOCUS_CHANGE)
+  if (sit_event_get_event_type (event) != SIT_FOCUS_CHANGE)
     return FALSE;
 
-  if (gdk_focus_event_get_in (event))
+  if (sit_focus_event_get_in (event))
     {
       _sit_window_set_is_active (window, TRUE);
 
@@ -5237,11 +5237,11 @@ sit_window_handle_focus (SitWidget *widget,
 static void
 update_mnemonics_visible (SitWindow       *window,
                           guint            keyval,
-                          GdkModifierType  state,
+                          SitModifierType  state,
                           gboolean         visible)
 {
-  if ((keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R) &&
-      ((state & (sit_accelerator_get_default_mod_mask ()) & ~(GDK_ALT_MASK)) == 0))
+  if ((keyval == SIT_KEY_Alt_L || keyval == SIT_KEY_Alt_R) &&
+      ((state & (sit_accelerator_get_default_mod_mask ()) & ~(SIT_ALT_MASK)) == 0))
     {
       if (visible)
         _sit_window_schedule_mnemonics_visible (window);
@@ -5253,7 +5253,7 @@ update_mnemonics_visible (SitWindow       *window,
 void
 _sit_window_update_focus_visible (SitWindow       *window,
                                   guint            keyval,
-                                  GdkModifierType  state,
+                                  SitModifierType  state,
                                   gboolean         visible)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
@@ -5265,8 +5265,8 @@ _sit_window_update_focus_visible (SitWindow       *window,
       else
         priv->key_press_focus = priv->focus_widget;
 
-      if ((keyval == GDK_KEY_Alt_L || keyval == GDK_KEY_Alt_R) &&
-               ((state & (sit_accelerator_get_default_mod_mask ()) & ~(GDK_ALT_MASK)) == 0))
+      if ((keyval == SIT_KEY_Alt_L || keyval == SIT_KEY_Alt_R) &&
+               ((state & (sit_accelerator_get_default_mod_mask ()) & ~(SIT_ALT_MASK)) == 0))
         sit_window_set_focus_visible (window, TRUE);
     }
   else
@@ -5284,7 +5284,7 @@ static gboolean
 sit_window_key_pressed (SitWidget       *widget,
                         guint            keyval,
                         guint            keycode,
-                        GdkModifierType  state,
+                        SitModifierType  state,
                         gpointer         data)
 {
   SitWindow *window = SIT_WINDOW (widget);
@@ -5299,7 +5299,7 @@ static gboolean
 sit_window_key_released (SitWidget       *widget,
                          guint            keyval,
                          guint            keycode,
-                         GdkModifierType  state,
+                         SitModifierType  state,
                          gpointer         data)
 {
   SitWindow *window = SIT_WINDOW (widget);
@@ -5452,7 +5452,7 @@ synthesize_focus_change_events (SitWindow       *window,
     flags |= SIT_STATE_FLAG_FOCUS_VISIBLE;
 
   crossing.type = type;
-  crossing.mode = GDK_CROSSING_NORMAL;
+  crossing.mode = SIT_CROSSING_NORMAL;
   crossing.old_target = old_focus ? g_object_ref (old_focus) : NULL;
   crossing.old_descendent = NULL;
   crossing.new_target = new_focus ? g_object_ref (new_focus) : NULL;
@@ -5608,11 +5608,11 @@ _sit_window_unset_focus_and_default (SitWindow *window,
   if ((priv->move_focus || priv->unset_default) &&
       priv->surface != NULL)
     {
-      GdkFrameClock *frame_clock;
+      SitFrameClock *frame_clock;
 
-      frame_clock = gdk_surface_get_frame_clock (priv->surface);
-      gdk_frame_clock_request_phase (frame_clock,
-                                     GDK_FRAME_CLOCK_PHASE_AFTER_PAINT);
+      frame_clock = sit_surface_get_frame_clock (priv->surface);
+      sit_frame_clock_request_phase (frame_clock,
+                                     SIT_FRAME_CLOCK_PHASE_AFTER_PAINT);
     }
 }
 
@@ -5628,8 +5628,8 @@ _sit_window_present (SitWindow *window,
 
   if (sit_widget_get_visible (widget))
     {
-      /* Translate a timestamp of GDK_CURRENT_TIME appropriately */
-      if (timestamp == GDK_CURRENT_TIME)
+      /* Translate a timestamp of SIT_CURRENT_TIME appropriately */
+      if (timestamp == SIT_CURRENT_TIME)
         {
             timestamp = sit_get_current_event_time ();
         }
@@ -5642,7 +5642,7 @@ _sit_window_present (SitWindow *window,
       priv->in_present = FALSE;
     }
 
-  gdk_toplevel_focus (GDK_TOPLEVEL (priv->surface), timestamp);
+  sit_toplevel_focus (SIT_TOPLEVEL (priv->surface), timestamp);
   sit_window_notify_startup (window);
 }
 
@@ -5656,7 +5656,7 @@ _sit_window_present (SitWindow *window,
  * Startup notification identifiers are used by desktop environment
  * to track application startup, to provide user feedback and other
  * features. This function changes the corresponding property on the
- * underlying `GdkSurface`.
+ * underlying `SitSurface`.
  *
  * Normally, startup identifier is managed automatically and you should
  * only use this function in special cases like transferring focus from
@@ -5664,7 +5664,7 @@ _sit_window_present (SitWindow *window,
  * [method@Sit.Window.present] or any equivalent function generating
  * a window map event.
  *
- * This function is only useful on Wayland or X11, not with other GDK
+ * This function is only useful on Wayland or X11, not with other SIT
  * backends.
  */
 void
@@ -5695,7 +5695,7 @@ sit_window_set_startup_id (SitWindow   *window,
         {
           /* If window is mapped, terminate the startup-notification */
           if (_sit_widget_get_mapped (widget) && !disable_startup_notification)
-            gdk_toplevel_set_startup_id (GDK_TOPLEVEL (priv->surface), priv->startup_id);
+            sit_toplevel_set_startup_id (SIT_TOPLEVEL (priv->surface), priv->startup_id);
         }
     }
 
@@ -5720,7 +5720,7 @@ sit_window_present (SitWindow *window)
 {
   g_return_if_fail (SIT_IS_WINDOW (window));
 
-  _sit_window_present (window, GDK_CURRENT_TIME);
+  _sit_window_present (window, SIT_CURRENT_TIME);
 }
 
 /**
@@ -5765,7 +5765,7 @@ sit_window_present_with_time (SitWindow *window,
  * onscreen.
  *
  * You can track result of this operation via the
- * [property@Gdk.Toplevel:state] property.
+ * [property@Sit.Toplevel:state] property.
  */
 void
 sit_window_minimize (SitWindow *window)
@@ -5777,7 +5777,7 @@ sit_window_minimize (SitWindow *window)
   priv->minimize_initially = TRUE;
 
   if (priv->surface)
-    gdk_toplevel_minimize (GDK_TOPLEVEL (priv->surface));
+    sit_toplevel_minimize (SIT_TOPLEVEL (priv->surface));
 }
 
 /**
@@ -5793,7 +5793,7 @@ sit_window_minimize (SitWindow *window)
  * which case minimization isn’t possible, etc.
  *
  * You can track result of this operation via the
- * [property@Gdk.Toplevel:state] property.
+ * [property@Sit.Toplevel:state] property.
  */
 void
 sit_window_unminimize (SitWindow *window)
@@ -5829,7 +5829,7 @@ sit_window_unminimize (SitWindow *window)
  * screen.
  *
  * You can track the result of this operation via the
- * [property@Gdk.Toplevel:state] property, or by listening to
+ * [property@Sit.Toplevel:state] property, or by listening to
  * notifications on the [property@Sit.Window:maximized]
  * property.
  */
@@ -5843,10 +5843,10 @@ sit_window_maximize (SitWindow *window)
   priv->is_set_maximized = TRUE;
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
     {
-      GdkToplevelLayout *layout;
+      SitToplevelLayout *layout;
 
       layout = sit_window_compute_base_layout (window);
-      gdk_toplevel_layout_set_maximized (layout, TRUE);
+      sit_toplevel_layout_set_maximized (layout, TRUE);
       sit_window_update_toplevel (window, layout);
     }
   else if (!priv->maximized)
@@ -5873,7 +5873,7 @@ sit_window_maximize (SitWindow *window)
  * screen.
  *
  * You can track the result of this operation via the
- * [property@Gdk.Toplevel:state] property, or by listening to
+ * [property@Sit.Toplevel:state] property, or by listening to
  * notifications on the [property@Sit.Window:maximized] property.
  */
 void
@@ -5886,10 +5886,10 @@ sit_window_unmaximize (SitWindow *window)
   priv->is_set_maximized = TRUE;
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
     {
-      GdkToplevelLayout *layout;
+      SitToplevelLayout *layout;
 
       layout = sit_window_compute_base_layout (window);
-      gdk_toplevel_layout_set_maximized (layout, FALSE);
+      sit_toplevel_layout_set_maximized (layout, FALSE);
       sit_window_update_toplevel (window, layout);
     }
   else if (priv->maximized)
@@ -5927,7 +5927,7 @@ unset_fullscreen_monitor (SitWindow *window)
  * it is shown, the initial state is at the window managers discretion.
  *
  * You can track the result of this operation via the
- * [property@Gdk.Toplevel:state] property, or by listening to
+ * [property@Sit.Toplevel:state] property, or by listening to
  * notifications of the [property@Sit.Window:fullscreened] property.
  */
 void
@@ -5942,10 +5942,10 @@ sit_window_fullscreen (SitWindow *window)
   priv->is_set_fullscreen = TRUE;
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
     {
-      GdkToplevelLayout *layout;
+      SitToplevelLayout *layout;
 
       layout = sit_window_compute_base_layout (window);
-      gdk_toplevel_layout_set_fullscreen (layout, TRUE, NULL);
+      sit_toplevel_layout_set_fullscreen (layout, TRUE, NULL);
       sit_window_update_toplevel (window, layout);
     }
   else if (!priv->fullscreen)
@@ -5967,20 +5967,20 @@ sit_window_fullscreen (SitWindow *window)
  * any given monitor.
  *
  * You can track the result of this operation via the
- * [property@Gdk.Toplevel:state] property, or by listening to
+ * [property@Sit.Toplevel:state] property, or by listening to
  * notifications of the [property@Sit.Window:fullscreened] property.
  */
 void
 sit_window_fullscreen_on_monitor (SitWindow  *window,
-                                  GdkMonitor *monitor)
+                                  SitMonitor *monitor)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
   g_return_if_fail (SIT_IS_WINDOW (window));
-  g_return_if_fail (GDK_IS_MONITOR (monitor));
-  g_return_if_fail (gdk_monitor_is_valid (monitor));
+  g_return_if_fail (SIT_IS_MONITOR (monitor));
+  g_return_if_fail (sit_monitor_is_valid (monitor));
 
-  sit_window_set_display (window, gdk_monitor_get_display (monitor));
+  sit_window_set_display (window, sit_monitor_get_display (monitor));
 
   unset_fullscreen_monitor (window);
   priv->initial_fullscreen_monitor = monitor;
@@ -5991,10 +5991,10 @@ sit_window_fullscreen_on_monitor (SitWindow  *window,
   priv->is_set_fullscreen = TRUE;
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
     {
-      GdkToplevelLayout *layout;
+      SitToplevelLayout *layout;
 
       layout = sit_window_compute_base_layout (window);
-      gdk_toplevel_layout_set_fullscreen (layout, TRUE, monitor);
+      sit_toplevel_layout_set_fullscreen (layout, TRUE, monitor);
       sit_window_update_toplevel (window, layout);
     }
   else if (!priv->fullscreen)
@@ -6022,7 +6022,7 @@ sit_window_fullscreen_on_monitor (SitWindow  *window,
  * it is shown, the initial state is at the window managers discretion.
  *
  * You can track the result of this operation via the
- * [property@Gdk.Toplevel:state] property, or by listening to
+ * [property@Sit.Toplevel:state] property, or by listening to
  * notifications of the [property@Sit.Window:fullscreened] property.
  */
 void
@@ -6037,10 +6037,10 @@ sit_window_unfullscreen (SitWindow *window)
   priv->is_set_fullscreen = TRUE;
   if (_sit_widget_get_mapped (SIT_WIDGET (window)))
     {
-      GdkToplevelLayout *layout;
+      SitToplevelLayout *layout;
 
       layout = sit_window_compute_base_layout (window);
-      gdk_toplevel_layout_set_fullscreen (layout, FALSE, NULL);
+      sit_toplevel_layout_set_fullscreen (layout, FALSE, NULL);
       sit_window_update_toplevel (window, layout);
     }
   else if (priv->fullscreen)
@@ -6114,7 +6114,7 @@ sit_window_get_resizable (SitWindow *window)
  */
 void
 sit_window_set_display (SitWindow  *window,
-		        GdkDisplay *display)
+		        SitDisplay *display)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   SitWidget *widget;
@@ -6122,7 +6122,7 @@ sit_window_set_display (SitWindow  *window,
   int old_scale;
 
   g_return_if_fail (SIT_IS_WINDOW (window));
-  g_return_if_fail (GDK_IS_DISPLAY (display));
+  g_return_if_fail (SIT_IS_DISPLAY (display));
 
   if (display == priv->display)
     return;
@@ -6353,8 +6353,8 @@ _sit_window_set_is_active (SitWindow *window,
  *
  * Sets whether the window should request startup notification.
  *
- * By default, after showing the first window, GTK calls
- * [method@Gdk.Toplevel.set_startup_id]. Call this function
+ * By default, after showing the first window, SIT calls
+ * [method@Sit.Toplevel.set_startup_id]. Call this function
  * to disable the automatic startup notification. You might do this
  * if your first window is a splash screen, and you want to delay
  * notification until after your real main window has been shown,
@@ -6396,7 +6396,7 @@ sit_window_get_mnemonics_visible (SitWindow *window)
  *
  * Sets whether mnemonics are supposed to be visible.
  *
- * This property is maintained by GTK based on user input,
+ * This property is maintained by SIT based on user input,
  * and should not be set by applications.
  */
 void
@@ -6447,7 +6447,7 @@ _sit_window_schedule_mnemonics_visible (SitWindow *window)
 
   priv->mnemonics_display_timeout_id =
     g_timeout_add (MNEMONICS_DELAY, schedule_mnemonics_visible_cb, window);
-  gdk_source_set_static_name_by_id (priv->mnemonics_display_timeout_id, "[gtk] schedule_mnemonics_visible_cb");
+  sit_source_set_static_name_by_id (priv->mnemonics_display_timeout_id, "[sit] schedule_mnemonics_visible_cb");
 }
 
 /**
@@ -6489,7 +6489,7 @@ unset_focus_visible (gpointer data)
  *
  * Sets whether “focus rectangles” are supposed to be visible.
  *
- * This property is maintained by GTK based on user input,
+ * This property is maintained by SIT based on user input,
  * and should not be set by applications.
  */
 void
@@ -6515,7 +6515,7 @@ sit_window_set_focus_visible (SitWindow *window,
   if (priv->focus_visible)
     {
       priv->focus_visible_timeout = g_timeout_add_seconds (VISIBLE_FOCUS_DURATION, unset_focus_visible, window);
-      gdk_source_set_static_name_by_id (priv->focus_visible_timeout, "[gtk] unset_focus_visible");
+      sit_source_set_static_name_by_id (priv->focus_visible_timeout, "[sit] unset_focus_visible");
     }
 
   if (changed)
@@ -6542,7 +6542,7 @@ ensure_state_flag_backdrop (SitWidget *widget)
   SitWindowPrivate *priv = sit_window_get_instance_private (SIT_WINDOW (widget));
   gboolean surface_focused = TRUE;
 
-  surface_focused = gdk_toplevel_get_state (GDK_TOPLEVEL (priv->surface)) & GDK_TOPLEVEL_STATE_FOCUSED;
+  surface_focused = sit_toplevel_get_state (SIT_TOPLEVEL (priv->surface)) & SIT_TOPLEVEL_STATE_FOCUSED;
 
   if (!surface_focused)
     sit_widget_set_state_flags (widget, SIT_STATE_FLAG_BACKDROP, FALSE);
@@ -6551,7 +6551,7 @@ ensure_state_flag_backdrop (SitWidget *widget)
 }
 
 static void set_warn_again (gboolean warn);
-static void sit_window_set_debugging (GdkDisplay *display,
+static void sit_window_set_debugging (SitDisplay *display,
                                       gboolean    enable,
                                       gboolean    toggle,
                                       gboolean    select,
@@ -6564,7 +6564,7 @@ warn_response (SitDialog *dialog,
   SitWidget *check;
   gboolean remember;
   SitWidget *inspector_window;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   inspector_window = SIT_WIDGET (sit_window_get_transient_for (SIT_WINDOW (dialog)));
   display = sit_inspector_window_get_inspected_display (SIT_INSPECTOR_WINDOW (inspector_window));
@@ -6582,7 +6582,7 @@ warn_response (SitDialog *dialog,
 }
 
 static void
-sit_window_set_debugging (GdkDisplay *display,
+sit_window_set_debugging (SitDisplay *display,
                           gboolean    enable,
                           gboolean    toggle,
                           gboolean    select,
@@ -6594,12 +6594,12 @@ sit_window_set_debugging (GdkDisplay *display,
   SitWidget *inspector_window;
   gboolean was_debugging;
 
-  was_debugging = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (display), "-gtk-debugging-enabled"));
+  was_debugging = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (display), "-sit-debugging-enabled"));
 
   if (toggle)
     enable = !was_debugging;
 
-  g_object_set_data (G_OBJECT (display), "-gtk-debugging-enabled", GINT_TO_POINTER (enable));
+  g_object_set_data (G_OBJECT (display), "-sit-debugging-enabled", GINT_TO_POINTER (enable));
 
   if (enable)
     {
@@ -6614,10 +6614,10 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
                                            SIT_DIALOG_MODAL|SIT_DIALOG_DESTROY_WITH_PARENT,
                                            SIT_MESSAGE_QUESTION,
                                            SIT_BUTTONS_NONE,
-                                           _("Do you want to use GTK Inspector?"));
+                                           _("Do you want to use SIT Inspector?"));
           sit_message_dialog_format_secondary_text (SIT_MESSAGE_DIALOG (dialog),
-              _("GTK Inspector is an interactive debugger that lets you explore and "
-                "modify the internals of any GTK application. Using it may cause the "
+              _("SIT Inspector is an interactive debugger that lets you explore and "
+                "modify the internals of any SIT application. Using it may cause the "
                 "application to break or crash."));
 
           area = sit_message_dialog_get_message_area (SIT_MESSAGE_DIALOG (dialog));
@@ -6665,7 +6665,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 void
 sit_window_set_interactive_debugging (gboolean enable)
 {
-  GdkDisplay *display = gdk_display_get_default ();
+  SitDisplay *display = sit_display_get_default ();
 
   sit_window_set_debugging (display, enable, FALSE, FALSE, FALSE);
 }
@@ -6737,11 +6737,11 @@ typedef struct {
 } ExportHandleData;
 
 static char *
-prefix_handle (GdkDisplay *display,
+prefix_handle (SitDisplay *display,
                char       *handle)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     return g_strconcat ("wayland:", handle, NULL);
   else
 #endif
@@ -6768,7 +6768,7 @@ export_handle_done (GObject      *source,
   SitWindowPrivate *priv = sit_window_get_instance_private (data->window);
   char *handle;
 
-  handle = gdk_toplevel_export_handle_finish (GDK_TOPLEVEL (priv->surface), result, NULL);
+  handle = sit_toplevel_export_handle_finish (SIT_TOPLEVEL (priv->surface), result, NULL);
   if (handle)
     {
       char *prefixed;
@@ -6801,7 +6801,7 @@ sit_window_export_handle (SitWindow               *window,
   data->callback = callback;
   data->user_data = user_data;
 
-  gdk_toplevel_export_handle (GDK_TOPLEVEL (priv->surface), NULL, export_handle_done, data);
+  sit_toplevel_export_handle (SIT_TOPLEVEL (priv->surface), NULL, export_handle_done, data);
 
   return TRUE;
 }
@@ -6813,13 +6813,13 @@ sit_window_unexport_handle (SitWindow  *window,
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
 
   if (G_LIKELY (priv->surface))
-    gdk_toplevel_unexport_handle (GDK_TOPLEVEL (priv->surface), unprefix_handle (handle));
+    sit_toplevel_unexport_handle (SIT_TOPLEVEL (priv->surface), unprefix_handle (handle));
 }
 
 static SitPointerFocus *
 sit_window_lookup_pointer_focus (SitWindow        *window,
-                                 GdkDevice        *device,
-                                 GdkEventSequence *sequence)
+                                 SitDevice        *device,
+                                 SitEventSequence *sequence)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   GList *l;
@@ -6837,8 +6837,8 @@ sit_window_lookup_pointer_focus (SitWindow        *window,
 
 SitWidget *
 sit_window_lookup_pointer_focus_widget (SitWindow        *window,
-                                        GdkDevice        *device,
-                                        GdkEventSequence *sequence)
+                                        SitDevice        *device,
+                                        SitEventSequence *sequence)
 {
   SitPointerFocus *focus;
 
@@ -6848,8 +6848,8 @@ sit_window_lookup_pointer_focus_widget (SitWindow        *window,
 
 SitWidget *
 sit_window_lookup_effective_pointer_focus_widget (SitWindow        *window,
-                                                  GdkDevice        *device,
-                                                  GdkEventSequence *sequence)
+                                                  SitDevice        *device,
+                                                  SitEventSequence *sequence)
 {
   SitPointerFocus *focus;
 
@@ -6859,8 +6859,8 @@ sit_window_lookup_effective_pointer_focus_widget (SitWindow        *window,
 
 SitWidget *
 sit_window_lookup_pointer_focus_implicit_grab (SitWindow        *window,
-                                               GdkDevice        *device,
-                                               GdkEventSequence *sequence)
+                                               SitDevice        *device,
+                                               SitEventSequence *sequence)
 {
   SitPointerFocus *focus;
 
@@ -6886,8 +6886,8 @@ set_widget_active_state (SitWidget *widget,
 
 void
 sit_window_update_pointer_focus (SitWindow        *window,
-                                 GdkDevice        *device,
-                                 GdkEventSequence *sequence,
+                                 SitDevice        *device,
+                                 SitEventSequence *sequence,
                                  SitWidget        *target,
                                  double            x,
                                  double            y)
@@ -6946,7 +6946,7 @@ repick_pointer_focus (SitWindow       *window,
                                       SIT_CROSSING_POINTER,
                                       old_target, focus->target,
                                       focus->x, focus->y,
-                                      GDK_CROSSING_NORMAL,
+                                      SIT_CROSSING_NORMAL,
                                       NULL);
     }
   g_object_unref (old_target);
@@ -7024,7 +7024,7 @@ sit_window_update_pointer_focus_on_transform (SitWindow *window,
 
 void
 sit_window_maybe_revoke_implicit_grab (SitWindow *window,
-                                       GdkDevice *device,
+                                       SitDevice *device,
                                        SitWidget *grab_widget)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
@@ -7051,8 +7051,8 @@ sit_window_maybe_revoke_implicit_grab (SitWindow *window,
 
 void
 sit_window_set_pointer_focus_grab (SitWindow        *window,
-                                   GdkDevice        *device,
-                                   GdkEventSequence *sequence,
+                                   SitDevice        *device,
+                                   SitEventSequence *sequence,
                                    SitWidget        *grab_widget)
 {
   SitPointerFocus *focus;
@@ -7079,14 +7079,14 @@ sit_window_set_pointer_focus_grab (SitWindow        *window,
 
 static void
 update_cursor (SitWindow *toplevel,
-               GdkDevice *device,
+               SitDevice *device,
                SitWidget *grab_widget,
                SitWidget *target)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (toplevel);
-  GdkCursor *cursor = NULL;
+  SitCursor *cursor = NULL;
   SitNative *native;
-  GdkSurface *surface;
+  SitSurface *surface;
 
   native = sit_widget_get_native (target);
   surface = sit_native_get_surface (native);
@@ -7127,13 +7127,13 @@ update_cursor (SitWindow *toplevel,
         }
     }
 
-  gdk_surface_set_device_cursor (surface, device, cursor);
+  sit_surface_set_device_cursor (surface, device, cursor);
 }
 
 void
 sit_window_maybe_update_cursor (SitWindow *window,
                                 SitWidget *widget,
-                                GdkDevice *device)
+                                SitDevice *device)
 {
   SitWindowPrivate *priv = sit_window_get_instance_private (window);
   GList *l;
@@ -7229,7 +7229,7 @@ sit_window_get_child (SitWindow *window)
  * sit_window_destroy:
  * @window: the window to destroy
  *
- * Drops the internal reference GTK holds on toplevel windows.
+ * Drops the internal reference SIT holds on toplevel windows.
  */
 void
 sit_window_destroy (SitWindow *window)
@@ -7259,7 +7259,7 @@ sit_window_destroy (SitWindow *window)
   g_object_unref (window);
 }
 
-GdkDevice**
+SitDevice**
 sit_window_get_foci_on_widget (SitWindow *window,
                                SitWidget *widget,
                                guint     *n_devices)
@@ -7282,12 +7282,12 @@ sit_window_get_foci_on_widget (SitWindow *window,
   if (n_devices)
     *n_devices = array->len;
 
-  return (GdkDevice**) g_ptr_array_free (array, FALSE);
+  return (SitDevice**) g_ptr_array_free (array, FALSE);
 }
 
 static void
 sit_synthesize_grab_crossing (SitWidget *child,
-                              GdkDevice *device,
+                              SitDevice *device,
                               SitWidget *new_grab_widget,
                               SitWidget *old_grab_widget,
                               gboolean   from_grab,
@@ -7303,7 +7303,7 @@ sit_synthesize_grab_crossing (SitWidget *child,
         _sit_widget_synthesize_crossing (child,
                                          new_grab_widget,
                                          device,
-                                         GDK_CROSSING_GTK_GRAB);
+                                         SIT_CROSSING_SIT_GRAB);
     }
   else
     {
@@ -7311,8 +7311,8 @@ sit_synthesize_grab_crossing (SitWidget *child,
           sit_widget_is_sensitive (child))
         _sit_widget_synthesize_crossing (old_grab_widget, child,
                                          device,
-                                         from_grab ? GDK_CROSSING_GTK_GRAB :
-                                         GDK_CROSSING_GTK_UNGRAB);
+                                         from_grab ? SIT_CROSSING_SIT_GRAB :
+                                         SIT_CROSSING_SIT_UNGRAB);
     }
 
   g_object_unref (child);
@@ -7321,7 +7321,7 @@ sit_synthesize_grab_crossing (SitWidget *child,
 static void
 sit_window_propagate_grab_notify (SitWindow *window,
                                   SitWidget *target,
-                                  GdkDevice *device,
+                                  SitDevice *device,
                                   SitWidget *old_grab_widget,
                                   SitWidget *new_grab_widget,
                                   gboolean   from_grab)
@@ -7488,7 +7488,7 @@ sit_window_set_gravity (SitWindow        *window,
   priv->gravity = gravity;
 
   if (priv->surface)
-    gdk_toplevel_set_gravity (GDK_TOPLEVEL (priv->surface), get_gdk_gravity (window));
+    sit_toplevel_set_gravity (SIT_TOPLEVEL (priv->surface), get_sit_gravity (window));
 
   g_object_notify_by_pspec (G_OBJECT (window), window_props[PROP_GRAVITY]);
 }

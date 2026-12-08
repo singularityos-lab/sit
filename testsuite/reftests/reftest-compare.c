@@ -23,95 +23,95 @@
 #include "reftest-compare.h"
 
 static gboolean
-memory_format_is_high_depth (GdkMemoryFormat format)
+memory_format_is_high_depth (SitMemoryFormat format)
 {
   switch (format)
     {
-    case GDK_MEMORY_R8G8B8:
-    case GDK_MEMORY_B8G8R8:
-    case GDK_MEMORY_B8G8R8A8_PREMULTIPLIED:
-    case GDK_MEMORY_A8R8G8B8_PREMULTIPLIED:
-    case GDK_MEMORY_R8G8B8A8_PREMULTIPLIED:
-    case GDK_MEMORY_A8B8G8R8_PREMULTIPLIED:
-    case GDK_MEMORY_B8G8R8A8:
-    case GDK_MEMORY_A8R8G8B8:
-    case GDK_MEMORY_R8G8B8A8:
-    case GDK_MEMORY_A8B8G8R8:
-    case GDK_MEMORY_B8G8R8X8:
-    case GDK_MEMORY_X8R8G8B8:
-    case GDK_MEMORY_R8G8B8X8:
-    case GDK_MEMORY_X8B8G8R8:
-    case GDK_MEMORY_G8:
-    case GDK_MEMORY_G8A8:
-    case GDK_MEMORY_G8A8_PREMULTIPLIED:
-    case GDK_MEMORY_A8:
-    case GDK_MEMORY_G8_B8R8_420:
-    case GDK_MEMORY_G8_R8B8_420:
-    case GDK_MEMORY_G8_B8R8_422:
-    case GDK_MEMORY_G8_R8B8_422:
-    case GDK_MEMORY_G8_B8R8_444:
-    case GDK_MEMORY_G8_R8B8_444:
-    case GDK_MEMORY_G8_B8_R8_410:
-    case GDK_MEMORY_G8_R8_B8_410:
-    case GDK_MEMORY_G8_B8_R8_411:
-    case GDK_MEMORY_G8_R8_B8_411:
-    case GDK_MEMORY_G8_B8_R8_420:
-    case GDK_MEMORY_G8_R8_B8_420:
-    case GDK_MEMORY_G8_B8_R8_422:
-    case GDK_MEMORY_G8_R8_B8_422:
-    case GDK_MEMORY_G8_B8_R8_444:
-    case GDK_MEMORY_G8_R8_B8_444:
-    case GDK_MEMORY_G8B8G8R8_422:
-    case GDK_MEMORY_G8R8G8B8_422:
-    case GDK_MEMORY_R8G8B8G8_422:
-    case GDK_MEMORY_B8G8R8G8_422:
+    case SIT_MEMORY_R8G8B8:
+    case SIT_MEMORY_B8G8R8:
+    case SIT_MEMORY_B8G8R8A8_PREMULTIPLIED:
+    case SIT_MEMORY_A8R8G8B8_PREMULTIPLIED:
+    case SIT_MEMORY_R8G8B8A8_PREMULTIPLIED:
+    case SIT_MEMORY_A8B8G8R8_PREMULTIPLIED:
+    case SIT_MEMORY_B8G8R8A8:
+    case SIT_MEMORY_A8R8G8B8:
+    case SIT_MEMORY_R8G8B8A8:
+    case SIT_MEMORY_A8B8G8R8:
+    case SIT_MEMORY_B8G8R8X8:
+    case SIT_MEMORY_X8R8G8B8:
+    case SIT_MEMORY_R8G8B8X8:
+    case SIT_MEMORY_X8B8G8R8:
+    case SIT_MEMORY_G8:
+    case SIT_MEMORY_G8A8:
+    case SIT_MEMORY_G8A8_PREMULTIPLIED:
+    case SIT_MEMORY_A8:
+    case SIT_MEMORY_G8_B8R8_420:
+    case SIT_MEMORY_G8_R8B8_420:
+    case SIT_MEMORY_G8_B8R8_422:
+    case SIT_MEMORY_G8_R8B8_422:
+    case SIT_MEMORY_G8_B8R8_444:
+    case SIT_MEMORY_G8_R8B8_444:
+    case SIT_MEMORY_G8_B8_R8_410:
+    case SIT_MEMORY_G8_R8_B8_410:
+    case SIT_MEMORY_G8_B8_R8_411:
+    case SIT_MEMORY_G8_R8_B8_411:
+    case SIT_MEMORY_G8_B8_R8_420:
+    case SIT_MEMORY_G8_R8_B8_420:
+    case SIT_MEMORY_G8_B8_R8_422:
+    case SIT_MEMORY_G8_R8_B8_422:
+    case SIT_MEMORY_G8_B8_R8_444:
+    case SIT_MEMORY_G8_R8_B8_444:
+    case SIT_MEMORY_G8B8G8R8_422:
+    case SIT_MEMORY_G8R8G8B8_422:
+    case SIT_MEMORY_R8G8B8G8_422:
+    case SIT_MEMORY_B8G8R8G8_422:
       return FALSE;
 
-    case GDK_MEMORY_R16G16B16:
-    case GDK_MEMORY_R16G16B16A16_PREMULTIPLIED:
-    case GDK_MEMORY_R16G16B16A16:
-    case GDK_MEMORY_G16:
-    case GDK_MEMORY_G16A16:
-    case GDK_MEMORY_G16A16_PREMULTIPLIED:
-    case GDK_MEMORY_A16:
-    case GDK_MEMORY_R16G16B16_FLOAT:
-    case GDK_MEMORY_R16G16B16A16_FLOAT_PREMULTIPLIED:
-    case GDK_MEMORY_R16G16B16A16_FLOAT:
-    case GDK_MEMORY_A16_FLOAT:
-    case GDK_MEMORY_R32G32B32_FLOAT:
-    case GDK_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED:
-    case GDK_MEMORY_R32G32B32A32_FLOAT:
-    case GDK_MEMORY_A32_FLOAT:
-    case GDK_MEMORY_G10X6_B10X6R10X6_420:
-    case GDK_MEMORY_G12X4_B12X4R12X4_420:
-    case GDK_MEMORY_G16_B16R16_420:
-    case GDK_MEMORY_X6G10_X6B10_X6R10_420:
-    case GDK_MEMORY_X6G10_X6B10_X6R10_422:
-    case GDK_MEMORY_X6G10_X6B10_X6R10_444:
-    case GDK_MEMORY_X4G12_X4B12_X4R12_420:
-    case GDK_MEMORY_X4G12_X4B12_X4R12_422:
-    case GDK_MEMORY_X4G12_X4B12_X4R12_444:
-    case GDK_MEMORY_G16_B16_R16_420:
-    case GDK_MEMORY_G16_B16_R16_422:
-    case GDK_MEMORY_G16_B16_R16_444:
+    case SIT_MEMORY_R16G16B16:
+    case SIT_MEMORY_R16G16B16A16_PREMULTIPLIED:
+    case SIT_MEMORY_R16G16B16A16:
+    case SIT_MEMORY_G16:
+    case SIT_MEMORY_G16A16:
+    case SIT_MEMORY_G16A16_PREMULTIPLIED:
+    case SIT_MEMORY_A16:
+    case SIT_MEMORY_R16G16B16_FLOAT:
+    case SIT_MEMORY_R16G16B16A16_FLOAT_PREMULTIPLIED:
+    case SIT_MEMORY_R16G16B16A16_FLOAT:
+    case SIT_MEMORY_A16_FLOAT:
+    case SIT_MEMORY_R32G32B32_FLOAT:
+    case SIT_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED:
+    case SIT_MEMORY_R32G32B32A32_FLOAT:
+    case SIT_MEMORY_A32_FLOAT:
+    case SIT_MEMORY_G10X6_B10X6R10X6_420:
+    case SIT_MEMORY_G12X4_B12X4R12X4_420:
+    case SIT_MEMORY_G16_B16R16_420:
+    case SIT_MEMORY_X6G10_X6B10_X6R10_420:
+    case SIT_MEMORY_X6G10_X6B10_X6R10_422:
+    case SIT_MEMORY_X6G10_X6B10_X6R10_444:
+    case SIT_MEMORY_X4G12_X4B12_X4R12_420:
+    case SIT_MEMORY_X4G12_X4B12_X4R12_422:
+    case SIT_MEMORY_X4G12_X4B12_X4R12_444:
+    case SIT_MEMORY_G16_B16_R16_420:
+    case SIT_MEMORY_G16_B16_R16_422:
+    case SIT_MEMORY_G16_B16_R16_444:
       return TRUE;
 
-    case GDK_MEMORY_N_FORMATS:
+    case SIT_MEMORY_N_FORMATS:
     default:
       g_assert_not_reached ();
       return FALSE;
     }
 }
 
-/* Compares two GDK_MEMORY_DEFAULT buffers, returning NULL if the
+/* Compares two SIT_MEMORY_DEFAULT buffers, returning NULL if the
  * buffers are equal or a surface containing a diff between the two
  * surfaces.
  *
  * This function is originally from cairo:test/buffer-diff.c.
  * Copyright © 2004 Richard D. Worth
  */
-static GdkTexture *
-buffer_diff_u8 (GdkColorState *color_state,
+static SitTexture *
+buffer_diff_u8 (SitColorState *color_state,
                 const guchar  *buf_a,
                 gsize          stride_a,
                 const guchar  *buf_b,
@@ -122,7 +122,7 @@ buffer_diff_u8 (GdkColorState *color_state,
   int x, y;
   guchar *buf_diff = NULL;
   gsize stride_diff = 0;
-  GdkTexture *diff = NULL;
+  SitTexture *diff = NULL;
 
   for (y = 0; y < height; y++)
     {
@@ -146,20 +146,20 @@ buffer_diff_u8 (GdkColorState *color_state,
 
           if (diff == NULL)
             {
-              GdkMemoryTextureBuilder *builder;
+              SitMemoryTextureBuilder *builder;
               GBytes *bytes;
 
               stride_diff = 4 * width;
               buf_diff = g_malloc0_n (stride_diff, height);
               bytes = g_bytes_new_take (buf_diff, stride_diff * height);
-              builder = gdk_memory_texture_builder_new ();
-              gdk_memory_texture_builder_set_width (builder, width);
-              gdk_memory_texture_builder_set_height (builder, height);
-              gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_DEFAULT);
-              gdk_memory_texture_builder_set_color_state (builder, color_state);
-              gdk_memory_texture_builder_set_bytes (builder, bytes);
-              gdk_memory_texture_builder_set_stride (builder, stride_diff);
-              diff = gdk_memory_texture_builder_build (builder);
+              builder = sit_memory_texture_builder_new ();
+              sit_memory_texture_builder_set_width (builder, width);
+              sit_memory_texture_builder_set_height (builder, height);
+              sit_memory_texture_builder_set_format (builder, SIT_MEMORY_DEFAULT);
+              sit_memory_texture_builder_set_color_state (builder, color_state);
+              sit_memory_texture_builder_set_bytes (builder, bytes);
+              sit_memory_texture_builder_set_stride (builder, stride_diff);
+              diff = sit_memory_texture_builder_build (builder);
               g_object_unref (builder);
               row = (guint32 *) (buf_diff + y * stride_diff);
             }
@@ -200,8 +200,8 @@ buffer_diff_u8 (GdkColorState *color_state,
  * buffers are equal or a surface containing a diff between the two
  * surfaces.
  */
-static GdkTexture *
-buffer_diff_float (GdkColorState *color_state,
+static SitTexture *
+buffer_diff_float (SitColorState *color_state,
                    const guchar  *buf_a,
                    int            stride_a,
                    const guchar  *buf_b,
@@ -212,7 +212,7 @@ buffer_diff_float (GdkColorState *color_state,
   int x, y;
   guchar *buf_diff = NULL;
   int stride_diff = 0;
-  GdkTexture *diff = NULL;
+  SitTexture *diff = NULL;
 
   for (y = 0; y < height; y++)
     {
@@ -239,20 +239,20 @@ buffer_diff_float (GdkColorState *color_state,
 
           if (diff == NULL)
             {
-              GdkMemoryTextureBuilder *builder;
+              SitMemoryTextureBuilder *builder;
               GBytes *bytes;
 
               stride_diff = 4 * width * sizeof (float);
               buf_diff = g_malloc0_n (stride_diff, height);
               bytes = g_bytes_new_take (buf_diff, stride_diff * height);
-              builder = gdk_memory_texture_builder_new ();
-              gdk_memory_texture_builder_set_width (builder, width);
-              gdk_memory_texture_builder_set_height (builder, height);
-              gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED);
-              gdk_memory_texture_builder_set_color_state (builder, color_state);
-              gdk_memory_texture_builder_set_bytes (builder, bytes);
-              gdk_memory_texture_builder_set_stride (builder, stride_diff);
-              diff = gdk_memory_texture_builder_build (builder);
+              builder = sit_memory_texture_builder_new ();
+              sit_memory_texture_builder_set_width (builder, width);
+              sit_memory_texture_builder_set_height (builder, height);
+              sit_memory_texture_builder_set_format (builder, SIT_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED);
+              sit_memory_texture_builder_set_color_state (builder, color_state);
+              sit_memory_texture_builder_set_bytes (builder, bytes);
+              sit_memory_texture_builder_set_stride (builder, stride_diff);
+              diff = sit_memory_texture_builder_build (builder);
               g_object_unref (builder);
               row = (float *) (buf_diff + y * stride_diff);
             }
@@ -290,41 +290,41 @@ buffer_diff_float (GdkColorState *color_state,
   return diff;
 }
 
-GdkTexture *
-reftest_compare_textures (GdkTexture *texture1,
-                          GdkTexture *texture2)
+SitTexture *
+reftest_compare_textures (SitTexture *texture1,
+                          SitTexture *texture2)
 {
   int w, h, stride;
   guchar *data1, *data2;
-  GdkTextureDownloader *downloader;
-  GdkColorState *color_state;
-  GdkTexture *diff;
+  SitTextureDownloader *downloader;
+  SitColorState *color_state;
+  SitTexture *diff;
   gboolean high_depth;
   
-  w = MAX (gdk_texture_get_width (texture1), gdk_texture_get_width (texture2));
-  h = MAX (gdk_texture_get_height (texture1), gdk_texture_get_height (texture2));
-  color_state = gdk_texture_get_color_state (texture1);
+  w = MAX (sit_texture_get_width (texture1), sit_texture_get_width (texture2));
+  h = MAX (sit_texture_get_height (texture1), sit_texture_get_height (texture2));
+  color_state = sit_texture_get_color_state (texture1);
 
-  downloader = gdk_texture_downloader_new (texture1);
-  gdk_texture_downloader_set_color_state (downloader, color_state);
-  high_depth = memory_format_is_high_depth (gdk_texture_get_format (texture1)) ||
-               memory_format_is_high_depth (gdk_texture_get_format (texture1));
+  downloader = sit_texture_downloader_new (texture1);
+  sit_texture_downloader_set_color_state (downloader, color_state);
+  high_depth = memory_format_is_high_depth (sit_texture_get_format (texture1)) ||
+               memory_format_is_high_depth (sit_texture_get_format (texture1));
   if (high_depth)
     {
-      gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED);
+      sit_texture_downloader_set_format (downloader, SIT_MEMORY_R32G32B32A32_FLOAT_PREMULTIPLIED);
       stride = w *  4 * sizeof (float);
     }
   else
     {
-      gdk_texture_downloader_set_format (downloader, GDK_MEMORY_DEFAULT);
+      sit_texture_downloader_set_format (downloader, SIT_MEMORY_DEFAULT);
       stride = w *  4 * sizeof (float);
     }
 
   data1 = g_malloc_n (stride, h);
-  gdk_texture_downloader_download_into (downloader, data1, stride);
+  sit_texture_downloader_download_into (downloader, data1, stride);
   data2 = g_malloc_n (stride, h);
-  gdk_texture_downloader_set_texture (downloader, texture2);
-  gdk_texture_downloader_download_into (downloader, data2, stride);
+  sit_texture_downloader_set_texture (downloader, texture2);
+  sit_texture_downloader_download_into (downloader, data2, stride);
 
   if (high_depth)
     {

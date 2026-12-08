@@ -18,7 +18,7 @@
 #pragma once
 
 #include <glib-object.h>
-#include <gsk/gsk.h>
+#include <sit/render.h>
 
 #include <sit/sitenums.h>
 

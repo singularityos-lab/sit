@@ -98,7 +98,7 @@ struct _SitATContext
   SitAccessible *accessible;
   SitAccessible *accessible_parent;
   SitAccessible *next_accessible_sibling;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   SitAccessibleAttributeSet *states;
   SitAccessibleAttributeSet *properties;
@@ -152,11 +152,11 @@ struct _SitATContextClass
 SitATContext *          sit_at_context_clone                    (SitATContext          *self,
                                                                  SitAccessibleRole      role,
                                                                  SitAccessible         *accessible,
-                                                                 GdkDisplay            *display);
+                                                                 SitDisplay            *display);
 
 void                    sit_at_context_set_display              (SitATContext          *self,
-                                                                 GdkDisplay            *display);
-GdkDisplay *            sit_at_context_get_display              (SitATContext          *self);
+                                                                 SitDisplay            *display);
+SitDisplay *            sit_at_context_get_display              (SitATContext          *self);
 void                    sit_at_context_set_accessible_role      (SitATContext          *self,
                                                                  SitAccessibleRole      role);
 

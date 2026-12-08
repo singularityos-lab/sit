@@ -41,8 +41,8 @@
 #include "sitscale.h"
 #include "sitwindow.h"
 #include "sitlistbox.h"
-#include "gskdebugprivate.h"
-#include "gskrendererprivate.h"
+#include "sitrenderdebugprivate.h"
+#include "sitrendererprivate.h"
 #include "sitnative.h"
 #include "sitbinlayout.h"
 #include "siteditable.h"
@@ -51,15 +51,15 @@
 #include "sitlabel.h"
 #include "sittypebuiltins.h"
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
-#include "wayland/gdkdisplay-wayland.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
+#include "wayland/sitdisplay-wayland.h"
 #endif
-#ifdef GDK_WINDOWING_BROADWAY
-#include "broadway/gdkbroadway.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "broadway/sitbroadway.h"
 #endif
 
-#include "gdk/gdkdebugprivate.h"
+#include "sit/display/sitdisplaydebugprivate.h"
 
 #define EPSILON               1e-10
 
@@ -109,7 +109,7 @@ struct _SitInspectorVisual
   SitInspectorOverlay *a11y_overlay;
   SitInspectorOverlay *subsurface_overlay;
 
-  GdkDisplay *display;
+  SitDisplay *display;
   SitSettings *settings;
 };
 
@@ -196,7 +196,7 @@ get_font_scale (SitInspectorVisual *vis)
 {
   int dpi_int;
 
-  g_object_get (vis->settings, "gtk-xft-dpi", &dpi_int, NULL);
+  g_object_get (vis->settings, "sit-xft-dpi", &dpi_int, NULL);
 
   return dpi_int / get_dpi_ratio (vis);
 }
@@ -209,7 +209,7 @@ update_font_scale (SitInspectorVisual *vis,
                    gboolean            write_back)
 {
   if (write_back)
-    g_object_set (vis->settings, "gtk-xft-dpi", (int)(factor * get_dpi_ratio (vis)), NULL);
+    g_object_set (vis->settings, "sit-xft-dpi", (int)(factor * get_dpi_ratio (vis)), NULL);
 
   if (update_adjustment)
     sit_adjustment_set_value (vis->font_scale_adjustment, factor);
@@ -238,7 +238,7 @@ get_font_rendering (SitInspectorVisual *vis)
 {
   SitFontRendering font_rendering;
 
-  g_object_get (vis->settings, "gtk-font-rendering", &font_rendering, NULL);
+  g_object_get (vis->settings, "sit-font-rendering", &font_rendering, NULL);
 
   return font_rendering;
 }
@@ -250,7 +250,7 @@ update_font_rendering (SitInspectorVisual *vis,
   if (get_font_rendering (vis) == font_rendering)
     return;
 
-  g_object_set (vis->settings, "gtk-font-rendering", font_rendering, NULL);
+  g_object_set (vis->settings, "sit-font-rendering", font_rendering, NULL);
 }
 
 static void
@@ -416,18 +416,18 @@ cairo_activate (SitSwitch          *sw,
   if (iw == NULL)
     return;
 
-  flags = gsk_get_debug_flags ();
+  flags = sit_render_get_debug_flags ();
   if (active)
-    flags = flags | GSK_DEBUG_CAIRO;
+    flags = flags | SIT_RENDER_DEBUG_CAIRO;
   else
-    flags = flags & ~GSK_DEBUG_CAIRO;
-  gsk_set_debug_flags (flags);
+    flags = flags & ~SIT_RENDER_DEBUG_CAIRO;
+  sit_render_set_debug_flags (flags);
 
   toplevels = sit_window_list_toplevels ();
   for (l = toplevels; l; l = l->next)
     {
       SitWidget *toplevel = l->data;
-      GskRenderer *renderer;
+      SitRenderer *renderer;
 
       if ((SitRoot *)toplevel == sit_widget_get_root (SIT_WIDGET (sw))) /* skip the inspector */
         continue;
@@ -436,7 +436,7 @@ cairo_activate (SitSwitch          *sw,
       if (!renderer)
         continue;
 
-      gsk_renderer_set_debug_flags (renderer, flags);
+      sit_renderer_set_debug_flags (renderer, flags);
     }
   g_list_free (toplevels);
 
@@ -546,7 +546,7 @@ focus_activate (SitSwitch          *sw,
 }
 
 static void
-fill_gtk (const char *path,
+fill_sit (const char *path,
           GHashTable  *t)
 {
   const char *dir_entry;
@@ -557,7 +557,7 @@ fill_gtk (const char *path,
 
   while ((dir_entry = g_dir_read_name (dir)))
     {
-      char *filename = g_build_filename (path, dir_entry, "gtk-4.0", "gtk.css", NULL);
+      char *filename = g_build_filename (path, dir_entry, "sit-1", "sit.css", NULL);
 
       if (g_file_test (filename, G_FILE_TEST_IS_REGULAR) &&
           !g_hash_table_contains (t, dir_entry))
@@ -627,7 +627,7 @@ init_theme (SitInspectorVisual *vis)
 
   t = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   /* Builtin themes */
-  builtin_themes = g_resources_enumerate_children ("/org/gtk/libgtk/theme", 0, NULL);
+  builtin_themes = g_resources_enumerate_children ("/org/sinty/sit/theme", 0, NULL);
   for (i = 0; builtin_themes[i] != NULL; i++)
     {
       if (g_str_has_suffix (builtin_themes[i], "/"))
@@ -636,22 +636,22 @@ init_theme (SitInspectorVisual *vis)
   g_strfreev (builtin_themes);
 
   path = _sit_get_theme_dir ();
-  fill_gtk (path, t);
+  fill_sit (path, t);
   g_free (path);
 
   path = g_build_filename (g_get_user_data_dir (), "themes", NULL);
-  fill_gtk (path, t);
+  fill_sit (path, t);
   g_free (path);
 
   path = g_build_filename (g_get_home_dir (), ".themes", NULL);
-  fill_gtk (path, t);
+  fill_sit (path, t);
   g_free (path);
 
   dirs = g_get_system_data_dirs ();
   for (i = 0; dirs[i]; i++)
     {
       path = g_build_filename (dirs[i], "themes", NULL);
-      fill_gtk (path, t);
+      fill_sit (path, t);
       g_free (path);
     }
 
@@ -669,7 +669,7 @@ init_theme (SitInspectorVisual *vis)
 
   sit_drop_down_set_model (SIT_DROP_DOWN (vis->theme_combo), G_LIST_MODEL (names));
 
-  g_object_bind_property_full (vis->settings, "gtk-theme-name",
+  g_object_bind_property_full (vis->settings, "sit-theme-name",
                                vis->theme_combo, "selected",
                                G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE,
                                theme_to_pos, pos_to_theme, names, (GDestroyNotify)g_object_unref);
@@ -690,7 +690,7 @@ init_theme (SitInspectorVisual *vis)
 static void
 init_colorscheme (SitInspectorVisual *vis)
 {
-  g_object_bind_property (vis->settings, "gtk-interface-color-scheme",
+  g_object_bind_property (vis->settings, "sit-interface-color-scheme",
                           vis->color_scheme_combo, "selected",
                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
 }
@@ -698,7 +698,7 @@ init_colorscheme (SitInspectorVisual *vis)
 static void
 init_contrast (SitInspectorVisual *vis)
 {
-  g_object_bind_property (vis->settings, "gtk-interface-contrast",
+  g_object_bind_property (vis->settings, "sit-interface-contrast",
                           vis->contrast_combo, "selected",
                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
 }
@@ -706,7 +706,7 @@ init_contrast (SitInspectorVisual *vis)
 static void
 init_reduced_motion (SitInspectorVisual *vis)
 {
-  g_object_bind_property (vis->settings, "gtk-interface-reduced-motion",
+  g_object_bind_property (vis->settings, "sit-interface-reduced-motion",
                           vis->motion_combo, "selected",
                           G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
 }
@@ -780,7 +780,7 @@ init_icons (SitInspectorVisual *vis)
 
   sit_drop_down_set_model (SIT_DROP_DOWN (vis->icon_combo), G_LIST_MODEL (names));
 
-  g_object_bind_property_full (vis->settings, "gtk-icon-theme-name",
+  g_object_bind_property_full (vis->settings, "sit-icon-theme-name",
                                vis->icon_combo, "selected",
                                G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE,
                                theme_to_pos, pos_to_theme, names, (GDestroyNotify)g_object_unref);
@@ -854,14 +854,14 @@ init_cursors (SitInspectorVisual *vis)
 
   sit_drop_down_set_model (SIT_DROP_DOWN (vis->cursor_combo), G_LIST_MODEL (names));
 
-  g_object_bind_property_full (vis->settings, "gtk-cursor-theme-name",
+  g_object_bind_property_full (vis->settings, "sit-cursor-theme-name",
                                vis->cursor_combo, "selected",
                                G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE,
                                theme_to_pos, pos_to_theme, names, (GDestroyNotify)g_object_unref);
 
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (vis->display) &&
-      GDK_WAYLAND_DISPLAY (vis->display)->cursor_shape != NULL)
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (vis->display) &&
+      SIT_WAYLAND_DISPLAY (vis->display)->cursor_shape != NULL)
     {
       SitWidget *row;
 
@@ -880,7 +880,7 @@ cursor_size_changed (SitAdjustment *adjustment, SitInspectorVisual *vis)
   int size;
 
   size = sit_adjustment_get_value (adjustment);
-  g_object_set (vis->settings, "gtk-cursor-theme-size", size, NULL);
+  g_object_set (vis->settings, "sit-cursor-theme-size", size, NULL);
 }
 
 static void
@@ -888,7 +888,7 @@ init_cursor_size (SitInspectorVisual *vis)
 {
   int size;
 
-  g_object_get (vis->settings, "gtk-cursor-theme-size", &size, NULL);
+  g_object_get (vis->settings, "sit-cursor-theme-size", &size, NULL);
   if (size == 0)
     size = 32;
 
@@ -896,9 +896,9 @@ init_cursor_size (SitInspectorVisual *vis)
   g_signal_connect (vis->cursor_size_adjustment, "value-changed",
                     G_CALLBACK (cursor_size_changed), vis);
 
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (vis->display) &&
-      GDK_WAYLAND_DISPLAY (vis->display)->cursor_shape != NULL)
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (vis->display) &&
+      SIT_WAYLAND_DISPLAY (vis->display)->cursor_shape != NULL)
     {
       SitWidget *row;
 
@@ -948,7 +948,7 @@ name_from_desc (GBinding     *binding,
 static void
 init_font (SitInspectorVisual *vis)
 {
-  g_object_bind_property_full (vis->settings, "gtk-font-name",
+  g_object_bind_property_full (vis->settings, "sit-font-name",
                                vis->font_button, "font-desc",
                                G_BINDING_BIDIRECTIONAL|G_BINDING_SYNC_CREATE,
                                name_to_desc,
@@ -986,7 +986,7 @@ init_font_rendering (SitInspectorVisual *vis)
 static void
 init_animation (SitInspectorVisual *vis)
 {
-  g_object_bind_property (vis->settings, "gtk-enable-animations",
+  g_object_bind_property (vis->settings, "sit-enable-animations",
                           vis->animation_switch, "active",
                           G_BINDING_BIDIRECTIONAL|G_BINDING_SYNC_CREATE);
 }
@@ -1248,7 +1248,7 @@ sit_inspector_visual_class_init (SitInspectorVisualClass *klass)
 
   widget_class->unroot = sit_inspector_visual_unroot;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/visual.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/visual.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorVisual, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorVisual, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorVisual, direction_combo);
@@ -1297,7 +1297,7 @@ sit_inspector_visual_class_init (SitInspectorVisualClass *klass)
 
 void
 sit_inspector_visual_set_display (SitInspectorVisual *vis,
-                                  GdkDisplay         *display)
+                                  SitDisplay         *display)
 {
   vis->display = display;
   vis->settings = sit_settings_get_for_display (display);

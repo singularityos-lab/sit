@@ -21,7 +21,7 @@
 
 #include "sit/sitcssimageurlprivate.h"
 #include "sit/sitcssvalueprivate.h"
-#include "gsk/gsktypes.h"
+#include "sit/render/sitrendertypes.h"
 
 G_BEGIN_DECLS
 
@@ -42,7 +42,7 @@ struct _SitCssImageRecolor
   GFile *file;
   SitCssValue *color;
   SitCssValue *palette;
-  GskRenderNode *node;
+  SitRenderNode *node;
   double width;
   double height;
   gboolean single_path;

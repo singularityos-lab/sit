@@ -27,7 +27,7 @@ G_DEFINE_ABSTRACT_TYPE (SitInspectorOverlay, sit_inspector_overlay, G_TYPE_OBJEC
 static void
 sit_inspector_overlay_default_snapshot (SitInspectorOverlay *self,
                                         SitSnapshot         *snapshot,
-                                        GskRenderNode       *node,
+                                        SitRenderNode       *node,
                                         SitWidget           *widget)
 {
 }
@@ -52,7 +52,7 @@ sit_inspector_overlay_init (SitInspectorOverlay *self)
 void
 sit_inspector_overlay_snapshot (SitInspectorOverlay *self,
                                 SitSnapshot         *snapshot,
-                                GskRenderNode       *node,
+                                SitRenderNode       *node,
                                 SitWidget           *widget)
 {
   sit_snapshot_push_debug (snapshot, "%s %p", G_OBJECT_TYPE_NAME (self), self);

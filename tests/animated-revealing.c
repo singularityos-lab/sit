@@ -67,7 +67,7 @@ main(int argc, char **argv)
 
   cssprovider = sit_css_provider_new ();
   sit_css_provider_load_from_string (cssprovider, "* { padding: 2px; text-shadow: 5px 5px 2px grey; }");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (cssprovider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 

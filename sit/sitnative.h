@@ -23,32 +23,32 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwidget.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_NATIVE               (sit_native_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_INTERFACE (SitNative, sit_native, SIT, NATIVE, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_native_realize         (SitNative *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_native_unrealize       (SitNative *self);
 
-GDK_AVAILABLE_IN_ALL
-SitNative * sit_native_get_for_surface (GdkSurface *surface);
+SIT_AVAILABLE_IN_ALL
+SitNative * sit_native_get_for_surface (SitSurface *surface);
 
-GDK_AVAILABLE_IN_ALL
-GdkSurface *sit_native_get_surface     (SitNative *self);
+SIT_AVAILABLE_IN_ALL
+SitSurface *sit_native_get_surface     (SitNative *self);
 
-GDK_AVAILABLE_IN_ALL
-GskRenderer *sit_native_get_renderer   (SitNative *self);
+SIT_AVAILABLE_IN_ALL
+SitRenderer *sit_native_get_renderer   (SitNative *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_native_get_surface_transform (SitNative *self,
                                                double    *x,
                                                double    *y);

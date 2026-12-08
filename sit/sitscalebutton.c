@@ -29,7 +29,7 @@
  * Modified by the GTK+ Team and others 2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -66,7 +66,7 @@
  * Provides a button which pops up a scale widget.
  *
  * This kind of widget is commonly used for volume controls in multimedia
- * applications, and GTK provides a [class@Sit.VolumeButton] subclass that
+ * applications, and SIT provides a [class@Sit.VolumeButton] subclass that
  * is tailored for this use case.
  *
  * # Shortcuts and Gestures
@@ -353,34 +353,34 @@ sit_scale_button_class_init (SitScaleButtonClass *klass)
 
   /* Key bindings */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, 0,
+                                       SIT_KEY_space, 0,
 				       "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, 0,
+                                       SIT_KEY_KP_Space, 0,
 				       "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Return, 0,
+                                       SIT_KEY_Return, 0,
 				       "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_ISO_Enter, 0,
+                                       SIT_KEY_ISO_Enter, 0,
 				       "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Enter, 0,
+                                       SIT_KEY_KP_Enter, 0,
 				       "popup",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
 				       "popdown",
                                        NULL);
 
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitscalebutton.ui");
+					       "/org/sinty/sit/ui/sitscalebutton.ui");
 
   sit_widget_class_bind_template_child_private (widget_class, SitScaleButton, button);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitScaleButton, plus_button);
@@ -958,7 +958,7 @@ sit_scale_button_scroll_controller_scroll (SitEventControllerScroll *scroll,
 
   sit_scale_button_set_value (button, d);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 /*

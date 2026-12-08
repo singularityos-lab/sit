@@ -38,68 +38,68 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitColumnViewColumn, g_object_unref)
 
 typedef struct _SitColumnViewColumnClass SitColumnViewColumnClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_column_view_column_get_type                 (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitColumnViewColumn *   sit_column_view_column_new                      (const char             *title,
                                                                          SitListItemFactory     *factory);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitColumnView *         sit_column_view_column_get_column_view          (SitColumnViewColumn    *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_factory              (SitColumnViewColumn    *self,
                                                                          SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *    sit_column_view_column_get_factory              (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_title                (SitColumnViewColumn    *self,
                                                                          const char             *title);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_column_view_column_get_title                (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_sorter               (SitColumnViewColumn    *self,
                                                                          SitSorter              *sorter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSorter *             sit_column_view_column_get_sorter               (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_visible              (SitColumnViewColumn    *self,
                                                                          gboolean                visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_column_view_column_get_visible              (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 
 void                    sit_column_view_column_set_header_menu          (SitColumnViewColumn    *self,
                                                                          GMenuModel             *menu);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel *            sit_column_view_column_get_header_menu          (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_fixed_width          (SitColumnViewColumn    *self,
                                                                          int                     fixed_width);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_column_view_column_get_fixed_width          (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_resizable            (SitColumnViewColumn    *self,
                                                                          gboolean                resizable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_column_view_column_get_resizable            (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_column_view_column_set_expand               (SitColumnViewColumn    *self,
                                                                          gboolean                expand);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_column_view_column_get_expand               (SitColumnViewColumn    *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void                    sit_column_view_column_set_id                   (SitColumnViewColumn    *self,
                                                                          const char             *id);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *            sit_column_view_column_get_id                   (SitColumnViewColumn    *self);
 
 G_END_DECLS

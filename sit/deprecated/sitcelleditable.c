@@ -104,7 +104,7 @@ sit_cell_editable_default_init (SitCellEditableInterface *iface)
 /**
  * sit_cell_editable_start_editing:
  * @cell_editable: A `SitCellEditable`
- * @event: (nullable): The `GdkEvent` that began the editing process, or
+ * @event: (nullable): The `SitEvent` that began the editing process, or
  *   %NULL if editing was initiated programmatically
  *
  * Begins editing on a @cell_editable.
@@ -120,7 +120,7 @@ sit_cell_editable_default_init (SitCellEditableInterface *iface)
  **/
 void
 sit_cell_editable_start_editing (SitCellEditable *cell_editable,
-				 GdkEvent        *event)
+				 SitEvent        *event)
 {
   g_return_if_fail (SIT_IS_CELL_EDITABLE (cell_editable));
 

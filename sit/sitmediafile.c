@@ -35,12 +35,12 @@
  *
  * Implements the `SitMediaStream` interface for files.
  *
- * This provides a simple way to play back video files with GTK.
+ * This provides a simple way to play back video files with SIT.
  *
- * GTK provides a GIO extension point for `SitMediaFile` implementations
+ * SIT provides a GIO extension point for `SitMediaFile` implementations
  * to allow for external implementations using various media frameworks.
  *
- * GTK itself includes an implementation using GStreamer.
+ * SIT itself includes an implementation using GStreamer.
  */
 
 typedef struct _SitMediaFilePrivate SitMediaFilePrivate;
@@ -235,7 +235,7 @@ sit_media_file_get_extension (void)
 
       if (l == NULL)
         {
-          g_error ("GTK was run without any SitMediaFile extension being present. This must not happen.");
+          g_error ("SIT was run without any SitMediaFile extension being present. This must not happen.");
         }
 
       e = l->data;

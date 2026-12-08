@@ -19,19 +19,19 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
 
-#include "gdk/gdk.h"
-#include "gdk/gdkdisplayprivate.h"
-#include "gdk/gdkprofilerprivate.h"
-#include "gdk/gdkdebugprivate.h"
-#include "gsk/gskdebugprivate.h"
-#include "gsk/loaders/gskimageloaderprivate.h"
-#include "gsk/gskprivate.h"
-#include "gsk/gskrendernodeprivate.h"
+#include "sit/display.h"
+#include "sit/display/sitdisplaydisplayprivate.h"
+#include "sit/display/sitprofilerprivate.h"
+#include "sit/display/sitdisplaydebugprivate.h"
+#include "sit/render/sitrenderdebugprivate.h"
+#include "sit/render/loaders/sitimageloaderprivate.h"
+#include "sit/render/sitrenderprivate.h"
+#include "sit/render/sitrendernodeprivate.h"
 #include "sitnative.h"
 
 #include <locale.h>
@@ -69,19 +69,19 @@
 #include "inspector/init.h"
 #include "inspector/window.h"
 
-#include "gdk/gdkeventsprivate.h"
-#include "gdk/gdksurfaceprivate.h"
+#include "sit/display/siteventsprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "gdk/wayland/gdkwaylandprivate.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "sit/display/wayland/sitwaylandprivate.h"
 #endif
 
-#define GDK_ARRAY_ELEMENT_TYPE SitWidget *
-#define GDK_ARRAY_TYPE_NAME SitWidgetStack
-#define GDK_ARRAY_NAME sit_widget_stack
-#define GDK_ARRAY_FREE_FUNC g_object_unref
-#define GDK_ARRAY_PREALLOC 16
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_ELEMENT_TYPE SitWidget *
+#define SIT_ARRAY_TYPE_NAME SitWidgetStack
+#define SIT_ARRAY_NAME sit_widget_stack
+#define SIT_ARRAY_FREE_FUNC g_object_unref
+#define SIT_ARRAY_PREALLOC 16
+#include "sit/display/sitarrayimpl.c"
 
 static SitWindowGroup *sit_main_get_window_group (SitWidget   *widget);
 
@@ -90,7 +90,7 @@ static int sit_initialized = FALSE;
 static GList *current_events = NULL;
 
 typedef struct {
-  GdkDisplay *display;
+  SitDisplay *display;
   guint flags;
 } DisplayDebugFlags;
 
@@ -106,12 +106,12 @@ DisplayDebugFlags debug_flags[N_DEBUG_DISPLAYS];
 gboolean any_display_debug_flags_set = FALSE;
 
 SitDebugFlags
-sit_get_display_debug_flags (GdkDisplay *display)
+sit_get_display_debug_flags (SitDisplay *display)
 {
   int i;
 
   if (display == NULL)
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
   for (i = 0; i < N_DEBUG_DISPLAYS; i++)
     {
@@ -130,21 +130,21 @@ sit_get_any_display_debug_flag_set (void)
 
 static const struct {
   SitDebugFlags widget_flag;
-  GskDebugFlags render_flag;
+  SitRenderDebugFlags render_flag;
 } render_debug_flags[] = {
-  { SIT_DEBUG_SNAPSHOT, GSK_DEBUG_SNAPSHOT },
-  { SIT_DEBUG_ICONTHEME, GSK_DEBUG_ICONTHEME },
-  { SIT_DEBUG_ICONFALLBACK, GSK_DEBUG_ICONFALLBACK },
+  { SIT_DEBUG_SNAPSHOT, SIT_RENDER_DEBUG_SNAPSHOT },
+  { SIT_DEBUG_ICONTHEME, SIT_RENDER_DEBUG_ICONTHEME },
+  { SIT_DEBUG_ICONFALLBACK, SIT_RENDER_DEBUG_ICONFALLBACK },
 };
 
 static void
 sync_render_debug_flags (void)
 {
-  static GskDebugFlags synced = 0;
+  static SitRenderDebugFlags synced = 0;
   SitDebugFlags widget_flags = sit_get_debug_flags ();
-  GskDebugFlags flags = gsk_get_debug_flags ();
-  GskDebugFlags wanted = 0;
-  GskDebugFlags updated;
+  SitRenderDebugFlags flags = sit_render_get_debug_flags ();
+  SitRenderDebugFlags wanted = 0;
+  SitRenderDebugFlags updated;
 
   for (gsize i = 0; i < G_N_ELEMENTS (render_debug_flags); i++)
     {
@@ -156,11 +156,11 @@ sync_render_debug_flags (void)
   synced = wanted & ~(flags & ~synced);
 
   if (updated != flags)
-    gsk_set_debug_flags (updated);
+    sit_render_set_debug_flags (updated);
 }
 
 void
-sit_set_display_debug_flags (GdkDisplay    *display,
+sit_set_display_debug_flags (SitDisplay    *display,
                              SitDebugFlags  flags)
 {
   int i;
@@ -185,18 +185,18 @@ sit_set_display_debug_flags (GdkDisplay    *display,
 /**
  * sit_get_debug_flags:
  *
- * Returns the GTK debug flags that are currently active.
+ * Returns the SIT debug flags that are currently active.
  *
- * This function is intended for GTK modules that want
- * to adjust their debug output based on GTK debug flags.
+ * This function is intended for SIT modules that want
+ * to adjust their debug output based on SIT debug flags.
  *
- * Returns: the GTK debug flags.
+ * Returns: the SIT debug flags.
  */
 SitDebugFlags
 sit_get_debug_flags (void)
 {
   if (sit_get_any_display_debug_flag_set ())
-    return sit_get_display_debug_flags (gdk_display_get_default ());
+    return sit_get_display_debug_flags (sit_display_get_default ());
 
   return 0;
 }
@@ -205,15 +205,15 @@ sit_get_debug_flags (void)
  * sit_set_debug_flags:
  * @flags: the debug flags to set
  *
- * Sets the GTK debug flags.
+ * Sets the SIT debug flags.
  */
 void
 sit_set_debug_flags (SitDebugFlags flags)
 {
-  sit_set_display_debug_flags (gdk_display_get_default (), flags);
+  sit_set_display_debug_flags (sit_display_get_default (), flags);
 }
 
-static const GdkDebugKey sit_debug_keys[] = {
+static const SitDebugKey sit_debug_keys[] = {
   { "keybindings", SIT_DEBUG_KEYBINDINGS, "Information about keyboard shortcuts" },
   { "modules", SIT_DEBUG_MODULES, "Information about modules and extensions" },
   { "icontheme", SIT_DEBUG_ICONTHEME, "Information about icon themes" },
@@ -227,7 +227,7 @@ static const GdkDebugKey sit_debug_keys[] = {
   { "builder-trace", SIT_DEBUG_BUILDER_TRACE, "Trace SitBuilder operation" },
   { "builder-objects", SIT_DEBUG_BUILDER_OBJECTS, "Log unused SitBuilder objects" },
   { "no-css-cache", SIT_DEBUG_NO_CSS_CACHE, "Disable style property cache" },
-  { "interactive", SIT_DEBUG_INTERACTIVE, "Enable the GTK inspector" },
+  { "interactive", SIT_DEBUG_INTERACTIVE, "Enable the SIT inspector" },
   { "touch-ui", SIT_DEBUG_TOUCHSCREEN, "Show touch ui elements for pointer events" },
   { "snapshot", SIT_DEBUG_SNAPSHOT, "Generate debug render nodes" },
   { "accessibility", SIT_DEBUG_A11Y, "Information about accessibility state changes" },
@@ -239,7 +239,7 @@ static const GdkDebugKey sit_debug_keys[] = {
 };
 
 /* This checks to see if the process is running suid or sgid
- * at the current time. If so, we don’t allow GTK to be initialized.
+ * at the current time. If so, we don’t allow SIT to be initialized.
  * This is meant to be a mild check - we only error out if we
  * can prove the programmer is doing something wrong, not if
  * they could be doing something wrong. For this reason, we
@@ -267,10 +267,10 @@ check_setugid (void)
       rgid != egid || rgid != sgid)
     {
       g_warning ("This process is currently running setuid or setgid.\n"
-                 "This is not a supported use of GTK. You must create a helper\n"
+                 "This is not a supported use of SIT. You must create a helper\n"
                  "program instead. For further details, see:\n\n"
                  "    http://www.gtk.org/setuid.html\n\n"
-                 "Refusing to initialize GTK.");
+                 "Refusing to initialize SIT.");
       exit (1);
     }
   return TRUE;
@@ -301,9 +301,9 @@ sit_disable_setlocale (void)
 /**
  * sit_disable_portals:
  *
- * Prevents GTK from using portals.
+ * Prevents SIT from using portals.
  *
- * This is equivalent to setting `GDK_DEBUG=no-portals` in the environment.
+ * This is equivalent to setting `SIT_DISPLAY_NOTE=no-portals` in the environment.
  *
  * This should only be used in portal implementations, apps must not call it.
  *
@@ -315,7 +315,7 @@ sit_disable_portals (void)
   if (pre_initialized)
     g_warning ("sit_disable_portals() must be called before sit_init()");
 
-  gdk_disable_all_portals ();
+  sit_disable_all_portals ();
 }
 
 
@@ -324,7 +324,7 @@ sit_disable_portals (void)
  * @portal_interfaces: (array zero-terminated=1) (not nullable):
  *     a %NULL-terminated array of portal interface names to disable
  *
- * Prevents GTK from using the specified portals.
+ * Prevents SIT from using the specified portals.
  *
  * This should only be used in portal implementations, apps must not call it.
  *
@@ -336,7 +336,7 @@ sit_disable_portal_interfaces (const char **portal_interfaces)
   if (pre_initialized)
     g_warning ("sit_disable_portal_interfaces() must be called before sit_init()");
 
-  gdk_disable_portals (portal_interfaces);
+  sit_display_disable_portals (portal_interfaces);
 }
 
 #ifdef G_PLATFORM_WIN32
@@ -388,7 +388,7 @@ _sit_module_has_mixed_deps (GModule *module_to_check)
   return result;
 }
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 static void
 prepare_wayland_socket (void)
 {
@@ -409,7 +409,7 @@ prepare_wayland_socket (void)
         }
 
       unsetenv ("WAYLAND_SOCKET");
-      gdk_wayland_set_wayland_socket (wayland_socket_fd);
+      sit_wayland_set_wayland_socket (wayland_socket_fd);
     }
 }
 #endif
@@ -426,17 +426,17 @@ do_pre_parse_initialization (void)
   pre_initialized = TRUE;
 
   if (_sit_module_has_mixed_deps (NULL))
-    g_error ("GTK 2/3 symbols detected. Using GTK 2/3 and GTK 4 in the same process is not supported");
+    g_error ("SIT 2/3 symbols detected. Using SIT 2/3 and SIT 4 in the same process is not supported");
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
   prepare_wayland_socket ();
 #endif
 
-  gdk_pre_parse ();
+  sit_pre_parse ();
 
-  debug_flags[0].flags = gdk_parse_debug_var ("SIT_DEBUG",
-      "SIT_DEBUG can be set to values that make GTK print out different\n"
-      "types of debugging information or change the behavior of GTK for\n"
+  debug_flags[0].flags = sit_parse_debug_var ("SIT_DEBUG",
+      "SIT_DEBUG can be set to values that make SIT print out different\n"
+      "types of debugging information or change the behavior of SIT for\n"
       "debugging purposes.\n",
       sit_debug_keys,
       G_N_ELEMENTS (sit_debug_keys));
@@ -466,22 +466,22 @@ gettext_initialization (void)
 }
 
 static void
-default_display_notify_cb (GdkDisplayManager *dm)
+default_display_notify_cb (SitDisplayManager *dm)
 {
-  debug_flags[0].display = gdk_display_get_default ();
+  debug_flags[0].display = sit_display_get_default ();
 }
 
 static void
 do_post_parse_initialization (void)
 {
-  GdkDisplayManager *display_manager;
+  SitDisplayManager *display_manager;
   SitTextDirection text_dir;
   gint64 before G_GNUC_UNUSED;
 
   if (sit_initialized)
     return;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   gettext_initialization ();
 
@@ -500,28 +500,28 @@ do_post_parse_initialization (void)
 
   sit_widget_set_default_direction (text_dir);
 
-  gdk_event_init_types ();
+  sit_event_init_types ();
 
-  gsk_ensure_resources ();
-  gsk_image_content_init ();
-  gsk_render_node_init_types ();
+  sit_render_ensure_resources ();
+  sit_image_content_init ();
+  sit_render_node_init_types ();
   _sit_ensure_resources ();
 
-  gdk_profiler_end_mark (before, "Basic initialization", NULL);
+  sit_profiler_end_mark (before, "Basic initialization", NULL);
 
   sit_initialized = TRUE;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
   sit_print_backends_init ();
   sit_im_modules_init ();
   sit_media_file_extension_init ();
-  gdk_profiler_end_mark (before, "Init modules", NULL);
+  sit_profiler_end_mark (before, "Init modules", NULL);
 
-  before = GDK_PROFILER_CURRENT_TIME;
-  display_manager = gdk_display_manager_get ();
-  if (gdk_display_manager_get_default_display (display_manager) != NULL)
+  before = SIT_PROFILER_CURRENT_TIME;
+  display_manager = sit_display_manager_get ();
+  if (sit_display_manager_get_default_display (display_manager) != NULL)
     default_display_notify_cb (display_manager);
-  gdk_profiler_end_mark (before, "Create display", NULL);
+  sit_profiler_end_mark (before, "Create display", NULL);
 
   g_signal_connect (display_manager, "notify::default-display",
                     G_CALLBACK (default_display_notify_cb),
@@ -537,7 +537,7 @@ do_post_parse_initialization (void)
 /**
  * sit_init_check:
  *
- * Initializes GTK.
+ * Initializes SIT.
  *
  * This function does the same work as [func@Sit.init] with only a
  * single change: It does not terminate the program if the windowing
@@ -558,7 +558,7 @@ sit_init_check (void)
   if (sit_initialized)
     return TRUE;
 
-  if (gdk_profiler_is_running ())
+  if (sit_profiler_is_running ())
     g_info ("Profiling is active");
 
   gettext_initialization ();
@@ -569,7 +569,7 @@ sit_init_check (void)
   do_pre_parse_initialization ();
   do_post_parse_initialization ();
 
-  ret = gdk_display_open_default () != NULL;
+  ret = sit_display_open_default () != NULL;
 
   if (ret && (sit_get_debug_flags () & SIT_DEBUG_INTERACTIVE))
     sit_window_set_interactive_debugging (TRUE);
@@ -584,24 +584,24 @@ sit_init_check (void)
 /**
  * sit_init:
  *
- * Initializes GTK.
+ * Initializes SIT.
  *
- * This function must be called before using any other GTK functions
+ * This function must be called before using any other SIT functions
  * in your GUI applications.
  *
  * It will initialize everything needed to operate the toolkit. In particular,
- * it will open the default display (see [func@Gdk.Display.get_default]).
+ * it will open the default display (see [func@Sit.Display.get_default]).
  *
  * If you are using [class@Sit.Application], you usually don't have to call this
  * function; the [vfunc@Gio.Application.startup] handler does it for you. Though,
  * if you are using `GApplication` methods that will be invoked before `startup`,
- * such as `local_command_line`, you may need to initialize GTK explicitly.
+ * such as `local_command_line`, you may need to initialize SIT explicitly.
  *
  * This function will terminate your program if it was unable to initialize
  * the windowing system for some reason. If you want your program to fall back
  * to a textual interface, call [func@Sit.init_check] instead.
  *
- * GTK calls `signal (SIGPIPE, SIG_IGN)` during initialization, to ignore
+ * SIT calls `signal (SIGPIPE, SIG_IGN)` during initialization, to ignore
  * SIGPIPE signals, since these are almost never wanted in graphical
  * applications. If you do need to handle SIGPIPE for some reason, reset
  * the handler after sit_init(), but notice that other libraries (e.g.
@@ -621,7 +621,7 @@ sit_init (void)
 /**
  * sit_is_initialized:
  *
- * Returns whether GTK has been initialized.
+ * Returns whether SIT has been initialized.
  *
  * See [func@Sit.init].
  *
@@ -645,12 +645,12 @@ sit_is_initialized (void)
  * `setlocale()` and will default to setting the `SIT_TEXT_DIR_LTR`
  * direction otherwise. `SIT_TEXT_DIR_NONE` will never be returned.
  *
- * GTK sets the default text direction according to the locale during
+ * SIT sets the default text direction according to the locale during
  * [func@Sit.init], and you should normally use [method@Sit.Widget.get_direction]
  * or [func@Sit.Widget.get_default_direction] to obtain the current direction.
  *
  * This function is only needed rare cases when the locale is
- * changed after GTK has already been initialized. In this case,
+ * changed after SIT has already been initialized. In this case,
  * you can use it to update the default text direction as follows:
  *
  * ```c
@@ -712,7 +712,7 @@ sit_get_locale_direction (void)
  * application.
  *
  * The default language is derived from the current
- * locale. It determines, for example, whether GTK uses
+ * locale. It determines, for example, whether SIT uses
  * the right-to-left or left-to-right text direction.
  *
  * This function is equivalent to [func@Pango.Language.get_default].
@@ -740,7 +740,7 @@ clipboard_store_finished (GObject      *source,
   ClipboardStore *store;
   GError *error = NULL;
 
-  if (!gdk_clipboard_store_finish (GDK_CLIPBOARD (source), result, &error))
+  if (!sit_clipboard_store_finish (SIT_CLIPBOARD (source), result, &error))
     {
       if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
         {
@@ -773,7 +773,7 @@ sit_main_sync (void)
   GCancellable *cancel;
 
   /* Try storing all clipboard data we have */
-  displays = gdk_display_manager_list_displays (gdk_display_manager_get ());
+  displays = sit_display_manager_list_displays (sit_display_manager_get ());
   if (displays == NULL)
     return;
 
@@ -781,10 +781,10 @@ sit_main_sync (void)
 
   for (l = displays; l; l = l->next)
     {
-      GdkDisplay *display = l->data;
-      GdkClipboard *clipboard = gdk_display_get_clipboard (display);
+      SitDisplay *display = l->data;
+      SitClipboard *clipboard = sit_display_get_clipboard (display);
 
-      gdk_clipboard_store_async (clipboard,
+      sit_clipboard_store_async (clipboard,
                                  G_PRIORITY_HIGH,
                                  cancel,
                                  clipboard_store_finished,
@@ -795,7 +795,7 @@ sit_main_sync (void)
 
   store.store_loop = g_main_loop_new (NULL, TRUE);
   store.timeout_id = g_timeout_add_seconds (10, (GSourceFunc) sync_timed_out_cb, &store);
-  gdk_source_set_static_name_by_id (store.timeout_id, "[gtk] sit_main_sync clipboard store timeout");
+  sit_source_set_static_name_by_id (store.timeout_id, "[sit] sit_main_sync clipboard store timeout");
 
   if (g_main_loop_is_running (store.store_loop))
     g_main_loop_run (store.store_loop);
@@ -809,83 +809,83 @@ sit_main_sync (void)
   _sit_recent_manager_sync ();
 }
 
-static GdkEvent *
-rewrite_event_for_surface (GdkEvent  *event,
-			   GdkSurface *new_surface)
+static SitEvent *
+rewrite_event_for_surface (SitEvent  *event,
+			   SitSurface *new_surface)
 {
-  GdkEventType type;
+  SitEventType type;
   double x = -G_MAXDOUBLE, y = -G_MAXDOUBLE;
   double dx, dy;
 
-  type = gdk_event_get_event_type (event);
+  type = sit_event_get_event_type (event);
 
   switch ((guint) type)
     {
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-      return gdk_button_event_new (type,
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+      return sit_button_event_new (type,
                                    new_surface,
-                                   gdk_event_get_device (event),
-                                   gdk_event_get_device_tool (event),
-                                   gdk_event_get_time (event),
-                                   gdk_event_get_modifier_state (event),
-                                   gdk_button_event_get_button (event),
+                                   sit_event_get_device (event),
+                                   sit_event_get_device_tool (event),
+                                   sit_event_get_time (event),
+                                   sit_event_get_modifier_state (event),
+                                   sit_button_event_get_button (event),
                                    x, y,
-                                   gdk_event_dup_axes (event));
-    case GDK_MOTION_NOTIFY:
-      return gdk_motion_event_new (new_surface,
-                                   gdk_event_get_device (event),
-                                   gdk_event_get_device_tool (event),
-                                   gdk_event_get_time (event),
-                                   gdk_event_get_modifier_state (event),
+                                   sit_event_dup_axes (event));
+    case SIT_MOTION_NOTIFY:
+      return sit_motion_event_new (new_surface,
+                                   sit_event_get_device (event),
+                                   sit_event_get_device_tool (event),
+                                   sit_event_get_time (event),
+                                   sit_event_get_modifier_state (event),
                                    x, y,
-                                   gdk_event_dup_axes (event));
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_CANCEL:
-      return gdk_touch_event_new (type,
-                                  gdk_event_get_event_sequence (event),
+                                   sit_event_dup_axes (event));
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_CANCEL:
+      return sit_touch_event_new (type,
+                                  sit_event_get_event_sequence (event),
                                   new_surface,
-                                  gdk_event_get_device (event),
-                                  gdk_event_get_time (event),
-                                  gdk_event_get_modifier_state (event),
+                                  sit_event_get_device (event),
+                                  sit_event_get_time (event),
+                                  sit_event_get_modifier_state (event),
                                   x, y,
-                                  gdk_event_dup_axes (event),
-                                  gdk_touch_event_get_emulating_pointer (event));
-    case GDK_TOUCHPAD_SWIPE:
-      gdk_touchpad_event_get_deltas (event, &dx, &dy);
-      return gdk_touchpad_event_new_swipe (new_surface,
-                                           gdk_event_get_event_sequence (event),
-                                           gdk_event_get_device (event),
-                                           gdk_event_get_time (event),
-                                           gdk_event_get_modifier_state (event),
-                                           gdk_touchpad_event_get_gesture_phase (event),
+                                  sit_event_dup_axes (event),
+                                  sit_touch_event_get_emulating_pointer (event));
+    case SIT_TOUCHPAD_SWIPE:
+      sit_touchpad_event_get_deltas (event, &dx, &dy);
+      return sit_touchpad_event_new_swipe (new_surface,
+                                           sit_event_get_event_sequence (event),
+                                           sit_event_get_device (event),
+                                           sit_event_get_time (event),
+                                           sit_event_get_modifier_state (event),
+                                           sit_touchpad_event_get_gesture_phase (event),
                                            x, y,
-                                           gdk_touchpad_event_get_n_fingers (event),
+                                           sit_touchpad_event_get_n_fingers (event),
                                            dx, dy);
-    case GDK_TOUCHPAD_PINCH:
-      gdk_touchpad_event_get_deltas (event, &dx, &dy);
-      return gdk_touchpad_event_new_pinch (new_surface,
-                                           gdk_event_get_event_sequence (event),
-                                           gdk_event_get_device (event),
-                                           gdk_event_get_time (event),
-                                           gdk_event_get_modifier_state (event),
-                                           gdk_touchpad_event_get_gesture_phase (event),
+    case SIT_TOUCHPAD_PINCH:
+      sit_touchpad_event_get_deltas (event, &dx, &dy);
+      return sit_touchpad_event_new_pinch (new_surface,
+                                           sit_event_get_event_sequence (event),
+                                           sit_event_get_device (event),
+                                           sit_event_get_time (event),
+                                           sit_event_get_modifier_state (event),
+                                           sit_touchpad_event_get_gesture_phase (event),
                                            x, y,
-                                           gdk_touchpad_event_get_n_fingers (event),
+                                           sit_touchpad_event_get_n_fingers (event),
                                            dx, dy,
-                                           gdk_touchpad_event_get_pinch_scale (event),
-                                           gdk_touchpad_event_get_pinch_angle_delta (event));
-    case GDK_TOUCHPAD_HOLD:
-      return gdk_touchpad_event_new_hold (new_surface,
-                                          gdk_event_get_event_sequence (event),
-                                          gdk_event_get_device (event),
-                                          gdk_event_get_time (event),
-                                          gdk_event_get_modifier_state (event),
-                                          gdk_touchpad_event_get_gesture_phase (event),
+                                           sit_touchpad_event_get_pinch_scale (event),
+                                           sit_touchpad_event_get_pinch_angle_delta (event));
+    case SIT_TOUCHPAD_HOLD:
+      return sit_touchpad_event_new_hold (new_surface,
+                                          sit_event_get_event_sequence (event),
+                                          sit_event_get_device (event),
+                                          sit_event_get_time (event),
+                                          sit_event_get_modifier_state (event),
+                                          sit_touchpad_event_get_gesture_phase (event),
                                           x, y,
-                                          gdk_touchpad_event_get_n_fingers (event));
+                                          sit_touchpad_event_get_n_fingers (event));
     default:
       break;
     }
@@ -900,36 +900,36 @@ rewrite_event_for_surface (GdkEvent  *event,
  * are delivered normally, otherwise, the event is delivered in terms of the
  * grab window.
  */
-static GdkEvent *
-rewrite_event_for_grabs (GdkEvent *event)
+static SitEvent *
+rewrite_event_for_grabs (SitEvent *event)
 {
-  GdkSurface *grab_surface;
+  SitSurface *grab_surface;
   SitWidget *event_widget, *grab_widget;
   gboolean owner_events;
-  GdkDisplay *display;
-  GdkDevice *device;
+  SitDisplay *display;
+  SitDevice *device;
 
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_SCROLL:
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-    case GDK_MOTION_NOTIFY:
-    case GDK_PROXIMITY_IN:
-    case GDK_PROXIMITY_OUT:
-    case GDK_KEY_PRESS:
-    case GDK_KEY_RELEASE:
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_CANCEL:
-    case GDK_TOUCHPAD_SWIPE:
-    case GDK_TOUCHPAD_PINCH:
-    case GDK_TOUCHPAD_HOLD:
-      display = gdk_event_get_display (event);
-      device = gdk_event_get_device (event);
+    case SIT_SCROLL:
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+    case SIT_MOTION_NOTIFY:
+    case SIT_PROXIMITY_IN:
+    case SIT_PROXIMITY_OUT:
+    case SIT_KEY_PRESS:
+    case SIT_KEY_RELEASE:
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_CANCEL:
+    case SIT_TOUCHPAD_SWIPE:
+    case SIT_TOUCHPAD_PINCH:
+    case SIT_TOUCHPAD_HOLD:
+      display = sit_event_get_display (event);
+      device = sit_event_get_device (event);
 
-      if (!gdk_device_grab_info (display, device, &grab_surface, &owner_events))
+      if (!sit_device_grab_info (display, device, &grab_surface, &owner_events))
         return NULL;
       break;
     default:
@@ -959,37 +959,37 @@ rewrite_event_for_grabs (GdkEvent *event)
   return rewrite_event_for_surface (event, grab_surface);
 }
 
-static GdkEvent *
-rewrite_event_for_toplevel (GdkEvent *event)
+static SitEvent *
+rewrite_event_for_toplevel (SitEvent *event)
 {
-  GdkSurface *surface;
-  GdkEventType event_type;
-  GdkTranslatedKey *key, *key_no_lock;
+  SitSurface *surface;
+  SitEventType event_type;
+  SitTranslatedKey *key, *key_no_lock;
 
-  surface = gdk_event_get_surface (event);
+  surface = sit_event_get_surface (event);
   if (!surface->parent)
     return NULL;
 
-  event_type = gdk_event_get_event_type (event);
-  if (event_type != GDK_KEY_PRESS &&
-      event_type != GDK_KEY_RELEASE)
+  event_type = sit_event_get_event_type (event);
+  if (event_type != SIT_KEY_PRESS &&
+      event_type != SIT_KEY_RELEASE)
     return NULL;
 
   while (surface->parent)
     surface = surface->parent;
 
-  key = gdk_key_event_get_translated_key (event, FALSE);
-  key_no_lock = gdk_key_event_get_translated_key (event, TRUE);
+  key = sit_key_event_get_translated_key (event, FALSE);
+  key_no_lock = sit_key_event_get_translated_key (event, TRUE);
 
-  return gdk_key_event_new (gdk_event_get_event_type (event),
+  return sit_key_event_new (sit_event_get_event_type (event),
                             surface,
-                            gdk_event_get_device (event),
-                            gdk_event_get_time (event),
-                            gdk_key_event_get_keycode (event),
-                            gdk_event_get_modifier_state (event),
-                            gdk_key_event_is_modifier (event),
+                            sit_event_get_device (event),
+                            sit_event_get_time (event),
+                            sit_key_event_get_keycode (event),
+                            sit_event_get_modifier_state (event),
+                            sit_key_event_is_modifier (event),
                             key, key_no_lock,
-                            gdk_key_event_get_compose_sequence (event));
+                            sit_key_event_get_compose_sequence (event));
 }
 
 static gboolean
@@ -1024,8 +1024,8 @@ sit_synthesize_crossing_events (SitRoot         *toplevel,
                                 SitWidget       *new_target,
                                 double           surface_x,
                                 double           surface_y,
-                                GdkCrossingMode  mode,
-                                GdkDrop         *drop)
+                                SitCrossingMode  mode,
+                                SitDropOperation         *drop)
 {
   SitCrossingData crossing;
   SitWidget *ancestor;
@@ -1137,24 +1137,24 @@ sit_synthesize_crossing_events (SitRoot         *toplevel,
 
 static SitWidget *
 update_pointer_focus_state (SitWindow *toplevel,
-                            GdkEvent  *event,
+                            SitEvent  *event,
                             SitWidget *new_target)
 {
   SitWidget *old_target = NULL;
-  GdkEventSequence *sequence;
-  GdkDevice *device;
+  SitEventSequence *sequence;
+  SitDevice *device;
   SitWidget *event_widget;
   graphene_point_t p;
   double x, y;
   double nx, ny;
 
-  device = gdk_event_get_device (event);
-  sequence = gdk_event_get_event_sequence (event);
+  device = sit_event_get_device (event);
+  sequence = sit_event_get_event_sequence (event);
   old_target = sit_window_lookup_pointer_focus_widget (toplevel, device, sequence);
   if (old_target == new_target)
     return old_target;
 
-  gdk_event_get_position (event, &x, &y);
+  sit_event_get_position (event, &x, &y);
   p = GRAPHENE_POINT_INIT (x, y);
 
   event_widget  = sit_get_event_widget (event);
@@ -1172,31 +1172,31 @@ update_pointer_focus_state (SitWindow *toplevel,
 }
 
 static gboolean
-is_pointing_event (GdkEvent *event)
+is_pointing_event (SitEvent *event)
 {
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_MOTION_NOTIFY:
-    case GDK_ENTER_NOTIFY:
-    case GDK_LEAVE_NOTIFY:
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-    case GDK_SCROLL:
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_CANCEL:
-    case GDK_TOUCHPAD_PINCH:
-    case GDK_TOUCHPAD_SWIPE:
-    case GDK_TOUCHPAD_HOLD:
-    case GDK_DRAG_ENTER:
-    case GDK_DRAG_LEAVE:
-    case GDK_DRAG_MOTION:
-    case GDK_DROP_START:
+    case SIT_MOTION_NOTIFY:
+    case SIT_ENTER_NOTIFY:
+    case SIT_LEAVE_NOTIFY:
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+    case SIT_SCROLL:
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_CANCEL:
+    case SIT_TOUCHPAD_PINCH:
+    case SIT_TOUCHPAD_SWIPE:
+    case SIT_TOUCHPAD_HOLD:
+    case SIT_DRAG_ENTER:
+    case SIT_DRAG_LEAVE:
+    case SIT_DRAG_MOTION:
+    case SIT_DROP_START:
       return TRUE;
 
-    case GDK_GRAB_BROKEN:
-      return gdk_device_get_source (gdk_event_get_device (event)) != GDK_SOURCE_KEYBOARD;
+    case SIT_GRAB_BROKEN:
+      return sit_device_get_source (sit_event_get_device (event)) != SIT_SOURCE_KEYBOARD;
 
     default:
       return FALSE;
@@ -1204,38 +1204,38 @@ is_pointing_event (GdkEvent *event)
 }
 
 static gboolean
-is_key_event (GdkEvent *event)
+is_key_event (SitEvent *event)
 {
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_KEY_PRESS:
-    case GDK_KEY_RELEASE:
+    case SIT_KEY_PRESS:
+    case SIT_KEY_RELEASE:
       return TRUE;
       break;
-    case GDK_GRAB_BROKEN:
-      return gdk_device_get_source (gdk_event_get_device (event)) == GDK_SOURCE_KEYBOARD;
+    case SIT_GRAB_BROKEN:
+      return sit_device_get_source (sit_event_get_device (event)) == SIT_SOURCE_KEYBOARD;
     default:
       return FALSE;
     }
 }
 
 static SitWidget *
-handle_pointing_event (GdkEvent *event)
+handle_pointing_event (SitEvent *event)
 {
   SitWidget *target = NULL, *old_target = NULL, *event_widget;
   SitWindow *toplevel;
-  GdkEventSequence *sequence;
-  GdkDevice *device;
+  SitEventSequence *sequence;
+  SitDevice *device;
   double x, y;
   double native_x, native_y;
   SitWidget *native;
-  GdkEventType type;
+  SitEventType type;
   gboolean has_implicit;
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
 
   event_widget = sit_get_event_widget (event);
-  device = gdk_event_get_device (event);
-  gdk_event_get_position (event, &x, &y);
+  device = sit_event_get_device (event);
+  sit_event_get_position (event, &x, &y);
 
   toplevel = SIT_WINDOW (sit_widget_get_root (event_widget));
   native = SIT_WIDGET (sit_widget_get_native (event_widget));
@@ -1244,19 +1244,19 @@ handle_pointing_event (GdkEvent *event)
   x -= native_x;
   y -= native_y;
 
-  type = gdk_event_get_event_type (event);
-  sequence = gdk_event_get_event_sequence (event);
+  type = sit_event_get_event_type (event);
+  sequence = sit_event_get_event_sequence (event);
 
-  if (type == GDK_SCROLL && !gdk_event_get_device_tool (event))
+  if (type == SIT_SCROLL && !sit_event_get_device_tool (event))
     {
       /* A bit of a kludge, resolve target lookups for scrolling devices
        * on the seat pointer.
        */
-      device = gdk_seat_get_pointer (gdk_event_get_seat (event));
+      device = sit_seat_get_pointer (sit_event_get_seat (event));
     }
-  else if (type == GDK_TOUCHPAD_PINCH ||
-           type == GDK_TOUCHPAD_SWIPE ||
-           type == GDK_TOUCHPAD_HOLD)
+  else if (type == SIT_TOUCHPAD_PINCH ||
+           type == SIT_TOUCHPAD_SWIPE ||
+           type == SIT_TOUCHPAD_HOLD)
     {
       /* Another bit of a kludge, touchpad gesture sequences do not
        * reflect on the pointer focus lookup.
@@ -1266,8 +1266,8 @@ handle_pointing_event (GdkEvent *event)
 
   switch ((guint) type)
     {
-    case GDK_LEAVE_NOTIFY:
-      if (gdk_crossing_event_get_mode (event) == GDK_CROSSING_GRAB)
+    case SIT_LEAVE_NOTIFY:
+      if (sit_crossing_event_get_mode (event) == SIT_CROSSING_GRAB)
         {
           SitWidget *grab_widget;
 
@@ -1284,31 +1284,31 @@ handle_pointing_event (GdkEvent *event)
 
       old_target = update_pointer_focus_state (toplevel, event, NULL);
       sit_synthesize_crossing_events (SIT_ROOT (toplevel), SIT_CROSSING_POINTER, old_target, NULL,
-                                      x, y, gdk_crossing_event_get_mode (event), NULL);
+                                      x, y, sit_crossing_event_get_mode (event), NULL);
       break;
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_CANCEL:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_CANCEL:
       old_target = update_pointer_focus_state (toplevel, event, NULL);
       sit_window_set_pointer_focus_grab (toplevel, device,
                                          sequence, NULL);
       break;
-    case GDK_DRAG_LEAVE:
+    case SIT_DRAG_LEAVE:
       {
-        GdkDrop *drop = gdk_dnd_event_get_drop (event);
+        SitDropOperation *drop = sit_dnd_event_get_drop (event);
         old_target = update_pointer_focus_state (toplevel, event, NULL);
-        sit_drop_begin_event (drop, GDK_DRAG_LEAVE);
+        sit_drop_begin_event (drop, SIT_DRAG_LEAVE);
         sit_synthesize_crossing_events (SIT_ROOT (toplevel), SIT_CROSSING_DROP, old_target, NULL,
-                                        x, y, GDK_CROSSING_NORMAL, drop);
+                                        x, y, SIT_CROSSING_NORMAL, drop);
         sit_drop_end_event (drop);
       }
       break;
-    case GDK_ENTER_NOTIFY:
-    case GDK_DRAG_ENTER:
-    case GDK_DRAG_MOTION:
-    case GDK_DROP_START:
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_MOTION_NOTIFY:
+    case SIT_ENTER_NOTIFY:
+    case SIT_DRAG_ENTER:
+    case SIT_DRAG_MOTION:
+    case SIT_DROP_START:
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_MOTION_NOTIFY:
       target = sit_window_lookup_pointer_focus_implicit_grab (toplevel, device, sequence);
 
       if (!target)
@@ -1319,27 +1319,27 @@ handle_pointing_event (GdkEvent *event)
 
       old_target = update_pointer_focus_state (toplevel, event, target);
 
-      if (type == GDK_MOTION_NOTIFY || type == GDK_ENTER_NOTIFY)
+      if (type == SIT_MOTION_NOTIFY || type == SIT_ENTER_NOTIFY)
         {
           if (!sit_window_lookup_pointer_focus_implicit_grab (toplevel, device,
                                                               sequence))
             {
               sit_synthesize_crossing_events (SIT_ROOT (toplevel), SIT_CROSSING_POINTER, old_target, target,
-                                              x, y, GDK_CROSSING_NORMAL, NULL);
+                                              x, y, SIT_CROSSING_NORMAL, NULL);
             }
 
           sit_window_maybe_update_cursor (toplevel, NULL, device);
         }
       else if ((old_target != target) &&
-               (type == GDK_DRAG_ENTER || type == GDK_DRAG_MOTION || type == GDK_DROP_START))
+               (type == SIT_DRAG_ENTER || type == SIT_DRAG_MOTION || type == SIT_DROP_START))
         {
-          GdkDrop *drop = gdk_dnd_event_get_drop (event);
+          SitDropOperation *drop = sit_dnd_event_get_drop (event);
           sit_drop_begin_event (drop, type);
           sit_synthesize_crossing_events (SIT_ROOT (toplevel), SIT_CROSSING_DROP, old_target, target,
-                                          x, y, GDK_CROSSING_NORMAL, gdk_dnd_event_get_drop (event));
+                                          x, y, SIT_CROSSING_NORMAL, sit_dnd_event_get_drop (event));
           sit_drop_end_event (drop);
         }
-      else if (type == GDK_TOUCH_BEGIN)
+      else if (type == SIT_TOUCH_BEGIN)
         {
           sit_window_set_pointer_focus_grab (toplevel, device, sequence, target);
         }
@@ -1349,8 +1349,8 @@ handle_pointing_event (GdkEvent *event)
        */
       target = NULL;
       break;
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
       target = sit_window_lookup_effective_pointer_focus_widget (toplevel,
                                                                  device,
                                                                  sequence);
@@ -1358,14 +1358,14 @@ handle_pointing_event (GdkEvent *event)
         sit_window_lookup_pointer_focus_implicit_grab (toplevel,
                                                        device,
                                                        sequence) != NULL;
-      modifiers = gdk_event_get_modifier_state (event);
+      modifiers = sit_event_get_modifier_state (event);
 
-      if (type == GDK_BUTTON_RELEASE &&
-          sit_popcount (modifiers & (GDK_BUTTON1_MASK |
-                                     GDK_BUTTON2_MASK |
-                                     GDK_BUTTON3_MASK |
-                                     GDK_BUTTON4_MASK |
-                                     GDK_BUTTON5_MASK)) == 1)
+      if (type == SIT_BUTTON_RELEASE &&
+          sit_popcount (modifiers & (SIT_BUTTON1_MASK |
+                                     SIT_BUTTON2_MASK |
+                                     SIT_BUTTON3_MASK |
+                                     SIT_BUTTON4_MASK |
+                                     SIT_BUTTON5_MASK)) == 1)
         {
           SitWidget *new_target = sit_widget_pick (native, x, y, SIT_PICK_DEFAULT);
 
@@ -1375,30 +1375,30 @@ handle_pointing_event (GdkEvent *event)
             new_target = SIT_WIDGET (toplevel);
 
           sit_synthesize_crossing_events (SIT_ROOT (toplevel), SIT_CROSSING_POINTER, target, new_target,
-                                          x, y, GDK_CROSSING_UNGRAB, NULL);
+                                          x, y, SIT_CROSSING_UNGRAB, NULL);
           sit_window_maybe_update_cursor (toplevel, NULL, device);
           update_pointer_focus_state (toplevel, event, new_target);
         }
-      else if (type == GDK_BUTTON_PRESS &&
+      else if (type == SIT_BUTTON_PRESS &&
                !has_implicit &&
-               (modifiers & (GDK_BUTTON1_MASK |
-                             GDK_BUTTON2_MASK |
-                             GDK_BUTTON3_MASK |
-                             GDK_BUTTON4_MASK |
-                             GDK_BUTTON5_MASK)) == 0)
+               (modifiers & (SIT_BUTTON1_MASK |
+                             SIT_BUTTON2_MASK |
+                             SIT_BUTTON3_MASK |
+                             SIT_BUTTON4_MASK |
+                             SIT_BUTTON5_MASK)) == 0)
         {
           sit_window_set_pointer_focus_grab (toplevel, device,
                                              sequence, target);
         }
 
       break;
-    case GDK_SCROLL:
-    case GDK_TOUCHPAD_PINCH:
-    case GDK_TOUCHPAD_SWIPE:
-    case GDK_TOUCHPAD_HOLD:
+    case SIT_SCROLL:
+    case SIT_TOUCHPAD_PINCH:
+    case SIT_TOUCHPAD_SWIPE:
+    case SIT_TOUCHPAD_HOLD:
       break;
-    case GDK_GRAB_BROKEN:
-      if (gdk_grab_broken_event_get_implicit (event))
+    case SIT_GRAB_BROKEN:
+      if (sit_grab_broken_event_get_implicit (event))
         {
           target = sit_window_lookup_effective_pointer_focus_widget (toplevel,
                                                                      device,
@@ -1422,7 +1422,7 @@ handle_pointing_event (GdkEvent *event)
 }
 
 static SitWidget *
-handle_key_event (GdkEvent *event)
+handle_key_event (SitEvent *event)
 {
   SitWidget *event_widget;
   SitWidget *focus_widget;
@@ -1453,13 +1453,13 @@ is_transient_for (SitWindow *child,
 }
 
 gboolean
-sit_main_do_event (GdkEvent *event)
+sit_main_do_event (SitEvent *event)
 {
   SitWidget *event_widget;
   SitWidget *target_widget;
   SitWidget *grab_widget = NULL;
   SitWindowGroup *window_group;
-  GdkEvent *rewritten_event = NULL;
+  SitEvent *rewritten_event = NULL;
   GList *tmp_list;
   gboolean handled_event = FALSE;
 
@@ -1467,7 +1467,7 @@ sit_main_do_event (GdkEvent *event)
     return FALSE;
 
   /* Find the widget which got the event. We store the widget
-   * in the user_data field of GdkSurface's. Ignore the event
+   * in the user_data field of SitSurface's. Ignore the event
    * if we don't have a widget for it.
    */
   event_widget = sit_get_event_widget (event);
@@ -1521,7 +1521,7 @@ sit_main_do_event (GdkEvent *event)
    * the modal one.
    */
   if (!grab_widget ||
-      ((sit_widget_is_sensitive (target_widget) || gdk_event_get_event_type (event) == GDK_SCROLL) &&
+      ((sit_widget_is_sensitive (target_widget) || sit_event_get_event_type (event) == SIT_SCROLL) &&
        sit_widget_is_ancestor (target_widget, grab_widget)) ||
       (SIT_IS_WINDOW (grab_widget) &&
        SIT_IS_WINDOW (event_widget) &&
@@ -1541,9 +1541,9 @@ sit_main_do_event (GdkEvent *event)
    * Drag events are also not redirected, since it isn't
    * clear what the semantics of that would be.
    */
-  switch ((guint)gdk_event_get_event_type (event))
+  switch ((guint)sit_event_get_event_type (event))
     {
-    case GDK_DELETE:
+    case SIT_DELETE:
       if (!sit_window_group_get_current_grab (window_group) ||
           SIT_WIDGET (sit_widget_get_root (sit_window_group_get_current_grab (window_group))) == target_widget)
         {
@@ -1554,7 +1554,7 @@ sit_main_do_event (GdkEvent *event)
         }
       break;
 
-    case GDK_FOCUS_CHANGE:
+    case SIT_FOCUS_CHANGE:
       {
         SitWidget *root = SIT_WIDGET (sit_widget_get_root (target_widget));
         if (!_sit_widget_captured_event (root, event, root))
@@ -1562,50 +1562,50 @@ sit_main_do_event (GdkEvent *event)
       }
       break;
 
-    case GDK_KEY_PRESS:
-    case GDK_KEY_RELEASE:
-    case GDK_SCROLL:
-    case GDK_BUTTON_PRESS:
-    case GDK_TOUCH_BEGIN:
-    case GDK_MOTION_NOTIFY:
-    case GDK_BUTTON_RELEASE:
-    case GDK_PROXIMITY_IN:
-    case GDK_PROXIMITY_OUT:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_CANCEL:
-    case GDK_TOUCHPAD_SWIPE:
-    case GDK_TOUCHPAD_PINCH:
-    case GDK_TOUCHPAD_HOLD:
-    case GDK_PAD_BUTTON_PRESS:
-    case GDK_PAD_BUTTON_RELEASE:
-    case GDK_PAD_RING:
-    case GDK_PAD_STRIP:
-    case GDK_PAD_DIAL:
-    case GDK_PAD_GROUP_MODE:
-    case GDK_GRAB_BROKEN:
+    case SIT_KEY_PRESS:
+    case SIT_KEY_RELEASE:
+    case SIT_SCROLL:
+    case SIT_BUTTON_PRESS:
+    case SIT_TOUCH_BEGIN:
+    case SIT_MOTION_NOTIFY:
+    case SIT_BUTTON_RELEASE:
+    case SIT_PROXIMITY_IN:
+    case SIT_PROXIMITY_OUT:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_CANCEL:
+    case SIT_TOUCHPAD_SWIPE:
+    case SIT_TOUCHPAD_PINCH:
+    case SIT_TOUCHPAD_HOLD:
+    case SIT_PAD_BUTTON_PRESS:
+    case SIT_PAD_BUTTON_RELEASE:
+    case SIT_PAD_RING:
+    case SIT_PAD_STRIP:
+    case SIT_PAD_DIAL:
+    case SIT_PAD_GROUP_MODE:
+    case SIT_GRAB_BROKEN:
       handled_event = sit_propagate_event (grab_widget, event);
       break;
 
-    case GDK_ENTER_NOTIFY:
-    case GDK_LEAVE_NOTIFY:
-    case GDK_DRAG_ENTER:
-    case GDK_DRAG_LEAVE:
+    case SIT_ENTER_NOTIFY:
+    case SIT_LEAVE_NOTIFY:
+    case SIT_DRAG_ENTER:
+    case SIT_DRAG_LEAVE:
       /* Crossing event propagation happens during picking */
       handled_event = TRUE;
       break;
 
-    case GDK_DRAG_MOTION:
-    case GDK_DROP_START:
+    case SIT_DRAG_MOTION:
+    case SIT_DROP_START:
       {
-        GdkDrop *drop = gdk_dnd_event_get_drop (event);
-        sit_drop_begin_event (drop, gdk_event_get_event_type (event));
+        SitDropOperation *drop = sit_dnd_event_get_drop (event);
+        sit_drop_begin_event (drop, sit_event_get_event_type (event));
         handled_event = sit_propagate_event (grab_widget, event);
         sit_drop_end_event (drop);
       }
       break;
 
-    case GDK_EVENT_LAST:
+    case SIT_EVENT_LAST:
     default:
       g_assert_not_reached ();
       break;
@@ -1621,7 +1621,7 @@ sit_main_do_event (GdkEvent *event)
   g_list_free_1 (tmp_list);
 
   if (rewritten_event)
-    gdk_event_unref (rewritten_event);
+    sit_event_unref (rewritten_event);
   return handled_event;
 }
 
@@ -1742,14 +1742,14 @@ guint32
 sit_get_current_event_time (void)
 {
   if (current_events)
-    return gdk_event_get_time (current_events->data);
+    return sit_event_get_time (current_events->data);
   else
-    return GDK_CURRENT_TIME;
+    return SIT_CURRENT_TIME;
 }
 
 /**
  * sit_get_event_widget:
- * @event: a `GdkEvent`
+ * @event: a `SitEvent`
  *
  * If @event is %NULL or the event was not associated with any widget,
  * returns %NULL, otherwise returns the widget that received the event
@@ -1759,12 +1759,12 @@ sit_get_current_event_time (void)
  *   received @event
  */
 SitWidget *
-sit_get_event_widget (GdkEvent *event)
+sit_get_event_widget (SitEvent *event)
 {
-  GdkSurface *surface;
+  SitSurface *surface;
 
-  surface = gdk_event_get_surface (event);
-  if (surface && !gdk_surface_is_destroyed (surface))
+  surface = sit_event_get_surface (event);
+  if (surface && !sit_surface_is_destroyed (surface))
     return SIT_WIDGET (sit_native_get_for_surface (surface));
 
   return NULL;
@@ -1772,7 +1772,7 @@ sit_get_event_widget (GdkEvent *event)
 
 gboolean
 sit_propagate_event_internal (SitWidget *widget,
-                              GdkEvent  *event,
+                              SitEvent  *event,
                               SitWidget *topmost)
 {
   int handled_event = FALSE;
@@ -1806,7 +1806,7 @@ sit_propagate_event_internal (SitWidget *widget,
           /* stop propagating on SCROLL, but don't handle the event, so it
            * can propagate up again and reach its handling widget
            */
-          if (gdk_event_get_event_type (event) == GDK_SCROLL)
+          if (sit_event_get_event_type (event) == SIT_SCROLL)
             break;
           else
             handled_event = TRUE;
@@ -1842,7 +1842,7 @@ sit_propagate_event_internal (SitWidget *widget,
            * event
            */
           if (!_sit_widget_is_sensitive (widget))
-            handled_event = gdk_event_get_event_type (event) != GDK_SCROLL;
+            handled_event = sit_event_get_event_type (event) != SIT_SCROLL;
           else if (_sit_widget_get_realized (widget))
             handled_event = sit_widget_event (widget, event, target);
 
@@ -1866,7 +1866,7 @@ sit_propagate_event_internal (SitWidget *widget,
  * if the event remains unhandled. This function will emit the event
  * through all the hierarchy of @widget through all propagation phases.
  *
- * Events received by GTK from GDK normally begin at a `SitRoot` widget.
+ * Events received by SIT from SIT normally begin at a `SitRoot` widget.
  * Depending on the type of event, existence of modal dialogs, grabs, etc.,
  * the event may be propagated; if so, this function is used.
  *
@@ -1880,7 +1880,7 @@ sit_propagate_event_internal (SitWidget *widget,
  */
 gboolean
 sit_propagate_event (SitWidget *widget,
-                     GdkEvent  *event)
+                     SitEvent  *event)
 {
   SitWindowGroup *window_group;
   SitWidget *event_widget, *topmost = NULL;

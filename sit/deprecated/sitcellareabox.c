@@ -80,8 +80,8 @@ static void      sit_cell_area_box_foreach                        (SitCellArea  
 static void      sit_cell_area_box_foreach_alloc                  (SitCellArea          *area,
                                                                    SitCellAreaContext   *context,
                                                                    SitWidget            *widget,
-                                                                   const GdkRectangle   *cell_area,
-                                                                   const GdkRectangle   *background_area,
+                                                                   const SitRectangle   *cell_area,
+                                                                   const SitRectangle   *background_area,
                                                                    SitCellAllocCallback  callback,
                                                                    gpointer              callback_data);
 static void      sit_cell_area_box_apply_attributes               (SitCellArea          *area,
@@ -1146,8 +1146,8 @@ static void
 sit_cell_area_box_foreach_alloc (SitCellArea          *area,
                                  SitCellAreaContext   *context,
                                  SitWidget            *widget,
-                                 const GdkRectangle   *cell_area,
-                                 const GdkRectangle   *background_area,
+                                 const SitRectangle   *cell_area,
+                                 const SitRectangle   *background_area,
                                  SitCellAllocCallback  callback,
                                  gpointer              callback_data)
 {
@@ -1155,7 +1155,7 @@ sit_cell_area_box_foreach_alloc (SitCellArea          *area,
   SitCellAreaBoxPrivate *priv = sit_cell_area_box_get_instance_private (box);
   SitCellAreaBoxContext *box_context = SIT_CELL_AREA_BOX_CONTEXT (context);
   GSList                *allocated_cells, *l;
-  GdkRectangle           cell_alloc, cell_background;
+  SitRectangle           cell_alloc, cell_background;
   gboolean               rtl;
 
   rtl = (priv->orientation == SIT_ORIENTATION_HORIZONTAL &&

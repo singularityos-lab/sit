@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -58,36 +58,36 @@ struct _SitFixedClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_fixed_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_fixed_new                (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_put                   (SitFixed     *fixed,
                                                  SitWidget    *widget,
                                                  double        x,
                                                  double        y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_remove                (SitFixed     *fixed,
                                                  SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_move                  (SitFixed     *fixed,
                                                  SitWidget    *widget,
                                                  double        x,
                                                  double        y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_get_child_position    (SitFixed     *fixed,
                                                  SitWidget    *widget,
                                                  double       *x,
                                                  double       *y);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_set_child_transform   (SitFixed     *fixed,
                                                  SitWidget    *widget,
-                                                 GskTransform *transform);
-GDK_AVAILABLE_IN_ALL
-GskTransform *  sit_fixed_get_child_transform   (SitFixed     *fixed,
+                                                 SitTransform *transform);
+SIT_AVAILABLE_IN_ALL
+SitTransform *  sit_fixed_get_child_transform   (SitFixed     *fixed,
                                                  SitWidget    *widget);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFixed, g_object_unref)

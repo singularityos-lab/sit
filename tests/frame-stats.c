@@ -11,7 +11,7 @@ typedef struct FrameStats FrameStats;
 
 struct FrameStats
 {
-  GdkFrameClock *frame_clock;
+  SitFrameClock *frame_clock;
 
   int num_stats;
   double last_print_time;
@@ -80,14 +80,14 @@ print_variable (const char *description,
 }
 
 static void
-on_frame_clock_before_paint (GdkFrameClock *frame_clock,
+on_frame_clock_before_paint (SitFrameClock *frame_clock,
                              FrameStats    *frame_stats)
 {
   frame_stats->paint_start = g_get_monotonic_time ();
 }
 
 static void
-on_frame_clock_after_paint (GdkFrameClock *frame_clock,
+on_frame_clock_after_paint (SitFrameClock *frame_clock,
                             FrameStats    *frame_stats)
 {
   gint64 frame_counter;
@@ -96,7 +96,7 @@ on_frame_clock_after_paint (GdkFrameClock *frame_clock,
   current_time = g_get_monotonic_time ();
   if (frame_stats->frame_times)
     fprintf (frame_stats->frame_times, "%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT "\n",
-             gdk_frame_clock_get_frame_counter (frame_clock),
+             sit_frame_clock_get_frame_counter (frame_clock),
              current_time - frame_stats->paint_start, current_time);
   if (current_time >= frame_stats->last_print_time + 1000000 * statistics_time)
     {
@@ -128,32 +128,32 @@ on_frame_clock_after_paint (GdkFrameClock *frame_clock,
   frame_stats->frames_since_last_print++;
 
   for (frame_counter = frame_stats->last_handled_frame;
-       frame_counter < gdk_frame_clock_get_frame_counter (frame_clock);
+       frame_counter < sit_frame_clock_get_frame_counter (frame_clock);
        frame_counter++)
     {
-      GdkFrameTimings *timings = gdk_frame_clock_get_timings (frame_clock, frame_counter);
-      GdkFrameTimings *previous_timings = gdk_frame_clock_get_timings (frame_clock, frame_counter - 1);
+      SitFrameTimings *timings = sit_frame_clock_get_timings (frame_clock, frame_counter);
+      SitFrameTimings *previous_timings = sit_frame_clock_get_timings (frame_clock, frame_counter - 1);
 
-      if (!timings || gdk_frame_timings_get_complete (timings))
+      if (!timings || sit_frame_timings_get_complete (timings))
         frame_stats->last_handled_frame = frame_counter + 1;
 
-      if (timings && gdk_frame_timings_get_complete (timings) && previous_timings &&
-          gdk_frame_timings_get_presentation_time (timings) != 0 &&
-          gdk_frame_timings_get_presentation_time (previous_timings) != 0)
+      if (timings && sit_frame_timings_get_complete (timings) && previous_timings &&
+          sit_frame_timings_get_presentation_time (timings) != 0 &&
+          sit_frame_timings_get_presentation_time (previous_timings) != 0)
         {
-          double display_time = (gdk_frame_timings_get_presentation_time (timings) - gdk_frame_timings_get_presentation_time (previous_timings)) / 1000.;
-          double frame_latency = (gdk_frame_timings_get_presentation_time (previous_timings) - gdk_frame_timings_get_frame_time (previous_timings)) / 1000. + display_time / 2;
+          double display_time = (sit_frame_timings_get_presentation_time (timings) - sit_frame_timings_get_presentation_time (previous_timings)) / 1000.;
+          double frame_latency = (sit_frame_timings_get_presentation_time (previous_timings) - sit_frame_timings_get_frame_time (previous_timings)) / 1000. + display_time / 2;
 
           variable_add_weighted (&frame_stats->latency, frame_latency, display_time);
           if (frame_stats->presentation_times)
             fprintf (frame_stats->presentation_times,
                      "%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT ",%" G_GINT64_FORMAT "\n",
-                     frame_counter, gdk_frame_timings_get_frame_time (timings),
-                     gdk_frame_timings_get_presentation_time (timings),
-                     gdk_frame_timings_get_presentation_time (timings) -
-                     gdk_frame_timings_get_presentation_time (previous_timings),
-                     gdk_frame_timings_get_presentation_time (timings) -
-                     gdk_frame_timings_get_frame_time (timings));
+                     frame_counter, sit_frame_timings_get_frame_time (timings),
+                     sit_frame_timings_get_presentation_time (timings),
+                     sit_frame_timings_get_presentation_time (timings) -
+                     sit_frame_timings_get_presentation_time (previous_timings),
+                     sit_frame_timings_get_presentation_time (timings) -
+                     sit_frame_timings_get_frame_time (timings));
         }
     }
 }

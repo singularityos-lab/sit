@@ -39,7 +39,7 @@
  *
  * As outlined in
  * [SitWidget’s geometry management section](class.Widget.html#height-for-width-geometry-management),
- * GTK uses a height-for-width
+ * SIT uses a height-for-width
  * geometry management system to compute the sizes of widgets and user
  * interfaces. `SitCellArea` uses the same semantics to calculate the
  * size of an area for an arbitrary number of `SitTreeModel` rows.
@@ -197,7 +197,7 @@
  *
  * ```c
  * SitAllocation allocation;
- * GdkRectangle cell_area = { 0, };
+ * SitRectangle cell_area = { 0, };
  * SitTreeIter iter;
  * int minimum_width;
  * int natural_width;
@@ -382,22 +382,22 @@ static void      sit_cell_area_real_foreach                        (SitCellArea 
 static void      sit_cell_area_real_foreach_alloc                  (SitCellArea         *area,
 								    SitCellAreaContext  *context,
 								    SitWidget           *widget,
-								    const GdkRectangle  *cell_area,
-								    const GdkRectangle  *background_area,
+								    const SitRectangle  *cell_area,
+								    const SitRectangle  *background_area,
 								    SitCellAllocCallback callback,
 								    gpointer             callback_data);
 static int       sit_cell_area_real_event                          (SitCellArea          *area,
                                                                     SitCellAreaContext   *context,
                                                                     SitWidget            *widget,
-                                                                    GdkEvent             *event,
-                                                                    const GdkRectangle   *cell_area,
+                                                                    SitEvent             *event,
+                                                                    const SitRectangle   *cell_area,
                                                                     SitCellRendererState  flags);
 static void      sit_cell_area_real_snapshot                       (SitCellArea          *area,
                                                                     SitCellAreaContext   *context,
                                                                     SitWidget            *widget,
                                                                     SitSnapshot          *snapshot,
-                                                                    const GdkRectangle   *background_area,
-                                                                    const GdkRectangle   *cell_area,
+                                                                    const SitRectangle   *background_area,
+                                                                    const SitRectangle   *cell_area,
                                                                     SitCellRendererState  flags,
                                                                     gboolean              paint_focus);
 static void      sit_cell_area_real_apply_attributes               (SitCellArea           *area,
@@ -436,7 +436,7 @@ static gboolean  sit_cell_area_real_is_activatable                 (SitCellArea 
 static gboolean  sit_cell_area_real_activate                       (SitCellArea           *area,
                                                                     SitCellAreaContext    *context,
                                                                     SitWidget             *widget,
-                                                                    const GdkRectangle    *cell_area,
+                                                                    const SitRectangle    *cell_area,
                                                                     SitCellRendererState   flags,
                                                                     gboolean               edit_only);
 static gboolean  sit_cell_area_real_focus                          (SitCellArea           *area,
@@ -482,7 +482,7 @@ typedef struct {
 /* Used in foreach loop to get a cell's allocation */
 typedef struct {
   SitCellRenderer *renderer;
-  GdkRectangle     allocation;
+  SitRectangle     allocation;
 } RendererAllocationData;
 
 /* Used in foreach loop to render cells */
@@ -490,7 +490,7 @@ typedef struct {
   SitCellArea         *area;
   SitWidget           *widget;
   SitSnapshot         *snapshot;
-  GdkRectangle         focus_rect;
+  SitRectangle         focus_rect;
   SitCellRendererState render_flags;
   guint                paint_focus : 1;
   guint                focus_all   : 1;
@@ -502,7 +502,7 @@ typedef struct {
   int              x;
   int              y;
   SitCellRenderer *renderer;
-  GdkRectangle     cell_area;
+  SitRectangle     cell_area;
 } CellByPositionData;
 
 /* Attribute/Cell metadata */
@@ -535,7 +535,7 @@ static int             cell_attribute_find (CellAttribute         *cell_attribut
 static void            sit_cell_area_add_editable     (SitCellArea        *area,
                                                        SitCellRenderer    *renderer,
                                                        SitCellEditable    *editable,
-                                                       const GdkRectangle *cell_area);
+                                                       const SitRectangle *cell_area);
 static void            sit_cell_area_remove_editable  (SitCellArea        *area,
                                                        SitCellRenderer    *renderer,
                                                        SitCellEditable    *editable);
@@ -702,7 +702,7 @@ sit_cell_area_class_init (SitCellAreaClass *class)
    * @area: the `SitCellArea` where editing started
    * @renderer: the `SitCellRenderer` that started the edited
    * @editable: the `SitCellEditable` widget to add
-   * @cell_area: the `SitWidget` relative `GdkRectangle` coordinates
+   * @cell_area: the `SitWidget` relative `SitRectangle` coordinates
    *             where @editable should be added
    * @path: the `SitTreePath` string this edit was initiated for
    *
@@ -719,7 +719,7 @@ sit_cell_area_class_init (SitCellAreaClass *class)
                   G_TYPE_NONE, 4,
                   SIT_TYPE_CELL_RENDERER,
                   SIT_TYPE_CELL_EDITABLE,
-                  GDK_TYPE_RECTANGLE,
+                  SIT_TYPE_RECTANGLE,
                   G_TYPE_STRING);
 
 
@@ -997,8 +997,8 @@ static void
 sit_cell_area_real_foreach_alloc (SitCellArea         *area,
 				  SitCellAreaContext  *context,
 				  SitWidget           *widget,
-				  const GdkRectangle  *cell_area,
-				  const GdkRectangle  *background_area,
+				  const SitRectangle  *cell_area,
+				  const SitRectangle  *background_area,
 				  SitCellAllocCallback callback,
 				  gpointer             callback_data)
 {
@@ -1010,34 +1010,34 @@ static int
 sit_cell_area_real_event (SitCellArea          *area,
                           SitCellAreaContext   *context,
                           SitWidget            *widget,
-                          GdkEvent             *event,
-                          const GdkRectangle   *cell_area,
+                          SitEvent             *event,
+                          const SitRectangle   *cell_area,
                           SitCellRendererState  flags)
 {
   SitCellAreaPrivate *priv = sit_cell_area_get_instance_private (area);
   gboolean            retval = FALSE;
-  GdkEventType        event_type = gdk_event_get_event_type (event);
+  SitEventType        event_type = sit_event_get_event_type (event);
 
-  if (event_type == GDK_KEY_PRESS && (flags & SIT_CELL_RENDERER_FOCUSED) != 0)
+  if (event_type == SIT_KEY_PRESS && (flags & SIT_CELL_RENDERER_FOCUSED) != 0)
     {
       /* Cancel any edits in progress */
       if (priv->edited_cell &&
-          gdk_key_event_get_keyval (event) == GDK_KEY_Escape)
+          sit_key_event_get_keyval (event) == SIT_KEY_Escape)
         {
           sit_cell_area_stop_editing (area, TRUE);
           retval = TRUE;
         }
     }
-  else if (event_type == GDK_BUTTON_PRESS)
+  else if (event_type == SIT_BUTTON_PRESS)
     {
       guint button;
 
-      button = gdk_button_event_get_button (event);
-      if (button == GDK_BUTTON_PRIMARY)
+      button = sit_button_event_get_button (event);
+      if (button == SIT_BUTTON_PRIMARY)
         {
           SitCellRenderer *renderer = NULL;
           SitCellRenderer *focus_renderer;
-          GdkRectangle     alloc_area;
+          SitRectangle     alloc_area;
           double event_x, event_y;
           double nx, ny;
           double x, y;
@@ -1045,7 +1045,7 @@ sit_cell_area_real_event (SitCellArea          *area,
 
           /* We may need some semantics to tell us the offset of the event
            * window we are handling events for (i.e. SitTreeView has a bin_window) */
-          gdk_event_get_position (event, &event_x, &event_y);
+          sit_event_get_position (event, &event_x, &event_y);
 
           native = sit_widget_get_native (widget);
           sit_native_get_surface_transform (native, &nx, &ny);
@@ -1098,13 +1098,13 @@ sit_cell_area_real_event (SitCellArea          *area,
 
 static gboolean
 snapshot_cell (SitCellRenderer        *renderer,
-               const GdkRectangle     *cell_area,
-               const GdkRectangle     *cell_background,
+               const SitRectangle     *cell_area,
+               const SitRectangle     *cell_background,
                CellRenderData         *data)
 {
   SitCellRenderer      *focus_cell;
   SitCellRendererState  flags;
-  GdkRectangle          inner_area;
+  SitRectangle          inner_area;
 
   focus_cell = sit_cell_area_get_focus_cell (data->area);
   flags      = data->render_flags;
@@ -1117,7 +1117,7 @@ snapshot_cell (SitCellRenderer        *renderer,
         (renderer == focus_cell ||
          sit_cell_area_is_focus_sibling (data->area, focus_cell, renderer)))))
     {
-      GdkRectangle cell_focus;
+      SitRectangle cell_focus;
 
       sit_cell_renderer_get_aligned_area (renderer, data->widget, flags, &inner_area, &cell_focus);
 
@@ -1128,7 +1128,7 @@ snapshot_cell (SitCellRenderer        *renderer,
         }
       else
         {
-          gdk_rectangle_union (&data->focus_rect, &cell_focus, &data->focus_rect);
+          sit_rectangle_union (&data->focus_rect, &cell_focus, &data->focus_rect);
         }
     }
 
@@ -1143,8 +1143,8 @@ sit_cell_area_real_snapshot (SitCellArea          *area,
                              SitCellAreaContext   *context,
                              SitWidget            *widget,
                              SitSnapshot          *snapshot,
-                             const GdkRectangle   *background_area,
-                             const GdkRectangle   *cell_area,
+                             const SitRectangle   *background_area,
+                             const SitRectangle   *cell_area,
                              SitCellRendererState  flags,
                              gboolean              paint_focus)
 {
@@ -1374,12 +1374,12 @@ static gboolean
 sit_cell_area_real_activate (SitCellArea         *area,
                              SitCellAreaContext  *context,
                              SitWidget           *widget,
-                             const GdkRectangle  *cell_area,
+                             const SitRectangle  *cell_area,
                              SitCellRendererState flags,
                              gboolean             edit_only)
 {
   SitCellAreaPrivate *priv = sit_cell_area_get_instance_private (area);
-  GdkRectangle        renderer_area;
+  SitRectangle        renderer_area;
   SitCellRenderer    *activate_cell = NULL;
   SitCellRendererMode mode;
 
@@ -1721,8 +1721,8 @@ void
 sit_cell_area_foreach_alloc (SitCellArea          *area,
                              SitCellAreaContext   *context,
                              SitWidget            *widget,
-                             const GdkRectangle   *cell_area,
-                             const GdkRectangle   *background_area,
+                             const SitRectangle   *cell_area,
+                             const SitRectangle   *background_area,
                              SitCellAllocCallback  callback,
                              gpointer              callback_data)
 {
@@ -1742,7 +1742,7 @@ sit_cell_area_foreach_alloc (SitCellArea          *area,
  * @area: a `SitCellArea`
  * @context: the `SitCellArea`Context for this row of data.
  * @widget: the `SitWidget` that @area is rendering to
- * @event: the `GdkEvent` to handle
+ * @event: the `SitEvent` to handle
  * @cell_area: the @widget relative coordinates for @area
  * @flags: the `SitCellRenderer`State for @area in this row.
  *
@@ -1756,8 +1756,8 @@ int
 sit_cell_area_event (SitCellArea          *area,
                      SitCellAreaContext   *context,
                      SitWidget            *widget,
-                     GdkEvent             *event,
-                     const GdkRectangle   *cell_area,
+                     SitEvent             *event,
+                     const SitRectangle   *cell_area,
                      SitCellRendererState  flags)
 {
   SitCellAreaClass *class;
@@ -1799,8 +1799,8 @@ sit_cell_area_snapshot (SitCellArea          *area,
                         SitCellAreaContext   *context,
                         SitWidget            *widget,
                         SitSnapshot          *snapshot,
-                        const GdkRectangle   *background_area,
-                        const GdkRectangle   *cell_area,
+                        const SitRectangle   *background_area,
+                        const SitRectangle   *cell_area,
                         SitCellRendererState  flags,
                         gboolean              paint_focus)
 {
@@ -1824,8 +1824,8 @@ sit_cell_area_snapshot (SitCellArea          *area,
 
 static gboolean
 get_cell_allocation (SitCellRenderer        *renderer,
-                     const GdkRectangle     *cell_area,
-                     const GdkRectangle     *cell_background,
+                     const SitRectangle     *cell_area,
+                     const SitRectangle     *cell_background,
                      RendererAllocationData *data)
 {
   if (data->renderer == renderer)
@@ -1854,8 +1854,8 @@ sit_cell_area_get_cell_allocation (SitCellArea          *area,
                                    SitCellAreaContext   *context,
                                    SitWidget            *widget,
                                    SitCellRenderer      *renderer,
-                                   const GdkRectangle   *cell_area,
-                                   GdkRectangle         *allocation)
+                                   const SitRectangle   *cell_area,
+                                   SitRectangle         *allocation)
 {
   RendererAllocationData data = { renderer, { 0, } };
 
@@ -1874,8 +1874,8 @@ sit_cell_area_get_cell_allocation (SitCellArea          *area,
 
 static gboolean
 get_cell_by_position (SitCellRenderer     *renderer,
-                      const GdkRectangle  *cell_area,
-                      const GdkRectangle  *cell_background,
+                      const SitRectangle  *cell_area,
+                      const SitRectangle  *cell_background,
                       CellByPositionData  *data)
 {
   if (data->x >= cell_area->x && data->x < cell_area->x + cell_area->width &&
@@ -1911,10 +1911,10 @@ SitCellRenderer *
 sit_cell_area_get_cell_at_position (SitCellArea          *area,
                                     SitCellAreaContext   *context,
                                     SitWidget            *widget,
-                                    const GdkRectangle   *cell_area,
+                                    const SitRectangle   *cell_area,
                                     int                   x,
                                     int                   y,
-                                    GdkRectangle         *alloc_area)
+                                    SitRectangle         *alloc_area)
 {
   CellByPositionData data = { x, y, NULL, { 0, } };
 
@@ -2904,7 +2904,7 @@ gboolean
 sit_cell_area_activate (SitCellArea         *area,
                         SitCellAreaContext  *context,
                         SitWidget           *widget,
-                        const GdkRectangle  *cell_area,
+                        const SitRectangle  *cell_area,
                         SitCellRendererState flags,
                         gboolean             edit_only)
 {
@@ -3188,7 +3188,7 @@ static void
 sit_cell_area_add_editable (SitCellArea        *area,
                             SitCellRenderer    *renderer,
                             SitCellEditable    *editable,
-                            const GdkRectangle *cell_area)
+                            const SitRectangle *cell_area)
 {
   SitCellAreaPrivate *priv = sit_cell_area_get_instance_private (area);
 
@@ -3324,8 +3324,8 @@ sit_cell_area_get_edit_widget (SitCellArea *area)
  * @area: a `SitCellArea`
  * @widget: the `SitWidget` that @area is rendering onto
  * @renderer: the `SitCellRenderer` in @area to activate
- * @event: the `GdkEvent` for which cell activation should occur
- * @cell_area: the `GdkRectangle` in @widget relative coordinates
+ * @event: the `SitEvent` for which cell activation should occur
+ * @cell_area: the `SitRectangle` in @widget relative coordinates
  *             of @renderer for the current row.
  * @flags: the `SitCellRenderer`State for @renderer
  *
@@ -3342,8 +3342,8 @@ gboolean
 sit_cell_area_activate_cell (SitCellArea          *area,
                              SitWidget            *widget,
                              SitCellRenderer      *renderer,
-                             GdkEvent             *event,
-                             const GdkRectangle   *cell_area,
+                             SitEvent             *event,
+                             const SitRectangle   *cell_area,
                              SitCellRendererState  flags)
 {
   SitCellAreaPrivate *priv = sit_cell_area_get_instance_private (area);
@@ -3372,7 +3372,7 @@ sit_cell_area_activate_cell (SitCellArea          *area,
   else if (mode == SIT_CELL_RENDERER_MODE_EDITABLE)
     {
       SitCellEditable *editable_widget;
-      GdkRectangle inner_area;
+      SitRectangle inner_area;
 
       sit_cell_area_inner_cell_area (area, widget, cell_area, &inner_area);
 
@@ -3490,8 +3490,8 @@ sit_cell_area_stop_editing (SitCellArea *area,
 void
 sit_cell_area_inner_cell_area (SitCellArea        *area,
                                SitWidget          *widget,
-                               const GdkRectangle *cell_area,
-                               GdkRectangle       *inner_area)
+                               const SitRectangle *cell_area,
+                               SitRectangle       *inner_area)
 {
   SitBorder border;
   SitStyleContext *context;

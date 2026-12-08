@@ -67,7 +67,7 @@ move_adjustment_by_pages (SitAdjustment *adjustment,
 
 static gboolean
 scroll_column_view (SitWidget     *column_view,
-                    GdkFrameClock *frame_clock,
+                    SitFrameClock *frame_clock,
                     gpointer       user_data)
 {
   SitAdjustment *vadjustment;

@@ -53,7 +53,7 @@ G_DEFINE_TYPE (StateEditor, state_editor, SIT_TYPE_WINDOW)
 
 static void repopulate (StateEditor *self);
 
-static GdkPaintable *
+static SitPaintable *
 get_paintable_for_shape (StateEditor *self,
                          Shape       *shape)
 {
@@ -83,7 +83,7 @@ get_paintable_for_shape (StateEditor *self,
   g_object_unref (svg);
   svg = sit_svg_new_from_bytes (bytes);
   sit_svg_play (svg);
-  return GDK_PAINTABLE (svg);
+  return SIT_PAINTABLE (svg);
 }
 
 static gboolean
@@ -224,7 +224,7 @@ create_paths_for_shape (StateEditor *self,
       else if (shape_is_graphical (sh))
         {
           uint64_t states = sh->gpa.states;
-          GdkPaintable *paintable = get_paintable_for_shape (self, sh);
+          SitPaintable *paintable = get_paintable_for_shape (self, sh);
           const char *id = sh->id;
           SitWidget *child;
 
@@ -402,7 +402,7 @@ state_editor_class_init (StateEditorClass *class)
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/Shaper/state-editor.ui");
+                                               "/org/sinty/sit/Shaper/state-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, StateEditor, grid);
   sit_widget_class_bind_template_callback (widget_class, drop_state);

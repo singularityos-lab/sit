@@ -23,7 +23,7 @@
 #include "sit/css/sitcsstokenizerprivate.h"
 #include "sit/css/sitcssparserprivate.h"
 #include "sit/css/sitcssvariablevalueprivate.h"
-#include "gsk/gskbitmaskprivate.h"
+#include "sit/render/sitbitmaskprivate.h"
 #include "sitcssarrayvalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcsscustompropertypoolprivate.h"
@@ -44,14 +44,14 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include "gdk/gdkprofilerprivate.h"
+#include "sit/display/sitprofilerprivate.h"
 #include <cairo-gobject.h>
 
-#define GDK_ARRAY_NAME sit_css_selectors
-#define GDK_ARRAY_TYPE_NAME SitCssSelectors
-#define GDK_ARRAY_ELEMENT_TYPE SitCssSelector *
-#define GDK_ARRAY_PREALLOC 64
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_css_selectors
+#define SIT_ARRAY_TYPE_NAME SitCssSelectors
+#define SIT_ARRAY_ELEMENT_TYPE SitCssSelector *
+#define SIT_ARRAY_PREALLOC 64
+#include "sit/display/sitarrayimpl.c"
 
 /* For lack of a better place, assert here that these two definitions match */
 G_STATIC_ASSERT (SIT_DEBUG_CSS == SIT_CSS_PARSER_DEBUG_CSS);
@@ -63,27 +63,27 @@ G_STATIC_ASSERT (SIT_DEBUG_CSS == SIT_CSS_PARSER_DEBUG_CSS);
  *
  * It is able to parse CSS-like input in order to style widgets.
  *
- * An application can make GTK parse a specific CSS style sheet by calling
+ * An application can make SIT parse a specific CSS style sheet by calling
  * [method@Sit.CssProvider.load_from_file] or
  * [method@Sit.CssProvider.load_from_resource]
  * and adding the provider with [method@Sit.StyleContext.add_provider] or
  * [func@Sit.StyleContext.add_provider_for_display].
 
- * In addition, certain files will be read when GTK is initialized.
- * First, the file `$XDG_CONFIG_HOME/gtk-4.0/gtk.css` is loaded if it
- * exists. Then, GTK loads the first existing file among
- * `XDG_DATA_HOME/themes/THEME/gtk-VERSION/gtk-VARIANT.css`,
- * `$HOME/.themes/THEME/gtk-VERSION/gtk-VARIANT.css`,
- * `$XDG_DATA_DIRS/themes/THEME/gtk-VERSION/gtk-VARIANT.css` and
- * `DATADIR/share/themes/THEME/gtk-VERSION/gtk-VARIANT.css`,
+ * In addition, certain files will be read when SIT is initialized.
+ * First, the file `$XDG_CONFIG_HOME/sit-1/sit.css` is loaded if it
+ * exists. Then, SIT loads the first existing file among
+ * `XDG_DATA_HOME/themes/THEME/sit-VERSION/sit-VARIANT.css`,
+ * `$HOME/.themes/THEME/sit-VERSION/sit-VARIANT.css`,
+ * `$XDG_DATA_DIRS/themes/THEME/sit-VERSION/sit-VARIANT.css` and
+ * `DATADIR/share/themes/THEME/sit-VERSION/sit-VARIANT.css`,
  * where `THEME` is the name of the current theme (see the
- * [property@Sit.Settings:gtk-theme-name] setting), `VARIANT` is the
+ * [property@Sit.Settings:sit-theme-name] setting), `VARIANT` is the
  * variant to load (see the
- * [property@Sit.Settings:gtk-application-prefer-dark-theme] setting),
- * `DATADIR` is the prefix configured when GTK was compiled (unless
+ * [property@Sit.Settings:sit-application-prefer-dark-theme] setting),
+ * `DATADIR` is the prefix configured when SIT was compiled (unless
  * overridden by the `SIT_DATA_PREFIX` environment variable), and
- * `VERSION` is the GTK version number. If no file is found for the
- * current version, GTK tries older versions all the way back to 4.0.
+ * `VERSION` is the SIT version number. If no file is found for the
+ * current version, SIT tries older versions all the way back to 4.0.
  *
  * To track errors while loading CSS, connect to the
  * [signal@Sit.CssProvider::parsing-error] signal.
@@ -1576,7 +1576,7 @@ sit_css_provider_postprocess (SitCssProvider *css_provider)
   guint i;
   gint64 before G_GNUC_UNUSED;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   g_array_sort (priv->rulesets, sit_css_provider_compare_rule);
 
@@ -1608,7 +1608,7 @@ sit_css_provider_postprocess (SitCssProvider *css_provider)
     }
 #endif
 
-  gdk_profiler_end_mark (before, "Create CSS selector tree", NULL);
+  sit_profiler_end_mark (before, "Create CSS selector tree", NULL);
 }
 
 static void
@@ -1621,7 +1621,7 @@ sit_css_provider_load_internal (SitCssProvider *self,
   gint64 before G_GNUC_UNUSED;
   SitCssScanner *scanner;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   priv->bytes = bytes;
 
@@ -1637,11 +1637,11 @@ sit_css_provider_load_internal (SitCssProvider *self,
   if (parent == NULL)
     sit_css_provider_postprocess (self);
 
-  if (GDK_PROFILER_IS_RUNNING)
+  if (SIT_PROFILER_IS_RUNNING)
     {
       const char *uri G_GNUC_UNUSED;
       uri = file ? g_file_peek_path (file) : NULL;
-      gdk_profiler_end_mark (before, "CSS theme load", uri);
+      sit_profiler_end_mark (before, "CSS theme load", uri);
     }
 }
 
@@ -1850,7 +1850,7 @@ _sit_get_theme_dir (void)
   return g_build_filename (var, "share", "themes", NULL);
 }
 
-/* Return the path that this providers gtk.css was loaded from,
+/* Return the path that this providers sit.css was loaded from,
  * if it is part of a theme, otherwise NULL.
  */
 const char *
@@ -1869,10 +1869,10 @@ _sit_css_provider_get_theme_dir (SitCssProvider *provider)
 
 /*
  * Look for
- * $dir/$subdir/gtk-4.16/$file
- * $dir/$subdir/gtk-4.14/$file
+ * $dir/$subdir/sit-4.16/$file
+ * $dir/$subdir/sit-4.14/$file
  *  ...
- * $dir/$subdir/gtk-4.0/$file
+ * $dir/$subdir/sit-1/$file
  * and return the first found file.
  */
 static char *
@@ -1899,7 +1899,7 @@ _sit_css_find_theme_dir (const char *dir,
     {
       char subsubdir[64];
 
-      g_snprintf (subsubdir, sizeof (subsubdir), "gtk-4.%d", i);
+      g_snprintf (subsubdir, sizeof (subsubdir), "sit-4.%d", i);
       path = g_build_filename (base, subsubdir, file, NULL);
 
       if (g_file_test (path, G_FILE_TEST_EXISTS))
@@ -1927,9 +1927,9 @@ _sit_css_find_theme (const char *name,
   char *dir;
 
   if (variant && *variant)
-    g_snprintf (file, sizeof (file), "gtk-%s.css", variant);
+    g_snprintf (file, sizeof (file), "sit-%s.css", variant);
   else
-    strcpy (file, "gtk.css");
+    strcpy (file, "sit.css");
 
   /* First look in the user's data directory */
   path = _sit_css_find_theme_dir (g_get_user_data_dir (), "themes", name, file);
@@ -1972,7 +1972,7 @@ _sit_css_find_theme (const char *name,
  *
  * The actual process of finding the theme might change between
  * releases, but it is guaranteed that this function uses the same
- * mechanism to load the theme that GTK uses for loading its own theme.
+ * mechanism to load the theme that SIT uses for loading its own theme.
  *
  * Deprecated: 4.20: Using any of the other theme loaders, combine with media queries.
  */
@@ -2012,9 +2012,9 @@ sit_css_provider_load_named (SitCssProvider *provider,
    * themes.
    */
   if (variant && *variant)
-    resource_path = g_strdup_printf ("/org/gtk/libgtk/theme/%s/gtk-%s.css", name, variant);
+    resource_path = g_strdup_printf ("/org/sinty/sit/theme/%s/sit-%s.css", name, variant);
   else
-    resource_path = g_strdup_printf ("/org/gtk/libgtk/theme/%s/gtk.css", name);
+    resource_path = g_strdup_printf ("/org/sinty/sit/theme/%s/sit.css", name);
 
   if (g_resources_get_info (resource_path, 0, NULL, NULL, NULL))
     {
@@ -2032,7 +2032,7 @@ sit_css_provider_load_named (SitCssProvider *provider,
       GResource *resource;
 
       dir = g_path_get_dirname (path);
-      resource_file = g_build_filename (dir, "gtk.gresource", NULL);
+      resource_file = g_build_filename (dir, "sit.gresource", NULL);
       resource = g_resource_load (resource_file, NULL);
       g_free (resource_file);
 

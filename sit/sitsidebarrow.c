@@ -568,7 +568,7 @@ sit_sidebar_row_class_init (SitSidebarRowClass *klass)
   g_object_class_install_properties (object_class, LAST_PROP, properties);
 
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/ui/sitsidebarrow.ui");
+                                               "/org/sinty/sit/ui/sitsidebarrow.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitSidebarRow, start_icon_widget);
   sit_widget_class_bind_template_child (widget_class, SitSidebarRow, end_icon_widget);

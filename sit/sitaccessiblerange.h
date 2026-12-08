@@ -15,7 +15,7 @@
 G_BEGIN_DECLS
 #define SIT_TYPE_ACCESSIBLE_RANGE (sit_accessible_range_get_type())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_INTERFACE (SitAccessibleRange, sit_accessible_range, SIT, ACCESSIBLE_RANGE, SitAccessible)
 
 struct _SitAccessibleRangeInterface

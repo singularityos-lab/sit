@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -27,10 +27,10 @@
 #include "sitdroptargetasync.h"
 
 #include "sitdropprivate.h"
-#include "gdk/gdkdropprivate.h"
+#include "sit/display/sitdisplaydropprivate.h"
 #include "siteventcontrollerprivate.h"
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitnative.h"
 #include "sittypebuiltins.h"
 #include "sitprivate.h"
@@ -63,11 +63,11 @@
  * and finally a [signal@Sit.DropTargetAsync::drag-leave] signal when the
  * pointer moves off the widget.
  *
- * The ::drag-enter and ::drag-motion handler return a `GdkDragAction`
+ * The ::drag-enter and ::drag-motion handler return a `SitDragAction`
  * to update the status of the ongoing operation. The ::drop handler
  * should decide if it ultimately accepts the drop and if it does, it
  * should initiate the data transfer and finish the operation by calling
- * [method@Gdk.Drop.finish].
+ * [method@Sit.Drop.finish].
  *
  * Between the ::drag-enter and ::drag-leave signals the widget is a
  * current drop target, and will receive the %SIT_STATE_FLAG_DROP_ACTIVE
@@ -78,10 +78,10 @@ struct _SitDropTargetAsync
 {
   SitEventController parent_object;
 
-  GdkContentFormats *formats;
-  GdkDragAction actions;
+  SitContentFormats *formats;
+  SitDragAction actions;
 
-  GdkDrop *drop;
+  SitDropOperation *drop;
   gboolean rejected;
 };
 
@@ -90,19 +90,19 @@ struct _SitDropTargetAsyncClass
   SitEventControllerClass parent_class;
 
   gboolean              (* accept)                              (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop);
-  GdkDragAction         (* drag_enter)                          (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop,
+                                                                 SitDropOperation                *drop);
+  SitDragAction         (* drag_enter)                          (SitDropTargetAsync     *self,
+                                                                 SitDropOperation                *drop,
                                                                  double                  x,
                                                                  double                  y);
-  GdkDragAction         (* drag_motion)                         (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop,
+  SitDragAction         (* drag_motion)                         (SitDropTargetAsync     *self,
+                                                                 SitDropOperation                *drop,
                                                                  double                  x,
                                                                  double                  y);
   void                  (* drag_leave)                          (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop);
+                                                                 SitDropOperation                *drop);
   gboolean              (* drop)                                (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop,
+                                                                 SitDropOperation                *drop,
                                                                  double                  x,
                                                                  double                  y);
 };
@@ -131,53 +131,53 @@ G_DEFINE_TYPE (SitDropTargetAsync, sit_drop_target_async, SIT_TYPE_EVENT_CONTROL
 
 static gboolean
 sit_drop_target_async_accept (SitDropTargetAsync *self,
-                              GdkDrop            *drop)
+                              SitDropOperation            *drop)
 {
-  if ((gdk_drop_get_actions (drop) & self->actions) == GDK_ACTION_NONE)
+  if ((sit_drop_operation_get_actions (drop) & self->actions) == SIT_ACTION_NONE)
     return FALSE;
 
   if (self->formats == NULL)
     return TRUE;
 
-  return gdk_content_formats_match (self->formats, gdk_drop_get_formats (drop));
+  return sit_content_formats_match (self->formats, sit_drop_operation_get_formats (drop));
 }
 
-static GdkDragAction
-make_action_unique (GdkDragAction actions)
+static SitDragAction
+make_action_unique (SitDragAction actions)
 {
-  if (actions & GDK_ACTION_COPY)
-    return GDK_ACTION_COPY;
+  if (actions & SIT_ACTION_COPY)
+    return SIT_ACTION_COPY;
 
-  if (actions & GDK_ACTION_MOVE)
-    return GDK_ACTION_MOVE;
+  if (actions & SIT_ACTION_MOVE)
+    return SIT_ACTION_MOVE;
 
-  if (actions & GDK_ACTION_LINK)
-    return GDK_ACTION_LINK;
+  if (actions & SIT_ACTION_LINK)
+    return SIT_ACTION_LINK;
 
-  return GDK_ACTION_NONE;
+  return SIT_ACTION_NONE;
 }
 
-static GdkDragAction
+static SitDragAction
 sit_drop_target_async_drag_enter (SitDropTargetAsync *self,
-                                  GdkDrop            *drop,
+                                  SitDropOperation            *drop,
                                   double              x,
                                   double              y)
 {
-  return make_action_unique (self->actions & gdk_drop_get_actions (drop));
+  return make_action_unique (self->actions & sit_drop_operation_get_actions (drop));
 }
 
-static GdkDragAction
+static SitDragAction
 sit_drop_target_async_drag_motion (SitDropTargetAsync *self,
-                                   GdkDrop            *drop,
+                                   SitDropOperation            *drop,
                                    double              x,
                                    double              y)
 {
-  return make_action_unique (self->actions & gdk_drop_get_actions (drop));
+  return make_action_unique (self->actions & sit_drop_operation_get_actions (drop));
 }
 
 static gboolean
 sit_drop_target_async_drop (SitDropTargetAsync  *self,
-                            GdkDrop             *drop,
+                            SitDropOperation             *drop,
                             double               x,
                             double               y)
 {
@@ -186,14 +186,14 @@ sit_drop_target_async_drop (SitDropTargetAsync  *self,
 
 static gboolean
 sit_drop_target_async_filter_event (SitEventController *controller,
-                                    GdkEvent           *event)
+                                    SitEvent           *event)
 {
-  switch ((int)gdk_event_get_event_type (event))
+  switch ((int)sit_event_get_event_type (event))
     {
-    case GDK_DRAG_ENTER:
-    case GDK_DRAG_LEAVE:
-    case GDK_DRAG_MOTION:
-    case GDK_DROP_START:
+    case SIT_DRAG_ENTER:
+    case SIT_DRAG_LEAVE:
+    case SIT_DRAG_MOTION:
+    case SIT_DROP_START:
       return SIT_EVENT_CONTROLLER_CLASS (sit_drop_target_async_parent_class)->filter_event (controller, event);
 
     default:;
@@ -204,21 +204,21 @@ sit_drop_target_async_filter_event (SitEventController *controller,
 
 static gboolean
 sit_drop_target_async_handle_event (SitEventController *controller,
-                                    GdkEvent           *event,
+                                    SitEvent           *event,
                                     double              x,
                                     double              y)
 {
   SitDropTargetAsync *self = SIT_DROP_TARGET_ASYNC (controller);
   SitWidget *widget = sit_event_controller_get_widget (controller);
-  GdkDrop *drop;
+  SitDropOperation *drop;
 
-  switch ((int) gdk_event_get_event_type (event))
+  switch ((int) sit_event_get_event_type (event))
     {
-    case GDK_DRAG_MOTION:
+    case SIT_DRAG_MOTION:
       {
-        GdkDragAction preferred_action;
+        SitDragAction preferred_action;
 
-        drop = gdk_dnd_event_get_drop (event);
+        drop = sit_dnd_event_get_drop (event);
         /* sanity check */
         g_return_val_if_fail (self->drop == drop, FALSE);
         if (self->rejected)
@@ -237,11 +237,11 @@ sit_drop_target_async_handle_event (SitEventController *controller,
       }
       return FALSE;
 
-    case GDK_DROP_START:
+    case SIT_DROP_START:
       {
         gboolean handled;
 
-        drop = gdk_dnd_event_get_drop (event);
+        drop = sit_dnd_event_get_drop (event);
         /* sanity check */
         g_return_val_if_fail (self->drop == drop, FALSE);
         if (self->rejected)
@@ -272,7 +272,7 @@ sit_drop_target_async_handle_crossing (SitEventController    *controller,
   if (crossing->type != SIT_CROSSING_DROP)
     return;
 
-  if (self->drop && gdk_drop_is_finished (self->drop))
+  if (self->drop && sit_drop_operation_is_finished (self->drop))
     g_clear_object (&self->drop);
 
   /* sanity check */
@@ -281,7 +281,7 @@ sit_drop_target_async_handle_crossing (SitEventController    *controller,
   if (crossing->direction == SIT_CROSSING_IN)
     {
       gboolean accept = FALSE;
-      GdkDragAction preferred_action;
+      SitDragAction preferred_action;
 
       if (self->drop != NULL)
         return;
@@ -334,7 +334,7 @@ sit_drop_target_async_finalize (GObject *object)
   SitDropTargetAsync *self = SIT_DROP_TARGET_ASYNC (object);
 
   g_clear_object (&self->drop);
-  g_clear_pointer (&self->formats, gdk_content_formats_unref);
+  g_clear_pointer (&self->formats, sit_content_formats_unref);
 
   G_OBJECT_CLASS (sit_drop_target_async_parent_class)->finalize (object);
 }
@@ -408,21 +408,21 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
   /**
    * SitDropTargetAsync:actions:
    *
-   * The `GdkDragActions` that this drop target supports.
+   * The `SitDragActions` that this drop target supports.
    */
   properties[PROP_ACTIONS] =
        g_param_spec_flags ("actions", NULL, NULL,
-                           GDK_TYPE_DRAG_ACTION, GDK_ACTION_NONE,
+                           SIT_TYPE_DRAG_ACTION, SIT_ACTION_NONE,
                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
    * SitDropTargetAsync:formats:
    *
-   * The `GdkContentFormats` that determines the supported data formats.
+   * The `SitContentFormats` that determines the supported data formats.
    */
   properties[PROP_FORMATS] =
        g_param_spec_boxed ("formats", NULL, NULL,
-                           GDK_TYPE_CONTENT_FORMATS,
+                           SIT_TYPE_CONTENT_FORMATS,
                            G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
@@ -430,7 +430,7 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
  /**
    * SitDropTargetAsync::accept:
    * @self: the `SitDropTargetAsync`
-   * @drop: the `GdkDrop`
+   * @drop: the `SitDropOperation`
    *
    * Emitted on the drop site when a drop operation is about to begin.
    *
@@ -456,17 +456,17 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
                     G_SIGNAL_RUN_LAST,
                     G_STRUCT_OFFSET (SitDropTargetAsyncClass, accept),
                     g_signal_accumulator_first_wins, NULL,
-                    _gdk_marshal_BOOLEAN__OBJECT,
+                    _sit_display_marshal_BOOLEAN__OBJECT,
                     G_TYPE_BOOLEAN, 1,
-                    GDK_TYPE_DROP);
+                    SIT_TYPE_DROP_OPERATION);
    g_signal_set_va_marshaller (signals[ACCEPT],
                                SIT_TYPE_DROP_TARGET_ASYNC,
-                               _gdk_marshal_BOOLEAN__OBJECTv);
+                               _sit_display_marshal_BOOLEAN__OBJECTv);
 
   /**
    * SitDropTargetAsync::drag-enter:
    * @self: the `SitDropTargetAsync`
-   * @drop: the `GdkDrop`
+   * @drop: the `SitDropOperation`
    * @x: the x coordinate of the current pointer position
    * @y: the y coordinate of the current pointer position
    *
@@ -483,8 +483,8 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
                     G_STRUCT_OFFSET (SitDropTargetAsyncClass, drag_enter),
                     g_signal_accumulator_first_wins, NULL,
                     _sit_marshal_FLAGS__OBJECT_DOUBLE_DOUBLE,
-                    GDK_TYPE_DRAG_ACTION, 3,
-                    GDK_TYPE_DROP, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+                    SIT_TYPE_DRAG_ACTION, 3,
+                    SIT_TYPE_DROP_OPERATION, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
    g_signal_set_va_marshaller (signals[DRAG_ENTER],
                                SIT_TYPE_DROP_TARGET_ASYNC,
                                _sit_marshal_FLAGS__OBJECT_DOUBLE_DOUBLEv);
@@ -492,7 +492,7 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
   /**
    * SitDropTargetAsync::drag-motion:
    * @self: the `SitDropTargetAsync`
-   * @drop: the `GdkDrop`
+   * @drop: the `SitDropOperation`
    * @x: the x coordinate of the current pointer position
    * @y: the y coordinate of the current pointer position
    *
@@ -507,8 +507,8 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
                     G_STRUCT_OFFSET (SitDropTargetAsyncClass, drag_motion),
                     g_signal_accumulator_first_wins, NULL,
                     _sit_marshal_FLAGS__OBJECT_DOUBLE_DOUBLE,
-                    GDK_TYPE_DRAG_ACTION, 3,
-                    GDK_TYPE_DROP, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+                    SIT_TYPE_DRAG_ACTION, 3,
+                    SIT_TYPE_DROP_OPERATION, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
    g_signal_set_va_marshaller (signals[DRAG_MOTION],
                                SIT_TYPE_DROP_TARGET_ASYNC,
                                _sit_marshal_FLAGS__OBJECT_DOUBLE_DOUBLEv);
@@ -516,7 +516,7 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
   /**
    * SitDropTargetAsync::drag-leave:
    * @self: the `SitDropTargetAsync`
-   * @drop: the `GdkDrop`
+   * @drop: the `SitDropOperation`
    *
    * Emitted on the drop site when the pointer leaves the widget.
    *
@@ -531,12 +531,12 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
                     NULL, NULL,
                     NULL,
                     G_TYPE_NONE, 1,
-                    GDK_TYPE_DROP);
+                    SIT_TYPE_DROP_OPERATION);
 
   /**
    * SitDropTargetAsync::drop:
    * @self: the `SitDropTargetAsync`
-   * @drop: the `GdkDrop`
+   * @drop: the `SitDropOperation`
    * @x: the x coordinate of the current pointer position
    * @y: the y coordinate of the current pointer position
    *
@@ -547,13 +547,13 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
    * further processing is necessary.
    *
    * Otherwise, the handler returns %TRUE. In this case, this handler will
-   * accept the drop. The handler must ensure that [method@Gdk.Drop.finish]
+   * accept the drop. The handler must ensure that [method@Sit.Drop.finish]
    * is called to let the source know that the drop is done. The call to
-   * [method@Gdk.Drop.finish] must only be done when all data has been received.
+   * [method@Sit.Drop.finish] must only be done when all data has been received.
    *
    * To receive the data, use one of the read functions provided by
-   * [class@Gdk.Drop] such as [method@Gdk.Drop.read_async] or
-   * [method@Gdk.Drop.read_value_async].
+   * [class@Sit.Drop] such as [method@Sit.Drop.read_async] or
+   * [method@Sit.Drop.read_value_async].
    *
    * Returns: whether the drop is accepted at the given pointer position
    */
@@ -565,7 +565,7 @@ sit_drop_target_async_class_init (SitDropTargetAsyncClass *class)
                     g_signal_accumulator_first_wins, NULL,
                     _sit_marshal_BOOLEAN__OBJECT_DOUBLE_DOUBLE,
                     G_TYPE_BOOLEAN, 3,
-                    GDK_TYPE_DROP, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
+                    SIT_TYPE_DROP_OPERATION, G_TYPE_DOUBLE, G_TYPE_DOUBLE);
    g_signal_set_va_marshaller (signals[DROP],
                                SIT_TYPE_DROP_TARGET_ASYNC,
                                _sit_marshal_BOOLEAN__OBJECT_DOUBLE_DOUBLEv);
@@ -586,8 +586,8 @@ sit_drop_target_async_init (SitDropTargetAsync *self)
  * Returns: the new `SitDropTargetAsync`
  */
 SitDropTargetAsync *
-sit_drop_target_async_new (GdkContentFormats *formats,
-                     GdkDragAction      actions)
+sit_drop_target_async_new (SitContentFormats *formats,
+                     SitDragAction      actions)
 {
   SitDropTargetAsync *result;
 
@@ -596,7 +596,7 @@ sit_drop_target_async_new (GdkContentFormats *formats,
                          "actions", actions,
                          NULL);
 
-  g_clear_pointer (&formats, gdk_content_formats_unref);
+  g_clear_pointer (&formats, sit_content_formats_unref);
 
   return result;
 }
@@ -610,7 +610,7 @@ sit_drop_target_async_new (GdkContentFormats *formats,
  */
 void
 sit_drop_target_async_set_formats (SitDropTargetAsync *self,
-                                   GdkContentFormats  *formats)
+                                   SitContentFormats  *formats)
 {
   g_return_if_fail (SIT_IS_DROP_TARGET_ASYNC (self));
 
@@ -618,12 +618,12 @@ sit_drop_target_async_set_formats (SitDropTargetAsync *self,
     return;
 
   if (self->formats)
-    gdk_content_formats_unref (self->formats);
+    sit_content_formats_unref (self->formats);
 
   self->formats = formats;
 
   if (self->formats)
-    gdk_content_formats_ref (self->formats);
+    sit_content_formats_ref (self->formats);
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_FORMATS]);
 }
@@ -638,7 +638,7 @@ sit_drop_target_async_set_formats (SitDropTargetAsync *self,
  *
  * Returns: (nullable) (transfer none): the supported data formats
  */
-GdkContentFormats *
+SitContentFormats *
 sit_drop_target_async_get_formats (SitDropTargetAsync *self)
 {
   g_return_val_if_fail (SIT_IS_DROP_TARGET_ASYNC (self), NULL);
@@ -655,7 +655,7 @@ sit_drop_target_async_get_formats (SitDropTargetAsync *self)
  */
 void
 sit_drop_target_async_set_actions (SitDropTargetAsync *self,
-                                   GdkDragAction       actions)
+                                   SitDragAction       actions)
 {
   g_return_if_fail (SIT_IS_DROP_TARGET_ASYNC (self));
 
@@ -675,10 +675,10 @@ sit_drop_target_async_set_actions (SitDropTargetAsync *self,
  *
  * Returns: the actions that this drop target supports
  */
-GdkDragAction
+SitDragAction
 sit_drop_target_async_get_actions (SitDropTargetAsync *self)
 {
-  g_return_val_if_fail (SIT_IS_DROP_TARGET_ASYNC (self), GDK_ACTION_NONE);
+  g_return_val_if_fail (SIT_IS_DROP_TARGET_ASYNC (self), SIT_ACTION_NONE);
 
   return self->actions;
 }
@@ -686,7 +686,7 @@ sit_drop_target_async_get_actions (SitDropTargetAsync *self)
 /**
  * sit_drop_target_async_reject_drop:
  * @self: a `SitDropTargetAsync`
- * @drop: the `GdkDrop` of an ongoing drag operation
+ * @drop: the `SitDropOperation` of an ongoing drag operation
  *
  * Sets the @drop as not accepted on this drag site.
  *
@@ -696,10 +696,10 @@ sit_drop_target_async_get_actions (SitDropTargetAsync *self)
  */
 void
 sit_drop_target_async_reject_drop (SitDropTargetAsync *self,
-                                   GdkDrop            *drop)
+                                   SitDropOperation            *drop)
 {
   g_return_if_fail (SIT_IS_DROP_TARGET_ASYNC (self));
-  g_return_if_fail (GDK_IS_DROP (drop));
+  g_return_if_fail (SIT_IS_DROP_OPERATION (drop));
 
   if (self->rejected)
     return;

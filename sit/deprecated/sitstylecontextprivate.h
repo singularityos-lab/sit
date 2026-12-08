@@ -38,8 +38,8 @@ SitCssStyle *   sit_style_context_lookup_style               (SitStyleContext *c
 SitCssValue   * _sit_style_context_peek_property             (SitStyleContext *context,
                                                               guint            property_id);
 void           _sit_style_context_get_cursor_color           (SitStyleContext    *context,
-                                                              GdkRGBA            *primary_color,
-                                                              GdkRGBA            *secondary_color);
+                                                              SitRGBA            *primary_color,
+                                                              SitRGBA            *secondary_color);
 
 G_END_DECLS
 

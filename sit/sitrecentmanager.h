@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <time.h>
 
 G_BEGIN_DECLS
@@ -140,109 +140,109 @@ typedef enum
  * The `GError` domain for `SitRecentManager` errors.
  */
 #define SIT_RECENT_MANAGER_ERROR	(sit_recent_manager_error_quark ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark 	sit_recent_manager_error_quark (void);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType 		  sit_recent_manager_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRecentManager *sit_recent_manager_new            (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRecentManager *sit_recent_manager_get_default    (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_recent_manager_add_item       (SitRecentManager     *manager,
 						     const char           *uri);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_recent_manager_add_full       (SitRecentManager     *manager,
 						     const char           *uri,
 						     const SitRecentData  *recent_data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_recent_manager_remove_item    (SitRecentManager     *manager,
 						     const char           *uri,
 						     GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRecentInfo *   sit_recent_manager_lookup_item    (SitRecentManager     *manager,
 						     const char           *uri,
 						     GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_recent_manager_has_item       (SitRecentManager     *manager,
 						     const char           *uri);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_recent_manager_move_item      (SitRecentManager     *manager,
 						     const char           *uri,
 						     const char           *new_uri,
 						     GError              **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *           sit_recent_manager_get_items      (SitRecentManager     *manager);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int               sit_recent_manager_purge_items    (SitRecentManager     *manager,
 						     GError              **error);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType	              sit_recent_info_get_type             (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRecentInfo *       sit_recent_info_ref                  (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_recent_info_unref                (SitRecentInfo  *info);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_recent_info_get_uri              (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_recent_info_get_display_name     (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_recent_info_get_description      (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_recent_info_get_mime_type        (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GDateTime *          sit_recent_info_get_added            (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GDateTime *          sit_recent_info_get_modified         (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GDateTime *          sit_recent_info_get_visited          (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean             sit_recent_info_get_private_hint     (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean             sit_recent_info_get_application_info (SitRecentInfo  *info,
                                                            const char     *app_name,
                                                            const char    **app_exec,
                                                            guint          *count,
                                                            GDateTime     **stamp);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GAppInfo *            sit_recent_info_create_app_info      (SitRecentInfo  *info,
                                                             const char     *app_name,
                                                             GError        **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **              sit_recent_info_get_applications     (SitRecentInfo  *info,
 							    gsize          *length) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *               sit_recent_info_last_application     (SitRecentInfo  *info) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_recent_info_has_application      (SitRecentInfo  *info,
 							    const char     *app_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **              sit_recent_info_get_groups           (SitRecentInfo  *info,
 							    gsize          *length) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_recent_info_has_group            (SitRecentInfo  *info,
 							    const char     *group_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GIcon *               sit_recent_info_get_gicon            (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *               sit_recent_info_get_short_name       (SitRecentInfo  *info) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *               sit_recent_info_get_uri_display      (SitRecentInfo  *info) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                   sit_recent_info_get_age              (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_recent_info_is_local             (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_recent_info_exists               (SitRecentInfo  *info);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_recent_info_match                (SitRecentInfo  *info_a,
 							    SitRecentInfo  *info_b);
 

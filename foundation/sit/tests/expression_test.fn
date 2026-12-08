@@ -1,0 +1,23 @@
+package sit
+
+extern c fn labelType() usize as sit_label_get_type
+
+fn labelKind() usize {
+    // SAFETY: the type function only registers the label type.
+    unsafe {
+        return labelType()
+    }
+}
+
+test "filters keep the expression they are given" {
+    openDisplay()
+    const label = NewLabel("kept")
+    const source = NewObjectExpression(label)
+    const text = NewPropertyExpression(labelKind(), source, "label")
+    const filter = NewStringFilter(text)
+    match filter.GetExpression() {
+        Some(kept): expect(kept.Pointer() == text.Pointer())
+        None: expect(false)
+    }
+    expect(!text.IsStatic())
+}

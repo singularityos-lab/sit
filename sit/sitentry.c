@@ -23,7 +23,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -47,7 +47,7 @@
 #include "sitpangoprivate.h"
 #include "sitprivate.h"
 #include "sitprogressbar.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittextprivate.h"
 #include "sittextutilprivate.h"
 #include "sittooltip.h"
@@ -80,7 +80,7 @@
  * When using an entry for passwords and other sensitive information, it
  * can be put into “password mode” using [method@Sit.Entry.set_visibility].
  * In this mode, entered text is displayed using a “invisible” character.
- * By default, GTK picks the best invisible character that is available
+ * By default, SIT picks the best invisible character that is available
  * in the current font, but it can be changed with
  * [method@Sit.Entry.set_invisible_char].
  *
@@ -190,8 +190,8 @@ struct _EntryIconInfo
   guint nonactivatable : 1;
   guint in_drag        : 1;
 
-  GdkDragAction actions;
-  GdkContentProvider *content;
+  SitDragAction actions;
+  SitContentProvider *content;
 };
 
 enum {
@@ -299,7 +299,7 @@ static void   sit_entry_direction_changed    (SitWidget        *widget,
 /* SitCellEditable method implementations
  */
 static void sit_entry_start_editing (SitCellEditable *cell_editable,
-				     GdkEvent        *event);
+				     SitEvent        *event);
 
 static void update_extra_menu (SitEntry *entry);
 
@@ -477,7 +477,7 @@ sit_entry_class_init (SitEntryClass *class)
   widget_class->focus = sit_widget_focus_child;
   widget_class->mnemonic_activate = sit_entry_mnemonic_activate;
 
-  quark_entry_completion = g_quark_from_static_string ("gtk-entry-completion-key");
+  quark_entry_completion = g_quark_from_static_string ("sit-entry-completion-key");
 
   /**
    * SitEntry:buffer:
@@ -632,21 +632,21 @@ sit_entry_class_init (SitEntryClass *class)
    /**
    * SitEntry:primary-icon-paintable:
    *
-   * A `GdkPaintable` to use as the primary icon for the entry.
+   * A `SitPaintable` to use as the primary icon for the entry.
    */
   entry_props[PROP_PAINTABLE_PRIMARY] =
       g_param_spec_object ("primary-icon-paintable", NULL, NULL,
-                           GDK_TYPE_PAINTABLE,
+                           SIT_TYPE_PAINTABLE,
                            SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   /**
    * SitEntry:secondary-icon-paintable:
    *
-   * A `GdkPaintable` to use as the secondary icon for the entry.
+   * A `SitPaintable` to use as the secondary icon for the entry.
    */
   entry_props[PROP_PAINTABLE_SECONDARY] =
       g_param_spec_object ("secondary-icon-paintable", NULL, NULL,
-                           GDK_TYPE_PAINTABLE,
+                           SIT_TYPE_PAINTABLE,
                            SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -716,7 +716,7 @@ sit_entry_class_init (SitEntryClass *class)
    *
    * Whether the primary icon is activatable.
    *
-   * GTK emits the [signal@Sit.Entry::icon-press] and
+   * SIT emits the [signal@Sit.Entry::icon-press] and
    * [signal@Sit.Entry::icon-release] signals only on sensitive,
    * activatable icons.
    *
@@ -733,7 +733,7 @@ sit_entry_class_init (SitEntryClass *class)
    *
    * Whether the secondary icon is activatable.
    *
-   * GTK emits the [signal@Sit.Entry::icon-press] and
+   * SIT emits the [signal@Sit.Entry::icon-press] and
    * [signal@Sit.Entry::icon-release] signals only on sensitive,
    * activatable icons.
    *
@@ -750,7 +750,7 @@ sit_entry_class_init (SitEntryClass *class)
    *
    * Whether the primary icon is sensitive.
    *
-   * An insensitive icon appears grayed out. GTK does not emit the
+   * An insensitive icon appears grayed out. SIT does not emit the
    * [signal@Sit.Entry::icon-press] and [signal@Sit.Entry::icon-release]
    * signals and does not allow DND from insensitive icons.
    *
@@ -767,7 +767,7 @@ sit_entry_class_init (SitEntryClass *class)
    *
    * Whether the secondary icon is sensitive.
    *
-   * An insensitive icon appears grayed out. GTK does not emit the
+   * An insensitive icon appears grayed out. SIT does not emit the
    * [signal@Sit.Entry::icon-press[ and [signal@Sit.Entry::icon-release]
    * signals and does not allow DND from insensitive icons.
    *
@@ -835,7 +835,7 @@ sit_entry_class_init (SitEntryClass *class)
    * See [class@Sit.IMContext].
    *
    * Setting this to a non-%NULL value overrides the system-wide IM
-   * module setting. See the SitSettings [property@Sit.Settings:gtk-im-module]
+   * module setting. See the SitSettings [property@Sit.Settings:sit-im-module]
    * property.
    */
   entry_props[PROP_IM_MODULE] =
@@ -848,7 +848,7 @@ sit_entry_class_init (SitEntryClass *class)
    *
    * The auxiliary completion object to use with the entry.
    *
-   * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+   * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
    */
   entry_props[PROP_COMPLETION] =
       g_param_spec_object ("completion", NULL, NULL,
@@ -1678,10 +1678,10 @@ icon_drag_update_cb (SitGestureDrag *gesture,
   if (icon_info->content != NULL &&
       sit_drag_check_threshold_double (icon_info->widget, 0, 0, offset_x, offset_y))
     {
-      GdkPaintable *paintable;
-      GdkSurface *surface;
-      GdkDevice *device;
-      GdkDrag *drag;
+      SitPaintable *paintable;
+      SitSurface *surface;
+      SitDevice *device;
+      SitDragOperation *drag;
       double start_x, start_y;
 
       icon_info->in_drag = TRUE;
@@ -1691,7 +1691,7 @@ icon_drag_update_cb (SitGestureDrag *gesture,
 
       sit_gesture_drag_get_start_point (gesture, &start_x, &start_y);
 
-      drag = gdk_drag_begin (surface, device, icon_info->content, icon_info->actions, start_x, start_y);
+      drag = sit_drag_operation_begin (surface, device, icon_info->content, icon_info->actions, start_x, start_y);
       paintable = sit_widget_paintable_new (icon_info->widget);
       sit_drag_icon_set_from_paintable (drag, paintable, -2, -2);
       g_object_unref (paintable);
@@ -1975,35 +1975,35 @@ static gboolean
 sit_cell_editable_entry_key_pressed (SitEventControllerKey *key,
                                      guint                  keyval,
                                      guint                  keycode,
-                                     GdkModifierType        modifiers,
+                                     SitModifierType        modifiers,
                                      SitEntry              *entry)
 {
   SitEntryPrivate *priv = sit_entry_get_instance_private (entry);
 
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       priv->editing_canceled = TRUE;
       sit_cell_editable_editing_done (SIT_CELL_EDITABLE (entry));
       sit_cell_editable_remove_widget (SIT_CELL_EDITABLE (entry));
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
   /* override focus */
-  if (keyval == GDK_KEY_Up || keyval == GDK_KEY_Down)
+  if (keyval == SIT_KEY_Up || keyval == SIT_KEY_Down)
     {
       sit_cell_editable_editing_done (SIT_CELL_EDITABLE (entry));
       sit_cell_editable_remove_widget (SIT_CELL_EDITABLE (entry));
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static void
 sit_entry_start_editing (SitCellEditable *cell_editable,
-			 GdkEvent        *event)
+			 SitEvent        *event)
 {
   g_signal_connect (cell_editable, "activate",
 		    G_CALLBACK (sit_cell_editable_entry_activated), NULL);
@@ -2181,7 +2181,7 @@ sit_entry_set_buffer (SitEntry       *entry,
  * as the invisible char, and will also appear that way when
  * the text in the entry widget is copied elsewhere.
  *
- * By default, GTK picks the best invisible character available
+ * By default, SIT picks the best invisible character available
  * in the current font, but it can be changed with
  * [method@Sit.Entry.set_invisible_char].
  *
@@ -2232,7 +2232,7 @@ sit_entry_get_visibility (SitEntry *entry)
  * See [method@Sit.Entry.set_visibility] for how to enable
  * “password mode”.
  *
- * By default, GTK picks the best invisible char available in
+ * By default, SIT picks the best invisible char available in
  * the current font. If you set the invisible char to 0, then
  * the user will get no feedback at all; there will be no text
  * on the screen as they type.
@@ -2521,16 +2521,16 @@ sit_entry_get_alignment (SitEntry *entry)
  * sit_entry_set_icon_from_paintable:
  * @entry: a `SitEntry`
  * @icon_pos: Icon position
- * @paintable: (nullable): A `GdkPaintable`
+ * @paintable: (nullable): A `SitPaintable`
  *
- * Sets the icon shown in the specified position using a `GdkPaintable`.
+ * Sets the icon shown in the specified position using a `SitPaintable`.
  *
  * If @paintable is %NULL, no icon will be shown in the specified position.
  */
 void
 sit_entry_set_icon_from_paintable (SitEntry             *entry,
                                  SitEntryIconPosition  icon_pos,
-                                 GdkPaintable           *paintable)
+                                 SitPaintable           *paintable)
 {
   SitEntryPrivate *priv = sit_entry_get_instance_private (entry);
 
@@ -2748,15 +2748,15 @@ sit_entry_get_icon_activatable (SitEntry             *entry,
  * @entry: A `SitEntry`
  * @icon_pos: Icon position
  *
- * Retrieves the `GdkPaintable` used for the icon.
+ * Retrieves the `SitPaintable` used for the icon.
  *
- * If no `GdkPaintable` was used for the icon, %NULL is returned.
+ * If no `SitPaintable` was used for the icon, %NULL is returned.
  *
- * Returns: (transfer none) (nullable): A `GdkPaintable`
+ * Returns: (transfer none) (nullable): A `SitPaintable`
  *   if no icon is set for this position or the icon set is not
- *   a `GdkPaintable`.
+ *   a `SitPaintable`.
  */
-GdkPaintable *
+SitPaintable *
 sit_entry_get_icon_paintable (SitEntry             *entry,
                               SitEntryIconPosition  icon_pos)
 {
@@ -2782,7 +2782,7 @@ sit_entry_get_icon_paintable (SitEntry             *entry,
  * Retrieves the `GIcon` used for the icon.
  *
  * %NULL will be returned if there is no icon or if the icon was
- * set by some other method (e.g., by `GdkPaintable` or icon name).
+ * set by some other method (e.g., by `SitPaintable` or icon name).
  *
  * Returns: (transfer none) (nullable): A `GIcon`
  */
@@ -2812,7 +2812,7 @@ sit_entry_get_icon_gicon (SitEntry             *entry,
  * Retrieves the icon name used for the icon.
  *
  * %NULL is returned if there is no icon or if the icon was set
- * by some other method (e.g., by `GdkPaintable` or gicon).
+ * by some other method (e.g., by `SitPaintable` or gicon).
  *
  * Returns: (nullable): An icon name
  */
@@ -2975,19 +2975,19 @@ sit_entry_get_icon_at_pos (SitEntry *entry,
  * sit_entry_set_icon_drag_source:
  * @entry: a `SitEntry`
  * @icon_pos: icon position
- * @provider: a `GdkContentProvider`
+ * @provider: a `SitContentProvider`
  * @actions: a bitmask of the allowed drag actions
  *
  * Sets up the icon at the given position as drag source.
  *
- * This makes it so that GTK will start a drag
+ * This makes it so that SIT will start a drag
  * operation when the user clicks and drags the icon.
  */
 void
 sit_entry_set_icon_drag_source (SitEntry             *entry,
                                 SitEntryIconPosition  icon_pos,
-                                GdkContentProvider   *provider,
-                                GdkDragAction         actions)
+                                SitContentProvider   *provider,
+                                SitDragAction         actions)
 {
   SitEntryPrivate *priv = sit_entry_get_instance_private (entry);
   EntryIconInfo *icon_info;
@@ -3052,7 +3052,7 @@ sit_entry_get_current_icon_drag_source (SitEntry *entry)
 void
 sit_entry_get_icon_area (SitEntry             *entry,
                          SitEntryIconPosition  icon_pos,
-                         GdkRectangle         *icon_area)
+                         SitRectangle         *icon_area)
 {
   SitEntryPrivate *priv = sit_entry_get_instance_private (entry);
   EntryIconInfo *icon_info;
@@ -3066,7 +3066,7 @@ sit_entry_get_icon_area (SitEntry             *entry,
   if (icon_info &&
       sit_widget_compute_bounds (icon_info->widget, SIT_WIDGET (entry), &r))
     {
-      *icon_area = (GdkRectangle){
+      *icon_area = (SitRectangle){
         floorf (r.origin.x),
         floorf (r.origin.y),
         ceilf (r.size.width),
@@ -3323,7 +3323,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * done on @completion using the `SitEntryCompletion` API.
  * Completion is disabled if @completion is set to %NULL.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_set_completion (SitEntry           *entry,
@@ -3371,7 +3371,7 @@ sit_entry_set_completion (SitEntry           *entry,
  * Returns: (nullable) (transfer none): The auxiliary
  *   completion object currently in use by @entry
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 SitEntryCompletion *
 sit_entry_get_completion (SitEntry *entry)
@@ -3749,7 +3749,7 @@ sit_entry_get_tabs (SitEntry *entry)
 static void
 pick_emoji (SitEntry *entry,
             int       icon,
-            GdkEvent *event,
+            SitEvent *event,
             gpointer  data)
 {
   SitEntryPrivate *priv = sit_entry_get_instance_private (entry);

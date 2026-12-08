@@ -1,0 +1,1071 @@
+/* sittexture.c
+ *
+ * Copyright 2016  Benjamin Otte
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/**
+ * SitTexture:
+ *
+ * Refers to pixel data in various forms.
+ *
+ * It is primarily meant for pixel data that will not change over
+ * multiple frames, and will be used for a long time.
+ *
+ * There are various ways to create `SitTexture` objects from bytes
+ * stored in memory, a file, or a [struct@Gio.Resource].
+ *
+ * The ownership of the pixel data is transferred to the `SitTexture`
+ * instance; you can only make a copy of it, via [method@Sit.Texture.download].
+ *
+ * `SitTexture` is an immutable object: That means you cannot change
+ * anything about it other than increasing the reference count via
+ * [method@GObject.Object.ref], and consequently, it is a threadsafe object.
+ *
+ * SIT provides a number of threadsafe texture loading functions:
+ * [ctor@Sit.Texture.new_from_resource],
+ * [ctor@Sit.Texture.new_from_bytes],
+ * [ctor@Sit.Texture.new_from_file],
+ * [ctor@Sit.Texture.new_from_filename]. Note that these are meant for loading
+ * icons and resources that are shipped with the toolkit or application. It
+ * is recommended that you use a dedicated image loading framework such as
+ * [glycin](https://lib.rs/crates/glycin), if you need to load untrusted image
+ * data.
+ */
+
+#include "config.h"
+
+#include "sittextureprivate.h"
+
+#include "sitdeferredtextureprivate.h"
+
+#include "sitcairoprivate.h"
+#include "sitcolorstateprivate.h"
+#include "sitmemorytextureprivate.h"
+#include "sitpaintable.h"
+#include "sitdisplaysnapshot.h"
+#include "sittexturedownloaderprivate.h"
+
+#include <glib/gi18n-lib.h>
+#include <graphene.h>
+#include "loaders/sitpngprivate.h"
+#include "loaders/sittiffprivate.h"
+#include "loaders/sitjpegprivate.h"
+#include "loaders/sitwebpprivate.h"
+#include "loaders/sitgifprivate.h"
+#include "loaders/sitbmpprivate.h"
+#include "loaders/sitxpmprivate.h"
+#include "loaders/siticoprivate.h"
+
+/**
+ * sit_texture_error_quark:
+ *
+ * Registers an error quark for [class@Sit.Texture] errors.
+ *
+ * Returns: the error quark
+ **/
+G_DEFINE_QUARK (sit-texture-error-quark, sit_texture_error)
+
+/* HACK: So we don't need to include any (not-yet-created) SIT or SIT headers */
+void
+sit_snapshot_append_texture (SitSnapshotBase            *snapshot,
+                             SitTexture             *texture,
+                             const graphene_rect_t  *bounds);
+
+enum {
+  PROP_0,
+  PROP_WIDTH,
+  PROP_HEIGHT,
+  PROP_COLOR_STATE,
+
+  N_PROPS
+};
+
+static GParamSpec *properties[N_PROPS];
+
+static SitTextureChain *
+sit_texture_chain_new (void)
+{
+  SitTextureChain *chain = g_new0 (SitTextureChain, 1);
+
+  g_atomic_ref_count_init (&chain->ref_count);
+  g_mutex_init (&chain->lock);
+
+  return chain;
+}
+
+static void
+sit_texture_chain_ref (SitTextureChain *chain)
+{
+  g_atomic_ref_count_inc (&chain->ref_count);
+}
+
+static void
+sit_texture_chain_unref (SitTextureChain *chain)
+{
+  if (g_atomic_ref_count_dec (&chain->ref_count))
+    {
+      g_mutex_clear (&chain->lock);
+      g_free (chain);
+    }
+}
+
+static void
+sit_texture_paintable_snapshot (SitPaintable *paintable,
+                                SitSnapshotBase  *snapshot,
+                                double        width,
+                                double        height)
+{
+  SitTexture *self = SIT_TEXTURE (paintable);
+
+  sit_snapshot_append_texture (snapshot,
+                               self,
+                               &GRAPHENE_RECT_INIT (0, 0, width, height));
+}
+
+static SitPaintableFlags
+sit_texture_paintable_get_flags (SitPaintable *paintable)
+{
+  return SIT_PAINTABLE_STATIC_SIZE
+       | SIT_PAINTABLE_STATIC_CONTENTS;
+}
+
+static int
+sit_texture_paintable_get_intrinsic_width (SitPaintable *paintable)
+{
+  SitTexture *self = SIT_TEXTURE (paintable);
+
+  return self->width;
+}
+
+static int
+sit_texture_paintable_get_intrinsic_height (SitPaintable *paintable)
+{
+  SitTexture *self = SIT_TEXTURE (paintable);
+
+  return self->height;
+}
+
+static void
+sit_texture_paintable_init (SitPaintableInterface *iface)
+{
+  iface->snapshot = sit_texture_paintable_snapshot;
+  iface->get_flags = sit_texture_paintable_get_flags;
+  iface->get_intrinsic_width = sit_texture_paintable_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_texture_paintable_get_intrinsic_height;
+}
+
+static GVariant *
+sit_texture_icon_serialize (GIcon *icon)
+{
+  GVariant *result;
+  GBytes *bytes;
+
+  bytes = sit_texture_save_to_png_bytes (SIT_TEXTURE (icon));
+  result = g_variant_new_from_bytes (G_VARIANT_TYPE_BYTESTRING, bytes, TRUE);
+  g_bytes_unref (bytes);
+
+  return g_variant_new ("(sv)", "bytes", result);
+}
+
+static void
+sit_texture_icon_init (GIconIface *iface)
+{
+  iface->hash = (guint (*) (GIcon *)) g_direct_hash;
+  iface->equal = (gboolean (*) (GIcon *, GIcon *)) g_direct_equal;
+  iface->serialize = sit_texture_icon_serialize;
+}
+
+static GInputStream *
+sit_texture_loadable_icon_load (GLoadableIcon  *icon,
+                                int             size,
+                                char          **type,
+                                GCancellable   *cancellable,
+                                GError        **error)
+{
+  GInputStream *stream;
+  GBytes *bytes;
+
+  bytes = sit_texture_save_to_png_bytes (SIT_TEXTURE (icon));
+  stream = g_memory_input_stream_new_from_bytes (bytes);
+  g_bytes_unref (bytes);
+
+  if (type)
+    *type = NULL;
+
+  return stream;
+}
+
+static void
+sit_texture_loadable_icon_load_in_thread (GTask        *task,
+                                          gpointer      source_object,
+                                          gpointer      task_data,
+                                          GCancellable *cancellable)
+{
+  GInputStream *stream;
+  GBytes *bytes;
+
+  bytes = sit_texture_save_to_png_bytes (source_object);
+  stream = g_memory_input_stream_new_from_bytes (bytes);
+  g_bytes_unref (bytes);
+  g_task_return_pointer (task, stream, g_object_unref);
+}
+
+static void
+sit_texture_loadable_icon_load_async (GLoadableIcon       *icon,
+                                      int                  size,
+                                      GCancellable        *cancellable,
+                                      GAsyncReadyCallback  callback,
+                                      gpointer             user_data)
+{
+  GTask *task;
+
+  task = g_task_new (icon, cancellable, callback, user_data);
+  g_task_run_in_thread (task, sit_texture_loadable_icon_load_in_thread);
+  g_object_unref (task);
+}
+
+static GInputStream *
+sit_texture_loadable_icon_load_finish (GLoadableIcon  *icon,
+                                       GAsyncResult   *res,
+                                       char          **type,
+                                       GError        **error)
+{
+  GInputStream *result;
+
+  g_return_val_if_fail (g_task_is_valid (res, icon), NULL);
+
+  result = g_task_propagate_pointer (G_TASK (res), error);
+  if (result == NULL)
+    return NULL;
+
+  if (type)
+    *type = NULL;
+
+  return result;
+}
+
+static void
+sit_texture_loadable_icon_init (GLoadableIconIface *iface)
+{
+  iface->load = sit_texture_loadable_icon_load;
+  iface->load_async = sit_texture_loadable_icon_load_async;
+  iface->load_finish = sit_texture_loadable_icon_load_finish;
+}
+
+G_DEFINE_ABSTRACT_TYPE_WITH_CODE (SitTexture, sit_texture, G_TYPE_OBJECT,
+                                  G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
+                                                         sit_texture_paintable_init)
+                                  G_IMPLEMENT_INTERFACE (G_TYPE_ICON,
+                                                         sit_texture_icon_init)
+                                  G_IMPLEMENT_INTERFACE (G_TYPE_LOADABLE_ICON, sit_texture_loadable_icon_init))
+
+#define SIT_TEXTURE_WARN_NOT_IMPLEMENTED_METHOD(obj,method) \
+  g_critical ("Texture of type '%s' does not implement SitTexture::" # method, G_OBJECT_TYPE_NAME (obj))
+
+static void
+sit_texture_default_download (SitTexture            *texture,
+                              guchar                *data,
+                              const SitMemoryLayout *layout,
+                              SitColorState         *color_state)
+{
+  SIT_TEXTURE_WARN_NOT_IMPLEMENTED_METHOD (texture, download);
+}
+
+static void
+sit_texture_set_property (GObject      *gobject,
+                          guint         prop_id,
+                          const GValue *value,
+                          GParamSpec   *pspec)
+{
+  SitTexture *self = SIT_TEXTURE (gobject);
+
+  switch (prop_id)
+    {
+    case PROP_WIDTH:
+      self->width = g_value_get_int (value);
+      break;
+
+    case PROP_HEIGHT:
+      self->height = g_value_get_int (value);
+      break;
+
+    case PROP_COLOR_STATE:
+      self->color_state = g_value_dup_boxed (value);
+      g_assert (self->color_state);
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (gobject, prop_id, pspec);
+      break;
+    }
+}
+
+static void
+sit_texture_get_property (GObject    *gobject,
+                          guint       prop_id,
+                          GValue     *value,
+                          GParamSpec *pspec)
+{
+  SitTexture *self = SIT_TEXTURE (gobject);
+
+  switch (prop_id)
+    {
+    case PROP_WIDTH:
+      g_value_set_int (value, self->width);
+      break;
+
+    case PROP_HEIGHT:
+      g_value_set_int (value, self->height);
+      break;
+
+    case PROP_COLOR_STATE:
+      g_value_set_boxed (value, self->color_state);
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (gobject, prop_id, pspec);
+      break;
+    }
+}
+
+static void
+sit_texture_dispose (GObject *object)
+{
+  SitTexture *self = SIT_TEXTURE (object);
+
+  if (self->chain)
+    {
+      g_mutex_lock (&self->chain->lock);
+
+      if (self->next_texture && self->previous_texture)
+        {
+          cairo_region_union (self->next_texture->diff_to_previous,
+                              self->diff_to_previous);
+          self->next_texture->previous_texture = self->previous_texture;
+          self->previous_texture->next_texture = self->next_texture;
+        }
+      else if (self->next_texture)
+        self->next_texture->previous_texture = NULL;
+      else if (self->previous_texture)
+        self->previous_texture->next_texture = NULL;
+
+      self->next_texture = NULL;
+      self->previous_texture = NULL;
+      g_clear_pointer (&self->diff_to_previous, cairo_region_destroy);
+
+      g_mutex_unlock (&self->chain->lock);
+
+      g_clear_pointer (&self->chain, sit_texture_chain_unref);
+    }
+
+  sit_texture_clear_render_data (self);
+
+  G_OBJECT_CLASS (sit_texture_parent_class)->dispose (object);
+}
+
+static void
+sit_texture_finalize (GObject *object)
+{
+  SitTexture *self = SIT_TEXTURE (object);
+
+  sit_color_state_unref (self->color_state);
+
+  G_OBJECT_CLASS (sit_texture_parent_class)->finalize (object);
+}
+
+static void
+sit_texture_class_init (SitTextureClass *klass)
+{
+  GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
+
+  klass->download = sit_texture_default_download;
+
+  gobject_class->set_property = sit_texture_set_property;
+  gobject_class->get_property = sit_texture_get_property;
+  gobject_class->dispose = sit_texture_dispose;
+  gobject_class->finalize = sit_texture_finalize;
+
+  /**
+   * SitTexture:width:
+   *
+   * The width of the texture, in pixels.
+   */
+  properties[PROP_WIDTH] =
+    g_param_spec_int ("width", NULL, NULL,
+                      1,
+                      G_MAXINT,
+                      1,
+                      G_PARAM_READWRITE |
+                      G_PARAM_CONSTRUCT_ONLY |
+                      G_PARAM_STATIC_STRINGS |
+                      G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * SitTexture:height:
+   *
+   * The height of the texture, in pixels.
+   */
+  properties[PROP_HEIGHT] =
+    g_param_spec_int ("height", NULL, NULL,
+                      1,
+                      G_MAXINT,
+                      1,
+                      G_PARAM_READWRITE |
+                      G_PARAM_CONSTRUCT_ONLY |
+                      G_PARAM_STATIC_STRINGS |
+                      G_PARAM_EXPLICIT_NOTIFY);
+
+  /**
+   * SitTexture:color-state:
+   *
+   * The color state of the texture.
+   *
+   * Since: 4.16
+   */
+  properties[PROP_COLOR_STATE] =
+    g_param_spec_boxed ("color-state", NULL, NULL,
+                        SIT_TYPE_COLOR_STATE,
+                        G_PARAM_READWRITE |
+                        G_PARAM_CONSTRUCT_ONLY |
+                        G_PARAM_STATIC_STRINGS |
+                        G_PARAM_EXPLICIT_NOTIFY);
+
+  g_object_class_install_properties (gobject_class, N_PROPS, properties);
+}
+
+static void
+sit_texture_init (SitTexture *self)
+{
+  self->color_state = sit_color_state_get_srgb ();
+}
+
+static SitMemoryFormat
+cairo_format_to_memory_format (cairo_format_t format)
+{
+  switch (format)
+  {
+    case CAIRO_FORMAT_ARGB32:
+      return SIT_MEMORY_DEFAULT;
+
+    case CAIRO_FORMAT_RGB24:
+#if G_BYTE_ORDER == G_LITTLE_ENDIAN
+      return SIT_MEMORY_B8G8R8X8;
+#elif G_BYTE_ORDER == G_BIG_ENDIAN
+      return SIT_MEMORY_X8R8G8B8;
+#else
+#error "Unknown byte order for Cairo format"
+#endif
+    case CAIRO_FORMAT_A8:
+      return SIT_MEMORY_A8;
+    case CAIRO_FORMAT_RGB96F:
+      return SIT_MEMORY_R32G32B32_FLOAT;
+    case CAIRO_FORMAT_RGBA128F:
+      return SIT_MEMORY_R32G32B32A32_FLOAT;
+
+    case CAIRO_FORMAT_RGB16_565:
+    case CAIRO_FORMAT_RGB30:
+    case CAIRO_FORMAT_INVALID:
+    case CAIRO_FORMAT_A1:
+    default:
+      g_assert_not_reached ();
+      return SIT_MEMORY_DEFAULT;
+  }
+}
+
+/*<private>
+ * sit_texture_new_for_surface:
+ * @surface: a cairo image surface
+ *
+ * Creates a new texture object representing the surface.
+ *
+ * The @surface must be an image surface with a format supperted by SIT.
+ *
+ * The newly created texture will acquire a reference on the @surface.
+ *
+ * Returns: a new `SitTexture`
+ */
+SitTexture *
+sit_texture_new_for_surface (cairo_surface_t *surface)
+{
+  SitTexture *texture;
+  GBytes *bytes;
+
+  g_return_val_if_fail (cairo_surface_get_type (surface) == CAIRO_SURFACE_TYPE_IMAGE, NULL);
+  g_return_val_if_fail (cairo_image_surface_get_width (surface) > 0, NULL);
+  g_return_val_if_fail (cairo_image_surface_get_height (surface) > 0, NULL);
+
+  bytes = g_bytes_new_with_free_func (cairo_image_surface_get_data (surface),
+                                      cairo_image_surface_get_height (surface)
+                                      * cairo_image_surface_get_stride (surface),
+                                      (GDestroyNotify) cairo_surface_destroy,
+                                      cairo_surface_reference (surface));
+
+  texture = sit_memory_texture_new (cairo_image_surface_get_width (surface),
+                                    cairo_image_surface_get_height (surface),
+                                    cairo_format_to_memory_format (cairo_image_surface_get_format (surface)),
+                                    bytes,
+                                    cairo_image_surface_get_stride (surface));
+
+  g_bytes_unref (bytes);
+
+  return texture;
+}
+
+gboolean
+sit_texture_can_load (GBytes *bytes)
+{
+  return sit_is_png (bytes) ||
+         sit_is_jpeg (bytes) ||
+         sit_is_tiff (bytes) ||
+         sit_is_webp (bytes) ||
+         sit_is_gif (bytes) ||
+         sit_is_bmp (bytes) ||
+         sit_is_ico (bytes) ||
+         sit_is_xpm (bytes);
+}
+
+SitTexture *
+sit_texture_new_from_raster_bytes (GBytes  *bytes,
+                                   GError **error)
+{
+  SitTexture *texture;
+
+  texture = sit_deferred_texture_try_new (bytes);
+  if (texture)
+    return texture;
+
+  if (sit_is_png (bytes))
+    {
+      return sit_load_png (bytes, NULL, error);
+    }
+  else if (sit_is_jpeg (bytes))
+    {
+      return sit_load_jpeg (bytes, error);
+    }
+  else if (sit_is_tiff (bytes))
+    {
+      return sit_load_tiff (bytes, error);
+    }
+  else if (sit_is_webp (bytes))
+    {
+      return sit_load_webp (bytes, error);
+    }
+  else if (sit_is_gif (bytes))
+    {
+      return sit_load_gif (bytes, error);
+    }
+  else if (sit_is_bmp (bytes))
+    {
+      return sit_load_bmp (bytes, error);
+    }
+  else if (sit_is_ico (bytes))
+    {
+      return sit_load_ico (bytes, error);
+    }
+  else if (sit_is_xpm (bytes))
+    {
+      return sit_load_xpm (bytes, error);
+    }
+  else
+    {
+      g_set_error_literal (error,
+                           SIT_TEXTURE_ERROR, SIT_TEXTURE_ERROR_UNSUPPORTED_FORMAT,
+                           _("Unknown image format."));
+      return NULL;
+    }
+}
+
+/**
+ * sit_texture_get_width:
+ * @texture: a `SitTexture`
+ *
+ * Returns the width of @texture, in pixels.
+ *
+ * Returns: the width of the `SitTexture`
+ */
+int
+sit_texture_get_width (SitTexture *texture)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), 0);
+
+  return texture->width;
+}
+
+/**
+ * sit_texture_get_height:
+ * @texture: a `SitTexture`
+ *
+ * Returns the height of the @texture, in pixels.
+ *
+ * Returns: the height of the `SitTexture`
+ */
+int
+sit_texture_get_height (SitTexture *texture)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), 0);
+
+  return texture->height;
+}
+
+/**
+ * sit_texture_get_color_state:
+ * @self: a `SitTexture`
+ *
+ * Returns the color state associated with the texture.
+ *
+ * Returns: (transfer none): the color state of the `SitTexture`
+ *
+ * Since: 4.16
+ */
+SitColorState *
+sit_texture_get_color_state (SitTexture *self)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (self), NULL);
+
+  return self->color_state;
+}
+
+void
+sit_texture_do_download (SitTexture            *texture,
+                         guchar                *data,
+                         const SitMemoryLayout *layout,
+                         SitColorState         *color_state)
+{
+  SIT_TEXTURE_GET_CLASS (texture)->download (texture, data, layout, color_state);
+}
+
+GBytes *
+sit_texture_download_bytes (SitTexture      *self,
+                            SitMemoryLayout *out_layout)
+{
+  if (SIT_IS_MEMORY_TEXTURE (self))
+    {
+      SitMemoryTexture *memtex = SIT_MEMORY_TEXTURE (self);
+
+      *out_layout = *sit_memory_texture_get_layout (memtex);
+      return g_bytes_ref (sit_memory_texture_get_bytes (memtex));
+    }
+  else
+    {
+      guchar *data;
+
+      sit_memory_layout_init (out_layout,
+                              self->format,
+                              self->width,
+                              self->height,
+                              1);
+      data = g_malloc (out_layout->size);
+      
+      sit_texture_do_download (self, data, out_layout, self->color_state);
+      return g_bytes_new_take (data, out_layout->size);
+    }
+}
+
+static gboolean
+sit_texture_has_ancestor (SitTexture *self,
+                          SitTexture *other)
+{
+  SitTexture *texture;
+
+  for (texture = self->previous_texture;
+       texture != NULL;
+       texture = texture->previous_texture)
+    {
+      if (texture == other)
+        return TRUE;
+    }
+  return FALSE;
+}
+
+static void
+sit_texture_diff_from_known_ancestor (SitTexture     *self,
+                                      SitTexture     *ancestor,
+                                      cairo_region_t *region)
+{
+  SitTexture *texture;
+
+  for (texture = self; texture != ancestor; texture = texture->previous_texture)
+    cairo_region_union (region, texture->diff_to_previous);
+}
+
+void
+sit_texture_diff (SitTexture     *self,
+                  SitTexture     *other,
+                  cairo_region_t *region)
+{
+  cairo_rectangle_int_t fill = {
+    .x = 0,
+    .y = 0,
+    .width = MAX (self->width, other->width),
+    .height = MAX (self->height, other->height),
+  };
+  SitTextureChain *chain;
+
+  if (other == self)
+    return;
+
+  chain = g_atomic_pointer_get (&self->chain);
+  if (chain == NULL || chain != g_atomic_pointer_get (&other->chain))
+    {
+      cairo_region_union_rectangle (region, &fill);
+      return;
+    }
+
+  g_mutex_lock (&chain->lock);
+  if (sit_texture_has_ancestor (self, other))
+    sit_texture_diff_from_known_ancestor (self, other, region);
+  else if (sit_texture_has_ancestor (other, self))
+    sit_texture_diff_from_known_ancestor (other, self, region);
+  else
+    cairo_region_union_rectangle (region, &fill);
+  g_mutex_unlock (&chain->lock);
+}
+
+void
+sit_texture_set_diff (SitTexture     *self,
+                      SitTexture     *previous,
+                      cairo_region_t *diff)
+{
+  g_assert (self->diff_to_previous == NULL);
+  g_assert (self->chain == NULL);
+
+  self->chain = g_atomic_pointer_get (&previous->chain);
+  if (self->chain == NULL)
+    {
+      self->chain = sit_texture_chain_new ();
+      if (!g_atomic_pointer_compare_and_exchange (&previous->chain,
+                                                  NULL,
+                                                  self->chain))
+        sit_texture_chain_unref (self->chain);
+      self->chain = previous->chain;
+    }
+  sit_texture_chain_ref (self->chain);
+
+  g_mutex_lock (&self->chain->lock);
+  if (previous->next_texture)
+    {
+      previous->next_texture->previous_texture = NULL;
+      g_clear_pointer (&previous->next_texture->diff_to_previous, cairo_region_destroy);
+    }
+  previous->next_texture = self;
+  self->previous_texture = previous;
+  self->diff_to_previous = diff;
+  g_mutex_unlock (&self->chain->lock);
+}
+
+cairo_surface_t *
+sit_texture_download_surface (SitTexture    *texture,
+                              SitColorState *color_state)
+{
+  SitMemoryDepth depth;
+  cairo_surface_t *surface;
+  cairo_status_t surface_status;
+  cairo_format_t surface_format;
+  SitTextureDownloader downloader;
+
+  depth = sit_texture_get_depth (texture);
+#if 0
+  /* disabled for performance reasons. Enjoy living with some banding. */
+  if (!sit_color_state_equal (texture->color_state, color_state))
+    depth = sit_memory_depth_merge (depth, sit_color_state_get_depth (color_state));
+#else
+  if (depth == SIT_MEMORY_U8_SRGB)
+    depth = SIT_MEMORY_U8;
+#endif
+
+  surface_format = sit_cairo_format_for_depth (depth);
+  surface = cairo_image_surface_create (surface_format,
+                                        texture->width, texture->height);
+
+  surface_status = cairo_surface_status (surface);
+  if (surface_status != CAIRO_STATUS_SUCCESS)
+    {
+      g_warning ("%s: surface error: %s", __FUNCTION__,
+                 cairo_status_to_string (surface_status));
+      return surface;
+    }
+
+  sit_texture_downloader_init (&downloader, texture);
+  sit_texture_downloader_set_format (&downloader,
+                                     sit_cairo_format_to_memory_format (surface_format));
+  sit_texture_downloader_set_color_state (&downloader, color_state);
+  sit_texture_downloader_download_into (&downloader,
+                                        cairo_image_surface_get_data (surface),
+                                        cairo_image_surface_get_stride (surface));
+  sit_texture_downloader_finish (&downloader);
+
+  cairo_surface_mark_dirty (surface);
+
+  return surface;
+}
+
+/**
+ * sit_texture_download:
+ * @texture: a `SitTexture`
+ * @data: (array): pointer to enough memory to be filled with the
+ *   downloaded data of @texture
+ * @stride: rowstride in bytes
+ *
+ * Downloads the @texture into local memory.
+ *
+ * This may be an expensive operation, as the actual texture data
+ * may reside on a GPU or on a remote display server.
+ *
+ * The data format of the downloaded data is equivalent to
+ * %CAIRO_FORMAT_ARGB32, so every downloaded pixel requires
+ * 4 bytes of memory.
+ *
+ * Downloading a texture into a Cairo image surface:
+ * ```c
+ * surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
+ *                                       sit_texture_get_width (texture),
+ *                                       sit_texture_get_height (texture));
+ * sit_texture_download (texture,
+ *                       cairo_image_surface_get_data (surface),
+ *                       cairo_image_surface_get_stride (surface));
+ * cairo_surface_mark_dirty (surface);
+ * ```
+ *
+ * For more flexible download capabilities, see
+ * [struct@Sit.TextureDownloader].
+ */
+void
+sit_texture_download (SitTexture *texture,
+                      guchar     *data,
+                      gsize       stride)
+{
+  g_return_if_fail (SIT_IS_TEXTURE (texture));
+  g_return_if_fail (data != NULL);
+  g_return_if_fail (stride >= sit_texture_get_width (texture) * 4);
+
+  sit_texture_do_download (texture,
+                           data,
+                           &SIT_MEMORY_LAYOUT_SIMPLE (
+                              SIT_MEMORY_DEFAULT,
+                              texture->width,
+                              texture->height,
+                              stride
+                           ),
+                           SIT_COLOR_STATE_SRGB);
+}
+
+/**
+ * sit_texture_get_format:
+ * @self: a SitTexture
+ *
+ * Gets the memory format most closely associated with the data of
+ * the texture.
+ *
+ * Note that it may not be an exact match for texture data
+ * stored on the GPU or with compression.
+ *
+ * The format can give an indication about the bit depth and opacity
+ * of the texture and is useful to determine the best format for
+ * downloading the texture.
+ *
+ * Returns: the preferred format for the texture's data
+ *
+ * Since: 4.10
+ **/
+SitMemoryFormat
+sit_texture_get_format (SitTexture *self)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (self), SIT_MEMORY_DEFAULT);
+
+  return self->format;
+}
+
+SitMemoryDepth
+sit_texture_get_depth (SitTexture *self)
+{
+  return sit_memory_format_get_depth (self->format,
+                                      sit_color_state_get_no_srgb_tf (self->color_state) != NULL);
+}
+
+gboolean
+sit_texture_set_render_data (SitTexture     *self,
+                             gpointer        key,
+                             gpointer        data,
+                             GDestroyNotify  notify)
+{
+  g_return_val_if_fail (data != NULL, FALSE);
+
+  if (self->render_key != NULL)
+    return FALSE;
+
+  self->render_key = key;
+  self->render_data = data;
+  self->render_notify = notify;
+
+  return TRUE;
+}
+
+void
+sit_texture_steal_render_data (SitTexture *self)
+{
+  self->render_key = NULL;
+  self->render_data = NULL;
+  self->render_notify = NULL;
+}
+
+void
+sit_texture_clear_render_data (SitTexture *self)
+{
+  if (self->render_notify)
+    self->render_notify (self->render_data);
+
+  self->render_key = NULL;
+  self->render_data = NULL;
+  self->render_notify = NULL;
+}
+
+gpointer
+sit_texture_get_render_data (SitTexture  *self,
+                             gpointer     key)
+{
+  if (self->render_key != key)
+    return NULL;
+
+  return self->render_data;
+}
+
+/**
+ * sit_texture_save_to_png:
+ * @texture: a `SitTexture`
+ * @filename: (type filename): the filename to store to
+ *
+ * Store the given @texture to the @filename as a PNG file.
+ *
+ * This is a utility function intended for debugging and testing.
+ * If you want more control over formats, proper error handling or
+ * want to store to a [iface@Gio.File] or other location, you might
+ * want to use [method@Sit.Texture.save_to_png_bytes] or look into
+ * the libglycin library.
+ *
+ * Returns: %TRUE if saving succeeded, %FALSE on failure.
+ */
+gboolean
+sit_texture_save_to_png (SitTexture *texture,
+                         const char *filename)
+{
+  GBytes *bytes;
+  gboolean result;
+
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), FALSE);
+  g_return_val_if_fail (filename != NULL, FALSE);
+
+  bytes = sit_save_png (texture, NULL);
+  result = g_file_set_contents (filename,
+                                g_bytes_get_data (bytes, NULL),
+                                g_bytes_get_size (bytes),
+                                NULL);
+  g_bytes_unref (bytes);
+
+  return result;
+}
+
+/**
+ * sit_texture_save_to_png_bytes:
+ * @texture: a `SitTexture`
+ *
+ * Store the given @texture in memory as a PNG file.
+ *
+ * Use [ctor@Sit.Texture.new_from_bytes] to read it back.
+ *
+ * If you want to serialize a texture, this is a convenient and
+ * portable way to do that.
+ *
+ * If you need more control over the generated image, such as
+ * attaching metadata, you should look into an image handling
+ * library such as the libglycin library.
+ *
+ * If you are dealing with high dynamic range float data, you
+ * might also want to consider [method@Sit.Texture.save_to_tiff_bytes]
+ * instead.
+ *
+ * Returns: a newly allocated `GBytes` containing PNG data
+ *
+ * Since: 4.6
+ */
+GBytes *
+sit_texture_save_to_png_bytes (SitTexture *texture)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), NULL);
+
+  return sit_save_png (texture, NULL);
+}
+
+/**
+ * sit_texture_save_to_tiff:
+ * @texture: a `SitTexture`
+ * @filename: (type filename): the filename to store to
+ *
+ * Store the given @texture to the @filename as a TIFF file.
+ *
+ * SIT will attempt to store data without loss.
+ * Returns: %TRUE if saving succeeded, %FALSE on failure.
+ *
+ * Since: 4.6
+ */
+gboolean
+sit_texture_save_to_tiff (SitTexture  *texture,
+                          const char  *filename)
+{
+  GBytes *bytes;
+  gboolean result;
+
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), FALSE);
+  g_return_val_if_fail (filename != NULL, FALSE);
+
+  bytes = sit_save_tiff (texture);
+  result = g_file_set_contents (filename,
+                                g_bytes_get_data (bytes, NULL),
+                                g_bytes_get_size (bytes),
+                                NULL);
+  g_bytes_unref (bytes);
+
+  return result;
+}
+
+/**
+ * sit_texture_save_to_tiff_bytes:
+ * @texture: a `SitTexture`
+ *
+ * Store the given @texture in memory as a TIFF file.
+ *
+ * Use [ctor@Sit.Texture.new_from_bytes] to read it back.
+ *
+ * This function is intended to store a representation of the
+ * texture's data that is as accurate as possible. This is
+ * particularly relevant when working with high dynamic range
+ * images and floating-point texture data.
+ *
+ * If that is not your concern and you are interested in a
+ * smaller size and a more portable format, you might want to
+ * use [method@Sit.Texture.save_to_png_bytes].
+ *
+ * Returns: a newly allocated `GBytes` containing TIFF data
+ *
+ * Since: 4.6
+ */
+GBytes *
+sit_texture_save_to_tiff_bytes (SitTexture *texture)
+{
+  g_return_val_if_fail (SIT_IS_TEXTURE (texture), NULL);
+
+  return sit_save_tiff (texture);
+}
+

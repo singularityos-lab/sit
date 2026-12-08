@@ -59,7 +59,7 @@
  * and drop their references on the size group; when all widgets have been
  * removed, the size group will be freed.
  *
- * Widgets can be part of multiple size groups; GTK will compute the
+ * Widgets can be part of multiple size groups; SIT will compute the
  * horizontal size of a widget from the horizontal requisition of all widgets
  * that can be reached from the widget by a chain of size groups with mode
  * [enum@Sit.SizeGroupMode.HORIZONTAL] or [enum@Sit.SizeGroupMode.BOTH], and
@@ -476,7 +476,7 @@ sit_size_group_remove_widget (SitSizeGroup *size_group,
  * Returns the list of widgets associated with @size_group.
  *
  * Returns:  (element-type SitWidget) (transfer none): a `GSList` of
- *   widgets. The list is owned by GTK and should not be modified.
+ *   widgets. The list is owned by SIT and should not be modified.
  */
 GSList *
 sit_size_group_get_widgets (SitSizeGroup *size_group)

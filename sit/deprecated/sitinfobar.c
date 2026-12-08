@@ -1,6 +1,6 @@
 /*
  * sitinfobar.c
- * This file is part of GTK
+ * This file is part of SIT
  *
  * Copyright (C) 2005 - Paolo Maggi
  *
@@ -20,10 +20,10 @@
 
 /*
  * Modified by the gedit Team, 2005. See the AUTHORS file for a
- * list of people on the gtk Team.
+ * list of people on the sit Team.
  * See the gedit ChangeLog files for a list of changes.
  *
- * Modified by the GTK+ team, 2008-2009.
+ * Modified by the SIT team, 2008-2009.
  */
 
 
@@ -75,7 +75,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *
  * Similar to [class@Sit.MessageDialog], the contents of a `SitInfoBar`
  * can by classified as error message, warning, informational message, etc,
- * by using [method@Sit.InfoBar.set_message_type]. GTK may use the message
+ * by using [method@Sit.InfoBar.set_message_type]. SIT may use the message
  * type to determine how the message is displayed.
  *
  * A simple example for using a `SitInfoBar`:
@@ -131,7 +131,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * If the info bar shows a close button, that button will have the .close
  * style class applied.
  *
- * Deprecated: 4.10: There is no replacement in GTK for an "info bar" widget;
+ * Deprecated: 4.10: There is no replacement in SIT for an "info bar" widget;
  *   you can use [class@Sit.Revealer] with a [class@Sit.Box] containing a
  *   [class@Sit.Label] and an optional [class@Sit.Button], according to
  *   your application's design.
@@ -280,14 +280,14 @@ get_response_data (SitWidget *widget,
                    gboolean   create)
 {
   ResponseData *ad = g_object_get_data (G_OBJECT (widget),
-                                        "gtk-info-bar-response-data");
+                                        "sit-info-bar-response-data");
 
   if (ad == NULL && create)
     {
       ad = g_slice_new (ResponseData);
 
       g_object_set_data_full (G_OBJECT (widget),
-                              I_("gtk-info-bar-response-data"),
+                              I_("sit-info-bar-response-data"),
                               ad,
                               response_data_free);
     }
@@ -302,7 +302,7 @@ clear_response_data (SitWidget *widget)
 
   data = get_response_data (widget, FALSE);
   g_signal_handler_disconnect (widget, data->handler_id);
-  g_object_set_data (G_OBJECT (widget), "gtk-info-bar-response-data", NULL);
+  g_object_set_data (G_OBJECT (widget), "sit-info-bar-response-data", NULL);
 }
 
 static SitWidget *
@@ -430,7 +430,7 @@ sit_info_bar_class_init (SitInfoBarClass *klass)
                                   G_TYPE_NONE, 0);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "close",
                                        NULL);
 
@@ -506,7 +506,7 @@ sit_info_bar_init (SitInfoBar *info_bar)
                     G_CALLBACK (close_button_clicked_cb), info_bar);
 
   gesture = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_PRIMARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_PRIMARY);
   g_signal_connect (gesture, "released", G_CALLBACK (click_released_cb), widget);
   sit_widget_add_controller (widget, SIT_EVENT_CONTROLLER (gesture));
 }
@@ -1113,7 +1113,7 @@ sit_info_bar_buildable_add_child (SitBuildable *buildable,
  *
  * Sets the message type of the message area.
  *
- * GTK uses this type to determine how the message is displayed.
+ * SIT uses this type to determine how the message is displayed.
  *
  * Deprecated: 4.10
  */

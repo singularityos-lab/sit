@@ -6,6 +6,6 @@ env.prepend('GI_TYPELIB_PATH',
 test('api',
   find_program('api.py', dirs: meson.current_source_dir()),
   suite: ['introspection'],
-  depends: [ sit_gir, libgtk ],
+  depends: [ sit_gir, libsit ],
   env: env,
 )

@@ -33,7 +33,7 @@
 #include "sitprintbackendprivate.h"
 #include "sitprintutilsprivate.h"
 
-#define LEGACY_CUSTOM_PAPER_FILENAME ".gtk-custom-papers"
+#define LEGACY_CUSTOM_PAPER_FILENAME ".sit-custom-papers"
 #define CUSTOM_PAPER_FILENAME "custom-papers"
 
 
@@ -139,7 +139,7 @@ custom_paper_get_filename (void)
   char *filename;
 
   filename = g_build_filename (g_get_user_config_dir (),
-                               "gtk-4.0",
+                               "sit-1",
                                CUSTOM_PAPER_FILENAME, NULL);
   g_assert (filename != NULL);
   return filename;
@@ -233,7 +233,7 @@ sit_print_save_custom_papers (GListStore *store)
 
   filename = custom_paper_get_filename ();
   parentdir = g_build_filename (g_get_user_config_dir (),
-                                "gtk-4.0",
+                                "sit-1",
                                 NULL);
   if (g_mkdir_with_parents (parentdir, 0700) == 0)
     {

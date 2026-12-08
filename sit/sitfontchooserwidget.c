@@ -539,7 +539,7 @@ maybe_update_preview_text (SitFontChooserWidget *self,
     }
 
   /* We do the work only once, and cache the result on the PangoFontFace */
-  sample = (const char *)g_object_get_data (G_OBJECT (face), "gtk-sample-text");
+  sample = (const char *)g_object_get_data (G_OBJECT (face), "sit-sample-text");
   if (sample)
     {
       sit_font_chooser_widget_set_preview_text (self, sample);
@@ -625,7 +625,7 @@ maybe_update_preview_text (SitFontChooserWidget *self,
 found:
       sample = pango_language_get_sample_string (lang);
       sit_font_chooser_widget_set_preview_text (self, sample);
-      g_object_set_data (G_OBJECT (face), "gtk-sample-text", (gpointer)sample);
+      g_object_set_data (G_OBJECT (face), "sit-sample-text", (gpointer)sample);
     }
 
   g_object_unref (font);
@@ -888,7 +888,7 @@ sit_font_chooser_widget_class_init (SitFontChooserWidgetClass *klass)
 
   /* Bind class to template */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitfontchooserwidget.ui");
+					       "/org/sinty/sit/ui/sitfontchooserwidget.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitFontChooserWidget, search_entry);
   sit_widget_class_bind_template_child (widget_class, SitFontChooserWidget, family_face_list);
@@ -1078,7 +1078,7 @@ add_languages_from_font (SitFontChooserWidget *self,
  */
 static gboolean
 add_to_fontlist (SitWidget     *widget,
-                 GdkFrameClock *clock,
+                 SitFrameClock *clock,
                  gpointer       user_data)
 {
   SitFontChooserWidget *self = SIT_FONT_CHOOSER_WIDGET (widget);
@@ -1902,7 +1902,7 @@ feat_pressed (SitGestureClick *gesture,
 {
   const guint button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     {
       g_signal_handlers_block_by_func (feat, feat_pressed, NULL);
 
@@ -1914,7 +1914,7 @@ feat_pressed (SitGestureClick *gesture,
 
       g_signal_handlers_unblock_by_func (feat, feat_pressed, NULL);
     }
-  else if (button == GDK_BUTTON_SECONDARY)
+  else if (button == SIT_BUTTON_SECONDARY)
     {
       gboolean inconsistent = sit_check_button_get_inconsistent (SIT_CHECK_BUTTON (feat));
       set_inconsistent (SIT_CHECK_BUTTON (feat), !inconsistent);
@@ -2365,7 +2365,7 @@ add_check_group (SitFontChooserWidget  *fontchooser,
       g_signal_connect_swapped (feat, "notify::inconsistent", G_CALLBACK (update_font_features), fontchooser);
 
       gesture = sit_gesture_click_new ();
-      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
       g_signal_connect (gesture, "pressed", G_CALLBACK (feat_pressed), feat);
       sit_widget_add_controller (feat, SIT_EVENT_CONTROLLER (gesture));
 

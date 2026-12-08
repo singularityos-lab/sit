@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2003.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -323,7 +323,7 @@ sit_message_dialog_constructed (GObject *object)
   G_OBJECT_CLASS (sit_message_dialog_parent_class)->constructed (object);
 
   g_object_get (sit_widget_get_settings (SIT_WIDGET (dialog)),
-                "gtk-dialogs-use-header", &use_header,
+                "sit-dialogs-use-header", &use_header,
                 NULL);
 
   if (use_header)
@@ -442,7 +442,7 @@ sit_message_dialog_class_init (SitMessageDialogClass *class)
                                                         SIT_TYPE_WIDGET,
                                                         SIT_PARAM_READABLE));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitmessagedialog.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitmessagedialog.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitMessageDialog, label);
   sit_widget_class_bind_template_child_private (widget_class, SitMessageDialog, secondary_label);
   sit_widget_class_bind_template_child_internal_private (widget_class, SitMessageDialog, message_area);
@@ -468,7 +468,7 @@ sit_message_dialog_init (SitMessageDialog *dialog)
   sit_box_set_homogeneous (SIT_BOX (action_area), TRUE);
 
   settings = sit_widget_get_settings (SIT_WIDGET (dialog));
-  g_object_get (settings, "gtk-keynav-use-caret", &use_caret, NULL);
+  g_object_get (settings, "sit-keynav-use-caret", &use_caret, NULL);
   sit_label_set_selectable (SIT_LABEL (priv->label), use_caret);
   sit_label_set_selectable (SIT_LABEL (priv->secondary_label), use_caret);
 }

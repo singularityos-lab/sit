@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -28,7 +28,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sittypes.h>
 
 G_BEGIN_DECLS
@@ -63,9 +63,9 @@ struct _SitAdjustmentClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_adjustment_get_type              (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment*   sit_adjustment_new             (double           value,
                                                  double           lower,
                                                  double           upper,
@@ -73,43 +73,43 @@ SitAdjustment*   sit_adjustment_new             (double           value,
                                                  double           page_increment,
                                                  double           page_size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_clamp_page            (SitAdjustment   *adjustment,
                                                  double           lower,
                                                  double           upper);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_value             (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_value             (SitAdjustment   *adjustment,
                                                  double           value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_lower             (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_lower             (SitAdjustment   *adjustment,
                                                  double           lower);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_upper             (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_upper             (SitAdjustment   *adjustment,
                                                  double           upper);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_step_increment    (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_step_increment    (SitAdjustment   *adjustment,
                                                  double           step_increment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_page_increment    (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_page_increment    (SitAdjustment   *adjustment,
                                                  double           page_increment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_page_size         (SitAdjustment   *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_set_page_size         (SitAdjustment   *adjustment,
                                                  double           page_size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_adjustment_configure             (SitAdjustment   *adjustment,
                                                  double           value,
                                                  double           lower,
@@ -117,7 +117,7 @@ void       sit_adjustment_configure             (SitAdjustment   *adjustment,
                                                  double           step_increment,
                                                  double           page_increment,
                                                  double           page_size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double     sit_adjustment_get_minimum_increment (SitAdjustment   *adjustment);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAdjustment, g_object_unref)

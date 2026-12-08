@@ -15,6 +15,7 @@ struct repository {
     typeInterfaces texts.List
     typeMembers texts.List
     typeDocs texts.List
+    typeLifetimes texts.List
     callables texts.List
 }
 
@@ -25,6 +26,7 @@ struct cursor {
     ownerCType String
     ownerParent String
     ownerDoc String
+    ownerLifetime String
     inCallable bool
     current callable
     currentParam param
@@ -47,6 +49,7 @@ fn newRepository() repository {
         typeInterfaces = texts.NewList()
         typeMembers = texts.NewList()
         typeDocs = texts.NewList()
+        typeLifetimes = texts.NewList()
         callables = texts.NewList()
     }
 }
@@ -59,6 +62,7 @@ fn newCursor() cursor {
         ownerCType = ""
         ownerParent = ""
         ownerDoc = ""
+        ownerLifetime = ""
         inCallable = false
         current = emptyCallable()
         currentParam = emptyParam()
@@ -210,6 +214,7 @@ fn openedType(&state cursor, next xml.Token) void {
     state.ownerCType = next.Attribute("type")
     state.ownerParent = next.Attribute("parent")
     state.ownerDoc = ""
+    state.ownerLifetime = lifetime(next)
 }
 
 fn openedCallable(&state cursor, next xml.Token, kind String) void {
@@ -343,8 +348,16 @@ fn closedType(&target repository, &state cursor) void {
     target.typeInterfaces.Append(texts.Join(state.interfaces, ","))
     target.typeMembers.Append(texts.Join(state.members, ","))
     target.typeDocs.Append(text.Copy(state.ownerDoc))
+    target.typeLifetimes.Append(text.Copy(state.ownerLifetime))
     state.owner = ""
     state.ownerKind = ""
+}
+
+fn lifetime(next xml.Token) String {
+    const reference = next.Attribute("ref-func")
+    const release = next.Attribute("unref-func")
+    if reference == "" || release == "" return ""
+    reference + "," + release
 }
 
 fn parentOf(state cursor) String {
@@ -383,6 +396,7 @@ fn closedCallable(&target repository, &state cursor, local String) void {
         target.typeInterfaces.Append("")
         target.typeMembers.Append("")
         target.typeDocs.Append("")
+        target.typeLifetimes.Append("")
     }
     if state.current.kind != "skip" {
         target.callables.Append(encodeCallable(state.current))

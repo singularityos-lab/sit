@@ -209,7 +209,7 @@ populate_details (SitInspectorResourceList *rl,
 
           stream = sit_media_file_new_for_resource (path);
           sit_media_stream_set_loop (SIT_MEDIA_STREAM (stream), TRUE);
-          sit_picture_set_paintable (SIT_PICTURE (rl->image), GDK_PAINTABLE (stream));
+          sit_picture_set_paintable (SIT_PICTURE (rl->image), SIT_PAINTABLE (stream));
           sit_stack_set_visible_child_name (SIT_STACK (rl->content), "image");
           sit_media_stream_play (SIT_MEDIA_STREAM (stream));
           g_object_unref (stream);
@@ -327,50 +327,50 @@ static gboolean
 key_pressed (SitEventController       *controller,
              guint                     keyval,
              guint                     keycode,
-             GdkModifierType           state,
+             SitModifierType           state,
              SitInspectorResourceList *rl)
 {
   if (sit_widget_get_mapped (SIT_WIDGET (rl)))
     {
-      GdkModifierType default_accel;
+      SitModifierType default_accel;
       gboolean search_started;
 
       search_started = sit_search_bar_get_search_mode (SIT_SEARCH_BAR (rl->search_bar));
-      default_accel = GDK_CONTROL_MASK;
+      default_accel = SIT_CONTROL_MASK;
 
       if (search_started &&
-          (keyval == GDK_KEY_Return ||
-           keyval == GDK_KEY_ISO_Enter ||
-           keyval == GDK_KEY_KP_Enter))
+          (keyval == SIT_KEY_Return ||
+           keyval == SIT_KEY_ISO_Enter ||
+           keyval == SIT_KEY_KP_Enter))
         {
           sit_widget_activate (SIT_WIDGET (rl->list));
-          return GDK_EVENT_PROPAGATE;
+          return SIT_EVENT_PROPAGATE;
         }
       else if (search_started &&
-               (keyval == GDK_KEY_Escape))
+               (keyval == SIT_KEY_Escape))
         {
           sit_search_bar_set_search_mode (SIT_SEARCH_BAR (rl->search_bar), FALSE);
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
       else if (search_started &&
-               ((state & (default_accel | GDK_SHIFT_MASK)) == (default_accel | GDK_SHIFT_MASK)) &&
-               (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+               ((state & (default_accel | SIT_SHIFT_MASK)) == (default_accel | SIT_SHIFT_MASK)) &&
+               (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
         {
           if (!search (rl, FALSE, TRUE))
             sit_widget_error_bell (SIT_WIDGET (rl));
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
       else if (search_started &&
-               ((state & (default_accel | GDK_SHIFT_MASK)) == default_accel) &&
-               (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+               ((state & (default_accel | SIT_SHIFT_MASK)) == default_accel) &&
+               (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
         {
           if (!search (rl, TRUE, TRUE))
             sit_widget_error_bell (SIT_WIDGET (rl));
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static void
@@ -895,7 +895,7 @@ sit_inspector_resource_list_class_init (SitInspectorResourceListClass *klass)
       g_param_spec_object ("buttons", NULL, NULL,
                            SIT_TYPE_WIDGET, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/resource-list.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/resource-list.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorResourceList, buffer);
   sit_widget_class_bind_template_child (widget_class, SitInspectorResourceList, content);
   sit_widget_class_bind_template_child (widget_class, SitInspectorResourceList, image);

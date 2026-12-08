@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/deprecated/sittreemodel.h>
 #include <sit/deprecated/sitliststore.h>
 #include <sit/deprecated/sitcellarea.h>
@@ -62,73 +62,73 @@ typedef gboolean (* SitEntryCompletionMatchFunc) (SitEntryCompletion *completion
                                                   gpointer            user_data);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType               sit_entry_completion_get_type               (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitEntryCompletion *sit_entry_completion_new                    (void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitEntryCompletion *sit_entry_completion_new_with_area          (SitCellArea                 *area);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget          *sit_entry_completion_get_entry              (SitEntryCompletion          *completion);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_model              (SitEntryCompletion          *completion,
                                                                  SitTreeModel                *model);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitTreeModel       *sit_entry_completion_get_model              (SitEntryCompletion          *completion);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_match_func         (SitEntryCompletion          *completion,
                                                                  SitEntryCompletionMatchFunc  func,
                                                                  gpointer                     func_data,
                                                                  GDestroyNotify               func_notify);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_minimum_key_length (SitEntryCompletion          *completion,
                                                                  int                          length);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                 sit_entry_completion_get_minimum_key_length (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *             sit_entry_completion_compute_prefix         (SitEntryCompletion          *completion,
                                                                  const char                  *key);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_complete               (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_insert_prefix          (SitEntryCompletion          *completion);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_inline_completion  (SitEntryCompletion          *completion,
                                                                  gboolean                     inline_completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean            sit_entry_completion_get_inline_completion  (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_inline_selection  (SitEntryCompletion          *completion,
                                                                  gboolean                     inline_selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean            sit_entry_completion_get_inline_selection  (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_popup_completion   (SitEntryCompletion          *completion,
                                                                  gboolean                     popup_completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean            sit_entry_completion_get_popup_completion   (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_popup_set_width    (SitEntryCompletion          *completion,
                                                                  gboolean                     popup_set_width);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean            sit_entry_completion_get_popup_set_width    (SitEntryCompletion          *completion);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_popup_single_match (SitEntryCompletion          *completion,
                                                                  gboolean                     popup_single_match);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean            sit_entry_completion_get_popup_single_match (SitEntryCompletion          *completion);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char          *sit_entry_completion_get_completion_prefix (SitEntryCompletion *completion);
 /* convenience */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                sit_entry_completion_set_text_column        (SitEntryCompletion          *completion,
                                                                  int                          column);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                 sit_entry_completion_get_text_column        (SitEntryCompletion          *completion);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitEntryCompletion, g_object_unref)

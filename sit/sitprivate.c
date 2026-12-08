@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -27,7 +27,7 @@
 #include <locale.h>
 #include <stdlib.h>
 
-#include "gdk/gdk.h"
+#include "sit/display.h"
 
 #include "sitprivate.h"
 #include "sitresources.h"
@@ -209,7 +209,7 @@ get_portal_path (GDBusConnection  *connection,
   int i;
   char *path;
 
-  *token = g_strdup_printf ("gtk%d", g_random_int_range (0, G_MAXINT));
+  *token = g_strdup_printf ("sit%d", g_random_int_range (0, G_MAXINT));
   /* +1 to skip the leading : */
   sender = g_strdup (g_dbus_connection_get_unique_name (connection) + 1);
   for (i = 0; sender[i]; i++)

@@ -114,33 +114,33 @@ G_STMT_START { \
   } \
 } G_STMT_END
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_test_accessible_has_role            (SitAccessible         *accessible,
                                                          SitAccessibleRole      role);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_test_accessible_has_property        (SitAccessible         *accessible,
                                                          SitAccessibleProperty  property);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_test_accessible_has_relation        (SitAccessible         *accessible,
                                                          SitAccessibleRelation  relation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_test_accessible_has_state           (SitAccessible         *accessible,
                                                          SitAccessibleState     state);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *          sit_test_accessible_check_property      (SitAccessible         *accessible,
                                                          SitAccessibleProperty  property,
                                                          ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *          sit_test_accessible_check_relation      (SitAccessible         *accessible,
                                                          SitAccessibleRelation  relation,
                                                          ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *          sit_test_accessible_check_state         (SitAccessible         *accessible,
                                                          SitAccessibleState     state,
                                                          ...);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_test_accessible_assertion_message_role      (const char        *domain,
                                                          const char        *file,
                                                          int                line,

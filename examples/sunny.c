@@ -132,7 +132,7 @@ startup (GApplication *application)
   g_action_map_add_action_entries (G_ACTION_MAP (application), app_entries, G_N_ELEMENTS (app_entries), application);
 
   if (g_getenv ("APP_MENU_FALLBACK"))
-    g_object_set (sit_settings_get_default (), "gtk-shell-shows-app-menu", FALSE, NULL);
+    g_object_set (sit_settings_get_default (), "sit-shell-shows-app-menu", FALSE, NULL);
  
   builder = sit_builder_new ();
   sit_builder_add_from_string (builder,
@@ -181,7 +181,7 @@ static MenuButton *
 menu_button_new (void)
 {
   return g_object_new (menu_button_get_type (),
-                       "application-id", "org.gtk.Test.Sunny",
+                       "application-id", "org.sinty.sit.Test.Sunny",
                        "flags", G_APPLICATION_HANDLES_OPEN,
                        NULL);
 }

@@ -106,50 +106,50 @@ struct _SitTreeModelFilterClass
 };
 
 /* base */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_tree_model_filter_get_type                   (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreeModel *sit_tree_model_filter_new                        (SitTreeModel                 *child_model,
                                                                 SitTreePath                  *root);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_set_visible_func           (SitTreeModelFilter           *filter,
                                                                 SitTreeModelFilterVisibleFunc func,
                                                                 gpointer                      data,
                                                                 GDestroyNotify                destroy);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_set_modify_func            (SitTreeModelFilter           *filter,
                                                                 int                           n_columns,
                                                                 GType                        *types,
                                                                 SitTreeModelFilterModifyFunc  func,
                                                                 gpointer                      data,
                                                                 GDestroyNotify                destroy);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_set_visible_column         (SitTreeModelFilter           *filter,
                                                                 int                           column);
 
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreeModel *sit_tree_model_filter_get_model                  (SitTreeModelFilter           *filter);
 
 /* conversion */
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 gboolean      sit_tree_model_filter_convert_child_iter_to_iter (SitTreeModelFilter           *filter,
                                                                 SitTreeIter                  *filter_iter,
                                                                 SitTreeIter                  *child_iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_convert_iter_to_child_iter (SitTreeModelFilter           *filter,
                                                                 SitTreeIter                  *child_iter,
                                                                 SitTreeIter                  *filter_iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreePath  *sit_tree_model_filter_convert_child_path_to_path (SitTreeModelFilter           *filter,
                                                                 SitTreePath                  *child_path);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreePath  *sit_tree_model_filter_convert_path_to_child_path (SitTreeModelFilter           *filter,
                                                                 SitTreePath                  *filter_path);
 
 /* extras */
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_refilter                   (SitTreeModelFilter           *filter);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_filter_clear_cache                (SitTreeModelFilter           *filter);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTreeModelFilter, g_object_unref)

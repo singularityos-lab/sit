@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -45,36 +45,36 @@ G_BEGIN_DECLS
 typedef struct _SitDragSource SitDragSource;
 typedef struct _SitDragSourceClass SitDragSourceClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType              sit_drag_source_get_type  (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitDragSource      *sit_drag_source_new        (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_drag_source_set_content (SitDragSource     *source,
-                                                 GdkContentProvider *content);
-GDK_AVAILABLE_IN_ALL
-GdkContentProvider *sit_drag_source_get_content (SitDragSource     *source);
+                                                 SitContentProvider *content);
+SIT_AVAILABLE_IN_ALL
+SitContentProvider *sit_drag_source_get_content (SitDragSource     *source);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_drag_source_set_actions (SitDragSource     *source,
-                                                GdkDragAction      actions);
-GDK_AVAILABLE_IN_ALL
-GdkDragAction      sit_drag_source_get_actions (SitDragSource     *source);
+                                                SitDragAction      actions);
+SIT_AVAILABLE_IN_ALL
+SitDragAction      sit_drag_source_get_actions (SitDragSource     *source);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_drag_source_set_icon    (SitDragSource     *source,
-                                                GdkPaintable      *paintable,
+                                                SitPaintable      *paintable,
                                                 int                hot_x,
                                                 int                hot_y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_drag_source_drag_cancel (SitDragSource     *source);
 
-GDK_AVAILABLE_IN_ALL
-GdkDrag *          sit_drag_source_get_drag    (SitDragSource     *source);
+SIT_AVAILABLE_IN_ALL
+SitDragOperation *          sit_drag_source_get_drag    (SitDragSource     *source);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_drag_check_threshold    (SitWidget         *widget,
                                                 int                start_x,
                                                 int                start_y,

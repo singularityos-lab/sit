@@ -35,26 +35,26 @@ G_BEGIN_DECLS
 
 typedef struct _SitCellAreaBox              SitCellAreaBox;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_cell_area_box_get_type    (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellArea *sit_cell_area_box_new         (void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_box_pack_start  (SitCellAreaBox  *box,
                                             SitCellRenderer *renderer,
                                             gboolean         expand,
                                             gboolean         align,
                                             gboolean         fixed);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_box_pack_end    (SitCellAreaBox  *box,
                                             SitCellRenderer *renderer,
                                             gboolean         expand,
                                             gboolean         align,
                                             gboolean         fixed);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int          sit_cell_area_box_get_spacing (SitCellAreaBox  *box);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_box_set_spacing (SitCellAreaBox  *box,
                                             int              spacing);
 

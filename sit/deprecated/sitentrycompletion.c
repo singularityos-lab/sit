@@ -453,7 +453,7 @@ static gboolean
 propagate_to_entry (SitEventControllerKey *key,
                     guint                  keyval,
                     guint                  keycode,
-                    GdkModifierType        modifiers,
+                    SitModifierType        modifiers,
                     SitEntryCompletion    *completion)
 {
   SitText *text = sit_entry_get_text_widget (SIT_ENTRY (completion->entry));
@@ -822,7 +822,7 @@ sit_entry_completion_selection_changed (SitTreeSelection *selection,
  *
  * Returns: A newly created `SitEntryCompletion` object
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 SitEntryCompletion *
 sit_entry_completion_new (void)
@@ -846,7 +846,7 @@ sit_entry_completion_new (void)
  *
  * Returns: A newly created `SitEntryCompletion` object
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 SitEntryCompletion *
 sit_entry_completion_new_with_area (SitCellArea *area)
@@ -866,7 +866,7 @@ sit_entry_completion_new_with_area (SitCellArea *area)
  *
  * Returns: (transfer none): The entry @completion has been attached to
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 SitWidget *
 sit_entry_completion_get_entry (SitEntryCompletion *completion)
@@ -887,7 +887,7 @@ sit_entry_completion_get_entry (SitEntryCompletion *completion)
  * before setting the new model. If model is %NULL, then it
  * will unset the model.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_model (SitEntryCompletion *completion,
@@ -933,7 +933,7 @@ sit_entry_completion_set_model (SitEntryCompletion *completion,
  *
  * Returns: (nullable) (transfer none): A `SitTreeModel`
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 SitTreeModel *
 sit_entry_completion_get_model (SitEntryCompletion *completion)
@@ -958,7 +958,7 @@ sit_entry_completion_get_model (SitEntryCompletion *completion)
  * The match function is used to determine if a row should or
  * should not be in the completion list.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_match_func (SitEntryCompletion          *completion,
@@ -988,7 +988,7 @@ sit_entry_completion_set_match_func (SitEntryCompletion          *completion,
  * key takes a lot of time and will come up with meaningless results anyway
  * (ie, a too large dataset).
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_minimum_key_length (SitEntryCompletion *completion,
@@ -1014,7 +1014,7 @@ sit_entry_completion_set_minimum_key_length (SitEntryCompletion *completion,
  *
  * Returns: The currently used minimum key length
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 int
 sit_entry_completion_get_minimum_key_length (SitEntryCompletion *completion)
@@ -1033,7 +1033,7 @@ sit_entry_completion_get_minimum_key_length (SitEntryCompletion *completion)
  *
  * The completion list view will be updated accordingly.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_complete (SitEntryCompletion *completion)
@@ -1080,7 +1080,7 @@ sit_entry_completion_complete (SitEntryCompletion *completion)
  * renderer, use g_object_set() to set the
  * [property@Sit.EntryCompletion:text-column] property directly.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_text_column (SitEntryCompletion *completion,
@@ -1114,7 +1114,7 @@ sit_entry_completion_set_text_column (SitEntryCompletion *completion,
  *
  * Returns: the column containing the strings
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 int
 sit_entry_completion_get_text_column (SitEntryCompletion *completion)
@@ -1132,7 +1132,7 @@ _sit_entry_completion_resize_popup (SitEntryCompletion *completion)
 {
   graphene_rect_t bounds;
   int matches, items, height;
-  GdkSurface *surface;
+  SitSurface *surface;
   SitRequisition entry_req;
   SitRequisition tree_req;
   int width;
@@ -1272,7 +1272,7 @@ sit_entry_completion_cursor_on_match (SitEntryCompletion *completion,
  * Returns: (nullable) (transfer full): The common prefix all rows
  *   starting with @key
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 char *
 sit_entry_completion_compute_prefix (SitEntryCompletion *completion,
@@ -1380,7 +1380,7 @@ sit_entry_completion_real_insert_prefix (SitEntryCompletion *completion,
  *
  * Returns: (nullable): the prefix for the current completion
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 const char *
 sit_entry_completion_get_completion_prefix (SitEntryCompletion *completion)
@@ -1442,7 +1442,7 @@ sit_entry_completion_insert_completion (SitEntryCompletion *completion,
  *
  * Requests a prefix insertion.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_insert_prefix (SitEntryCompletion *completion)
@@ -1477,7 +1477,7 @@ sit_entry_completion_insert_prefix (SitEntryCompletion *completion)
  * Sets whether the common prefix of the possible completions should
  * be automatically inserted in the entry.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_inline_completion (SitEntryCompletion *completion,
@@ -1504,7 +1504,7 @@ sit_entry_completion_set_inline_completion (SitEntryCompletion *completion,
  *
  * Returns: %TRUE if inline completion is turned on
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 gboolean
 sit_entry_completion_get_inline_completion (SitEntryCompletion *completion)
@@ -1521,7 +1521,7 @@ sit_entry_completion_get_inline_completion (SitEntryCompletion *completion)
  *
  * Sets whether the completions should be presented in a popup window.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_popup_completion (SitEntryCompletion *completion,
@@ -1548,7 +1548,7 @@ sit_entry_completion_set_popup_completion (SitEntryCompletion *completion,
  *
  * Returns: %TRUE if popup completion is turned on
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 gboolean
 sit_entry_completion_get_popup_completion (SitEntryCompletion *completion)
@@ -1566,7 +1566,7 @@ sit_entry_completion_get_popup_completion (SitEntryCompletion *completion)
  * Sets whether the completion popup window will be resized to be the same
  * width as the entry.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_popup_set_width (SitEntryCompletion *completion,
@@ -1594,7 +1594,7 @@ sit_entry_completion_set_popup_set_width (SitEntryCompletion *completion,
  * Returns: %TRUE if the popup window will be resized to the width of
  *   the entry
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 gboolean
 sit_entry_completion_get_popup_set_width (SitEntryCompletion *completion)
@@ -1616,7 +1616,7 @@ sit_entry_completion_get_popup_set_width (SitEntryCompletion *completion)
  * You may want to set this to %FALSE if you
  * are using [property@Sit.EntryCompletion:inline-completion].
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_popup_single_match (SitEntryCompletion *completion,
@@ -1644,7 +1644,7 @@ sit_entry_completion_set_popup_single_match (SitEntryCompletion *completion,
  * Returns: %TRUE if the popup window will appear regardless of the
  *    number of matches
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 gboolean
 sit_entry_completion_get_popup_single_match (SitEntryCompletion *completion)
@@ -1662,7 +1662,7 @@ sit_entry_completion_get_popup_single_match (SitEntryCompletion *completion)
  * Sets whether it is possible to cycle through the possible completions
  * inside the entry.
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 void
 sit_entry_completion_set_inline_selection (SitEntryCompletion *completion,
@@ -1688,7 +1688,7 @@ sit_entry_completion_set_inline_selection (SitEntryCompletion *completion,
  *
  * Returns: %TRUE if inline-selection mode is on
  *
- * Deprecated: 4.10: SitEntryCompletion will be removed in GTK 5.
+ * Deprecated: 4.10: SitEntryCompletion will be removed in SIT 5.
  */
 gboolean
 sit_entry_completion_get_inline_selection (SitEntryCompletion *completion)
@@ -1736,16 +1736,16 @@ sit_entry_completion_timeout (gpointer data)
 static inline gboolean
 keyval_is_cursor_move (guint keyval)
 {
-  if (keyval == GDK_KEY_Up || keyval == GDK_KEY_KP_Up)
+  if (keyval == SIT_KEY_Up || keyval == SIT_KEY_KP_Up)
     return TRUE;
 
-  if (keyval == GDK_KEY_Down || keyval == GDK_KEY_KP_Down)
+  if (keyval == SIT_KEY_Down || keyval == SIT_KEY_KP_Down)
     return TRUE;
 
-  if (keyval == GDK_KEY_Page_Up)
+  if (keyval == SIT_KEY_Page_Up)
     return TRUE;
 
-  if (keyval == GDK_KEY_Page_Down)
+  if (keyval == SIT_KEY_Page_Down)
     return TRUE;
 
   return FALSE;
@@ -1755,7 +1755,7 @@ static gboolean
 sit_entry_completion_key_pressed (SitEventControllerKey *controller,
                                   guint                  keyval,
                                   guint                  keycode,
-                                  GdkModifierType        state,
+                                  SitModifierType        state,
                                   gpointer               user_data)
 {
   int matches;
@@ -1766,10 +1766,10 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
   if (!completion->popup_completion)
     return FALSE;
 
-  if (keyval == GDK_KEY_Return ||
-      keyval == GDK_KEY_KP_Enter ||
-      keyval == GDK_KEY_ISO_Enter ||
-      keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Return ||
+      keyval == SIT_KEY_KP_Enter ||
+      keyval == SIT_KEY_ISO_Enter ||
+      keyval == SIT_KEY_Escape)
     {
       if (completion->completion_timeout)
         {
@@ -1787,21 +1787,21 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
     {
       SitTreePath *path = NULL;
 
-      if (keyval == GDK_KEY_Up || keyval == GDK_KEY_KP_Up)
+      if (keyval == SIT_KEY_Up || keyval == SIT_KEY_KP_Up)
         {
           if (completion->current_selected < 0)
             completion->current_selected = matches - 1;
           else
             completion->current_selected--;
         }
-      else if (keyval == GDK_KEY_Down || keyval == GDK_KEY_KP_Down)
+      else if (keyval == SIT_KEY_Down || keyval == SIT_KEY_KP_Down)
         {
           if (completion->current_selected < matches - 1)
             completion->current_selected++;
           else
             completion->current_selected = -1;
         }
-      else if (keyval == GDK_KEY_Page_Up)
+      else if (keyval == SIT_KEY_Page_Up)
         {
           if (completion->current_selected < 0)
             completion->current_selected = matches - 1;
@@ -1820,7 +1820,7 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
                 completion->current_selected = matches - 1;
             }
         }
-      else if (keyval == GDK_KEY_Page_Down)
+      else if (keyval == SIT_KEY_Page_Down)
         {
           if (completion->current_selected < 0)
             completion->current_selected = 0;
@@ -1887,11 +1887,11 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
 
       return TRUE;
     }
-  else if (keyval == GDK_KEY_Escape ||
-           keyval == GDK_KEY_Left ||
-           keyval == GDK_KEY_KP_Left ||
-           keyval == GDK_KEY_Right ||
-           keyval == GDK_KEY_KP_Right)
+  else if (keyval == SIT_KEY_Escape ||
+           keyval == SIT_KEY_Left ||
+           keyval == SIT_KEY_KP_Left ||
+           keyval == SIT_KEY_Right ||
+           keyval == SIT_KEY_KP_Right)
     {
       gboolean retval = TRUE;
 
@@ -1906,7 +1906,7 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
       else if (completion->inline_selection)
         {
           /* Escape rejects the tentative completion */
-          if (keyval == GDK_KEY_Escape)
+          if (keyval == SIT_KEY_Escape)
             {
               if (completion->completion_prefix)
                 sit_editable_set_text (SIT_EDITABLE (completion->entry),
@@ -1916,9 +1916,9 @@ sit_entry_completion_key_pressed (SitEventControllerKey *controller,
             }
 
           /* Move the cursor to the end for Right/Esc */
-          if (keyval == GDK_KEY_Right ||
-              keyval == GDK_KEY_KP_Right ||
-              keyval == GDK_KEY_Escape)
+          if (keyval == SIT_KEY_Right ||
+              keyval == SIT_KEY_KP_Right ||
+              keyval == SIT_KEY_Escape)
             sit_editable_set_position (SIT_EDITABLE (widget), -1);
           /* Let the default keybindings run for Left, i.e. either move to the
  *            * previous character or select word if a modifier is used */
@@ -1932,9 +1932,9 @@ keypress_completion_out:
 
       return retval;
     }
-  else if (keyval == GDK_KEY_Tab ||
-           keyval == GDK_KEY_KP_Tab ||
-           keyval == GDK_KEY_ISO_Left_Tab)
+  else if (keyval == SIT_KEY_Tab ||
+           keyval == SIT_KEY_KP_Tab ||
+           keyval == SIT_KEY_ISO_Left_Tab)
     {
       sit_entry_reset_im_context (SIT_ENTRY (widget));
       _sit_entry_completion_popdown (completion);
@@ -1943,9 +1943,9 @@ keypress_completion_out:
 
       return FALSE;
     }
-  else if (keyval == GDK_KEY_ISO_Enter ||
-           keyval == GDK_KEY_KP_Enter ||
-           keyval == GDK_KEY_Return)
+  else if (keyval == SIT_KEY_ISO_Enter ||
+           keyval == SIT_KEY_KP_Enter ||
+           keyval == SIT_KEY_Return)
     {
       SitTreeIter iter;
       SitTreeModel *model = NULL;
@@ -2032,7 +2032,7 @@ sit_entry_completion_changed (SitWidget *widget,
     g_timeout_add (COMPLETION_TIMEOUT,
                    sit_entry_completion_timeout,
                    completion);
-  gdk_source_set_static_name_by_id (completion->completion_timeout, "[gtk] sit_entry_completion_timeout");
+  sit_source_set_static_name_by_id (completion->completion_timeout, "[sit] sit_entry_completion_timeout");
 }
 
 static gboolean
@@ -2098,7 +2098,7 @@ completion_inserted_text_callback (SitEntryBuffer     *buffer,
                             g_cclosure_new_object (G_CALLBACK (check_completion_callback),
                                                    G_OBJECT (completion)));
       g_source_attach (completion->check_completion_idle, NULL);
-      g_source_set_static_name (completion->check_completion_idle, "[gtk] check_completion_callback");
+      g_source_set_static_name (completion->check_completion_idle, "[sit] check_completion_callback");
     }
 }
 
@@ -2109,12 +2109,12 @@ connect_completion_signals (SitEntryCompletion *completion)
   SitText *text = sit_entry_get_text_widget (SIT_ENTRY (completion->entry));
 
   controller = completion->entry_key_controller = sit_event_controller_key_new ();
-  sit_event_controller_set_static_name (controller, "gtk-entry-completion");
+  sit_event_controller_set_static_name (controller, "sit-entry-completion");
   g_signal_connect (controller, "key-pressed",
                     G_CALLBACK (sit_entry_completion_key_pressed), completion);
   sit_widget_add_controller (SIT_WIDGET (text), controller);
   controller = completion->entry_focus_controller = sit_event_controller_focus_new ();
-  sit_event_controller_set_static_name (controller, "gtk-entry-completion");
+  sit_event_controller_set_static_name (controller, "sit-entry-completion");
   g_signal_connect_swapped (controller, "leave", G_CALLBACK (text_focus_out), completion);
   sit_widget_add_controller (SIT_WIDGET (text), controller);
 

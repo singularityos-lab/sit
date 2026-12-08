@@ -10,9 +10,9 @@
 #include "sittextlayoutprivate.h"
 #include "sittextviewprivate.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/display/sitrgbaprivate.h"
 
-G_DEFINE_FINAL_TYPE (SitTextLayoutRenderer, sit_text_layout_renderer, GSK_TYPE_PANGO_RENDERER)
+G_DEFINE_FINAL_TYPE (SitTextLayoutRenderer, sit_text_layout_renderer, SIT_TYPE_PANGO_RENDERER)
 
 void
 sit_text_layout_renderer_set_state (SitTextLayoutRenderer      *renderer,
@@ -26,7 +26,7 @@ sit_text_layout_renderer_set_state (SitTextLayoutRenderer      *renderer,
 static void
 text_renderer_set_rgba (SitTextLayoutRenderer *renderer,
                         PangoRenderPart        part,
-                        const GdkRGBA         *rgba)
+                        const SitRGBA         *rgba)
 {
   PangoRenderer *pango_renderer = PANGO_RENDERER (renderer);
   PangoColor color = { 0, };
@@ -70,26 +70,26 @@ static void
 set_shadow_from_style (SitTextLayoutRenderer *renderer,
                        SitCssStyle           *style)
 {
-  GskPangoRenderer *crenderer = GSK_PANGO_RENDERER (renderer);
+  SitPangoRenderer *crenderer = SIT_PANGO_RENDERER (renderer);
   SitCssValue *text_shadow;
   graphene_point_t offset;
-  GdkColor color;
+  SitColor color;
 
   text_shadow = style ? style->used->text_shadow : NULL;
 
   if (text_shadow == NULL || sit_css_shadow_value_is_clear (text_shadow))
     {
-      gsk_pango_renderer_clear_shadow (crenderer);
+      sit_pango_renderer_clear_shadow (crenderer);
       return;
     }
 
   sit_css_shadow_value_get_offset (text_shadow, 0, &offset);
   sit_css_shadow_value_get_color (text_shadow, 0, &color);
-  gsk_pango_renderer_set_shadow (crenderer,
+  sit_pango_renderer_set_shadow (crenderer,
                                  &offset,
                                  &color,
                                  sit_css_shadow_value_get_radius (text_shadow, 0));
-  gdk_color_finish (&color);
+  sit_color_finish (&color);
 }
 
 static void
@@ -97,8 +97,8 @@ sit_text_layout_renderer_prepare_run (PangoRenderer  *pango_renderer,
                                       PangoLayoutRun *run)
 {
   SitTextLayoutRenderer *renderer = SIT_TEXT_LAYOUT_RENDERER (pango_renderer);
-  const GdkRGBA *bg_rgba = NULL;
-  const GdkRGBA *fg_rgba = NULL;
+  const SitRGBA *bg_rgba = NULL;
+  const SitRGBA *fg_rgba = NULL;
   SitTextAppearance *appearance;
   SitCssStyle *shadow_style;
 
@@ -151,8 +151,8 @@ sit_text_layout_renderer_prepare_run (PangoRenderer  *pango_renderer,
     {
       if (!renderer->error_color)
         {
-          static const GdkRGBA red = { 1, 0, 0, 1 };
-          renderer->error_color = gdk_rgba_copy (&red);
+          static const SitRGBA red = { 1, 0, 0, 1 };
+          renderer->error_color = sit_rgba_copy (&red);
         }
 
       text_renderer_set_rgba (renderer, PANGO_RENDER_PART_UNDERLINE, renderer->error_color);
@@ -177,7 +177,7 @@ sit_text_layout_renderer_finalize (GObject *object)
 {
   SitTextLayoutRenderer *renderer = SIT_TEXT_LAYOUT_RENDERER (object);
 
-  g_clear_pointer (&renderer->error_color, gdk_rgba_free);
+  g_clear_pointer (&renderer->error_color, sit_rgba_free);
 
   G_OBJECT_CLASS (sit_text_layout_renderer_parent_class)->finalize (object);
 }
@@ -211,13 +211,13 @@ sit_text_layout_renderer_acquire (void)
       if (G_UNLIKELY (!cached_renderer))
         {
           cached_renderer = g_object_new (SIT_TYPE_TEXT_LAYOUT_RENDERER, NULL);
-          GSK_PANGO_RENDERER (cached_renderer)->is_cached_renderer = TRUE;
+          SIT_PANGO_RENDERER (cached_renderer)->is_cached_renderer = TRUE;
         }
 
       renderer = cached_renderer;
 
       renderer->state = SIT_TEXT_LAYOUT_RENDERER_NORMAL;
-      gsk_pango_renderer_reset (GSK_PANGO_RENDERER (renderer));
+      sit_pango_renderer_reset (SIT_PANGO_RENDERER (renderer));
     }
   else
     {
@@ -230,11 +230,11 @@ sit_text_layout_renderer_acquire (void)
 void
 sit_text_layout_renderer_release (SitTextLayoutRenderer *renderer)
 {
-  if (G_LIKELY (GSK_PANGO_RENDERER (renderer)->is_cached_renderer))
+  if (G_LIKELY (SIT_PANGO_RENDERER (renderer)->is_cached_renderer))
     {
       renderer->widget = NULL;
-      gsk_pango_renderer_finish (GSK_PANGO_RENDERER (renderer));
-      g_clear_pointer (&renderer->error_color, gdk_rgba_free);
+      sit_pango_renderer_finish (SIT_PANGO_RENDERER (renderer));
+      g_clear_pointer (&renderer->error_color, sit_rgba_free);
 
       G_UNLOCK (cached_renderer);
     }

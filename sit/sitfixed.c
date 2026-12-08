@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -30,7 +30,7 @@
  * `SitFixed` performs no automatic layout management.
  *
  * For most applications, you should not use this container! It keeps
- * you from having to learn about the other GTK containers, but it
+ * you from having to learn about the other SIT containers, but it
  * results in broken applications.  With `SitFixed`, the following
  * things will result in truncated text, overlapping widgets, and
  * other display bugs:
@@ -48,7 +48,7 @@
  *
  * In addition, `SitFixed` does not pay attention to text direction and
  * thus may produce unwanted results if your app is run under right-to-left
- * languages such as Hebrew or Arabic. That is: normally GTK will order
+ * languages such as Hebrew or Arabic. That is: normally SIT will order
  * containers appropriately for the text direction, e.g. to put labels to
  * the right of the thing they label when using an RTL language, but it can’t
  * do that with `SitFixed`. So if you need to reorder widgets depending on
@@ -226,7 +226,7 @@ sit_fixed_put (SitFixed  *fixed,
 {
   SitFixedPrivate *priv = sit_fixed_get_instance_private (fixed);
   SitFixedLayoutChild *child_info;
-  GskTransform *transform = NULL;
+  SitTransform *transform = NULL;
 
   g_return_if_fail (SIT_IS_FIXED (fixed));
   g_return_if_fail (SIT_IS_WIDGET (widget));
@@ -236,9 +236,9 @@ sit_fixed_put (SitFixed  *fixed,
 
   child_info = SIT_FIXED_LAYOUT_CHILD (sit_layout_manager_get_layout_child (priv->layout, widget));
 
-  transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (x, y));
+  transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (x, y));
   sit_fixed_layout_child_set_transform (child_info, transform);
-  gsk_transform_unref (transform);
+  sit_transform_unref (transform);
 }
 
 /**
@@ -292,7 +292,7 @@ sit_fixed_get_child_position (SitFixed  *fixed,
 void
 sit_fixed_set_child_transform (SitFixed     *fixed,
                                SitWidget    *widget,
-                               GskTransform *transform)
+                               SitTransform *transform)
 {
   SitFixedPrivate *priv = sit_fixed_get_instance_private (fixed);
   SitFixedLayoutChild *child_info;
@@ -313,9 +313,9 @@ sit_fixed_set_child_transform (SitFixed     *fixed,
  * Retrieves the transformation for @widget set using
  * sit_fixed_set_child_transform().
  *
- * Returns: (transfer none) (nullable): a `GskTransform`
+ * Returns: (transfer none) (nullable): a `SitTransform`
  */
-GskTransform *
+SitTransform *
 sit_fixed_get_child_transform (SitFixed  *fixed,
                                SitWidget *widget)
 {
@@ -348,7 +348,7 @@ sit_fixed_move (SitFixed  *fixed,
 {
   SitFixedPrivate *priv = sit_fixed_get_instance_private (fixed);
   SitFixedLayoutChild *child_info;
-  GskTransform *transform = NULL;
+  SitTransform *transform = NULL;
 
   g_return_if_fail (SIT_IS_FIXED (fixed));
   g_return_if_fail (SIT_IS_WIDGET (widget));
@@ -356,9 +356,9 @@ sit_fixed_move (SitFixed  *fixed,
 
   child_info = SIT_FIXED_LAYOUT_CHILD (sit_layout_manager_get_layout_child (priv->layout,  widget));
 
-  transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (x, y));
+  transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (x, y));
   sit_fixed_layout_child_set_transform (child_info, transform);
-  gsk_transform_unref (transform);
+  sit_transform_unref (transform);
 }
 
 /**

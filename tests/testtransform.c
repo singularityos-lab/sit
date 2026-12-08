@@ -38,7 +38,7 @@ main (int argc, char *argv[])
   SitWidget *window, *fixed, *button;
   SitWidget *fixed2, *frame;
   gboolean done = FALSE;
-  GskTransform *transform;
+  SitTransform *transform;
 
   sit_init ();
 
@@ -59,11 +59,11 @@ main (int argc, char *argv[])
   sit_fixed_put (SIT_FIXED (fixed), button, 0, 0);
 
   transform = NULL;
-  transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
-  transform = gsk_transform_perspective (transform, 170);
-  transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
-  transform = gsk_transform_rotate (transform, 20);
-  transform = gsk_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
+  transform = sit_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
+  transform = sit_transform_perspective (transform, 170);
+  transform = sit_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
+  transform = sit_transform_rotate (transform, 20);
+  transform = sit_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
   sit_fixed_set_child_transform (SIT_FIXED (fixed), button, transform);
 
   frame = sit_frame_new ("Frame");
@@ -75,11 +75,11 @@ main (int argc, char *argv[])
   sit_fixed_put (SIT_FIXED (fixed2), frame, 0, 0);
 
   transform = NULL;
-  transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
-  transform = gsk_transform_perspective (transform, 170);
-  transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
-  transform = gsk_transform_rotate (transform, 20);
-  transform = gsk_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
+  transform = sit_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
+  transform = sit_transform_perspective (transform, 170);
+  transform = sit_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
+  transform = sit_transform_rotate (transform, 20);
+  transform = sit_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
   sit_fixed_set_child_transform (SIT_FIXED (fixed2), frame, transform);
 
   sit_window_set_child (SIT_WINDOW (window), fixed2);

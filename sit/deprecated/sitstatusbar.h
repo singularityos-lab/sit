@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -39,25 +39,25 @@ G_BEGIN_DECLS
 
 typedef struct _SitStatusbar SitStatusbar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_statusbar_get_type     	(void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_statusbar_new          	(void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 guint	   sit_statusbar_get_context_id	(SitStatusbar *statusbar,
 					 const char   *context_description);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 guint      sit_statusbar_push          	(SitStatusbar *statusbar,
 					 guint	       context_id,
 					 const char   *text);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_statusbar_pop          	(SitStatusbar *statusbar,
 					 guint	       context_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_statusbar_remove        	(SitStatusbar *statusbar,
 					 guint	       context_id,
 					 guint         message_id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_statusbar_remove_all    	(SitStatusbar *statusbar,
 					 guint	       context_id);
 

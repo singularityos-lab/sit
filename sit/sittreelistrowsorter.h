@@ -29,15 +29,15 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_TREE_LIST_ROW_SORTER             (sit_tree_list_row_sorter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitTreeListRowSorter, sit_tree_list_row_sorter, SIT, TREE_LIST_ROW_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRowSorter *  sit_tree_list_row_sorter_new                   (SitSorter            *sorter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSorter *             sit_tree_list_row_sorter_get_sorter            (SitTreeListRowSorter *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_tree_list_row_sorter_set_sorter            (SitTreeListRowSorter *self,
                                                                         SitSorter            *sorter);
 

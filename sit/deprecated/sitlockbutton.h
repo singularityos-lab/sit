@@ -29,13 +29,13 @@ G_BEGIN_DECLS
 
 typedef struct _SitLockButton        SitLockButton;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_lock_button_get_type       (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget   *sit_lock_button_new            (GPermission   *permission);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GPermission *sit_lock_button_get_permission (SitLockButton *button);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_lock_button_set_permission (SitLockButton *button,
                                              GPermission   *permission);
 

@@ -64,16 +64,16 @@ static void sit_cell_renderer_text_set_property  (GObject                  *obje
 static void sit_cell_renderer_text_snapshot   (SitCellRenderer          *cell,
 					       SitSnapshot              *snapshot,
 					       SitWidget                *widget,
-					       const GdkRectangle       *background_area,
-					       const GdkRectangle       *cell_area,
+					       const SitRectangle       *background_area,
+					       const SitRectangle       *cell_area,
 					       SitCellRendererState      flags);
 
 static SitCellEditable *sit_cell_renderer_text_start_editing (SitCellRenderer      *cell,
-							      GdkEvent             *event,
+							      SitEvent             *event,
 							      SitWidget            *widget,
 							      const char           *path,
-							      const GdkRectangle   *background_area,
-							      const GdkRectangle   *cell_area,
+							      const SitRectangle   *background_area,
+							      const SitRectangle   *cell_area,
 							      SitCellRendererState  flags);
 
 static void       sit_cell_renderer_text_get_preferred_width            (SitCellRenderer       *cell,
@@ -92,8 +92,8 @@ static void       sit_cell_renderer_text_get_preferred_height_for_width (SitCell
 static void       sit_cell_renderer_text_get_aligned_area               (SitCellRenderer       *cell,
 									 SitWidget             *widget,
 									 SitCellRendererState   flags,
-									 const GdkRectangle    *cell_area,
-									 GdkRectangle          *aligned_area);
+									 const SitRectangle    *cell_area,
+									 SitRectangle          *aligned_area);
 
 
 
@@ -162,7 +162,7 @@ enum {
 static guint text_cell_renderer_signals [LAST_SIGNAL];
 static GParamSpec *text_cell_renderer_props [LAST_PROP];
 
-#define SIT_CELL_RENDERER_TEXT_PATH "gtk-cell-renderer-text-path"
+#define SIT_CELL_RENDERER_TEXT_PATH "sit-cell-renderer-text-path"
 
 typedef struct _SitCellRendererTextPrivate       SitCellRendererTextPrivate;
 
@@ -171,8 +171,8 @@ struct _SitCellRendererTextPrivate
   SitWidget *entry;
 
   PangoAttrList        *extra_attrs;
-  GdkRGBA               foreground;
-  GdkRGBA               background;
+  SitRGBA               foreground;
+  SitRGBA               background;
   PangoAlignment        align;
   PangoEllipsizeMode    ellipsize;
   PangoFontDescription *font;
@@ -280,11 +280,11 @@ sit_cell_renderer_text_class_init (SitCellRendererTextClass *class)
   /**
    * SitCellRendererText:background-rgba:
    *
-   * Background color as a `GdkRGBA`
+   * Background color as a `SitRGBA`
    */
   text_cell_renderer_props[PROP_BACKGROUND_RGBA] =
       g_param_spec_boxed ("background-rgba", NULL, NULL,
-                          GDK_TYPE_RGBA,
+                          SIT_TYPE_RGBA,
                           SIT_PARAM_READWRITE);
   text_cell_renderer_props[PROP_FOREGROUND] =
       g_param_spec_string ("foreground", NULL, NULL,
@@ -294,11 +294,11 @@ sit_cell_renderer_text_class_init (SitCellRendererTextClass *class)
   /**
    * SitCellRendererText:foreground-rgba:
    *
-   * Foreground color as a `GdkRGBA`
+   * Foreground color as a `SitRGBA`
    */
   text_cell_renderer_props[PROP_FOREGROUND_RGBA] =
       g_param_spec_boxed ("foreground-rgba", NULL, NULL,
-                          GDK_TYPE_RGBA,
+                          SIT_TYPE_RGBA,
                           SIT_PARAM_READWRITE);
 
 
@@ -776,7 +776,7 @@ sit_cell_renderer_text_get_property (GObject        *object,
 
 static void
 set_bg_color (SitCellRendererText *celltext,
-              GdkRGBA             *rgba)
+              SitRGBA             *rgba)
 {
   SitCellRendererTextPrivate *priv = sit_cell_renderer_text_get_instance_private (celltext);
 
@@ -802,7 +802,7 @@ set_bg_color (SitCellRendererText *celltext,
 
 static void
 set_fg_color (SitCellRendererText *celltext,
-              GdkRGBA             *rgba)
+              SitRGBA             *rgba)
 {
   SitCellRendererTextPrivate *priv = sit_cell_renderer_text_get_instance_private (celltext);
 
@@ -1010,11 +1010,11 @@ sit_cell_renderer_text_set_property (GObject      *object,
 
     case PROP_BACKGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_bg_color (celltext, NULL);       /* reset to background_set to FALSE */
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_bg_color (celltext, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -1023,11 +1023,11 @@ sit_cell_renderer_text_set_property (GObject      *object,
 
     case PROP_FOREGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_fg_color (celltext, NULL);       /* reset to foreground_set to FALSE */
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_fg_color (celltext, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -1334,7 +1334,7 @@ add_attr (PangoAttrList  *attr_list,
 static PangoLayout*
 get_layout (SitCellRendererText *celltext,
             SitWidget           *widget,
-            const GdkRectangle  *cell_area,
+            const SitRectangle  *cell_area,
             SitCellRendererState flags)
 {
   SitCellRendererTextPrivate *priv = sit_cell_renderer_text_get_instance_private (celltext);
@@ -1389,7 +1389,7 @@ get_layout (SitCellRendererText *celltext,
       PangoColor color;
       guint16 alpha;
       SitStyleContext *context;
-      GdkRGBA fg = { 0.5, 0.5, 0.5, 1.0 };
+      SitRGBA fg = { 0.5, 0.5, 0.5, 1.0 };
 
       context = sit_widget_get_style_context (widget);
       sit_style_context_lookup_color (context, "placeholder_text_color", &fg);
@@ -1508,7 +1508,7 @@ get_layout (SitCellRendererText *celltext,
 static void
 get_size (SitCellRenderer    *cell,
 	  SitWidget          *widget,
-	  const GdkRectangle *cell_area,
+	  const SitRectangle *cell_area,
 	  PangoLayout        *layout,
 	  int                *x_offset,
 	  int                *y_offset,
@@ -1597,8 +1597,8 @@ static void
 sit_cell_renderer_text_snapshot (SitCellRenderer      *cell,
 			         SitSnapshot          *snapshot,
                                  SitWidget            *widget,
-                                 const GdkRectangle   *background_area,
-                                 const GdkRectangle   *cell_area,
+                                 const SitRectangle   *background_area,
+                                 const SitRectangle   *cell_area,
                                  SitCellRendererState  flags)
 
 {
@@ -1707,11 +1707,11 @@ sit_cell_renderer_text_focus_changed (SitWidget  *entry,
 
 static SitCellEditable *
 sit_cell_renderer_text_start_editing (SitCellRenderer      *cell,
-				      GdkEvent             *event,
+				      SitEvent             *event,
 				      SitWidget            *widget,
 				      const char           *path,
-				      const GdkRectangle   *background_area,
-				      const GdkRectangle   *cell_area,
+				      const SitRectangle   *background_area,
+				      const SitRectangle   *cell_area,
 				      SitCellRendererState  flags)
 {
   SitCellRendererText *celltext = SIT_CELL_RENDERER_TEXT (cell);
@@ -1925,8 +1925,8 @@ static void
 sit_cell_renderer_text_get_aligned_area (SitCellRenderer       *cell,
 					 SitWidget             *widget,
 					 SitCellRendererState   flags,
-					 const GdkRectangle    *cell_area,
-					 GdkRectangle          *aligned_area)
+					 const SitRectangle    *cell_area,
+					 SitRectangle          *aligned_area)
 {
   SitCellRendererText *celltext = SIT_CELL_RENDERER_TEXT (cell);
   PangoLayout *layout;

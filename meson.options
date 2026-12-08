@@ -1,4 +1,4 @@
-# GDK backends
+# SIT backends
 
 # Windowing system backends
 # Note: The options change the abi (what backend api is available) without
@@ -7,15 +7,15 @@
 option('wayland-backend',
        type: 'boolean',
        value: true,
-       description : 'Enable the wayland gdk backend (only when building on Unix except for macOS)')
+       description : 'Enable the wayland sit backend (only when building on Unix except for macOS)')
 
 option('broadway-backend',
        type: 'boolean',
        value: false,
-       description : 'Enable the broadway (HTML5) gdk backend')
+       description : 'Enable the broadway (HTML5) sit backend')
 
 # Media backends
-# For distros: GTK guarantees support for WebM video (VP8 and VP9), so a supported build
+# For distros: SIT guarantees support for WebM video (VP8 and VP9), so a supported build
 # should provide that.
 
 option('media-gstreamer',

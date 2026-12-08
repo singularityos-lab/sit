@@ -1,4 +1,4 @@
-/* gtkcellareaboxcontext.h
+/* sitcellareaboxcontext.h
  *
  * Copyright (C) 2010 Openismus GmbH
  *

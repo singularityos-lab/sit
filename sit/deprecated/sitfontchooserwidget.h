@@ -31,10 +31,10 @@ G_BEGIN_DECLS
 
 typedef struct _SitFontChooserWidget              SitFontChooserWidget;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_font_chooser_widget_get_type                 (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget*   sit_font_chooser_widget_new                      (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFontChooserWidget, g_object_unref)

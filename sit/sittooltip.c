@@ -51,7 +51,7 @@
  * little more work:
  *
  * - Set the [property@Sit.Widget:has-tooltip] property to %TRUE.
- *   This will make GTK monitor the widget for motion and related events
+ *   This will make SIT monitor the widget for motion and related events
  *   which are needed to determine when and where to show a tooltip.
  *
  * - Connect to the [signal@Sit.Widget::query-tooltip] signal.
@@ -98,7 +98,7 @@ struct _SitTooltip
   guint timeout_id;
   guint browse_mode_timeout_id;
 
-  GdkRectangle tip_area;
+  SitRectangle tip_area;
 
   guint browse_mode_enabled : 1;
   guint tip_area_set : 1;
@@ -116,14 +116,14 @@ static void       sit_tooltip_dispose              (GObject         *object);
 
 static void       sit_tooltip_window_hide          (SitWidget       *widget,
 						    gpointer         user_data);
-static void       sit_tooltip_display_closed       (GdkDisplay      *display,
+static void       sit_tooltip_display_closed       (SitDisplay      *display,
 						    gboolean         was_error,
 						    SitTooltip      *tooltip);
 static void       sit_tooltip_set_surface          (SitTooltip      *tooltip,
-						    GdkSurface       *surface);
+						    SitSurface       *surface);
 
-static void       sit_tooltip_handle_event_internal (GdkEventType   event_type,
-                                                     GdkSurface    *surface,
+static void       sit_tooltip_handle_event_internal (SitEventType   event_type,
+                                                     SitSurface    *surface,
                                                      SitWidget     *target_widget,
                                                      double        dx,
                                                      double        dy);
@@ -137,7 +137,7 @@ sit_tooltip_class_init (SitTooltipClass *klass)
 {
   GObjectClass *object_class;
 
-  quark_current_tooltip = g_quark_from_static_string ("gdk-display-current-tooltip");
+  quark_current_tooltip = g_quark_from_static_string ("sit-display-current-tooltip");
 
   object_class = G_OBJECT_CLASS (klass);
 
@@ -185,7 +185,7 @@ sit_tooltip_dispose (GObject *object)
 
   if (tooltip->window)
     {
-      GdkDisplay *display;
+      SitDisplay *display;
 
       display = sit_widget_get_display (tooltip->window);
       g_signal_handlers_disconnect_by_func (display,
@@ -241,17 +241,17 @@ sit_tooltip_set_text (SitTooltip  *tooltip,
 /**
  * sit_tooltip_set_icon:
  * @tooltip: a `SitTooltip`
- * @paintable: (nullable): a `GdkPaintable`
+ * @paintable: (nullable): a `SitPaintable`
  *
  * Sets the icon of the tooltip (which is in front of the text) to be
  * @paintable.  If @paintable is %NULL, the image will be hidden.
  */
 void
 sit_tooltip_set_icon (SitTooltip   *tooltip,
-		      GdkPaintable *paintable)
+		      SitPaintable *paintable)
 {
   g_return_if_fail (SIT_IS_TOOLTIP (tooltip));
-  g_return_if_fail (paintable == NULL || GDK_IS_PAINTABLE (paintable));
+  g_return_if_fail (paintable == NULL || SIT_IS_PAINTABLE (paintable));
 
   sit_tooltip_window_set_image_icon (SIT_TOOLTIP_WINDOW (tooltip->window), paintable);
 }
@@ -324,7 +324,7 @@ sit_tooltip_set_custom (SitTooltip *tooltip,
 /**
  * sit_tooltip_set_tip_area:
  * @tooltip: a `SitTooltip`
- * @rect: a `GdkRectangle`
+ * @rect: a `SitRectangle`
  *
  * Sets the area of the widget, where the contents of this tooltip apply,
  * to be @rect (in widget coordinates).  This is especially useful for
@@ -337,7 +337,7 @@ sit_tooltip_set_custom (SitTooltip *tooltip,
  */
 void
 sit_tooltip_set_tip_area (SitTooltip         *tooltip,
-			  const GdkRectangle *rect)
+			  const SitRectangle *rect)
 {
   g_return_if_fail (SIT_IS_TOOLTIP (tooltip));
 
@@ -352,7 +352,7 @@ sit_tooltip_set_tip_area (SitTooltip         *tooltip,
 
 /*
  * sit_tooltip_trigger_tooltip_query:
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Triggers a new tooltip query on @display, in order to update the current
  * visible tooltip, or to show/hide the current tooltip.  This function is
@@ -362,10 +362,10 @@ sit_tooltip_set_tip_area (SitTooltip         *tooltip,
 void
 sit_tooltip_trigger_tooltip_query (SitWidget *widget)
 {
-  GdkDisplay *display;
-  GdkSeat *seat;
-  GdkDevice *device;
-  GdkSurface *surface;
+  SitDisplay *display;
+  SitSeat *seat;
+  SitDevice *device;
+  SitSurface *surface;
   double px, py;
   int x, y;
   SitWidget *toplevel;
@@ -376,15 +376,15 @@ sit_tooltip_trigger_tooltip_query (SitWidget *widget)
   display = sit_widget_get_display (widget);
 
   /* Trigger logic as if the mouse moved */
-  seat = gdk_display_get_default_seat (display);
+  seat = sit_display_get_default_seat (display);
   if (!seat)
     return;
 
-  device = gdk_seat_get_pointer (seat);
+  device = sit_seat_get_pointer (seat);
   if (!device)
     return;
 
-  surface = gdk_device_get_surface_at_position (device, &px, &py);
+  surface = sit_device_get_surface_at_position (device, &px, &py);
   if (!surface)
     return;
 
@@ -400,7 +400,7 @@ sit_tooltip_trigger_tooltip_query (SitWidget *widget)
 
   target_widget = _sit_widget_find_at_coords (surface, x, y, &x, &y);
 
-  sit_tooltip_handle_event_internal (GDK_MOTION_NOTIFY, surface, target_widget, x, y);
+  sit_tooltip_handle_event_internal (SIT_MOTION_NOTIFY, surface, target_widget, x, y);
 }
 
 static void
@@ -413,7 +413,7 @@ sit_tooltip_window_hide (SitWidget *widget,
 }
 
 SitWidget *
-_sit_widget_find_at_coords (GdkSurface *surface,
+_sit_widget_find_at_coords (SitSurface *surface,
                             int        surface_x,
                             int        surface_y,
                             int       *widget_x,
@@ -424,7 +424,7 @@ _sit_widget_find_at_coords (GdkSurface *surface,
   double x, y;
   double native_x, native_y;
 
-  g_return_val_if_fail (GDK_IS_SURFACE (surface), NULL);
+  g_return_val_if_fail (SIT_IS_SURFACE (surface), NULL);
 
   event_widget = SIT_WIDGET (sit_native_get_for_surface (surface));
 
@@ -458,7 +458,7 @@ static int
 tooltip_browse_mode_expired (gpointer data)
 {
   SitTooltip *tooltip;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   tooltip = SIT_TOOLTIP (data);
 
@@ -479,7 +479,7 @@ tooltip_browse_mode_expired (gpointer data)
 }
 
 static void
-sit_tooltip_display_closed (GdkDisplay *display,
+sit_tooltip_display_closed (SitDisplay *display,
 			    gboolean    was_error,
 			    SitTooltip *tooltip)
 {
@@ -503,7 +503,7 @@ native_weak_notify (gpointer data, GObject *former_object)
 
 static void
 sit_tooltip_set_surface (SitTooltip *tooltip,
-                         GdkSurface  *surface)
+                         SitSurface  *surface)
 {
   SitWidget *native;
 
@@ -595,14 +595,14 @@ sit_tooltip_run_requery (SitWidget  **widget,
 
 static void
 sit_tooltip_position (SitTooltip *tooltip,
-		      GdkDisplay *display,
+		      SitDisplay *display,
 		      SitWidget  *new_tooltip_widget,
-                      GdkDevice  *device)
+                      SitDevice  *device)
 {
   SitSettings *settings;
   graphene_rect_t anchor_bounds;
-  GdkRectangle anchor_rect;
-  GdkSurface *effective_toplevel;
+  SitRectangle anchor_rect;
+  SitSurface *effective_toplevel;
   SitWidget *toplevel;
   int rect_anchor_dx = 0;
   int cursor_size;
@@ -618,7 +618,7 @@ sit_tooltip_position (SitTooltip *tooltip,
 
   if (sit_widget_compute_bounds (new_tooltip_widget, toplevel, &anchor_bounds))
     {
-      anchor_rect = (GdkRectangle) {
+      anchor_rect = (SitRectangle) {
         floorf (anchor_bounds.origin.x + native_x),
         floorf (anchor_bounds.origin.y + native_y),
         ceilf (anchor_bounds.size.width),
@@ -627,12 +627,12 @@ sit_tooltip_position (SitTooltip *tooltip,
     }
   else
     {
-      anchor_rect = (GdkRectangle) { 0, 0, 0, 0 };
+      anchor_rect = (SitRectangle) { 0, 0, 0, 0 };
     }
 
   settings = sit_settings_get_for_display (display);
   g_object_get (settings,
-                "gtk-cursor-theme-size", &cursor_size,
+                "sit-cursor-theme-size", &cursor_size,
                 NULL);
 
   if (cursor_size == 0)
@@ -670,7 +670,7 @@ sit_tooltip_position (SitTooltip *tooltip,
        * far away from the pointer position.
        */
       effective_toplevel = sit_native_get_surface (SIT_NATIVE (toplevel));
-      gdk_surface_get_device_position (effective_toplevel, device, &px, &py, NULL);
+      sit_surface_get_device_position (effective_toplevel, device, &px, &py, NULL);
       pointer_x = round (px);
       pointer_y = round (py);
 
@@ -698,21 +698,21 @@ sit_tooltip_position (SitTooltip *tooltip,
 
   sit_tooltip_window_position (SIT_TOOLTIP_WINDOW (tooltip->window),
                                &anchor_rect,
-                               GDK_GRAVITY_SOUTH,
-                               GDK_GRAVITY_NORTH,
-                               GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X,
+                               SIT_GRAVITY_SOUTH,
+                               SIT_GRAVITY_NORTH,
+                               SIT_ANCHOR_FLIP_Y | SIT_ANCHOR_SLIDE_X,
                                rect_anchor_dx, 0);
 }
 
 static void
-sit_tooltip_show_tooltip (GdkDisplay *display)
+sit_tooltip_show_tooltip (SitDisplay *display)
 {
   double px, py;
   int x, y;
-  GdkSurface *surface;
+  SitSurface *surface;
   SitWidget *tooltip_widget;
-  GdkSeat *seat;
-  GdkDevice *device;
+  SitSeat *seat;
+  SitDevice *device;
   SitTooltip *tooltip;
   gboolean return_value = FALSE;
 
@@ -723,14 +723,14 @@ sit_tooltip_show_tooltip (GdkDisplay *display)
 
   surface = sit_native_get_surface (SIT_NATIVE (tooltip->native));
 
-  seat = gdk_display_get_default_seat (display);
+  seat = sit_display_get_default_seat (display);
   if (seat)
-    device = gdk_seat_get_pointer (seat);
+    device = sit_seat_get_pointer (seat);
   else
     device = NULL;
 
   if (device)
-    gdk_surface_get_device_position (surface, device, &px, &py, NULL);
+    sit_surface_get_device_position (surface, device, &px, &py, NULL);
   else
     px = py = 0;
 
@@ -803,7 +803,7 @@ sit_tooltip_hide_tooltip (SitTooltip *tooltip)
                             tooltip_browse_mode_expired,
                             g_object_ref (tooltip),
                             g_object_unref);
-      gdk_source_set_static_name_by_id (tooltip->browse_mode_timeout_id, "[gtk] tooltip_browse_mode_expired");
+      sit_source_set_static_name_by_id (tooltip->browse_mode_timeout_id, "[sit] tooltip_browse_mode_expired");
     }
 
   if (tooltip->window)
@@ -813,10 +813,10 @@ sit_tooltip_hide_tooltip (SitTooltip *tooltip)
 static int
 tooltip_popup_timeout (gpointer data)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
   SitTooltip *tooltip;
 
-  display = GDK_DISPLAY (data);
+  display = SIT_DISPLAY (data);
   tooltip = g_object_get_qdata (G_OBJECT (display), quark_current_tooltip);
 
   /* This usually does not happen.  However, it does occur in language
@@ -833,7 +833,7 @@ tooltip_popup_timeout (gpointer data)
 }
 
 static void
-sit_tooltip_start_delay (GdkDisplay *display)
+sit_tooltip_start_delay (SitDisplay *display)
 {
   guint timeout;
   SitTooltip *tooltip;
@@ -855,13 +855,13 @@ sit_tooltip_start_delay (GdkDisplay *display)
                                             tooltip_popup_timeout,
                                             g_object_ref (display),
                                             g_object_unref);
-  gdk_source_set_static_name_by_id (tooltip->timeout_id, "[gtk] tooltip_popup_timeout");
+  sit_source_set_static_name_by_id (tooltip->timeout_id, "[sit] tooltip_popup_timeout");
 }
 
 void
 _sit_tooltip_hide (SitWidget *widget)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
   SitTooltip *tooltip;
 
   display = sit_widget_get_display (widget);
@@ -875,46 +875,46 @@ _sit_tooltip_hide (SitWidget *widget)
 }
 
 static gboolean
-tooltips_enabled (GdkEvent *event)
+tooltips_enabled (SitEvent *event)
 {
-  GdkDevice *source_device;
-  GdkInputSource source;
-  GdkModifierType event_state = 0;
+  SitDevice *source_device;
+  SitInputSource source;
+  SitModifierType event_state = 0;
 
-  switch ((guint)gdk_event_get_event_type (event))
+  switch ((guint)sit_event_get_event_type (event))
     {
-    case GDK_ENTER_NOTIFY:
-    case GDK_LEAVE_NOTIFY:
-    case GDK_BUTTON_PRESS:
-    case GDK_KEY_PRESS:
-    case GDK_DRAG_ENTER:
-    case GDK_GRAB_BROKEN:
-    case GDK_MOTION_NOTIFY:
-    case GDK_TOUCH_UPDATE:
-    case GDK_SCROLL:
+    case SIT_ENTER_NOTIFY:
+    case SIT_LEAVE_NOTIFY:
+    case SIT_BUTTON_PRESS:
+    case SIT_KEY_PRESS:
+    case SIT_DRAG_ENTER:
+    case SIT_GRAB_BROKEN:
+    case SIT_MOTION_NOTIFY:
+    case SIT_TOUCH_UPDATE:
+    case SIT_SCROLL:
       break; /* OK */
 
     default:
       return FALSE;
     }
 
-  event_state = gdk_event_get_modifier_state (event);
+  event_state = sit_event_get_modifier_state (event);
   if ((event_state &
-       (GDK_BUTTON1_MASK |
-        GDK_BUTTON2_MASK |
-        GDK_BUTTON3_MASK |
-        GDK_BUTTON4_MASK |
-        GDK_BUTTON5_MASK)) != 0)
+       (SIT_BUTTON1_MASK |
+        SIT_BUTTON2_MASK |
+        SIT_BUTTON3_MASK |
+        SIT_BUTTON4_MASK |
+        SIT_BUTTON5_MASK)) != 0)
     return FALSE;
 
-  source_device = gdk_event_get_device (event);
+  source_device = sit_event_get_device (event);
 
   if (!source_device)
     return FALSE;
 
-  source = gdk_device_get_source (source_device);
+  source = sit_device_get_source (source_device);
 
-  if (source != GDK_SOURCE_TOUCHSCREEN)
+  if (source != SIT_SOURCE_TOUCHSCREEN)
     return TRUE;
 
   return FALSE;
@@ -922,10 +922,10 @@ tooltips_enabled (GdkEvent *event)
 
 void
 _sit_tooltip_handle_event (SitWidget *target,
-                           GdkEvent  *event)
+                           SitEvent  *event)
 {
-  GdkEventType event_type;
-  GdkSurface *surface;
+  SitEventType event_type;
+  SitSurface *surface;
   double x, y;
   double nx, ny;
   SitNative *native;
@@ -937,15 +937,15 @@ _sit_tooltip_handle_event (SitWidget *target,
   if (!native)
     return;
 
-  event_type = gdk_event_get_event_type (event);
+  event_type = sit_event_get_event_type (event);
 
   /* ignore synthetic motion events */
-  if (event_type == GDK_MOTION_NOTIFY &&
-      gdk_event_get_time (event) == GDK_CURRENT_TIME)
+  if (event_type == SIT_MOTION_NOTIFY &&
+      sit_event_get_time (event) == SIT_CURRENT_TIME)
     return;
 
-  surface = gdk_event_get_surface (event);
-  if (gdk_event_get_position (event, &x, &y))
+  surface = sit_event_get_surface (event);
+  if (sit_event_get_position (event, &x, &y))
     {
       graphene_point_t p;
       sit_native_get_surface_transform (native, &nx, &ny);
@@ -960,17 +960,17 @@ _sit_tooltip_handle_event (SitWidget *target,
 
 /* dx/dy must be in @target_widget's coordinates */
 static void
-sit_tooltip_handle_event_internal (GdkEventType   event_type,
-                                   GdkSurface    *surface,
+sit_tooltip_handle_event_internal (SitEventType   event_type,
+                                   SitSurface    *surface,
                                    SitWidget     *target_widget,
                                    double         dx,
                                    double         dy)
 {
   int x = dx, y = dy;
-  GdkDisplay *display;
+  SitDisplay *display;
   SitTooltip *tooltip;
 
-  display = gdk_surface_get_display (surface);
+  display = sit_surface_get_display (surface);
   tooltip = g_object_get_qdata (G_OBJECT (display), quark_current_tooltip);
 
   if (tooltip)
@@ -987,21 +987,21 @@ sit_tooltip_handle_event_internal (GdkEventType   event_type,
 
   switch ((guint) event_type)
     {
-      case GDK_BUTTON_PRESS:
-      case GDK_KEY_PRESS:
-      case GDK_DRAG_ENTER:
-      case GDK_GRAB_BROKEN:
-      case GDK_SCROLL:
+      case SIT_BUTTON_PRESS:
+      case SIT_KEY_PRESS:
+      case SIT_DRAG_ENTER:
+      case SIT_GRAB_BROKEN:
+      case SIT_SCROLL:
 	sit_tooltip_hide_tooltip (tooltip);
 	break;
 
-      case GDK_MOTION_NOTIFY:
-      case GDK_ENTER_NOTIFY:
-      case GDK_LEAVE_NOTIFY:
+      case SIT_MOTION_NOTIFY:
+      case SIT_ENTER_NOTIFY:
+      case SIT_LEAVE_NOTIFY:
 	if (tooltip)
 	  {
 	    gboolean tip_area_set;
-            GdkRectangle tip_area;
+            SitRectangle tip_area;
 	    gboolean hide_tooltip;
 
 	    tip_area_set = tooltip->tip_area_set;
@@ -1010,7 +1010,7 @@ sit_tooltip_handle_event_internal (GdkEventType   event_type,
 	    sit_tooltip_run_requery (&target_widget, tooltip, &x, &y);
 
 	    /* Leave notify should override the query function */
-	    hide_tooltip = (event_type == GDK_LEAVE_NOTIFY);
+	    hide_tooltip = (event_type == SIT_LEAVE_NOTIFY);
 
 	    /* Is the pointer above another widget now? */
 	    if (SIT_TOOLTIP_VISIBLE (tooltip))
@@ -1018,7 +1018,7 @@ sit_tooltip_handle_event_internal (GdkEventType   event_type,
 
 	    /* Did the pointer move out of the previous "context area"? */
 	    if (tip_area_set)
-	      hide_tooltip |= !gdk_rectangle_contains_point (&tip_area, x, y);
+	      hide_tooltip |= !sit_rectangle_contains_point (&tip_area, x, y);
 
 	    if (hide_tooltip)
 	      sit_tooltip_hide_tooltip (tooltip);
@@ -1048,7 +1048,7 @@ sit_tooltip_handle_event_internal (GdkEventType   event_type,
 void
 sit_tooltip_maybe_allocate (SitNative *native)
 {
-  GdkDisplay *display = sit_widget_get_display (SIT_WIDGET (native));
+  SitDisplay *display = sit_widget_get_display (SIT_WIDGET (native));
   SitTooltip *tooltip;
 
   tooltip = g_object_get_qdata (G_OBJECT (display), quark_current_tooltip);
@@ -1061,7 +1061,7 @@ sit_tooltip_maybe_allocate (SitNative *native)
 void
 sit_tooltip_unset_surface (SitNative *native)
 {
-  GdkDisplay *display = sit_widget_get_display (SIT_WIDGET (native));
+  SitDisplay *display = sit_widget_get_display (SIT_WIDGET (native));
   SitTooltip *tooltip;
 
   tooltip = g_object_get_qdata (G_OBJECT (display), quark_current_tooltip);

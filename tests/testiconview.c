@@ -26,30 +26,30 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 #define SOME_ITEMS       100
 #define MANY_ITEMS     10000
 
-static GdkTexture *
-scale_texture (GdkTexture *texture,
+static SitTexture *
+scale_texture (SitTexture *texture,
                int         width,
                int         height)
 {
-  GskRenderer *renderer;
+  SitRenderer *renderer;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
-  GdkTexture *result;
+  SitRenderNode *node;
+  SitTexture *result;
 
   snapshot = sit_snapshot_new ();
   sit_snapshot_append_scaled_texture (snapshot, texture,
-                                      GSK_SCALING_FILTER_LINEAR,
+                                      SIT_SCALING_FILTER_LINEAR,
                                       &GRAPHENE_RECT_INIT (0, 0, width, height));
   node = sit_snapshot_free_to_node (snapshot);
 
-  renderer = gsk_cairo_renderer_new ();
-  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
-  result = gsk_renderer_render_texture (renderer, node,
+  renderer = sit_cairo_renderer_new ();
+  sit_renderer_realize_for_display (renderer, sit_display_get_default (), NULL);
+  result = sit_renderer_render_texture (renderer, node,
                                         &GRAPHENE_RECT_INIT (0, 0, width, height));
-  gsk_renderer_unrealize (renderer);
+  sit_renderer_unrealize (renderer);
 
   g_object_unref (renderer);
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
   return result;
 }
@@ -57,14 +57,14 @@ scale_texture (GdkTexture *texture,
 static void
 fill_model (SitTreeModel *model)
 {
-  GdkTexture *texture;
+  SitTexture *texture;
   int i;
   char *str, *str2;
   SitTreeIter iter;
   SitListStore *store = SIT_LIST_STORE (model);
   gint32 size;
   
-  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
+  texture = sit_texture_new_from_filename ("gnome-textfile.png", NULL);
 
   i = 0;
   
@@ -80,7 +80,7 @@ fill_model (SitTreeModel *model)
 
   while (i < NUMBER_OF_ITEMS - 1)
     {
-      GdkTexture *scaled;
+      SitTexture *scaled;
       size = g_random_int_range (20, 70);
       scaled = texture ? scale_texture (texture, size, size) : NULL;
 
@@ -110,7 +110,7 @@ create_model (void)
 {
   SitListStore *store;
   
-  store = sit_list_store_new (5, GDK_TYPE_TEXTURE, G_TYPE_STRING, G_TYPE_INT, G_TYPE_STRING, G_TYPE_BOOLEAN);
+  store = sit_list_store_new (5, SIT_TYPE_TEXTURE, G_TYPE_STRING, G_TYPE_INT, G_TYPE_STRING, G_TYPE_BOOLEAN);
 
   return SIT_TREE_MODEL (store);
 }
@@ -163,12 +163,12 @@ add_n_items (SitIconView *icon_list, int n)
 
   SitTreeIter iter;
   SitListStore *store;
-  GdkTexture *texture;
+  SitTexture *texture;
   char *str, *str2;
   int i;
 
   store = SIT_LIST_STORE (sit_icon_view_get_model (icon_list));
-  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
+  texture = sit_texture_new_from_filename ("gnome-textfile.png", NULL);
 
 
   for (i = 0; i < n; i++)
@@ -208,17 +208,17 @@ add_large (SitWidget *button, SitIconView *icon_list)
   SitListStore *store;
   SitTreeIter iter;
 
-  GdkTexture *texture, *pb;
+  SitTexture *texture, *pb;
   char *str;
 
   store = SIT_LIST_STORE (sit_icon_view_get_model (icon_list));
-  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
+  texture = sit_texture_new_from_filename ("gnome-textfile.png", NULL);
   if (texture == NULL)
     return;
 
   pb = scale_texture (texture,
-		      2 * gdk_texture_get_width (texture),
-		      2 * gdk_texture_get_height (texture));
+		      2 * sit_texture_get_width (texture),
+		      2 * sit_texture_get_height (texture));
 
   str = g_strdup_printf ("Some really long text");
   sit_list_store_append (store, &iter);
@@ -232,8 +232,8 @@ add_large (SitWidget *button, SitIconView *icon_list)
   g_free (str);
   
   pb = scale_texture (texture,
-		      3 * gdk_texture_get_width (texture),
-		      3 * gdk_texture_get_height (texture));
+		      3 * sit_texture_get_width (texture),
+		      3 * sit_texture_get_height (texture));
 
   str = g_strdup ("see how long text behaves when placed underneath "
 		  "an oversized icon which would allow for long lines");
@@ -248,8 +248,8 @@ add_large (SitWidget *button, SitIconView *icon_list)
   g_free (str);
 
   pb = scale_texture (texture,
-		      3 * gdk_texture_get_width (texture),
-		      3 * gdk_texture_get_height (texture));
+		      3 * sit_texture_get_width (texture),
+		      3 * sit_texture_get_height (texture));
 
   str = g_strdup ("short text");
   sit_list_store_append (store, &iter);
@@ -434,7 +434,7 @@ main (int argc, char **argv)
   SitTreeModel *model;
   SitCellRenderer *cell;
   SitTreeViewColumn *tvc;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
   SitGesture *gesture;
   
 #ifdef SIT_SRCDIR
@@ -466,7 +466,7 @@ main (int argc, char **argv)
 
   gesture = sit_gesture_click_new ();
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                 GDK_BUTTON_SECONDARY);
+                                 SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed",
                     G_CALLBACK (press_handler), icon_list);
   sit_widget_add_controller (icon_list, SIT_EVENT_CONTROLLER (gesture));
@@ -537,23 +537,23 @@ main (int argc, char **argv)
 #endif
   /* Allow DND between the icon view and the tree view */
   
-  targets = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+  targets = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
   sit_icon_view_enable_model_drag_source (SIT_ICON_VIEW (icon_list),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
                                           targets,
-					  GDK_ACTION_MOVE);
+					  SIT_ACTION_MOVE);
   sit_icon_view_enable_model_drag_dest (SIT_ICON_VIEW (icon_list),
                                         targets,
-					GDK_ACTION_MOVE);
+					SIT_ACTION_MOVE);
 
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (tv),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
                                           targets,
-					  GDK_ACTION_MOVE);
+					  SIT_ACTION_MOVE);
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (tv),
                                         targets,
-					GDK_ACTION_MOVE);
-  gdk_content_formats_unref (targets);
+					SIT_ACTION_MOVE);
+  sit_content_formats_unref (targets);
 
   scrolled_window = sit_scrolled_window_new ();
   sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled_window), icon_list);

@@ -66,7 +66,7 @@ typedef struct
 {
   GObject parent_instance;
   SitApplication *application;
-  GdkDisplay *display;
+  SitDisplay *display;
 } SitApplicationImpl;
 
 typedef struct
@@ -177,7 +177,7 @@ GType                   sit_application_impl_android_get_type           (void);
 GType                   sit_application_impl_win32_get_type             (void);
 
 SitApplicationImpl *    sit_application_impl_new                        (SitApplication              *application,
-                                                                         GdkDisplay                  *display);
+                                                                         SitDisplay                  *display);
 void                    sit_application_impl_startup                    (SitApplicationImpl          *impl,
                                                                          gboolean                     support_save);
 void                    sit_application_impl_shutdown                   (SitApplicationImpl          *impl);

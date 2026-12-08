@@ -37,10 +37,10 @@ G_BEGIN_DECLS
 typedef struct _SitEventControllerLegacy SitEventControllerLegacy;
 typedef struct _SitEventControllerLegacyClass SitEventControllerLegacyClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType               sit_event_controller_legacy_get_type   (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *sit_event_controller_legacy_new        (void);
 
 G_END_DECLS

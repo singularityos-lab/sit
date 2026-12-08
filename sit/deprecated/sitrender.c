@@ -34,8 +34,8 @@
 #include "sitstylecontextprivate.h"
 #include "sitsettings.h"
 
-#include "gsk/gskroundedrectprivate.h"
-#include <gdk/gdktextureprivate.h>
+#include "sit/render/sitroundedrectprivate.h"
+#include <sit/display/sittextureprivate.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -48,7 +48,7 @@ sit_do_render_icon (SitStyleContext        *context,
                     double                  height)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   snapshot = sit_snapshot_new ();
   sit_css_style_snapshot_icon (sit_style_context_lookup_style (context), snapshot, width, height);
@@ -58,10 +58,10 @@ sit_do_render_icon (SitStyleContext        *context,
 
   cairo_save (cr);
   cairo_translate (cr, x, y);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -199,7 +199,7 @@ sit_render_background (SitStyleContext *context,
                        double           height)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
   g_return_if_fail (cr != NULL);
@@ -214,10 +214,10 @@ sit_render_background (SitStyleContext *context,
     return;
 
   cairo_save (cr);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -247,7 +247,7 @@ sit_render_frame (SitStyleContext *context,
                   double           height)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
   g_return_if_fail (cr != NULL);
@@ -262,10 +262,10 @@ sit_render_frame (SitStyleContext *context,
     return;
 
   cairo_save (cr);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -330,7 +330,7 @@ sit_render_focus (SitStyleContext *context,
                   double           height)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
   g_return_if_fail (cr != NULL);
@@ -345,10 +345,10 @@ sit_render_focus (SitStyleContext *context,
     return;
 
   cairo_save (cr);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -371,7 +371,7 @@ sit_render_layout (SitStyleContext *context,
                    PangoLayout     *layout)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
   g_return_if_fail (PANGO_IS_LAYOUT (layout));
@@ -384,10 +384,10 @@ sit_render_layout (SitStyleContext *context,
     return;
 
   cairo_save (cr);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -411,7 +411,7 @@ sit_render_line (SitStyleContext *context,
                  double           x1,
                  double           y1)
 {
-  const GdkRGBA *color;
+  const SitRGBA *color;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
   g_return_if_fail (cr != NULL);
@@ -426,7 +426,7 @@ sit_render_line (SitStyleContext *context,
   cairo_move_to (cr, x0 + 0.5, y0 + 0.5);
   cairo_line_to (cr, x1 + 0.5, y1 + 0.5);
 
-  gdk_cairo_set_source_rgba (cr, color);
+  sit_cairo_set_source_rgba (cr, color);
   cairo_stroke (cr);
 
   cairo_restore (cr);
@@ -506,7 +506,7 @@ sit_render_activity (SitStyleContext *context,
  * sit_render_icon:
  * @context: a `SitStyleContext`
  * @cr: a `cairo_t`
- * @texture: a `GdkTexture` containing the icon to draw
+ * @texture: a `SitTexture` containing the icon to draw
  * @x: X position for the @texture
  * @y: Y position for the @texture
  *
@@ -521,26 +521,26 @@ sit_render_activity (SitStyleContext *context,
 void
 sit_render_icon (SitStyleContext *context,
                  cairo_t         *cr,
-                 GdkTexture      *texture,
+                 SitTexture      *texture,
                  double           x,
                  double           y)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   snapshot = sit_snapshot_new ();
   sit_css_style_snapshot_icon_paintable (sit_style_context_lookup_style (context),
                                          snapshot,
-                                         GDK_PAINTABLE (texture),
-                                         gdk_texture_get_width (texture),
-                                         gdk_texture_get_height (texture));
+                                         SIT_PAINTABLE (texture),
+                                         sit_texture_get_width (texture),
+                                         sit_texture_get_height (texture));
   node = sit_snapshot_free_to_node (snapshot);
   if (node == NULL)
     return;
 
   cairo_save (cr);
   cairo_translate (cr, x, y);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_restore (cr);
 }
 
@@ -704,7 +704,7 @@ sit_snapshot_render_insertion_cursor (SitSnapshot     *snapshot,
                                       PangoDirection   direction)
 {
   SitCssBoxes boxes;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   g_return_if_fail (snapshot != NULL);
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));

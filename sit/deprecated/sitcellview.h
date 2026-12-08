@@ -35,37 +35,37 @@ G_BEGIN_DECLS
 
 typedef struct _SitCellView             SitCellView;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_cell_view_get_type                (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget        *sit_cell_view_new                     (void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget        *sit_cell_view_new_with_context        (SitCellArea        *area,
                                                          SitCellAreaContext *context);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget        *sit_cell_view_new_with_text           (const char      *text);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget        *sit_cell_view_new_with_markup         (const char      *markup);
-GDK_DEPRECATED_IN_4_10
-SitWidget        *sit_cell_view_new_with_texture        (GdkTexture      *texture);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
+SitWidget        *sit_cell_view_new_with_texture        (SitTexture      *texture);
+SIT_DEPRECATED_IN_4_10
 void              sit_cell_view_set_model               (SitCellView     *cell_view,
                                                          SitTreeModel    *model);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitTreeModel     *sit_cell_view_get_model               (SitCellView     *cell_view);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void              sit_cell_view_set_displayed_row       (SitCellView     *cell_view,
                                                          SitTreePath     *path);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitTreePath      *sit_cell_view_get_displayed_row       (SitCellView     *cell_view);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean          sit_cell_view_get_draw_sensitive      (SitCellView     *cell_view);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void              sit_cell_view_set_draw_sensitive      (SitCellView     *cell_view,
                                                          gboolean         draw_sensitive);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean          sit_cell_view_get_fit_model           (SitCellView     *cell_view);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void              sit_cell_view_set_fit_model           (SitCellView     *cell_view,
                                                          gboolean         fit_model);
 

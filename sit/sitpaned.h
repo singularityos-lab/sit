@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -38,55 +38,55 @@ G_BEGIN_DECLS
 
 typedef struct _SitPaned SitPaned;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_paned_get_type     (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_paned_new          (SitOrientation orientation);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_start_child (SitPaned       *paned,
                                        SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_paned_get_start_child (SitPaned       *paned);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_resize_start_child (SitPaned *paned,
                                               gboolean  resize);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_paned_get_resize_start_child (SitPaned *paned);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_end_child   (SitPaned       *paned,
                                        SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_paned_get_end_child   (SitPaned       *paned);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_shrink_start_child (SitPaned *paned,
                                               gboolean  resize);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_paned_get_shrink_start_child (SitPaned *paned);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_resize_end_child (SitPaned *paned,
                                               gboolean  resize);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_paned_get_resize_end_child (SitPaned *paned);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_shrink_end_child (SitPaned *paned,
                                               gboolean  resize);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_paned_get_shrink_end_child (SitPaned *paned);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int         sit_paned_get_position (SitPaned       *paned);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_position (SitPaned       *paned,
                                     int             position);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_paned_set_wide_handle (SitPaned    *paned,
                                        gboolean     wide);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_paned_get_wide_handle (SitPaned    *paned);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitPaned, g_object_unref)

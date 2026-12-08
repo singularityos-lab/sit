@@ -57,12 +57,12 @@ typedef struct _SitTextPaintable SitTextPaintable;
 
 struct _SitTextPaintable
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   SitTextBTree *tree;
   SitTextLine *line;
 };
 
-SitTextLineSegment *_sit_paintable_segment_new (GdkPaintable *paintable);
+SitTextLineSegment *_sit_paintable_segment_new (SitPaintable *paintable);
 
 typedef struct _SitTextChildBody SitTextChildBody;
 

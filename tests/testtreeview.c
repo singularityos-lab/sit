@@ -630,7 +630,7 @@ main (int    argc,
   SitWidget *box;
   SitWidget *combo_box;
   SitTreeModel *model;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
   int i;
   gboolean done = FALSE;
   
@@ -671,16 +671,16 @@ main (int    argc,
   tv = sit_tree_view_new_with_model (models[0]);
   g_signal_connect (tv, "row-activated", G_CALLBACK (on_row_activated), NULL);
 
-  targets = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+  targets = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (tv),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
                                           targets,
-					  GDK_ACTION_MOVE | GDK_ACTION_COPY);
+					  SIT_ACTION_MOVE | SIT_ACTION_COPY);
 
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (tv),
                                         targets,
-					GDK_ACTION_MOVE | GDK_ACTION_COPY);
-  gdk_content_formats_unref (targets);
+					SIT_ACTION_MOVE | SIT_ACTION_COPY);
+  sit_content_formats_unref (targets);
   
   /* Model menu */
   combo_box = sit_combo_box_text_new ();

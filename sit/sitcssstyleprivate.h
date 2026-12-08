@@ -22,7 +22,7 @@
 #include <glib-object.h>
 #include <sit/css/sitcss.h>
 
-#include "gsk/gskbitmaskprivate.h"
+#include "sit/render/sitbitmaskprivate.h"
 #include "sit/sitcssvalueprivate.h"
 #include "sit/sitcssvariablesetprivate.h"
 #include "sit/css/sitcssvariablevalueprivate.h"
@@ -333,7 +333,7 @@ PangoAttrList *         sit_css_style_get_pango_attributes      (SitCssStyle    
 PangoFontDescription *  sit_css_style_get_pango_font            (SitCssStyle            *style);
 
 void                    sit_css_style_lookup_symbolic_colors    (SitCssStyle            *style,
-                                                                 GdkRGBA                 color_out[5]);
+                                                                 SitRGBA                 color_out[5]);
 
 SitCssVariableValue *   sit_css_style_get_custom_property       (SitCssStyle            *style,
                                                                  int                     id);

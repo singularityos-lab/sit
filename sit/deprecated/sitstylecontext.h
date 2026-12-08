@@ -57,67 +57,67 @@ struct _SitStyleContextClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_style_context_get_type (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_add_provider    (SitStyleContext  *context,
                                         SitStyleProvider *provider,
                                         guint             priority);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_remove_provider (SitStyleContext  *context,
                                         SitStyleProvider *provider);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_save    (SitStyleContext *context);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_restore (SitStyleContext *context);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_style_context_set_state    (SitStyleContext *context,
                                               SitStateFlags    flags);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitStateFlags sit_style_context_get_state    (SitStyleContext *context);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void          sit_style_context_set_scale    (SitStyleContext *context,
                                               int              scale);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int           sit_style_context_get_scale    (SitStyleContext *context);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_style_context_add_class    (SitStyleContext *context,
                                          const char      *class_name);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_style_context_remove_class (SitStyleContext *context,
                                          const char      *class_name);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_style_context_has_class    (SitStyleContext *context,
                                          const char      *class_name);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_style_context_set_display (SitStyleContext *context,
-                                           GdkDisplay      *display);
-GDK_DEPRECATED_IN_4_10
-GdkDisplay *sit_style_context_get_display (SitStyleContext *context);
+                                           SitDisplay      *display);
+SIT_DEPRECATED_IN_4_10
+SitDisplay *sit_style_context_get_display (SitStyleContext *context);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_style_context_lookup_color (SitStyleContext *context,
                                          const char      *color_name,
-                                         GdkRGBA         *color);
+                                         SitRGBA         *color);
 
 /* Some helper functions to retrieve most common properties */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_get_color            (SitStyleContext *context,
-                                             GdkRGBA         *color);
-GDK_DEPRECATED_IN_4_10
+                                             SitRGBA         *color);
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_get_border           (SitStyleContext *context,
                                              SitBorder       *border);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_get_padding          (SitStyleContext *context,
                                              SitBorder       *padding);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void sit_style_context_get_margin           (SitStyleContext *context,
                                              SitBorder       *margin);
 
@@ -128,7 +128,7 @@ typedef enum {
   SIT_STYLE_CONTEXT_PRINT_SHOW_CHANGE  = 1 << 2
 } SitStyleContextPrintFlags;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char * sit_style_context_to_string (SitStyleContext           *context,
                                     SitStyleContextPrintFlags  flags);
 

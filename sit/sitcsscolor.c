@@ -19,7 +19,7 @@
 
 #include "sitcsscolorprivate.h"
 #include "sitcolorutilsprivate.h"
-#include "gdkcolorstateprivate.h"
+#include "sitcolorstateprivate.h"
 
 /* {{{ Initialization */
 
@@ -1165,22 +1165,22 @@ sit_css_color_interpolation_method_print (SitCssColorSpace        in,
 }
 
 /* }}} */
-/* {{{ GdkColor conversion */
+/* {{{ SitColor conversion */
 
 /*< private >
  * sit_css_color_space_get_color_state:
  * @color_space: a CSS color space
  *
- * Returns the best-matching GdkColorState for a given CSS color
+ * Returns the best-matching SitColorState for a given CSS color
  * space.
  *
  * Note that we don't guarantee a 1:1 match between CSS color
  * spaces and color states, so conversion of the color may
  * still be necessary.
  *
- * Returns: (transfer none): the `GdkColorState`
+ * Returns: (transfer none): the `SitColorState`
  */
-GdkColorState *
+SitColorState *
 sit_css_color_space_get_color_state (SitCssColorSpace color_space)
 {
   switch (color_space)
@@ -1188,22 +1188,22 @@ sit_css_color_space_get_color_state (SitCssColorSpace color_space)
     case SIT_CSS_COLOR_SPACE_SRGB:
     case SIT_CSS_COLOR_SPACE_HSL:
     case SIT_CSS_COLOR_SPACE_HWB:
-      return GDK_COLOR_STATE_SRGB;
+      return SIT_COLOR_STATE_SRGB;
 
     case SIT_CSS_COLOR_SPACE_OKLAB:
-      return GDK_COLOR_STATE_OKLAB;
+      return SIT_COLOR_STATE_OKLAB;
 
     case SIT_CSS_COLOR_SPACE_OKLCH:
-      return GDK_COLOR_STATE_OKLCH;
+      return SIT_COLOR_STATE_OKLCH;
 
     case SIT_CSS_COLOR_SPACE_SRGB_LINEAR:
-      return GDK_COLOR_STATE_SRGB_LINEAR;
+      return SIT_COLOR_STATE_SRGB_LINEAR;
 
     case SIT_CSS_COLOR_SPACE_REC2020:
     case SIT_CSS_COLOR_SPACE_DISPLAY_P3:
     case SIT_CSS_COLOR_SPACE_XYZ:
     case SIT_CSS_COLOR_SPACE_REC2100_PQ:
-      return GDK_COLOR_STATE_REC2100_PQ;
+      return SIT_COLOR_STATE_REC2100_PQ;
       break;
 
     default:
@@ -1213,28 +1213,28 @@ sit_css_color_space_get_color_state (SitCssColorSpace color_space)
 
 void
 sit_css_color_to_color (const SitCssColor *css,
-                        GdkColor          *color)
+                        SitColor          *color)
 {
   switch (css->color_space)
     {
     case SIT_CSS_COLOR_SPACE_SRGB:
-      gdk_color_init (color, GDK_COLOR_STATE_SRGB, css->values);
+      sit_color_init (color, SIT_COLOR_STATE_SRGB, css->values);
       break;
 
     case SIT_CSS_COLOR_SPACE_SRGB_LINEAR:
-      gdk_color_init (color, GDK_COLOR_STATE_SRGB_LINEAR, css->values);
+      sit_color_init (color, SIT_COLOR_STATE_SRGB_LINEAR, css->values);
       break;
 
     case SIT_CSS_COLOR_SPACE_REC2100_PQ:
-      gdk_color_init (color, GDK_COLOR_STATE_REC2100_PQ, css->values);
+      sit_color_init (color, SIT_COLOR_STATE_REC2100_PQ, css->values);
       break;
 
     case SIT_CSS_COLOR_SPACE_OKLAB:
-      gdk_color_init (color, GDK_COLOR_STATE_OKLAB, css->values);
+      sit_color_init (color, SIT_COLOR_STATE_OKLAB, css->values);
       break;
 
     case SIT_CSS_COLOR_SPACE_OKLCH:
-      gdk_color_init (color, GDK_COLOR_STATE_OKLCH, css->values);
+      sit_color_init (color, SIT_COLOR_STATE_OKLCH, css->values);
       break;
 
 
@@ -1243,7 +1243,7 @@ sit_css_color_to_color (const SitCssColor *css,
       {
         SitCssColor tmp;
         sit_css_color_convert (css, SIT_CSS_COLOR_SPACE_SRGB, &tmp);
-        gdk_color_init (color, GDK_COLOR_STATE_SRGB, tmp.values);
+        sit_color_init (color, SIT_COLOR_STATE_SRGB, tmp.values);
       }
       break;
 
@@ -1253,7 +1253,7 @@ sit_css_color_to_color (const SitCssColor *css,
       {
         SitCssColor tmp;
         sit_css_color_convert (css, SIT_CSS_COLOR_SPACE_REC2100_PQ, &tmp);
-        gdk_color_init (color, GDK_COLOR_STATE_REC2100_PQ, tmp.values);
+        sit_color_init (color, SIT_COLOR_STATE_REC2100_PQ, tmp.values);
       }
       break;
 
@@ -1262,10 +1262,10 @@ sit_css_color_to_color (const SitCssColor *css,
     }
 }
 
-GskHueInterpolation
+SitHueInterpolation
 sit_css_hue_interpolation_to_hue_interpolation (SitCssHueInterpolation interp)
 {
-  return (GskHueInterpolation) interp;
+  return (SitHueInterpolation) interp;
 }
 
 /* }}} */

@@ -33,7 +33,7 @@ void            sit_css_style_snapshot_layout (SitCssBoxes    *boxes,
                                                PangoLayout    *layout);
 
 void            sit_css_style_snapshot_caret  (SitCssBoxes    *boxes,
-                                               GdkDisplay     *display,
+                                               SitDisplay     *display,
                                                SitSnapshot    *snapshot,
                                                int             x,
                                                int             y,

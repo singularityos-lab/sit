@@ -116,7 +116,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * `SitShortcutsWindow` has a single CSS node with the name `window` and style
  * class `.shortcuts`.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 
 struct _SitShortcutsWindow
@@ -350,7 +350,7 @@ section_notify_cb (GObject    *section,
       char *title;
       SitWidget *label;
 
-      label = g_object_get_data (section, "gtk-shortcuts-title");
+      label = g_object_get_data (section, "sit-shortcuts-title");
       g_object_get (section, "title", &title, NULL);
       sit_label_set_label (SIT_LABEL (label), title);
       g_free (title);
@@ -372,7 +372,7 @@ section_notify_cb (GObject    *section,
  *
  * Since: 4.14
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 void
 sit_shortcuts_window_add_section (SitShortcutsWindow  *self,
@@ -413,7 +413,7 @@ sit_shortcuts_window_add_section (SitShortcutsWindow  *self,
 
   row = g_object_new (SIT_TYPE_LIST_BOX_ROW,
                       NULL);
-  g_object_set_data (G_OBJECT (row), "gtk-shortcuts-section", section);
+  g_object_set_data (G_OBJECT (row), "sit-shortcuts-section", section);
   label = g_object_new (SIT_TYPE_LABEL,
                         "margin-start", 6,
                         "margin-end", 6,
@@ -422,7 +422,7 @@ sit_shortcuts_window_add_section (SitShortcutsWindow  *self,
                         "label", title,
                         "xalign", 0.5f,
                         NULL);
-  g_object_set_data (G_OBJECT (section), "gtk-shortcuts-title", label);
+  g_object_set_data (G_OBJECT (section), "sit-shortcuts-title", label);
   sit_list_box_row_set_child (SIT_LIST_BOX_ROW (row), SIT_WIDGET (label));
   sit_list_box_insert (SIT_LIST_BOX (self->list_box), SIT_WIDGET (row), -1);
 
@@ -537,7 +537,7 @@ sit_shortcuts_window__list_box__row_activated (SitShortcutsWindow *self,
 {
   SitWidget *section;
 
-  section = g_object_get_data (G_OBJECT (row), "gtk-shortcuts-section");
+  section = g_object_get_data (G_OBJECT (row), "sit-shortcuts-section");
   sit_stack_set_visible_child (self->stack, section);
   sit_popover_popdown (self->popover);
 }
@@ -794,7 +794,7 @@ sit_shortcuts_window_class_init (SitShortcutsWindowClass *klass)
    * This should be the section-name of one of the `SitShortcutsSection`
    * objects that are in this shortcuts window.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_SECTION_NAME] =
     g_param_spec_string ("section-name", NULL, NULL,
@@ -812,7 +812,7 @@ sit_shortcuts_window_class_init (SitShortcutsWindowClass *klass)
    *
    * Set this to %NULL to show all groups.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_VIEW_NAME] =
     g_param_spec_string ("view-name", NULL, NULL,
@@ -830,7 +830,7 @@ sit_shortcuts_window_class_init (SitShortcutsWindowClass *klass)
    *
    * The default binding for this signal is the <kbd>Escape</kbd> key.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   signals[CLOSE] = g_signal_new (I_("close"),
                                  G_TYPE_FROM_CLASS (klass),
@@ -849,7 +849,7 @@ sit_shortcuts_window_class_init (SitShortcutsWindowClass *klass)
    *
    * The default binding for this signal is <kbd>Control</kbd>+<kbd>F</kbd>.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   signals[SEARCH] = g_signal_new (I_("search"),
                                  G_TYPE_FROM_CLASS (klass),
@@ -860,12 +860,12 @@ sit_shortcuts_window_class_init (SitShortcutsWindowClass *klass)
                                  0);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "close",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_f, GDK_CONTROL_MASK,
+                                       SIT_KEY_f, SIT_CONTROL_MASK,
                                        "search",
                                        NULL);
 

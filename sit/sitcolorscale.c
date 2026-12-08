@@ -26,7 +26,7 @@
 #include "sitorientable.h"
 #include "sitrangeprivate.h"
 #include "sitprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitshortcutcontroller.h"
 #include "sitshortcuttrigger.h"
 #include "sitshortcutaction.h"
@@ -38,9 +38,9 @@ struct _SitColorScale
 {
   SitScale parent_instance;
 
-  GdkRGBA color;
+  SitRGBA color;
   SitColorScaleType type;
-  GdkTexture *hue_texture;
+  SitTexture *hue_texture;
 };
 
 typedef struct
@@ -79,8 +79,8 @@ sit_color_scale_snapshot_trough (SitColorScale  *scale,
     return;
 
   if (scale->hue_texture  &&
-      (width != gdk_texture_get_width (scale->hue_texture) ||
-       height != gdk_texture_get_height (scale->hue_texture)))
+      (width != sit_texture_get_width (scale->hue_texture) ||
+       height != sit_texture_get_height (scale->hue_texture)))
     g_clear_object (&scale->hue_texture);
 
   if (scale->type == SIT_COLOR_SCALE_HUE)
@@ -111,8 +111,8 @@ sit_color_scale_snapshot_trough (SitColorScale  *scale,
             }
 
           bytes = g_bytes_new_take (data, height * stride);
-          scale->hue_texture = gdk_memory_texture_new (width, height,
-                                                       GDK_MEMORY_R8G8B8,
+          scale->hue_texture = sit_memory_texture_new (width, height,
+                                                       SIT_MEMORY_R8G8B8,
                                                        bytes,
                                                        stride);
           g_bytes_unref (bytes);
@@ -125,7 +125,7 @@ sit_color_scale_snapshot_trough (SitColorScale  *scale,
   else if (scale->type == SIT_COLOR_SCALE_ALPHA)
     {
       graphene_point_t start, end;
-      const GdkRGBA *color;
+      const SitRGBA *color;
 
       if (sit_orientable_get_orientation (SIT_ORIENTABLE (widget)) == SIT_ORIENTATION_HORIZONTAL &&
           sit_widget_get_direction (widget) == SIT_TEXT_DIR_RTL)
@@ -147,7 +147,7 @@ sit_color_scale_snapshot_trough (SitColorScale  *scale,
                                            &GRAPHENE_RECT_INIT(0, 0, width, height),
                                            &start,
                                            &end,
-                                           (GskColorStop[2]) {
+                                           (SitColorStop[2]) {
                                                { 0, { color->red, color->green, color->blue, 0 } },
                                                { 1, { color->red, color->green, color->blue, 1 } },
                                            },
@@ -168,7 +168,7 @@ sit_color_scale_init (SitColorScale *scale)
   sit_widget_add_controller (SIT_WIDGET (scale), SIT_EVENT_CONTROLLER (gesture));
 
   gesture = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed",
                     G_CALLBACK (click_action), scale);
   sit_widget_add_controller (SIT_WIDGET (scale), SIT_EVENT_CONTROLLER (gesture));
@@ -186,8 +186,8 @@ scale_constructed (GObject *object)
   SitShortcut *shortcut;
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (GDK_KEY_F10, GDK_SHIFT_MASK),
-                                         sit_keyval_trigger_new (GDK_KEY_Menu, 0));
+  trigger = sit_alternative_trigger_new (sit_keyval_trigger_new (SIT_KEY_F10, SIT_SHIFT_MASK),
+                                         sit_keyval_trigger_new (SIT_KEY_Menu, 0));
   action = sit_named_action_new ("color.edit");
   shortcut = sit_shortcut_new_with_arguments (trigger,
                                               action,
@@ -291,7 +291,7 @@ sit_color_scale_class_init (SitColorScaleClass *class)
 
 void
 sit_color_scale_set_rgba (SitColorScale *scale,
-                          const GdkRGBA *color)
+                          const SitRGBA *color)
 {
   scale->color = *color;
   sit_widget_queue_draw (sit_range_get_trough_widget (SIT_RANGE (scale)));

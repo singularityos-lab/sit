@@ -29,32 +29,32 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_BOX_LAYOUT (sit_box_layout_get_type())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitBoxLayout, sit_box_layout, SIT, BOX_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_box_layout_new                      (SitOrientation  orientation);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_box_layout_set_homogeneous          (SitBoxLayout        *box_layout,
                                                                  gboolean             homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_box_layout_get_homogeneous          (SitBoxLayout        *box_layout);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_box_layout_set_spacing              (SitBoxLayout        *box_layout,
                                                                  guint                spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_box_layout_get_spacing              (SitBoxLayout        *box_layout);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_box_layout_set_baseline_position    (SitBoxLayout        *box_layout,
                                                                  SitBaselinePosition  position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition     sit_box_layout_get_baseline_position    (SitBoxLayout        *box_layout);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_box_layout_set_baseline_child       (SitBoxLayout        *box_layout,
                                                                  int                  child);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 int                     sit_box_layout_get_baseline_child       (SitBoxLayout        *box_layout);
 
 G_END_DECLS

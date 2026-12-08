@@ -19,14 +19,14 @@
 #include <glib.h>
 #include <glib/gi18n.h>
 #include <glib/gstdio.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include <locale.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-#include "gdktextureutilsprivate.h"
+#include "sittextureutilsprivate.h"
 
 static int default_sizes[] = { 16, 24, 32, 48, 64, 96, 128 };
 
@@ -69,7 +69,7 @@ render_one (const char  *source,
 {
   GFile *file;
   GInputStream *stream;
-  GdkTexture *texture;
+  SitTexture *texture;
   gboolean only_fg = FALSE;
   gboolean saved;
 
@@ -79,12 +79,12 @@ render_one (const char  *source,
   if (!stream)
     return FALSE;
 
-  texture = gdk_texture_new_from_stream_at_scale (stream, size, size, &only_fg, NULL, error);
+  texture = sit_texture_new_from_stream_at_scale (stream, size, size, &only_fg, NULL, error);
   g_object_unref (stream);
   if (!texture)
     return FALSE;
 
-  saved = gdk_texture_save_to_png (texture, dest);
+  saved = sit_texture_save_to_png (texture, dest);
   g_object_unref (texture);
   if (!saved)
     g_set_error (error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "Cannot write %s", dest);

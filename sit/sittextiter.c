@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -1022,7 +1022,7 @@ sit_text_iter_get_visible_text (const SitTextIter  *start,
  *
  * Returns: (transfer none) (nullable): the paintable at @iter
  **/
-GdkPaintable *
+SitPaintable *
 sit_text_iter_get_paintable (const SitTextIter *iter)
 {
   SitTextRealIter *real;

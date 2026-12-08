@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/siteventcontroller.h>
 #include <sit/sitimcontext.h>
 
@@ -39,22 +39,22 @@ G_BEGIN_DECLS
 typedef struct _SitEventControllerKey SitEventControllerKey;
 typedef struct _SitEventControllerKeyClass SitEventControllerKeyClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType               sit_event_controller_key_get_type  (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *sit_event_controller_key_new (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_event_controller_key_set_im_context (SitEventControllerKey *controller,
                                                              SitIMContext          *im_context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIMContext *      sit_event_controller_key_get_im_context (SitEventControllerKey *controller);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean            sit_event_controller_key_forward        (SitEventControllerKey *controller,
                                                              SitWidget             *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint               sit_event_controller_key_get_group      (SitEventControllerKey *controller);
 
 

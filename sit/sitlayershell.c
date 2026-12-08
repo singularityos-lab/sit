@@ -5,10 +5,10 @@
 #include "sitnative.h"
 #include "sitwidget.h"
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
-#include "wayland/gdkdisplay-wayland.h"
-#include "wayland/gdktoplevel-wayland-private.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
+#include "wayland/sitdisplay-wayland.h"
+#include "wayland/sittoplevel-wayland-private.h"
 #endif
 
 #include <string.h>
@@ -24,7 +24,7 @@ typedef struct
   gboolean auto_exclusive_zone;
   SitLayerShellKeyboardMode keyboard_mode;
   char *name_space;
-  GdkMonitor *monitor;
+  SitMonitor *monitor;
   gboolean respect_close;
 } SitLayerState;
 
@@ -56,9 +56,9 @@ valid_edge (SitLayerShellEdge edge)
   return edge >= SIT_LAYER_SHELL_EDGE_LEFT && edge <= SIT_LAYER_SHELL_EDGE_BOTTOM;
 }
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 static void
-layer_closed (GdkToplevel *toplevel,
+layer_closed (SitToplevel *toplevel,
               gpointer     data)
 {
   SitWindow *window = data;
@@ -77,16 +77,16 @@ layer_closed (GdkToplevel *toplevel,
 static void
 layer_push (SitWindow *window)
 {
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
   SitLayerState *state = layer_state (window);
-  GdkWaylandLayerConfig config;
-  GdkSurface *surface;
+  SitWaylandLayerConfig config;
+  SitSurface *surface;
 
   if (!state || !sit_widget_get_realized (SIT_WIDGET (window)))
     return;
 
   surface = sit_native_get_surface (SIT_NATIVE (window));
-  if (!GDK_IS_WAYLAND_TOPLEVEL (surface))
+  if (!SIT_IS_WAYLAND_TOPLEVEL (surface))
     return;
 
   config.layer = state->layer;
@@ -98,9 +98,9 @@ layer_push (SitWindow *window)
   config.name_space = state->name_space;
   config.monitor = state->monitor;
 
-  gdk_wayland_toplevel_set_layer_closed_func (GDK_TOPLEVEL (surface), G_CALLBACK (layer_closed), window);
+  sit_wayland_toplevel_set_layer_closed_func (SIT_TOPLEVEL (surface), G_CALLBACK (layer_closed), window);
 
-  if (!gdk_wayland_toplevel_set_layer_config (GDK_TOPLEVEL (surface), &config))
+  if (!sit_wayland_toplevel_set_layer_config (SIT_TOPLEVEL (surface), &config))
     return;
 
   if (!sit_widget_get_visible (SIT_WIDGET (window)))
@@ -120,10 +120,10 @@ layer_realized (SitWidget *widget)
 gboolean
 sit_layer_is_supported (void)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-  GdkDisplay *display = gdk_display_get_default ();
+#ifdef SIT_WINDOWING_WAYLAND
+  SitDisplay *display = sit_display_get_default ();
 
-  return display && gdk_wayland_display_has_layer_shell (display);
+  return display && sit_wayland_display_has_layer_shell (display);
 #else
   return FALSE;
 #endif
@@ -132,13 +132,13 @@ sit_layer_is_supported (void)
 guint
 sit_layer_get_protocol_version (void)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-  GdkDisplay *display = gdk_display_get_default ();
+#ifdef SIT_WINDOWING_WAYLAND
+  SitDisplay *display = sit_display_get_default ();
 
   if (!display)
     return 0;
 
-  return gdk_wayland_display_get_layer_shell_version (display);
+  return sit_wayland_display_get_layer_shell_version (display);
 #else
   return 0;
 #endif
@@ -236,12 +236,12 @@ sit_layer_get_layer (SitWindow *window)
 
 void
 sit_layer_set_monitor (SitWindow  *window,
-                       GdkMonitor *monitor)
+                       SitMonitor *monitor)
 {
   SitLayerState *state;
 
   g_return_if_fail (SIT_IS_WINDOW (window));
-  g_return_if_fail (monitor == NULL || GDK_IS_MONITOR (monitor));
+  g_return_if_fail (monitor == NULL || SIT_IS_MONITOR (monitor));
 
   state = layer_state (window);
   if (!state || state->monitor == monitor)
@@ -251,7 +251,13 @@ sit_layer_set_monitor (SitWindow  *window,
   layer_push (window);
 }
 
-GdkMonitor *
+/**
+ * sit_layer_get_monitor:
+ * @window: a layer window
+ *
+ * Returns: (transfer none) (nullable): the monitor the layer is placed on
+ */
+SitMonitor *
 sit_layer_get_monitor (SitWindow *window)
 {
   SitLayerState *state;
@@ -365,13 +371,13 @@ sit_layer_get_exclusive_zone (SitWindow *window)
   if (!state)
     return 0;
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
   if (state->auto_exclusive_zone && sit_widget_get_realized (SIT_WIDGET (window)))
     {
-      GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (window));
+      SitSurface *surface = sit_native_get_surface (SIT_NATIVE (window));
 
-      if (GDK_IS_WAYLAND_TOPLEVEL (surface))
-        return gdk_wayland_toplevel_get_layer_exclusive_zone (GDK_TOPLEVEL (surface));
+      if (SIT_IS_WAYLAND_TOPLEVEL (surface))
+        return sit_wayland_toplevel_get_layer_exclusive_zone (SIT_TOPLEVEL (surface));
     }
 #endif
 

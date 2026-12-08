@@ -1,4 +1,4 @@
-/* gtktextattributes.h - text attributes
+/* sittextattributes.h - text attributes
  *
  * Copyright (c) 1992-1994 The Regents of the University of California.
  * Copyright (c) 1994-1997 Sun Microsystems, Inc.
@@ -50,7 +50,7 @@
 #pragma once
 
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 
@@ -61,11 +61,11 @@ typedef struct _SitTextAppearance SitTextAppearance;
 
 struct _SitTextAppearance
 {
-  GdkRGBA *bg_rgba;
-  GdkRGBA *fg_rgba;
-  GdkRGBA *underline_rgba;
-  GdkRGBA *overline_rgba;
-  GdkRGBA *strikethrough_rgba;
+  SitRGBA *bg_rgba;
+  SitRGBA *fg_rgba;
+  SitRGBA *underline_rgba;
+  SitRGBA *overline_rgba;
+  SitRGBA *strikethrough_rgba;
 
   /* super/subscript rise, can be negative */
   int rise;
@@ -115,7 +115,7 @@ struct _SitTextAppearance
  *
  * Using SitTextAttributes directly should rarely be necessary.
  * It’s primarily useful with sit_text_iter_get_attributes().
- * As with most GTK structs, the fields in this struct should only
+ * As with most SIT structs, the fields in this struct should only
  * be read, never modified directly.
  */
 struct _SitTextAttributes
@@ -131,7 +131,7 @@ struct _SitTextAttributes
   PangoFontDescription *font;
   char *font_features;
 
-  GdkRGBA *pg_bg_rgba;
+  SitRGBA *pg_bg_rgba;
 
   PangoTabArray *tabs;
   PangoLanguage *language;

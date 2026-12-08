@@ -167,7 +167,7 @@ sit_link_button_activate_clipboard_copy (SitWidget  *widget,
 {
   SitLinkButton *link_button = SIT_LINK_BUTTON (widget);
 
-  gdk_clipboard_set_text (sit_widget_get_clipboard (widget), link_button->uri);
+  sit_clipboard_set_text (sit_widget_get_clipboard (widget), link_button->uri);
 }
 
 static void
@@ -256,11 +256,11 @@ sit_link_button_class_init (SitLinkButtonClass *klass)
   sit_widget_class_install_action (widget_class, "menu.popup", NULL, sit_link_button_popup_menu);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 }
@@ -288,33 +288,33 @@ typedef struct _SitLinkContentClass SitLinkContentClass;
 
 struct _SitLinkContent
 {
-  GdkContentProvider parent;
+  SitContentProvider parent;
   SitLinkButton *link;
 };
 
 struct _SitLinkContentClass
 {
-  GdkContentProviderClass parent_class;
+  SitContentProviderClass parent_class;
 };
 
 GType sit_link_content_get_type (void) G_GNUC_CONST;
 
-G_DEFINE_TYPE (SitLinkContent, sit_link_content, GDK_TYPE_CONTENT_PROVIDER)
+G_DEFINE_TYPE (SitLinkContent, sit_link_content, SIT_TYPE_CONTENT_PROVIDER)
 
-static GdkContentFormats *
-sit_link_content_ref_formats (GdkContentProvider *provider)
+static SitContentFormats *
+sit_link_content_ref_formats (SitContentProvider *provider)
 {
   SitLinkContent *content = SIT_LINK_CONTENT (provider);
 
   if (content->link)
-    return gdk_content_formats_union (gdk_content_formats_new_for_gtype (G_TYPE_STRING),
-                                      gdk_content_formats_new (link_drop_types, G_N_ELEMENTS (link_drop_types)));
+    return sit_content_formats_union (sit_content_formats_new_for_gtype (G_TYPE_STRING),
+                                      sit_content_formats_new (link_drop_types, G_N_ELEMENTS (link_drop_types)));
   else
-    return gdk_content_formats_new (NULL, 0);
+    return sit_content_formats_new (NULL, 0);
 }
 
 static gboolean
-sit_link_content_get_value (GdkContentProvider  *provider,
+sit_link_content_get_value (SitContentProvider  *provider,
                              GValue              *value,
                              GError             **error)
 {
@@ -332,13 +332,13 @@ sit_link_content_get_value (GdkContentProvider  *provider,
       return TRUE;
     }
 
-  return GDK_CONTENT_PROVIDER_CLASS (sit_link_content_parent_class)->get_value (provider, value, error);
+  return SIT_CONTENT_PROVIDER_CLASS (sit_link_content_parent_class)->get_value (provider, value, error);
 }
 
 static void
 sit_link_content_class_init (SitLinkContentClass *class)
 {
-  GdkContentProviderClass *provider_class = GDK_CONTENT_PROVIDER_CLASS (class);
+  SitContentProviderClass *provider_class = SIT_CONTENT_PROVIDER_CLASS (class);
 
   provider_class->ref_formats = sit_link_content_ref_formats;
   provider_class->get_value = sit_link_content_get_value;
@@ -353,7 +353,7 @@ static void
 sit_link_button_init (SitLinkButton *link_button)
 {
   SitGesture *gesture;
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitDragSource *source;
 
   sit_button_set_has_frame (SIT_BUTTON (link_button), FALSE);
@@ -461,7 +461,7 @@ sit_link_button_do_popup (SitLinkButton *link_button,
 
   if (x != -1 && y != -1)
     {
-      GdkRectangle rect = { x, y, 1, 1 };
+      SitRectangle rect = { x, y, 1, 1 };
       sit_popover_set_pointing_to (SIT_POPOVER (link_button->popup_menu), &rect);
     }
   else
@@ -478,13 +478,13 @@ sit_link_button_pressed_cb (SitGestureClick *gesture,
                             gpointer         user_data)
 {
   SitLinkButton *link_button = user_data;
-  GdkEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
-  GdkEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+  SitEventSequence *sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  SitEvent *event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
 
   if (!sit_widget_has_focus (SIT_WIDGET (link_button)))
     sit_widget_grab_focus (SIT_WIDGET (link_button));
 
-  if (gdk_event_triggers_context_menu (event) &&
+  if (sit_event_triggers_context_menu (event) &&
       link_button->uri != NULL)
     {
       sit_link_button_do_popup (link_button, x, y);

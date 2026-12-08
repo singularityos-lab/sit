@@ -41,45 +41,45 @@ typedef struct _SitDropTarget SitDropTarget;
 
 typedef struct _SitDropTargetClass SitDropTargetClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_drop_target_get_type         (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitDropTarget *         sit_drop_target_new              (GType                  type,
-                                                          GdkDragAction          actions);
+                                                          SitDragAction          actions);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_set_gtypes       (SitDropTarget         *self,
                                                           GType                 *types,
                                                           gsize                  n_types);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const GType *           sit_drop_target_get_gtypes       (SitDropTarget         *self,
                                                           gsize                 *n_types);
-GDK_AVAILABLE_IN_ALL
-GdkContentFormats *     sit_drop_target_get_formats      (SitDropTarget         *self);
+SIT_AVAILABLE_IN_ALL
+SitContentFormats *     sit_drop_target_get_formats      (SitDropTarget         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_set_actions      (SitDropTarget         *self,
-                                                          GdkDragAction          actions);
-GDK_AVAILABLE_IN_ALL
-GdkDragAction           sit_drop_target_get_actions      (SitDropTarget         *self);
+                                                          SitDragAction          actions);
+SIT_AVAILABLE_IN_ALL
+SitDragAction           sit_drop_target_get_actions      (SitDropTarget         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_set_preload      (SitDropTarget         *self,
                                                           gboolean               preload);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_drop_target_get_preload      (SitDropTarget         *self);
 
-GDK_DEPRECATED_IN_4_4_FOR(sit_drop_target_get_current_drop)
-GdkDrop *               sit_drop_target_get_drop         (SitDropTarget         *self);
+SIT_DEPRECATED_IN_4_4_FOR(sit_drop_target_get_current_drop)
+SitDropOperation *               sit_drop_target_get_drop         (SitDropTarget         *self);
 
-GDK_AVAILABLE_IN_4_4
-GdkDrop *               sit_drop_target_get_current_drop (SitDropTarget         *self);
+SIT_AVAILABLE_IN_4_4
+SitDropOperation *               sit_drop_target_get_current_drop (SitDropTarget         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const GValue *          sit_drop_target_get_value        (SitDropTarget         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_reject           (SitDropTarget         *self);
 
 

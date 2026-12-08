@@ -94,7 +94,7 @@ ExampleApp *
 example_app_new (void)
 {
   return g_object_new (EXAMPLE_APP_TYPE,
-                       "application-id", "org.gtk.exampleapp",
+                       "application-id", "org.sinty.sit.exampleapp",
                        "flags", G_APPLICATION_HANDLES_OPEN,
                        NULL);
 }

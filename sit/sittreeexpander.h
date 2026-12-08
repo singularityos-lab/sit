@@ -30,38 +30,38 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_TREE_EXPANDER         (sit_tree_expander_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitTreeExpander, sit_tree_expander, SIT, TREE_EXPANDER, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_tree_expander_new                  (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *             sit_tree_expander_get_child            (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_tree_expander_set_child            (SitTreeExpander        *self,
                                                                 SitWidget              *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gpointer                sit_tree_expander_get_item             (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRow *        sit_tree_expander_get_list_row         (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_tree_expander_set_list_row         (SitTreeExpander        *self,
                                                                 SitTreeListRow         *list_row);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean                sit_tree_expander_get_indent_for_depth (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void                    sit_tree_expander_set_indent_for_depth (SitTreeExpander        *self,
                                                                 gboolean                indent_for_depth);
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 gboolean                sit_tree_expander_get_indent_for_icon  (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 void                    sit_tree_expander_set_indent_for_icon  (SitTreeExpander        *self,
                                                                 gboolean               indent_for_icon);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean                sit_tree_expander_get_hide_expander    (SitTreeExpander        *self);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void                    sit_tree_expander_set_hide_expander    (SitTreeExpander        *self,
                                                                 gboolean                hide_expander);
 

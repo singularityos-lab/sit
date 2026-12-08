@@ -62,7 +62,7 @@ static SitPrinterOptionSet *cpdb_printer_get_options          (SitPrinter       
                                                                SitPageSetup               *page_setup,
                                                                SitPrintCapabilities        capabilities);
 
-static SitPageSetup *cpdb_get_gtk_page_setup                  (cpdb_printer_obj_t         *printer_obj,
+static SitPageSetup *cpdb_get_sit_page_setup                  (cpdb_printer_obj_t         *printer_obj,
                                                                const char                 *media);
 static GList *cpdb_printer_list_papers                        (SitPrinter                 *printer);
 static SitPageSetup *cpdb_printer_get_default_page_size       (SitPrinter                 *printer);
@@ -117,7 +117,7 @@ static cairo_surface_t *cpdb_printer_create_cairo_surface     (SitPrinter       
                                                                double                      height,
                                                                GIOChannel                 *cache_io);
 
-static void cpdb_fill_gtk_option                              (SitPrinterOption           *sit_option,
+static void cpdb_fill_sit_option                              (SitPrinterOption           *sit_option,
                                                                cpdb_option_t              *cpdb_option,
                                                                cpdb_printer_obj_t         *printer_obj);
 
@@ -132,10 +132,10 @@ static void cpdb_printer_add_hash_table                       (gpointer         
                                                                gpointer                    value,
                                                                gpointer                    user_data);
 
-static void cpdb_add_gtk_printer                              (SitPrintBackend            *backend,
+static void cpdb_add_sit_printer                              (SitPrintBackend            *backend,
                                                                cpdb_printer_obj_t         *printer_obj);
 
-static void cpdb_remove_gtk_printer                           (SitPrintBackend            *backend,
+static void cpdb_remove_sit_printer                           (SitPrintBackend            *backend,
                                                                cpdb_printer_obj_t         *printer_obj);
 
 static void set_state_message                                 (SitPrinter                 *printer);
@@ -147,7 +147,7 @@ static char *cpdb_choice_translation                          (cpdb_printer_obj_
                                                                const char                 *choice_name);
 
 static void initialize                                        (void);
-static gchar *get_gtk_group                                   (cpdb_printer_obj_t         *printer_obj,
+static gchar *get_sit_group                                   (cpdb_printer_obj_t         *printer_obj,
                                                                const char                 *group_name);
 
 
@@ -382,7 +382,7 @@ cpdb_printer_get_capabilities (SitPrinter *printer)
 /*
  * This function is responsible for getting all the options
  * that the printer supports and display them into the
- * GUI template of GTK+ print dialog box.
+ * GUI template of SIT print dialog box.
  * The backend should obtain whatever options it supports,
  * from either its print server or PPDs.
  */
@@ -412,10 +412,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-n-up",
+      sit_option = sit_printer_option_new ("sit-n-up",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -425,10 +425,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-n-up-layout",
+      sit_option = sit_printer_option_new ("sit-n-up-layout",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -438,10 +438,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-duplex",
+      sit_option = sit_printer_option_new ("sit-duplex",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -451,10 +451,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-paper-source",
+      sit_option = sit_printer_option_new ("sit-paper-source",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -464,10 +464,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-paper-type",
+      sit_option = sit_printer_option_new ("sit-paper-type",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -477,10 +477,10 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-output-tray",
+      sit_option = sit_printer_option_new ("sit-output-tray",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -503,7 +503,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
         prio_display[i] = _(prio_display[i]);
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-job-prio",
+      sit_option = sit_printer_option_new ("sit-job-prio",
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
       sit_printer_option_choices_from_array (sit_option,
@@ -517,18 +517,18 @@ cpdb_printer_get_options (SitPrinter            *printer,
   cpdb_option = cpdbGetOption (printer_obj, CPDB_OPTION_JOB_SHEETS);
   if (cpdb_option != NULL && cpdb_option->num_supported > 1)
     {
-      sit_option = sit_printer_option_new ("gtk-cover-before",
+      sit_option = sit_printer_option_new ("sit-cover-before",
                                            C_("printer option", "Before"),
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
 
-      sit_option = sit_printer_option_new ("gtk-cover-after",
+      sit_option = sit_printer_option_new ("sit-cover-after",
                                            C_("printer option", "After"),
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
 
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -538,7 +538,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
     {
       display_name = cpdb_option_translation (printer_obj,
                                               cpdb_option->option_name);
-      sit_option = sit_printer_option_new ("gtk-billing-info",
+      sit_option = sit_printer_option_new ("sit-billing-info",
                                           display_name,
                                           SIT_PRINTER_OPTION_TYPE_STRING);
       sit_printer_option_set (sit_option, "");
@@ -547,7 +547,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
     }
 
   const char *print_at[] = {"now", "at", "on-hold"};
-  sit_option = sit_printer_option_new ("gtk-print-time",
+  sit_option = sit_printer_option_new ("sit-print-time",
                                        _("Print at"),
                                        SIT_PRINTER_OPTION_TYPE_PICKONE);
   sit_printer_option_choices_from_array (sit_option,
@@ -557,7 +557,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
   sit_printer_option_set_add (sit_option_set, sit_option);
   g_object_unref (sit_option);
 
-  sit_option = sit_printer_option_new ("gtk-print-time-text",
+  sit_option = sit_printer_option_new ("sit-print-time-text",
                                        _("Print at time"),
                                        SIT_PRINTER_OPTION_TYPE_STRING);
   sit_printer_option_set (sit_option, "");
@@ -581,8 +581,8 @@ cpdb_printer_get_options (SitPrinter            *printer,
       sit_option = sit_printer_option_new (cpdb_option->option_name,
                                            display_name,
                                            SIT_PRINTER_OPTION_TYPE_PICKONE);
-      cpdb_fill_gtk_option (sit_option, cpdb_option, printer_obj);
-      sit_option->group = get_gtk_group (printer_obj,
+      cpdb_fill_sit_option (sit_option, cpdb_option, printer_obj);
+      sit_option->group = get_sit_group (printer_obj,
                                          cpdb_option->group_name);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
@@ -623,7 +623,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
       sit_option = sit_printer_option_new ("borderless",
                                            C_("print option", "Borderless"),
                                            SIT_PRINTER_OPTION_TYPE_BOOLEAN);
-      sit_option->group = get_gtk_group (printer_obj, CPDB_GROUP_MEDIA);
+      sit_option->group = get_sit_group (printer_obj, CPDB_GROUP_MEDIA);
       sit_printer_option_set_add (sit_option_set, sit_option);
       g_object_unref (sit_option);
     }
@@ -635,7 +635,7 @@ cpdb_printer_get_options (SitPrinter            *printer,
  * Helper function to create SitPageSetup from given "media" size
  */
 static SitPageSetup *
-cpdb_get_gtk_page_setup (cpdb_printer_obj_t *printer_obj,
+cpdb_get_sit_page_setup (cpdb_printer_obj_t *printer_obj,
                          const char *media)
 {
   char *display_name;
@@ -706,7 +706,7 @@ cpdb_printer_list_papers (SitPrinter *printer)
           g_str_has_prefix (media->supported_values[i], "custom_max"))
         continue;
 
-      page_setup = cpdb_get_gtk_page_setup (printer_obj,
+      page_setup = cpdb_get_sit_page_setup (printer_obj,
                                             media->supported_values[i]);
       result = g_list_prepend (result, page_setup);
     }
@@ -729,7 +729,7 @@ cpdb_printer_get_default_page_size (SitPrinter *printer)
   default_media = cpdbGetDefault (printer_obj, CPDB_OPTION_MEDIA);
   if (default_media != NULL)
     {
-      page_setup = cpdb_get_gtk_page_setup (printer_obj, default_media);
+      page_setup = cpdb_get_sit_page_setup (printer_obj, default_media);
     }
 
   return page_setup;
@@ -832,7 +832,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
   char *value;
   SitPrinterOption *option, *cover_before, *cover_after;
 
-  option = sit_printer_option_set_lookup (options, "gtk-n-up");
+  option = sit_printer_option_set_lookup (options, "sit-n-up");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -840,7 +840,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-n-up-layout");
+  option = sit_printer_option_set_lookup (options, "sit-n-up-layout");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -848,7 +848,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-duplex");
+  option = sit_printer_option_set_lookup (options, "sit-duplex");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -856,7 +856,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-paper-source");
+  option = sit_printer_option_set_lookup (options, "sit-paper-source");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -864,7 +864,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-paper-type");
+  option = sit_printer_option_set_lookup (options, "sit-paper-type");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -872,7 +872,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-output-tray");
+  option = sit_printer_option_set_lookup (options, "sit-output-tray");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -880,7 +880,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-job-prio");
+  option = sit_printer_option_set_lookup (options, "sit-job-prio");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -888,8 +888,8 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
                               option->value);
     }
 
-  cover_before = sit_printer_option_set_lookup (options, "gtk-cover-before");
-  cover_after = sit_printer_option_set_lookup (options, "gtk-cover-after");
+  cover_before = sit_printer_option_set_lookup (options, "sit-cover-before");
+  cover_after = sit_printer_option_set_lookup (options, "sit-cover-after");
   if (cover_before != NULL && cover_after != NULL)
     {
       value = g_strdup_printf ("%s,%s",
@@ -901,7 +901,7 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
       g_free (value);
     }
 
-  option = sit_printer_option_set_lookup (options, "gtk-billing-info");
+  option = sit_printer_option_set_lookup (options, "sit-billing-info");
   if (option != NULL)
     {
       sit_print_settings_set (settings,
@@ -910,12 +910,12 @@ cpdb_printer_get_settings_from_options (SitPrinter            *printer,
     }
 
   char *print_at = NULL;
-  option = sit_printer_option_set_lookup (options, "gtk-print-time");
+  option = sit_printer_option_set_lookup (options, "sit-print-time");
   if (option != NULL)
     print_at = g_strdup (option->value);
 
   char *print_at_time = NULL;
-  option = sit_printer_option_set_lookup (options, "gtk-print-time-text");
+  option = sit_printer_option_set_lookup (options, "sit-print-time-text");
   if (option != NULL)
     print_at_time = g_strdup (option->value);
 
@@ -1018,7 +1018,7 @@ sit_printer_cpdb_configure_settings (const char     *key,
 
   option_name = key;
   option_value = value;
-  if (g_str_has_prefix (option_name, "gtk") ||
+  if (g_str_has_prefix (option_name, "sit") ||
       g_strcmp0 (option_value, "") == 0)
     {
       return;
@@ -1337,7 +1337,7 @@ error:
 }
 
 /*
- * Reflect changes in printers to the GTK print dialog.
+ * Reflect changes in printers to the SIT print dialog.
  */
 static void
 printer_updates_callback (cpdb_frontend_obj_t     *frontend_obj,
@@ -1352,11 +1352,11 @@ printer_updates_callback (cpdb_frontend_obj_t     *frontend_obj,
   switch (change)
     {
     case CPDB_CHANGE_PRINTER_ADDED:
-      cpdb_add_gtk_printer (sit_print_backend, printer_obj);
+      cpdb_add_sit_printer (sit_print_backend, printer_obj);
       break;
 
     case CPDB_CHANGE_PRINTER_REMOVED:
-      cpdb_remove_gtk_printer (sit_print_backend, printer_obj);
+      cpdb_remove_sit_printer (sit_print_backend, printer_obj);
       break;
 
     case CPDB_CHANGE_PRINTER_STATE_CHANGED:
@@ -1380,14 +1380,14 @@ cpdb_printer_add_hash_table (gpointer key,
                              gpointer value,
                              gpointer user_data)
 {
-  cpdb_add_gtk_printer (user_data, value);
+  cpdb_add_sit_printer (user_data, value);
 }
 
 /*
  * Adds given printer to given SitPrintBackend
  */
 static void
-cpdb_add_gtk_printer (SitPrintBackend     *backend,
+cpdb_add_sit_printer (SitPrintBackend     *backend,
                       cpdb_printer_obj_t  *printer_obj)
 {
   SitPrinter *printer;
@@ -1398,7 +1398,7 @@ cpdb_add_gtk_printer (SitPrintBackend     *backend,
 
   /*
    * Ignore printers from FILE backend, 
-   * since we are using "Print To File" GTK print backend.
+   * since we are using "Print To File" SIT print backend.
    */
   if (g_strcmp0 (printer_obj->backend_name, "FILE") == 0)
     return;
@@ -1455,7 +1455,7 @@ cpdb_add_gtk_printer (SitPrintBackend     *backend,
  * Removes given printer from given SitPrintBackend
  */
 static void
-cpdb_remove_gtk_printer (SitPrintBackend      *backend,
+cpdb_remove_sit_printer (SitPrintBackend      *backend,
                          cpdb_printer_obj_t   *printer_obj)
 {
   SitPrinter *printer = sit_print_backend_find_printer (backend, printer_obj->name);
@@ -1495,7 +1495,7 @@ set_state_message (SitPrinter *printer)
  * Fills option choices & sets default in sit_option from cpdb_option
  */
 static void
-cpdb_fill_gtk_option (SitPrinterOption    *sit_option,
+cpdb_fill_sit_option (SitPrinterOption    *sit_option,
                       cpdb_option_t       *cpdb_option,
                       cpdb_printer_obj_t  *printer_obj)
 {
@@ -1517,9 +1517,9 @@ cpdb_fill_gtk_option (SitPrinterOption    *sit_option,
       if (g_strcmp0 (cpdb_option->option_name, CPDB_OPTION_JOB_SHEETS) == 0)
         {
           default_val = g_strsplit (cpdb_option->default_value, ",", 2);
-          if (g_strcmp0 (sit_option->name, "gtk-cover-before") == 0)
+          if (g_strcmp0 (sit_option->name, "sit-cover-before") == 0)
             sit_printer_option_set (sit_option, default_val[0]);
-          else if (g_strcmp0 (sit_option->name, "gtk-cover-after") == 0)
+          else if (g_strcmp0 (sit_option->name, "sit-cover-after") == 0)
             sit_printer_option_set (sit_option, default_val[1]);
         }
       else
@@ -1595,10 +1595,10 @@ cpdb_group_translation (cpdb_printer_obj_t *printer_obj,
 }
 
 /*
- * Convert CPDB groups explicitly supported by GTK print dialog
+ * Convert CPDB groups explicitly supported by SIT print dialog
  */
 static gchar *
-get_gtk_group (cpdb_printer_obj_t *printer_obj,
+get_sit_group (cpdb_printer_obj_t *printer_obj,
                const char *group_name)
 {
   if (g_strcmp0 (group_name, CPDB_GROUP_COLOR) == 0)

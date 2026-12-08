@@ -1,4 +1,4 @@
-/* gtkplacesviewrow.h
+/* sitplacesviewrow.h
  *
  * Copyright (C) 2015 Georges Basile Stavracas Neto <georges.stavracas@gmail.com>
  *

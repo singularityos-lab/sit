@@ -25,7 +25,7 @@
 #include <string.h>
 
 /*
- * Progress tracker is small helper for tracking progress through gtk
+ * Progress tracker is small helper for tracking progress through sit
  * animations. It's a simple zero-initable struct, meant to be thrown in a
  * widget's private data without the need for setup or teardown.
  *

@@ -27,7 +27,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssprovider.h"
-#include "gsk/gsksnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageLinear, _sit_css_image_linear, SIT_TYPE_CSS_IMAGE)
 
@@ -141,14 +141,14 @@ sit_css_image_linear_snapshot (SitCssImage *image,
                                double       height)
 {
   SitCssImageLinear *linear = SIT_CSS_IMAGE_LINEAR (image);
-  GskGradientStop *stops;
+  SitGradientStop *stops;
   double angle; /* actual angle of the gradient line in degrees */
   double x, y; /* coordinates of start point */
   double length; /* distance in pixels for 100% */
   double start, end; /* position of first/last point on gradient line - with gradient line being [0, 1] */
   double offset, hint;
   int i, last;
-  GskGradient *gradient;
+  SitGradient *gradient;
 
   if (linear->side)
     {
@@ -194,7 +194,7 @@ sit_css_image_linear_snapshot (SitCssImage *image,
            * get the color of the last color stop
            */
           const SitCssImageLinearColorStop *stop = &linear->color_stops[linear->n_stops - 1];
-          GdkColor color;
+          SitColor color;
 
           sit_css_color_to_color (sit_css_color_value_get_color (stop->color), &color);
 
@@ -202,7 +202,7 @@ sit_css_image_linear_snapshot (SitCssImage *image,
                                   &color,
                                   &GRAPHENE_RECT_INIT (0, 0, width, height));
 
-          gdk_color_finish (&color);
+          sit_color_finish (&color);
           return;
         }
     }
@@ -214,7 +214,7 @@ sit_css_image_linear_snapshot (SitCssImage *image,
 
   offset = start;
   last = -1;
-  stops = g_newa (GskGradientStop, linear->n_stops);
+  stops = g_newa (SitGradientStop, linear->n_stops);
   hint = start;
 
   for (i = 0; i < linear->n_stops; i++)
@@ -273,16 +273,16 @@ sit_css_image_linear_snapshot (SitCssImage *image,
       last = i;
     }
 
-  gradient = gsk_gradient_new ();
+  gradient = sit_gradient_new ();
   for (i = 0; i < linear->n_stops; i++)
-    gsk_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
+    sit_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
 
   if (linear->color_space != SIT_CSS_COLOR_SPACE_SRGB)
     g_warning_once ("Gradient interpolation color spaces are not supported yet");
 
-  gsk_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (linear->color_space));
-  gsk_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (linear->hue_interp));
-  gsk_gradient_set_repeat (gradient, linear->repeating ? GSK_REPEAT_REPEAT : GSK_REPEAT_PAD);
+  sit_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (linear->color_space));
+  sit_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (linear->hue_interp));
+  sit_gradient_set_repeat (gradient, linear->repeating ? SIT_REPEAT_REPEAT : SIT_REPEAT_PAD);
 
   sit_snapshot_add_linear_gradient (
       snapshot,
@@ -292,9 +292,9 @@ sit_css_image_linear_snapshot (SitCssImage *image,
       gradient);
 
   for (i = 0; i < linear->n_stops; i++)
-    gdk_color_finish (&stops[i].color);
+    sit_color_finish (&stops[i].color);
 
-  gsk_gradient_free (gradient);
+  sit_gradient_free (gradient);
 }
 
 static guint

@@ -1,7 +1,7 @@
 /* GTK - The GIMP Toolkit
  * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
  *
- * GTK Calendar Widget
+ * SIT Calendar Widget
  * Copyright (C) 1998 Cesar Miquel, Shawn T. Amundson and Mattias Groenlund
  *
  * This library is free software; you can redistribute it and/or
@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -109,7 +109,7 @@
 #include "sittooltip.h"
 #include "sitprivate.h"
 #include "sitrendericonprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 #include "sitgestureclick.h"
 #include "sitgesturedrag.h"
@@ -268,7 +268,7 @@ static void     sit_calendar_button_press   (SitGestureClick *gesture,
 static gboolean sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
                                                          guint                  keyval,
                                                          guint                  keycode,
-                                                         GdkModifierType        state,
+                                                         SitModifierType        state,
                                                          SitWidget             *widget);
 static void     sit_calendar_focus_controller_focus     (SitEventController    *controller,
                                                          SitWidget             *widget);
@@ -395,7 +395,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * This property gets initially set to the current year.
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -411,7 +411,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * This property gets initially set to the current month.
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -425,7 +425,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * The selected day (as a number between 1 and 31).
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -545,7 +545,7 @@ sit_calendar_class_init (SitCalendarClass *class)
   sit_widget_class_set_css_name (widget_class, I_("calendar"));
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_calendar_drag_prepare (SitDragSource *source,
                            double         x,
                            double         y,
@@ -560,7 +560,7 @@ sit_calendar_drag_prepare (SitDragSource *source,
   g_date_strftime (str, 127, "%x", date);
   g_free (date);
 
-  return gdk_content_provider_new_typed (G_TYPE_STRING, str);
+  return sit_content_provider_new_typed (G_TYPE_STRING, str);
 }
 
 #pragma GCC diagnostic push
@@ -789,7 +789,7 @@ sit_calendar_init (SitCalendar *calendar)
   calendar->focus_row = -1;
   calendar->focus_col = -1;
 
-  target = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY);
+  target = sit_drop_target_new (G_TYPE_STRING, SIT_ACTION_COPY);
   sit_drop_target_set_preload (target, TRUE);
   g_signal_connect (target, "notify::value", G_CALLBACK (sit_calendar_drag_notify_value), calendar);
   g_signal_connect (target, "drop", G_CALLBACK (sit_calendar_drag_drop), calendar);
@@ -1087,7 +1087,7 @@ calendar_select_day_internal (SitCalendar *calendar,
   tm->tm_year = new_year - 1900;
 
   /* Translators: This dictates how the year is displayed in
-   * gtkcalendar widget.  See strftime() manual for the format.
+   * sitcalendar widget.  See strftime() manual for the format.
    * Use only ASCII in the translation.
    *
    * "%Y" is appropriate for most locales.
@@ -1338,7 +1338,7 @@ sit_calendar_scroll_controller_scroll (SitEventControllerScroll *scroll,
   else if (dy > 0)
     calendar_set_month_next (calendar);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 
@@ -1425,20 +1425,20 @@ static gboolean
 sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
                                          guint                  keyval,
                                          guint                  keycode,
-                                         GdkModifierType        state,
+                                         SitModifierType        state,
                                          SitWidget             *widget)
 {
   SitCalendar *calendar = SIT_CALENDAR (widget);
   int return_val;
   int row, col, day;
-  GdkModifierType modifier = GDK_CONTROL_MASK;
+  SitModifierType modifier = SIT_CONTROL_MASK;
 
   return_val = FALSE;
 
   switch (keyval)
     {
-    case GDK_KEY_KP_Left:
-    case GDK_KEY_Left:
+    case SIT_KEY_KP_Left:
+    case SIT_KEY_Left:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[0]))
@@ -1448,8 +1448,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, -1, 0);
       break;
-    case GDK_KEY_KP_Right:
-    case GDK_KEY_Right:
+    case SIT_KEY_KP_Right:
+    case SIT_KEY_Right:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[1]))
@@ -1459,8 +1459,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 1, 0);
       break;
-    case GDK_KEY_KP_Up:
-    case GDK_KEY_Up:
+    case SIT_KEY_KP_Up:
+    case SIT_KEY_Up:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[2]))
@@ -1470,8 +1470,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 0, 1);
       break;
-    case GDK_KEY_KP_Down:
-    case GDK_KEY_Down:
+    case SIT_KEY_KP_Down:
+    case SIT_KEY_Down:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[3]))
@@ -1481,8 +1481,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 0, -1);
       break;
-    case GDK_KEY_KP_Space:
-    case GDK_KEY_space:
+    case SIT_KEY_KP_Space:
+    case SIT_KEY_space:
       row = calendar->focus_row;
       col = calendar->focus_col;
 

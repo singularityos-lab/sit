@@ -54,7 +54,7 @@ typedef enum
   SIT_FILE_CHOOSER_ACTION_SELECT_FOLDER
 } SitFileChooserAction;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_file_chooser_get_type (void) G_GNUC_CONST;
 
 /* GError enumeration for SitFileChooser */
@@ -88,101 +88,101 @@ typedef enum {
   SIT_FILE_CHOOSER_ERROR_INCOMPLETE_HOSTNAME
 } SitFileChooserError;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GQuark sit_file_chooser_error_quark (void);
 
 /* Configuration */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_action          (SitFileChooser       *chooser,
                                                            SitFileChooserAction  action);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitFileChooserAction sit_file_chooser_get_action          (SitFileChooser       *chooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_select_multiple (SitFileChooser       *chooser,
                                                            gboolean              select_multiple);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_get_select_multiple (SitFileChooser       *chooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_create_folders  (SitFileChooser       *chooser,
                                                            gboolean              create_folders);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_get_create_folders  (SitFileChooser       *chooser);
 
 /* Suggested name for the Save-type actions */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_current_name    (SitFileChooser       *chooser,
                                                            const char           *name);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *               sit_file_chooser_get_current_name    (SitFileChooser       *chooser);
 
 /* GFile manipulation */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GFile *              sit_file_chooser_get_file            (SitFileChooser       *chooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_set_file            (SitFileChooser       *chooser,
                                                            GFile                *file,
                                                            GError              **error);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GListModel *         sit_file_chooser_get_files           (SitFileChooser       *chooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_set_current_folder  (SitFileChooser       *chooser,
                                                            GFile                *file,
                                                            GError              **error);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GFile *              sit_file_chooser_get_current_folder  (SitFileChooser       *chooser);
 
 /* List of user selectable filters */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_add_filter          (SitFileChooser       *chooser,
                                                            SitFileFilter        *filter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_remove_filter       (SitFileChooser       *chooser,
                                                            SitFileFilter        *filter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GListModel *         sit_file_chooser_get_filters         (SitFileChooser       *chooser);
 
 /* Current filter */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_filter          (SitFileChooser       *chooser,
                                                            SitFileFilter        *filter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitFileFilter *      sit_file_chooser_get_filter          (SitFileChooser       *chooser);
 
 /* Per-application shortcut folders */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_add_shortcut_folder (SitFileChooser       *chooser,
                                                            GFile                *folder,
                                                            GError              **error);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean             sit_file_chooser_remove_shortcut_folder
                                                           (SitFileChooser       *chooser,
                                                            GFile                *folder,
                                                            GError              **error);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GListModel *         sit_file_chooser_get_shortcut_folders (SitFileChooser      *chooser);
 
 /* Custom widgets */
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_add_choice           (SitFileChooser      *chooser,
                                                             const char          *id,
                                                             const char          *label,
                                                             const char         **options,
                                                             const char         **option_labels);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_remove_choice        (SitFileChooser      *chooser,
                                                             const char          *id);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                 sit_file_chooser_set_choice           (SitFileChooser      *chooser,
                                                             const char          *id,
                                                             const char          *option);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char *         sit_file_chooser_get_choice           (SitFileChooser      *chooser,
                                                             const char          *id);
 

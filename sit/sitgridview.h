@@ -37,55 +37,55 @@ G_BEGIN_DECLS
 typedef struct _SitGridView SitGridView;
 typedef struct _SitGridViewClass SitGridViewClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_grid_view_get_type                          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_grid_view_new                               (SitSelectionModel      *model,
                                                                  SitListItemFactory     *factory);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionModel *
                 sit_grid_view_get_model                         (SitGridView            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_model                         (SitGridView            *self,
                                                                  SitSelectionModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_factory                       (SitGridView            *self,
                                                                  SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *
                 sit_grid_view_get_factory                       (SitGridView            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint           sit_grid_view_get_min_columns                   (SitGridView            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_min_columns                   (SitGridView            *self,
                                                                  guint                   min_columns);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint           sit_grid_view_get_max_columns                   (SitGridView            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_max_columns                   (SitGridView            *self,
                                                                  guint                   max_columns);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_enable_rubberband             (SitGridView            *self,
                                                                  gboolean                enable_rubberband);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_grid_view_get_enable_rubberband             (SitGridView            *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_grid_view_set_tab_behavior                  (SitGridView            *self,
                                                                  SitListTabBehavior      tab_behavior);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListTabBehavior
                 sit_grid_view_get_tab_behavior                  (SitGridView            *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_grid_view_set_single_click_activate         (SitGridView            *self,
                                                                  gboolean                single_click_activate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_grid_view_get_single_click_activate         (SitGridView            *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_grid_view_scroll_to                         (SitGridView            *self,
                                                                  guint                   pos,
                                                                  SitListScrollFlags      flags,

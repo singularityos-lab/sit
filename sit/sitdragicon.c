@@ -27,15 +27,15 @@
 #include "sitcssboxesimplprivate.h"
 #include "sitcssnumbervalueprivate.h"
 
-#include "gdk/gdksurfaceprivate.h"
-#include "gdk/gdkdragsurfacesize.h"
-#include "gsk/gskrendererprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
+#include "sit/display/sitdragsurfacesize.h"
+#include "sit/render/sitrendererprivate.h"
 
 /* for the drag icons */
 #include "sitcolorswatchprivate.h"
 #include "sitimage.h"
 #include "sitlabel.h"
-#include "gsk/gskrendernodepaintableprivate.h"
+#include "sit/render/sitrendernodepaintableprivate.h"
 #include "sittextutilprivate.h"
 
 
@@ -58,8 +58,8 @@ struct _SitDragIcon
 {
   SitWidget parent_instance;
 
-  GdkSurface *surface;
-  GskRenderer *renderer;
+  SitSurface *surface;
+  SitRenderer *renderer;
   SitWidget *child;
 };
 
@@ -86,15 +86,15 @@ G_DEFINE_TYPE_WITH_CODE (SitDragIcon, sit_drag_icon, SIT_TYPE_WIDGET,
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_ROOT,
                                                 sit_drag_icon_root_init))
 
-static GdkDisplay *
+static SitDisplay *
 sit_drag_icon_root_get_display (SitRoot *self)
 {
   SitDragIcon *icon = SIT_DRAG_ICON (self);
 
   if (icon->surface)
-    return gdk_surface_get_display (icon->surface);
+    return sit_surface_get_display (icon->surface);
 
-  return gdk_display_get_default ();
+  return sit_display_get_default ();
 }
 
 static void
@@ -103,7 +103,7 @@ sit_drag_icon_root_init (SitRootInterface *iface)
   iface->get_display = sit_drag_icon_root_get_display;
 }
 
-static GdkSurface *
+static SitSurface *
 sit_drag_icon_native_get_surface (SitNative *native)
 {
   SitDragIcon *icon = SIT_DRAG_ICON (native);
@@ -111,7 +111,7 @@ sit_drag_icon_native_get_surface (SitNative *native)
   return icon->surface;
 }
 
-static GskRenderer *
+static SitRenderer *
 sit_drag_icon_native_get_renderer (SitNative *native)
 {
   SitDragIcon *icon = SIT_DRAG_ICON (native);
@@ -142,7 +142,7 @@ sit_drag_icon_move_resize (SitDragIcon *icon)
   if (icon->surface)
     {
       sit_widget_get_preferred_size (SIT_WIDGET (icon), NULL, &req);
-      gdk_drag_surface_present (GDK_DRAG_SURFACE (icon->surface),
+      sit_drag_surface_present (SIT_DRAG_SURFACE (icon->surface),
                                 MAX (1, req.width),
                                 MAX (1, req.height));
     }
@@ -177,7 +177,7 @@ sit_drag_icon_native_init (SitNativeInterface *iface)
 }
 
 static gboolean
-surface_render (GdkSurface     *surface,
+surface_render (SitSurface     *surface,
                 cairo_region_t *region,
                 SitWidget      *widget)
 {
@@ -186,13 +186,13 @@ surface_render (GdkSurface     *surface,
 }
 
 static void
-surface_compute_size (GdkDragSurface     *surface,
-                      GdkDragSurfaceSize *size,
+surface_compute_size (SitDragSurface     *surface,
+                      SitDragSurfaceSize *size,
                       SitWidget          *widget)
 {
   SitRequisition nat_size;
   sit_widget_get_preferred_size (widget, NULL, &nat_size);
-  gdk_drag_surface_size_set_size (size, nat_size.width, nat_size.height);
+  sit_drag_surface_size_set_size (size, nat_size.width, nat_size.height);
 }
 
 static void
@@ -202,14 +202,14 @@ sit_drag_icon_realize (SitWidget *widget)
 
   g_warn_if_fail (icon->surface != NULL);
 
-  gdk_surface_set_widget (icon->surface, widget);
+  sit_surface_set_widget (icon->surface, widget);
 
   g_signal_connect (icon->surface, "render", G_CALLBACK (surface_render), widget);
   g_signal_connect (icon->surface, "compute-size", G_CALLBACK (surface_compute_size), widget);
 
   SIT_WIDGET_CLASS (sit_drag_icon_parent_class)->realize (widget);
 
-  icon->renderer = gsk_renderer_new_for_surface_full (icon->surface, TRUE);
+  icon->renderer = sit_renderer_new_for_surface_full (icon->surface, TRUE);
 
   sit_native_realize (SIT_NATIVE (icon));
 }
@@ -223,14 +223,14 @@ sit_drag_icon_unrealize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_drag_icon_parent_class)->unrealize (widget);
 
-  gsk_renderer_unrealize (icon->renderer);
+  sit_renderer_unrealize (icon->renderer);
   g_clear_object (&icon->renderer);
 
   if (icon->surface)
     {
       g_signal_handlers_disconnect_by_func (icon->surface, surface_render, widget);
       g_signal_handlers_disconnect_by_func (icon->surface, surface_compute_size, widget);
-      gdk_surface_set_widget (icon->surface, NULL);
+      sit_surface_set_widget (icon->surface, NULL);
     }
 }
 
@@ -255,7 +255,7 @@ sit_drag_icon_unmap (SitWidget *widget)
   g_warn_if_fail (icon->surface != NULL);
   SIT_WIDGET_CLASS (sit_drag_icon_parent_class)->unmap (widget);
   if (icon->surface)
-    gdk_surface_hide (icon->surface);
+    sit_surface_hide (icon->surface);
 
   if (icon->child)
     sit_widget_unmap (icon->child);
@@ -402,7 +402,7 @@ sit_drag_icon_init (SitDragIcon *self)
 
 /**
  * sit_drag_icon_get_for_drag: (constructor)
- * @drag: a `GdkDrag`
+ * @drag: a `SitDragOperation`
  *
  * Gets the `SitDragIcon` in use with @drag.
  *
@@ -412,22 +412,22 @@ sit_drag_icon_init (SitDragIcon *self)
  * Returns: (transfer none): the `SitDragIcon`
  */
 SitWidget *
-sit_drag_icon_get_for_drag (GdkDrag *drag)
+sit_drag_icon_get_for_drag (SitDragOperation *drag)
 {
   static GQuark drag_icon_quark = 0;
   SitWidget *self;
 
-  g_return_val_if_fail (GDK_IS_DRAG (drag), NULL);
+  g_return_val_if_fail (SIT_IS_DRAG_OPERATION (drag), NULL);
 
   if (G_UNLIKELY (drag_icon_quark == 0))
-    drag_icon_quark = g_quark_from_static_string ("-gtk-drag-icon");
+    drag_icon_quark = g_quark_from_static_string ("-sit-drag-icon");
 
   self = g_object_get_qdata (G_OBJECT (drag), drag_icon_quark);
   if (self == NULL)
     {
       self = g_object_new (SIT_TYPE_DRAG_ICON, NULL);
 
-      SIT_DRAG_ICON (self)->surface = g_object_ref (gdk_drag_get_drag_surface (drag));
+      SIT_DRAG_ICON (self)->surface = g_object_ref (sit_drag_operation_get_drag_surface (drag));
 
       g_object_set_qdata_full (G_OBJECT (drag), drag_icon_quark, g_object_ref_sink (self), g_object_unref);
 
@@ -440,8 +440,8 @@ sit_drag_icon_get_for_drag (GdkDrag *drag)
 
 /**
  * sit_drag_icon_set_from_paintable:
- * @drag: a `GdkDrag`
- * @paintable: a `GdkPaintable` to display
+ * @drag: a `SitDragOperation`
+ * @paintable: a `SitPaintable` to display
  * @hot_x: X coordinate of the hotspot
  * @hot_y: Y coordinate of the hotspot
  *
@@ -452,15 +452,15 @@ sit_drag_icon_get_for_drag (GdkDrag *drag)
  * hotspot of the cursor.
  */
 void
-sit_drag_icon_set_from_paintable (GdkDrag      *drag,
-                                  GdkPaintable *paintable,
+sit_drag_icon_set_from_paintable (SitDragOperation      *drag,
+                                  SitPaintable *paintable,
                                   int           hot_x,
                                   int           hot_y)
 {
   SitWidget *icon;
   SitWidget *picture;
 
-  gdk_drag_set_hotspot (drag, hot_x, hot_y);
+  sit_drag_operation_set_hotspot (drag, hot_x, hot_y);
 
   icon = sit_drag_icon_get_for_drag (drag);
 
@@ -523,8 +523,8 @@ sit_drag_icon_get_child (SitDragIcon *self)
  * Creates a widget that can be used as a drag icon for the given
  * @value.
  *
- * Supported types include strings, `GdkRGBA` and `SitTextBuffer`.
- * If GTK does not know how to create a widget for a given value,
+ * Supported types include strings, `SitRGBA` and `SitTextBuffer`.
+ * If SIT does not know how to create a widget for a given value,
  * it will return %NULL.
  *
  * This method is used to set the default drag icon on drag-and-drop
@@ -543,7 +543,7 @@ sit_drag_icon_create_widget_for_value (const GValue *value)
     {
       return sit_label_new (g_value_get_string (value));
     }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_PAINTABLE))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_PAINTABLE))
     {
       SitWidget *image;
 
@@ -552,7 +552,7 @@ sit_drag_icon_create_widget_for_value (const GValue *value)
 
       return image;
     }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_RGBA))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_RGBA))
     {
       SitWidget *swatch;
 
@@ -582,7 +582,7 @@ sit_drag_icon_create_widget_for_value (const GValue *value)
     {
       SitTextBuffer *buffer = g_value_get_object (value);
       SitTextIter start, end;
-      GdkPaintable *paintable;
+      SitPaintable *paintable;
       SitWidget *picture;
 
       if (buffer == NULL || !sit_text_buffer_get_selection_bounds (buffer, &start, &end))
@@ -596,18 +596,18 @@ sit_drag_icon_create_widget_for_value (const GValue *value)
 
       return picture;
     }
-  else if (G_VALUE_HOLDS (value, GSK_TYPE_RENDER_NODE))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_RENDER_NODE))
     {
-      GskRenderNode *node;
-      GdkPaintable *paintable;
+      SitRenderNode *node;
+      SitPaintable *paintable;
       graphene_rect_t bounds;
       SitWidget *image;
 
-      node = gsk_value_get_render_node (value);
+      node = sit_value_get_render_node (value);
       if (node == NULL)
         return NULL;
 
-      gsk_render_node_get_bounds (node, &bounds);
+      sit_render_node_get_bounds (node, &bounds);
       paintable = sit_render_node_paintable_new (node, &bounds);
       image = sit_image_new_from_paintable (paintable);
       sit_image_set_icon_size (SIT_IMAGE (image), SIT_ICON_SIZE_LARGE);

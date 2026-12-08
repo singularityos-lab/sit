@@ -25,9 +25,9 @@
 #include "sitgstpaintableprivate.h"
 
 
-#if GST_GL_HAVE_WINDOW_WAYLAND && GST_GL_HAVE_PLATFORM_EGL && defined (GDK_WINDOWING_WAYLAND)
+#if GST_GL_HAVE_WINDOW_WAYLAND && GST_GL_HAVE_PLATFORM_EGL && defined (SIT_WINDOWING_WAYLAND)
 #define HAVE_GST_WAYLAND_SUPPORT
-#include <gdk/wayland/gdkwayland.h>
+#include <sit/display/wayland/sitwayland.h>
 #include <gst/gl/wayland/gstgldisplay_wayland.h>
 #endif
 
@@ -39,7 +39,7 @@
 
 #include <gst/gl/gstglfuncs.h>
 
-#include <gdk/gdkdmabuffourccprivate.h>
+#include <sit/display/sitdmabuffourccprivate.h>
 #include <gst/allocators/gstdmabuf.h>
 
 enum {
@@ -93,7 +93,7 @@ GST_STATIC_PAD_TEMPLATE ("sink",
 G_DEFINE_TYPE_WITH_CODE (SitGstSink, sit_gst_sink,
     GST_TYPE_VIDEO_SINK,
     GST_DEBUG_CATEGORY_INIT (sit_debug_gst_sink,
-        "gtkgstsink", 0, "SitGstMediaFile Video Sink"));
+        "sitgstsink", 0, "SitGstMediaFile Video Sink"));
 
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
@@ -128,21 +128,21 @@ sit_gst_sink_get_times (GstBaseSink  *bsink,
 
 static void
 add_drm_formats_and_modifiers (GstCaps          *caps,
-                               GdkDmabufFormats *dmabuf_formats)
+                               SitDmabufFormats *dmabuf_formats)
 {
   GValue dmabuf_list = G_VALUE_INIT;
   size_t i;
 
   g_value_init (&dmabuf_list, GST_TYPE_LIST);
 
-  for (i = 0; i < gdk_dmabuf_formats_get_n_formats (dmabuf_formats); i++)
+  for (i = 0; i < sit_dmabuf_formats_get_n_formats (dmabuf_formats); i++)
     {
       GValue value = G_VALUE_INIT;
       gchar *drm_format_string;
       guint32 fmt;
       guint64 mod;
 
-      gdk_dmabuf_formats_get_format (dmabuf_formats, i, &fmt, &mod);
+      sit_dmabuf_formats_get_format (dmabuf_formats, i, &fmt, &mod);
 
       if (mod == DRM_FORMAT_MOD_INVALID)
         continue;
@@ -160,39 +160,39 @@ add_drm_formats_and_modifiers (GstCaps          *caps,
         &dmabuf_list);
 }
 
-static GdkColorState *
+static SitColorState *
 sit_gst_color_state_from_colorimetry (SitGstSink                *self,
                                       const GstVideoColorimetry *colorimetry)
 {
-  GdkCicpParams *params;
-  GdkColorState *color_state;
+  SitCicpParams *params;
+  SitColorState *color_state;
   GError *error = NULL;
 
-  params = gdk_cicp_params_new ();
+  params = sit_cicp_params_new ();
 
   if (colorimetry->primaries == GST_VIDEO_COLOR_PRIMARIES_UNKNOWN)
-    gdk_cicp_params_set_color_primaries (params, 1);
+    sit_cicp_params_set_color_primaries (params, 1);
   else
-    gdk_cicp_params_set_color_primaries (params, gst_video_color_primaries_to_iso (colorimetry->primaries));
+    sit_cicp_params_set_color_primaries (params, gst_video_color_primaries_to_iso (colorimetry->primaries));
 
   if (colorimetry->transfer == GST_VIDEO_TRANSFER_UNKNOWN)
-    gdk_cicp_params_set_transfer_function (params, 13);
+    sit_cicp_params_set_transfer_function (params, 13);
   else
-    gdk_cicp_params_set_transfer_function (params, gst_video_transfer_function_to_iso (colorimetry->transfer));
+    sit_cicp_params_set_transfer_function (params, gst_video_transfer_function_to_iso (colorimetry->transfer));
 
   if (colorimetry->matrix == GST_VIDEO_COLOR_MATRIX_UNKNOWN)
-    gdk_cicp_params_set_matrix_coefficients (params, 6);
+    sit_cicp_params_set_matrix_coefficients (params, 6);
   else
-    gdk_cicp_params_set_matrix_coefficients (params, gst_video_color_matrix_to_iso (colorimetry->matrix));
+    sit_cicp_params_set_matrix_coefficients (params, gst_video_color_matrix_to_iso (colorimetry->matrix));
 
-  gdk_cicp_params_set_range (params, colorimetry->range == GST_VIDEO_COLOR_RANGE_0_255 ? GDK_CICP_RANGE_FULL : GDK_CICP_RANGE_NARROW);
+  sit_cicp_params_set_range (params, colorimetry->range == GST_VIDEO_COLOR_RANGE_0_255 ? SIT_CICP_RANGE_FULL : SIT_CICP_RANGE_NARROW);
 
-  color_state = gdk_cicp_params_build_color_state (params, &error);
+  color_state = sit_cicp_params_build_color_state (params, &error);
   g_object_unref (params);
 
   if (color_state == NULL)
     {
-      GST_ERROR_OBJECT (self, "Could not create GDK colorstate for given colorimetry: %s", error->message);
+      GST_ERROR_OBJECT (self, "Could not create SIT colorstate for given colorimetry: %s", error->message);
       g_clear_error (&error);
     }
 
@@ -209,11 +209,11 @@ sit_gst_sink_get_caps (GstBaseSink *bsink,
   unfiltered = gst_caps_new_empty ();
 
 
-  if (self->gdk_display)
+  if (self->sit_display)
     {
-      GdkDmabufFormats *formats = gdk_display_get_dmabuf_formats (self->gdk_display);
+      SitDmabufFormats *formats = sit_display_get_dmabuf_formats (self->sit_display);
 
-      if (formats && gdk_dmabuf_formats_get_n_formats (formats) > 0)
+      if (formats && sit_dmabuf_formats_get_n_formats (formats) > 0)
         {
           tmp = gst_caps_from_string (DMABUF_TEXTURE_CAPS);
           add_drm_formats_and_modifiers (tmp, formats);
@@ -221,7 +221,7 @@ sit_gst_sink_get_caps (GstBaseSink *bsink,
         }
     }
 
-  if (self->gdk_context)
+  if (self->sit_context)
     {
       tmp = gst_caps_from_string (GL_TEXTURE_CAPS);
       gst_caps_append (unfiltered, tmp);
@@ -277,7 +277,7 @@ sit_gst_sink_set_caps (GstBaseSink *bsink,
         return FALSE;
     }
 
-  g_clear_pointer (&self->color_state, gdk_color_state_unref);
+  g_clear_pointer (&self->color_state, sit_color_state_unref);
   self->color_state = sit_gst_color_state_from_colorimetry (self, &self->v_info.colorimetry);
   if (self->color_state == NULL)
     return FALSE;
@@ -293,7 +293,7 @@ sit_gst_sink_query (GstBaseSink *bsink,
 
   if (GST_QUERY_TYPE (query) == GST_QUERY_CONTEXT &&
       self->gst_display != NULL &&
-      gst_gl_handle_context_query (GST_ELEMENT (self), query, self->gst_display, self->gst_context, self->gst_gdk_context))
+      gst_gl_handle_context_query (GST_ELEMENT (self), query, self->gst_display, self->gst_context, self->gst_sit_context))
     return TRUE;
 
   return GST_BASE_SINK_CLASS (sit_gst_sink_parent_class)->query (bsink, query);
@@ -387,84 +387,84 @@ sit_gst_sink_event (GstBaseSink * bsink, GstEvent * event)
   return ret;
 }
 
-static GdkMemoryFormat
+static SitMemoryFormat
 sit_gst_memory_format_from_video_info (GstVideoInfo *info)
 {
 #define IS_PREMULTIPLIED(_info) (GST_VIDEO_INFO_FLAGS (_info) & GST_VIDEO_FLAG_PREMULTIPLIED_ALPHA)
   switch ((guint) GST_VIDEO_INFO_FORMAT (info))
   {
     case GST_VIDEO_FORMAT_BGRA:
-      return IS_PREMULTIPLIED (info) ? GDK_MEMORY_B8G8R8A8_PREMULTIPLIED : GDK_MEMORY_B8G8R8A8;
+      return IS_PREMULTIPLIED (info) ? SIT_MEMORY_B8G8R8A8_PREMULTIPLIED : SIT_MEMORY_B8G8R8A8;
     case GST_VIDEO_FORMAT_ARGB:
-      return IS_PREMULTIPLIED (info) ? GDK_MEMORY_A8R8G8B8_PREMULTIPLIED : GDK_MEMORY_A8R8G8B8;
+      return IS_PREMULTIPLIED (info) ? SIT_MEMORY_A8R8G8B8_PREMULTIPLIED : SIT_MEMORY_A8R8G8B8;
     case GST_VIDEO_FORMAT_RGBA:
-      return IS_PREMULTIPLIED (info) ? GDK_MEMORY_R8G8B8A8_PREMULTIPLIED : GDK_MEMORY_R8G8B8A8;
+      return IS_PREMULTIPLIED (info) ? SIT_MEMORY_R8G8B8A8_PREMULTIPLIED : SIT_MEMORY_R8G8B8A8;
     case GST_VIDEO_FORMAT_ABGR:
-      return IS_PREMULTIPLIED (info) ? GDK_MEMORY_A8B8G8R8_PREMULTIPLIED : GDK_MEMORY_A8B8G8R8;
+      return IS_PREMULTIPLIED (info) ? SIT_MEMORY_A8B8G8R8_PREMULTIPLIED : SIT_MEMORY_A8B8G8R8;
     case GST_VIDEO_FORMAT_RGB:
-      return GDK_MEMORY_R8G8B8;
+      return SIT_MEMORY_R8G8B8;
     case GST_VIDEO_FORMAT_BGR:
-      return GDK_MEMORY_B8G8R8;
+      return SIT_MEMORY_B8G8R8;
     case GST_VIDEO_FORMAT_NV12:
-      return GDK_MEMORY_G8_B8R8_420;
+      return SIT_MEMORY_G8_B8R8_420;
     case GST_VIDEO_FORMAT_NV21:
-      return GDK_MEMORY_G8_R8B8_420;
+      return SIT_MEMORY_G8_R8B8_420;
     case GST_VIDEO_FORMAT_NV16:
-      return GDK_MEMORY_G8_B8R8_422;
+      return SIT_MEMORY_G8_B8R8_422;
     case GST_VIDEO_FORMAT_NV61:
-      return GDK_MEMORY_G8_R8B8_422;
+      return SIT_MEMORY_G8_R8B8_422;
     case GST_VIDEO_FORMAT_NV24:
-      return GDK_MEMORY_G8_B8R8_444;
+      return SIT_MEMORY_G8_B8R8_444;
     case GST_VIDEO_FORMAT_P010_10LE:
     case GST_VIDEO_FORMAT_P010_10BE:
-      return GDK_MEMORY_G10X6_B10X6R10X6_420;
+      return SIT_MEMORY_G10X6_B10X6R10X6_420;
     case GST_VIDEO_FORMAT_P012_LE:
     case GST_VIDEO_FORMAT_P012_BE:
-      return GDK_MEMORY_G12X4_B12X4R12X4_420;
+      return SIT_MEMORY_G12X4_B12X4R12X4_420;
     case GST_VIDEO_FORMAT_P016_LE:
     case GST_VIDEO_FORMAT_P016_BE:
-      return GDK_MEMORY_G16_B16R16_420;
+      return SIT_MEMORY_G16_B16R16_420;
     case GST_VIDEO_FORMAT_YUV9:
-      return GDK_MEMORY_G8_B8_R8_410;
+      return SIT_MEMORY_G8_B8_R8_410;
     case GST_VIDEO_FORMAT_YVU9:
-      return GDK_MEMORY_G8_R8_B8_410;
+      return SIT_MEMORY_G8_R8_B8_410;
     case GST_VIDEO_FORMAT_Y41B:
-      return GDK_MEMORY_G8_B8_R8_411;
+      return SIT_MEMORY_G8_B8_R8_411;
     case GST_VIDEO_FORMAT_I420:
-      return GDK_MEMORY_G8_B8_R8_420;
+      return SIT_MEMORY_G8_B8_R8_420;
     case GST_VIDEO_FORMAT_YV12:
-      return GDK_MEMORY_G8_R8_B8_420;
+      return SIT_MEMORY_G8_R8_B8_420;
     case GST_VIDEO_FORMAT_Y42B:
-      return GDK_MEMORY_G8_B8_R8_422;
+      return SIT_MEMORY_G8_B8_R8_422;
     case GST_VIDEO_FORMAT_Y444:
-      return GDK_MEMORY_G8_B8_R8_444;
+      return SIT_MEMORY_G8_B8_R8_444;
     case GST_VIDEO_FORMAT_YUY2:
-      return GDK_MEMORY_G8B8G8R8_422;
+      return SIT_MEMORY_G8B8G8R8_422;
     case GST_VIDEO_FORMAT_YVYU:
-      return GDK_MEMORY_G8R8G8B8_422;
+      return SIT_MEMORY_G8R8G8B8_422;
     case GST_VIDEO_FORMAT_UYVY:
-      return GDK_MEMORY_B8G8R8G8_422;
+      return SIT_MEMORY_B8G8R8G8_422;
     case GST_VIDEO_FORMAT_VYUY:
-      return GDK_MEMORY_R8G8B8G8_422;
+      return SIT_MEMORY_R8G8B8G8_422;
     case GST_VIDEO_FORMAT_I420_10LE:
-      return GDK_MEMORY_X6G10_X6B10_X6R10_420;
+      return SIT_MEMORY_X6G10_X6B10_X6R10_420;
     case GST_VIDEO_FORMAT_I422_10LE:
-      return GDK_MEMORY_X6G10_X6B10_X6R10_422;
+      return SIT_MEMORY_X6G10_X6B10_X6R10_422;
     case GST_VIDEO_FORMAT_Y444_10LE:
-      return GDK_MEMORY_X6G10_X6B10_X6R10_444;
+      return SIT_MEMORY_X6G10_X6B10_X6R10_444;
     case GST_VIDEO_FORMAT_I420_12LE:
-      return GDK_MEMORY_X4G12_X4B12_X4R12_420;
+      return SIT_MEMORY_X4G12_X4B12_X4R12_420;
     case GST_VIDEO_FORMAT_I422_12LE:
-      return GDK_MEMORY_X4G12_X4B12_X4R12_422;
+      return SIT_MEMORY_X4G12_X4B12_X4R12_422;
     case GST_VIDEO_FORMAT_Y444_12LE:
-      return GDK_MEMORY_X4G12_X4B12_X4R12_444;
+      return SIT_MEMORY_X4G12_X4B12_X4R12_444;
     case GST_VIDEO_FORMAT_Y444_16LE:
-      return GDK_MEMORY_G16_B16_R16_444;
+      return SIT_MEMORY_G16_B16_R16_444;
     default:
       if (GST_VIDEO_INFO_HAS_ALPHA (info))
-        return IS_PREMULTIPLIED (info) ? GDK_MEMORY_R8G8B8A8_PREMULTIPLIED : GDK_MEMORY_R8G8B8A8;
+        return IS_PREMULTIPLIED (info) ? SIT_MEMORY_R8G8B8A8_PREMULTIPLIED : SIT_MEMORY_R8G8B8A8;
       else
-        return GDK_MEMORY_R8G8B8;
+        return SIT_MEMORY_R8G8B8;
   }
 #undef IS_PREMULTIPLIED
 }
@@ -487,7 +487,7 @@ sit_gst_sink_maybe_replace_frame (SitGstSink     *self,
   GstBuffer *tmp_buffer = NULL;
   GstVideoFrame *tmp_frame;
 
-  /* Buffer is contiguous, GTK can use it */
+  /* Buffer is contiguous, SIT can use it */
   if (gst_buffer_n_memory (frame->buffer) == 1)
     return frame;
 
@@ -572,7 +572,7 @@ sit_gst_sink_maybe_replace_frame (SitGstSink     *self,
   return tmp_frame;
 }
 
-static GdkTexture *
+static SitTexture *
 sit_gst_sink_texture_from_buffer (SitGstSink      *self,
                                   GstBuffer       *buffer,
                                   double          *pixel_aspect_ratio,
@@ -580,7 +580,7 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
 {
   GstVideoFrame *frame = g_new (GstVideoFrame, 1);
   GstMemory *mem;
-  GdkTexture *texture;
+  SitTexture *texture;
 
   viewport->origin.x = 0;
   viewport->origin.y = 0;
@@ -592,7 +592,7 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
   if (gst_is_dmabuf_memory (mem) &&
       self->drm_info.drm_fourcc != DRM_FORMAT_INVALID)
     {
-      GdkDmabufTextureBuilder *builder = NULL;
+      SitDmabufTextureBuilder *builder = NULL;
       const GstVideoMeta *vmeta = gst_buffer_get_video_meta (buffer);
       GError *error = NULL;
       int i;
@@ -602,15 +602,15 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
 
       g_return_val_if_fail (vmeta, NULL);
 
-      builder = gdk_dmabuf_texture_builder_new ();
-      gdk_dmabuf_texture_builder_set_display (builder, self->gdk_display);
-      gdk_dmabuf_texture_builder_set_fourcc (builder, self->drm_info.drm_fourcc);
-      gdk_dmabuf_texture_builder_set_modifier (builder, self->drm_info.drm_modifier);
-      gdk_dmabuf_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, vmeta->width));
-      gdk_dmabuf_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, vmeta->height));
-      gdk_dmabuf_texture_builder_set_n_planes (builder, vmeta->n_planes);
-      gdk_dmabuf_texture_builder_set_color_state (builder, self->color_state);
-      gdk_dmabuf_texture_builder_set_premultiplied (builder, GST_VIDEO_INFO_FLAGS (&self->v_info) & GST_VIDEO_FLAG_PREMULTIPLIED_ALPHA);
+      builder = sit_dmabuf_texture_builder_new ();
+      sit_dmabuf_texture_builder_set_display (builder, self->sit_display);
+      sit_dmabuf_texture_builder_set_fourcc (builder, self->drm_info.drm_fourcc);
+      sit_dmabuf_texture_builder_set_modifier (builder, self->drm_info.drm_modifier);
+      sit_dmabuf_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, vmeta->width));
+      sit_dmabuf_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, vmeta->height));
+      sit_dmabuf_texture_builder_set_n_planes (builder, vmeta->n_planes);
+      sit_dmabuf_texture_builder_set_color_state (builder, self->color_state);
+      sit_dmabuf_texture_builder_set_premultiplied (builder, GST_VIDEO_INFO_FLAGS (&self->v_info) & GST_VIDEO_FLAG_PREMULTIPLIED_ALPHA);
 
       for (i = 0; i < vmeta->n_planes; i++)
         {
@@ -630,12 +630,12 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
 
           mem = gst_buffer_peek_memory (buffer, mem_idx);
 
-          gdk_dmabuf_texture_builder_set_fd (builder, i, gst_dmabuf_memory_get_fd (mem));
-          gdk_dmabuf_texture_builder_set_offset (builder, i, mem->offset + skip);
-          gdk_dmabuf_texture_builder_set_stride (builder, i, vmeta->stride[i]);
+          sit_dmabuf_texture_builder_set_fd (builder, i, gst_dmabuf_memory_get_fd (mem));
+          sit_dmabuf_texture_builder_set_offset (builder, i, mem->offset + skip);
+          sit_dmabuf_texture_builder_set_stride (builder, i, vmeta->stride[i]);
         }
 
-      texture = gdk_dmabuf_texture_builder_build (builder,
+      texture = sit_dmabuf_texture_builder_build (builder,
                                                   (GDestroyNotify) gst_buffer_unref,
                                                   gst_buffer_ref (buffer),
                                                   &error);
@@ -654,28 +654,28 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
            gst_video_frame_map (frame, &self->v_info, buffer, GST_MAP_READ | GST_MAP_GL))
     {
       GstGLSyncMeta *sync_meta;
-      GdkGLTextureBuilder *builder;
+      SitGLTextureBuilder *builder;
 
       sync_meta = gst_buffer_get_gl_sync_meta (buffer);
       if (sync_meta)
         gst_gl_sync_meta_set_sync_point (sync_meta, self->gst_context);
 
-      /* Note: using the gdk_context here is a (harmless) lie,
+      /* Note: using the sit_context here is a (harmless) lie,
        * since the texture really originates in the gst_context.
-       * But that is not a GdkGLContext. It is harmless, because
-       * we are never using the texture in the gdk_context, so we
+       * But that is not a SitGLContext. It is harmless, because
+       * we are never using the texture in the sit_context, so we
        * never make the (erroneous) decision to ignore the sync.
        */
-      builder = gdk_gl_texture_builder_new ();
-      gdk_gl_texture_builder_set_context (builder, self->gdk_context);
-      gdk_gl_texture_builder_set_format (builder, sit_gst_memory_format_from_video_info (&frame->info));
-      gdk_gl_texture_builder_set_id (builder, *(guint *) frame->data[0]);
-      gdk_gl_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, frame->info.width));
-      gdk_gl_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, frame->info.height));
-      gdk_gl_texture_builder_set_sync (builder, sync_meta ? sync_meta->data : NULL);
-      gdk_gl_texture_builder_set_color_state (builder, self->color_state);
+      builder = sit_gl_texture_builder_new ();
+      sit_gl_texture_builder_set_context (builder, self->sit_context);
+      sit_gl_texture_builder_set_format (builder, sit_gst_memory_format_from_video_info (&frame->info));
+      sit_gl_texture_builder_set_id (builder, *(guint *) frame->data[0]);
+      sit_gl_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, frame->info.width));
+      sit_gl_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, frame->info.height));
+      sit_gl_texture_builder_set_sync (builder, sync_meta ? sync_meta->data : NULL);
+      sit_gl_texture_builder_set_color_state (builder, self->color_state);
 
-      texture = gdk_gl_texture_builder_build (builder,
+      texture = sit_gl_texture_builder_build (builder,
                                               (GDestroyNotify) video_frame_free,
                                               frame);
 
@@ -685,7 +685,7 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
     }
   else if (gst_video_frame_map (frame, &self->v_info, buffer, GST_MAP_READ))
     {
-      GdkMemoryTextureBuilder *builder;
+      SitMemoryTextureBuilder *builder;
       GBytes *bytes;
       gsize i;
 
@@ -698,19 +698,19 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
                                           (GDestroyNotify) video_frame_free,
                                           frame);
 
-      builder = gdk_memory_texture_builder_new ();
-      gdk_memory_texture_builder_set_format (builder, sit_gst_memory_format_from_video_info (&frame->info));
-      gdk_memory_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, frame->info.width));
-      gdk_memory_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, frame->info.height));
-      gdk_memory_texture_builder_set_color_state (builder, self->color_state);
-      gdk_memory_texture_builder_set_bytes (builder, bytes);
+      builder = sit_memory_texture_builder_new ();
+      sit_memory_texture_builder_set_format (builder, sit_gst_memory_format_from_video_info (&frame->info));
+      sit_memory_texture_builder_set_width (builder, ROUND_UP_WIDTH (&self->v_info, frame->info.width));
+      sit_memory_texture_builder_set_height (builder, ROUND_UP_HEIGHT (&self->v_info, frame->info.height));
+      sit_memory_texture_builder_set_color_state (builder, self->color_state);
+      sit_memory_texture_builder_set_bytes (builder, bytes);
       for (i = 0; i < frame->info.finfo->n_planes; i++)
         {
-          gdk_memory_texture_builder_set_offset (builder, i, frame->info.offset[i]);
-          gdk_memory_texture_builder_set_stride_for_plane (builder, i, frame->info.stride[i]);
+          sit_memory_texture_builder_set_offset (builder, i, frame->info.offset[i]);
+          sit_memory_texture_builder_set_stride_for_plane (builder, i, frame->info.stride[i]);
         }
 
-      texture = gdk_memory_texture_builder_build (builder);
+      texture = sit_memory_texture_builder_build (builder);
       g_object_unref (builder);
       g_bytes_unref (bytes);
 
@@ -731,7 +731,7 @@ sit_gst_sink_show_frame (GstVideoSink *vsink,
                          GstBuffer    *buf)
 {
   SitGstSink *self;
-  GdkTexture *texture;
+  SitTexture *texture;
   double pixel_aspect_ratio;
   graphene_rect_t viewport;
 
@@ -760,27 +760,27 @@ sit_gst_sink_show_frame (GstVideoSink *vsink,
 static gboolean
 sit_gst_sink_initialize_gl (SitGstSink *self)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
   GError *error = NULL;
   GstGLPlatform platform = GST_GL_PLATFORM_NONE;
   GstGLAPI gl_api = GST_GL_API_NONE;
   guintptr gl_handle = 0;
   gboolean succeeded = FALSE;
 
-  display = gdk_gl_context_get_display (self->gdk_context);
+  display = sit_gl_context_get_display (self->sit_context);
 
-  gdk_gl_context_make_current (self->gdk_context);
+  sit_gl_context_make_current (self->sit_context);
 
 #ifdef HAVE_GST_X11_SUPPORT
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-  if (GDK_IS_X11_DISPLAY (display))
+  if (SIT_IS_X11_DISPLAY (display))
     {
       gpointer display_ptr;
 
 #if GST_GL_HAVE_PLATFORM_EGL
-      display_ptr = gdk_x11_display_get_egl_display (display);
+      display_ptr = sit_x11_display_get_egl_display (display);
       if (display_ptr)
         {
           GST_DEBUG_OBJECT (self, "got EGL on X11!");
@@ -793,7 +793,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
         {
           GST_DEBUG_OBJECT (self, "got GLX on X11!");
           platform = GST_GL_PLATFORM_GLX;
-          display_ptr = gdk_x11_display_get_xdisplay (display);
+          display_ptr = sit_x11_display_get_xdisplay (display);
           self->gst_display = GST_GL_DISPLAY (gst_gl_display_x11_new_with_display (display_ptr));
         }
 #endif
@@ -803,11 +803,11 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
       if (gl_handle)
         {
-          self->gst_gdk_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
+          self->gst_sit_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
         }
       else
         {
-          GST_ERROR_OBJECT (self, "Failed to get handle from GdkGLContext");
+          GST_ERROR_OBJECT (self, "Failed to get handle from SitGLContext");
           return FALSE;
         }
     }
@@ -817,7 +817,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 #endif
 #ifdef HAVE_GST_WAYLAND_SUPPORT
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     {
       platform = GST_GL_PLATFORM_EGL;
 
@@ -830,49 +830,49 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         {
           struct wl_display *wayland_display;
 
-          wayland_display = gdk_wayland_display_get_wl_display (display);
+          wayland_display = sit_wayland_display_get_wl_display (display);
           self->gst_display = GST_GL_DISPLAY (gst_gl_display_wayland_new_with_display (wayland_display));
-          self->gst_gdk_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
+          self->gst_sit_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
         }
       else
         {
-          GST_ERROR_OBJECT (self, "Failed to get handle from GdkGLContext, not using Wayland EGL");
+          GST_ERROR_OBJECT (self, "Failed to get handle from SitGLContext, not using Wayland EGL");
           return FALSE;
         }
     }
   else
 #endif
     {
-      GST_INFO_OBJECT (self, "Unsupported GDK display %s for GL", G_OBJECT_TYPE_NAME (display));
+      GST_INFO_OBJECT (self, "Unsupported SIT display %s for GL", G_OBJECT_TYPE_NAME (display));
       return FALSE;
     }
 
-  g_assert (self->gst_gdk_context != NULL);
+  g_assert (self->gst_sit_context != NULL);
 
-  gst_gl_context_activate (self->gst_gdk_context, TRUE);
+  gst_gl_context_activate (self->gst_sit_context, TRUE);
 
-  if (!gst_gl_context_fill_info (self->gst_gdk_context, &error))
+  if (!gst_gl_context_fill_info (self->gst_sit_context, &error))
     {
-      GST_ERROR_OBJECT (self, "failed to retrieve GDK context info: %s", error->message);
+      GST_ERROR_OBJECT (self, "failed to retrieve SIT context info: %s", error->message);
       g_clear_error (&error);
-      g_clear_object (&self->gst_gdk_context);
+      g_clear_object (&self->gst_sit_context);
       g_clear_object (&self->gst_display);
 
       return FALSE;
     }
   else
     {
-      gdk_gl_context_clear_current ();
-      gst_gl_context_activate (self->gst_gdk_context, FALSE);
+      sit_gl_context_clear_current ();
+      gst_gl_context_activate (self->gst_sit_context, FALSE);
     }
 
-  succeeded = gst_gl_display_create_context (self->gst_display, self->gst_gdk_context, &self->gst_context, &error);
+  succeeded = gst_gl_display_create_context (self->gst_display, self->gst_sit_context, &self->gst_context, &error);
 
   if (!succeeded)
     {
       GST_ERROR_OBJECT (self, "Couldn't create GL context: %s", error->message);
       g_error_free (error);
-      g_clear_object (&self->gst_gdk_context);
+      g_clear_object (&self->gst_sit_context);
       g_clear_object (&self->gst_display);
     }
 
@@ -897,14 +897,14 @@ sit_gst_sink_set_property (GObject      *object,
       break;
 
     case PROP_GL_CONTEXT:
-      self->gdk_context = g_value_dup_object (value);
-      if (self->gdk_context != NULL && !sit_gst_sink_initialize_gl (self))
-        g_clear_object (&self->gdk_context);
-      self->uses_gl = self->gdk_context != NULL;
+      self->sit_context = g_value_dup_object (value);
+      if (self->sit_context != NULL && !sit_gst_sink_initialize_gl (self))
+        g_clear_object (&self->sit_context);
+      self->uses_gl = self->sit_context != NULL;
       break;
 
     case PROP_DISPLAY:
-      self->gdk_display = g_value_dup_object (value);
+      self->sit_display = g_value_dup_object (value);
       break;
 
     default:
@@ -928,11 +928,11 @@ sit_gst_sink_get_property (GObject    *object,
       break;
 
     case PROP_GL_CONTEXT:
-      g_value_set_object (value, self->gdk_context);
+      g_value_set_object (value, self->sit_context);
       break;
 
     case PROP_DISPLAY:
-      g_value_set_object (value, self->gdk_display);
+      g_value_set_object (value, self->sit_display);
       break;
 
     case PROP_USES_GL:
@@ -950,13 +950,13 @@ sit_gst_sink_dispose (GObject *object)
 {
   SitGstSink *self = SIT_GST_SINK (object);
 
-  g_clear_pointer (&self->color_state, gdk_color_state_unref);
+  g_clear_pointer (&self->color_state, sit_color_state_unref);
   g_clear_object (&self->paintable);
   g_clear_object (&self->gst_context);
-  g_clear_object (&self->gst_gdk_context);
+  g_clear_object (&self->gst_sit_context);
   g_clear_object (&self->gst_display);
-  g_clear_object (&self->gdk_context);
-  g_clear_object (&self->gdk_display);
+  g_clear_object (&self->sit_context);
+  g_clear_object (&self->sit_display);
   g_clear_object (&self->pool);
 
   G_OBJECT_CLASS (sit_gst_sink_parent_class)->dispose (object);
@@ -996,16 +996,16 @@ sit_gst_sink_class_init (SitGstSinkClass * klass)
   /**
    * SitGstSink:gl-context:
    *
-   * The #GdkGLContext to use for GL rendering.
+   * The #SitGLContext to use for GL rendering.
    */
   properties[PROP_GL_CONTEXT] =
     g_param_spec_object ("gl-context", NULL, NULL,
-                         GDK_TYPE_GL_CONTEXT,
+                         SIT_TYPE_GL_CONTEXT,
                          G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
   properties[PROP_DISPLAY] =
     g_param_spec_object ("display", NULL, NULL,
-                         GDK_TYPE_DISPLAY,
+                         SIT_TYPE_DISPLAY,
                          G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
   properties[PROP_USES_GL] =

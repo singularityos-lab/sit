@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2003.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -74,10 +74,10 @@ typedef enum
   SIT_BUTTONS_OK_CANCEL
 } SitButtonsType;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_message_dialog_get_type (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_message_dialog_new      (SitWindow      *parent,
                                         SitDialogFlags  flags,
                                         SitMessageType  type,
@@ -85,7 +85,7 @@ SitWidget* sit_message_dialog_new      (SitWindow      *parent,
                                         const char     *message_format,
                                         ...) G_GNUC_PRINTF (5, 6);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget* sit_message_dialog_new_with_markup   (SitWindow      *parent,
                                                  SitDialogFlags  flags,
                                                  SitMessageType  type,
@@ -93,21 +93,21 @@ SitWidget* sit_message_dialog_new_with_markup   (SitWindow      *parent,
                                                  const char     *message_format,
                                                  ...) G_GNUC_PRINTF (5, 6);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_message_dialog_set_markup  (SitMessageDialog *message_dialog,
                                            const char       *str);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_message_dialog_format_secondary_text (SitMessageDialog *message_dialog,
                                                      const char       *message_format,
                                                      ...) G_GNUC_PRINTF (2, 3);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_message_dialog_format_secondary_markup (SitMessageDialog *message_dialog,
                                                        const char       *message_format,
                                                        ...) G_GNUC_PRINTF (2, 3);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *sit_message_dialog_get_message_area (SitMessageDialog *message_dialog);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitMessageDialog, g_object_unref)

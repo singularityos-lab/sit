@@ -25,7 +25,7 @@
 #include "sitgesturedrag.h"
 #include "sitgizmoprivate.h"
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitnativeprivate.h"
 #include "sitprivatetypebuiltins.h"
 #include "sitrendericonprivate.h"
@@ -33,8 +33,8 @@
 #include "sitwindowprivate.h"
 #include "sitprivate.h"
 
-#include "gdk/gdksurfaceprivate.h"
-#include "gsk/gskrendererprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
+#include "sit/render/sitrendererprivate.h"
 
 enum {
   DRAG_STARTED,
@@ -47,13 +47,13 @@ struct _SitTextHandle
 {
   SitWidget parent_instance;
 
-  GdkSurface *surface;
-  GskRenderer *renderer;
+  SitSurface *surface;
+  SitRenderer *renderer;
   SitEventController *controller;
   SitWidget *controller_widget;
   SitWidget *contents;
 
-  GdkRectangle pointing_to;
+  SitRectangle pointing_to;
   SitBorder border;
   int dx;
   int dy;
@@ -87,13 +87,13 @@ G_DEFINE_TYPE_WITH_CODE (SitTextHandle, sit_text_handle, SIT_TYPE_WIDGET,
 
 static guint signals[LAST_SIGNAL] = { 0 };
 
-static GdkSurface *
+static SitSurface *
 sit_text_handle_native_get_surface (SitNative *native)
 {
   return SIT_TEXT_HANDLE (native)->surface;
 }
 
-static GskRenderer *
+static SitRenderer *
 sit_text_handle_native_get_renderer (SitNative *native)
 {
   return SIT_TEXT_HANDLE (native)->renderer;
@@ -131,8 +131,8 @@ static void
 sit_text_handle_present_surface (SitTextHandle *handle)
 {
   SitWidget *widget = SIT_WIDGET (handle);
-  GdkPopupLayout *layout;
-  GdkRectangle rect;
+  SitPopupLayout *layout;
+  SitRectangle rect;
   SitRequisition req;
   SitWidget *parent;
   SitNative *native;
@@ -166,15 +166,15 @@ sit_text_handle_present_surface (SitTextHandle *handle)
             sit_widget_get_direction (widget) != SIT_TEXT_DIR_RTL))
     rect.x -= rect.width;
 
-  layout = gdk_popup_layout_new (&rect,
-                                 GDK_GRAVITY_SOUTH,
-                                 GDK_GRAVITY_NORTH);
+  layout = sit_popup_layout_new (&rect,
+                                 SIT_GRAVITY_SOUTH,
+                                 SIT_GRAVITY_NORTH);
 
-  gdk_popup_present (GDK_POPUP (handle->surface),
+  sit_popup_present (SIT_POPUP (handle->surface),
                      MAX (req.width, 1),
                      MAX (req.height, 1),
                      layout);
-  gdk_popup_layout_unref (layout);
+  sit_popup_layout_unref (layout);
 }
 
 void
@@ -211,7 +211,7 @@ sit_text_handle_native_interface_init (SitNativeInterface *iface)
 }
 
 static gboolean
-surface_render (GdkSurface     *surface,
+surface_render (SitSurface     *surface,
                 cairo_region_t *region,
                 SitTextHandle  *handle)
 {
@@ -224,7 +224,7 @@ surface_mapped_changed (SitWidget *widget)
 {
   SitTextHandle *handle = SIT_TEXT_HANDLE (widget);
 
-  sit_widget_set_visible (widget, gdk_surface_get_mapped (handle->surface));
+  sit_widget_set_visible (widget, sit_surface_get_mapped (handle->surface));
 }
 
 static void
@@ -245,18 +245,18 @@ static void
 sit_text_handle_realize (SitWidget *widget)
 {
   SitTextHandle *handle = SIT_TEXT_HANDLE (widget);
-  GdkSurface *parent_surface;
+  SitSurface *parent_surface;
   SitWidget *parent;
   cairo_region_t *region;
 
   parent = sit_widget_get_parent (widget);
   parent_surface = sit_native_get_surface (sit_widget_get_native (parent));
 
-  handle->surface = gdk_surface_new_popup (parent_surface, FALSE);
-  gdk_surface_set_widget (handle->surface, widget);
+  handle->surface = sit_surface_new_popup (parent_surface, FALSE);
+  sit_surface_set_widget (handle->surface, widget);
 
   region = cairo_region_create ();
-  gdk_surface_set_input_region (handle->surface, region);
+  sit_surface_set_input_region (handle->surface, region);
   cairo_region_destroy (region);
 
   g_signal_connect_swapped (handle->surface, "notify::mapped",
@@ -265,7 +265,7 @@ sit_text_handle_realize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_text_handle_parent_class)->realize (widget);
 
-  handle->renderer = gsk_renderer_new_for_surface_full (handle->surface, TRUE);
+  handle->renderer = sit_renderer_new_for_surface_full (handle->surface, TRUE);
 
   sit_native_realize (SIT_NATIVE (handle));
 }
@@ -279,14 +279,14 @@ sit_text_handle_unrealize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_text_handle_parent_class)->unrealize (widget);
 
-  gsk_renderer_unrealize (handle->renderer);
+  sit_renderer_unrealize (handle->renderer);
   g_clear_object (&handle->renderer);
 
   g_signal_handlers_disconnect_by_func (handle->surface, surface_render, widget);
   g_signal_handlers_disconnect_by_func (handle->surface, surface_mapped_changed, widget);
 
-  gdk_surface_set_widget (handle->surface, NULL);
-  g_clear_pointer (&handle->surface, gdk_surface_destroy);
+  sit_surface_set_widget (handle->surface, NULL);
+  g_clear_pointer (&handle->surface, sit_surface_destroy);
 }
 
 static void
@@ -361,7 +361,7 @@ sit_text_handle_unmap (SitWidget *widget)
   handle->surface_transform_changed_cb = 0;
 
   SIT_WIDGET_CLASS (sit_text_handle_parent_class)->unmap (widget);
-  gdk_surface_hide (handle->surface);
+  sit_surface_hide (handle->surface);
 
   if (handle->controller_widget)
     {
@@ -401,12 +401,12 @@ sit_text_handle_class_init (SitTextHandleClass *klass)
                   G_OBJECT_CLASS_TYPE (object_class),
                   G_SIGNAL_RUN_LAST, 0,
                   NULL, NULL,
-                  _gdk_marshal_VOID__INT_INT,
+                  _sit_display_marshal_VOID__INT_INT,
                   G_TYPE_NONE, 2,
                   G_TYPE_INT, G_TYPE_INT);
   g_signal_set_va_marshaller (signals[HANDLE_DRAGGED],
                               G_OBJECT_CLASS_TYPE (object_class),
-                              _gdk_marshal_VOID__INT_INTv);
+                              _sit_display_marshal_VOID__INT_INTv);
 
   signals[DRAG_STARTED] =
     g_signal_new (I_("drag-started"),
@@ -520,7 +520,7 @@ handle_drag_end (SitGestureDrag *gesture,
                  double          offset_y,
                  SitTextHandle  *handle)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitEventSequenceState state;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -609,7 +609,7 @@ sit_text_handle_get_role (SitTextHandle *handle)
 
 void
 sit_text_handle_set_position (SitTextHandle      *handle,
-                              const GdkRectangle *rect)
+                              const SitRectangle *rect)
 {
   g_return_if_fail (SIT_IS_TEXT_HANDLE (handle));
 

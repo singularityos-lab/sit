@@ -29,17 +29,17 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_MULTI_SORTER             (sit_multi_sorter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitMultiSorter, sit_multi_sorter, SIT, MULTI_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMultiSorter *        sit_multi_sorter_new                    (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_multi_sorter_append                 (SitMultiSorter         *self,
                                                                  SitSorter              *sorter);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_multi_sorter_remove                 (SitMultiSorter         *self,
                                                                  guint                   position);
 

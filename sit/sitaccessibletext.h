@@ -31,7 +31,7 @@ G_BEGIN_DECLS
  *
  * Since: 4.14
  */
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 G_DECLARE_INTERFACE (SitAccessibleText, sit_accessible_text, SIT, ACCESSIBLE_TEXT, SitAccessible)
 
 /**
@@ -211,7 +211,7 @@ struct _SitAccessibleTextInterface
    * It is left to the implementation to determine the serialization format
    * of the value to a string.
    *
-   * GTK provides support for various text attribute names and values, but
+   * SIT provides support for various text attribute names and values, but
    * implementations of this interface are free to add their own attributes.
    *
    * If this function returns true, `n_ranges` will be set to a value
@@ -248,7 +248,7 @@ struct _SitAccessibleTextInterface
    * It is left to the implementation to determine the serialization format
    * of the value to a string.
    *
-   * GTK provides support for various text attribute names and values, but
+   * SIT provides support for various text attribute names and values, but
    * implementations of this interface are free to add their own attributes.
    *
    * Since: 4.14
@@ -323,13 +323,13 @@ struct _SitAccessibleTextInterface
 
 };
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void sit_accessible_text_update_caret_position (SitAccessibleText *self);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void sit_accessible_text_update_selection_bound (SitAccessibleText *self);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void sit_accessible_text_update_contents (SitAccessibleText              *self,
                                           SitAccessibleTextContentChange  change,
                                           unsigned int                    start,

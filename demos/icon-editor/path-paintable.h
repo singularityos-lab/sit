@@ -22,7 +22,7 @@
 #pragma once
 
 #include <sit/sit.h>
-#include "gsk/loaders/svg/gsksvgprivate.h"
+#include "sit/render/loaders/svg/sitsvgprivate.h"
 #include <stdint.h>
 
 typedef enum
@@ -94,15 +94,15 @@ const char *    path_paintable_get_license         (PathPaintable   *self);
 size_t          path_paintable_get_n_paths         (PathPaintable   *self);
 
 size_t          path_paintable_add_path            (PathPaintable   *self,
-                                                    GskPath         *path);
+                                                    SitPath         *path);
 size_t          path_paintable_add_shape           (PathPaintable   *self,
                                                     ShapeType        shape_type,
                                                     double          *params,
                                                     unsigned int     n_params);
-GskPath *       path_paintable_get_path            (PathPaintable   *self,
+SitPath *       path_paintable_get_path            (PathPaintable   *self,
                                                     size_t           idx);
 
-GskPath *       path_paintable_get_path_by_id      (PathPaintable   *self,
+SitPath *       path_paintable_get_path_by_id      (PathPaintable   *self,
                                                     const char      *id);
 
 const char *    path_paintable_get_path_id         (PathPaintable   *self,
@@ -120,26 +120,26 @@ double          path_paintable_get_path_origin     (PathPaintable   *self,
 void            path_paintable_set_path_fill       (PathPaintable   *self,
                                                     size_t           idx,
                                                     gboolean         do_fill,
-                                                    GskFillRule      rule,
+                                                    SitFillRule      rule,
                                                     unsigned int     symbolic,
-                                                    const GdkRGBA   *color);
+                                                    const SitRGBA   *color);
 gboolean        path_paintable_get_path_fill       (PathPaintable   *self,
                                                     size_t           idx,
-                                                    GskFillRule     *rule,
+                                                    SitFillRule     *rule,
                                                     unsigned int    *symbolic,
-                                                    GdkRGBA         *color);
+                                                    SitRGBA         *color);
 
 void            path_paintable_set_path_stroke     (PathPaintable   *self,
                                                     size_t           idx,
                                                     gboolean         do_stroke,
-                                                    GskStroke       *stroke,
+                                                    SitStroke       *stroke,
                                                     unsigned int     symbolic,
-                                                    const GdkRGBA   *color);
+                                                    const SitRGBA   *color);
 gboolean        path_paintable_get_path_stroke     (PathPaintable   *self,
                                                     size_t           idx,
-                                                    GskStroke       *stroke,
+                                                    SitStroke       *stroke,
                                                     unsigned int    *symbolic,
-                                                    GdkRGBA         *color);
+                                                    SitRGBA         *color);
 
 void            path_paintable_get_attach_path     (PathPaintable   *self,
                                                     size_t           idx,
@@ -174,4 +174,4 @@ void            path_paintable_set_playing         (PathPaintable *self,
 gboolean        path_paintable_get_playing         (PathPaintable *self);
 
 void            path_paintable_set_frame_clock     (PathPaintable *self,
-                                                    GdkFrameClock *clock);
+                                                    SitFrameClock *clock);

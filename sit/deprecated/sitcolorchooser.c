@@ -22,8 +22,8 @@
 #include "sitcolorchooserprivate.h"
 #include "sittypebuiltins.h"
 #include "sitprivate.h"
-#include "gsk/gsksnapshot.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/render/sitrendersnapshot.h"
+#include "sit/display/sitrgbaprivate.h"
 
 /**
  * SitColorChooser:
@@ -33,7 +33,7 @@
  *
  * Depending on the situation, colors may be allowed to have alpha (translucency).
  *
- * In GTK, the main widgets that implement this interface are
+ * In SIT, the main widgets that implement this interface are
  * [class@Sit.ColorChooserWidget], [class@Sit.ColorChooserDialog] and
  * [class@Sit.ColorButton].
  *
@@ -57,7 +57,7 @@ sit_color_chooser_default_init (SitColorChooserInterface *iface)
   /**
    * SitColorChooser:rgba:
    *
-   * The currently selected color, as a `GdkRGBA` struct.
+   * The currently selected color, as a `SitRGBA` struct.
    *
    * The property can be set to change the current selection
    * programmatically.
@@ -67,7 +67,7 @@ sit_color_chooser_default_init (SitColorChooserInterface *iface)
    */
   g_object_interface_install_property (iface,
       g_param_spec_boxed ("rgba", NULL, NULL,
-                          GDK_TYPE_RGBA,
+                          SIT_TYPE_RGBA,
                           SIT_PARAM_READWRITE));
 
   /**
@@ -75,7 +75,7 @@ sit_color_chooser_default_init (SitColorChooserInterface *iface)
    *
    * Whether colors may have alpha (translucency).
    *
-   * When ::use-alpha is %FALSE, the `GdkRGBA` struct obtained
+   * When ::use-alpha is %FALSE, the `SitRGBA` struct obtained
    * via the [property@Sit.ColorChooser:rgba] property will be
    * forced to have alpha == 1.
    *
@@ -112,12 +112,12 @@ sit_color_chooser_default_init (SitColorChooserInterface *iface)
                   NULL, NULL,
                   NULL,
                   G_TYPE_NONE,
-                  1, GDK_TYPE_RGBA);
+                  1, SIT_TYPE_RGBA);
 }
 
 void
 _sit_color_chooser_color_activated (SitColorChooser *chooser,
-                                    const GdkRGBA   *color)
+                                    const SitRGBA   *color)
 {
   g_signal_emit (chooser, signals[COLOR_ACTIVATED], 0, color);
 }
@@ -125,7 +125,7 @@ _sit_color_chooser_color_activated (SitColorChooser *chooser,
 /**
  * sit_color_chooser_get_rgba:
  * @chooser: a `SitColorChooser`
- * @color: (out): a `GdkRGBA` to fill in with the current color
+ * @color: (out): a `SitRGBA` to fill in with the current color
  *
  * Gets the currently-selected color.
  *
@@ -133,7 +133,7 @@ _sit_color_chooser_color_activated (SitColorChooser *chooser,
  */
 void
 sit_color_chooser_get_rgba (SitColorChooser *chooser,
-                            GdkRGBA         *color)
+                            SitRGBA         *color)
 {
   g_return_if_fail (SIT_IS_COLOR_CHOOSER (chooser));
 
@@ -151,7 +151,7 @@ sit_color_chooser_get_rgba (SitColorChooser *chooser,
  */
 void
 sit_color_chooser_set_rgba (SitColorChooser *chooser,
-                            const GdkRGBA   *color)
+                            const SitRGBA   *color)
 {
   g_return_if_fail (SIT_IS_COLOR_CHOOSER (chooser));
   g_return_if_fail (color != NULL);
@@ -235,7 +235,7 @@ sit_color_chooser_add_palette (SitColorChooser *chooser,
                                SitOrientation   orientation,
                                int              colors_per_line,
                                int              n_colors,
-                               GdkRGBA         *colors)
+                               SitRGBA         *colors)
 {
   g_return_if_fail (SIT_IS_COLOR_CHOOSER (chooser));
 
@@ -248,8 +248,8 @@ _sit_color_chooser_snapshot_checkered_pattern (SitSnapshot *snapshot,
                                                int          width,
                                                int          height)
 {
-  const GdkRGBA color1 = GDK_RGBA("A8A8A8");
-  const GdkRGBA color2 = GDK_RGBA("545454");
+  const SitRGBA color1 = SIT_RGBA("A8A8A8");
+  const SitRGBA color2 = SIT_RGBA("545454");
 
   sit_snapshot_push_repeat (snapshot, &GRAPHENE_RECT_INIT (0, 0, width, height), NULL);
   sit_snapshot_append_color (snapshot, &color1, &GRAPHENE_RECT_INIT (0,  0,  10, 10));

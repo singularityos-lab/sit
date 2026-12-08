@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -30,7 +30,7 @@
 #include "sitcellrendererspinner.h"
 #include "siticonhelperprivate.h"
 #include "sitsettings.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitstylecontextprivate.h"
 #include "sitcssnumbervalueprivate.h"
@@ -105,7 +105,7 @@ static void sit_cell_renderer_spinner_set_property (GObject         *object,
                                                     GParamSpec      *pspec);
 static void sit_cell_renderer_spinner_get_size     (SitCellRendererSpinner *self,
                                                     SitWidget              *widget,
-                                                    const GdkRectangle     *cell_area,
+                                                    const SitRectangle     *cell_area,
                                                     int                    *x_offset,
                                                     int                    *y_offset,
                                                     int                    *width,
@@ -113,8 +113,8 @@ static void sit_cell_renderer_spinner_get_size     (SitCellRendererSpinner *self
 static void sit_cell_renderer_spinner_snapshot     (SitCellRenderer      *cell,
                                                     SitSnapshot          *snapshot,
                                                     SitWidget            *widget,
-                                                    const GdkRectangle   *background_area,
-                                                    const GdkRectangle   *cell_area,
+                                                    const SitRectangle   *background_area,
+                                                    const SitRectangle   *cell_area,
                                                     SitCellRendererState  flags);
 
 G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererSpinner, sit_cell_renderer_spinner, SIT_TYPE_CELL_RENDERER)
@@ -324,7 +324,7 @@ sit_cell_renderer_spinner_set_property (GObject      *object,
 static void
 sit_cell_renderer_spinner_get_size (SitCellRendererSpinner *self,
                                     SitWidget              *widget,
-                                    const GdkRectangle     *cell_area,
+                                    const SitRectangle     *cell_area,
                                     int                    *x_offset,
                                     int                    *y_offset,
                                     int                    *width,
@@ -388,7 +388,7 @@ sit_paint_spinner (SitStyleContext *context,
                    int              width,
                    int              height)
 {
-  GdkRGBA color;
+  SitRGBA color;
   guint num_steps;
   double dx, dy;
   double radius;
@@ -447,14 +447,14 @@ static void
 sit_cell_renderer_spinner_snapshot (SitCellRenderer      *cell,
                                     SitSnapshot          *snapshot,
                                     SitWidget            *widget,
-                                    const GdkRectangle   *background_area,
-                                    const GdkRectangle   *cell_area,
+                                    const SitRectangle   *background_area,
+                                    const SitRectangle   *cell_area,
                                     SitCellRendererState  flags)
 {
   SitCellRendererSpinner *self = SIT_CELL_RENDERER_SPINNER (cell);
   SitCellRendererSpinnerPrivate *priv = sit_cell_renderer_spinner_get_instance_private (self);
-  GdkRectangle pix_rect;
-  GdkRectangle draw_rect;
+  SitRectangle pix_rect;
+  SitRectangle draw_rect;
   int xpad, ypad;
   cairo_t *cr;
 
@@ -477,7 +477,7 @@ sit_cell_renderer_spinner_snapshot (SitCellRenderer      *cell,
   pix_rect.width -= xpad * 2;
   pix_rect.height -= ypad * 2;
 
-  if (!gdk_rectangle_intersect (cell_area, &pix_rect, &draw_rect))
+  if (!sit_rectangle_intersect (cell_area, &pix_rect, &draw_rect))
     return;
 
   cr = sit_snapshot_append_cairo (snapshot,

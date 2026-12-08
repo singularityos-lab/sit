@@ -2,7 +2,7 @@ test_renderer = executable('test-svg-animation',
   sources: ['test-svg-animation.c'],
   c_args: common_cflags+ ['-DSIT_COMPILATION'],
   link_with: testutils_lib,
-  dependencies: libgtk_static_dep,
+  dependencies: libsit_static_dep,
 )
 
 test_data = [

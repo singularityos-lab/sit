@@ -22,10 +22,10 @@
 #include "sitcssimagerecolorprivate.h"
 #include "sitcssimageprivate.h"
 #include "sitcsspalettevalueprivate.h"
-#include "gsk/gsksymbolicpaintable.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "sitcsscolorvalueprivate.h"
-#include "gsk/gsksnapshotprivate.h"
-#include "gdktextureutilsprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
+#include "sittextureutilsprivate.h"
 
 #include "sitstyleproviderprivate.h"
 
@@ -38,7 +38,7 @@ sit_css_image_recolor_print (SitCssImage *image,
   SitCssImageRecolor *recolor = SIT_CSS_IMAGE_RECOLOR (image);
   char *uri;
 
-  g_string_append (string, "-gtk-recolor(url(");
+  g_string_append (string, "-sit-recolor(url(");
   uri = g_file_get_uri (recolor->file);
   g_string_append (string, uri);
   g_free (uri);
@@ -59,7 +59,7 @@ sit_css_image_recolor_dispose (GObject *object)
   g_clear_pointer (&recolor->palette, sit_css_value_unref);
   g_clear_pointer (&recolor->color, sit_css_value_unref);
   g_clear_object (&recolor->file);
-  g_clear_pointer (&recolor->node, gsk_render_node_unref);
+  g_clear_pointer (&recolor->node, sit_render_node_unref);
 
   G_OBJECT_CLASS (_sit_css_image_recolor_parent_class)->dispose (object);
 }
@@ -83,7 +83,7 @@ sit_css_image_recolor_load_node (SitCssImageRecolor  *recolor,
           g_str_has_suffix (resource_path, "-symbolic-ltr.svg") ||
           g_str_has_suffix (resource_path, "-symbolic-rtl.svg"))
         {
-          recolor->node = gsk_render_node_new_from_resource_symbolic (resource_path,
+          recolor->node = sit_render_node_new_from_resource_symbolic (resource_path,
                                                                       &recolor->only_fg,
                                                                       &recolor->single_path,
                                                                       &recolor->has_strokes,
@@ -93,19 +93,19 @@ sit_css_image_recolor_load_node (SitCssImageRecolor  *recolor,
 
       if (!recolor->node)
         {
-          GdkTexture *texture;
+          SitTexture *texture;
           gboolean only_fg;
 
           if (g_str_has_suffix (uri, ".symbolic.png"))
-            texture = gdk_texture_new_from_resource (resource_path);
+            texture = sit_texture_new_from_resource (resource_path);
           else
-            texture = gdk_texture_new_from_resource_symbolic (resource_path, 0, 0, &only_fg, NULL);
+            texture = sit_texture_new_from_resource_symbolic (resource_path, 0, 0, &only_fg, NULL);
 
           recolor->only_fg = FALSE;
           recolor->single_path = FALSE;
-          recolor->width = gdk_texture_get_width (texture);
-          recolor->height = gdk_texture_get_height (texture);
-          recolor->node = gsk_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
+          recolor->width = sit_texture_get_width (texture);
+          recolor->height = sit_texture_get_height (texture);
+          recolor->node = sit_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
                                                                               recolor->width,
                                                                               recolor->height));
         }
@@ -120,7 +120,7 @@ sit_css_image_recolor_load_node (SitCssImageRecolor  *recolor,
           g_str_has_suffix (path, "-symbolic-ltr.svg") ||
           g_str_has_suffix (path, "-symbolic-rtl.svg"))
         {
-          recolor->node = gsk_render_node_new_from_filename_symbolic (path,
+          recolor->node = sit_render_node_new_from_filename_symbolic (path,
                                                                       &recolor->only_fg,
                                                                       &recolor->single_path,
                                                                       &recolor->has_strokes,
@@ -130,19 +130,19 @@ sit_css_image_recolor_load_node (SitCssImageRecolor  *recolor,
 
       if (!recolor->node)
         {
-          GdkTexture *texture;
+          SitTexture *texture;
           gboolean only_fg;
 
           if (g_str_has_suffix (uri, ".symbolic.png"))
-            texture = gdk_texture_new_from_file (recolor->file, NULL);
+            texture = sit_texture_new_from_file (recolor->file, NULL);
           else
-            texture = gdk_texture_new_from_file_symbolic (recolor->file, 0, 0, &only_fg, NULL);
+            texture = sit_texture_new_from_file_symbolic (recolor->file, 0, 0, &only_fg, NULL);
           recolor->only_fg = FALSE;
           recolor->single_path = FALSE;
           recolor->has_strokes = FALSE;
-          recolor->width = gdk_texture_get_width (texture);
-          recolor->height = gdk_texture_get_height (texture);
-          recolor->node = gsk_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
+          recolor->width = sit_texture_get_width (texture);
+          recolor->height = sit_texture_get_height (texture);
+          recolor->node = sit_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
                                                                               recolor->width,
                                                                               recolor->height));
         }
@@ -171,7 +171,7 @@ sit_css_image_recolor_load (SitCssImageRecolor    *recolor,
 
   if (recolor->node)
     {
-      image->node = gsk_render_node_ref (recolor->node);
+      image->node = sit_render_node_ref (recolor->node);
       image->width = recolor->width;
       image->height = recolor->height;
       image->only_fg = recolor->only_fg;
@@ -205,14 +205,14 @@ sit_css_image_recolor_snapshot (SitCssImage *image,
                                 double       height)
 {
   SitCssImageRecolor *recolor = SIT_CSS_IMAGE_RECOLOR (image);
-  const GdkRGBA *fg, *sc, *wc, *ec;
+  const SitRGBA *fg, *sc, *wc, *ec;
   const SitCssValue *color;
   graphene_matrix_t matrix;
   graphene_vec4_t offset;
-  GdkRGBA colors[4];
+  SitRGBA colors[4];
   double render_width;
   double render_height;
-  GskRenderNode *recolored;
+  SitRenderNode *recolored;
   graphene_rect_t icon_rect;
   graphene_rect_t render_rect;
   gboolean colors_opaque;
@@ -264,18 +264,18 @@ sit_css_image_recolor_snapshot (SitCssImage *image,
   colors[SIT_SYMBOLIC_COLOR_ERROR] = *ec;
 
     if (recolor->only_fg)
-    colors_opaque = gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]);
+    colors_opaque = sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]);
   else
-    colors_opaque = gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]) &&
-                    gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_SUCCESS]) &&
-                    gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_WARNING]) &&
-                    gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_ERROR]);
+    colors_opaque = sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]) &&
+                    sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_SUCCESS]) &&
+                    sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_WARNING]) &&
+                    sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_ERROR]);
 
   if ((recolor->single_path || colors_opaque) &&
-      gsk_render_node_recolor (recolor->node, colors, 4, 400, &recolored))
+      sit_render_node_recolor (recolor->node, colors, 4, 400, &recolored))
     {
       sit_snapshot_append_node_scaled (snapshot, recolored, &icon_rect, &render_rect);
-      gsk_render_node_unref (recolored);
+      sit_render_node_unref (recolored);
     }
   else
     {
@@ -363,9 +363,9 @@ static gboolean
 sit_css_image_recolor_parse (SitCssImage  *image,
                              SitCssParser *parser)
 {
-  if (!sit_css_parser_has_function (parser, "-gtk-recolor"))
+  if (!sit_css_parser_has_function (parser, "-sit-recolor"))
     {
-      sit_css_parser_error_syntax (parser, "Expected '-gtk-recolor('");
+      sit_css_parser_error_syntax (parser, "Expected '-sit-recolor('");
       return FALSE;
     }
 
@@ -432,7 +432,7 @@ sit_css_image_recolor_resolve (SitCssImage          *image,
   img->color = sit_css_value_resolve (recolor->color, context, current_color);
   img->file = g_object_ref (recolor->file);
   if (recolor->node)
-    img->node = gsk_render_node_ref (recolor->node);
+    img->node = sit_render_node_ref (recolor->node);
 
   return SIT_CSS_IMAGE (img);
 }

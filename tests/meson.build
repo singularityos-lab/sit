@@ -20,7 +20,7 @@ sit_tests = [
   ['animated-revealing', ['frame-stats.c', 'variable.c']],
   ['motion-compression'],
   ['scrolling-performance', ['frame-stats.c', 'variable.c']],
-  ['simple', [],[ libgtk_dep ]],
+  ['simple', [],[ libsit_dep ]],
   ['video-timer', ['variable.c']],
   ['testaccel'],
   ['testadjustsize'],
@@ -45,9 +45,9 @@ sit_tests = [
   ['testframe'],
   ['testfullscreen'],
   ['testglarea'],
-  ['testglblending', ['gtkgears.c']],
+  ['testglblending', ['sitgears.c']],
   ['testgrid'],
-  ['testgtk'],
+  ['testsit'],
   ['testheaderbar'],
   ['testheightforwidth'],
   ['testhover'],
@@ -129,7 +129,7 @@ sit_tests = [
 
 if os_unix
   sit_tests += [
-    ['parallel', [], [ libgtk_static_dep, libm ] ],
+    ['parallel', [], [ libsit_static_dep, libm ] ],
   ]
 endif
 
@@ -138,7 +138,7 @@ if os_linux
 
   if rsvg_dep.found()
     sit_tests += [
-      ['svg-compare', ['svgpaintable.c' ],[ libgtk_dep, rsvg_dep ]],
+      ['svg-compare', ['svgpaintable.c' ],[ libsit_dep, rsvg_dep ]],
     ]
   endif
 endif
@@ -152,11 +152,11 @@ foreach t: sit_tests
   test_srcs = ['@0@.c'.format(test_name), t.get(1, [])]
   test_libs = t.get(2,[])
   if test_libs == []
-    test_libs = [ libgtk_dep, libm ]
+    test_libs = [ libsit_dep, libm ]
   endif
   executable(test_name,
     sources: test_srcs,
-    include_directories: [confinc, gdkinc],
+    include_directories: [confinc, sitdisplayinc],
     c_args: test_args + common_cflags,
     dependencies: test_libs,
   )

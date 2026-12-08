@@ -22,7 +22,7 @@
 #include "sitcssimageprivate.h"
 
 #include "sitcssstyleprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitprivate.h"
 
 /* for the types only */
@@ -262,7 +262,7 @@ sit_css_image_draw (SitCssImage *image,
                     double       height)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   sit_internal_return_if_fail (SIT_IS_CSS_IMAGE (image));
   sit_internal_return_if_fail (cr != NULL);
@@ -277,8 +277,8 @@ sit_css_image_draw (SitCssImage *image,
 
   if (node != NULL)
     {
-      gsk_render_node_draw (node, cr);
-      gsk_render_node_unref (node);
+      sit_render_node_draw (node, cr);
+      sit_render_node_unref (node);
     }
 
   cairo_restore (cr);
@@ -527,9 +527,9 @@ sit_css_image_get_parser_type (SitCssParser *parser)
     GType (* type_func) (void);
   } image_types[] = {
     { "url", _sit_css_image_url_get_type },
-    { "-gtk-icontheme", _sit_css_image_icon_theme_get_type },
-    { "-gtk-scaled", _sit_css_image_scaled_get_type },
-    { "-gtk-recolor", _sit_css_image_recolor_get_type },
+    { "-sit-icontheme", _sit_css_image_icon_theme_get_type },
+    { "-sit-scaled", _sit_css_image_scaled_get_type },
+    { "-sit-recolor", _sit_css_image_recolor_get_type },
     { "linear-gradient", _sit_css_image_linear_get_type },
     { "repeating-linear-gradient", _sit_css_image_linear_get_type },
     { "radial-gradient", _sit_css_image_radial_get_type },

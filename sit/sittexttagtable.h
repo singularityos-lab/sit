@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -46,25 +46,25 @@ typedef void (* SitTextTagTableForeach) (SitTextTag *tag, gpointer data);
 #define SIT_TEXT_TAG_TABLE(obj)            (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_TEXT_TAG_TABLE, SitTextTagTable))
 #define SIT_IS_TEXT_TAG_TABLE(obj)         (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_TEXT_TAG_TABLE))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_text_tag_table_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextTagTable *sit_text_tag_table_new      (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_text_tag_table_add      (SitTextTagTable        *table,
                                               SitTextTag             *tag);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_tag_table_remove   (SitTextTagTable        *table,
                                               SitTextTag             *tag);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextTag      *sit_text_tag_table_lookup   (SitTextTagTable        *table,
                                               const char             *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_tag_table_foreach  (SitTextTagTable        *table,
                                               SitTextTagTableForeach  func,
                                               gpointer                data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_tag_table_get_size (SitTextTagTable        *table);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTextTagTable, g_object_unref)

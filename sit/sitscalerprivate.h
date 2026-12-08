@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -27,7 +27,7 @@ G_BEGIN_DECLS
 
 G_DECLARE_FINAL_TYPE (SitScaler, sit_scaler, SIT, SCALER, GObject)
 
-GdkPaintable *  sit_scaler_new                  (GdkPaintable   *paintable,
+SitPaintable *  sit_scaler_new                  (SitPaintable   *paintable,
                                                  double          scale);
 
 G_END_DECLS

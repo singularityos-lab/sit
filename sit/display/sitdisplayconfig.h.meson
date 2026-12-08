@@ -1,0 +1,23 @@
+#ifndef __SITCONFIG_H__
+#define __SITCONFIG_H__
+
+#if !defined (__SIT_DISPLAY_H_INSIDE__) && !defined (SIT_COMPILATION)
+#error "Only <sit/display.h> can be included directly."
+#endif
+
+#include <glib.h>
+
+G_BEGIN_DECLS
+
+
+#mesondefine SIT_WINDOWING_X11
+#mesondefine SIT_WINDOWING_BROADWAY
+#mesondefine SIT_WINDOWING_WAYLAND
+
+#mesondefine SIT_RENDERING_CAIRO
+#mesondefine SIT_RENDERING_GL
+#mesondefine SIT_RENDERING_VULKAN
+
+G_END_DECLS
+
+#endif  /* __SITCONFIG_H__ */

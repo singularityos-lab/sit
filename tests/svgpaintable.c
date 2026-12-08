@@ -25,13 +25,13 @@
 /**
  * SvgPaintable:
  *
- * An opaque object that implements the GdkPaintable interface.
+ * An opaque object that implements the SitPaintable interface.
  */
 struct _SvgPaintable
 {
   GObject parent_instance;
   GFile *file;
-  GskRenderNode *node;
+  SitRenderNode *node;
   double width;
   double height;
 };
@@ -53,7 +53,7 @@ enum {
  */
 static void
 sit_snapshot_append_node_scaled (SitSnapshot     *snapshot,
-                                 GskRenderNode   *node,
+                                 SitRenderNode   *node,
                                  graphene_rect_t *from,
                                  graphene_rect_t *to)
 {
@@ -78,14 +78,14 @@ sit_snapshot_append_node_scaled (SitSnapshot     *snapshot,
 /* }}} */
 /* {{{ SVG Handling */
 
-static GskRenderNode *
+static SitRenderNode *
 render_node_from_svg (GFile  *file,
                       double *out_width,
                       double *out_height)
 {
   RsvgHandle *handle;
   double width, height;
-  GskRenderNode *node;
+  SitRenderNode *node;
   cairo_t *cr;
   GError *error = NULL;
 
@@ -123,8 +123,8 @@ render_node_from_svg (GFile  *file,
         }
     }
 
-  node = gsk_cairo_node_new (&GRAPHENE_RECT_INIT (0, 0, width, height));
-  cr = gsk_cairo_node_get_draw_context (node);
+  node = sit_cairo_node_new (&GRAPHENE_RECT_INIT (0, 0, width, height));
+  cr = sit_cairo_node_get_draw_context (node);
 
   if (!rsvg_handle_render_document (handle,
                                     cr,
@@ -133,7 +133,7 @@ render_node_from_svg (GFile  *file,
     {
       g_warning ("Failed to render SVG: %s", error->message);
       g_clear_error (&error);
-      g_clear_pointer (&node, gsk_render_node_unref);
+      g_clear_pointer (&node, sit_render_node_unref);
     }
 
   cairo_destroy (cr);
@@ -146,11 +146,11 @@ render_node_from_svg (GFile  *file,
 }
 
 /* }}} */
-/* {{{ GdkPaintable implementation */
+/* {{{ SitPaintable implementation */
 
 static void
-svg_paintable_snapshot (GdkPaintable *paintable,
-                        GdkSnapshot  *snapshot,
+svg_paintable_snapshot (SitPaintable *paintable,
+                        SitSnapshotBase  *snapshot,
                         double        width,
                         double        height)
 {
@@ -183,7 +183,7 @@ svg_paintable_snapshot (GdkPaintable *paintable,
 
   if (!self->node)
     {
-      sit_snapshot_append_color (snapshot, &(GdkRGBA) { 238/255.0, 106/255.0, 167/255.0,  1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_append_color (snapshot, &(SitRGBA) { 238/255.0, 106/255.0, 167/255.0,  1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
     }
   else
     {
@@ -192,19 +192,19 @@ svg_paintable_snapshot (GdkPaintable *paintable,
 }
 
 static int
-svg_paintable_get_intrinsic_width (GdkPaintable *paintable)
+svg_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   return ceil (SVG_PAINTABLE (paintable)->width);
 }
 
 static int
-svg_paintable_get_intrinsic_height (GdkPaintable *paintable)
+svg_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   return ceil (SVG_PAINTABLE (paintable)->height);
 }
 
 static void
-svg_paintable_init_interface (GdkPaintableInterface *iface)
+svg_paintable_init_interface (SitPaintableInterface *iface)
 {
   iface->snapshot = svg_paintable_snapshot;
   iface->get_intrinsic_width = svg_paintable_get_intrinsic_width;
@@ -215,7 +215,7 @@ svg_paintable_init_interface (GdkPaintableInterface *iface)
 /* {{{ GObject boilerplate */
 
 G_DEFINE_TYPE_WITH_CODE (SvgPaintable, svg_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 svg_paintable_init_interface))
 
 static void
@@ -229,7 +229,7 @@ svg_paintable_dispose (GObject *object)
   SvgPaintable *self = SVG_PAINTABLE (object);
 
   g_clear_object (&self->file);
-  g_clear_pointer (&self->node, gsk_render_node_unref);
+  g_clear_pointer (&self->node, sit_render_node_unref);
 
   G_OBJECT_CLASS (svg_paintable_parent_class)->dispose (object);
 }
@@ -246,7 +246,7 @@ svg_paintable_set_property (GObject      *object,
     {
     case PROP_FILE:
       g_set_object (&self->file, g_value_get_object (value));
-      g_clear_pointer (&self->node, gsk_render_node_unref);
+      g_clear_pointer (&self->node, sit_render_node_unref);
       if (self->file)
         self->node = render_node_from_svg (self->file,
                                            &self->width,

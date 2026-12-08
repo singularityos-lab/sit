@@ -73,7 +73,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *
  * - [signal@Sit.ShortcutsSection::change-current-page]
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 
 struct _SitShortcutsSection
@@ -311,7 +311,7 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
    * Setting the [property@Sit.ShortcutsWindow:section-name] property
    * to this string will make this section shown in the `SitShortcutsWindow`.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_SECTION_NAME] =
     g_param_spec_string ("section-name", NULL, NULL,
@@ -329,7 +329,7 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
    * [property@Sit.ShortcutsWindow:view-name] property
    * for this purpose.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_VIEW_NAME] =
     g_param_spec_string ("view-name", NULL, NULL,
@@ -345,7 +345,7 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
    * If there is only one section, you don't need to set a title,
    * since the section selector will not be shown in this case.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_TITLE] =
     g_param_spec_string ("title", NULL, NULL,
@@ -361,7 +361,7 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
    * section are distributed across pages and columns. The default
    * value of 15 should work in most cases.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_MAX_HEIGHT] =
     g_param_spec_uint ("max-height", NULL, NULL,
@@ -383,7 +383,7 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
    *
    * Returns: whether the page was changed
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   signals[CHANGE_CURRENT_PAGE] =
     g_signal_new (I_("change-current-page"),
@@ -399,19 +399,19 @@ sit_shortcuts_section_class_init (SitShortcutsSectionClass *klass)
                               _sit_marshal_BOOLEAN__INTv);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Up, 0,
+                                       SIT_KEY_Page_Up, 0,
                                        "change-current-page",
                                        "(i)", -1);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Down, 0,
+                                       SIT_KEY_Page_Down, 0,
                                        "change-current-page",
                                        "(i)", 1);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Up, GDK_CONTROL_MASK,
+                                       SIT_KEY_Page_Up, SIT_CONTROL_MASK,
                                        "change-current-page",
                                        "(i)", -1);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Down, GDK_CONTROL_MASK,
+                                       SIT_KEY_Page_Down, SIT_CONTROL_MASK,
                                        "change-current-page",
                                        "(i)", 1);
 
@@ -511,7 +511,7 @@ sit_shortcuts_section_set_max_height (SitShortcutsSection *self,
  *
  * Since: 4.14
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 void
 sit_shortcuts_section_add_group (SitShortcutsSection *self,

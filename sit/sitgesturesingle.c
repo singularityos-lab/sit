@@ -27,7 +27,7 @@
  * which is accessible through [method@Sit.GestureSingle.get_current_sequence]
  * while the gesture is being interacted with.
  *
- * By default gestures react to both %GDK_BUTTON_PRIMARY and touch events.
+ * By default gestures react to both %SIT_BUTTON_PRIMARY and touch events.
  * [method@Sit.GestureSingle.set_touch_only] can be used to change the
  * touch behavior. Callers may also specify a different mouse button number
  * to interact with through [method@Sit.GestureSingle.set_button], or react
@@ -47,7 +47,7 @@ typedef struct _SitGestureSinglePrivate SitGestureSinglePrivate;
 
 struct _SitGestureSinglePrivate
 {
-  GdkEventSequence *current_sequence;
+  SitEventSequence *current_sequence;
   guint button;
   guint current_button;
   guint touch_only : 1;
@@ -118,7 +118,7 @@ sit_gesture_single_set_property (GObject      *object,
 
 static void
 sit_gesture_single_cancel (SitGesture       *gesture,
-                           GdkEventSequence *sequence)
+                           SitEventSequence *sequence)
 {
   SitGestureSinglePrivate *priv;
 
@@ -130,65 +130,65 @@ sit_gesture_single_cancel (SitGesture       *gesture,
 
 static gboolean
 sit_gesture_single_handle_event (SitEventController *controller,
-                                 GdkEvent           *event,
+                                 SitEvent           *event,
                                  double              x,
                                  double              y)
 {
-  GdkEventSequence *sequence = NULL;
+  SitEventSequence *sequence = NULL;
   SitGestureSinglePrivate *priv;
-  GdkDevice *source_device;
-  GdkInputSource source;
+  SitDevice *source_device;
+  SitInputSource source;
   guint button = 0, state, i;
   gboolean retval;
-  GdkEventType event_type;
+  SitEventType event_type;
 
-  source_device = gdk_event_get_device (event);
+  source_device = sit_event_get_device (event);
 
   if (!source_device)
     return FALSE;
 
   priv = sit_gesture_single_get_instance_private (SIT_GESTURE_SINGLE (controller));
-  source = gdk_device_get_source (source_device);
+  source = sit_device_get_source (source_device);
 
-  event_type = gdk_event_get_event_type (event);
+  event_type = sit_event_get_event_type (event);
 
   switch ((guint) event_type)
     {
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_END:
-    case GDK_TOUCH_UPDATE:
-      if (priv->exclusive && !gdk_touch_event_get_emulating_pointer (event))
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_END:
+    case SIT_TOUCH_UPDATE:
+      if (priv->exclusive && !sit_touch_event_get_emulating_pointer (event))
         return FALSE;
 
-      sequence = gdk_event_get_event_sequence (event);
-      if (SIT_IS_GESTURE_CLICK (controller) && priv->button == GDK_BUTTON_SECONDARY)
-        button = GDK_BUTTON_SECONDARY;
+      sequence = sit_event_get_event_sequence (event);
+      if (SIT_IS_GESTURE_CLICK (controller) && priv->button == SIT_BUTTON_SECONDARY)
+        button = SIT_BUTTON_SECONDARY;
       else
         button = 1;
       break;
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-      if (priv->touch_only && source != GDK_SOURCE_TOUCHSCREEN)
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+      if (priv->touch_only && source != SIT_SOURCE_TOUCHSCREEN)
         return FALSE;
 
-      button = gdk_button_event_get_button (event);
+      button = sit_button_event_get_button (event);
       break;
-    case GDK_MOTION_NOTIFY:
+    case SIT_MOTION_NOTIFY:
       if (!sit_gesture_handles_sequence (SIT_GESTURE (controller), sequence))
         return FALSE;
-      if (priv->touch_only && source != GDK_SOURCE_TOUCHSCREEN)
+      if (priv->touch_only && source != SIT_SOURCE_TOUCHSCREEN)
         return FALSE;
-      state = gdk_event_get_modifier_state (event);
+      state = sit_event_get_modifier_state (event);
 
       if (priv->current_button > 0 && priv->current_button <= 5 &&
-          (state & (GDK_BUTTON1_MASK << (priv->current_button - 1))))
+          (state & (SIT_BUTTON1_MASK << (priv->current_button - 1))))
         button = priv->current_button;
       else if (priv->current_button == 0)
         {
           /* No current button, find out from the mask */
           for (i = 0; i < 3; i++)
             {
-              if ((state & (GDK_BUTTON1_MASK << i)) == 0)
+              if ((state & (SIT_BUTTON1_MASK << i)) == 0)
                 continue;
               button = i + 1;
               break;
@@ -196,13 +196,13 @@ sit_gesture_single_handle_event (SitEventController *controller,
         }
 
       break;
-    case GDK_TOUCHPAD_HOLD:
-      if (gdk_touchpad_event_get_n_fingers (event) == 1)
+    case SIT_TOUCHPAD_HOLD:
+      if (sit_touchpad_event_get_n_fingers (event) == 1)
         return FALSE;
       G_GNUC_FALLTHROUGH;
-    case GDK_TOUCH_CANCEL:
-    case GDK_GRAB_BROKEN:
-    case GDK_TOUCHPAD_SWIPE:
+    case SIT_TOUCH_CANCEL:
+    case SIT_GRAB_BROKEN:
+    case SIT_TOUCHPAD_SWIPE:
       return SIT_EVENT_CONTROLLER_CLASS (sit_gesture_single_parent_class)->handle_event (controller, event, x, y);
       break;
     default:
@@ -218,8 +218,8 @@ sit_gesture_single_handle_event (SitEventController *controller,
       return FALSE;
     }
 
-  if (event_type == GDK_BUTTON_PRESS || event_type == GDK_TOUCH_BEGIN ||
-      event_type == GDK_MOTION_NOTIFY || event_type == GDK_TOUCH_UPDATE)
+  if (event_type == SIT_BUTTON_PRESS || event_type == SIT_TOUCH_BEGIN ||
+      event_type == SIT_MOTION_NOTIFY || event_type == SIT_TOUCH_UPDATE)
     {
       if (!sit_gesture_is_active (SIT_GESTURE (controller)))
         priv->current_sequence = sequence;
@@ -230,14 +230,14 @@ sit_gesture_single_handle_event (SitEventController *controller,
   retval = SIT_EVENT_CONTROLLER_CLASS (sit_gesture_single_parent_class)->handle_event (controller, event, x, y);
 
   if (sequence == priv->current_sequence &&
-      (event_type == GDK_BUTTON_RELEASE || event_type == GDK_TOUCH_END))
+      (event_type == SIT_BUTTON_RELEASE || event_type == SIT_TOUCH_END))
     priv->current_button = 0;
   else if (priv->current_sequence == sequence &&
            !sit_gesture_handles_sequence (SIT_GESTURE (controller), sequence))
     {
-      if (button == priv->current_button && event_type == GDK_BUTTON_PRESS)
+      if (button == priv->current_button && event_type == SIT_BUTTON_PRESS)
         priv->current_button = 0;
-      else if (sequence == priv->current_sequence && event_type == GDK_TOUCH_BEGIN)
+      else if (sequence == priv->current_sequence && event_type == SIT_TOUCH_BEGIN)
         priv->current_sequence = NULL;
     }
 
@@ -288,7 +288,7 @@ sit_gesture_single_class_init (SitGestureSingleClass *klass)
   properties[PROP_BUTTON] =
       g_param_spec_uint ("button", NULL, NULL,
                          0, G_MAXUINT,
-                         GDK_BUTTON_PRIMARY,
+                         SIT_BUTTON_PRIMARY,
                          SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   g_object_class_install_properties (object_class, LAST_PROP, properties);
@@ -301,7 +301,7 @@ sit_gesture_single_init (SitGestureSingle *gesture)
 
   priv = sit_gesture_single_get_instance_private (gesture);
   priv->touch_only = FALSE;
-  priv->button = GDK_BUTTON_PRIMARY;
+  priv->button = SIT_BUTTON_PRIMARY;
 }
 
 /**
@@ -332,7 +332,7 @@ sit_gesture_single_get_touch_only (SitGestureSingle *gesture)
  * Sets whether to handle only touch events.
  *
  * If @touch_only is %TRUE, @gesture will only handle events of type
- * %GDK_TOUCH_BEGIN, %GDK_TOUCH_UPDATE or %GDK_TOUCH_END. If %FALSE,
+ * %SIT_TOUCH_BEGIN, %SIT_TOUCH_UPDATE or %SIT_TOUCH_END. If %FALSE,
  * mouse events will be handled too.
  */
 void
@@ -486,7 +486,7 @@ sit_gesture_single_get_current_button (SitGestureSingle *gesture)
  *
  * Returns: (nullable): the current sequence
  */
-GdkEventSequence *
+SitEventSequence *
 sit_gesture_single_get_current_sequence (SitGestureSingle *gesture)
 {
   SitGestureSinglePrivate *priv;

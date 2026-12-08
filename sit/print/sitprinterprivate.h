@@ -65,7 +65,7 @@ cairo_surface_t *    _sit_printer_create_cairo_surface      (SitPrinter         
 GHashTable *         _sit_printer_get_custom_widgets        (SitPrinter          *printer);
 
 /* SitPrintJob private methods: */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_print_job_set_status (SitPrintJob   *job,
 			       SitPrintStatus status);
 

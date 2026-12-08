@@ -27,7 +27,7 @@ fi
 cat << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <!-- interface-requires gtk+ 3.0 -->
+  <!-- interface-requires sit+ 3.0 -->
   <object class="SitWindow" id="window">
     <property name="can_focus">False</property>
     <property name="decorated">0</property>

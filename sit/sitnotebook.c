@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp:ftp.gtk.org/pub/gtk/.
+ * SIT at ftp:ftp.sit.org/pub/sit/.
  */
 
 #include "config.h"
@@ -729,28 +729,28 @@ typedef struct _SitNotebookRootContentClass SitNotebookRootContentClass;
 
 struct _SitNotebookRootContent
 {
-  GdkContentProvider parent_instance;
+  SitContentProvider parent_instance;
 
   SitNotebook *notebook;
 };
 
 struct _SitNotebookRootContentClass
 {
-  GdkContentProviderClass parent_class;
+  SitContentProviderClass parent_class;
 };
 
-static GdkContentFormats *
-sit_notebook_root_content_ref_formats (GdkContentProvider *provider)
+static SitContentFormats *
+sit_notebook_root_content_ref_formats (SitContentProvider *provider)
 {
-  return gdk_content_formats_new ((const char *[1]) { "application/x-rootwindow-drop" }, 1);
+  return sit_content_formats_new ((const char *[1]) { "application/x-rootwindow-drop" }, 1);
 }
 
 GType sit_notebook_root_content_get_type (void);
 
-G_DEFINE_TYPE (SitNotebookRootContent, sit_notebook_root_content, GDK_TYPE_CONTENT_PROVIDER)
+G_DEFINE_TYPE (SitNotebookRootContent, sit_notebook_root_content, SIT_TYPE_CONTENT_PROVIDER)
 
 static void
-sit_notebook_root_content_write_mime_type_async (GdkContentProvider     *provider,
+sit_notebook_root_content_write_mime_type_async (SitContentProvider     *provider,
                                                  const char             *mime_type,
                                                  GOutputStream          *stream,
                                                  int                     io_priority,
@@ -771,7 +771,7 @@ sit_notebook_root_content_write_mime_type_async (GdkContentProvider     *provide
 }
 
 static gboolean
-sit_notebook_root_content_write_mime_type_finish (GdkContentProvider *provider,
+sit_notebook_root_content_write_mime_type_finish (SitContentProvider *provider,
                                                    GAsyncResult       *result,
                                                    GError            **error)
 {
@@ -792,7 +792,7 @@ static void
 sit_notebook_root_content_class_init (SitNotebookRootContentClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GdkContentProviderClass *provider_class = GDK_CONTENT_PROVIDER_CLASS (class);
+  SitContentProviderClass *provider_class = SIT_CONTENT_PROVIDER_CLASS (class);
 
   object_class->finalize = sit_notebook_root_content_finalize;
 
@@ -806,7 +806,7 @@ sit_notebook_root_content_init (SitNotebookRootContent *self)
 {
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_notebook_root_content_new (SitNotebook *notebook)
 {
   SitNotebookRootContent *result;
@@ -815,7 +815,7 @@ sit_notebook_root_content_new (SitNotebook *notebook)
 
   result->notebook = g_object_ref (notebook);
 
-  return GDK_CONTENT_PROVIDER (result);
+  return SIT_CONTENT_PROVIDER (result);
 }
 
 /*** SitNotebook Methods ***/
@@ -865,12 +865,12 @@ static void     sit_notebook_set_focus_child (SitWidget        *widget,
                                               SitWidget        *child);
 
 /*** Drag and drop Methods ***/
-static void sit_notebook_dnd_finished_cb     (GdkDrag          *drag,
+static void sit_notebook_dnd_finished_cb     (SitDragOperation          *drag,
                                               SitWidget        *widget);
-static void sit_notebook_drag_cancel_cb      (GdkDrag          *drag,
-                                              GdkDragCancelReason reason,
+static void sit_notebook_drag_cancel_cb      (SitDragOperation          *drag,
+                                              SitDragCancelReason reason,
                                               SitWidget        *widget);
-static GdkDragAction sit_notebook_drag_motion(SitDropTarget    *dest,
+static SitDragAction sit_notebook_drag_motion(SitDropTarget    *dest,
                                               double            x,
                                               double            y,
                                               SitNotebook      *notebook);
@@ -993,7 +993,7 @@ static void sit_notebook_gesture_released (SitGestureClick *gesture,
                                            double                y,
                                            gpointer              user_data);
 static void sit_notebook_gesture_cancel   (SitGestureClick  *gesture,
-                                           GdkEventSequence *sequence,
+                                           SitEventSequence *sequence,
                                            SitNotebook      *notebook);
 
 static guint notebook_signals[LAST_SIGNAL] = { 0 };
@@ -1004,15 +1004,15 @@ G_DEFINE_TYPE_WITH_CODE (SitNotebook, sit_notebook, SIT_TYPE_WIDGET,
 
 static void
 add_tab_bindings (SitWidgetClass   *widget_class,
-                  GdkModifierType   modifiers,
+                  SitModifierType   modifiers,
                   SitDirectionType  direction)
 {
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Tab, modifiers,
+                                       SIT_KEY_Tab, modifiers,
                                        "move-focus-out",
                                        "(i)", direction);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Tab, modifiers,
+                                       SIT_KEY_KP_Tab, modifiers,
                                        "move-focus-out",
                                        "(i)", direction);
 }
@@ -1022,14 +1022,14 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                     guint             keysym,
                     SitDirectionType  direction)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keysym, GDK_CONTROL_MASK,
+                                       keysym, SIT_CONTROL_MASK,
                                        "move-focus-out",
                                        "(i)", direction);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keypad_keysym, GDK_CONTROL_MASK,
+                                       keypad_keysym, SIT_CONTROL_MASK,
                                        "move-focus-out",
                                        "(i)", direction);
 }
@@ -1040,14 +1040,14 @@ add_reorder_bindings (SitWidgetClass   *widget_class,
                       SitDirectionType  direction,
                       gboolean          move_to_last)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keysym, GDK_ALT_MASK,
+                                       keysym, SIT_ALT_MASK,
                                        "reorder-tab",
                                        "(ib)", direction, move_to_last);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keypad_keysym, GDK_ALT_MASK,
+                                       keypad_keysym, SIT_ALT_MASK,
                                        "reorder-tab",
                                        "(ib)", direction, move_to_last);
 }
@@ -1465,74 +1465,74 @@ sit_notebook_class_init (SitNotebookClass *class)
   sit_widget_class_install_action (widget_class, "menu.popup", NULL, sit_notebook_popup_menu);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, 0,
+                                       SIT_KEY_space, 0,
                                        "select-page",
                                        "(b)", FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, 0,
+                                       SIT_KEY_KP_Space, 0,
                                        "select-page",
                                        "(b)", FALSE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Home, 0,
+                                       SIT_KEY_Home, 0,
                                        "focus-tab",
                                        "(i)", SIT_NOTEBOOK_TAB_FIRST);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Home, 0,
+                                       SIT_KEY_KP_Home, 0,
                                        "focus-tab",
                                        "(i)", SIT_NOTEBOOK_TAB_FIRST);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_End, 0,
+                                       SIT_KEY_End, 0,
                                        "focus-tab",
                                        "(i)", SIT_NOTEBOOK_TAB_LAST);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_End, 0,
+                                       SIT_KEY_KP_End, 0,
                                        "focus-tab",
                                        "(i)", SIT_NOTEBOOK_TAB_LAST);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Up, GDK_CONTROL_MASK,
+                                       SIT_KEY_Page_Up, SIT_CONTROL_MASK,
                                        "change-current-page",
                                        "(i)", -1);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Down, GDK_CONTROL_MASK,
+                                       SIT_KEY_Page_Down, SIT_CONTROL_MASK,
                                        "change-current-page",
                                        "(i)", 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Up, GDK_CONTROL_MASK | GDK_ALT_MASK,
+                                       SIT_KEY_Page_Up, SIT_CONTROL_MASK | SIT_ALT_MASK,
                                        "change-current-page",
                                        "(i)", -1);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Page_Down, GDK_CONTROL_MASK | GDK_ALT_MASK,
+                                       SIT_KEY_Page_Down, SIT_CONTROL_MASK | SIT_ALT_MASK,
                                        "change-current-page",
                                        "(i)", 1);
 
-  add_arrow_bindings (widget_class, GDK_KEY_Up, SIT_DIR_UP);
-  add_arrow_bindings (widget_class, GDK_KEY_Down, SIT_DIR_DOWN);
-  add_arrow_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT);
-  add_arrow_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT);
+  add_arrow_bindings (widget_class, SIT_KEY_Up, SIT_DIR_UP);
+  add_arrow_bindings (widget_class, SIT_KEY_Down, SIT_DIR_DOWN);
+  add_arrow_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT);
+  add_arrow_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT);
 
-  add_reorder_bindings (widget_class, GDK_KEY_Up, SIT_DIR_UP, FALSE);
-  add_reorder_bindings (widget_class, GDK_KEY_Down, SIT_DIR_DOWN, FALSE);
-  add_reorder_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT, FALSE);
-  add_reorder_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT, FALSE);
-  add_reorder_bindings (widget_class, GDK_KEY_Home, SIT_DIR_LEFT, TRUE);
-  add_reorder_bindings (widget_class, GDK_KEY_Home, SIT_DIR_UP, TRUE);
-  add_reorder_bindings (widget_class, GDK_KEY_End, SIT_DIR_RIGHT, TRUE);
-  add_reorder_bindings (widget_class, GDK_KEY_End, SIT_DIR_DOWN, TRUE);
+  add_reorder_bindings (widget_class, SIT_KEY_Up, SIT_DIR_UP, FALSE);
+  add_reorder_bindings (widget_class, SIT_KEY_Down, SIT_DIR_DOWN, FALSE);
+  add_reorder_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT, FALSE);
+  add_reorder_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT, FALSE);
+  add_reorder_bindings (widget_class, SIT_KEY_Home, SIT_DIR_LEFT, TRUE);
+  add_reorder_bindings (widget_class, SIT_KEY_Home, SIT_DIR_UP, TRUE);
+  add_reorder_bindings (widget_class, SIT_KEY_End, SIT_DIR_RIGHT, TRUE);
+  add_reorder_bindings (widget_class, SIT_KEY_End, SIT_DIR_DOWN, TRUE);
 
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK, SIT_DIR_TAB_FORWARD);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK, SIT_DIR_TAB_BACKWARD);
 
   sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BOX_LAYOUT);
   sit_widget_class_set_css_name (widget_class, I_("notebook"));
@@ -1594,7 +1594,7 @@ sit_notebook_init (SitNotebook *notebook)
   sit_widget_set_vexpand (notebook->stack_widget, TRUE);
   sit_widget_set_parent (notebook->stack_widget, SIT_WIDGET (notebook));
 
-  dest = sit_drop_target_new (SIT_TYPE_NOTEBOOK_PAGE, GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (SIT_TYPE_NOTEBOOK_PAGE, SIT_ACTION_MOVE);
   sit_drop_target_set_preload (dest, TRUE);
   g_signal_connect (dest, "motion", G_CALLBACK (sit_notebook_drag_motion), notebook);
   g_signal_connect (dest, "drop", G_CALLBACK (sit_notebook_drag_drop), notebook);
@@ -2572,14 +2572,14 @@ sit_notebook_arrow_button_press (SitNotebook      *notebook,
   notebook->pressed_button = button;
   notebook->click_child = arrow;
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     {
       sit_notebook_do_arrow (notebook, arrow);
       sit_notebook_set_scroll_timer (notebook);
     }
-  else if (button == GDK_BUTTON_MIDDLE)
+  else if (button == SIT_BUTTON_MIDDLE)
     sit_notebook_page_select (notebook, TRUE);
-  else if (button == GDK_BUTTON_SECONDARY)
+  else if (button == SIT_BUTTON_SECONDARY)
     sit_notebook_switch_focus_tab (notebook,
                                    sit_notebook_search_page (notebook,
                                                              NULL,
@@ -2649,10 +2649,10 @@ sit_notebook_gesture_pressed (SitGestureClick *gesture,
 {
   SitNotebook *notebook = user_data;
   SitWidget *widget = user_data;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitNotebookArrow arrow;
   SitNotebookPage *page;
-  GdkEvent *event;
+  SitEvent *event;
   guint button;
   GList *tab;
 
@@ -2671,9 +2671,9 @@ sit_notebook_gesture_pressed (SitGestureClick *gesture,
       return;
     }
 
-  if (in_tabs (notebook, x, y) && notebook->menu && gdk_event_triggers_context_menu (event))
+  if (in_tabs (notebook, x, y) && notebook->menu && sit_event_triggers_context_menu (event))
     {
-      GdkRectangle rect;
+      SitRectangle rect;
 
       rect.x = x;
       rect.y = y;
@@ -2684,7 +2684,7 @@ sit_notebook_gesture_pressed (SitGestureClick *gesture,
       return;
     }
 
-  if (button != GDK_BUTTON_PRIMARY)
+  if (button != SIT_BUTTON_PRIMARY)
     return;
 
   if ((tab = get_tab_at_pos (notebook, x, y)) != NULL)
@@ -2902,8 +2902,8 @@ sit_notebook_gesture_released (SitGestureClick *gesture,
                                gpointer         user_data)
 {
   SitNotebook *notebook = user_data;
-  GdkEventSequence *sequence;
-  GdkEvent *event;
+  SitEventSequence *sequence;
+  SitEvent *event;
   guint button;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -2926,7 +2926,7 @@ sit_notebook_gesture_released (SitGestureClick *gesture,
 
 static void
 sit_notebook_gesture_cancel (SitGestureClick  *gesture,
-                             GdkEventSequence *sequence,
+                             SitEventSequence *sequence,
                              SitNotebook      *notebook)
 {
   sit_notebook_stop_reorder (notebook);
@@ -3009,7 +3009,7 @@ check_threshold (SitNotebook *notebook,
   SitSettings *settings;
 
   settings = sit_widget_get_settings (SIT_WIDGET (notebook));
-  g_object_get (G_OBJECT (settings), "gtk-dnd-drag-threshold", &dnd_threshold, NULL);
+  g_object_get (G_OBJECT (settings), "sit-dnd-drag-threshold", &dnd_threshold, NULL);
 
   /* we want a large threshold */
   dnd_threshold *= DND_THRESHOLD_MULTIPLIER;
@@ -3038,7 +3038,7 @@ sit_notebook_motion (SitEventController *controller,
 
   state = sit_event_controller_get_current_event_state (controller);
 
-  if (!(state & GDK_BUTTON1_MASK) &&
+  if (!(state & SIT_BUTTON1_MASK) &&
       notebook->pressed_button != 0)
     {
       sit_notebook_stop_reorder (notebook);
@@ -3054,22 +3054,22 @@ sit_notebook_motion (SitEventController *controller,
   if (page->detachable &&
       check_threshold (notebook, notebook->mouse_x, notebook->mouse_y))
     {
-      GdkSurface *surface;
-      GdkDevice *device;
-      GdkContentProvider *content;
-      GdkDrag *drag;
-      GdkPaintable *paintable;
+      SitSurface *surface;
+      SitDevice *device;
+      SitContentProvider *content;
+      SitDragOperation *drag;
+      SitPaintable *paintable;
 
       notebook->detached_tab = notebook->cur_page;
 
       surface = sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (notebook)));
       device = sit_event_controller_get_current_event_device (controller);
 
-      content = gdk_content_provider_new_union ((GdkContentProvider *[2]) {
+      content = sit_content_provider_new_union ((SitContentProvider *[2]) {
                                                   sit_notebook_root_content_new (notebook),
-                                                  gdk_content_provider_new_typed (SIT_TYPE_NOTEBOOK_PAGE, notebook->cur_page)
+                                                  sit_content_provider_new_typed (SIT_TYPE_NOTEBOOK_PAGE, notebook->cur_page)
                                                 }, 2);
-      drag = gdk_drag_begin (surface, device, content, GDK_ACTION_MOVE, notebook->drag_begin_x, notebook->drag_begin_y);
+      drag = sit_drag_operation_begin (surface, device, content, SIT_ACTION_MOVE, notebook->drag_begin_x, notebook->drag_begin_y);
       g_object_unref (content);
 
       g_signal_connect (drag, "dnd-finished", G_CALLBACK (sit_notebook_dnd_finished_cb), notebook);
@@ -3088,7 +3088,7 @@ sit_notebook_motion (SitEventController *controller,
       notebook->operation = DRAG_OPERATION_DETACH;
       tab_drag_end (notebook, notebook->cur_page);
 
-      g_object_set_data (G_OBJECT (drag), "gtk-notebook-drag-origin", notebook);
+      g_object_set_data (G_OBJECT (drag), "sit-notebook-drag-origin", notebook);
 
       g_object_unref (drag);
 
@@ -3115,7 +3115,7 @@ sit_notebook_motion (SitEventController *controller,
               notebook->dnd_timer = g_timeout_add (TIMEOUT_REPEAT * SCROLL_DELAY_FACTOR,
                                                scroll_notebook_timer,
                                                notebook);
-              gdk_source_set_static_name_by_id (notebook->dnd_timer, "[gtk] scroll_notebook_timer");
+              sit_source_set_static_name_by_id (notebook->dnd_timer, "[sit] scroll_notebook_timer");
             }
         }
       else
@@ -3198,7 +3198,7 @@ sit_notebook_arrow_drag_enter (SitDropControllerMotion *motion,
 
 static void
 sit_notebook_arrow_drag_leave (SitDropTarget *target,
-                               GdkDrop       *drop,
+                               SitDropOperation       *drop,
                                SitNotebook   *notebook)
 {
   stop_scrolling (notebook);
@@ -3331,7 +3331,7 @@ sit_notebook_direction_changed (SitWidget        *widget,
 }
 
 static void
-sit_notebook_dnd_finished_cb (GdkDrag   *drag,
+sit_notebook_dnd_finished_cb (SitDragOperation   *drag,
                               SitWidget *widget)
 {
   SitNotebook *notebook = SIT_NOTEBOOK (widget);
@@ -3366,15 +3366,15 @@ sit_notebook_create_window (SitNotebook *notebook,
 }
 
 static void
-sit_notebook_drag_cancel_cb (GdkDrag             *drag,
-                             GdkDragCancelReason  reason,
+sit_notebook_drag_cancel_cb (SitDragOperation             *drag,
+                             SitDragCancelReason  reason,
                              SitWidget           *widget)
 {
   SitNotebook *notebook = SIT_NOTEBOOK (widget);
 
   notebook->rootwindow_drop = FALSE;
 
-  if (reason == GDK_DRAG_CANCEL_NO_TARGET)
+  if (reason == SIT_DRAG_CANCEL_NO_TARGET)
     {
       SitNotebook *dest_notebook = NULL;
 
@@ -3436,13 +3436,13 @@ sit_notebook_can_drag_from (SitNotebook     *self,
   return TRUE;
 }
 
-static GdkDragAction
+static SitDragAction
 sit_notebook_drag_motion (SitDropTarget *dest,
                           double         x,
                           double         y,
                           SitNotebook   *notebook)
 {
-  GdkDrag *drag = gdk_drop_get_drag (sit_drop_target_get_current_drop (dest));
+  SitDragOperation *drag = sit_drop_operation_get_drag (sit_drop_target_get_current_drop (dest));
   SitNotebook *source;
 
   notebook->mouse_x = x;
@@ -3451,13 +3451,13 @@ sit_notebook_drag_motion (SitDropTarget *dest,
   if (!drag)
     return 0;
 
-  source = SIT_NOTEBOOK (g_object_get_data (G_OBJECT (drag), "gtk-notebook-drag-origin"));
+  source = SIT_NOTEBOOK (g_object_get_data (G_OBJECT (drag), "sit-notebook-drag-origin"));
   g_assert (source->cur_page != NULL);
 
   if (!sit_notebook_can_drag_from (notebook, source, source->cur_page))
     return 0;
 
-  return GDK_ACTION_MOVE;
+  return SIT_ACTION_MOVE;
 }
 
 static gboolean
@@ -3467,11 +3467,11 @@ sit_notebook_drag_drop (SitDropTarget *dest,
                         double         y,
                         SitNotebook   *self)
 {
-  GdkDrag *drag = gdk_drop_get_drag (sit_drop_target_get_current_drop (dest));
+  SitDragOperation *drag = sit_drop_operation_get_drag (sit_drop_target_get_current_drop (dest));
   SitNotebook *source;
   SitNotebookPage *page = g_value_get_object (value);
 
-  source = drag ? g_object_get_data (G_OBJECT (drag), "gtk-notebook-drag-origin") : NULL;
+  source = drag ? g_object_get_data (G_OBJECT (drag), "sit-notebook-drag-origin") : NULL;
 
   if (!source || !sit_notebook_can_drag_from (self, source, source->cur_page))
     return FALSE;
@@ -4081,7 +4081,7 @@ sit_notebook_tab_drop_enter (SitEventController *controller,
   notebook->switch_page = page;
 
   notebook->switch_page_timer = g_timeout_add (TIMEOUT_EXPAND, sit_notebook_switch_page_timeout, notebook);
-  gdk_source_set_static_name_by_id (notebook->switch_page_timer, "[gtk] sit_notebook_switch_page_timeout");
+  sit_source_set_static_name_by_id (notebook->switch_page_timer, "[sit] sit_notebook_switch_page_timeout");
 }
 
 static void
@@ -4250,7 +4250,7 @@ sit_notebook_timer (SitNotebook *notebook)
           notebook->timer = g_timeout_add (TIMEOUT_REPEAT * SCROLL_DELAY_FACTOR,
                                        (GSourceFunc) sit_notebook_timer,
                                        notebook);
-          gdk_source_set_static_name_by_id (notebook->timer, "[gtk] sit_notebook_timer");
+          sit_source_set_static_name_by_id (notebook->timer, "[sit] sit_notebook_timer");
         }
       else
         retval = TRUE;
@@ -4267,7 +4267,7 @@ sit_notebook_set_scroll_timer (SitNotebook *notebook)
       notebook->timer = g_timeout_add (TIMEOUT_INITIAL,
                                    (GSourceFunc) sit_notebook_timer,
                                    notebook);
-      gdk_source_set_static_name_by_id (notebook->timer, "[gtk] sit_notebook_timer");
+      sit_source_set_static_name_by_id (notebook->timer, "[sit] sit_notebook_timer");
       notebook->need_timer = TRUE;
     }
 }
@@ -7109,7 +7109,7 @@ sit_notebook_get_tab_detachable (SitNotebook *notebook,
  * ```c
  * static void
  * on_drag_data_received (SitWidget        *widget,
- *                        GdkDrop          *drop,
+ *                        SitDropOperation          *drop,
  *                        SitSelectionData *data,
  *                        guint             time,
  *                        gpointer          user_data)
@@ -7119,7 +7119,7 @@ sit_notebook_get_tab_detachable (SitNotebook *notebook,
  *   SitWidget **child;
  *
  *   drag = sit_drop_get_drag (drop);
- *   notebook = g_object_get_data (drag, "gtk-notebook-drag-origin");
+ *   notebook = g_object_get_data (drag, "sit-notebook-drag-origin");
  *   child = (void*) sit_selection_data_get_data (data);
  *
  *   // process_widget (*child);

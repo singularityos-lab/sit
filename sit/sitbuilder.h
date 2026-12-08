@@ -55,7 +55,7 @@ typedef struct _SitBuilderClass   SitBuilderClass;
  * @SIT_BUILDER_ERROR_INVALID_VALUE: `SitBuilder` couldn’t parse
  *  some attribute value.
  * @SIT_BUILDER_ERROR_VERSION_MISMATCH: The input file requires a newer version
- *  of GTK.
+ *  of SIT.
  * @SIT_BUILDER_ERROR_DUPLICATE_ID: An object id occurred twice.
  * @SIT_BUILDER_ERROR_OBJECT_TYPE_REFUSED: A specified object type is of the same type or
  *  derived from the type of the composite class being extended with builder XML.
@@ -89,92 +89,92 @@ typedef enum
   SIT_BUILDER_ERROR_INVALID_FUNCTION
 } SitBuilderError;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark sit_builder_error_quark (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_builder_get_type                (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilder*  sit_builder_new                     (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_from_file           (SitBuilder    *builder,
                                                   const char    *filename,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_from_resource       (SitBuilder    *builder,
                                                   const char    *resource_path,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_from_string         (SitBuilder    *builder,
                                                   const char    *buffer,
                                                   gssize         length,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_objects_from_file   (SitBuilder    *builder,
                                                   const char    *filename,
                                                   const char   **object_ids,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_objects_from_resource(SitBuilder    *builder,
                                                   const char    *resource_path,
                                                   const char   **object_ids,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_add_objects_from_string (SitBuilder    *builder,
                                                   const char    *buffer,
                                                   gssize         length,
                                                   const char   **object_ids,
                                                   GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GObject*     sit_builder_get_object              (SitBuilder    *builder,
                                                   const char    *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GSList*      sit_builder_get_objects             (SitBuilder    *builder);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_builder_expose_object           (SitBuilder    *builder,
                                                   const char    *name,
                                                   GObject       *object);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GObject *    sit_builder_get_current_object      (SitBuilder    *builder);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_builder_set_current_object      (SitBuilder    *builder,
                                                   GObject       *current_object);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_builder_set_translation_domain  (SitBuilder   	*builder,
                                                   const char   	*domain);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_builder_get_translation_domain  (SitBuilder   	*builder);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilderScope *sit_builder_get_scope           (SitBuilder    *builder);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_builder_set_scope               (SitBuilder    *builder,
                                                   SitBuilderScope *scope);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_builder_get_type_from_name      (SitBuilder   	*builder,
                                                   const char   	*type_name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_value_from_string       (SitBuilder    *builder,
 						  GParamSpec   	*pspec,
                                                   const char   	*string,
                                                   GValue       	*value,
 						  GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_builder_value_from_string_type  (SitBuilder    *builder,
 						  GType        	 type,
                                                   const char   	*string,
                                                   GValue       	*value,
 						  GError       **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilder * sit_builder_new_from_file           (const char    *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilder * sit_builder_new_from_resource       (const char    *resource_path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilder * sit_builder_new_from_string         (const char    *string,
                                                   gssize         length);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GClosure *   sit_builder_create_closure          (SitBuilder    *builder,
                                                   const char    *function_name,
                                                   SitBuilderClosureFlags flags,
@@ -194,7 +194,7 @@ GClosure *   sit_builder_create_closure          (SitBuilder    *builder,
 #define SIT_BUILDER_WARN_INVALID_CHILD_TYPE(object, type) \
   g_warning ("'%s' is not a valid child type of '%s'", type, g_type_name (G_OBJECT_TYPE (object)))
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean  sit_builder_extend_with_template  (SitBuilder    *builder,
                                              GObject       *object,
                                              GType          template_type,

@@ -109,7 +109,7 @@ scale_round (double value, double scale)
 
 static void
 entry_set_rgba (SitColorEditor *editor,
-                const GdkRGBA  *color)
+                const SitRGBA  *color)
 {
   char *text;
 
@@ -126,14 +126,14 @@ static void
 entry_apply (SitWidget      *entry,
              SitColorEditor *editor)
 {
-  GdkRGBA color;
+  SitRGBA color;
   char *text;
 
   if (!editor->text_changed)
     return;
 
   text = sit_editable_get_chars (SIT_EDITABLE (editor->entry), 0, -1);
-  if (gdk_rgba_parse (&color, text))
+  if (sit_rgba_parse (&color, text))
     {
       color.alpha = sit_adjustment_get_value (editor->a_adj);
       sit_color_chooser_set_rgba (SIT_COLOR_CHOOSER (editor), &color);
@@ -163,7 +163,7 @@ entry_text_changed (SitWidget      *entry,
 
 static void
 update_color (SitColorEditor *editor,
-              const GdkRGBA  *color)
+              const SitRGBA  *color)
 {
   char *name;
   char *text;
@@ -182,7 +182,7 @@ update_color (SitColorEditor *editor,
 static void
 hsv_changed (SitColorEditor *editor)
 {
-  GdkRGBA color;
+  SitRGBA color;
   double h, s, v, a;
 
   h = sit_adjustment_get_value (editor->h_adj);
@@ -276,10 +276,10 @@ static gboolean
 popup_key_pressed (SitEventController *controller,
                    guint               keyval,
                    guint               keycode,
-                   GdkModifierType     state,
+                   SitModifierType     state,
                    SitColorEditor     *editor)
 {
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       dismiss_current_popup (editor);
       return TRUE;
@@ -386,7 +386,7 @@ color_picked (GObject      *source,
   SitColorPicker *picker = SIT_COLOR_PICKER (source);
   SitColorEditor *editor = data;
   GError *error = NULL;
-  GdkRGBA *color;
+  SitRGBA *color;
 
   color = sit_color_picker_pick_finish (picker, res, &error);
   if (color == NULL)
@@ -396,7 +396,7 @@ color_picked (GObject      *source,
   else
     {
       sit_color_chooser_set_rgba (SIT_COLOR_CHOOSER (editor), color);
-      gdk_rgba_free (color);
+      sit_rgba_free (color);
     }
 }
 
@@ -476,7 +476,7 @@ sit_color_editor_get_property (GObject    *object,
     {
     case PROP_RGBA:
       {
-        GdkRGBA color;
+        SitRGBA color;
         sit_color_chooser_get_rgba (cc, &color);
         g_value_set_boxed (value, &color);
       }
@@ -551,7 +551,7 @@ sit_color_editor_class_init (SitColorEditorClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitcoloreditor.ui");
+					       "/org/sinty/sit/ui/sitcoloreditor.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitColorEditor, overlay);
   sit_widget_class_bind_template_child (widget_class, SitColorEditor, grid);
@@ -592,7 +592,7 @@ sit_color_editor_class_init (SitColorEditorClass *class)
 
 static void
 sit_color_editor_get_rgba (SitColorChooser *chooser,
-                           GdkRGBA         *color)
+                           SitRGBA         *color)
 {
   SitColorEditor *editor = SIT_COLOR_EDITOR (chooser);
   float h, s, v;
@@ -606,7 +606,7 @@ sit_color_editor_get_rgba (SitColorChooser *chooser,
 
 static void
 sit_color_editor_set_rgba (SitColorChooser *chooser,
-                           const GdkRGBA   *color)
+                           const SitRGBA   *color)
 {
   SitColorEditor *editor = SIT_COLOR_EDITOR (chooser);
   float h, s, v;

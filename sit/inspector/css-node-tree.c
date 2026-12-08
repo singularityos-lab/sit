@@ -288,7 +288,7 @@ sit_inspector_css_node_tree_class_init (SitInspectorCssNodeTreeClass *klass)
 
   g_object_class_install_properties (object_class, N_PROPS, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/css-node-tree.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/css-node-tree.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorCssNodeTree, node_tree);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorCssNodeTree, prop_tree);
 }
@@ -606,17 +606,17 @@ compare_name_cb (gconstpointer a,
   const CssProperty *prop_b = b;
   gboolean a_var = prop_a->name[0] == '-' && prop_a->name[1] == '-';
   gboolean b_var = prop_b->name[0] == '-' && prop_b->name[1] == '-';
-  gboolean a_gtk = prop_a->name[0] == '-' && prop_a->name[1] != '-';
-  gboolean b_gtk = prop_b->name[0] == '-' && prop_b->name[1] != '-';
+  gboolean a_sit = prop_a->name[0] == '-' && prop_a->name[1] != '-';
+  gboolean b_sit = prop_b->name[0] == '-' && prop_b->name[1] != '-';
   int ret;
 
   if (a_var && !b_var)
     ret = 1;
   else if (b_var && !a_var)
     ret = -1;
-  else if (a_gtk && !b_gtk)
+  else if (a_sit && !b_sit)
     ret = 1;
-  else if (b_gtk && !a_gtk)
+  else if (b_sit && !a_sit)
     ret = -1;
   else
     ret = g_utf8_collate (prop_a->name, prop_b->name);
@@ -924,14 +924,14 @@ sit_inspector_css_node_tree_get_node (SitInspectorCssNodeTree *cnt)
 
 void
 sit_inspector_css_node_tree_set_display (SitInspectorCssNodeTree *cnt,
-                                         GdkDisplay *display)
+                                         SitDisplay *display)
 {
   SitSettings *settings;
   char *theme_name;
 
   settings = sit_settings_get_for_display (display);
-  g_object_get (settings, "gtk-theme-name", &theme_name, NULL);
-  g_object_set (settings, "gtk-theme-name", theme_name, NULL);
+  g_object_get (settings, "sit-theme-name", &theme_name, NULL);
+  g_object_set (settings, "sit-theme-name", theme_name, NULL);
   g_free (theme_name);
 }
 

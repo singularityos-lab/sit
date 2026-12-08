@@ -22,7 +22,7 @@
 #endif
 
 #include <gio/gio.h>
-#include <gdk/version/gdkversionmacros.h>
+#include <sit/display/version/sitversionmacros.h>
 #include <sit/css/sitcsslocation.h>
 
 G_BEGIN_DECLS
@@ -39,39 +39,39 @@ G_BEGIN_DECLS
  */
 typedef struct _SitCssSection SitCssSection;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType              sit_css_section_get_type            (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCssSection *    sit_css_section_new                 (GFile                *file,
                                                         const SitCssLocation *start,
                                                         const SitCssLocation *end);
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 SitCssSection *    sit_css_section_new_with_bytes      (GFile                *file,
                                                         GBytes               *bytes,
                                                         const SitCssLocation *start,
                                                         const SitCssLocation *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCssSection *    sit_css_section_ref                 (SitCssSection        *section);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_css_section_unref               (SitCssSection        *section);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_css_section_print               (const SitCssSection  *section,
                                                         GString              *string);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *             sit_css_section_to_string           (const SitCssSection  *section);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCssSection *    sit_css_section_get_parent          (const SitCssSection  *section);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GFile *            sit_css_section_get_file            (const SitCssSection  *section);
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 GBytes *           sit_css_section_get_bytes           (const SitCssSection  *section);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const SitCssLocation *
                    sit_css_section_get_start_location  (const SitCssSection  *section);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const SitCssLocation *
                    sit_css_section_get_end_location    (const SitCssSection  *section);
 

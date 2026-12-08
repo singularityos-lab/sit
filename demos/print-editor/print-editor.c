@@ -27,7 +27,7 @@ update_title (SitWindow *window)
   else
     basename = g_file_get_basename (filename);
 
-  title = g_strdup_printf ("GTK Print Editor — %s", basename);
+  title = g_strdup_printf ("SIT Print Editor — %s", basename);
   g_free (basename);
 
   sit_window_set_title (window, title);
@@ -593,14 +593,14 @@ activate_about (GSimpleAction *action,
                           glib_micro_version);
   g_string_append_printf (sysinfo, "\tPango\t%s\n",
                           pango_version_string ());
-  g_string_append_printf (sysinfo, "\tGTK \t%d.%d.%d\n",
+  g_string_append_printf (sysinfo, "\tSIT \t%d.%d.%d\n",
                           sit_get_major_version (),
                           sit_get_minor_version (),
                           sit_get_micro_version ());
 
   g_string_append (sysinfo, "\nPrint backends\n");
 
-  g_object_get (sit_settings_get_default (), "gtk-print-backends", &setting, NULL);
+  g_object_get (sit_settings_get_default (), "sit-print-backends", &setting, NULL);
   backends = g_strsplit (setting, ",", -1);
   g_string_append (sysinfo, "\t");
   for (i = 0; backends[i]; i++)
@@ -608,7 +608,7 @@ activate_about (GSimpleAction *action,
   g_strfreev (backends);
   g_free (setting);
 
-  version = g_strdup_printf ("%s%s%s\nRunning against GTK %d.%d.%d",
+  version = g_strdup_printf ("%s%s%s\nRunning against SIT %d.%d.%d",
                              PACKAGE_VERSION,
                              g_strcmp0 (PROFILE, "devel") == 0 ? "-" : "",
                              g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "",
@@ -616,21 +616,21 @@ activate_about (GSimpleAction *action,
                              sit_get_minor_version (),
                              sit_get_micro_version ());
 
-  logo_file = g_file_new_for_uri ("resource:///org/sinty/sit/print-editor/icons/apps/org.gtk.PrintEditor4.svg");
+  logo_file = g_file_new_for_uri ("resource:///org/sinty/sit/print-editor/icons/apps/org.sinty.sit.PrintEditor4.svg");
   logo = sit_icon_paintable_new_for_file (logo_file, 64, 1);
   dialog = g_object_new (SIT_TYPE_ABOUT_DIALOG,
                          "transient-for", main_window,
                          "program-name", g_strcmp0 (PROFILE, "devel") == 0
-                                         ? "GTK Print Editor (Development)"
-                                         : "GTK Print Editor",
+                                         ? "SIT Print Editor (Development)"
+                                         : "SIT Print Editor",
                          "version", version,
                          "copyright", "© 2006-2024 Red Hat, Inc",
                          "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
-                         "comments", "Program to demonstrate GTK printing",
+                         "comments", "Program to demonstrate SIT printing",
                          "authors", (const char *[]) { "Alexander Larsson", NULL },
                          "logo", logo,
-                         "title", "About GTK Print Editor",
+                         "title", "About SIT Print Editor",
                          "system-information", sysinfo->str,
                          NULL);
   g_object_unref (logo);
@@ -640,7 +640,7 @@ activate_about (GSimpleAction *action,
                                        _("Artwork by"), (const char *[]) { "Jakub Steiner", NULL });
 
   sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
-                                       _("Maintained by"), (const char *[]) { "The GTK Team", NULL });
+                                       _("Maintained by"), (const char *[]) { "The SIT Team", NULL });
 
   sit_window_present (SIT_WINDOW (dialog));
 
@@ -895,7 +895,7 @@ main (int argc, char **argv)
     g_clear_error (&error);
   }
 
-  app = sit_application_new ("org.gtk.PrintEditor4", G_APPLICATION_HANDLES_OPEN);
+  app = sit_application_new ("org.sinty.sit.PrintEditor4", G_APPLICATION_HANDLES_OPEN);
 
   g_snprintf (version, sizeof (version), "%s%s%s\n",
               PACKAGE_VERSION,

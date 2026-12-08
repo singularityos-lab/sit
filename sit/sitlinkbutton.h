@@ -37,24 +37,24 @@ G_BEGIN_DECLS
 
 typedef struct _SitLinkButton SitLinkButton;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_link_button_get_type          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_link_button_new               (const char    *uri);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_link_button_new_with_label    (const char    *uri,
 						         const char    *label);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_link_button_get_uri           (SitLinkButton *link_button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_link_button_set_uri           (SitLinkButton *link_button,
 						         const char    *uri);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_link_button_get_visited       (SitLinkButton *link_button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_link_button_set_visited       (SitLinkButton *link_button,
                                                          gboolean       visited);
 

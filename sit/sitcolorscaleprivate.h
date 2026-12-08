@@ -38,7 +38,7 @@ GType       sit_color_scale_get_type        (void) G_GNUC_CONST;
 SitWidget * sit_color_scale_new             (SitAdjustment     *adjustment,
                                              SitColorScaleType  type);
 void        sit_color_scale_set_rgba        (SitColorScale     *scale,
-                                             const GdkRGBA     *color);
+                                             const SitRGBA     *color);
 
 void        sit_color_scale_snapshot_trough (SitColorScale     *scale,
                                              SitSnapshot       *snapshot,

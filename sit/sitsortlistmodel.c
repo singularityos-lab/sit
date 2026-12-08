@@ -27,7 +27,7 @@
 #include "sitsectionmodel.h"
 #include "sitsorterprivate.h"
 #include "timsort/sittimsortprivate.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 #include <string.h>
 
@@ -822,7 +822,7 @@ sit_sort_list_model_start_sorting (SitSortListModel *self,
     return FALSE;
 
   self->sort_cb = g_idle_add (sit_sort_list_model_sort_cb, self);
-  gdk_source_set_static_name_by_id (self->sort_cb, "[gtk] sit_sort_list_model_sort_cb");
+  sit_source_set_static_name_by_id (self->sort_cb, "[sit] sit_sort_list_model_sort_cb");
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PENDING]);
   return TRUE;
 }

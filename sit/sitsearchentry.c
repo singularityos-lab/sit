@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2012.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -674,16 +674,16 @@ sit_search_entry_class_init (SitSearchEntryClass *klass)
                   G_TYPE_NONE, 0);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_g, GDK_CONTROL_MASK,
+                                       SIT_KEY_g, SIT_CONTROL_MASK,
                                        "next-match",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_g, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_g, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "previous-match",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "stop-search",
                                        NULL);
 
@@ -757,7 +757,7 @@ reset_timeout (SitSearchEntry *entry)
   entry->delayed_changed_id = g_timeout_add (entry->search_delay,
                                             sit_search_entry_changed_timeout_cb,
                                             entry);
-  gdk_source_set_static_name_by_id (entry->delayed_changed_id, "[gtk] sit_search_entry_changed_timeout_cb");
+  sit_source_set_static_name_by_id (entry->delayed_changed_id, "[sit] sit_search_entry_changed_timeout_cb");
 }
 
 static void
@@ -880,18 +880,18 @@ sit_search_entry_new (void)
 
 gboolean
 sit_search_entry_is_keynav (guint           keyval,
-                            GdkModifierType state)
+                            SitModifierType state)
 {
-  if (keyval == GDK_KEY_Tab       || keyval == GDK_KEY_KP_Tab ||
-      keyval == GDK_KEY_Up        || keyval == GDK_KEY_KP_Up ||
-      keyval == GDK_KEY_Down      || keyval == GDK_KEY_KP_Down ||
-      keyval == GDK_KEY_Left      || keyval == GDK_KEY_KP_Left ||
-      keyval == GDK_KEY_Right     || keyval == GDK_KEY_KP_Right ||
-      keyval == GDK_KEY_Home      || keyval == GDK_KEY_KP_Home ||
-      keyval == GDK_KEY_End       || keyval == GDK_KEY_KP_End ||
-      keyval == GDK_KEY_Page_Up   || keyval == GDK_KEY_KP_Page_Up ||
-      keyval == GDK_KEY_Page_Down || keyval == GDK_KEY_KP_Page_Down ||
-      ((state & (GDK_CONTROL_MASK | GDK_ALT_MASK)) != 0))
+  if (keyval == SIT_KEY_Tab       || keyval == SIT_KEY_KP_Tab ||
+      keyval == SIT_KEY_Up        || keyval == SIT_KEY_KP_Up ||
+      keyval == SIT_KEY_Down      || keyval == SIT_KEY_KP_Down ||
+      keyval == SIT_KEY_Left      || keyval == SIT_KEY_KP_Left ||
+      keyval == SIT_KEY_Right     || keyval == SIT_KEY_KP_Right ||
+      keyval == SIT_KEY_Home      || keyval == SIT_KEY_KP_Home ||
+      keyval == SIT_KEY_End       || keyval == SIT_KEY_KP_End ||
+      keyval == SIT_KEY_Page_Up   || keyval == SIT_KEY_KP_Page_Up ||
+      keyval == SIT_KEY_Page_Down || keyval == SIT_KEY_KP_Page_Down ||
+      ((state & (SIT_CONTROL_MASK | SIT_ALT_MASK)) != 0))
         return TRUE;
 
   /* Other navigation events should get automatically
@@ -904,18 +904,18 @@ static gboolean
 capture_widget_key_handled (SitEventControllerKey *controller,
                             guint                  keyval,
                             guint                  keycode,
-                            GdkModifierType        state,
+                            SitModifierType        state,
                             SitWidget             *widget)
 {
   SitSearchEntry *entry = SIT_SEARCH_ENTRY (widget);
   gboolean handled, was_empty;
 
   if (sit_search_entry_is_keynav (keyval, state) ||
-      keyval == GDK_KEY_space ||
-      keyval == GDK_KEY_Menu ||
-      keyval == GDK_KEY_Return ||
-      keyval == GDK_KEY_KP_Enter ||
-      keyval == GDK_KEY_ISO_Enter)
+      keyval == SIT_KEY_space ||
+      keyval == SIT_KEY_Menu ||
+      keyval == SIT_KEY_Return ||
+      keyval == SIT_KEY_KP_Enter ||
+      keyval == SIT_KEY_ISO_Enter)
     return FALSE;
 
   entry->content_changed = FALSE;
@@ -929,10 +929,10 @@ capture_widget_key_handled (SitEventControllerKey *controller,
       if (was_empty && entry->content_changed && !entry->search_stopped)
         g_signal_emit (entry, signals[SEARCH_STARTED], 0);
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 /**

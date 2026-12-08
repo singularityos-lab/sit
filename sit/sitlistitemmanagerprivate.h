@@ -84,7 +84,7 @@ SitListItemManager *    sit_list_item_manager_new               (SitWidget      
                                                                  SitListHeaderBase *     (* create_header_widget) (SitWidget *));
 
 void                    sit_list_item_manager_get_tile_bounds   (SitListItemManager     *self,
-                                                                 GdkRectangle           *out_bounds);
+                                                                 SitRectangle           *out_bounds);
 gpointer                sit_list_item_manager_get_root          (SitListItemManager     *self);
 gpointer                sit_list_item_manager_get_first         (SitListItemManager     *self);
 gpointer                sit_list_item_manager_get_last          (SitListItemManager     *self);

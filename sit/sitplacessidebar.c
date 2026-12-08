@@ -30,7 +30,7 @@
 
 #include "sitplacessidebarprivate.h"
 #include "sitsidebarrowprivate.h"
-#include "gdk/gdkkeysyms.h"
+#include "sit/display/sitkeysyms.h"
 #include "sitbookmarksmanagerprivate.h"
 #include "sitfilechooserutils.h"
 #include <glib/gi18n-lib.h>
@@ -185,15 +185,15 @@ struct _SitPlacesSidebarClass {
   void    (* show_error_message)     (SitPlacesSidebar   *sidebar,
                                       const char         *primary,
                                       const char         *secondary);
-  GdkDragAction (* drag_action_requested)  (SitPlacesSidebar   *sidebar,
+  SitDragAction (* drag_action_requested)  (SitPlacesSidebar   *sidebar,
                                       GFile              *dest_file,
                                       GSList             *source_file_list);
-  GdkDragAction (* drag_action_ask)  (SitPlacesSidebar   *sidebar,
-                                      GdkDragAction       actions);
+  SitDragAction (* drag_action_ask)  (SitPlacesSidebar   *sidebar,
+                                      SitDragAction       actions);
   void    (* drag_perform_drop)      (SitPlacesSidebar   *sidebar,
                                       GFile              *dest_file,
                                       GList              *source_file_list,
-                                      GdkDragAction       action);
+                                      SitDragAction       action);
   void    (* show_enter_location)    (SitPlacesSidebar   *sidebar);
 
   void    (* show_other_locations_with_flags)   (SitPlacesSidebar   *sidebar,
@@ -349,12 +349,12 @@ emit_unmount_operation (SitPlacesSidebar *sidebar,
   g_signal_emit (sidebar, places_sidebar_signals[UNMOUNT], 0, mount_op);
 }
 
-static GdkDragAction
+static SitDragAction
 emit_drag_action_requested (SitPlacesSidebar *sidebar,
                             GFile            *dest_file,
                             GSList           *source_file_list)
 {
-  GdkDragAction ret_action = 0;
+  SitDragAction ret_action = 0;
 
   g_signal_emit (sidebar, places_sidebar_signals[DRAG_ACTION_REQUESTED], 0,
                  dest_file, source_file_list, &ret_action);
@@ -366,7 +366,7 @@ static void
 emit_drag_perform_drop (SitPlacesSidebar *sidebar,
                         GFile            *dest_file,
                         GSList           *source_file_list,
-                        GdkDragAction     action)
+                        SitDragAction     action)
 {
   g_signal_emit (sidebar, places_sidebar_signals[DRAG_PERFORM_DROP], 0,
                  dest_file, source_file_list, action);
@@ -508,7 +508,7 @@ recent_files_setting_is_enabled (SitPlacesSidebar *sidebar)
   gboolean enabled;
 
   settings = sit_widget_get_settings (SIT_WIDGET (sidebar));
-  g_object_get (settings, "gtk-recent-files-enabled", &enabled, NULL);
+  g_object_get (settings, "sit-recent-files-enabled", &enabled, NULL);
 
   return enabled;
 }
@@ -1530,7 +1530,7 @@ check_valid_drop_target (SitPlacesSidebar *sidebar,
       /* Don't allow reordering bookmarks into non-bookmark areas */
       valid = section_type == SIT_PLACES_SECTION_BOOKMARKS;
     }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_FILE_LIST))
     {
       /* Dragging a file */
       if (uri != NULL)
@@ -1626,13 +1626,13 @@ create_placeholder_row (SitPlacesSidebar *sidebar)
   return g_object_new (SIT_TYPE_SIDEBAR_ROW, "placeholder", TRUE, NULL);
 }
 
-static GdkDragAction
+static SitDragAction
 drag_motion_callback (SitDropTarget    *target,
                       double            x,
                       double            y,
                       SitPlacesSidebar *sidebar)
 {
-  GdkDragAction action;
+  SitDragAction action;
   SitListBoxRow *row;
   SitPlacesPlaceType place_type;
   char *drop_target_uri = NULL;
@@ -1658,7 +1658,7 @@ drag_motion_callback (SitDropTarget    *target,
   if (G_VALUE_HOLDS (value, SIT_TYPE_SIDEBAR_ROW))
     {
       /* Dragging bookmarks always moves them to another position in the bookmarks list */
-      action = GDK_ACTION_MOVE;
+      action = SIT_ACTION_MOVE;
       if (sidebar->row_placeholder == NULL)
         {
           sidebar->row_placeholder = create_placeholder_row (sidebar);
@@ -1711,7 +1711,7 @@ drag_motion_callback (SitDropTarget    *target,
       sit_list_box_prepend (SIT_LIST_BOX (sidebar->list_box),
                             sidebar->row_placeholder);
     }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_FILE_LIST))
     {
       sit_list_box_drag_highlight_row (SIT_LIST_BOX (sidebar->list_box), row);
 
@@ -1725,7 +1725,7 @@ drag_motion_callback (SitDropTarget    *target,
        */
       if (place_type == SIT_PLACES_DROP_FEEDBACK)
         {
-          action = GDK_ACTION_COPY;
+          action = SIT_ACTION_COPY;
         }
       else
         {
@@ -1840,7 +1840,7 @@ drag_drop_callback (SitDropTarget    *target,
       reorder_bookmarks (sidebar, SIT_SIDEBAR_ROW (source_row), target_order_index);
       result = TRUE;
     }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_FILE_LIST))
+  else if (G_VALUE_HOLDS (value, SIT_TYPE_FILE_LIST))
     {
       /* Dropping URIs! */
       if (target_place_type == SIT_PLACES_DROP_FEEDBACK)
@@ -1854,7 +1854,7 @@ drag_drop_callback (SitDropTarget    *target,
           emit_drag_perform_drop (sidebar,
                                   dest_file,
                                   g_value_get_boxed (value),
-                                  gdk_drop_get_actions (sit_drop_target_get_current_drop (target)));
+                                  sit_drop_operation_get_actions (sit_drop_target_get_current_drop (target)));
 
           g_object_unref (dest_file);
         }
@@ -1872,15 +1872,15 @@ out:
 }
 
 static void
-dnd_finished_cb (GdkDrag          *drag,
+dnd_finished_cb (SitDragOperation          *drag,
                  SitPlacesSidebar *sidebar)
 {
   stop_drop_feedback (sidebar);
 }
 
 static void
-dnd_cancel_cb (GdkDrag             *drag,
-               GdkDragCancelReason  reason,
+dnd_cancel_cb (SitDragOperation             *drag,
+               SitDragCancelReason  reason,
                SitPlacesSidebar    *sidebar)
 {
   stop_drop_feedback (sidebar);
@@ -2388,7 +2388,7 @@ _popover_set_pointing_to_widget (SitPopover *popover,
   w = sit_widget_get_width (target);
   h = sit_widget_get_height (target);
 
-  sit_popover_set_pointing_to (popover, &(GdkRectangle){p.x, p.y, w, h});
+  sit_popover_set_pointing_to (popover, &(SitRectangle){p.x, p.y, w, h});
 }
 
 static void
@@ -3046,7 +3046,7 @@ static gboolean
 on_key_pressed (SitEventControllerKey *controller,
                 guint                  keyval,
                 guint                  keycode,
-                GdkModifierType        state,
+                SitModifierType        state,
                 SitPlacesSidebar      *sidebar)
 {
   guint modifiers;
@@ -3057,16 +3057,16 @@ on_key_pressed (SitEventControllerKey *controller,
     {
       modifiers = sit_accelerator_get_default_mod_mask ();
 
-      if (keyval == GDK_KEY_Return ||
-          keyval == GDK_KEY_KP_Enter ||
-          keyval == GDK_KEY_ISO_Enter ||
-          keyval == GDK_KEY_space)
+      if (keyval == SIT_KEY_Return ||
+          keyval == SIT_KEY_KP_Enter ||
+          keyval == SIT_KEY_ISO_Enter ||
+          keyval == SIT_KEY_space)
         {
           SitPlacesOpenFlags open_flags = SIT_PLACES_OPEN_NORMAL;
 
-          if ((state & modifiers) == GDK_SHIFT_MASK)
+          if ((state & modifiers) == SIT_SHIFT_MASK)
             open_flags = SIT_PLACES_OPEN_NEW_TAB;
-          else if ((state & modifiers) == GDK_CONTROL_MASK)
+          else if ((state & modifiers) == SIT_CONTROL_MASK)
             open_flags = SIT_PLACES_OPEN_NEW_WINDOW;
 
           open_row (SIT_SIDEBAR_ROW (row), open_flags);
@@ -3074,28 +3074,28 @@ on_key_pressed (SitEventControllerKey *controller,
           return TRUE;
         }
 
-      if (keyval == GDK_KEY_Down &&
-          (state & modifiers) == GDK_ALT_MASK)
+      if (keyval == SIT_KEY_Down &&
+          (state & modifiers) == SIT_ALT_MASK)
         return eject_or_unmount_selection (sidebar);
 
-      if ((keyval == GDK_KEY_Delete ||
-           keyval == GDK_KEY_KP_Delete) &&
+      if ((keyval == SIT_KEY_Delete ||
+           keyval == SIT_KEY_KP_Delete) &&
           (state & modifiers) == 0)
         {
           remove_bookmark (SIT_SIDEBAR_ROW (row));
           return TRUE;
         }
 
-      if ((keyval == GDK_KEY_F2) &&
+      if ((keyval == SIT_KEY_F2) &&
           (state & modifiers) == 0)
         {
           rename_bookmark (SIT_SIDEBAR_ROW (row));
           return TRUE;
         }
 
-      if ((keyval == GDK_KEY_Menu) ||
-          ((keyval == GDK_KEY_F10) &&
-           (state & modifiers) == GDK_SHIFT_MASK))
+      if ((keyval == SIT_KEY_Menu) ||
+          ((keyval == SIT_KEY_F10) &&
+           (state & modifiers) == SIT_SHIFT_MASK))
         {
           popup_menu_cb (SIT_SIDEBAR_ROW (row));
           return TRUE;
@@ -3443,7 +3443,7 @@ on_row_released (SitGestureClick *gesture,
         {
           SitPlacesOpenFlags open_flags = SIT_PLACES_OPEN_NORMAL;
 
-          open_flags = (state & GDK_CONTROL_MASK) ?
+          open_flags = (state & SIT_CONTROL_MASK) ?
             SIT_PLACES_OPEN_NEW_WINDOW :
             SIT_PLACES_OPEN_NEW_TAB;
 
@@ -3479,11 +3479,11 @@ on_row_dragged (SitGestureDrag *gesture,
     {
       double start_x, start_y;
       graphene_point_t p;
-      GdkContentProvider *content;
-      GdkSurface *surface;
-      GdkDevice *device;
+      SitContentProvider *content;
+      SitSurface *surface;
+      SitDevice *device;
       SitWidget *drag_widget;
-      GdkDrag *drag;
+      SitDragOperation *drag;
 
       sit_gesture_drag_get_start_point (gesture, &start_x, &start_y);
       if (!sit_widget_compute_point (SIT_WIDGET (row),
@@ -3494,12 +3494,12 @@ on_row_dragged (SitGestureDrag *gesture,
 
       sidebar->dragging_over = TRUE;
 
-      content = gdk_content_provider_new_typed (SIT_TYPE_SIDEBAR_ROW, sidebar->drag_row);
+      content = sit_content_provider_new_typed (SIT_TYPE_SIDEBAR_ROW, sidebar->drag_row);
 
       surface = sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (sidebar)));
       device = sit_gesture_get_device (SIT_GESTURE (gesture));
 
-      drag = gdk_drag_begin (surface, device, content, GDK_ACTION_MOVE, p.x, p.y);
+      drag = sit_drag_operation_begin (surface, device, content, SIT_ACTION_MOVE, p.x, p.y);
 
       g_object_unref (content);
 
@@ -3736,7 +3736,7 @@ shell_shows_desktop_changed (SitSettings *settings,
   if (sidebar->show_desktop_set)
     return;
 
-  g_object_get (settings, "gtk-shell-shows-desktop", &show_desktop, NULL);
+  g_object_get (settings, "sit-shell-shows-desktop", &show_desktop, NULL);
 
   if (show_desktop != sidebar->show_desktop)
     {
@@ -3810,9 +3810,9 @@ sit_places_sidebar_init (SitPlacesSidebar *sidebar)
   sit_widget_add_controller (SIT_WIDGET (sidebar), SIT_EVENT_CONTROLLER (gesture));
 
   /* DND support */
-  target = sit_drop_target_new (G_TYPE_INVALID, GDK_ACTION_MOVE | GDK_ACTION_COPY | GDK_ACTION_LINK);
+  target = sit_drop_target_new (G_TYPE_INVALID, SIT_ACTION_MOVE | SIT_ACTION_COPY | SIT_ACTION_LINK);
   sit_drop_target_set_preload (target, TRUE);
-  sit_drop_target_set_gtypes (target, (GType[2]) { SIT_TYPE_SIDEBAR_ROW, GDK_TYPE_FILE_LIST }, 2);
+  sit_drop_target_set_gtypes (target, (GType[2]) { SIT_TYPE_SIDEBAR_ROW, SIT_TYPE_FILE_LIST }, 2);
   g_signal_connect (target, "enter", G_CALLBACK (drag_motion_callback), sidebar);
   g_signal_connect (target, "motion", G_CALLBACK (drag_motion_callback), sidebar);
   g_signal_connect (target, "drop", G_CALLBACK (drag_drop_callback), sidebar);
@@ -3841,9 +3841,9 @@ sit_places_sidebar_init (SitPlacesSidebar *sidebar)
 
   /* Don't bother trying to trace this across hierarchy changes... */
   sidebar->sit_settings = sit_settings_get_default ();
-  g_signal_connect (sidebar->sit_settings, "notify::gtk-shell-shows-desktop",
+  g_signal_connect (sidebar->sit_settings, "notify::sit-shell-shows-desktop",
                     G_CALLBACK (shell_shows_desktop_changed), sidebar);
-  g_object_get (sidebar->sit_settings, "gtk-shell-shows-desktop", &show_desktop, NULL);
+  g_object_get (sidebar->sit_settings, "sit-shell-shows-desktop", &show_desktop, NULL);
   sidebar->show_desktop = show_desktop;
 
   /* Cloud providers */
@@ -4192,7 +4192,7 @@ sit_places_sidebar_class_init (SitPlacesSidebarClass *class)
   /*
    * SitPlacesSidebar::drag-action-requested:
    * @sidebar: the object which received the signal.
-   * @drop: (type Gdk.Drop): GdkDrop with information about the drag operation
+   * @drop: (type Sit.Drop): SitDropOperation with information about the drag operation
    * @dest_file: (type Gio.File): GFile with the tentative location that is being hovered for a drop
    * @source_file_list: (type GLib.SList) (element-type GFile) (transfer none):
    *   List of GFile that are being dragged
@@ -4207,8 +4207,8 @@ sit_places_sidebar_class_init (SitPlacesSidebarClass *class)
    *
    * The drag action to use must be the return value of the signal handler.
    *
-   * Returns: The drag action to use, for example, GDK_ACTION_COPY
-   *   or GDK_ACTION_MOVE, or `GDK_ACTION_NONE` if no action is allowed here (i.e. drops
+   * Returns: The drag action to use, for example, SIT_ACTION_COPY
+   *   or SIT_ACTION_MOVE, or `SIT_ACTION_NONE` if no action is allowed here (i.e. drops
    *   are not allowed in the specified @dest_file).
    */
   places_sidebar_signals [DRAG_ACTION_REQUESTED] =
@@ -4218,9 +4218,9 @@ sit_places_sidebar_class_init (SitPlacesSidebarClass *class)
                         G_STRUCT_OFFSET (SitPlacesSidebarClass, drag_action_requested),
                         NULL, NULL,
                         _sit_marshal_INT__OBJECT_OBJECT_POINTER,
-                        GDK_TYPE_DRAG_ACTION, 2,
+                        SIT_TYPE_DRAG_ACTION, 2,
                         G_TYPE_OBJECT,
-                        GDK_TYPE_FILE_LIST);
+                        SIT_TYPE_FILE_LIST);
   g_signal_set_va_marshaller (places_sidebar_signals[DRAG_ACTION_REQUESTED],
                               G_OBJECT_CLASS_TYPE (gobject_class),
                               _sit_marshal_INT__OBJECT_OBJECT_POINTERv);
@@ -4243,8 +4243,8 @@ sit_places_sidebar_class_init (SitPlacesSidebarClass *class)
                         G_STRUCT_OFFSET (SitPlacesSidebarClass, drag_action_ask),
                         NULL, NULL,
                         _sit_marshal_INT__INT,
-                        GDK_TYPE_DRAG_ACTION, 1,
-                        GDK_TYPE_DRAG_ACTION);
+                        SIT_TYPE_DRAG_ACTION, 1,
+                        SIT_TYPE_DRAG_ACTION);
   g_signal_set_va_marshaller (places_sidebar_signals[DRAG_ACTION_ASK],
                               G_OBJECT_CLASS_TYPE (gobject_class),
                               _sit_marshal_INT__INTv);
@@ -4272,8 +4272,8 @@ sit_places_sidebar_class_init (SitPlacesSidebarClass *class)
                         _sit_marshal_VOID__OBJECT_POINTER_INT,
                         G_TYPE_NONE, 3,
                         G_TYPE_OBJECT,
-                        GDK_TYPE_FILE_LIST,
-                        GDK_TYPE_DRAG_ACTION);
+                        SIT_TYPE_FILE_LIST,
+                        SIT_TYPE_DRAG_ACTION);
   g_signal_set_va_marshaller (places_sidebar_signals[DRAG_PERFORM_DROP],
                               G_OBJECT_CLASS_TYPE (gobject_class),
                               _sit_marshal_VOID__OBJECT_POINTER_INTv);

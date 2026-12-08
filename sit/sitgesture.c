@@ -25,7 +25,7 @@
  *
  * Although `SitGesture` is quite generalized to serve as a base for
  * multi-touch gestures, it is suitable to implement single-touch and
- * pointer-based gestures (using the special %NULL `GdkEventSequence`
+ * pointer-based gestures (using the special %NULL `SitEventSequence`
  * value for these).
  *
  * The number of touches that a `SitGesture` need to be recognized is
@@ -65,7 +65,7 @@
  * event and in parallel within an individual widget. It is a responsibility
  * of the widgets using those gestures to set the state of touch sequences
  * accordingly in order to enable cooperation of gestures around the
- * `GdkEventSequence`s triggering those.
+ * `SitEventSequence`s triggering those.
  *
  * Within a widget, gestures can be grouped through [method@Sit.Gesture.group].
  * Grouped gestures synchronize the state of sequences, so calling
@@ -92,7 +92,7 @@
  * - Stopping event propagation after the gesture group handles the event.
  *
  * Note: if a sequence is set early to %SIT_EVENT_SEQUENCE_CLAIMED on
- * %GDK_TOUCH_BEGIN/%GDK_BUTTON_PRESS (so those events are captured before
+ * %SIT_TOUCH_BEGIN/%SIT_BUTTON_PRESS (so those events are captured before
  * reaching the event widget, this implies %SIT_PHASE_CAPTURE), one similar
  * event will be emulated if the sequence changes to %SIT_EVENT_SEQUENCE_DENIED.
  * This way event coherence is preserved before event propagation is unstopped
@@ -100,7 +100,7 @@
  *
  * Sequence states can't be changed freely.
  * See [method@Sit.Gesture.set_state] to know about the possible
- * lifetimes of a `GdkEventSequence`.
+ * lifetimes of a `SitEventSequence`.
  *
  * ## Touchpad gestures
  *
@@ -109,7 +109,7 @@
  * do to enable this support are:
  *
  * - If the gesture has %SIT_PHASE_NONE, ensuring events of type
- *   %GDK_TOUCHPAD_SWIPE and %GDK_TOUCHPAD_PINCH are handled by the `SitGesture`
+ *   %SIT_TOUCHPAD_SWIPE and %SIT_TOUCHPAD_PINCH are handled by the `SitGesture`
  */
 
 #include "config.h"
@@ -141,7 +141,7 @@ enum {
 
 struct _PointData
 {
-  GdkEvent *event;
+  SitEvent *event;
   SitWidget *target;
   double widget_x;
   double widget_y;
@@ -157,8 +157,8 @@ struct _PointData
 struct _SitGesturePrivate
 {
   GHashTable *points;
-  GdkEventSequence *last_sequence;
-  GdkDevice *device;
+  SitEventSequence *last_sequence;
+  SitDevice *device;
   GList *group_link;
   guint n_points;
   guint recognized : 1;
@@ -167,11 +167,11 @@ struct _SitGesturePrivate
 
 static guint signals[N_SIGNALS] = { 0 };
 
-#define BUTTONS_MASK (GDK_BUTTON1_MASK | GDK_BUTTON2_MASK | GDK_BUTTON3_MASK)
+#define BUTTONS_MASK (SIT_BUTTON1_MASK | SIT_BUTTON2_MASK | SIT_BUTTON3_MASK)
 
-#define EVENT_IS_TOUCHPAD_GESTURE(e) (gdk_event_get_event_type (e) == GDK_TOUCHPAD_SWIPE || \
-                                      gdk_event_get_event_type (e) == GDK_TOUCHPAD_PINCH || \
-                                      gdk_event_get_event_type (e) == GDK_TOUCHPAD_HOLD)
+#define EVENT_IS_TOUCHPAD_GESTURE(e) (sit_event_get_event_type (e) == SIT_TOUCHPAD_SWIPE || \
+                                      sit_event_get_event_type (e) == SIT_TOUCHPAD_PINCH || \
+                                      sit_event_get_event_type (e) == SIT_TOUCHPAD_HOLD)
 
 GList * _sit_gesture_get_group_link (SitGesture *gesture);
 
@@ -233,8 +233,8 @@ _sit_gesture_get_n_touchpad_points (SitGesture *gesture,
 {
   SitGesturePrivate *priv;
   PointData *data;
-  GdkEventType event_type;
-  GdkTouchpadGesturePhase phase = 0;
+  SitEventType event_type;
+  SitTouchpadGesturePhase phase = 0;
   guint n_fingers = 0;
 
   priv = sit_gesture_get_instance_private (gesture);
@@ -247,19 +247,19 @@ _sit_gesture_get_n_touchpad_points (SitGesture *gesture,
   if (!data)
     return 0;
 
-  event_type = gdk_event_get_event_type (data->event);
+  event_type = sit_event_get_event_type (data->event);
 
   if (EVENT_IS_TOUCHPAD_GESTURE (data->event))
     {
-      phase = gdk_touchpad_event_get_gesture_phase (data->event);
-      n_fingers = gdk_touchpad_event_get_n_fingers (data->event);
+      phase = sit_touchpad_event_get_gesture_phase (data->event);
+      n_fingers = sit_touchpad_event_get_n_fingers (data->event);
     }
 
   if (only_active &&
       (data->state == SIT_EVENT_SEQUENCE_DENIED ||
-       (event_type == GDK_TOUCHPAD_SWIPE && phase == GDK_TOUCHPAD_GESTURE_PHASE_END) ||
-       (event_type == GDK_TOUCHPAD_PINCH && phase == GDK_TOUCHPAD_GESTURE_PHASE_END) ||
-       (event_type == GDK_TOUCHPAD_HOLD && phase == GDK_TOUCHPAD_GESTURE_PHASE_END)))
+       (event_type == SIT_TOUCHPAD_SWIPE && phase == SIT_TOUCHPAD_GESTURE_PHASE_END) ||
+       (event_type == SIT_TOUCHPAD_PINCH && phase == SIT_TOUCHPAD_GESTURE_PHASE_END) ||
+       (event_type == SIT_TOUCHPAD_HOLD && phase == SIT_TOUCHPAD_GESTURE_PHASE_END)))
     return 0;
 
   return n_fingers;
@@ -273,19 +273,19 @@ _sit_gesture_get_n_touch_points (SitGesture *gesture,
   GHashTableIter iter;
   guint n_points = 0;
   PointData *data;
-  GdkEventType event_type;
+  SitEventType event_type;
 
   priv = sit_gesture_get_instance_private (gesture);
   g_hash_table_iter_init (&iter, priv->points);
 
   while (g_hash_table_iter_next (&iter, NULL, (gpointer *) &data))
     {
-      event_type = gdk_event_get_event_type (data->event);
+      event_type = sit_event_get_event_type (data->event);
 
       if (only_active &&
           (data->state == SIT_EVENT_SEQUENCE_DENIED ||
-           event_type == GDK_TOUCH_END ||
-           event_type == GDK_BUTTON_RELEASE))
+           event_type == SIT_TOUCH_END ||
+           event_type == SIT_BUTTON_RELEASE))
         continue;
 
       n_points++;
@@ -323,7 +323,7 @@ sit_gesture_check_impl (SitGesture *gesture)
 static void
 _sit_gesture_set_recognized (SitGesture       *gesture,
                              gboolean          recognized,
-                             GdkEventSequence *sequence)
+                             SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
 
@@ -370,7 +370,7 @@ _sit_gesture_has_matching_touchpoints (SitGesture *gesture)
 
 static gboolean
 _sit_gesture_check_recognized (SitGesture       *gesture,
-                               GdkEventSequence *sequence)
+                               SitEventSequence *sequence)
 {
   SitGesturePrivate *priv = sit_gesture_get_instance_private (gesture);
   gboolean has_matching_touchpoints;
@@ -389,8 +389,8 @@ _sit_gesture_check_recognized (SitGesture       *gesture,
 static void
 _update_touchpad_deltas (PointData *data)
 {
-  GdkEvent *event = data->event;
-  GdkTouchpadGesturePhase phase;
+  SitEvent *event = data->event;
+  SitTouchpadGesturePhase phase;
   double dx = 0;
   double dy = 0;
 
@@ -399,14 +399,14 @@ _update_touchpad_deltas (PointData *data)
 
   if (EVENT_IS_TOUCHPAD_GESTURE (event))
     {
-      phase = gdk_touchpad_event_get_gesture_phase (event);
+      phase = sit_touchpad_event_get_gesture_phase (event);
 
-      if (gdk_event_get_event_type (event) != GDK_TOUCHPAD_HOLD)
-        gdk_touchpad_event_get_deltas (event, &dx, &dy);
+      if (sit_event_get_event_type (event) != SIT_TOUCHPAD_HOLD)
+        sit_touchpad_event_get_deltas (event, &dx, &dy);
 
-      if (phase == GDK_TOUCHPAD_GESTURE_PHASE_BEGIN)
+      if (phase == SIT_TOUCHPAD_GESTURE_PHASE_BEGIN)
         data->accum_dx = data->accum_dy = 0;
-      else if (phase == GDK_TOUCHPAD_GESTURE_PHASE_UPDATE)
+      else if (phase == SIT_TOUCHPAD_GESTURE_PHASE_UPDATE)
         {
           data->accum_dx += dx;
           data->accum_dy += dy;
@@ -416,7 +416,7 @@ _update_touchpad_deltas (PointData *data)
 
 static SitEventSequenceState
 sit_gesture_get_group_state (SitGesture       *gesture,
-                             GdkEventSequence *sequence)
+                             SitEventSequence *sequence)
 {
   SitEventSequenceState state = SIT_EVENT_SEQUENCE_NONE;
   GList *group_elem;
@@ -439,19 +439,19 @@ sit_gesture_get_group_state (SitGesture       *gesture,
 
 static gboolean
 _sit_gesture_update_point (SitGesture     *gesture,
-                           GdkEvent       *event,
+                           SitEvent       *event,
                            SitWidget      *target,
                            double          x,
                            double          y,
                            gboolean        add)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitGesturePrivate *priv;
-  GdkDevice *device;
+  SitDevice *device;
   gboolean existed, touchpad;
   PointData *data;
 
-  device = gdk_event_get_device (event);
+  device = sit_event_get_device (event);
 
   if (!device)
     return FALSE;
@@ -476,7 +476,7 @@ _sit_gesture_update_point (SitGesture     *gesture,
   else if (!priv->device)
     return FALSE;
 
-  sequence = gdk_event_get_event_sequence (event);
+  sequence = sit_event_get_event_sequence (event);
   existed = g_hash_table_lookup_extended (priv->points, sequence,
                                           NULL, (gpointer *) &data);
   if (!existed)
@@ -495,9 +495,9 @@ _sit_gesture_update_point (SitGesture     *gesture,
     }
 
   if (data->event)
-    gdk_event_unref (data->event);
+    sit_event_unref (data->event);
 
-  data->event = gdk_event_ref ((GdkEvent *)event);
+  data->event = sit_event_ref ((SitEvent *)event);
   g_set_object (&data->target, target);
   _update_touchpad_deltas (data);
   data->widget_x = x + data->accum_dx;
@@ -543,14 +543,14 @@ _sit_gesture_check_empty (SitGesture *gesture)
 
 static void
 _sit_gesture_remove_point (SitGesture     *gesture,
-                           GdkEvent       *event)
+                           SitEvent       *event)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitGesturePrivate *priv;
-  GdkDevice *device;
+  SitDevice *device;
 
-  sequence = gdk_event_get_event_sequence (event);
-  device = gdk_event_get_device (event);
+  sequence = sit_event_get_event_sequence (event);
+  device = sit_event_get_device (event);
   priv = sit_gesture_get_instance_private (gesture);
 
   if (priv->device != device)
@@ -563,7 +563,7 @@ _sit_gesture_remove_point (SitGesture     *gesture,
 static void
 _sit_gesture_cancel_all (SitGesture *gesture)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitGesturePrivate *priv;
   GHashTableIter iter;
 
@@ -582,7 +582,7 @@ _sit_gesture_cancel_all (SitGesture *gesture)
 
 static gboolean
 gesture_within_surface (SitGesture *gesture,
-                        GdkSurface  *surface)
+                        SitSurface  *surface)
 {
   SitWidget *widget;
 
@@ -592,7 +592,7 @@ gesture_within_surface (SitGesture *gesture,
 
 static gboolean
 sit_gesture_filter_event (SitEventController *controller,
-                          GdkEvent           *event)
+                          SitEvent           *event)
 {
   /* Even though SitGesture handles these events, we want
    * touchpad gestures disabled by default, it will be
@@ -607,43 +607,43 @@ sit_gesture_filter_event (SitEventController *controller,
 
 static gboolean
 sit_gesture_handle_event (SitEventController *controller,
-                          GdkEvent           *event,
+                          SitEvent           *event,
                           double              x,
                           double              y)
 {
   SitGesture *gesture = SIT_GESTURE (controller);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitGesturePrivate *priv;
-  GdkDevice *source_device;
+  SitDevice *source_device;
   gboolean was_recognized;
-  GdkEventType event_type;
-  GdkTouchpadGesturePhase phase = 0;
-  GdkModifierType state;
+  SitEventType event_type;
+  SitTouchpadGesturePhase phase = 0;
+  SitModifierType state;
   SitWidget *target;
 
-  source_device = gdk_event_get_device (event);
+  source_device = sit_event_get_device (event);
 
   if (!source_device)
     return FALSE;
 
   priv = sit_gesture_get_instance_private (gesture);
-  sequence = gdk_event_get_event_sequence (event);
+  sequence = sit_event_get_event_sequence (event);
   was_recognized = sit_gesture_is_recognized (gesture);
-  event_type = gdk_event_get_event_type (event);
-  state = gdk_event_get_modifier_state (event);
+  event_type = sit_event_get_event_type (event);
+  state = sit_event_get_modifier_state (event);
   if (EVENT_IS_TOUCHPAD_GESTURE (event))
-    phase = gdk_touchpad_event_get_gesture_phase (event);
+    phase = sit_touchpad_event_get_gesture_phase (event);
 
   target = sit_event_controller_get_target (controller);
 
   if (sit_gesture_get_sequence_state (gesture, sequence) != SIT_EVENT_SEQUENCE_DENIED)
     priv->last_sequence = sequence;
 
-  if (event_type == GDK_BUTTON_PRESS ||
-      event_type == GDK_TOUCH_BEGIN ||
+  if (event_type == SIT_BUTTON_PRESS ||
+      event_type == SIT_TOUCH_BEGIN ||
       (EVENT_IS_TOUCHPAD_GESTURE (event) &&
-       phase == GDK_TOUCHPAD_GESTURE_PHASE_BEGIN &&
-       gdk_touchpad_event_get_n_fingers (event) == priv->n_points))
+       phase == SIT_TOUCHPAD_GESTURE_PHASE_BEGIN &&
+       sit_touchpad_event_get_n_fingers (event) == priv->n_points))
     {
       if (_sit_gesture_update_point (gesture, event, target, x, y, TRUE))
         {
@@ -672,11 +672,11 @@ sit_gesture_handle_event (SitEventController *controller,
             }
         }
     }
-  else if (event_type == GDK_BUTTON_RELEASE ||
-           event_type == GDK_TOUCH_END ||
+  else if (event_type == SIT_BUTTON_RELEASE ||
+           event_type == SIT_TOUCH_END ||
            (EVENT_IS_TOUCHPAD_GESTURE (event) &&
-            phase == GDK_TOUCHPAD_GESTURE_PHASE_END &&
-            gdk_touchpad_event_get_n_fingers (event) == priv->n_points))
+            phase == SIT_TOUCHPAD_GESTURE_PHASE_END &&
+            sit_touchpad_event_get_n_fingers (event) == priv->n_points))
     {
       gboolean was_claimed = FALSE;
 
@@ -694,13 +694,13 @@ sit_gesture_handle_event (SitEventController *controller,
 
       return was_claimed && was_recognized;
     }
-  else if (event_type == GDK_MOTION_NOTIFY ||
-           event_type == GDK_TOUCH_UPDATE ||
+  else if (event_type == SIT_MOTION_NOTIFY ||
+           event_type == SIT_TOUCH_UPDATE ||
            (EVENT_IS_TOUCHPAD_GESTURE (event) &&
-            phase == GDK_TOUCHPAD_GESTURE_PHASE_UPDATE &&
-            gdk_touchpad_event_get_n_fingers (event) == priv->n_points))
+            phase == SIT_TOUCHPAD_GESTURE_PHASE_UPDATE &&
+            sit_touchpad_event_get_n_fingers (event) == priv->n_points))
     {
-      if (event_type == GDK_MOTION_NOTIFY)
+      if (event_type == SIT_MOTION_NOTIFY)
         {
           if ((state & BUTTONS_MASK) == 0)
             return FALSE;
@@ -710,23 +710,23 @@ sit_gesture_handle_event (SitEventController *controller,
           _sit_gesture_check_recognized (gesture, sequence))
         g_signal_emit (gesture, signals[UPDATE], 0, sequence);
     }
-  else if (event_type == GDK_TOUCH_CANCEL)
+  else if (event_type == SIT_TOUCH_CANCEL)
     {
       if (!priv->touchpad)
         _sit_gesture_cancel_sequence (gesture, sequence);
     }
   else if (EVENT_IS_TOUCHPAD_GESTURE (event) &&
-           phase == GDK_TOUCHPAD_GESTURE_PHASE_CANCEL &&
-           gdk_touchpad_event_get_n_fingers (event) == priv->n_points)
+           phase == SIT_TOUCHPAD_GESTURE_PHASE_CANCEL &&
+           sit_touchpad_event_get_n_fingers (event) == priv->n_points)
     {
       if (priv->touchpad)
         _sit_gesture_cancel_sequence (gesture, sequence);
     }
-  else if (event_type == GDK_GRAB_BROKEN)
+  else if (event_type == SIT_GRAB_BROKEN)
     {
-      GdkSurface *surface;
+      SitSurface *surface;
 
-      surface = gdk_grab_broken_event_get_grab_surface (event);
+      surface = sit_grab_broken_event_get_grab_surface (event);
       if (!surface || !gesture_within_surface (gesture, surface))
         _sit_gesture_cancel_all (gesture);
 
@@ -781,7 +781,7 @@ sit_gesture_class_init (SitGestureClass *klass)
   /**
    * SitGesture::begin:
    * @gesture: the object which received the signal
-   * @sequence: (nullable): the `GdkEventSequence` that made the gesture
+   * @sequence: (nullable): the `SitEventSequence` that made the gesture
    *   to be recognized
    *
    * Emitted when the gesture is recognized.
@@ -800,12 +800,12 @@ sit_gesture_class_init (SitGestureClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGestureClass, begin),
                   NULL, NULL, NULL,
-                  G_TYPE_NONE, 1, GDK_TYPE_EVENT_SEQUENCE);
+                  G_TYPE_NONE, 1, SIT_TYPE_EVENT_SEQUENCE);
 
   /**
    * SitGesture::end:
    * @gesture: the object which received the signal
-   * @sequence: (nullable): the `GdkEventSequence` that made gesture
+   * @sequence: (nullable): the `SitEventSequence` that made gesture
    *   recognition to finish
    *
    * Emitted when @gesture either stopped recognizing the event
@@ -824,12 +824,12 @@ sit_gesture_class_init (SitGestureClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGestureClass, end),
                   NULL, NULL, NULL,
-                  G_TYPE_NONE, 1, GDK_TYPE_EVENT_SEQUENCE);
+                  G_TYPE_NONE, 1, SIT_TYPE_EVENT_SEQUENCE);
 
   /**
    * SitGesture::update:
    * @gesture: the object which received the signal
-   * @sequence: (nullable): the `GdkEventSequence` that was updated
+   * @sequence: (nullable): the `SitEventSequence` that was updated
    *
    * Emitted whenever an event is handled while the gesture is recognized.
    *
@@ -841,12 +841,12 @@ sit_gesture_class_init (SitGestureClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGestureClass, update),
                   NULL, NULL, NULL,
-                  G_TYPE_NONE, 1, GDK_TYPE_EVENT_SEQUENCE);
+                  G_TYPE_NONE, 1, SIT_TYPE_EVENT_SEQUENCE);
 
   /**
    * SitGesture::cancel:
    * @gesture: the object which received the signal
-   * @sequence: (nullable): the `GdkEventSequence` that was cancelled
+   * @sequence: (nullable): the `SitEventSequence` that was cancelled
    *
    * Emitted whenever a sequence is cancelled.
    *
@@ -865,12 +865,12 @@ sit_gesture_class_init (SitGestureClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGestureClass, cancel),
                   NULL, NULL, NULL,
-                  G_TYPE_NONE, 1, GDK_TYPE_EVENT_SEQUENCE);
+                  G_TYPE_NONE, 1, SIT_TYPE_EVENT_SEQUENCE);
 
   /**
    * SitGesture::sequence-state-changed:
    * @gesture: the object which received the signal
-   * @sequence: (nullable): the `GdkEventSequence` that was cancelled
+   * @sequence: (nullable): the `SitEventSequence` that was cancelled
    * @state: the new sequence state
    *
    * Emitted whenever a sequence state changes.
@@ -885,7 +885,7 @@ sit_gesture_class_init (SitGestureClass *klass)
                   G_STRUCT_OFFSET (SitGestureClass, sequence_state_changed),
                   NULL, NULL,
                   _sit_marshal_VOID__BOXED_ENUM,
-                  G_TYPE_NONE, 2, GDK_TYPE_EVENT_SEQUENCE,
+                  G_TYPE_NONE, 2, SIT_TYPE_EVENT_SEQUENCE,
                   SIT_TYPE_EVENT_SEQUENCE_STATE);
   g_signal_set_va_marshaller (signals[SEQUENCE_STATE_CHANGED],
                               G_TYPE_FROM_CLASS (klass),
@@ -898,7 +898,7 @@ free_point_data (gpointer data)
   PointData *point = data;
 
   if (point->event)
-    gdk_event_unref (point->event);
+    sit_event_unref (point->event);
 
   if (point->target)
     g_object_unref (point->target);
@@ -921,14 +921,14 @@ sit_gesture_init (SitGesture *gesture)
  * sit_gesture_get_device:
  * @gesture: a `SitGesture`
  *
- * Returns the logical `GdkDevice` that is currently operating
+ * Returns the logical `SitDevice` that is currently operating
  * on @gesture.
  *
  * This returns %NULL if the gesture is not being interacted.
  *
- * Returns: (nullable) (transfer none): a `GdkDevice`
+ * Returns: (nullable) (transfer none): a `SitDevice`
  */
-GdkDevice *
+SitDevice *
 sit_gesture_get_device (SitGesture *gesture)
 {
   SitGesturePrivate *priv;
@@ -943,7 +943,7 @@ sit_gesture_get_device (SitGesture *gesture)
 /**
  * sit_gesture_get_sequence_state:
  * @gesture: a `SitGesture`
- * @sequence: a `GdkEventSequence`
+ * @sequence: a `SitEventSequence`
  *
  * Returns the @sequence state, as seen by @gesture.
  *
@@ -951,7 +951,7 @@ sit_gesture_get_device (SitGesture *gesture)
  */
 SitEventSequenceState
 sit_gesture_get_sequence_state (SitGesture       *gesture,
-                                GdkEventSequence *sequence)
+                                SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -971,7 +971,7 @@ sit_gesture_get_sequence_state (SitGesture       *gesture,
 /**
  * sit_gesture_set_sequence_state:
  * @gesture: a `SitGesture`
- * @sequence: a `GdkEventSequence`
+ * @sequence: a `SitEventSequence`
  * @state: the sequence state
  *
  * Sets the state of @sequence in @gesture.
@@ -995,7 +995,7 @@ sit_gesture_get_sequence_state (SitGesture       *gesture,
  * ```c
  * static void
  * first_gesture_begin_cb (SitGesture       *first_gesture,
- *                         GdkEventSequence *sequence,
+ *                         SitEventSequence *sequence,
  *                         gpointer          user_data)
  * {
  *   sit_gesture_set_sequence_state (first_gesture, sequence, SIT_EVENT_SEQUENCE_CLAIMED);
@@ -1004,7 +1004,7 @@ sit_gesture_get_sequence_state (SitGesture       *gesture,
  *
  * static void
  * second_gesture_begin_cb (SitGesture       *second_gesture,
- *                          GdkEventSequence *sequence,
+ *                          SitEventSequence *sequence,
  *                          gpointer          user_data)
  * {
  *   if (sit_gesture_get_sequence_state (first_gesture, sequence) == SIT_EVENT_SEQUENCE_CLAIMED)
@@ -1024,7 +1024,7 @@ sit_gesture_get_sequence_state (SitGesture       *gesture,
  */
 gboolean
 sit_gesture_set_sequence_state (SitGesture            *gesture,
-                                GdkEventSequence      *sequence,
+                                SitEventSequence      *sequence,
                                 SitEventSequenceState  state)
 {
   SitGesturePrivate *priv;
@@ -1093,7 +1093,7 @@ sit_gesture_set_sequence_state (SitGesture            *gesture,
  * ```c
  * static void
  * first_gesture_begin_cb (SitGesture       *first_gesture,
- *                         GdkEventSequence *sequence,
+ *                         SitEventSequence *sequence,
  *                         gpointer          user_data)
  * {
  *   sit_gesture_set_state (first_gesture, SIT_EVENT_SEQUENCE_CLAIMED);
@@ -1102,7 +1102,7 @@ sit_gesture_set_sequence_state (SitGesture            *gesture,
  *
  * static void
  * second_gesture_begin_cb (SitGesture       *second_gesture,
- *                          GdkEventSequence *sequence,
+ *                          SitEventSequence *sequence,
  *                          gpointer          user_data)
  * {
  *   if (sit_gesture_get_sequence_state (first_gesture, sequence) == SIT_EVENT_SEQUENCE_CLAIMED)
@@ -1147,23 +1147,23 @@ G_GNUC_END_IGNORE_DEPRECATIONS
  * sit_gesture_get_sequences:
  * @gesture: a `SitGesture`
  *
- * Returns the list of `GdkEventSequences` currently being interpreted
+ * Returns the list of `SitEventSequences` currently being interpreted
  * by @gesture.
  *
- * Returns: (transfer container) (element-type GdkEventSequence): A list
- *   of `GdkEventSequence`, the list elements are owned by GTK and must
+ * Returns: (transfer container) (element-type SitEventSequence): A list
+ *   of `SitEventSequence`, the list elements are owned by SIT and must
  *   not be freed or modified, the list itself must be deleted
  *   through g_list_free()
  */
 GList *
 sit_gesture_get_sequences (SitGesture *gesture)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitGesturePrivate *priv;
   GList *sequences = NULL;
   GHashTableIter iter;
   PointData *data;
-  GdkEventType event_type;
+  SitEventType event_type;
 
   g_return_val_if_fail (SIT_IS_GESTURE (gesture), NULL);
 
@@ -1175,10 +1175,10 @@ sit_gesture_get_sequences (SitGesture *gesture)
       if (data->state == SIT_EVENT_SEQUENCE_DENIED)
         continue;
 
-      event_type = gdk_event_get_event_type (data->event);
+      event_type = sit_event_get_event_type (data->event);
 
-      if (event_type == GDK_TOUCH_END ||
-          event_type == GDK_BUTTON_RELEASE)
+      if (event_type == SIT_TOUCH_END ||
+          event_type == SIT_BUTTON_RELEASE)
         continue;
 
       sequences = g_list_prepend (sequences, sequence);
@@ -1191,11 +1191,11 @@ sit_gesture_get_sequences (SitGesture *gesture)
  * sit_gesture_get_last_updated_sequence:
  * @gesture: a `SitGesture`
  *
- * Returns the `GdkEventSequence` that was last updated on @gesture.
+ * Returns the `SitEventSequence` that was last updated on @gesture.
  *
  * Returns: (transfer none) (nullable): The last updated sequence
  */
-GdkEventSequence *
+SitEventSequence *
 sit_gesture_get_last_updated_sequence (SitGesture *gesture)
 {
   SitGesturePrivate *priv;
@@ -1210,7 +1210,7 @@ sit_gesture_get_last_updated_sequence (SitGesture *gesture)
 /**
  * sit_gesture_get_last_event:
  * @gesture: a `SitGesture`
- * @sequence: (nullable): a `GdkEventSequence`
+ * @sequence: (nullable): a `SitEventSequence`
  *
  * Returns the last event that was processed for @sequence.
  *
@@ -1220,9 +1220,9 @@ sit_gesture_get_last_updated_sequence (SitGesture *gesture)
  *
  * Returns: (transfer none) (nullable): The last event from @sequence
  */
-GdkEvent *
+SitEvent *
 sit_gesture_get_last_event (SitGesture       *gesture,
-                            GdkEventSequence *sequence)
+                            SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -1251,7 +1251,7 @@ sit_gesture_get_last_event (SitGesture       *gesture,
  */
 SitWidget *
 sit_gesture_get_last_target (SitGesture        *gesture,
-                             GdkEventSequence  *sequence)
+                             SitEventSequence  *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -1270,7 +1270,7 @@ sit_gesture_get_last_target (SitGesture        *gesture,
 /**
  * sit_gesture_get_point:
  * @gesture: a `SitGesture`
- * @sequence: (nullable): a `GdkEventSequence`, or %NULL for pointer events
+ * @sequence: (nullable): a `SitEventSequence`, or %NULL for pointer events
  * @x: (out) (optional): return location for X axis of the sequence coordinates
  * @y: (out) (optional): return location for Y axis of the sequence coordinates
  *
@@ -1284,7 +1284,7 @@ sit_gesture_get_last_target (SitGesture        *gesture,
  */
 gboolean
 sit_gesture_get_point (SitGesture       *gesture,
-                       GdkEventSequence *sequence,
+                       SitEventSequence *sequence,
                        double           *x,
                        double           *y)
 {
@@ -1309,7 +1309,7 @@ sit_gesture_get_point (SitGesture       *gesture,
 
 gboolean
 _sit_gesture_get_last_update_time (SitGesture       *gesture,
-                                   GdkEventSequence *sequence,
+                                   SitEventSequence *sequence,
                                    guint32          *evtime)
 {
   SitGesturePrivate *priv;
@@ -1324,7 +1324,7 @@ _sit_gesture_get_last_update_time (SitGesture       *gesture,
     return FALSE;
 
   if (evtime)
-    *evtime = gdk_event_get_time (data->event);
+    *evtime = sit_event_get_time (data->event);
 
   return TRUE;
 };
@@ -1350,14 +1350,14 @@ _sit_gesture_get_last_update_time (SitGesture       *gesture,
  */
 gboolean
 sit_gesture_get_bounding_box (SitGesture   *gesture,
-                              GdkRectangle *rect)
+                              SitRectangle *rect)
 {
   SitGesturePrivate *priv;
   double x1, y1, x2, y2;
   GHashTableIter iter;
   guint n_points = 0;
   PointData *data;
-  GdkEventType event_type;
+  SitEventType event_type;
 
   g_return_val_if_fail (SIT_IS_GESTURE (gesture), FALSE);
   g_return_val_if_fail (rect != NULL, FALSE);
@@ -1373,10 +1373,10 @@ sit_gesture_get_bounding_box (SitGesture   *gesture,
       if (data->state == SIT_EVENT_SEQUENCE_DENIED)
         continue;
 
-      event_type = gdk_event_get_event_type (data->event);
+      event_type = sit_event_get_event_type (data->event);
 
-      if (event_type == GDK_TOUCH_END ||
-          event_type == GDK_BUTTON_RELEASE)
+      if (event_type == SIT_TOUCH_END ||
+          event_type == SIT_BUTTON_RELEASE)
         continue;
 
       n_points++;
@@ -1417,9 +1417,9 @@ sit_gesture_get_bounding_box_center (SitGesture *gesture,
                                      double     *x,
                                      double     *y)
 {
-  GdkEvent *last_event;
-  GdkRectangle rect;
-  GdkEventSequence *sequence;
+  SitEvent *last_event;
+  SitRectangle rect;
+  SitEventSequence *sequence;
 
   g_return_val_if_fail (SIT_IS_GESTURE (gesture), FALSE);
   g_return_val_if_fail (x != NULL && y != NULL, FALSE);
@@ -1494,7 +1494,7 @@ _sit_gesture_check (SitGesture *gesture)
 /**
  * sit_gesture_handles_sequence:
  * @gesture: a `SitGesture`
- * @sequence: (nullable): a `GdkEventSequence`
+ * @sequence: (nullable): a `SitEventSequence`
  *
  * Returns %TRUE if @gesture is currently handling events
  * corresponding to @sequence.
@@ -1503,7 +1503,7 @@ _sit_gesture_check (SitGesture *gesture)
  */
 gboolean
 sit_gesture_handles_sequence (SitGesture       *gesture,
-                              GdkEventSequence *sequence)
+                              SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -1524,7 +1524,7 @@ sit_gesture_handles_sequence (SitGesture       *gesture,
 
 gboolean
 _sit_gesture_cancel_sequence (SitGesture       *gesture,
-                              GdkEventSequence *sequence)
+                              SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -1566,13 +1566,13 @@ _sit_gesture_get_group_link (SitGesture *gesture)
  * Both gestures must have been added to the same widget before
  * they can be grouped.
  *
- * When gestures are grouped, the state of `GdkEventSequences`
+ * When gestures are grouped, the state of `SitEventSequences`
  * is kept in sync for all of those, so calling
  * [method@Sit.Gesture.set_sequence_state], on one will transfer
  * the same value to the others.
  *
  * Groups also perform an "implicit grabbing" of sequences, if a
- * `GdkEventSequence` state is set to %SIT_EVENT_SEQUENCE_CLAIMED
+ * `SitEventSequence` state is set to %SIT_EVENT_SEQUENCE_CLAIMED
  * on one group, every other gesture group attached to the same
  * `SitWidget` will switch the state for that sequence to
  * %SIT_EVENT_SEQUENCE_DENIED.
@@ -1681,7 +1681,7 @@ sit_gesture_is_grouped_with (SitGesture *gesture,
 
 gboolean
 _sit_gesture_handled_sequence_press (SitGesture       *gesture,
-                                     GdkEventSequence *sequence)
+                                     SitEventSequence *sequence)
 {
   SitGesturePrivate *priv;
   PointData *data;
@@ -1699,10 +1699,10 @@ _sit_gesture_handled_sequence_press (SitGesture       *gesture,
 
 gboolean
 _sit_gesture_get_pointer_emulating_sequence (SitGesture        *gesture,
-                                             GdkEventSequence **sequence)
+                                             SitEventSequence **sequence)
 {
   SitGesturePrivate *priv;
-  GdkEventSequence *seq;
+  SitEventSequence *seq;
   GHashTableIter iter;
   PointData *data;
 
@@ -1713,17 +1713,17 @@ _sit_gesture_get_pointer_emulating_sequence (SitGesture        *gesture,
 
   while (g_hash_table_iter_next (&iter, (gpointer*) &seq, (gpointer*) &data))
     {
-      switch ((guint) gdk_event_get_event_type (data->event))
+      switch ((guint) sit_event_get_event_type (data->event))
         {
-        case GDK_TOUCH_BEGIN:
-        case GDK_TOUCH_UPDATE:
-        case GDK_TOUCH_END:
-          if (!gdk_touch_event_get_emulating_pointer (data->event))
+        case SIT_TOUCH_BEGIN:
+        case SIT_TOUCH_UPDATE:
+        case SIT_TOUCH_END:
+          if (!sit_touch_event_get_emulating_pointer (data->event))
             continue;
           G_GNUC_FALLTHROUGH;
-        case GDK_BUTTON_PRESS:
-        case GDK_BUTTON_RELEASE:
-        case GDK_MOTION_NOTIFY:
+        case SIT_BUTTON_PRESS:
+        case SIT_BUTTON_RELEASE:
+        case SIT_MOTION_NOTIFY:
           *sequence = seq;
           return TRUE;
         default:

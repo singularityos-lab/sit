@@ -26,9 +26,9 @@
 #include "sitnative.h"
 #include "sitprivate.h"
 
-#include <gdk/wayland/gdkwayland.h>
-#include <gdk/wayland/gdktoplevel-wayland-private.h>
-#include <gdk/wayland/gdkdisplay-wayland.h>
+#include <sit/display/wayland/sitwayland.h>
+#include <sit/display/wayland/sittoplevel-wayland-private.h>
+#include <sit/display/wayland/sitdisplay-wayland.h>
 
 #include "sitatcontextprivate.h"
 
@@ -42,7 +42,7 @@ typedef struct
   guint cookie;
   guint dbus_cookie;
   SitApplicationInhibitFlags flags;
-  GdkSurface *surface;
+  SitSurface *surface;
 
 } SitApplicationWaylandInhibitor;
 
@@ -91,18 +91,18 @@ sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
   SitApplicationImplClass *impl_class =
     SIT_APPLICATION_IMPL_CLASS (sit_application_impl_wayland_parent_class);
   SitApplicationImplDBus *dbus = (SitApplicationImplDBus *) impl;
-  GdkSurface *gdk_surface;
+  SitSurface *sit_surface;
   GVariant *state;
   char *id = NULL;
 
   SIT_DEBUG (SESSION, "Handle window realize");
 
-  gdk_surface = sit_native_get_surface (SIT_NATIVE (window));
+  sit_surface = sit_native_get_surface (SIT_NATIVE (window));
 
-  if (!GDK_IS_WAYLAND_TOPLEVEL (gdk_surface))
+  if (!SIT_IS_WAYLAND_TOPLEVEL (sit_surface))
     return;
 
-  gdk_wayland_toplevel_set_default_application_id (GDK_TOPLEVEL (gdk_surface),
+  sit_wayland_toplevel_set_default_application_id (SIT_TOPLEVEL (sit_surface),
                                                    dbus->application_id);
 
   state = sit_application_impl_dbus_get_window_state (dbus, window);
@@ -121,8 +121,8 @@ sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
     }
 
   SIT_DEBUG (SESSION, "Set Wayland toplevel session ID: %s", id);
-  gdk_wayland_toplevel_set_session_id (GDK_TOPLEVEL (gdk_surface), id);
-  gdk_wayland_toplevel_restore_from_session (GDK_TOPLEVEL (gdk_surface));
+  sit_wayland_toplevel_set_session_id (SIT_TOPLEVEL (sit_surface), id);
+  sit_wayland_toplevel_restore_from_session (SIT_TOPLEVEL (sit_surface));
   g_free (id);
 
   impl_class->handle_window_realize (impl, window);
@@ -139,7 +139,7 @@ sit_application_impl_wayland_before_emit (SitApplicationImpl *impl,
     g_variant_lookup (platform_data, "desktop-startup-id", "&s", &startup_notification_id);
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gdk_wayland_display_set_startup_notification_id (gdk_display_get_default (), startup_notification_id);
+  sit_wayland_display_set_startup_notification_id (sit_display_get_default (), startup_notification_id);
 G_GNUC_END_IGNORE_DEPRECATIONS
 }
 
@@ -176,13 +176,13 @@ static void
 sit_application_impl_wayland_window_forget (SitApplicationImpl *impl,
                                             SitWindow          *window)
 {
-  GdkSurface *surface;
+  SitSurface *surface;
 
   SIT_APPLICATION_IMPL_CLASS (sit_application_impl_wayland_parent_class)->window_forget (impl, window);
 
   surface = sit_native_get_surface (SIT_NATIVE (window));
-  if (GDK_IS_WAYLAND_TOPLEVEL (surface))
-    gdk_wayland_toplevel_remove_from_session (GDK_TOPLEVEL (surface));
+  if (SIT_IS_WAYLAND_TOPLEVEL (surface))
+    sit_wayland_toplevel_remove_from_session (SIT_TOPLEVEL (surface));
 }
 
 static guint
@@ -192,7 +192,7 @@ sit_application_impl_wayland_inhibit (SitApplicationImpl         *impl,
                                       const char                 *reason)
 {
   SitApplicationImplWayland *wayland = (SitApplicationImplWayland *) impl;
-  GdkSurface *surface;
+  SitSurface *surface;
   SitApplicationWaylandInhibitor *inhibitor;
   gboolean success;
 
@@ -207,9 +207,9 @@ sit_application_impl_wayland_inhibit (SitApplicationImpl         *impl,
   if (flags & SIT_APPLICATION_INHIBIT_IDLE && window && impl->application == sit_window_get_application (window))
     {
       surface = sit_native_get_surface (SIT_NATIVE (window));
-      if (GDK_IS_WAYLAND_TOPLEVEL (surface))
+      if (SIT_IS_WAYLAND_TOPLEVEL (surface))
         {
-          success = gdk_wayland_toplevel_inhibit_idle (GDK_TOPLEVEL (surface));
+          success = sit_wayland_toplevel_inhibit_idle (SIT_TOPLEVEL (surface));
           if (success)
             {
               flags &= ~SIT_APPLICATION_INHIBIT_IDLE;
@@ -240,7 +240,7 @@ sit_application_impl_wayland_uninhibit (SitApplicationImpl *impl,
           if (inhibitor->dbus_cookie)
             SIT_APPLICATION_IMPL_CLASS (sit_application_impl_wayland_parent_class)->uninhibit (impl, inhibitor->dbus_cookie);
           if (inhibitor->surface)
-            gdk_wayland_toplevel_uninhibit_idle (GDK_TOPLEVEL (inhibitor->surface));
+            sit_wayland_toplevel_uninhibit_idle (SIT_TOPLEVEL (inhibitor->surface));
           sit_application_wayland_inhibitor_free (inhibitor);
           wayland->inhibitors = g_slist_delete_link (wayland->inhibitors, iter);
           return;
@@ -255,7 +255,7 @@ sit_application_impl_wayland_startup (SitApplicationImpl *impl,
                                       gboolean            support_save)
 {
   SitApplicationImplWayland *wayland = (SitApplicationImplWayland *) impl;
-  GdkDisplay *display = gdk_display_get_default ();
+  SitDisplay *display = sit_display_get_default ();
   enum xx_session_manager_v1_reason wl_reason;
   char *id = NULL;
   GVariant *state;
@@ -297,7 +297,7 @@ sit_application_impl_wayland_startup (SitApplicationImpl *impl,
     }
 
   SIT_DEBUG (SESSION, "Wayland register session ID %s", id);
-  wayland->session_mgmt_supported = gdk_wayland_display_register_session (display, wl_reason, id);
+  wayland->session_mgmt_supported = sit_wayland_display_register_session (display, wl_reason, id);
   g_free (id);
 }
 
@@ -327,7 +327,7 @@ sit_application_impl_wayland_collect_window_state (SitApplicationImpl *impl,
                                                    GVariantBuilder    *state)
 {
   SitApplicationImplWayland *wayland = (SitApplicationImplWayland*) impl;
-  GdkSurface *surface;
+  SitSurface *surface;
   const char *session_id;
 
   if (!wayland->session_mgmt_supported)
@@ -337,10 +337,10 @@ sit_application_impl_wayland_collect_window_state (SitApplicationImpl *impl,
     }
 
   surface = sit_native_get_surface (SIT_NATIVE (window));
-  if (!GDK_IS_WAYLAND_TOPLEVEL (surface))
+  if (!SIT_IS_WAYLAND_TOPLEVEL (surface))
     return;
 
-  session_id = gdk_wayland_toplevel_get_session_id (GDK_TOPLEVEL (surface));
+  session_id = sit_wayland_toplevel_get_session_id (SIT_TOPLEVEL (surface));
   if (session_id)
     g_variant_builder_add (state, "{sv}", "session-id", g_variant_new_string (session_id));
 }
@@ -349,12 +349,12 @@ static void
 sit_application_impl_wayland_collect_global_state (SitApplicationImpl *impl,
                                                    GVariantBuilder    *state)
 {
-  GdkDisplay *display = gdk_display_get_default ();
+  SitDisplay *display = sit_display_get_default ();
   const char *id;
 
   SIT_APPLICATION_IMPL_CLASS (sit_application_impl_wayland_parent_class)->collect_global_state (impl, state);
 
-  id = gdk_wayland_display_get_session_id (display);
+  id = sit_wayland_display_get_session_id (display);
 
   if (id)
     g_variant_builder_add (state, "{sv}", "wayland-session", g_variant_new_string (id));

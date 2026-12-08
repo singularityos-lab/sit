@@ -34,24 +34,24 @@ G_BEGIN_DECLS
 
 typedef struct _SitPopoverMenuBar SitPopoverMenuBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_popover_menu_bar_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *  sit_popover_menu_bar_new_from_model (GMenuModel        *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_popover_menu_bar_set_menu_model (SitPopoverMenuBar *bar,
                                                   GMenuModel        *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel * sit_popover_menu_bar_get_menu_model (SitPopoverMenuBar *bar);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_popover_menu_bar_add_child      (SitPopoverMenuBar *bar,
                                                   SitWidget         *child,
                                                   const char        *id);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_popover_menu_bar_remove_child   (SitPopoverMenuBar *bar,
                                                   SitWidget         *child);
 

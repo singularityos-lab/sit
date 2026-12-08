@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <graphene.h>
 
 G_BEGIN_DECLS
@@ -28,14 +28,14 @@ G_BEGIN_DECLS
 
 G_DECLARE_FINAL_TYPE (SitGstPaintable, sit_gst_paintable, SIT, GST_PAINTABLE, GObject)
 
-GdkPaintable *  sit_gst_paintable_new                   (void);
+SitPaintable *  sit_gst_paintable_new                   (void);
 
 void            sit_gst_paintable_realize               (SitGstPaintable        *self,
-                                                         GdkSurface             *surface);
+                                                         SitSurface             *surface);
 void            sit_gst_paintable_unrealize             (SitGstPaintable        *self,
-                                                         GdkSurface             *surface);
+                                                         SitSurface             *surface);
 void            sit_gst_paintable_queue_set_texture     (SitGstPaintable        *self,
-                                                         GdkTexture             *texture,
+                                                         SitTexture             *texture,
                                                          double                  pixel_aspect_ratio,
                                                          const graphene_rect_t  *viewport,
                                                          int                     orientation);

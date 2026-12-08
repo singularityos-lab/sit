@@ -29,8 +29,8 @@
 #include "sit/sitcsspalettevalueprivate.h"
 
 static gboolean
-color_is_near (const GdkRGBA *color1,
-               const GdkRGBA *color2)
+color_is_near (const SitRGBA *color1,
+               const SitRGBA *color2)
 {
   return (fabs (color1->red - color2->red) <= FLT_EPSILON &&
           fabs (color1->green - color2->green) <= FLT_EPSILON &&

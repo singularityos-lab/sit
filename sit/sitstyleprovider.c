@@ -31,7 +31,7 @@
  * [func@Sit.StyleContext.add_provider_for_display] for
  * adding `SitStyleProviders`.
  *
- * GTK uses the `SitStyleProvider` implementation for CSS in
+ * SIT uses the `SitStyleProvider` implementation for CSS in
  * [class@Sit.CssProvider].
  */
 
@@ -47,7 +47,7 @@ static guint signals[LAST_SIGNAL];
 static void
 sit_style_provider_default_init (SitStyleProviderInterface *iface)
 {
-  signals[CHANGED] = g_signal_new (I_("gtk-private-changed"),
+  signals[CHANGED] = g_signal_new (I_("sit-private-changed"),
                                    G_TYPE_FROM_INTERFACE (iface),
                                    G_SIGNAL_RUN_LAST,
                                    G_STRUCT_OFFSET (SitStyleProviderInterface, changed),
@@ -189,7 +189,7 @@ sit_style_provider_has_section (SitStyleProvider *provider,
 
 /**
  * sit_style_context_add_provider_for_display:
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  * @provider: a `SitStyleProvider`
  * @priority: the priority of the style provider. The lower
  *   it is, the earlier it will be used in the style construction.
@@ -200,7 +200,7 @@ sit_style_provider_has_section (SitStyleProvider *provider,
  * Adds a global style provider to @display, which will be used
  * in style construction for all `SitStyleContexts` under @display.
  *
- * GTK uses this to make styling information from `SitSettings`
+ * SIT uses this to make styling information from `SitSettings`
  * available.
  *
  * Note: If both priorities are the same, A `SitStyleProvider`
@@ -208,13 +208,13 @@ sit_style_provider_has_section (SitStyleProvider *provider,
  * precedence over another added through this function.
  */
 void
-sit_style_context_add_provider_for_display (GdkDisplay       *display,
+sit_style_context_add_provider_for_display (SitDisplay       *display,
                                             SitStyleProvider *provider,
                                             guint             priority)
 {
   SitStyleCascade *cascade;
 
-  g_return_if_fail (GDK_IS_DISPLAY (display));
+  g_return_if_fail (SIT_IS_DISPLAY (display));
   g_return_if_fail (SIT_IS_STYLE_PROVIDER (provider));
   g_return_if_fail (!SIT_IS_SETTINGS (provider) || _sit_settings_get_display (SIT_SETTINGS (provider)) == display);
 
@@ -224,18 +224,18 @@ sit_style_context_add_provider_for_display (GdkDisplay       *display,
 
 /**
  * sit_style_context_remove_provider_for_display:
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  * @provider: a `SitStyleProvider`
  *
  * Removes @provider from the global style providers list in @display.
  */
 void
-sit_style_context_remove_provider_for_display (GdkDisplay       *display,
+sit_style_context_remove_provider_for_display (SitDisplay       *display,
                                                SitStyleProvider *provider)
 {
   SitStyleCascade *cascade;
 
-  g_return_if_fail (GDK_IS_DISPLAY (display));
+  g_return_if_fail (SIT_IS_DISPLAY (display));
   g_return_if_fail (SIT_IS_STYLE_PROVIDER (provider));
   g_return_if_fail (!SIT_IS_SETTINGS (provider));
 

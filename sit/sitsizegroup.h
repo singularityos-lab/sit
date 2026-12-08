@@ -37,23 +37,23 @@ struct _SitSizeGroup
   GObject parent_instance;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_size_group_get_type      (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSizeGroup *   sit_size_group_new           (SitSizeGroupMode  mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_size_group_set_mode      (SitSizeGroup     *size_group,
 					       SitSizeGroupMode  mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSizeGroupMode sit_size_group_get_mode      (SitSizeGroup     *size_group);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_size_group_add_widget    (SitSizeGroup     *size_group,
 					       SitWidget        *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_size_group_remove_widget (SitSizeGroup     *size_group,
 					       SitWidget        *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GSList *         sit_size_group_get_widgets   (SitSizeGroup     *size_group);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSizeGroup, g_object_unref)

@@ -87,7 +87,7 @@ typedef struct
 
   GList *extra_pages;
 
-  GdkSeat *grab_seat;
+  SitSeat *grab_seat;
 
   SitInspectorOverlay *flash_overlay;
   int flash_count;
@@ -97,7 +97,7 @@ typedef struct
 
   GList *overlays;
 
-  GdkDisplay *inspected_display;
+  SitDisplay *inspected_display;
 
 } SitInspectorWindow;
 
@@ -110,7 +110,7 @@ typedef struct
 G_BEGIN_DECLS
 
 GType      sit_inspector_window_get_type    (void);
-SitWidget *sit_inspector_window_get         (GdkDisplay *display);
+SitWidget *sit_inspector_window_get         (SitDisplay *display);
 
 void       sit_inspector_flash_widget       (SitInspectorWindow *iw,
                                              SitWidget          *widget);
@@ -124,7 +124,7 @@ void                    sit_inspector_window_remove_overlay                     
                                                                                  SitInspectorOverlay    *overlay);
 
 void                    sit_inspector_window_select_widget_under_pointer        (SitInspectorWindow     *iw);
-GdkDisplay *            sit_inspector_window_get_inspected_display              (SitInspectorWindow     *iw);
+SitDisplay *            sit_inspector_window_get_inspected_display              (SitInspectorWindow     *iw);
 
 typedef enum
 {
@@ -150,22 +150,22 @@ void                    sit_inspector_window_replace_object  (SitInspectorWindow
                                                               guint               position);
 
 gboolean                sit_inspector_is_recording           (SitWidget            *widget);
-GskRenderNode *         sit_inspector_prepare_render         (SitWidget            *widget,
-                                                              GskRenderer          *renderer,
-                                                              GdkSurface           *surface,
+SitRenderNode *         sit_inspector_prepare_render         (SitWidget            *widget,
+                                                              SitRenderer          *renderer,
+                                                              SitSurface           *surface,
                                                               const cairo_region_t *region,
-                                                              GskRenderNode        *root,
-                                                              GskRenderNode        *widget_node);
-gboolean                sit_inspector_handle_event           (GdkEvent             *event);
-void                    sit_inspector_trace_event            (GdkEvent             *event,
+                                                              SitRenderNode        *root,
+                                                              SitRenderNode        *widget_node);
+gboolean                sit_inspector_handle_event           (SitEvent             *event);
+void                    sit_inspector_trace_event            (SitEvent             *event,
                                                               SitPropagationPhase   phase,
                                                               SitWidget            *widget,
                                                               SitEventController   *controller,
                                                               SitWidget            *target,
                                                               gboolean              handled);
-void                    sit_inspector_add_profile_node       (GdkDisplay           *display,
-                                                              GskRenderNode        *node,
-                                                              GskRenderNode        *profile_node);
+void                    sit_inspector_add_profile_node       (SitDisplay           *display,
+                                                              SitRenderNode        *node,
+                                                              SitRenderNode        *profile_node);
 
 
 G_END_DECLS

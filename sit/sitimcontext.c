@@ -22,14 +22,14 @@
 #include "sittypebuiltins.h"
 #include "sitmarshalers.h"
 
-#include "gdk/gdkeventsprivate.h"
+#include "sit/display/siteventsprivate.h"
 
 /**
  * SitIMContext:
  *
- * The interface for GTK input methods.
+ * The interface for SIT input methods.
  *
- * `SitIMContext` is used by GTK text input widgets like `SitText`
+ * `SitIMContext` is used by SIT text input widgets like `SitText`
  * to map from key events to Unicode character strings.
  *
  * An input method may consume multiple key events in sequence before finally
@@ -39,7 +39,7 @@
  * [signal@Sit.IMContext::preedit-start], [signal@Sit.IMContext::preedit-changed]
  * and [signal@Sit.IMContext::preedit-end] signals.
  *
- * For instance, the built-in GTK input method [class@Sit.IMContextSimple]
+ * For instance, the built-in SIT input method [class@Sit.IMContextSimple]
  * implements the input of arbitrary Unicode code points by holding down the
  * <kbd>Control</kbd> and <kbd>Shift</kbd> keys and then typing <kbd>u</kbd>
  * followed by the hexadecimal digits of the code point. When releasing the
@@ -50,9 +50,9 @@
  *
  * results in the € sign.
  *
- * Additional input methods can be made available for use by GTK widgets as
+ * Additional input methods can be made available for use by SIT widgets as
  * loadable modules. An input method module is a small shared library which
- * provides a `GIOExtension` for the extension point named "gtk-im-module".
+ * provides a `GIOExtension` for the extension point named "sit-im-module".
  *
  * To connect a widget to the users preferred input method, you should use
  * [class@Sit.IMMulticontext].
@@ -89,7 +89,7 @@ static void     sit_im_context_real_get_preedit_string (SitIMContext   *context,
 							PangoAttrList **attrs,
 							int            *cursor_pos);
 static gboolean sit_im_context_real_filter_keypress    (SitIMContext   *context,
-							GdkEvent       *event);
+							SitEvent       *event);
 
 static gboolean sit_im_context_real_get_surrounding_with_selection
                                                        (SitIMContext   *context,
@@ -398,7 +398,7 @@ sit_im_context_real_get_preedit_string (SitIMContext       *context,
 
 static gboolean
 sit_im_context_real_filter_keypress (SitIMContext *context,
-				     GdkEvent     *event)
+				     SitEvent     *event)
 {
   return FALSE;
 }
@@ -418,7 +418,7 @@ sit_im_context_real_set_surrounding_with_selection (SitIMContext  *context,
                                                     int            selection_bound)
 {
   SurroundingInfo *info = g_object_get_data (G_OBJECT (context),
-                                             "gtk-im-surrounding-info");
+                                             "sit-im-surrounding-info");
 
   if (info)
     {
@@ -440,11 +440,11 @@ sit_im_context_real_get_surrounding_with_selection (SitIMContext *context,
   SurroundingInfo local_info = { NULL, 0 };
   SurroundingInfo *info;
   
-  info = g_object_get_data (G_OBJECT (context), "gtk-im-surrounding-info");
+  info = g_object_get_data (G_OBJECT (context), "sit-im-surrounding-info");
   if (!info)
     {
       info = &local_info;
-      g_object_set_data (G_OBJECT (context), I_("gtk-im-surrounding-info"), info);
+      g_object_set_data (G_OBJECT (context), I_("sit-im-surrounding-info"), info);
       info_is_local = TRUE;
     }
   
@@ -468,7 +468,7 @@ sit_im_context_real_get_surrounding_with_selection (SitIMContext *context,
   if (info_is_local)
     {
       g_free (info->text);
-      g_object_set_data (G_OBJECT (context), I_("gtk-im-surrounding-info"), NULL);
+      g_object_set_data (G_OBJECT (context), I_("sit-im-surrounding-info"), NULL);
     }
   
   return result;
@@ -545,7 +545,7 @@ sit_im_context_get_preedit_string (SitIMContext   *context,
  */
 gboolean
 sit_im_context_filter_keypress (SitIMContext *context,
-				GdkEvent     *key)
+				SitEvent     *key)
 {
   SitIMContextClass *klass;
   
@@ -568,7 +568,7 @@ sit_im_context_filter_keypress (SitIMContext *context,
  * @group: the active keyboard group for the event
  *
  * Allow an input method to forward key press and release events
- * to another input method without necessarily having a `GdkEvent`
+ * to another input method without necessarily having a `SitEvent`
  * available.
  *
  * Returns: %TRUE if the input method handled the key event.
@@ -576,24 +576,24 @@ sit_im_context_filter_keypress (SitIMContext *context,
 gboolean
 sit_im_context_filter_key (SitIMContext    *context,
                            gboolean         press,
-                           GdkSurface      *surface,
-                           GdkDevice       *device,
+                           SitSurface      *surface,
+                           SitDevice       *device,
                            guint32          time,
                            guint            keycode,
-                           GdkModifierType  state,
+                           SitModifierType  state,
                            int              group)
 {
-  GdkTranslatedKey translated, no_lock;
-  GdkEvent *key;
+  SitTranslatedKey translated, no_lock;
+  SitEvent *key;
   gboolean ret;
   guint keyval;
   int layout;
   int level;
-  GdkModifierType consumed;
+  SitModifierType consumed;
 
   g_return_val_if_fail (SIT_IS_IM_CONTEXT (context), FALSE);
 
-  if (!gdk_display_translate_key (gdk_surface_get_display (surface),
+  if (!sit_display_translate_key (sit_surface_get_display (surface),
                                   keycode,
                                   state,
                                   group,
@@ -608,9 +608,9 @@ sit_im_context_filter_key (SitIMContext    *context,
   translated.level = level;
   translated.consumed = consumed;
 
-  if (!gdk_display_translate_key (gdk_surface_get_display (surface),
+  if (!sit_display_translate_key (sit_surface_get_display (surface),
                                   keycode,
-                                  state & ~GDK_LOCK_MASK,
+                                  state & ~SIT_LOCK_MASK,
                                   group,
                                   &keyval,
                                   &layout,
@@ -623,7 +623,7 @@ sit_im_context_filter_key (SitIMContext    *context,
   no_lock.level = level;
   no_lock.consumed = consumed;
 
-  key = gdk_key_event_new (press ? GDK_KEY_PRESS : GDK_KEY_RELEASE,
+  key = sit_key_event_new (press ? SIT_KEY_PRESS : SIT_KEY_RELEASE,
                            surface,
                            device,
                            time,
@@ -636,7 +636,7 @@ sit_im_context_filter_key (SitIMContext    *context,
 
   ret = SIT_IM_CONTEXT_GET_CLASS (context)->filter_keypress (context, key);
 
-  gdk_event_unref (key);
+  sit_event_unref (key);
 
   return ret;
 }
@@ -719,7 +719,7 @@ sit_im_context_reset (SitIMContext   *context)
  */
 void
 sit_im_context_set_cursor_location (SitIMContext       *context,
-				    const GdkRectangle *area)
+				    const SitRectangle *area)
 {
   SitIMContextClass *klass;
   
@@ -727,7 +727,7 @@ sit_im_context_set_cursor_location (SitIMContext       *context,
 
   klass = SIT_IM_CONTEXT_GET_CLASS (context);
   if (klass->set_cursor_location)
-    klass->set_cursor_location (context, (GdkRectangle *) area);
+    klass->set_cursor_location (context, (SitRectangle *) area);
 }
 
 /**
@@ -1033,7 +1033,7 @@ sit_im_context_set_property (GObject      *obj,
 /**
  * sit_im_context_activate_osk:
  * @context: a `SitIMContext`
- * @event: (nullable): a [class@Gdk.Event]
+ * @event: (nullable): a [class@Sit.Event]
  *
  * Requests the platform to show an on-screen keyboard for user input.
  *
@@ -1047,10 +1047,10 @@ sit_im_context_set_property (GObject      *obj,
  **/
 gboolean
 sit_im_context_activate_osk (SitIMContext *context,
-			     GdkEvent     *event)
+			     SitEvent     *event)
 {
   g_return_val_if_fail (SIT_IS_IM_CONTEXT (context), FALSE);
-  g_return_val_if_fail (!event || GDK_IS_EVENT (event), FALSE);
+  g_return_val_if_fail (!event || SIT_IS_EVENT (event), FALSE);
 
   if (!SIT_IM_CONTEXT_GET_CLASS (context)->activate_osk_with_event)
     return FALSE;

@@ -21,7 +21,7 @@
 #include "sitcssnodedeclarationprivate.h"
 #include "sitcssnodestylecacheprivate.h"
 #include "sitcssstylechangeprivate.h"
-#include "gsk/gskbitmaskprivate.h"
+#include "sit/render/sitbitmaskprivate.h"
 #include "sitcsstypesprivate.h"
 #include "sitlistlistmodelprivate.h"
 
@@ -81,7 +81,7 @@ struct _SitCssNodeClass
   /* get style provider to use or NULL to use parent's */
   SitStyleProvider *    (* get_style_provider)          (SitCssNode            *cssnode);
   /* get frame clock or NULL (only relevant for root node) */
-  GdkFrameClock *       (* get_frame_clock)             (SitCssNode            *cssnode);
+  SitFrameClock *       (* get_frame_clock)             (SitCssNode            *cssnode);
   SitCssStyle *         (* update_style)                (SitCssNode            *cssnode,
                                                          const SitCountingBloomFilter *filter,
                                                          SitCssChange           pending_changes,

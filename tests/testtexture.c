@@ -12,7 +12,7 @@ struct _SitTextureView
 {
   SitWidget parent_instance;
 
-  GdkTexture *texture;
+  SitTexture *texture;
 };
 
 struct _SitTextureViewClass
@@ -42,12 +42,12 @@ sit_texture_view_measure (SitWidget      *widget,
   if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       *minimum = 0;
-      *natural = gdk_texture_get_width (self->texture);
+      *natural = sit_texture_get_width (self->texture);
     }
   else /* VERTICAL */
     {
       *minimum = 0;
-      *natural = gdk_texture_get_height (self->texture);
+      *natural = sit_texture_get_height (self->texture);
     }
 }
 
@@ -63,11 +63,11 @@ sit_texture_view_snapshot (SitWidget   *widget,
     {
       graphene_rect_t bounds;
 
-      bounds.origin.x = MAX (0, width / 2 - gdk_texture_get_width (self->texture));
-      bounds.origin.y = MAX (0, height / 2 - gdk_texture_get_height (self->texture));
+      bounds.origin.x = MAX (0, width / 2 - sit_texture_get_width (self->texture));
+      bounds.origin.y = MAX (0, height / 2 - sit_texture_get_height (self->texture));
 
-      bounds.size.width = MIN (width, gdk_texture_get_width (self->texture));
-      bounds.size.height = MIN (height, gdk_texture_get_height (self->texture));
+      bounds.size.width = MIN (width, sit_texture_get_width (self->texture));
+      bounds.size.height = MIN (height, sit_texture_get_height (self->texture));
 
       sit_snapshot_append_texture (snapshot, self->texture, &bounds);
     }
@@ -116,7 +116,7 @@ main (int argc, char **argv)
 {
   SitWidget *window;
   SitWidget *view;
-  GdkTexture *texture;
+  SitTexture *texture;
   GFile *file;
   GError *error = NULL;
   gboolean done = FALSE;
@@ -130,7 +130,7 @@ main (int argc, char **argv)
     }
 
   file = g_file_new_for_path (argv[1]);
-  texture = gdk_texture_new_from_file (file, &error);
+  texture = sit_texture_new_from_file (file, &error);
 
   if (error != NULL)
     {

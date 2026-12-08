@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -276,14 +276,14 @@ static GParamSpec *paned_props[LAST_PROP] = { NULL, };
 
 static void
 add_tab_bindings (SitWidgetClass  *widget_class,
-                  GdkModifierType  modifiers)
+                  SitModifierType  modifiers)
 {
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Tab, modifiers,
+                                       SIT_KEY_Tab, modifiers,
                                        "toggle-handle-focus",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Tab, modifiers,
+                                       SIT_KEY_KP_Tab, modifiers,
                                        "toggle-handle-focus",
                                        NULL);
 }
@@ -291,7 +291,7 @@ add_tab_bindings (SitWidgetClass  *widget_class,
 static void
 add_move_binding (SitWidgetClass  *widget_class,
                   guint            keyval,
-                  GdkModifierType  mask,
+                  SitModifierType  mask,
                   SitScrollType    scroll)
 {
   sit_widget_class_add_binding_signal (widget_class,
@@ -728,85 +728,85 @@ sit_paned_class_init (SitPanedClass *class)
 
   /* F6 and friends */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_F6, 0,
+                                       SIT_KEY_F6, 0,
                                        "cycle-child-focus",
                                        "(b)", FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_F6, GDK_SHIFT_MASK,
+                                       SIT_KEY_F6, SIT_SHIFT_MASK,
                                        "cycle-child-focus",
                                        "(b)", TRUE);
 
   /* F8 and friends */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_F8, 0,
+                                       SIT_KEY_F8, 0,
                                        "cycle-handle-focus",
                                        "(b)", FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_F8, GDK_SHIFT_MASK,
+                                       SIT_KEY_F8, SIT_SHIFT_MASK,
                                        "cycle-handle-focus",
                                        "(b)", TRUE);
 
   add_tab_bindings (widget_class, 0);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK);
-  add_tab_bindings (widget_class, GDK_SHIFT_MASK);
-  add_tab_bindings (widget_class, GDK_CONTROL_MASK | GDK_SHIFT_MASK);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK);
+  add_tab_bindings (widget_class, SIT_SHIFT_MASK);
+  add_tab_bindings (widget_class, SIT_CONTROL_MASK | SIT_SHIFT_MASK);
 
   /* accept and cancel positions */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "cancel-position",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Return, 0,
+                                       SIT_KEY_Return, 0,
                                        "accept-position",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_ISO_Enter, 0,
+                                       SIT_KEY_ISO_Enter, 0,
                                        "accept-position",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Enter, 0,
+                                       SIT_KEY_KP_Enter, 0,
                                        "accept-position",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, 0,
+                                       SIT_KEY_space, 0,
                                        "accept-position",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, 0,
+                                       SIT_KEY_KP_Space, 0,
                                        "accept-position",
                                        NULL);
 
   /* move handle */
-  add_move_binding (widget_class, GDK_KEY_Left, 0, SIT_SCROLL_STEP_LEFT);
-  add_move_binding (widget_class, GDK_KEY_KP_Left, 0, SIT_SCROLL_STEP_LEFT);
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_LEFT);
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_LEFT);
+  add_move_binding (widget_class, SIT_KEY_Left, 0, SIT_SCROLL_STEP_LEFT);
+  add_move_binding (widget_class, SIT_KEY_KP_Left, 0, SIT_SCROLL_STEP_LEFT);
+  add_move_binding (widget_class, SIT_KEY_Left, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_LEFT);
+  add_move_binding (widget_class, SIT_KEY_KP_Left, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_LEFT);
 
-  add_move_binding (widget_class, GDK_KEY_Right, 0, SIT_SCROLL_STEP_RIGHT);
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_RIGHT);
-  add_move_binding (widget_class, GDK_KEY_KP_Right, 0, SIT_SCROLL_STEP_RIGHT);
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_Right, 0, SIT_SCROLL_STEP_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_Right, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_KP_Right, 0, SIT_SCROLL_STEP_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_KP_Right, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_RIGHT);
 
-  add_move_binding (widget_class, GDK_KEY_Up, 0, SIT_SCROLL_STEP_UP);
-  add_move_binding (widget_class, GDK_KEY_Up, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_UP);
-  add_move_binding (widget_class, GDK_KEY_KP_Up, 0, SIT_SCROLL_STEP_UP);
-  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_UP);
-  add_move_binding (widget_class, GDK_KEY_Page_Up, 0, SIT_SCROLL_PAGE_UP);
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0, SIT_SCROLL_PAGE_UP);
+  add_move_binding (widget_class, SIT_KEY_Up, 0, SIT_SCROLL_STEP_UP);
+  add_move_binding (widget_class, SIT_KEY_Up, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_UP);
+  add_move_binding (widget_class, SIT_KEY_KP_Up, 0, SIT_SCROLL_STEP_UP);
+  add_move_binding (widget_class, SIT_KEY_KP_Up, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_UP);
+  add_move_binding (widget_class, SIT_KEY_Page_Up, 0, SIT_SCROLL_PAGE_UP);
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0, SIT_SCROLL_PAGE_UP);
 
-  add_move_binding (widget_class, GDK_KEY_Down, 0, SIT_SCROLL_STEP_DOWN);
-  add_move_binding (widget_class, GDK_KEY_Down, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_DOWN);
-  add_move_binding (widget_class, GDK_KEY_KP_Down, 0, SIT_SCROLL_STEP_DOWN);
-  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_CONTROL_MASK, SIT_SCROLL_PAGE_DOWN);
-  add_move_binding (widget_class, GDK_KEY_Page_Down, 0, SIT_SCROLL_PAGE_RIGHT);
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0, SIT_SCROLL_PAGE_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_Down, 0, SIT_SCROLL_STEP_DOWN);
+  add_move_binding (widget_class, SIT_KEY_Down, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_DOWN);
+  add_move_binding (widget_class, SIT_KEY_KP_Down, 0, SIT_SCROLL_STEP_DOWN);
+  add_move_binding (widget_class, SIT_KEY_KP_Down, SIT_CONTROL_MASK, SIT_SCROLL_PAGE_DOWN);
+  add_move_binding (widget_class, SIT_KEY_Page_Down, 0, SIT_SCROLL_PAGE_RIGHT);
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0, SIT_SCROLL_PAGE_RIGHT);
 
-  add_move_binding (widget_class, GDK_KEY_Home, 0, SIT_SCROLL_START);
-  add_move_binding (widget_class, GDK_KEY_KP_Home, 0, SIT_SCROLL_START);
-  add_move_binding (widget_class, GDK_KEY_End, 0, SIT_SCROLL_END);
-  add_move_binding (widget_class, GDK_KEY_KP_End, 0, SIT_SCROLL_END);
+  add_move_binding (widget_class, SIT_KEY_Home, 0, SIT_SCROLL_START);
+  add_move_binding (widget_class, SIT_KEY_KP_Home, 0, SIT_SCROLL_START);
+  add_move_binding (widget_class, SIT_KEY_End, 0, SIT_SCROLL_END);
+  add_move_binding (widget_class, SIT_KEY_KP_End, 0, SIT_SCROLL_END);
 
   sit_widget_class_set_css_name (widget_class, I_("paned"));
 }
@@ -917,10 +917,10 @@ gesture_drag_begin_cb (SitGestureDrag *gesture,
                        double          start_y,
                        SitPaned       *paned)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   graphene_rect_t handle_area;
-  GdkEvent *event;
-  GdkDevice *device;
+  SitEvent *event;
+  SitDevice *device;
   gboolean is_touch;
 
   /* Only drag the handle when it's visible */
@@ -933,11 +933,11 @@ gesture_drag_begin_cb (SitGestureDrag *gesture,
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-  device = gdk_event_get_device (event);
+  device = sit_event_get_device (event);
   paned->panning = FALSE;
 
-  is_touch = (gdk_event_get_event_type (event) == GDK_TOUCH_BEGIN ||
-              gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN);
+  is_touch = (sit_event_get_event_type (event) == SIT_TOUCH_BEGIN ||
+              sit_device_get_source (device) == SIT_SOURCE_TOUCHSCREEN);
 
   get_handle_area (paned, &handle_area);
 
@@ -1363,7 +1363,7 @@ sit_paned_size_allocate (SitWidget *widget,
                                    start_child_width,
                                    end_child_width);
 
-          handle_allocation = (GdkRectangle){
+          handle_allocation = (SitRectangle){
             paned->start_child_size,
             0,
             handle_size,
@@ -1415,7 +1415,7 @@ sit_paned_size_allocate (SitWidget *widget,
                                    start_child_height,
                                    end_child_height);
 
-          handle_allocation = (GdkRectangle){
+          handle_allocation = (SitRectangle){
             0,
             paned->start_child_size,
             width,

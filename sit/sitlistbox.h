@@ -128,156 +128,156 @@ typedef void (*SitListBoxUpdateHeaderFunc) (SitListBoxRow *row,
 typedef SitWidget * (*SitListBoxCreateWidgetFunc) (gpointer item,
                                                    gpointer user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_list_box_row_get_type      (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_list_box_row_new           (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_list_box_row_set_child     (SitListBoxRow *row,
                                            SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_list_box_row_get_child     (SitListBoxRow *row);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_list_box_row_get_header    (SitListBoxRow *row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_list_box_row_set_header    (SitListBoxRow *row,
                                            SitWidget     *header);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int        sit_list_box_row_get_index     (SitListBoxRow *row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_list_box_row_changed       (SitListBoxRow *row);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_list_box_row_is_selected   (SitListBoxRow *row);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_list_box_row_set_selectable (SitListBoxRow *row,
                                             gboolean       selectable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_list_box_row_get_selectable (SitListBoxRow *row);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_list_box_row_set_activatable (SitListBoxRow *row,
                                              gboolean       activatable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_list_box_row_get_activatable (SitListBoxRow *row);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_list_box_get_type                     (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_prepend                      (SitListBox                    *box,
                                                           SitWidget                     *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_append                       (SitListBox                    *box,
                                                           SitWidget                     *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_insert                       (SitListBox                    *box,
                                                           SitWidget                     *child,
                                                           int                            position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_remove                       (SitListBox                    *box,
                                                           SitWidget                     *child);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void           sit_list_box_remove_all                   (SitListBox                    *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListBoxRow* sit_list_box_get_selected_row             (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListBoxRow* sit_list_box_get_row_at_index             (SitListBox                    *box,
                                                           int                            index_);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListBoxRow* sit_list_box_get_row_at_y                 (SitListBox                    *box,
                                                           int                            y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_select_row                   (SitListBox                    *box,
                                                           SitListBoxRow                 *row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_placeholder              (SitListBox                    *box,
                                                           SitWidget                     *placeholder);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_adjustment               (SitListBox                    *box,
                                                           SitAdjustment                 *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment *sit_list_box_get_adjustment               (SitListBox                    *box);
 
 typedef void (* SitListBoxForeachFunc) (SitListBox      *box,
                                         SitListBoxRow   *row,
                                         gpointer         user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_selected_foreach             (SitListBox                    *box,
                                                           SitListBoxForeachFunc          func,
                                                           gpointer                       data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList         *sit_list_box_get_selected_rows            (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_unselect_row                 (SitListBox                    *box,
                                                           SitListBoxRow                 *row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_select_all                   (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_unselect_all                 (SitListBox                    *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_selection_mode           (SitListBox                    *box,
                                                           SitSelectionMode               mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionMode sit_list_box_get_selection_mode         (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_filter_func              (SitListBox                    *box,
                                                           SitListBoxFilterFunc           filter_func,
                                                           gpointer                       user_data,
                                                           GDestroyNotify                 destroy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_header_func              (SitListBox                    *box,
                                                           SitListBoxUpdateHeaderFunc     update_header,
                                                           gpointer                       user_data,
                                                           GDestroyNotify                 destroy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_invalidate_filter            (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_invalidate_sort              (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_invalidate_headers           (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_sort_func                (SitListBox                    *box,
                                                           SitListBoxSortFunc             sort_func,
                                                           gpointer                       user_data,
                                                           GDestroyNotify                 destroy);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_activate_on_single_click (SitListBox                    *box,
                                                           gboolean                       single);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_list_box_get_activate_on_single_click (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_drag_unhighlight_row         (SitListBox                    *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_drag_highlight_row           (SitListBox                    *box,
                                                           SitListBoxRow                 *row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*     sit_list_box_new                          (void);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_bind_model                   (SitListBox                   *box,
                                                           GListModel                   *model,
                                                           SitListBoxCreateWidgetFunc    create_widget_func,
                                                           gpointer                      user_data,
                                                           GDestroyNotify                user_data_free_func);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_list_box_set_show_separators          (SitListBox                   *box,
                                                           gboolean                      show_separators);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_list_box_get_show_separators          (SitListBox                   *box);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void               sit_list_box_set_tab_behavior (SitListBox         *box,
                                                   SitListTabBehavior  behavior);
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 SitListTabBehavior sit_list_box_get_tab_behavior (SitListBox         *box);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitListBox, g_object_unref)

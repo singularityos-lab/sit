@@ -36,43 +36,43 @@ G_BEGIN_DECLS
 
 typedef struct _SitAppChooserButton        SitAppChooserButton;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_app_chooser_button_get_type           (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget * sit_app_chooser_button_new                (const char          *content_type);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_app_chooser_button_append_separator   (SitAppChooserButton *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_app_chooser_button_append_custom_item (SitAppChooserButton *self,
                                                        const char          *name,
                                                        const char          *label,
                                                        GIcon               *icon);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_app_chooser_button_set_active_custom_item (SitAppChooserButton *self,
                                                         const char          *name);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_app_chooser_button_set_show_dialog_item  (SitAppChooserButton *self,
                                                        gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_app_chooser_button_get_show_dialog_item  (SitAppChooserButton *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_app_chooser_button_set_heading           (SitAppChooserButton *self,
                                                        const char          *heading);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char *
          sit_app_chooser_button_get_heading           (SitAppChooserButton *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_app_chooser_button_set_show_default_item (SitAppChooserButton *self,
                                                        gboolean             setting);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_app_chooser_button_get_show_default_item (SitAppChooserButton *self);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean sit_app_chooser_button_get_modal             (SitAppChooserButton *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_app_chooser_button_set_modal             (SitAppChooserButton *self,
                                                        gboolean             modal);
 

@@ -206,7 +206,7 @@ sit_inspector_list_data_class_init (SitInspectorListDataClass *klass)
 
   object_class->dispose = dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/list-data.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/list-data.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorListData, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorListData, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorListData, view);

@@ -7,7 +7,7 @@ if os_unix
 endif
 
 if sit_a11y_backends.contains('atspi')
-  sit_a11y_backend_info += { 'atspi': { 'description': 'GTK AT-SPI accessibility support' } }
+  sit_a11y_backend_info += { 'atspi': { 'description': 'SIT AT-SPI accessibility support' } }
 
   subdir('atspi')
 
@@ -41,7 +41,7 @@ if accesskit_dep.found()
 endif
 
 if sit_a11y_backends.contains('accesskit')
-  sit_a11y_backend_info += { 'accesskit': { 'description': 'GTK AccessKit accessibility support' } }
+  sit_a11y_backend_info += { 'accesskit': { 'description': 'SIT AccessKit accessibility support' } }
 
   sit_a11y_src += files([
     'sitaccesskitcontext.c',

@@ -25,34 +25,34 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SHORTCUT         (sit_shortcut_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitShortcut, sit_shortcut, SIT, SHORTCUT, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcut *   sit_shortcut_new                                (SitShortcutTrigger     *trigger,
                                                                  SitShortcutAction      *action);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcut *   sit_shortcut_new_with_arguments                 (SitShortcutTrigger     *trigger,
                                                                  SitShortcutAction      *action,
                                                                  const char             *format_string,
                                                                  ...);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *
                 sit_shortcut_get_trigger                        (SitShortcut            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_shortcut_set_trigger                        (SitShortcut            *self,
                                                                  SitShortcutTrigger     *trigger);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *
                 sit_shortcut_get_action                         (SitShortcut            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_shortcut_set_action                         (SitShortcut            *self,
                                                                  SitShortcutAction      *action);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GVariant *      sit_shortcut_get_arguments                      (SitShortcut            *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_shortcut_set_arguments                      (SitShortcut            *self,
                                                                  GVariant               *args);
 

@@ -64,7 +64,7 @@ G_BEGIN_DECLS
  * The Cancel button will only be shown if the page isn’t “committed”.
  * See sit_assistant_commit() for details.
  *
- * Deprecated: 4.10: `SitAssistant` will be removed in GTK 5
+ * Deprecated: 4.10: `SitAssistant` will be removed in SIT 5
  */
 typedef enum
 {
@@ -100,85 +100,85 @@ typedef struct _SitAssistantPage SitAssistantPage;
  */
 typedef int (*SitAssistantPageFunc) (int current_page, gpointer data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_assistant_page_get_type         (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_assistant_get_type              (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget            *sit_assistant_new                   (void);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_next_page             (SitAssistant         *assistant);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_previous_page         (SitAssistant         *assistant);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                   sit_assistant_get_current_page      (SitAssistant         *assistant);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_set_current_page      (SitAssistant         *assistant,
                                                            int                   page_num);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                   sit_assistant_get_n_pages           (SitAssistant         *assistant);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget            *sit_assistant_get_nth_page          (SitAssistant         *assistant,
                                                            int                   page_num);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                   sit_assistant_prepend_page          (SitAssistant         *assistant,
                                                            SitWidget            *page);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                   sit_assistant_append_page           (SitAssistant         *assistant,
                                                            SitWidget            *page);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int                   sit_assistant_insert_page           (SitAssistant         *assistant,
                                                            SitWidget            *page,
                                                            int                   position);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_remove_page           (SitAssistant         *assistant,
                                                            int                   page_num);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_set_forward_page_func (SitAssistant         *assistant,
                                                            SitAssistantPageFunc  page_func,
                                                            gpointer              data,
                                                            GDestroyNotify        destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_set_page_type         (SitAssistant         *assistant,
                                                            SitWidget            *page,
                                                            SitAssistantPageType  type);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitAssistantPageType  sit_assistant_get_page_type         (SitAssistant         *assistant,
                                                            SitWidget            *page);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_set_page_title        (SitAssistant         *assistant,
                                                            SitWidget            *page,
                                                            const char           *title);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char *         sit_assistant_get_page_title        (SitAssistant         *assistant,
                                                            SitWidget            *page);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_set_page_complete     (SitAssistant         *assistant,
                                                            SitWidget            *page,
                                                            gboolean              complete);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean              sit_assistant_get_page_complete     (SitAssistant         *assistant,
                                                            SitWidget            *page);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_add_action_widget     (SitAssistant         *assistant,
                                                            SitWidget            *child);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_remove_action_widget  (SitAssistant         *assistant,
                                                            SitWidget            *child);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_update_buttons_state  (SitAssistant *assistant);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void                  sit_assistant_commit                (SitAssistant *assistant);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitAssistantPage *    sit_assistant_get_page       (SitAssistant     *assistant,
                                                     SitWidget        *child);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget *           sit_assistant_page_get_child (SitAssistantPage *page);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GListModel *          sit_assistant_get_pages (SitAssistant *assistant);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAssistant, g_object_unref)

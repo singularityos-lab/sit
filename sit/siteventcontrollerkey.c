@@ -34,7 +34,7 @@
 #include "sitmain.h"
 #include "sittypebuiltins.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 struct _SitEventControllerKey
 {
@@ -42,11 +42,11 @@ struct _SitEventControllerKey
   SitIMContext *im_context;
   GHashTable *pressed_keys;
 
-  GdkModifierType state;
+  SitModifierType state;
 
   gboolean is_focus;
 
-  GdkEvent *current_event;
+  SitEvent *current_event;
 };
 
 struct _SitEventControllerKeyClass
@@ -80,18 +80,18 @@ sit_event_controller_key_finalize (GObject *object)
 
 static gboolean
 sit_event_controller_key_handle_event (SitEventController *controller,
-                                       GdkEvent           *event,
+                                       SitEvent           *event,
                                        double              x,
                                        double              y)
 {
   SitEventControllerKey *key = SIT_EVENT_CONTROLLER_KEY (controller);
-  GdkEventType event_type = gdk_event_get_event_type (event);
-  GdkModifierType state;
+  SitEventType event_type = sit_event_get_event_type (event);
+  SitModifierType state;
   guint16 keycode;
   guint keyval;
   gboolean handled = FALSE;
 
-  if (event_type != GDK_KEY_PRESS && event_type != GDK_KEY_RELEASE)
+  if (event_type != SIT_KEY_PRESS && event_type != SIT_KEY_RELEASE)
     return FALSE;
 
   if (key->im_context &&
@@ -103,7 +103,7 @@ sit_event_controller_key_handle_event (SitEventController *controller,
 
   key->current_event = event;
 
-  state = gdk_event_get_modifier_state (event);
+  state = sit_event_get_modifier_state (event);
   if (key->state != state)
     {
       gboolean unused;
@@ -112,17 +112,17 @@ sit_event_controller_key_handle_event (SitEventController *controller,
       g_signal_emit (controller, signals[MODIFIERS], 0, state, &unused);
     }
 
-  keycode = gdk_key_event_get_keycode (event);
-  keyval = gdk_key_event_get_keyval (event);
+  keycode = sit_key_event_get_keycode (event);
+  keyval = sit_key_event_get_keyval (event);
 
-  if (event_type == GDK_KEY_PRESS)
+  if (event_type == SIT_KEY_PRESS)
     {
       g_signal_emit (controller, signals[KEY_PRESSED], 0,
                      keyval, keycode, state, &handled);
       if (handled)
         g_hash_table_add (key->pressed_keys, GUINT_TO_POINTER (keyval));
     }
-  else if (event_type == GDK_KEY_RELEASE)
+  else if (event_type == SIT_KEY_RELEASE)
     {
       g_signal_emit (controller, signals[KEY_RELEASED], 0,
                      keyval, keycode, state);
@@ -204,7 +204,7 @@ sit_event_controller_key_class_init (SitEventControllerKeyClass *klass)
                   G_SIGNAL_RUN_LAST,
                   0, _sit_boolean_handled_accumulator, NULL,
                   _sit_marshal_BOOLEAN__UINT_UINT_FLAGS,
-                  G_TYPE_BOOLEAN, 3, G_TYPE_UINT, G_TYPE_UINT, GDK_TYPE_MODIFIER_TYPE);
+                  G_TYPE_BOOLEAN, 3, G_TYPE_UINT, G_TYPE_UINT, SIT_TYPE_MODIFIER_TYPE);
   g_signal_set_va_marshaller (signals[KEY_PRESSED],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_BOOLEAN__UINT_UINT_FLAGSv);
@@ -224,7 +224,7 @@ sit_event_controller_key_class_init (SitEventControllerKeyClass *klass)
                   G_SIGNAL_RUN_LAST,
                   0, NULL, NULL,
                   _sit_marshal_VOID__UINT_UINT_FLAGS,
-                  G_TYPE_NONE, 3, G_TYPE_UINT, G_TYPE_UINT, GDK_TYPE_MODIFIER_TYPE);
+                  G_TYPE_NONE, 3, G_TYPE_UINT, G_TYPE_UINT, SIT_TYPE_MODIFIER_TYPE);
   g_signal_set_va_marshaller (signals[KEY_RELEASED],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_VOID__UINT_UINT_FLAGSv);
@@ -246,7 +246,7 @@ sit_event_controller_key_class_init (SitEventControllerKeyClass *klass)
                   0, NULL,
                   NULL,
                   _sit_marshal_BOOLEAN__FLAGS,
-                  G_TYPE_BOOLEAN, 1, GDK_TYPE_MODIFIER_TYPE);
+                  G_TYPE_BOOLEAN, 1, SIT_TYPE_MODIFIER_TYPE);
   g_signal_set_va_marshaller (signals[MODIFIERS],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_BOOLEAN__FLAGSv);
@@ -346,8 +346,8 @@ sit_event_controller_key_forward (SitEventControllerKey *controller,
   g_return_val_if_fail (SIT_IS_EVENT_CONTROLLER_KEY (controller), FALSE);
   g_return_val_if_fail (SIT_IS_WIDGET (widget), FALSE);
   g_return_val_if_fail (controller->current_event != NULL, FALSE);
-  g_return_val_if_fail (gdk_event_get_event_type (controller->current_event) == GDK_KEY_PRESS ||
-                        gdk_event_get_event_type (controller->current_event) == GDK_KEY_RELEASE, FALSE);
+  g_return_val_if_fail (sit_event_get_event_type (controller->current_event) == SIT_KEY_PRESS ||
+                        sit_event_get_event_type (controller->current_event) == SIT_KEY_RELEASE, FALSE);
 
   if (!sit_widget_get_realized (widget))
     sit_widget_realize (widget);
@@ -371,7 +371,7 @@ sit_event_controller_key_forward (SitEventControllerKey *controller,
  *
  * Gets the key group of the current event of this @controller.
  *
- * See [method@Gdk.KeyEvent.get_layout].
+ * See [method@Sit.KeyEvent.get_layout].
  *
  * Returns: the key group
  */
@@ -381,5 +381,5 @@ sit_event_controller_key_get_group (SitEventControllerKey *controller)
   g_return_val_if_fail (SIT_IS_EVENT_CONTROLLER_KEY (controller), FALSE);
   g_return_val_if_fail (controller->current_event != NULL, FALSE);
 
-  return gdk_key_event_get_layout (controller->current_event);
+  return sit_key_event_get_layout (controller->current_event);
 }

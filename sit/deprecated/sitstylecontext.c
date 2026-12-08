@@ -19,7 +19,7 @@
 
 #include "sitstylecontextprivate.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssnumbervalueprivate.h"
@@ -43,8 +43,8 @@
  * [func@Sit.StyleContext.add_provider_for_display]. The resulting
  * style is a combination of all providers’ information in priority order.
  *
- * For GTK widgets, any `SitStyleContext` returned by
- * [method@Sit.Widget.get_style_context] will already have a `GdkDisplay`
+ * For SIT widgets, any `SitStyleContext` returned by
+ * [method@Sit.Widget.get_style_context] will already have a `SitDisplay`
  * and RTL/LTR information set. The style context will also be updated
  * automatically if any of these settings change on the widget.
  *
@@ -68,7 +68,7 @@
  * to make your style information prevail to the theme’s, so you must use
  * a `SitStyleProvider` with the %SIT_STYLE_PROVIDER_PRIORITY_APPLICATION
  * priority, keep in mind that the user settings in
- * `XDG_CONFIG_HOME/gtk-4.0/gtk.css` will
+ * `XDG_CONFIG_HOME/sit-1/sit.css` will
  * still take precedence over your changes, as it uses the
  * %SIT_STYLE_PROVIDER_PRIORITY_USER priority.
  *
@@ -81,7 +81,7 @@
 
 struct _SitStyleContextPrivate
 {
-  GdkDisplay *display;
+  SitDisplay *display;
 
   guint cascade_changed_id;
   SitStyleCascade *cascade;
@@ -129,7 +129,7 @@ sit_style_context_class_init (SitStyleContextClass *klass)
    */
   properties[PROP_DISPLAY] =
       g_param_spec_object ("display", NULL, NULL,
-                           GDK_TYPE_DISPLAY,
+                           SIT_TYPE_DISPLAY,
                            SIT_PARAM_READWRITE);
 
   g_object_class_install_properties (object_class, LAST_PROP, properties);
@@ -176,7 +176,7 @@ sit_style_context_set_cascade (SitStyleContext *context,
     {
       g_object_ref (cascade);
       priv->cascade_changed_id = g_signal_connect (cascade,
-                                                   "gtk-private-changed",
+                                                   "sit-private-changed",
                                                    G_CALLBACK (sit_style_context_cascade_changed),
                                                    context);
     }
@@ -192,7 +192,7 @@ sit_style_context_init (SitStyleContext *context)
 {
   SitStyleContextPrivate *priv = sit_style_context_get_instance_private (context);
 
-  priv->display = gdk_display_get_default ();
+  priv->display = sit_display_get_default ();
 
   if (priv->display == NULL)
     g_error ("Can't create a SitStyleContext without a display connection");
@@ -524,7 +524,7 @@ sit_style_context_get_scale (SitStyleContext *context)
  *
  * To undo, call [method@Sit.StyleContext.restore].
  * The matching call to [method@Sit.StyleContext.restore]
- * must be done before GTK returns to the main loop.
+ * must be done before SIT returns to the main loop.
  */
 void
 sit_style_context_save_to_node (SitStyleContext *context,
@@ -552,9 +552,9 @@ sit_style_context_save_to_node (SitStyleContext *context,
  * reverted in one go through [method@Sit.StyleContext.restore].
  *
  * The matching call to [method@Sit.StyleContext.restore]
- * must be done before GTK returns to the main loop.
+ * must be done before SIT returns to the main loop.
  *
- * Deprecated: 4.10: This API will be removed in GTK 5
+ * Deprecated: 4.10: This API will be removed in SIT 5
  **/
 void
 sit_style_context_save (SitStyleContext *context)
@@ -586,7 +586,7 @@ sit_style_context_save (SitStyleContext *context)
  *
  * See [method@Sit.StyleContext.save].
  *
- * Deprecated: 4.10: This API will be removed in GTK 5
+ * Deprecated: 4.10: This API will be removed in SIT 5
  **/
 void
 sit_style_context_restore (SitStyleContext *context)
@@ -708,7 +708,7 @@ _sit_style_context_peek_property (SitStyleContext *context,
 /**
  * sit_style_context_set_display:
  * @context: a `SitStyleContext`
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Attaches @context to the given display.
  *
@@ -723,13 +723,13 @@ _sit_style_context_peek_property (SitStyleContext *context,
  */
 void
 sit_style_context_set_display (SitStyleContext *context,
-                               GdkDisplay      *display)
+                               SitDisplay      *display)
 {
   SitStyleContextPrivate *priv = sit_style_context_get_instance_private (context);
   SitStyleCascade *display_cascade;
 
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
-  g_return_if_fail (GDK_IS_DISPLAY (display));
+  g_return_if_fail (SIT_IS_DISPLAY (display));
 
   if (priv->display == display)
     return;
@@ -755,13 +755,13 @@ sit_style_context_set_display (SitStyleContext *context,
  * sit_style_context_get_display:
  * @context: a `SitStyleContext`
  *
- * Returns the `GdkDisplay` to which @context is attached.
+ * Returns the `SitDisplay` to which @context is attached.
  *
- * Returns: (transfer none): a `GdkDisplay`.
+ * Returns: (transfer none): a `SitDisplay`.
  *
  * Deprecated: 4.10: Use [method@Sit.Widget.get_display] instead
  */
-GdkDisplay *
+SitDisplay *
 sit_style_context_get_display (SitStyleContext *context)
 {
   SitStyleContextPrivate *priv = sit_style_context_get_instance_private (context);
@@ -774,7 +774,7 @@ sit_style_context_get_display (SitStyleContext *context)
 static gboolean
 sit_style_context_resolve_color (SitStyleContext    *context,
                                  SitCssValue        *color,
-                                 GdkRGBA            *result)
+                                 SitRGBA            *result)
 {
   SitStyleContextPrivate *priv = sit_style_context_get_instance_private (context);
   SitCssValue *val, *val2;
@@ -810,12 +810,12 @@ sit_style_context_resolve_color (SitStyleContext    *context,
  *
  * Returns: %TRUE if @color_name was found and resolved, %FALSE otherwise
  *
- * Deprecated: 4.10: This api will be removed in GTK 5
+ * Deprecated: 4.10: This api will be removed in SIT 5
  */
 gboolean
 sit_style_context_lookup_color (SitStyleContext *context,
                                 const char      *color_name,
-                                GdkRGBA         *color)
+                                SitRGBA         *color)
 {
   SitStyleContextPrivate *priv = sit_style_context_get_instance_private (context);
   SitCssValue *value;
@@ -842,7 +842,7 @@ sit_style_context_lookup_color (SitStyleContext *context,
  */
 void
 sit_style_context_get_color (SitStyleContext *context,
-                             GdkRGBA         *color)
+                             SitRGBA         *color)
 {
   g_return_if_fail (color != NULL);
   g_return_if_fail (SIT_IS_STYLE_CONTEXT (context));
@@ -857,7 +857,7 @@ sit_style_context_get_color (SitStyleContext *context,
  *
  * Gets the border for a given state as a `SitBorder`.
  *
- * Deprecated: 4.10: This api will be removed in GTK 5
+ * Deprecated: 4.10: This api will be removed in SIT 5
  */
 void
 sit_style_context_get_border (SitStyleContext *context,
@@ -883,7 +883,7 @@ sit_style_context_get_border (SitStyleContext *context,
  *
  * Gets the padding for a given state as a `SitBorder`.
  *
- * Deprecated: 4.10: This api will be removed in GTK 5
+ * Deprecated: 4.10: This api will be removed in SIT 5
  */
 void
 sit_style_context_get_padding (SitStyleContext *context,
@@ -909,7 +909,7 @@ sit_style_context_get_padding (SitStyleContext *context,
  *
  * Gets the margin for a given state as a `SitBorder`.
  *
- * Deprecated: 4.10: This api will be removed in GTK 5
+ * Deprecated: 4.10: This api will be removed in SIT 5
  */
 void
 sit_style_context_get_margin (SitStyleContext *context,
@@ -930,8 +930,8 @@ sit_style_context_get_margin (SitStyleContext *context,
 
 void
 _sit_style_context_get_cursor_color (SitStyleContext *context,
-                                     GdkRGBA         *primary_color,
-                                     GdkRGBA         *secondary_color)
+                                     SitRGBA         *primary_color,
+                                     SitRGBA         *secondary_color)
 {
   SitCssStyle *style;
 
@@ -972,12 +972,12 @@ _sit_style_context_get_cursor_color (SitStyleContext *context,
  * information may be included.
  *
  * This function is intended for testing and debugging of the
- * CSS implementation in GTK. There are no guarantees about
+ * CSS implementation in SIT. There are no guarantees about
  * the format of the returned string, it may change.
  *
  * Returns: a newly allocated string representing @context
  *
- * Deprecated: 4.10: This api will be removed in GTK 5
+ * Deprecated: 4.10: This api will be removed in SIT 5
  */
 char *
 sit_style_context_to_string (SitStyleContext           *context,

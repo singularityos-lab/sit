@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -134,7 +134,7 @@ struct _SitTextBufferClass
 
   void (* insert_paintable)       (SitTextBuffer      *buffer,
                                    SitTextIter        *iter,
-                                   GdkPaintable       *paintable);
+                                   SitPaintable       *paintable);
 
   void (* insert_child_anchor)    (SitTextBuffer      *buffer,
                                    SitTextIter        *iter,
@@ -170,7 +170,7 @@ struct _SitTextBufferClass
   void (* end_user_action)        (SitTextBuffer      *buffer);
 
   void (* paste_done)             (SitTextBuffer      *buffer,
-                                   GdkClipboard       *clipboard);
+                                   SitClipboard       *clipboard);
   void (* undo)                   (SitTextBuffer      *buffer);
   void (* redo)                   (SitTextBuffer      *buffer);
 
@@ -183,65 +183,65 @@ struct _SitTextBufferClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_text_buffer_get_type       (void) G_GNUC_CONST;
 
 
 
 /* table is NULL to create a new one */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextBuffer *sit_text_buffer_new            (SitTextTagTable *table);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_text_buffer_get_line_count (SitTextBuffer   *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int            sit_text_buffer_get_char_count (SitTextBuffer   *buffer);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextTagTable* sit_text_buffer_get_tag_table (SitTextBuffer  *buffer);
 
 /* Delete whole buffer, then insert */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_set_text          (SitTextBuffer *buffer,
                                         const char    *text,
                                         int            len);
 
 /* Insert into the buffer */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_insert            (SitTextBuffer *buffer,
                                         SitTextIter   *iter,
                                         const char    *text,
                                         int            len);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_insert_at_cursor  (SitTextBuffer *buffer,
                                         const char    *text,
                                         int            len);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_insert_interactive           (SitTextBuffer *buffer,
                                                        SitTextIter   *iter,
                                                        const char    *text,
                                                        int            len,
                                                        gboolean       default_editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_insert_interactive_at_cursor (SitTextBuffer *buffer,
                                                        const char    *text,
                                                        int            len,
                                                        gboolean       default_editable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_text_buffer_insert_range             (SitTextBuffer     *buffer,
                                                    SitTextIter       *iter,
                                                    const SitTextIter *start,
                                                    const SitTextIter *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_insert_range_interactive (SitTextBuffer     *buffer,
                                                    SitTextIter       *iter,
                                                    const SitTextIter *start,
                                                    const SitTextIter *end,
                                                    gboolean           default_editable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_text_buffer_insert_with_tags          (SitTextBuffer     *buffer,
                                                    SitTextIter       *iter,
                                                    const char        *text,
@@ -249,7 +249,7 @@ void    sit_text_buffer_insert_with_tags          (SitTextBuffer     *buffer,
                                                    SitTextTag        *first_tag,
                                                    ...) G_GNUC_NULL_TERMINATED;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_text_buffer_insert_with_tags_by_name  (SitTextBuffer     *buffer,
                                                    SitTextIter       *iter,
                                                    const char        *text,
@@ -257,97 +257,97 @@ void    sit_text_buffer_insert_with_tags_by_name  (SitTextBuffer     *buffer,
                                                    const char        *first_tag_name,
                                                    ...) G_GNUC_NULL_TERMINATED;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_text_buffer_insert_markup            (SitTextBuffer     *buffer,
                                                    SitTextIter       *iter,
                                                    const char        *markup,
                                                    int                len);
 
 /* Delete from the buffer */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_text_buffer_delete             (SitTextBuffer *buffer,
 					     SitTextIter   *start,
 					     SitTextIter   *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_delete_interactive (SitTextBuffer *buffer,
 					     SitTextIter   *start_iter,
 					     SitTextIter   *end_iter,
 					     gboolean       default_editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_backspace          (SitTextBuffer *buffer,
 					     SitTextIter   *iter,
 					     gboolean       interactive,
 					     gboolean       default_editable);
 
 /* Obtain strings from the buffer */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char           *sit_text_buffer_get_text            (SitTextBuffer     *buffer,
                                                      const SitTextIter *start,
                                                      const SitTextIter *end,
                                                      gboolean           include_hidden_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char           *sit_text_buffer_get_slice           (SitTextBuffer     *buffer,
                                                      const SitTextIter *start,
                                                      const SitTextIter *end,
                                                      gboolean           include_hidden_chars);
 
 /* Insert a paintable */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_insert_paintable      (SitTextBuffer *buffer,
                                             SitTextIter   *iter,
-                                            GdkPaintable  *paintable);
+                                            SitPaintable  *paintable);
 
 /* Insert a child anchor */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_text_buffer_insert_child_anchor (SitTextBuffer      *buffer,
                                                         SitTextIter        *iter,
                                                         SitTextChildAnchor *anchor);
 
 /* Convenience, create and insert a child anchor */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextChildAnchor *sit_text_buffer_create_child_anchor (SitTextBuffer *buffer,
                                                          SitTextIter   *iter);
 
 /* Mark manipulation */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_buffer_add_mark    (SitTextBuffer     *buffer,
                                             SitTextMark       *mark,
                                             const SitTextIter *where);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextMark   *sit_text_buffer_create_mark (SitTextBuffer     *buffer,
                                             const char        *mark_name,
                                             const SitTextIter *where,
                                             gboolean           left_gravity);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_buffer_move_mark   (SitTextBuffer     *buffer,
                                             SitTextMark       *mark,
                                             const SitTextIter *where);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_buffer_delete_mark (SitTextBuffer     *buffer,
                                             SitTextMark       *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextMark*   sit_text_buffer_get_mark    (SitTextBuffer     *buffer,
                                             const char        *name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_move_mark_by_name   (SitTextBuffer     *buffer,
                                           const char        *name,
                                           const SitTextIter *where);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_delete_mark_by_name (SitTextBuffer     *buffer,
                                           const char        *name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextMark* sit_text_buffer_get_insert          (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextMark* sit_text_buffer_get_selection_bound (SitTextBuffer *buffer);
 
 /* efficiently move insert and selection_bound at the same time */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_place_cursor (SitTextBuffer     *buffer,
                                    const SitTextIter *where);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_select_range (SitTextBuffer     *buffer,
                                    const SitTextIter *ins,
 				   const SitTextIter *bound);
@@ -355,27 +355,27 @@ void sit_text_buffer_select_range (SitTextBuffer     *buffer,
 
 
 /* Tag manipulation */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_apply_tag             (SitTextBuffer     *buffer,
                                             SitTextTag        *tag,
                                             const SitTextIter *start,
                                             const SitTextIter *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_remove_tag            (SitTextBuffer     *buffer,
                                             SitTextTag        *tag,
                                             const SitTextIter *start,
                                             const SitTextIter *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_apply_tag_by_name     (SitTextBuffer     *buffer,
                                             const char        *name,
                                             const SitTextIter *start,
                                             const SitTextIter *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_remove_tag_by_name    (SitTextBuffer     *buffer,
                                             const char        *name,
                                             const SitTextIter *start,
                                             const SitTextIter *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_remove_all_tags       (SitTextBuffer     *buffer,
                                             const SitTextIter *start,
                                             const SitTextIter *end);
@@ -384,7 +384,7 @@ void sit_text_buffer_remove_all_tags       (SitTextBuffer     *buffer,
 /* You can either ignore the return value, or use it to
  * set the attributes of the tag. tag_name can be NULL
  */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextTag    *sit_text_buffer_create_tag (SitTextBuffer *buffer,
                                            const char    *tag_name,
                                            const char    *first_property_name,
@@ -393,40 +393,40 @@ SitTextTag    *sit_text_buffer_create_tag (SitTextBuffer *buffer,
 /* Obtain iterators pointed at various places, then you can move the
  * iterator around using the SitTextIter operators
  */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_get_iter_at_line_offset (SitTextBuffer *buffer,
                                                   SitTextIter   *iter,
                                                   int            line_number,
                                                   int            char_offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_get_iter_at_line_index  (SitTextBuffer *buffer,
                                                   SitTextIter   *iter,
                                                   int            line_number,
                                                   int            byte_index);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_text_buffer_get_iter_at_offset      (SitTextBuffer *buffer,
                                                   SitTextIter   *iter,
                                                   int            char_offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_buffer_get_iter_at_line        (SitTextBuffer *buffer,
                                                   SitTextIter   *iter,
                                                   int            line_number);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_get_start_iter          (SitTextBuffer *buffer,
                                               SitTextIter   *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_get_end_iter            (SitTextBuffer *buffer,
                                               SitTextIter   *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_get_bounds              (SitTextBuffer *buffer,
                                               SitTextIter   *start,
                                               SitTextIter   *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_get_iter_at_mark        (SitTextBuffer *buffer,
                                               SitTextIter   *iter,
                                               SitTextMark   *mark);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_get_iter_at_child_anchor (SitTextBuffer      *buffer,
                                                SitTextIter        *iter,
                                                SitTextChildAnchor *anchor);
@@ -440,81 +440,81 @@ void sit_text_buffer_get_iter_at_child_anchor (SitTextBuffer      *buffer,
    flag, but if you would like them to you can connect a handler to
    the tag/mark signals and call set_modified in your handler */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_modified            (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_set_modified            (SitTextBuffer *buffer,
                                                          gboolean       setting);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_has_selection       (SitTextBuffer *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_add_selection_clipboard    (SitTextBuffer     *buffer,
-						 GdkClipboard      *clipboard);
-GDK_AVAILABLE_IN_ALL
+						 SitClipboard      *clipboard);
+SIT_AVAILABLE_IN_ALL
 void sit_text_buffer_remove_selection_clipboard (SitTextBuffer     *buffer,
-						 GdkClipboard      *clipboard);
+						 SitClipboard      *clipboard);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_cut_clipboard           (SitTextBuffer *buffer,
-							 GdkClipboard  *clipboard,
+							 SitClipboard  *clipboard,
                                                          gboolean       default_editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_copy_clipboard          (SitTextBuffer *buffer,
-							 GdkClipboard  *clipboard);
-GDK_AVAILABLE_IN_ALL
+							 SitClipboard  *clipboard);
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_paste_clipboard         (SitTextBuffer *buffer,
-							 GdkClipboard  *clipboard,
+							 SitClipboard  *clipboard,
 							 SitTextIter   *override_location,
                                                          gboolean       default_editable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_selection_bounds    (SitTextBuffer *buffer,
                                                          SitTextIter   *start,
                                                          SitTextIter   *end);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_delete_selection        (SitTextBuffer *buffer,
                                                          gboolean       interactive,
                                                          gboolean       default_editable);
 
-GDK_AVAILABLE_IN_ALL
-GdkContentProvider *
+SIT_AVAILABLE_IN_ALL
+SitContentProvider *
                 sit_text_buffer_get_selection_content    (SitTextBuffer *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_can_undo              (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_can_redo              (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_buffer_get_enable_undo           (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_set_enable_undo           (SitTextBuffer *buffer,
                                                            gboolean       enable_undo);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint           sit_text_buffer_get_max_undo_levels       (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_set_max_undo_levels       (SitTextBuffer *buffer,
                                                            guint          max_undo_levels);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_undo                      (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_redo                      (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_begin_irreversible_action (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_end_irreversible_action   (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_begin_user_action         (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_buffer_end_user_action           (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 guint           sit_text_buffer_add_commit_notify         (SitTextBuffer             *buffer,
                                                            SitTextBufferNotifyFlags   flags,
                                                            SitTextBufferCommitNotify  commit_notify,
                                                            gpointer                   user_data,
                                                            GDestroyNotify             destroy);
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 void            sit_text_buffer_remove_commit_notify      (SitTextBuffer             *buffer,
                                                            guint                      commit_notify_handler);
 

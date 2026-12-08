@@ -3,9 +3,9 @@ import os
 import subprocess
 import gi
 
-gi.require_version('Gdk', '4.0')
+gi.require_version('Sit', '1')
 
-from gi.repository import GLib, Gdk
+from gi.repository import GLib, Sit
 from pydbus import SessionBus
 
 verbose = True
@@ -112,7 +112,7 @@ def launch_observer():
     global display
 
     if display == None:
-        display = Gdk.Display.open(os.getenv('WAYLAND_DISPLAY'))
+        display = Sit.Display.open(os.getenv('WAYLAND_DISPLAY'))
 
     if verbose:
         print('launch observer')

@@ -1,5 +1,5 @@
 /*
- * gtkimmodulebroadway
+ * sitimmodulebroadway
  * Copyright (C) 2013 Alexander Larsson
  *
  * This library is free software; you can redistribute it and/or
@@ -24,7 +24,7 @@
 #include "sit/sitimcontextbroadway.h"
 #include "sit/sitimmoduleprivate.h"
 
-#include "gdk/broadway/gdkbroadway.h"
+#include "sit/display/broadway/sitbroadway.h"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -62,12 +62,12 @@ static void
 broadway_focus_in (SitIMContext *context)
 {
   SitIMContextBroadway *bw = SIT_IM_CONTEXT_BROADWAY (context);
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (bw->client_widget)
     {
       display = sit_widget_get_display (bw->client_widget);
-      gdk_broadway_display_show_keyboard (GDK_BROADWAY_DISPLAY (display));
+      sit_broadway_display_show_keyboard (SIT_BROADWAY_DISPLAY (display));
     }
 }
 
@@ -75,12 +75,12 @@ static void
 broadway_focus_out (SitIMContext *context)
 {
   SitIMContextBroadway *bw = SIT_IM_CONTEXT_BROADWAY (context);
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (bw->client_widget)
     {
       display = sit_widget_get_display (bw->client_widget);
-      gdk_broadway_display_hide_keyboard (GDK_BROADWAY_DISPLAY (display));
+      sit_broadway_display_hide_keyboard (SIT_BROADWAY_DISPLAY (display));
     }
 }
 

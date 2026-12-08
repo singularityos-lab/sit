@@ -31,9 +31,9 @@ typedef struct _SitColorSwatch        SitColorSwatch;
 GType       sit_color_swatch_get_type         (void) G_GNUC_CONST;
 SitWidget * sit_color_swatch_new              (void);
 void        sit_color_swatch_set_rgba         (SitColorSwatch *swatch,
-                                               const GdkRGBA  *color);
+                                               const SitRGBA  *color);
 gboolean    sit_color_swatch_get_rgba         (SitColorSwatch *swatch,
-                                               GdkRGBA        *color);
+                                               SitRGBA        *color);
 void        sit_color_swatch_set_hsva         (SitColorSwatch *swatch,
                                                double          h,
                                                double          s,

@@ -44,7 +44,7 @@ struct _SitDropControllerMotion
 {
   SitEventController parent_instance;
 
-  GdkDrop *drop;
+  SitDropOperation *drop;
   guint is_pointer             : 1;
   guint contains_pointer       : 1;
 };
@@ -77,15 +77,15 @@ G_DEFINE_TYPE (SitDropControllerMotion, sit_drop_controller_motion, SIT_TYPE_EVE
 
 static gboolean
 sit_drop_controller_motion_handle_event (SitEventController *controller,
-                                         GdkEvent           *event,
+                                         SitEvent           *event,
                                          double              x,
                                          double              y)
 {
   SitEventControllerClass *parent_class;
-  GdkEventType type;
+  SitEventType type;
 
-  type = gdk_event_get_event_type (event);
-  if (type == GDK_DRAG_MOTION)
+  type = sit_event_get_event_type (event);
+  if (type == SIT_DRAG_MOTION)
     g_signal_emit (controller, signals[MOTION], 0, x, y);
 
   parent_class = SIT_EVENT_CONTROLLER_CLASS (sit_drop_controller_motion_parent_class);
@@ -239,7 +239,7 @@ sit_drop_controller_motion_class_init (SitDropControllerMotionClass *klass)
    */
   props[PROP_DROP] =
       g_param_spec_object ("drop", NULL, NULL,
-                           GDK_TYPE_DROP,
+                           SIT_TYPE_DROP_OPERATION,
                            G_PARAM_READABLE);
 
   /**
@@ -359,13 +359,13 @@ sit_drop_controller_motion_contains_pointer (SitDropControllerMotion *self)
  * sit_drop_controller_motion_get_drop:
  * @self: a `SitDropControllerMotion`
  *
- * Returns the `GdkDrop` of a current Drag-and-Drop operation
+ * Returns the `SitDropOperation` of a current Drag-and-Drop operation
  * over the widget of @self.
  *
- * Returns: (transfer none) (nullable): The `GdkDrop` currently
+ * Returns: (transfer none) (nullable): The `SitDropOperation` currently
  *   happening within @self
  */
-GdkDrop *
+SitDropOperation *
 sit_drop_controller_motion_get_drop (SitDropControllerMotion *self)
 {
   g_return_val_if_fail (SIT_IS_DROP_CONTROLLER_MOTION (self), FALSE);

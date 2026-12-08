@@ -16,6 +16,8 @@ parser.add_argument('gir')
 parser.add_argument('--keep', help='existing bindings.list whose entries stay')
 parser.add_argument('--skip-type', action='append', default=[])
 parser.add_argument('--package', help='package directory whose hand-written sources win over generated ones')
+parser.add_argument('--source-dir', action='append', default=[], help='only items declared under this source directory')
+parser.add_argument('--skip-source-dir', action='append', default=[], help='skip items declared under this source directory')
 args = parser.parse_args()
 
 root = ET.parse(args.gir).getroot()
@@ -56,6 +58,18 @@ def deprecated(node):
     return node.get('deprecated') == '1' or node.get('introspectable') == '0'
 
 
+def located(node):
+    position = node.find(CORE + 'source-position')
+    if position is None:
+        position = node.find(CORE + 'doc')
+    filename = position.get('filename', '') if position is not None else ''
+    if args.source_dir and not filename.startswith(tuple(d.rstrip('/') + '/' for d in args.source_dir)):
+        return False
+    if filename.startswith(tuple(d.rstrip('/') + '/' for d in args.skip_source_dir)):
+        return False
+    return True
+
+
 types = []
 calls = []
 signals = []
@@ -78,7 +92,7 @@ if args.keep:
 
 for kind in ('class', 'interface'):
     for node in space.findall(CORE + kind):
-        if deprecated(node) or node.get('name') in args.skip_type:
+        if deprecated(node) or node.get('name') in args.skip_type or not located(node):
             continue
         add(types, 'type ' + node.get('name'))
         for member in ('constructor', 'method', 'function'):
@@ -93,12 +107,12 @@ for kind in ('class', 'interface'):
 
 for kind in ('enumeration', 'bitfield'):
     for node in space.findall(CORE + kind):
-        if deprecated(node) or node.get('name') in args.skip_type or node.get('name') in written_names:
+        if deprecated(node) or node.get('name') in args.skip_type or node.get('name') in written_names or not located(node):
             continue
         add(types, 'type ' + node.get('name'))
 
 for item in space.findall(CORE + 'function'):
-    if deprecated(item) or item.get('moved-to') or written(item):
+    if deprecated(item) or item.get('moved-to') or written(item) or not located(item):
         continue
     add(calls, 'call ' + item.get(C + 'identifier'))
 

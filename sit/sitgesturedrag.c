@@ -60,16 +60,16 @@ G_DEFINE_TYPE_WITH_PRIVATE (SitGestureDrag, sit_gesture_drag, SIT_TYPE_GESTURE_S
 
 static gboolean
 sit_gesture_drag_filter_event (SitEventController *controller,
-                               GdkEvent           *event)
+                               SitEvent           *event)
 {
   /* Let touchpad swipe events go through, only if they match n-points  */
-  if (gdk_event_get_event_type (event) == GDK_TOUCHPAD_SWIPE)
+  if (sit_event_get_event_type (event) == SIT_TOUCHPAD_SWIPE)
     {
       guint n_points;
       guint n_fingers;
 
       g_object_get (G_OBJECT (controller), "n-points", &n_points, NULL);
-      n_fingers = gdk_touchpad_event_get_n_fingers (event);
+      n_fingers = sit_touchpad_event_get_n_fingers (event);
 
       if (n_fingers == n_points)
         return FALSE;
@@ -82,10 +82,10 @@ sit_gesture_drag_filter_event (SitEventController *controller,
 
 static void
 sit_gesture_drag_begin (SitGesture       *gesture,
-                        GdkEventSequence *sequence)
+                        SitEventSequence *sequence)
 {
   SitGestureDragPrivate *priv;
-  GdkEventSequence *current;
+  SitEventSequence *current;
 
   current = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 
@@ -99,7 +99,7 @@ sit_gesture_drag_begin (SitGesture       *gesture,
 
 static void
 sit_gesture_drag_update (SitGesture       *gesture,
-                         GdkEventSequence *sequence)
+                         SitEventSequence *sequence)
 {
   SitGestureDragPrivate *priv;
   double x, y;
@@ -114,10 +114,10 @@ sit_gesture_drag_update (SitGesture       *gesture,
 
 static void
 sit_gesture_drag_end (SitGesture       *gesture,
-                      GdkEventSequence *sequence)
+                      SitEventSequence *sequence)
 {
   SitGestureDragPrivate *priv;
-  GdkEventSequence *current;
+  SitEventSequence *current;
   double x, y;
 
   current = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -240,7 +240,7 @@ sit_gesture_drag_get_start_point (SitGestureDrag *gesture,
                                   double         *y)
 {
   SitGestureDragPrivate *priv;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   g_return_val_if_fail (SIT_IS_GESTURE_DRAG (gesture), FALSE);
 
@@ -280,7 +280,7 @@ sit_gesture_drag_get_offset (SitGestureDrag *gesture,
                              double         *y)
 {
   SitGestureDragPrivate *priv;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   g_return_val_if_fail (SIT_IS_GESTURE_DRAG (gesture), FALSE);
 

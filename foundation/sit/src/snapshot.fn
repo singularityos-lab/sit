@@ -1,0 +1,226 @@
+package sit
+
+extern c fn nativeSnapshotTranslate(
+    snapshot *void,
+    point *const f32
+) void as sit_snapshot_translate
+
+extern c fn nativeSnapshotScale(
+    snapshot *void,
+    x f32,
+    y f32
+) void as sit_snapshot_scale
+
+extern c fn nativeSnapshotRotate(
+    snapshot *void,
+    angle f32
+) void as sit_snapshot_rotate
+
+extern c fn nativeSnapshotSave(
+    snapshot *void
+) void as sit_snapshot_save
+
+extern c fn nativeSnapshotRestore(
+    snapshot *void
+) void as sit_snapshot_restore
+
+extern c fn nativeSnapshotPushOpacity(
+    snapshot *void,
+    opacity f64
+) void as sit_snapshot_push_opacity
+
+extern c fn nativeSnapshotPushBlur(
+    snapshot *void,
+    radius f64
+) void as sit_snapshot_push_blur
+
+extern c fn nativeSnapshotPushClip(
+    snapshot *void,
+    area *const f32
+) void as sit_snapshot_push_clip
+
+extern c fn nativeSnapshotPushRoundedClip(
+    snapshot *void,
+    area *const f32
+) void as sit_snapshot_push_rounded_clip
+
+extern c fn nativeSnapshotPop(
+    snapshot *void
+) void as sit_snapshot_pop
+
+extern c fn nativeSnapshotAppendColor(
+    snapshot *void,
+    color *const f32,
+    area *const f32
+) void as sit_snapshot_append_color
+
+extern c fn nativeSnapshotAppendBorder(
+    snapshot *void,
+    outline *const f32,
+    widths *const f32,
+    colors *const f32
+) void as sit_snapshot_append_border
+
+extern c fn nativeSnapshotAppendInsetShadow(
+    snapshot *void,
+    outline *const f32,
+    color *const f32,
+    dx f32,
+    dy f32,
+    spread f32,
+    blur f32
+) void as sit_snapshot_append_inset_shadow
+
+// Moves the origin of a snapshot by a point of two floats.
+//
+// SAFETY: snapshot must be a live SitSnapshot; point must hold two floats.
+fn SnapshotTranslate(snapshot *void, point *const f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotTranslate(snapshot, point)
+    }
+}
+
+// Scales a snapshot.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotScale(snapshot *void, x f32, y f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotScale(snapshot, x, y)
+    }
+}
+
+// Rotates a snapshot by degrees.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotRotate(snapshot *void, angle f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotRotate(snapshot, angle)
+    }
+}
+
+// Saves the transform of a snapshot.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotSave(snapshot *void) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotSave(snapshot)
+    }
+}
+
+// Restores the transform saved last.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotRestore(snapshot *void) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotRestore(snapshot)
+    }
+}
+
+// Draws what follows, until Pop, with an opacity.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotPushOpacity(snapshot *void, opacity f64) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotPushOpacity(snapshot, opacity)
+    }
+}
+
+// Blurs what follows, until Pop.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotPushBlur(snapshot *void, radius f64) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotPushBlur(snapshot, radius)
+    }
+}
+
+// Clips what follows, until Pop, to a rectangle of four floats.
+//
+// SAFETY: snapshot must be a live SitSnapshot; area must be a graphene_rect_t.
+fn SnapshotPushClip(snapshot *void, area *const f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotPushClip(snapshot, area)
+    }
+}
+
+// Clips what follows, until Pop, to a SitRoundedRect of twelve floats.
+//
+// SAFETY: snapshot must be a live SitSnapshot; area must be a SitRoundedRect.
+fn SnapshotPushRoundedClip(snapshot *void, area *const f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotPushRoundedClip(snapshot, area)
+    }
+}
+
+// Ends the last push.
+//
+// SAFETY: snapshot must be a live SitSnapshot.
+fn SnapshotPop(snapshot *void) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotPop(snapshot)
+    }
+}
+
+// Fills a rectangle of four floats with a SitRGBA of four floats.
+//
+// SAFETY: snapshot must be live; color is a SitRGBA and area a
+// graphene_rect_t.
+fn SnapshotAppendColor(snapshot *void, color *const f32, area *const f32) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotAppendColor(snapshot, color, area)
+    }
+}
+
+// Draws a border along a SitRoundedRect with four widths and four SitRGBA.
+//
+// SAFETY: snapshot must be live; outline is a SitRoundedRect, widths
+// four floats and colors sixteen.
+fn SnapshotAppendBorder(
+    snapshot *void,
+    outline *const f32,
+    widths *const f32,
+    colors *const f32
+) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotAppendBorder(snapshot, outline, widths, colors)
+    }
+}
+
+// Draws an inset shadow inside a SitRoundedRect.
+//
+// SAFETY: snapshot must be live; outline is a SitRoundedRect and color
+// a SitRGBA.
+fn SnapshotAppendInsetShadow(
+    snapshot *void,
+    outline *const f32,
+    color *const f32,
+    dx f32,
+    dy f32,
+    spread f32,
+    blur f32
+) void {
+    // SAFETY: the caller passes a live snapshot and valid data.
+    unsafe {
+        nativeSnapshotAppendInsetShadow(
+            snapshot,
+            outline,
+            color,
+            dx,
+            dy,
+            spread,
+            blur
+        )
+    }
+}

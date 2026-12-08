@@ -86,7 +86,7 @@ G_DEFINE_TYPE_WITH_PRIVATE (SitTextChildAnchor, sit_text_child_anchor, G_TYPE_OB
 
 
 static void
-paintable_invalidate_size (GdkPaintable       *paintable,
+paintable_invalidate_size (SitPaintable       *paintable,
                            SitTextLineSegment *seg)
 {
   if (seg->body.paintable.tree)
@@ -102,7 +102,7 @@ paintable_invalidate_size (GdkPaintable       *paintable,
 }
 
 static void
-paintable_invalidate_contents (GdkPaintable       *paintable,
+paintable_invalidate_contents (SitPaintable       *paintable,
                                SitTextLineSegment *seg)
 {
   /* These do the same anyway */
@@ -123,7 +123,7 @@ paintable_segment_delete_func (SitTextLineSegment *seg,
                                SitTextLine        *line,
                                gboolean            tree_gone)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   guint flags;
 
   seg->body.paintable.tree = NULL;
@@ -132,11 +132,11 @@ paintable_segment_delete_func (SitTextLineSegment *seg,
   paintable = seg->body.paintable.paintable;
   if (paintable)
     {
-      flags = gdk_paintable_get_flags (paintable);
-      if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+      flags = sit_paintable_get_flags (paintable);
+      if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
         g_signal_handlers_disconnect_by_func (paintable, G_CALLBACK (paintable_invalidate_contents), seg);
 
-      if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
         g_signal_handlers_disconnect_by_func (paintable, G_CALLBACK (paintable_invalidate_size), seg);
 
       g_object_unref (paintable);
@@ -173,7 +173,7 @@ const SitTextLineSegmentClass sit_text_paintable_type = {
 };
 
 SitTextLineSegment *
-_sit_paintable_segment_new (GdkPaintable *paintable)
+_sit_paintable_segment_new (SitPaintable *paintable)
 {
   /* gcc-11 issues a diagnostic here because the size allocated
      for SEG does not cover the entire size of a SitTextLineSegment
@@ -204,14 +204,14 @@ _sit_paintable_segment_new (GdkPaintable *paintable)
   seg->body.paintable.tree = NULL;
   seg->body.paintable.line = NULL;
 
-  flags = gdk_paintable_get_flags (paintable);
-  if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+  flags = sit_paintable_get_flags (paintable);
+  if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
     g_signal_connect (paintable,
                       "invalidate-contents",
                       G_CALLBACK (paintable_invalidate_contents),
                       seg);
 
-  if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+  if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
     g_signal_connect (paintable,
                       "invalidate-size",
                       G_CALLBACK (paintable_invalidate_size),
@@ -380,7 +380,7 @@ _sit_widget_segment_unref (SitTextLineSegment *widget_segment)
 SitTextLayout*
 _sit_anchored_child_get_layout (SitWidget *child)
 {
-  return g_object_get_data (G_OBJECT (child), "gtk-text-child-anchor-layout");
+  return g_object_get_data (G_OBJECT (child), "sit-text-child-anchor-layout");
 }
 
 static void
@@ -388,7 +388,7 @@ _sit_anchored_child_set_layout (SitWidget     *child,
                                 SitTextLayout *layout)
 {
   g_object_set_data (G_OBJECT (child),
-                     I_("gtk-text-child-anchor-layout"),
+                     I_("sit-text-child-anchor-layout"),
                      layout);
 }
 

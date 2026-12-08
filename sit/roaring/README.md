@@ -1,7 +1,7 @@
 Roaring bitmaps implementation
 ==============================
 
-This directory contains code modified for GTK, based on the Roaring
+This directory contains code modified for SIT, based on the Roaring
 bitmaps reference implementation
 [CRoaring](https://github.com/RoaringBitmap/CRoaring).
 

@@ -82,25 +82,25 @@ struct _SitTextMarkClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_text_mark_get_type         (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextMark          *sit_text_mark_new              (const char *name,
                                                       gboolean     left_gravity);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_text_mark_set_visible      (SitTextMark *mark,
                                                       gboolean     setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_text_mark_get_visible      (SitTextMark *mark);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_text_mark_get_name         (SitTextMark *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_text_mark_get_deleted      (SitTextMark *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextBuffer*        sit_text_mark_get_buffer       (SitTextMark *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_text_mark_get_left_gravity (SitTextMark *mark);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTextMark, g_object_unref)

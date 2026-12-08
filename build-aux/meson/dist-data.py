@@ -15,10 +15,10 @@ stylesheets = [
 ]
 
 references = [
-    'docs/reference/gtk/gtk4',
-    'docs/reference/gsk/gsk4',
-    'docs/reference/gdk/gdk4',
-    'docs/reference/gdk/gdk4-wayland',
+    'docs/reference/sit/sit',
+    'docs/reference/render/sit-render',
+    'docs/reference/display/sit-display',
+    'docs/reference/display/sit-display-wayland',
 ]
 
 sourceroot = os.environ.get('MESON_SOURCE_ROOT')

@@ -22,50 +22,50 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_COLOR_DIALOG (sit_color_dialog_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitColorDialog, sit_color_dialog, SIT, COLOR_DIALOG, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitColorDialog *sit_color_dialog_new                    (void);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_color_dialog_get_title              (SitColorDialog       *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_set_title              (SitColorDialog       *self,
                                                          const char           *title);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean        sit_color_dialog_get_modal              (SitColorDialog       *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_set_modal              (SitColorDialog       *self,
                                                          gboolean              modal);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean        sit_color_dialog_get_with_alpha         (SitColorDialog       *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_set_with_alpha         (SitColorDialog       *self,
                                                          gboolean              with_alpha);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_choose_rgba            (SitColorDialog       *self,
                                                          SitWindow            *parent,
-                                                         const GdkRGBA        *initial_color,
+                                                         const SitRGBA        *initial_color,
                                                          GCancellable         *cancellable,
                                                          GAsyncReadyCallback   callback,
                                                          gpointer              user_data);
 
-GDK_AVAILABLE_IN_4_10
-GdkRGBA *       sit_color_dialog_choose_rgba_finish     (SitColorDialog        *self,
+SIT_AVAILABLE_IN_4_10
+SitRGBA *       sit_color_dialog_choose_rgba_finish     (SitColorDialog        *self,
                                                          GAsyncResult          *result,
                                                          GError               **error);
 

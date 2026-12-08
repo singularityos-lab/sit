@@ -32,7 +32,7 @@ G_BEGIN_DECLS
 #define SIT_TYPE_COLOR_PICKER_SHELL sit_color_picker_shell_get_type ()
 G_DECLARE_FINAL_TYPE (SitColorPickerShell, sit_color_picker_shell, SIT, COLOR_PICKER_SHELL, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitColorPicker * sit_color_picker_shell_new (void);
 
 G_END_DECLS

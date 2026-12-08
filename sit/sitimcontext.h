@@ -67,12 +67,12 @@ struct _SitIMContextClass
 				   PangoAttrList **attrs,
 				   int            *cursor_pos);
   gboolean (*filter_keypress)     (SitIMContext   *context,
-			           GdkEvent       *event);
+			           SitEvent       *event);
   void     (*focus_in)            (SitIMContext   *context);
   void     (*focus_out)           (SitIMContext   *context);
   void     (*reset)               (SitIMContext   *context);
   void     (*set_cursor_location) (SitIMContext   *context,
-				   GdkRectangle   *area);
+				   SitRectangle   *area);
   void     (*set_use_preedit)     (SitIMContext   *context,
 				   gboolean        use_preedit);
   void     (*set_surrounding)     (SitIMContext   *context,
@@ -97,7 +97,7 @@ struct _SitIMContextClass
   /*< private >*/
   void (* activate_osk) (SitIMContext *context);
   gboolean (* activate_osk_with_event) (SitIMContext *context,
-                                        GdkEvent     *event);
+                                        SitEvent     *event);
 
   /* another signal */
   gboolean (*invalid_composition)  (SitIMContext *context,
@@ -108,73 +108,73 @@ struct _SitIMContextClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType    sit_im_context_get_type            (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_set_client_widget   (SitIMContext       *context,
                                              SitWidget          *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_get_preedit_string  (SitIMContext       *context,
 					     char              **str,
 					     PangoAttrList     **attrs,
 					     int                *cursor_pos);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_im_context_filter_keypress     (SitIMContext       *context,
-                                             GdkEvent           *event);
+                                             SitEvent           *event);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_im_context_filter_key          (SitIMContext       *context,
                                              gboolean            press,
-                                             GdkSurface         *surface,
-                                             GdkDevice          *device,
+                                             SitSurface         *surface,
+                                             SitDevice          *device,
                                              guint32             time,
                                              guint               keycode,
-                                             GdkModifierType     state,
+                                             SitModifierType     state,
                                              int                 group);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_focus_in            (SitIMContext       *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_focus_out           (SitIMContext       *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_reset               (SitIMContext       *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_set_cursor_location (SitIMContext       *context,
-					     const GdkRectangle *area);
-GDK_AVAILABLE_IN_ALL
+					     const SitRectangle *area);
+SIT_AVAILABLE_IN_ALL
 void     sit_im_context_set_use_preedit     (SitIMContext       *context,
 					     gboolean            use_preedit);
-GDK_DEPRECATED_IN_4_2_FOR(sit_im_context_set_surrounding_with_selection)
+SIT_DEPRECATED_IN_4_2_FOR(sit_im_context_set_surrounding_with_selection)
 void     sit_im_context_set_surrounding     (SitIMContext       *context,
                                              const char         *text,
                                              int                 len,
                                              int                 cursor_index);
-GDK_DEPRECATED_IN_4_2_FOR(sit_im_context_get_surrounding_with_selection)
+SIT_DEPRECATED_IN_4_2_FOR(sit_im_context_get_surrounding_with_selection)
 gboolean sit_im_context_get_surrounding     (SitIMContext       *context,
                                              char              **text,
                                              int                *cursor_index);
-GDK_AVAILABLE_IN_4_2
+SIT_AVAILABLE_IN_4_2
 void     sit_im_context_set_surrounding_with_selection
                                             (SitIMContext       *context,
                                              const char         *text,
                                              int                 len,
                                              int                 cursor_index,
                                              int                 anchor_index);
-GDK_AVAILABLE_IN_4_2
+SIT_AVAILABLE_IN_4_2
 gboolean sit_im_context_get_surrounding_with_selection
                                             (SitIMContext       *context,
                                              char              **text,
                                              int                *cursor_index,
                                              int                *anchor_index);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_im_context_delete_surrounding  (SitIMContext       *context,
 					     int                 offset,
 					     int                 n_chars);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 gboolean sit_im_context_activate_osk (SitIMContext *context,
-                                      GdkEvent     *event);
+                                      SitEvent     *event);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitIMContext, g_object_unref)
 

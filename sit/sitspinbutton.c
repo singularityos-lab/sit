@@ -1,7 +1,7 @@
 /* GTK - The GIMP Toolkit
  * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
  *
- * SitSpinButton widget for GTK
+ * SitSpinButton widget for SIT
  * Copyright (C) 1998 Lars Hamann and Stefan Jeske
  *
  * This library is free software; you can redistribute it and/or
@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -637,16 +637,16 @@ sit_spin_button_class_init (SitSpinButtonClass *class)
                   G_TYPE_NONE, 1,
                   SIT_TYPE_SCROLL_TYPE);
 
-  add_spin_binding (widget_class, GDK_KEY_Up, 0, SIT_SCROLL_STEP_UP);
-  add_spin_binding (widget_class, GDK_KEY_KP_Up, 0, SIT_SCROLL_STEP_UP);
-  add_spin_binding (widget_class, GDK_KEY_Down, 0, SIT_SCROLL_STEP_DOWN);
-  add_spin_binding (widget_class, GDK_KEY_KP_Down, 0, SIT_SCROLL_STEP_DOWN);
-  add_spin_binding (widget_class, GDK_KEY_Page_Up, 0, SIT_SCROLL_PAGE_UP);
-  add_spin_binding (widget_class, GDK_KEY_Page_Down, 0, SIT_SCROLL_PAGE_DOWN);
-  add_spin_binding (widget_class, GDK_KEY_End, GDK_CONTROL_MASK, SIT_SCROLL_END);
-  add_spin_binding (widget_class, GDK_KEY_Home, GDK_CONTROL_MASK, SIT_SCROLL_START);
-  add_spin_binding (widget_class, GDK_KEY_Page_Up, GDK_CONTROL_MASK, SIT_SCROLL_END);
-  add_spin_binding (widget_class, GDK_KEY_Page_Down, GDK_CONTROL_MASK, SIT_SCROLL_START);
+  add_spin_binding (widget_class, SIT_KEY_Up, 0, SIT_SCROLL_STEP_UP);
+  add_spin_binding (widget_class, SIT_KEY_KP_Up, 0, SIT_SCROLL_STEP_UP);
+  add_spin_binding (widget_class, SIT_KEY_Down, 0, SIT_SCROLL_STEP_DOWN);
+  add_spin_binding (widget_class, SIT_KEY_KP_Down, 0, SIT_SCROLL_STEP_DOWN);
+  add_spin_binding (widget_class, SIT_KEY_Page_Up, 0, SIT_SCROLL_PAGE_UP);
+  add_spin_binding (widget_class, SIT_KEY_Page_Down, 0, SIT_SCROLL_PAGE_DOWN);
+  add_spin_binding (widget_class, SIT_KEY_End, SIT_CONTROL_MASK, SIT_SCROLL_END);
+  add_spin_binding (widget_class, SIT_KEY_Home, SIT_CONTROL_MASK, SIT_SCROLL_START);
+  add_spin_binding (widget_class, SIT_KEY_Page_Up, SIT_CONTROL_MASK, SIT_SCROLL_END);
+  add_spin_binding (widget_class, SIT_KEY_Page_Down, SIT_CONTROL_MASK, SIT_SCROLL_START);
 
   sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BOX_LAYOUT);
   sit_widget_class_set_css_name (widget_class, I_("spinbutton"));
@@ -712,10 +712,10 @@ static gboolean
 sit_cell_editable_spin_button_key_pressed (SitEventControllerKey *key,
                                            guint                  keyval,
                                            guint                  keycode,
-                                           GdkModifierType        modifiers,
+                                           SitModifierType        modifiers,
                                            SitSpinButton         *spin)
 {
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       spin->editing_canceled = TRUE;
 
@@ -724,26 +724,26 @@ sit_cell_editable_spin_button_key_pressed (SitEventControllerKey *key,
       sit_cell_editable_remove_widget (SIT_CELL_EDITABLE (spin));
       g_object_unref (spin);
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
   /* override focus */
-  if (keyval == GDK_KEY_Up || keyval == GDK_KEY_Down)
+  if (keyval == SIT_KEY_Up || keyval == SIT_KEY_Down)
     {
       g_object_ref (spin);
       sit_cell_editable_editing_done (SIT_CELL_EDITABLE (spin));
       sit_cell_editable_remove_widget (SIT_CELL_EDITABLE (spin));
       g_object_unref (spin);
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static void
 sit_spin_button_start_editing (SitCellEditable *cell_editable,
-                               GdkEvent        *event)
+                               SitEvent        *event)
 {
   SitSpinButton *spin = SIT_SPIN_BUTTON (cell_editable);
 
@@ -892,7 +892,7 @@ sit_spin_button_get_property (GObject      *object,
 
 static void
 swipe_gesture_begin (SitGesture       *gesture,
-                     GdkEventSequence *sequence,
+                     SitEventSequence *sequence,
                      SitSpinButton    *spin_button)
 {
   sit_gesture_set_state (gesture, SIT_EVENT_SEQUENCE_CLAIMED);
@@ -902,7 +902,7 @@ swipe_gesture_begin (SitGesture       *gesture,
 
 static void
 swipe_gesture_update (SitGesture       *gesture,
-                      GdkEventSequence *sequence,
+                      SitEventSequence *sequence,
                       SitSpinButton    *spin_button)
 {
   double vel_y, step;
@@ -925,7 +925,7 @@ scroll_controller_scroll (SitEventControllerScroll *Scroll,
     sit_widget_grab_focus (widget);
   sit_spin_button_real_spin (spin, -dy * sit_adjustment_get_step_increment (spin->adjustment));
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static gboolean
@@ -964,7 +964,7 @@ start_spinning (SitSpinButton *spin,
       spin->timer = g_timeout_add (TIMEOUT_INITIAL,
                                    (GSourceFunc) sit_spin_button_timer,
                                    (gpointer) spin);
-      gdk_source_set_static_name_by_id (spin->timer, "[gtk] sit_spin_button_timer");
+      sit_source_set_static_name_by_id (spin->timer, "[sit] sit_spin_button_timer");
     }
   sit_spin_button_real_spin (spin, click_child == spin->up_button ? step : -step);
 }
@@ -986,9 +986,9 @@ button_pressed_cb (SitGestureClick *gesture,
       int button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
       sit_spin_button_update (spin_button);
 
-      if (button == GDK_BUTTON_PRIMARY)
+      if (button == SIT_BUTTON_PRIMARY)
         start_spinning (spin_button, pressed_button, sit_adjustment_get_step_increment (spin_button->adjustment));
-      else if (button == GDK_BUTTON_MIDDLE)
+      else if (button == SIT_BUTTON_MIDDLE)
         start_spinning (spin_button, pressed_button, sit_adjustment_get_page_increment (spin_button->adjustment));
 
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
@@ -1011,7 +1011,7 @@ button_released_cb (SitGestureClick *gesture,
 
   sit_spin_button_stop_spinning (spin_button);
 
-  if (button == GDK_BUTTON_SECONDARY)
+  if (button == SIT_BUTTON_SECONDARY)
     {
       SitWidget *button_widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
       double diff;
@@ -1032,7 +1032,7 @@ button_released_cb (SitGestureClick *gesture,
 
 static void
 button_cancel_cb (SitGesture       *gesture,
-                  GdkEventSequence *sequence,
+                  SitEventSequence *sequence,
                   SitSpinButton    *spin_button)
 {
   sit_spin_button_stop_spinning (spin_button);
@@ -1042,7 +1042,7 @@ static void
 key_controller_key_released (SitEventControllerKey *key,
                              guint                  keyval,
                              guint                  keycode,
-                             GdkModifierType        modifiers,
+                             SitModifierType        modifiers,
                              SitSpinButton         *spin_button)
 {
   spin_button->timer_step = sit_adjustment_get_step_increment (spin_button->adjustment);
@@ -1382,7 +1382,7 @@ sit_spin_button_timer (SitSpinButton *spin_button)
           spin_button->timer = g_timeout_add (TIMEOUT_REPEAT,
                                        (GSourceFunc) sit_spin_button_timer,
                                        spin_button);
-          gdk_source_set_static_name_by_id (spin_button->timer, "[gtk] sit_spin_button_timer");
+          sit_source_set_static_name_by_id (spin_button->timer, "[sit] sit_spin_button_timer");
         }
       else
         {

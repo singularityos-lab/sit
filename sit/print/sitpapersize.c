@@ -759,7 +759,7 @@ sit_paper_size_set_size (SitPaperSize *size,
  * depends on the current locale.
  *
  * Returns: the name of the default paper size. The string
- * is owned by GTK and should not be modified.
+ * is owned by SIT and should not be modified.
  */
 const char *
 sit_paper_size_get_default (void)
@@ -957,7 +957,7 @@ sit_paper_size_new_from_key_file (GKeyFile     *key_file,
                                     "PPDName", NULL);
   display_name = g_key_file_get_string (key_file, group_name,
                                         "DisplayName", NULL);
-  /* Fallback for old ~/.gtk-custom-paper entries */
+  /* Fallback for old ~/.sit-custom-paper entries */
   if (!display_name)
     display_name = g_strdup (name);
 

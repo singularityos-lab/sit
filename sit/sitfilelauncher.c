@@ -477,7 +477,7 @@ sit_file_launcher_launch (SitFileLauncher     *self,
                           gpointer             user_data)
 {
   GTask *task;
-  GdkDisplay *display;
+  SitDisplay *display;
 
   g_return_if_fail (SIT_IS_FILE_LAUNCHER (self));
 
@@ -497,9 +497,9 @@ sit_file_launcher_launch (SitFileLauncher     *self,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
+  if (sit_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
     {
       SitOpenuriFlags flags = 0;
 
@@ -516,7 +516,7 @@ sit_file_launcher_launch (SitFileLauncher     *self,
       char *uri = g_file_get_uri (self->file);
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      sit_show_uri_full (parent, uri, GDK_CURRENT_TIME, cancellable, show_uri_done, task);
+      sit_show_uri_full (parent, uri, SIT_CURRENT_TIME, cancellable, show_uri_done, task);
 G_GNUC_END_IGNORE_DEPRECATIONS
 
       g_free (uri);

@@ -20,7 +20,7 @@
 
 #include "config.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include "sitshow.h"
 #include "sitwindowprivate.h"
@@ -93,7 +93,7 @@ window_handle_exported (SitWindow  *window,
  * sit_show_uri_full:
  * @parent: (nullable): parent window
  * @uri: the uri to show
- * @timestamp: timestamp from the event that triggered this call, or %GDK_CURRENT_TIME
+ * @timestamp: timestamp from the event that triggered this call, or %SIT_CURRENT_TIME
  * @cancellable: (nullable): a `GCancellable` to cancel the launch
  * @callback: (scope async) (closure user_data): a callback to call when the action is complete
  * @user_data: data to pass to @callback
@@ -118,8 +118,8 @@ sit_show_uri_full (SitWindow           *parent,
                    gpointer             user_data)
 {
   SitShowUriData *data;
-  GdkAppLaunchContext *context;
-  GdkDisplay *display;
+  SitAppLaunchContext *context;
+  SitDisplay *display;
 
   g_return_if_fail (parent == NULL || SIT_IS_WINDOW (parent));
   g_return_if_fail (uri != NULL);
@@ -127,10 +127,10 @@ sit_show_uri_full (SitWindow           *parent,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  context = gdk_display_get_app_launch_context (display);
-  gdk_app_launch_context_set_timestamp (context, timestamp);
+  context = sit_display_get_app_launch_context (display);
+  sit_app_launch_context_set_timestamp (context, timestamp);
 
   data = g_new0 (SitShowUriData, 1);
   data->parent = parent ? g_object_ref (parent) : NULL;
@@ -195,7 +195,7 @@ show_uri_done (GObject      *object,
  * sit_show_uri:
  * @parent: (nullable): parent window
  * @uri: the uri to show
- * @timestamp: timestamp from the event that triggered this call, or %GDK_CURRENT_TIME
+ * @timestamp: timestamp from the event that triggered this call, or %SIT_CURRENT_TIME
  *
  * This function launches the default application for showing
  * a given uri, or shows an error dialog if that fails.

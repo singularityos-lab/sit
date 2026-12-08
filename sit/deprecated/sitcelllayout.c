@@ -59,7 +59,7 @@
  * ```
  *
  * Furthermore for implementations of `SitCellLayout` that use a `SitCellArea`
- * to lay out cells (all `SitCellLayout`s in GTK use a `SitCellArea`)
+ * to lay out cells (all `SitCellLayout`s in SIT use a `SitCellArea`)
  * [cell properties](class.CellArea.html#cell-properties) can also be defined
  * in the format by specifying the custom `<cell-packing>` attribute which can
  * contain multiple `<property>` elements.

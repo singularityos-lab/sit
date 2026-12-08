@@ -213,7 +213,7 @@ show_menu (SitColumnViewTitle *self,
 
   if (x != -1 && y != -1)
     {
-      GdkRectangle rect = { x, y, 1, 1 };
+      SitRectangle rect = { x, y, 1, 1 };
       sit_popover_set_pointing_to (SIT_POPOVER (self->popup_menu), &rect);
     }
   else
@@ -234,9 +234,9 @@ click_released_cb (SitGestureClick *gesture,
 
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     activate_sort (self);
-  else if (button == GDK_BUTTON_SECONDARY)
+  else if (button == SIT_BUTTON_SECONDARY)
     show_menu (self, x, y);
 }
 

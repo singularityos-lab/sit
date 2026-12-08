@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -47,28 +47,28 @@ typedef struct _SitDropTargetAsyncClass SitDropTargetAsyncClass;
 #define SIT_DROP_TARGET_ASYNC_GET_CLASS(o) (G_TYPE_INSTANCE_GET_CLASS ((o), SIT_TYPE_DROP_TARGET_ASYNC, SitDropTargetAsyncClass))
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_drop_target_async_get_type          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
-SitDropTargetAsync *    sit_drop_target_async_new               (GdkContentFormats      *formats,
-                                                                 GdkDragAction           actions);
+SIT_AVAILABLE_IN_ALL
+SitDropTargetAsync *    sit_drop_target_async_new               (SitContentFormats      *formats,
+                                                                 SitDragAction           actions);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_async_set_formats       (SitDropTargetAsync     *self,
-                                                                 GdkContentFormats      *formats);
-GDK_AVAILABLE_IN_ALL
-GdkContentFormats *     sit_drop_target_async_get_formats       (SitDropTargetAsync     *self);
+                                                                 SitContentFormats      *formats);
+SIT_AVAILABLE_IN_ALL
+SitContentFormats *     sit_drop_target_async_get_formats       (SitDropTargetAsync     *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_async_set_actions       (SitDropTargetAsync     *self,
-                                                                 GdkDragAction           actions);
-GDK_AVAILABLE_IN_ALL
-GdkDragAction           sit_drop_target_async_get_actions       (SitDropTargetAsync     *self);
+                                                                 SitDragAction           actions);
+SIT_AVAILABLE_IN_ALL
+SitDragAction           sit_drop_target_async_get_actions       (SitDropTargetAsync     *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_drop_target_async_reject_drop       (SitDropTargetAsync     *self,
-                                                                 GdkDrop                *drop);
+                                                                 SitDropOperation                *drop);
 
 
 G_END_DECLS

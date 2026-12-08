@@ -299,7 +299,7 @@ sit_file_chooser_dialog_class_init (SitFileChooserDialogClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/ui/sitfilechooserdialog.ui");
+                                               "/org/sinty/sit/ui/sitfilechooserdialog.ui");
 
   sit_widget_class_bind_template_child_private (widget_class, SitFileChooserDialog, widget);
   sit_widget_class_bind_template_child_private (widget_class, SitFileChooserDialog, buttons);

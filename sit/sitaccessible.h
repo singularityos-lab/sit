@@ -32,7 +32,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_ACCESSIBLE (sit_accessible_get_type())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_INTERFACE (SitAccessible, sit_accessible, SIT, ACCESSIBLE, GObject)
 
 /**
@@ -175,112 +175,112 @@ struct _SitAccessibleInterface
  */
 typedef struct _SitAccessibleList SitAccessibleList;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitATContext *  sit_accessible_get_at_context   (SitAccessible *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean sit_accessible_get_platform_state (SitAccessible              *self,
                                             SitAccessiblePlatformState  state);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitAccessible * sit_accessible_get_accessible_parent (SitAccessible *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void sit_accessible_set_accessible_parent (SitAccessible *self,
                                            SitAccessible *parent,
                                            SitAccessible *next_sibling);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitAccessible * sit_accessible_get_first_accessible_child (SitAccessible *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitAccessible * sit_accessible_get_next_accessible_sibling (SitAccessible *self);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void sit_accessible_update_next_accessible_sibling (SitAccessible *self,
                                                     SitAccessible *new_sibling);
 
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean sit_accessible_get_bounds (SitAccessible *self,
                                     int           *x,
                                     int           *y,
                                     int           *width,
                                     int           *height);
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 char * sit_accessible_get_accessible_id (SitAccessible *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAccessibleRole sit_accessible_get_accessible_role (SitAccessible *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_state (SitAccessible      *self,
                                   SitAccessibleState  first_state,
                                   ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_property (SitAccessible         *self,
                                      SitAccessibleProperty  first_property,
                                      ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_relation (SitAccessible         *self,
                                      SitAccessibleRelation  first_relation,
                                      ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_state_value (SitAccessible      *self,
                                         int                 n_states,
                                         SitAccessibleState  states[],
                                         const GValue        values[]);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_property_value (SitAccessible         *self,
                                            int                    n_properties,
                                            SitAccessibleProperty  properties[],
                                            const GValue           values[]);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_update_relation_value (SitAccessible         *self,
                                            int                    n_relations,
                                            SitAccessibleRelation  relations[],
                                            const GValue           values[]);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_reset_state (SitAccessible      *self,
                                  SitAccessibleState  state);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_reset_property (SitAccessible         *self,
                                     SitAccessibleProperty  property);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_reset_relation (SitAccessible         *self,
                                     SitAccessibleRelation  relation);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_state_init_value (SitAccessibleState  state,
                                       GValue             *value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_property_init_value (SitAccessibleProperty  property,
                                          GValue                *value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_accessible_relation_init_value (SitAccessibleRelation  relation,
                                          GValue                *value);
 
 #define SIT_ACCESSIBLE_LIST (sit_accessible_list_get_type())
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 GType sit_accessible_list_get_type (void);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 GList * sit_accessible_list_get_objects (SitAccessibleList *accessible_list);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitAccessibleList * sit_accessible_list_new_from_list (GList *list);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitAccessibleList * sit_accessible_list_new_from_array (SitAccessible **accessibles,
                                                         gsize           n_accessibles);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void sit_accessible_announce (SitAccessible                     *self,
                               const char                        *message,
                               SitAccessibleAnnouncementPriority  priority);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void sit_accessible_update_platform_state (SitAccessible              *self,
                                            SitAccessiblePlatformState  state);
 

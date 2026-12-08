@@ -42,14 +42,14 @@ G_BEGIN_DECLS
 typedef gboolean (* SitCustomFilterFunc) (gpointer item, gpointer user_data);
 
 #define SIT_TYPE_CUSTOM_FILTER             (sit_custom_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitCustomFilter, sit_custom_filter, SIT, CUSTOM_FILTER, SitFilter)
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCustomFilter *       sit_custom_filter_new                   (SitCustomFilterFunc     match_func,
                                                                  gpointer                user_data,
                                                                  GDestroyNotify          user_destroy);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_custom_filter_set_filter_func       (SitCustomFilter        *self,
                                                                  SitCustomFilterFunc     match_func,
                                                                  gpointer                user_data,

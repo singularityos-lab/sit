@@ -624,7 +624,7 @@ sit_file_system_model_got_files (GObject      *object,
                                                        thaw_func,
                                                        model,
                                                        NULL);
-          gdk_source_set_static_name_by_id (model->dir_thaw_source, "[gtk] thaw_func");
+          sit_source_set_static_name_by_id (model->dir_thaw_source, "[sit] thaw_func");
         }
 
       for (walk = files; walk; walk = walk->next)

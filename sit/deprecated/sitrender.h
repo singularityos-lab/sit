@@ -23,36 +23,36 @@
 
 #include <cairo.h>
 #include <pango/pango.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
-#include <gsk/gsksnapshot.h>
+#include <sit/render/sitrendersnapshot.h>
 
 G_BEGIN_DECLS
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_check       (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_option      (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_arrow       (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               angle,
                                     double               x,
                                     double               y,
                                     double               size);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_background  (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
@@ -60,89 +60,89 @@ void        sit_render_background  (SitStyleContext     *context,
                                     double               width,
                                     double               height);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_frame       (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_expander    (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_focus       (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_layout      (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     PangoLayout         *layout);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_line        (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x0,
                                     double               y0,
                                     double               x1,
                                     double               y1);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_handle      (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_activity    (SitStyleContext     *context,
                                     cairo_t             *cr,
                                     double               x,
                                     double               y,
                                     double               width,
                                     double               height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_render_icon        (SitStyleContext     *context,
                                     cairo_t             *cr,
-                                    GdkTexture          *texture,
+                                    SitTexture          *texture,
                                     double               x,
                                     double               y);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_snapshot_render_background          (SitSnapshot            *snapshot,
                                                          SitStyleContext        *context,
                                                          double                  x,
                                                          double                  y,
                                                          double                  width,
                                                          double                  height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_snapshot_render_frame               (SitSnapshot            *snapshot,
                                                          SitStyleContext        *context,
                                                          double                  x,
                                                          double                  y,
                                                          double                  width,
                                                          double                  height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_snapshot_render_focus               (SitSnapshot            *snapshot,
                                                          SitStyleContext        *context,
                                                          double                  x,
                                                          double                  y,
                                                          double                  width,
                                                          double                  height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_snapshot_render_layout              (SitSnapshot            *snapshot,
                                                          SitStyleContext        *context,
                                                          double                  x,
                                                          double                  y,
                                                          PangoLayout            *layout);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_snapshot_render_insertion_cursor    (SitSnapshot            *snapshot,
                                                          SitStyleContext        *context,
                                                          double                  x,

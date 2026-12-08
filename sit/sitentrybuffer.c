@@ -22,7 +22,7 @@
 #include "sitprivate.h"
 #include "sitwidget.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include <string.h>
 

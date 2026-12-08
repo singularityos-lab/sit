@@ -25,67 +25,67 @@ G_BEGIN_DECLS
 #define SIT_TYPE_GRID_LAYOUT (sit_grid_layout_get_type ())
 #define SIT_TYPE_GRID_LAYOUT_CHILD (sit_grid_layout_child_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitGridLayout, sit_grid_layout, SIT, GRID_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_grid_layout_new                             (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_row_homogeneous             (SitGridLayout       *grid,
                                                                          gboolean             homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_grid_layout_get_row_homogeneous             (SitGridLayout       *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_row_spacing                 (SitGridLayout       *grid,
                                                                          guint                spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_grid_layout_get_row_spacing                 (SitGridLayout       *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_column_homogeneous          (SitGridLayout       *grid,
                                                                          gboolean             homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_grid_layout_get_column_homogeneous          (SitGridLayout       *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_column_spacing              (SitGridLayout       *grid,
                                                                          guint                spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_grid_layout_get_column_spacing              (SitGridLayout       *grid);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_row_baseline_position       (SitGridLayout       *grid,
                                                                          int                  row,
                                                                          SitBaselinePosition  pos);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition     sit_grid_layout_get_row_baseline_position       (SitGridLayout       *grid,
                                                                          int                  row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_set_baseline_row                (SitGridLayout       *grid,
                                                                          int                  row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_grid_layout_get_baseline_row                (SitGridLayout       *grid);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitGridLayoutChild, sit_grid_layout_child, SIT, GRID_LAYOUT_CHILD, SitLayoutChild)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_child_set_row                   (SitGridLayoutChild  *child,
                                                                          int                  row);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_grid_layout_child_get_row                   (SitGridLayoutChild  *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_child_set_column                (SitGridLayoutChild  *child,
                                                                          int                  column);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_grid_layout_child_get_column                (SitGridLayoutChild  *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_child_set_column_span           (SitGridLayoutChild  *child,
                                                                          int                  span);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_grid_layout_child_get_column_span           (SitGridLayoutChild  *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_grid_layout_child_set_row_span              (SitGridLayoutChild  *child,
                                                                          int                  span);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_grid_layout_child_get_row_span              (SitGridLayoutChild  *child);
 
 G_END_DECLS

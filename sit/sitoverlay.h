@@ -1,6 +1,6 @@
 /*
  * sitoverlay.h
- * This file is part of gtk
+ * This file is part of sit
  *
  * Copyright (C) 2011 - Ignacio Casal Quinteiro
  *
@@ -34,34 +34,34 @@ G_BEGIN_DECLS
 
 typedef struct _SitOverlay         SitOverlay;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_overlay_get_type    (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_overlay_new         (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_overlay_add_overlay (SitOverlay *overlay,
                                     SitWidget  *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_overlay_remove_overlay (SitOverlay *overlay,
                                        SitWidget  *widget);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_overlay_set_child (SitOverlay *overlay,
                                              SitWidget  *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_overlay_get_child (SitOverlay *overlay);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_overlay_get_measure_overlay (SitOverlay *overlay,
                                             SitWidget  *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_overlay_set_measure_overlay (SitOverlay *overlay,
                                             SitWidget  *widget,
                                             gboolean    measure);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_overlay_get_clip_overlay    (SitOverlay *overlay,
                                             SitWidget  *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_overlay_set_clip_overlay    (SitOverlay *overlay,
                                             SitWidget  *widget,
                                             gboolean    clip_overlay);

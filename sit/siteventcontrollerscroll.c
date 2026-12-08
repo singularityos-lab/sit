@@ -86,7 +86,7 @@ struct _SitEventControllerScroll
   double last_cur_dx;
   double last_cur_dy;
 
-  GdkScrollUnit cur_unit;
+  SitScrollUnit cur_unit;
 
   guint hold_timeout_id;
   guint active : 1;
@@ -291,35 +291,35 @@ sit_event_controller_scroll_hold_timeout (gpointer user_data)
 
 static gboolean
 sit_event_controller_scroll_handle_hold_event (SitEventController *controller,
-                                               GdkEvent           *event)
+                                               SitEvent           *event)
 {
   SitEventControllerScroll *scroll = SIT_EVENT_CONTROLLER_SCROLL (controller);
-  GdkTouchpadGesturePhase phase;
+  SitTouchpadGesturePhase phase;
   guint n_fingers = 0;
 
-  if (gdk_event_get_event_type (event) != GDK_TOUCHPAD_HOLD)
-    return GDK_EVENT_PROPAGATE;
+  if (sit_event_get_event_type (event) != SIT_TOUCHPAD_HOLD)
+    return SIT_EVENT_PROPAGATE;
 
-  n_fingers = gdk_touchpad_event_get_n_fingers (event);
+  n_fingers = sit_touchpad_event_get_n_fingers (event);
   if (n_fingers != 1 && n_fingers != 2)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (scroll->hold_timeout_id != 0)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
-  phase = gdk_touchpad_event_get_gesture_phase (event);
+  phase = sit_touchpad_event_get_gesture_phase (event);
 
   switch (phase)
     {
-    case GDK_TOUCHPAD_GESTURE_PHASE_BEGIN:
+    case SIT_TOUCHPAD_GESTURE_PHASE_BEGIN:
       sit_event_controller_scroll_begin (controller);
       break;
 
-    case GDK_TOUCHPAD_GESTURE_PHASE_END:
+    case SIT_TOUCHPAD_GESTURE_PHASE_END:
       sit_event_controller_scroll_end (controller);
       break;
 
-    case GDK_TOUCHPAD_GESTURE_PHASE_CANCEL:
+    case SIT_TOUCHPAD_GESTURE_PHASE_CANCEL:
       if (scroll->hold_timeout_id == 0)
         {
           scroll->hold_timeout_id =
@@ -329,12 +329,12 @@ sit_event_controller_scroll_handle_hold_event (SitEventController *controller,
         }
       break;
 
-    case GDK_TOUCHPAD_GESTURE_PHASE_UPDATE:
+    case SIT_TOUCHPAD_GESTURE_PHASE_UPDATE:
     default:
       break;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static gboolean
@@ -350,23 +350,23 @@ should_reset_discrete_acc (double current_delta,
 
 static gboolean
 sit_event_controller_scroll_handle_event (SitEventController *controller,
-                                          GdkEvent           *event,
+                                          SitEvent           *event,
                                           double              x,
                                           double              y)
 {
   SitEventControllerScroll *scroll = SIT_EVENT_CONTROLLER_SCROLL (controller);
-  GdkScrollDirection direction = GDK_SCROLL_SMOOTH;
+  SitScrollDirection direction = SIT_SCROLL_SMOOTH;
   double dx = 0, dy = 0;
-  gboolean handled = GDK_EVENT_PROPAGATE;
-  GdkEventType event_type;
-  GdkScrollUnit scroll_unit;
+  gboolean handled = SIT_EVENT_PROPAGATE;
+  SitEventType event_type;
+  SitScrollUnit scroll_unit;
 
-  event_type = gdk_event_get_event_type (event);
+  event_type = sit_event_get_event_type (event);
 
-  if (event_type == GDK_TOUCHPAD_HOLD)
+  if (event_type == SIT_TOUCHPAD_HOLD)
     return sit_event_controller_scroll_handle_hold_event (controller, event);
 
-  if (event_type != GDK_SCROLL)
+  if (event_type != SIT_SCROLL)
     return FALSE;
 
   if ((scroll->flags & (SIT_EVENT_CONTROLLER_SCROLL_VERTICAL |
@@ -375,9 +375,9 @@ sit_event_controller_scroll_handle_event (SitEventController *controller,
 
   g_clear_handle_id (&scroll->hold_timeout_id, g_source_remove);
 
-  scroll_unit = gdk_scroll_event_get_unit (event);
+  scroll_unit = sit_scroll_event_get_unit (event);
 
-  gdk_scroll_event_get_deltas (event, &dx, &dy);
+  sit_scroll_event_get_deltas (event, &dx, &dy);
 
   if ((scroll->flags & SIT_EVENT_CONTROLLER_SCROLL_VERTICAL) == 0)
     dy = 0;
@@ -385,15 +385,15 @@ sit_event_controller_scroll_handle_event (SitEventController *controller,
     dx = 0;
 
   if (!!(scroll->flags & SIT_EVENT_CONTROLLER_SCROLL_PHYSICAL_DIRECTION) &&
-      gdk_scroll_event_get_relative_direction (event) == GDK_SCROLL_RELATIVE_DIRECTION_INVERTED)
+      sit_scroll_event_get_relative_direction (event) == SIT_SCROLL_RELATIVE_DIRECTION_INVERTED)
     {
       dx *= -1;
       dy *= -1;
     }
 
   /* FIXME: Handle device changes */
-  direction = gdk_scroll_event_get_direction (event);
-  if (direction == GDK_SCROLL_SMOOTH)
+  direction = sit_scroll_event_get_direction (event);
+  if (direction == SIT_SCROLL_SMOOTH)
     {
       sit_event_controller_scroll_begin (controller);
 
@@ -405,7 +405,7 @@ sit_event_controller_scroll_handle_event (SitEventController *controller,
           scroll->cur_dy += dy;
           dx = dy = 0;
 
-          if (scroll_unit == GDK_SCROLL_UNIT_SURFACE)
+          if (scroll_unit == SIT_SCROLL_UNIT_SURFACE)
             {
               dx = (int) scroll->cur_dx / SURFACE_UNIT_DISCRETE_MAPPING;
               scroll->cur_dx -= dx * SURFACE_UNIT_DISCRETE_MAPPING;
@@ -413,7 +413,7 @@ sit_event_controller_scroll_handle_event (SitEventController *controller,
               dy = (int) scroll->cur_dy / SURFACE_UNIT_DISCRETE_MAPPING;
               scroll->cur_dy -= dy * SURFACE_UNIT_DISCRETE_MAPPING;
 
-              scroll_unit = GDK_SCROLL_UNIT_WHEEL;
+              scroll_unit = SIT_SCROLL_UNIT_WHEEL;
             }
           else
             {
@@ -491,15 +491,15 @@ sit_event_controller_scroll_handle_event (SitEventController *controller,
 
   if (dx != 0 || dy != 0)
     g_signal_emit (controller, signals[SCROLL], 0, dx, dy, &handled);
-  else if (direction == GDK_SCROLL_SMOOTH &&
+  else if (direction == SIT_SCROLL_SMOOTH &&
            (scroll->flags & SIT_EVENT_CONTROLLER_SCROLL_DISCRETE) != 0)
     handled = scroll->active;
 
-  if (direction == GDK_SCROLL_SMOOTH &&
+  if (direction == SIT_SCROLL_SMOOTH &&
       scroll->flags & SIT_EVENT_CONTROLLER_SCROLL_KINETIC)
-    scroll_history_push (scroll, dx, dy, gdk_event_get_time (event));
+    scroll_history_push (scroll, dx, dy, sit_event_get_time (event));
 
-  if (scroll->active && gdk_scroll_event_is_stop (event))
+  if (scroll->active && sit_scroll_event_is_stop (event))
     {
       sit_event_controller_scroll_end (controller);
       handled = FALSE;
@@ -684,18 +684,18 @@ sit_event_controller_scroll_get_flags (SitEventControllerScroll *scroll)
  * Gets the scroll unit of the last
  * [signal@Sit.EventControllerScroll::scroll] signal received.
  *
- * Always returns %GDK_SCROLL_UNIT_WHEEL if the
+ * Always returns %SIT_SCROLL_UNIT_WHEEL if the
  * %SIT_EVENT_CONTROLLER_SCROLL_DISCRETE flag is set.
  *
  * Returns: the scroll unit.
  *
  * Since: 4.8
  */
-GdkScrollUnit
+SitScrollUnit
 sit_event_controller_scroll_get_unit (SitEventControllerScroll *scroll)
 {
   g_return_val_if_fail (SIT_IS_EVENT_CONTROLLER_SCROLL (scroll),
-                        GDK_SCROLL_UNIT_WHEEL);
+                        SIT_SCROLL_UNIT_WHEEL);
 
   return scroll->cur_unit;
 }

@@ -730,7 +730,7 @@ sit_drop_down_class_init (SitDropDownClass *klass)
 
   sit_widget_class_set_activate_signal (widget_class, signals[ACTIVATE]);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitdropdown.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitdropdown.ui");
   sit_widget_class_bind_template_child (widget_class, SitDropDown, arrow);
   sit_widget_class_bind_template_child (widget_class, SitDropDown, button);
   sit_widget_class_bind_template_child (widget_class, SitDropDown, button_stack);

@@ -30,24 +30,24 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_COLOR_DIALOG_BUTTON (sit_color_dialog_button_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitColorDialogButton, sit_color_dialog_button, SIT, COLOR_DIALOG_BUTTON, SitWidget)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitWidget *     sit_color_dialog_button_new             (SitColorDialog       *dialog);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitColorDialog *sit_color_dialog_button_get_dialog      (SitColorDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_button_set_dialog      (SitColorDialogButton *self,
                                                          SitColorDialog       *dialog);
 
-GDK_AVAILABLE_IN_4_10
-const GdkRGBA * sit_color_dialog_button_get_rgba        (SitColorDialogButton *self);
+SIT_AVAILABLE_IN_4_10
+const SitRGBA * sit_color_dialog_button_get_rgba        (SitColorDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_color_dialog_button_set_rgba        (SitColorDialogButton *self,
-                                                         const GdkRGBA        *color);
+                                                         const SitRGBA        *color);
 
 G_END_DECLS

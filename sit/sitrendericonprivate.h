@@ -21,7 +21,7 @@
 
 #include <glib-object.h>
 #include <cairo.h>
-#include <gsk/gsk.h>
+#include <sit/render.h>
 
 #include "sitcsstypesprivate.h"
 #include "sittypes.h"
@@ -35,12 +35,12 @@ void    sit_css_style_snapshot_icon             (SitCssStyle            *style,
 
 void    sit_css_style_snapshot_icon_paintable   (SitCssStyle            *style,
                                                  SitSnapshot            *snapshot,
-                                                 GdkPaintable           *paintable,
+                                                 SitPaintable           *paintable,
                                                  double                  width,
                                                  double                  height);
 
 void    sit_css_style_render_icon_get_extents   (SitCssStyle            *style,
-                                                 GdkRectangle           *extents,
+                                                 SitRectangle           *extents,
                                                  int                     x,
                                                  int                     y,
                                                  int                     width,

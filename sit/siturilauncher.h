@@ -22,39 +22,39 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_URI_LAUNCHER (sit_uri_launcher_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitUriLauncher, sit_uri_launcher, SIT, URI_LAUNCHER, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitUriLauncher * sit_uri_launcher_new                         (const char          *uri);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char     * sit_uri_launcher_get_uri                     (SitUriLauncher      *self);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_uri_launcher_set_uri                     (SitUriLauncher      *self,
                                                                const char          *uri);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_uri_launcher_launch                      (SitUriLauncher      *self,
                                                                SitWindow           *parent,
                                                                GCancellable        *cancellable,
                                                                GAsyncReadyCallback  callback,
                                                                gpointer             user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_uri_launcher_launch_finish               (SitUriLauncher      *self,
                                                                GAsyncResult        *result,
                                                                GError             **error);
 
 
-GDK_AVAILABLE_IN_4_20
+SIT_AVAILABLE_IN_4_20
 gboolean        sit_uri_launcher_can_launch                   (SitUriLauncher      *self,
                                                                SitWindow           *parent);
 

@@ -176,7 +176,7 @@ sit_menu_section_box_schedule_separator_sync (SitMenuSectionBox *box)
       box->separator_sync_idle = g_idle_add_full (G_PRIORITY_DEFAULT, /* before menu is drawn... */
                                                   sit_menu_section_box_handle_sync_separators,
                                                   box, NULL);
-      gdk_source_set_static_name_by_id (box->separator_sync_idle, "[gtk] menu section box handle sync separators");
+      sit_source_set_static_name_by_id (box->separator_sync_idle, "[sit] menu section box handle sync separators");
     }
 }
 

@@ -37,17 +37,17 @@ G_BEGIN_DECLS
 typedef struct _SitGestureDrag SitGestureDrag;
 typedef struct _SitGestureDragClass SitGestureDragClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_gesture_drag_get_type          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture * sit_gesture_drag_new               (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_gesture_drag_get_start_point   (SitGestureDrag *gesture,
                                                  double         *x,
                                                  double         *y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_gesture_drag_get_offset        (SitGestureDrag *gesture,
                                                  double         *x,
                                                  double         *y);

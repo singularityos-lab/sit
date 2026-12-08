@@ -28,8 +28,8 @@
 #include "sitborder.h"
 #include "sittypes.h"
 #include "sitcssvalueprivate.h"
-#include "gsk/gsksnapshot.h"
-#include "gdk/gdkcolorprivate.h"
+#include "sit/render/sitrendersnapshot.h"
+#include "sit/display/sitcolorprivate.h"
 
 G_BEGIN_DECLS
 
@@ -44,10 +44,10 @@ void            sit_css_shadow_value_get_extents      (const SitCssValue        
                                                        SitBorder                *border);
 void            sit_css_shadow_value_snapshot_outset  (const SitCssValue        *shadow,
                                                        SitSnapshot              *snapshot,
-                                                       const GskRoundedRect     *border_box);
+                                                       const SitRoundedRect     *border_box);
 void            sit_css_shadow_value_snapshot_inset   (const SitCssValue        *shadow,
                                                        SitSnapshot              *snapshot,
-                                                       const GskRoundedRect     *padding_box);
+                                                       const SitRoundedRect     *padding_box);
 
 gboolean        sit_css_shadow_value_is_clear         (const SitCssValue        *shadow) G_GNUC_PURE;
 gboolean        sit_css_shadow_value_is_none          (const SitCssValue        *shadow) G_GNUC_PURE;
@@ -65,7 +65,7 @@ void            sit_css_shadow_value_get_offset       (const SitCssValue        
 
 void            sit_css_shadow_value_get_color        (const SitCssValue        *value,
                                                        guint                     n,
-                                                       GdkColor                 *color);
+                                                       SitColor                 *color);
 
 double          sit_css_shadow_value_get_radius       (const SitCssValue        *value,
                                                        guint                     n);

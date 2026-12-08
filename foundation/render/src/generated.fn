@@ -1,0 +1,5448 @@
+package sit.render
+
+import sit.display
+import sit.glib
+import sit.gobject
+
+// The blend modes available for render nodes.
+enum BlendMode {
+    // The Default value.
+    Default
+    // The Multiply value.
+    Multiply
+    // The Screen value.
+    Screen
+    // The Overlay value.
+    Overlay
+    // The Darken value.
+    Darken
+    // The Lighten value.
+    Lighten
+    // The ColorDodge value.
+    ColorDodge
+    // The ColorBurn value.
+    ColorBurn
+    // The HardLight value.
+    HardLight
+    // The SoftLight value.
+    SoftLight
+    // The Difference value.
+    Difference
+    // The Exclusion value.
+    Exclusion
+    // The Color value.
+    Color
+    // The Hue value.
+    Hue
+    // The Saturation value.
+    Saturation
+    // The Luminosity value.
+    Luminosity
+}
+
+// Returns the native value of a BlendMode.
+fn BlendModeValue(value BlendMode) i32 {
+    match value {
+        Default: 0
+        Multiply: 1
+        Screen: 2
+        Overlay: 3
+        Darken: 4
+        Lighten: 5
+        ColorDodge: 6
+        ColorBurn: 7
+        HardLight: 8
+        SoftLight: 9
+        Difference: 10
+        Exclusion: 11
+        Color: 12
+        Hue: 13
+        Saturation: 14
+        Luminosity: 15
+    }
+}
+
+// Returns the BlendMode for a native value.
+fn BlendModeFrom(value i32) BlendMode {
+    if value == 1 return .Multiply
+    if value == 2 return .Screen
+    if value == 3 return .Overlay
+    if value == 4 return .Darken
+    if value == 5 return .Lighten
+    if value == 6 return .ColorDodge
+    blendModeFrom2(value)
+}
+
+fn blendModeFrom2(value i32) BlendMode {
+    if value == 7 return .ColorBurn
+    if value == 8 return .HardLight
+    if value == 9 return .SoftLight
+    if value == 10 return .Difference
+    if value == 11 return .Exclusion
+    if value == 12 return .Color
+    blendModeFrom3(value)
+}
+
+fn blendModeFrom3(value i32) BlendMode {
+    if value == 13 return .Hue
+    if value == 14 return .Saturation
+    if value == 15 return .Luminosity
+    .Default
+}
+
+// A render node applying a blending function between its two child nodes.
+contract IsBlendNode extends IsRenderNode {
+
+    // Retrieves the blend mode used by @node.
+    fn GetBlendMode(self) BlendMode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitBlendNodeGetBlendMode(self.Pointer())
+            return BlendModeFrom(raw)
+        }
+    }
+
+    // Retrieves the bottom `SitRenderNode` child of the @node.
+    fn GetBottomChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitBlendNodeGetBottomChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the top `SitRenderNode` child of the @node.
+    fn GetTopChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitBlendNodeGetTopChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native BlendNode.
+struct BlendNode implements IsBlendNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseBlendNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native BlendNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live BlendNode instance.
+fn BlendNodeFrom(pointer *void, full bool) BlendNode {
+    if full return BlendNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return BlendNode {
+            handle = nativeTakeBlendNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native BlendNode.
+//
+// SAFETY: the pointer must be a live BlendNode instance.
+fn RetainBlendNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeBlendNode(pointer)
+    }
+}
+
+// Wraps a native BlendNode that may be null.
+//
+// SAFETY: the pointer must be null or a live BlendNode.
+fn BlendNodeFromOptional(pointer *void, full bool) Option<BlendNode> {
+    if isNull(pointer) return .None
+    .Some(BlendNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native BlendNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live BlendNode.
+fn BlendNodeFromNullable(pointer *void) BlendNode {
+    if isNull(pointer) return BlendNode { handle = pointer }
+    BlendNodeFrom(pointer, false)
+}
+
+// A render node applying a blur effect to its single child.
+contract IsBlurNode extends IsRenderNode {
+
+    // Retrieves the child `SitRenderNode` of the blur @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitBlurNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the blur radius of the @node.
+    fn GetRadius(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitBlurNodeGetRadius(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native BlurNode.
+struct BlurNode implements IsBlurNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseBlurNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native BlurNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live BlurNode instance.
+fn BlurNodeFrom(pointer *void, full bool) BlurNode {
+    if full return BlurNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return BlurNode {
+            handle = nativeTakeBlurNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native BlurNode.
+//
+// SAFETY: the pointer must be a live BlurNode instance.
+fn RetainBlurNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeBlurNode(pointer)
+    }
+}
+
+// Wraps a native BlurNode that may be null.
+//
+// SAFETY: the pointer must be null or a live BlurNode.
+fn BlurNodeFromOptional(pointer *void, full bool) Option<BlurNode> {
+    if isNull(pointer) return .None
+    .Some(BlurNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native BlurNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live BlurNode.
+fn BlurNodeFromNullable(pointer *void) BlurNode {
+    if isNull(pointer) return BlurNode { handle = pointer }
+    BlurNodeFrom(pointer, false)
+}
+
+// A render node for a border.
+contract IsBorderNode extends IsRenderNode {
+}
+
+// Holds one reference to a native BorderNode.
+struct BorderNode implements IsBorderNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseBorderNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native BorderNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live BorderNode instance.
+fn BorderNodeFrom(pointer *void, full bool) BorderNode {
+    if full return BorderNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return BorderNode {
+            handle = nativeTakeBorderNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native BorderNode.
+//
+// SAFETY: the pointer must be a live BorderNode instance.
+fn RetainBorderNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeBorderNode(pointer)
+    }
+}
+
+// Wraps a native BorderNode that may be null.
+//
+// SAFETY: the pointer must be null or a live BorderNode.
+fn BorderNodeFromOptional(pointer *void, full bool) Option<BorderNode> {
+    if isNull(pointer) return .None
+    .Some(BorderNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native BorderNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live BorderNode.
+fn BorderNodeFromNullable(pointer *void) BorderNode {
+    if isNull(pointer) return BorderNode { handle = pointer }
+    BorderNodeFrom(pointer, false)
+}
+
+// A Broadway based renderer.
+contract IsBroadwayRenderer extends IsRenderer {
+}
+
+// Holds one reference to a native BroadwayRenderer.
+struct BroadwayRenderer implements IsBroadwayRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native BroadwayRenderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live BroadwayRenderer instance.
+fn BroadwayRendererFrom(pointer *void, full bool) BroadwayRenderer {
+    BroadwayRenderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native BroadwayRenderer that may be null.
+//
+// SAFETY: the pointer must be null or a live BroadwayRenderer.
+fn BroadwayRendererFromOptional(
+    pointer *void,
+    full bool
+) Option<BroadwayRenderer> {
+    if isNull(pointer) return .None
+    .Some(BroadwayRendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native BroadwayRenderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live BroadwayRenderer.
+fn BroadwayRendererFromNullable(pointer *void) BroadwayRenderer {
+    if isNull(pointer) return BroadwayRenderer { handle = pointer }
+    BroadwayRendererFrom(pointer, false)
+}
+
+// A render node for a Cairo surface.
+contract IsCairoNode extends IsRenderNode {
+}
+
+// Holds one reference to a native CairoNode.
+struct CairoNode implements IsCairoNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseCairoNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native CairoNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live CairoNode instance.
+fn CairoNodeFrom(pointer *void, full bool) CairoNode {
+    if full return CairoNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return CairoNode {
+            handle = nativeTakeCairoNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native CairoNode.
+//
+// SAFETY: the pointer must be a live CairoNode instance.
+fn RetainCairoNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeCairoNode(pointer)
+    }
+}
+
+// Wraps a native CairoNode that may be null.
+//
+// SAFETY: the pointer must be null or a live CairoNode.
+fn CairoNodeFromOptional(pointer *void, full bool) Option<CairoNode> {
+    if isNull(pointer) return .None
+    .Some(CairoNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native CairoNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live CairoNode.
+fn CairoNodeFromNullable(pointer *void) CairoNode {
+    if isNull(pointer) return CairoNode { handle = pointer }
+    CairoNodeFrom(pointer, false)
+}
+
+// Renders a SIT rendernode tree with cairo.
+contract IsCairoRenderer extends IsRenderer {
+}
+
+// Holds one reference to a native CairoRenderer.
+struct CairoRenderer implements IsCairoRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native CairoRenderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live CairoRenderer instance.
+fn CairoRendererFrom(pointer *void, full bool) CairoRenderer {
+    CairoRenderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native CairoRenderer that may be null.
+//
+// SAFETY: the pointer must be null or a live CairoRenderer.
+fn CairoRendererFromOptional(pointer *void, full bool) Option<CairoRenderer> {
+    if isNull(pointer) return .None
+    .Some(CairoRendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native CairoRenderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live CairoRenderer.
+fn CairoRendererFromNullable(pointer *void) CairoRenderer {
+    if isNull(pointer) return CairoRenderer { handle = pointer }
+    CairoRendererFrom(pointer, false)
+}
+
+// A render node applying a rectangular clip to its single child node.
+contract IsClipNode extends IsRenderNode {
+
+    // Gets the child node that is getting clipped by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitClipNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native ClipNode.
+struct ClipNode implements IsClipNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseClipNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ClipNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ClipNode instance.
+fn ClipNodeFrom(pointer *void, full bool) ClipNode {
+    if full return ClipNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ClipNode {
+            handle = nativeTakeClipNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ClipNode.
+//
+// SAFETY: the pointer must be a live ClipNode instance.
+fn RetainClipNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeClipNode(pointer)
+    }
+}
+
+// Wraps a native ClipNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ClipNode.
+fn ClipNodeFromOptional(pointer *void, full bool) Option<ClipNode> {
+    if isNull(pointer) return .None
+    .Some(ClipNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ClipNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ClipNode.
+fn ClipNodeFromNullable(pointer *void) ClipNode {
+    if isNull(pointer) return ClipNode { handle = pointer }
+    ClipNodeFrom(pointer, false)
+}
+
+// A render node controlling the color matrix of its single child node.
+contract IsColorMatrixNode extends IsRenderNode {
+
+    // Gets the child node that is getting its colors modified by the given
+    // @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorMatrixNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native ColorMatrixNode.
+struct ColorMatrixNode implements IsColorMatrixNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseColorMatrixNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ColorMatrixNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ColorMatrixNode instance.
+fn ColorMatrixNodeFrom(pointer *void, full bool) ColorMatrixNode {
+    if full return ColorMatrixNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ColorMatrixNode {
+            handle = nativeTakeColorMatrixNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ColorMatrixNode.
+//
+// SAFETY: the pointer must be a live ColorMatrixNode instance.
+fn RetainColorMatrixNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeColorMatrixNode(pointer)
+    }
+}
+
+// Wraps a native ColorMatrixNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ColorMatrixNode.
+fn ColorMatrixNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<ColorMatrixNode> {
+    if isNull(pointer) return .None
+    .Some(ColorMatrixNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ColorMatrixNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ColorMatrixNode.
+fn ColorMatrixNodeFromNullable(pointer *void) ColorMatrixNode {
+    if isNull(pointer) return ColorMatrixNode { handle = pointer }
+    ColorMatrixNodeFrom(pointer, false)
+}
+
+// A render node for a solid color.
+contract IsColorNode extends IsRenderNode {
+}
+
+// Holds one reference to a native ColorNode.
+struct ColorNode implements IsColorNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseColorNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ColorNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ColorNode instance.
+fn ColorNodeFrom(pointer *void, full bool) ColorNode {
+    if full return ColorNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ColorNode {
+            handle = nativeTakeColorNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ColorNode.
+//
+// SAFETY: the pointer must be a live ColorNode instance.
+fn RetainColorNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeColorNode(pointer)
+    }
+}
+
+// Wraps a native ColorNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ColorNode.
+fn ColorNodeFromOptional(pointer *void, full bool) Option<ColorNode> {
+    if isNull(pointer) return .None
+    .Some(ColorNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ColorNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ColorNode.
+fn ColorNodeFromNullable(pointer *void) ColorNode {
+    if isNull(pointer) return ColorNode { handle = pointer }
+    ColorNodeFrom(pointer, false)
+}
+
+// A render node for applying a `SitComponentTransfer` for each color component
+// of the child node.
+contract IsComponentTransferNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitComponentTransferNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native ComponentTransferNode.
+struct ComponentTransferNode implements IsComponentTransferNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseComponentTransferNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ComponentTransferNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ComponentTransferNode instance.
+fn ComponentTransferNodeFrom(pointer *void, full bool) ComponentTransferNode {
+    if full return ComponentTransferNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ComponentTransferNode {
+            handle = nativeTakeComponentTransferNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ComponentTransferNode.
+//
+// SAFETY: the pointer must be a live ComponentTransferNode instance.
+fn RetainComponentTransferNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeComponentTransferNode(pointer)
+    }
+}
+
+// Wraps a native ComponentTransferNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ComponentTransferNode.
+fn ComponentTransferNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<ComponentTransferNode> {
+    if isNull(pointer) return .None
+    .Some(ComponentTransferNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ComponentTransferNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ComponentTransferNode.
+fn ComponentTransferNodeFromNullable(pointer *void) ComponentTransferNode {
+    if isNull(pointer) return ComponentTransferNode { handle = pointer }
+    ComponentTransferNodeFrom(pointer, false)
+}
+
+// A render node that uses Porter/Duff compositing operators to combine its
+// child with the background.
+contract IsCompositeNode extends IsRenderNode {
+
+    // Gets the child node that is getting composited by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCompositeNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the mask node that describes the region where the compositing
+    // applies.
+    fn GetMask(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCompositeNodeGetMask(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the compositing operator used by this node.
+    fn GetOperator(self) PorterDuff {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCompositeNodeGetOperator(self.Pointer())
+            return PorterDuffFrom(raw)
+        }
+    }
+}
+
+// Holds one reference to a native CompositeNode.
+struct CompositeNode implements IsCompositeNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseCompositeNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native CompositeNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live CompositeNode instance.
+fn CompositeNodeFrom(pointer *void, full bool) CompositeNode {
+    if full return CompositeNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return CompositeNode {
+            handle = nativeTakeCompositeNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native CompositeNode.
+//
+// SAFETY: the pointer must be a live CompositeNode instance.
+fn RetainCompositeNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeCompositeNode(pointer)
+    }
+}
+
+// Wraps a native CompositeNode that may be null.
+//
+// SAFETY: the pointer must be null or a live CompositeNode.
+fn CompositeNodeFromOptional(pointer *void, full bool) Option<CompositeNode> {
+    if isNull(pointer) return .None
+    .Some(CompositeNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native CompositeNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live CompositeNode.
+fn CompositeNodeFromNullable(pointer *void) CompositeNode {
+    if isNull(pointer) return CompositeNode { handle = pointer }
+    CompositeNodeFrom(pointer, false)
+}
+
+// A render node for a conic gradient.
+contract IsConicGradientNode extends IsRenderNode {
+
+    // Retrieves the angle for the gradient in radians, normalized in [0, 2 *
+    // PI].
+    fn GetAngle(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitConicGradientNodeGetAngle(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the number of color stops in the gradient.
+    fn GetNColorStops(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitConicGradientNodeGetNColorStops(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the rotation for the gradient in degrees.
+    fn GetRotation(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitConicGradientNodeGetRotation(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native ConicGradientNode.
+struct ConicGradientNode implements IsConicGradientNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseConicGradientNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ConicGradientNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ConicGradientNode instance.
+fn ConicGradientNodeFrom(pointer *void, full bool) ConicGradientNode {
+    if full return ConicGradientNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ConicGradientNode {
+            handle = nativeTakeConicGradientNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ConicGradientNode.
+//
+// SAFETY: the pointer must be a live ConicGradientNode instance.
+fn RetainConicGradientNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeConicGradientNode(pointer)
+    }
+}
+
+// Wraps a native ConicGradientNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ConicGradientNode.
+fn ConicGradientNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<ConicGradientNode> {
+    if isNull(pointer) return .None
+    .Some(ConicGradientNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ConicGradientNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ConicGradientNode.
+fn ConicGradientNodeFromNullable(pointer *void) ConicGradientNode {
+    if isNull(pointer) return ConicGradientNode { handle = pointer }
+    ConicGradientNodeFrom(pointer, false)
+}
+
+// A render node that can contain other render nodes.
+contract IsContainerNode extends IsRenderNode {
+
+    // Gets one of the children of @container.
+    fn GetChild(self, idx u32) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContainerNodeGetChild(self.Pointer(), idx)
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the number of direct children of @node.
+    fn GetNChildren(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContainerNodeGetNChildren(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native ContainerNode.
+struct ContainerNode implements IsContainerNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseContainerNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ContainerNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ContainerNode instance.
+fn ContainerNodeFrom(pointer *void, full bool) ContainerNode {
+    if full return ContainerNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ContainerNode {
+            handle = nativeTakeContainerNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ContainerNode.
+//
+// SAFETY: the pointer must be a live ContainerNode instance.
+fn RetainContainerNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeContainerNode(pointer)
+    }
+}
+
+// Wraps a native ContainerNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ContainerNode.
+fn ContainerNodeFromOptional(pointer *void, full bool) Option<ContainerNode> {
+    if isNull(pointer) return .None
+    .Some(ContainerNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ContainerNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ContainerNode.
+fn ContainerNodeFromNullable(pointer *void) ContainerNode {
+    if isNull(pointer) return ContainerNode { handle = pointer }
+    ContainerNodeFrom(pointer, false)
+}
+
+// A render node that copies the current state of the rendering canvas so a
+// [class@Sit.PasteNode] can draw it.
+contract IsCopyNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCopyNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native CopyNode.
+struct CopyNode implements IsCopyNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseCopyNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native CopyNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live CopyNode instance.
+fn CopyNodeFrom(pointer *void, full bool) CopyNode {
+    if full return CopyNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return CopyNode {
+            handle = nativeTakeCopyNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native CopyNode.
+//
+// SAFETY: the pointer must be a live CopyNode instance.
+fn RetainCopyNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeCopyNode(pointer)
+    }
+}
+
+// Wraps a native CopyNode that may be null.
+//
+// SAFETY: the pointer must be null or a live CopyNode.
+fn CopyNodeFromOptional(pointer *void, full bool) Option<CopyNode> {
+    if isNull(pointer) return .None
+    .Some(CopyNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native CopyNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live CopyNode.
+fn CopyNodeFromNullable(pointer *void) CopyNode {
+    if isNull(pointer) return CopyNode { handle = pointer }
+    CopyNodeFrom(pointer, false)
+}
+
+// A render node cross fading between two child nodes.
+contract IsCrossFadeNode extends IsRenderNode {
+
+    // Retrieves the child `SitRenderNode` at the end of the cross-fade.
+    fn GetEndChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCrossFadeNodeGetEndChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the progress value of the cross fade.
+    fn GetProgress(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCrossFadeNodeGetProgress(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the child `SitRenderNode` at the beginning of the cross-fade.
+    fn GetStartChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCrossFadeNodeGetStartChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native CrossFadeNode.
+struct CrossFadeNode implements IsCrossFadeNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseCrossFadeNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native CrossFadeNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live CrossFadeNode instance.
+fn CrossFadeNodeFrom(pointer *void, full bool) CrossFadeNode {
+    if full return CrossFadeNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return CrossFadeNode {
+            handle = nativeTakeCrossFadeNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native CrossFadeNode.
+//
+// SAFETY: the pointer must be a live CrossFadeNode instance.
+fn RetainCrossFadeNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeCrossFadeNode(pointer)
+    }
+}
+
+// Wraps a native CrossFadeNode that may be null.
+//
+// SAFETY: the pointer must be null or a live CrossFadeNode.
+fn CrossFadeNodeFromOptional(pointer *void, full bool) Option<CrossFadeNode> {
+    if isNull(pointer) return .None
+    .Some(CrossFadeNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native CrossFadeNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live CrossFadeNode.
+fn CrossFadeNodeFromNullable(pointer *void) CrossFadeNode {
+    if isNull(pointer) return CrossFadeNode { handle = pointer }
+    CrossFadeNodeFrom(pointer, false)
+}
+
+// A render node that emits a debugging message when drawing its child node.
+contract IsDebugNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDebugNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the debug message that was set on this node
+    fn GetMessage(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDebugNodeGetMessage(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+}
+
+// Holds one reference to a native DebugNode.
+struct DebugNode implements IsDebugNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseDebugNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native DebugNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live DebugNode instance.
+fn DebugNodeFrom(pointer *void, full bool) DebugNode {
+    if full return DebugNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return DebugNode {
+            handle = nativeTakeDebugNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native DebugNode.
+//
+// SAFETY: the pointer must be a live DebugNode instance.
+fn RetainDebugNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeDebugNode(pointer)
+    }
+}
+
+// Wraps a native DebugNode that may be null.
+//
+// SAFETY: the pointer must be null or a live DebugNode.
+fn DebugNodeFromOptional(pointer *void, full bool) Option<DebugNode> {
+    if isNull(pointer) return .None
+    .Some(DebugNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native DebugNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live DebugNode.
+fn DebugNodeFromNullable(pointer *void) DebugNode {
+    if isNull(pointer) return DebugNode { handle = pointer }
+    DebugNodeFrom(pointer, false)
+}
+
+// A render node filling the area given by [struct@Sit.Path] and
+// [enum@Sit.FillRule] with the child node.
+contract IsFillNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFillNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the fill rule used to determine how the path is filled.
+    fn GetFillRule(self) FillRule {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFillNodeGetFillRule(self.Pointer())
+            return FillRuleFrom(raw)
+        }
+    }
+}
+
+// Holds one reference to a native FillNode.
+struct FillNode implements IsFillNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseFillNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native FillNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live FillNode instance.
+fn FillNodeFrom(pointer *void, full bool) FillNode {
+    if full return FillNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return FillNode {
+            handle = nativeTakeFillNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native FillNode.
+//
+// SAFETY: the pointer must be a live FillNode instance.
+fn RetainFillNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeFillNode(pointer)
+    }
+}
+
+// Wraps a native FillNode that may be null.
+//
+// SAFETY: the pointer must be null or a live FillNode.
+fn FillNodeFromOptional(pointer *void, full bool) Option<FillNode> {
+    if isNull(pointer) return .None
+    .Some(FillNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native FillNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live FillNode.
+fn FillNodeFromNullable(pointer *void) FillNode {
+    if isNull(pointer) return FillNode { handle = pointer }
+    FillNodeFrom(pointer, false)
+}
+
+// Specifies how paths are filled.
+enum FillRule {
+    // The Winding value.
+    Winding
+    // The EvenOdd value.
+    EvenOdd
+}
+
+// Returns the native value of a FillRule.
+fn FillRuleValue(value FillRule) i32 {
+    match value {
+        Winding: 0
+        EvenOdd: 1
+    }
+}
+
+// Returns the FillRule for a native value.
+fn FillRuleFrom(value i32) FillRule {
+    if value == 1 return .EvenOdd
+    .Winding
+}
+
+// Renders a SIT rendernode tree with OpenGL.
+contract IsGLRenderer extends IsRenderer {
+}
+
+// Holds one reference to a native GLRenderer.
+struct GLRenderer implements IsGLRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native GLRenderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live GLRenderer instance.
+fn GLRendererFrom(pointer *void, full bool) GLRenderer {
+    GLRenderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native GLRenderer that may be null.
+//
+// SAFETY: the pointer must be null or a live GLRenderer.
+fn GLRendererFromOptional(pointer *void, full bool) Option<GLRenderer> {
+    if isNull(pointer) return .None
+    .Some(GLRendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native GLRenderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live GLRenderer.
+fn GLRendererFromNullable(pointer *void) GLRenderer {
+    if isNull(pointer) return GLRenderer { handle = pointer }
+    GLRendererFrom(pointer, false)
+}
+
+// A render node using a GL shader when drawing its children nodes.
+contract IsGLShaderNode extends IsRenderNode {
+}
+
+// Holds one reference to a native GLShaderNode.
+struct GLShaderNode implements IsGLShaderNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseGLShaderNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native GLShaderNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live GLShaderNode instance.
+fn GLShaderNodeFrom(pointer *void, full bool) GLShaderNode {
+    if full return GLShaderNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return GLShaderNode {
+            handle = nativeTakeGLShaderNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native GLShaderNode.
+//
+// SAFETY: the pointer must be a live GLShaderNode instance.
+fn RetainGLShaderNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeGLShaderNode(pointer)
+    }
+}
+
+// Wraps a native GLShaderNode that may be null.
+//
+// SAFETY: the pointer must be null or a live GLShaderNode.
+fn GLShaderNodeFromOptional(pointer *void, full bool) Option<GLShaderNode> {
+    if isNull(pointer) return .None
+    .Some(GLShaderNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native GLShaderNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live GLShaderNode.
+fn GLShaderNodeFromNullable(pointer *void) GLShaderNode {
+    if isNull(pointer) return GLShaderNode { handle = pointer }
+    GLShaderNodeFrom(pointer, false)
+}
+
+// A render node for an inset shadow.
+contract IsInsetShadowNode extends IsRenderNode {
+
+    // Retrieves the blur radius to apply to the shadow.
+    fn GetBlurRadius(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitInsetShadowNodeGetBlurRadius(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the horizontal offset of the inset shadow.
+    fn GetDx(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitInsetShadowNodeGetDx(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the vertical offset of the inset shadow.
+    fn GetDy(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitInsetShadowNodeGetDy(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves how much the shadow spreads inwards.
+    fn GetSpread(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitInsetShadowNodeGetSpread(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native InsetShadowNode.
+struct InsetShadowNode implements IsInsetShadowNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseInsetShadowNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native InsetShadowNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live InsetShadowNode instance.
+fn InsetShadowNodeFrom(pointer *void, full bool) InsetShadowNode {
+    if full return InsetShadowNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return InsetShadowNode {
+            handle = nativeTakeInsetShadowNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native InsetShadowNode.
+//
+// SAFETY: the pointer must be a live InsetShadowNode instance.
+fn RetainInsetShadowNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeInsetShadowNode(pointer)
+    }
+}
+
+// Wraps a native InsetShadowNode that may be null.
+//
+// SAFETY: the pointer must be null or a live InsetShadowNode.
+fn InsetShadowNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<InsetShadowNode> {
+    if isNull(pointer) return .None
+    .Some(InsetShadowNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native InsetShadowNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live InsetShadowNode.
+fn InsetShadowNodeFromNullable(pointer *void) InsetShadowNode {
+    if isNull(pointer) return InsetShadowNode { handle = pointer }
+    InsetShadowNodeFrom(pointer, false)
+}
+
+// The None flag of Isolation.
+fn IsolationNone() u32 {
+    0
+}
+
+// The Background flag of Isolation.
+fn IsolationBackground() u32 {
+    1
+}
+
+// The CopyPaste flag of Isolation.
+fn IsolationCopyPaste() u32 {
+    2
+}
+
+// The All flag of Isolation.
+fn IsolationAll() u32 {
+    4294967295
+}
+
+// A render node that isolates its child from surrounding rendernodes.
+contract IsIsolationNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitIsolationNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the isolation features that are enforced by this node.
+    fn GetIsolations(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitIsolationNodeGetIsolations(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native IsolationNode.
+struct IsolationNode implements IsIsolationNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseIsolationNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native IsolationNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live IsolationNode instance.
+fn IsolationNodeFrom(pointer *void, full bool) IsolationNode {
+    if full return IsolationNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return IsolationNode {
+            handle = nativeTakeIsolationNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native IsolationNode.
+//
+// SAFETY: the pointer must be a live IsolationNode instance.
+fn RetainIsolationNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeIsolationNode(pointer)
+    }
+}
+
+// Wraps a native IsolationNode that may be null.
+//
+// SAFETY: the pointer must be null or a live IsolationNode.
+fn IsolationNodeFromOptional(pointer *void, full bool) Option<IsolationNode> {
+    if isNull(pointer) return .None
+    .Some(IsolationNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native IsolationNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live IsolationNode.
+fn IsolationNodeFromNullable(pointer *void) IsolationNode {
+    if isNull(pointer) return IsolationNode { handle = pointer }
+    IsolationNodeFrom(pointer, false)
+}
+
+// Specifies how to render the start and end points of contours or dashes when
+// stroking.
+enum LineCap {
+    // The Butt value.
+    Butt
+    // The Round value.
+    Round
+    // The Square value.
+    Square
+}
+
+// Returns the native value of a LineCap.
+fn LineCapValue(value LineCap) i32 {
+    match value {
+        Butt: 0
+        Round: 1
+        Square: 2
+    }
+}
+
+// Returns the LineCap for a native value.
+fn LineCapFrom(value i32) LineCap {
+    if value == 1 return .Round
+    if value == 2 return .Square
+    .Butt
+}
+
+// Specifies how to render the junction of two lines when stroking.
+enum LineJoin {
+    // The Miter value.
+    Miter
+    // The Round value.
+    Round
+    // The Bevel value.
+    Bevel
+}
+
+// Returns the native value of a LineJoin.
+fn LineJoinValue(value LineJoin) i32 {
+    match value {
+        Miter: 0
+        Round: 1
+        Bevel: 2
+    }
+}
+
+// Returns the LineJoin for a native value.
+fn LineJoinFrom(value i32) LineJoin {
+    if value == 1 return .Round
+    if value == 2 return .Bevel
+    .Miter
+}
+
+// A render node for a linear gradient.
+contract IsLinearGradientNode extends IsRenderNode {
+
+    // Retrieves the number of color stops in the gradient.
+    fn GetNColorStops(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitLinearGradientNodeGetNColorStops(
+                self.Pointer()
+            )
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native LinearGradientNode.
+struct LinearGradientNode implements IsLinearGradientNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseLinearGradientNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native LinearGradientNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live LinearGradientNode instance.
+fn LinearGradientNodeFrom(pointer *void, full bool) LinearGradientNode {
+    if full return LinearGradientNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return LinearGradientNode {
+            handle = nativeTakeLinearGradientNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native LinearGradientNode.
+//
+// SAFETY: the pointer must be a live LinearGradientNode instance.
+fn RetainLinearGradientNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeLinearGradientNode(pointer)
+    }
+}
+
+// Wraps a native LinearGradientNode that may be null.
+//
+// SAFETY: the pointer must be null or a live LinearGradientNode.
+fn LinearGradientNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<LinearGradientNode> {
+    if isNull(pointer) return .None
+    .Some(LinearGradientNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native LinearGradientNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live LinearGradientNode.
+fn LinearGradientNodeFromNullable(pointer *void) LinearGradientNode {
+    if isNull(pointer) return LinearGradientNode { handle = pointer }
+    LinearGradientNodeFrom(pointer, false)
+}
+
+// The mask modes available for mask nodes.
+enum MaskMode {
+    // The Alpha value.
+    Alpha
+    // The InvertedAlpha value.
+    InvertedAlpha
+    // The Luminance value.
+    Luminance
+    // The InvertedLuminance value.
+    InvertedLuminance
+}
+
+// Returns the native value of a MaskMode.
+fn MaskModeValue(value MaskMode) i32 {
+    match value {
+        Alpha: 0
+        InvertedAlpha: 1
+        Luminance: 2
+        InvertedLuminance: 3
+    }
+}
+
+// Returns the MaskMode for a native value.
+fn MaskModeFrom(value i32) MaskMode {
+    if value == 1 return .InvertedAlpha
+    if value == 2 return .Luminance
+    if value == 3 return .InvertedLuminance
+    .Alpha
+}
+
+// A render node masking one child node with another.
+contract IsMaskNode extends IsRenderNode {
+
+    // Retrieves the mask `SitRenderNode` child of the @node.
+    fn GetMask(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMaskNodeGetMask(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the mask mode used by @node.
+    fn GetMaskMode(self) MaskMode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMaskNodeGetMaskMode(self.Pointer())
+            return MaskModeFrom(raw)
+        }
+    }
+
+    // Retrieves the source `SitRenderNode` child of the @node.
+    fn GetSource(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMaskNodeGetSource(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native MaskNode.
+struct MaskNode implements IsMaskNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseMaskNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native MaskNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live MaskNode instance.
+fn MaskNodeFrom(pointer *void, full bool) MaskNode {
+    if full return MaskNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return MaskNode {
+            handle = nativeTakeMaskNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native MaskNode.
+//
+// SAFETY: the pointer must be a live MaskNode instance.
+fn RetainMaskNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeMaskNode(pointer)
+    }
+}
+
+// Wraps a native MaskNode that may be null.
+//
+// SAFETY: the pointer must be null or a live MaskNode.
+fn MaskNodeFromOptional(pointer *void, full bool) Option<MaskNode> {
+    if isNull(pointer) return .None
+    .Some(MaskNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native MaskNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live MaskNode.
+fn MaskNodeFromNullable(pointer *void) MaskNode {
+    if isNull(pointer) return MaskNode { handle = pointer }
+    MaskNodeFrom(pointer, false)
+}
+
+// A GL based renderer.
+contract IsNglRenderer extends IsRenderer {
+}
+
+// Holds one reference to a native NglRenderer.
+struct NglRenderer implements IsNglRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native NglRenderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live NglRenderer instance.
+fn NglRendererFrom(pointer *void, full bool) NglRenderer {
+    NglRenderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native NglRenderer that may be null.
+//
+// SAFETY: the pointer must be null or a live NglRenderer.
+fn NglRendererFromOptional(pointer *void, full bool) Option<NglRenderer> {
+    if isNull(pointer) return .None
+    .Some(NglRendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native NglRenderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live NglRenderer.
+fn NglRendererFromNullable(pointer *void) NglRenderer {
+    if isNull(pointer) return NglRenderer { handle = pointer }
+    NglRendererFrom(pointer, false)
+}
+
+// A render node controlling the opacity of its single child node.
+contract IsOpacityNode extends IsRenderNode {
+
+    // Gets the child node that is getting opacityed by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOpacityNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the transparency factor for an opacity node.
+    fn GetOpacity(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOpacityNodeGetOpacity(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native OpacityNode.
+struct OpacityNode implements IsOpacityNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseOpacityNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native OpacityNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live OpacityNode instance.
+fn OpacityNodeFrom(pointer *void, full bool) OpacityNode {
+    if full return OpacityNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return OpacityNode {
+            handle = nativeTakeOpacityNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native OpacityNode.
+//
+// SAFETY: the pointer must be a live OpacityNode instance.
+fn RetainOpacityNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeOpacityNode(pointer)
+    }
+}
+
+// Wraps a native OpacityNode that may be null.
+//
+// SAFETY: the pointer must be null or a live OpacityNode.
+fn OpacityNodeFromOptional(pointer *void, full bool) Option<OpacityNode> {
+    if isNull(pointer) return .None
+    .Some(OpacityNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native OpacityNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live OpacityNode.
+fn OpacityNodeFromNullable(pointer *void) OpacityNode {
+    if isNull(pointer) return OpacityNode { handle = pointer }
+    OpacityNodeFrom(pointer, false)
+}
+
+// A render node for an outset shadow.
+contract IsOutsetShadowNode extends IsRenderNode {
+
+    // Retrieves the blur radius of the shadow.
+    fn GetBlurRadius(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOutsetShadowNodeGetBlurRadius(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the horizontal offset of the outset shadow.
+    fn GetDx(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOutsetShadowNodeGetDx(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the vertical offset of the outset shadow.
+    fn GetDy(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOutsetShadowNodeGetDy(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves how much the shadow spreads outwards.
+    fn GetSpread(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOutsetShadowNodeGetSpread(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native OutsetShadowNode.
+struct OutsetShadowNode implements IsOutsetShadowNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseOutsetShadowNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native OutsetShadowNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live OutsetShadowNode instance.
+fn OutsetShadowNodeFrom(pointer *void, full bool) OutsetShadowNode {
+    if full return OutsetShadowNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return OutsetShadowNode {
+            handle = nativeTakeOutsetShadowNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native OutsetShadowNode.
+//
+// SAFETY: the pointer must be a live OutsetShadowNode instance.
+fn RetainOutsetShadowNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeOutsetShadowNode(pointer)
+    }
+}
+
+// Wraps a native OutsetShadowNode that may be null.
+//
+// SAFETY: the pointer must be null or a live OutsetShadowNode.
+fn OutsetShadowNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<OutsetShadowNode> {
+    if isNull(pointer) return .None
+    .Some(OutsetShadowNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native OutsetShadowNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live OutsetShadowNode.
+fn OutsetShadowNodeFromNullable(pointer *void) OutsetShadowNode {
+    if isNull(pointer) return OutsetShadowNode { handle = pointer }
+    OutsetShadowNodeFrom(pointer, false)
+}
+
+// A render node for a paste.
+contract IsPasteNode extends IsRenderNode {
+
+    // Retrieves the index of the copy that should be pasted.
+    fn GetDepth(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPasteNodeGetDepth(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native PasteNode.
+struct PasteNode implements IsPasteNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleasePasteNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native PasteNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PasteNode instance.
+fn PasteNodeFrom(pointer *void, full bool) PasteNode {
+    if full return PasteNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return PasteNode {
+            handle = nativeTakePasteNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native PasteNode.
+//
+// SAFETY: the pointer must be a live PasteNode instance.
+fn RetainPasteNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakePasteNode(pointer)
+    }
+}
+
+// Wraps a native PasteNode that may be null.
+//
+// SAFETY: the pointer must be null or a live PasteNode.
+fn PasteNodeFromOptional(pointer *void, full bool) Option<PasteNode> {
+    if isNull(pointer) return .None
+    .Some(PasteNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native PasteNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PasteNode.
+fn PasteNodeFromNullable(pointer *void) PasteNode {
+    if isNull(pointer) return PasteNode { handle = pointer }
+    PasteNodeFrom(pointer, false)
+}
+
+// Used to pick one of the four tangents at a given point on the path.
+enum PathDirection {
+    // The FromStart value.
+    FromStart
+    // The ToStart value.
+    ToStart
+    // The ToEnd value.
+    ToEnd
+    // The FromEnd value.
+    FromEnd
+}
+
+// Returns the native value of a PathDirection.
+fn PathDirectionValue(value PathDirection) i32 {
+    match value {
+        FromStart: 0
+        ToStart: 1
+        ToEnd: 2
+        FromEnd: 3
+    }
+}
+
+// Returns the PathDirection for a native value.
+fn PathDirectionFrom(value i32) PathDirection {
+    if value == 1 return .ToStart
+    if value == 2 return .ToEnd
+    if value == 3 return .FromEnd
+    .FromStart
+}
+
+// The OnlyLines flag of PathForeachFlags.
+fn PathForeachFlagsOnlyLines() u32 {
+    0
+}
+
+// The Quad flag of PathForeachFlags.
+fn PathForeachFlagsQuad() u32 {
+    1
+}
+
+// The Cubic flag of PathForeachFlags.
+fn PathForeachFlagsCubic() u32 {
+    2
+}
+
+// The Conic flag of PathForeachFlags.
+fn PathForeachFlagsConic() u32 {
+    4
+}
+
+// The values of this enumeration classify intersections between paths.
+enum PathIntersection {
+    // The None value.
+    None
+    // The Normal value.
+    Normal
+    // The Start value.
+    Start
+    // The End value.
+    End
+}
+
+// Returns the native value of a PathIntersection.
+fn PathIntersectionValue(value PathIntersection) i32 {
+    match value {
+        None: 0
+        Normal: 1
+        Start: 2
+        End: 3
+    }
+}
+
+// Returns the PathIntersection for a native value.
+fn PathIntersectionFrom(value i32) PathIntersection {
+    if value == 1 return .Normal
+    if value == 2 return .Start
+    if value == 3 return .End
+    .None
+}
+
+// Describes the segments of a `SitPath`.
+enum PathOperation {
+    // The Move value.
+    Move
+    // The Close value.
+    Close
+    // The Line value.
+    Line
+    // The Quad value.
+    Quad
+    // The Cubic value.
+    Cubic
+    // The Conic value.
+    Conic
+}
+
+// Returns the native value of a PathOperation.
+fn PathOperationValue(value PathOperation) i32 {
+    match value {
+        Move: 0
+        Close: 1
+        Line: 2
+        Quad: 3
+        Cubic: 4
+        Conic: 5
+    }
+}
+
+// Returns the PathOperation for a native value.
+fn PathOperationFrom(value i32) PathOperation {
+    if value == 1 return .Close
+    if value == 2 return .Line
+    if value == 3 return .Quad
+    if value == 4 return .Cubic
+    if value == 5 return .Conic
+    .Move
+}
+
+// SIT_PORTER_DUFF_SOURCE: SIT_PORTER_DUFF_DEST:
+// SIT_PORTER_DUFF_SOURCE_OVER_DEST: SIT_PORTER_DUFF_DEST_OVER_SOURCE:
+// SIT_PORTER_DUFF_SOURCE_IN_DEST: SIT_PORTER_DUFF_DEST_IN_SOURCE:
+// SIT_PORTER_DUFF_SOURCE_OUT_DEST: SIT_PORTER_DUFF_DEST_OUT_SOURCE:
+// SIT_PORTER_DUFF_SOURCE_ATOP_DEST: SIT_PORTER_DUFF_DEST_ATOP_SOURCE:
+// SIT_PORTER_DUFF_XOR: SIT_PORTER_DUFF_CLEAR: The 12 compositing modes defined
+// by the seminal paper by Thomas Porter and Tom Duff.
+enum PorterDuff {
+    // The Source value.
+    Source
+    // The Dest value.
+    Dest
+    // The SourceOverDest value.
+    SourceOverDest
+    // The DestOverSource value.
+    DestOverSource
+    // The SourceInDest value.
+    SourceInDest
+    // The DestInSource value.
+    DestInSource
+    // The SourceOutDest value.
+    SourceOutDest
+    // The DestOutSource value.
+    DestOutSource
+    // The SourceAtopDest value.
+    SourceAtopDest
+    // The DestAtopSource value.
+    DestAtopSource
+    // The Xor value.
+    Xor
+    // The Clear value.
+    Clear
+}
+
+// Returns the native value of a PorterDuff.
+fn PorterDuffValue(value PorterDuff) i32 {
+    match value {
+        Source: 0
+        Dest: 1
+        SourceOverDest: 2
+        DestOverSource: 3
+        SourceInDest: 4
+        DestInSource: 5
+        SourceOutDest: 6
+        DestOutSource: 7
+        SourceAtopDest: 8
+        DestAtopSource: 9
+        Xor: 10
+        Clear: 11
+    }
+}
+
+// Returns the PorterDuff for a native value.
+fn PorterDuffFrom(value i32) PorterDuff {
+    if value == 1 return .Dest
+    if value == 2 return .SourceOverDest
+    if value == 3 return .DestOverSource
+    if value == 4 return .SourceInDest
+    if value == 5 return .DestInSource
+    if value == 6 return .SourceOutDest
+    porterDuffFrom2(value)
+}
+
+fn porterDuffFrom2(value i32) PorterDuff {
+    if value == 7 return .DestOutSource
+    if value == 8 return .SourceAtopDest
+    if value == 9 return .DestAtopSource
+    if value == 10 return .Xor
+    if value == 11 return .Clear
+    .Source
+}
+
+// A render node for a radial gradient.
+contract IsRadialGradientNode extends IsRenderNode {
+
+    // Retrieves the end value for the gradient.
+    fn GetEnd(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRadialGradientNodeGetEnd(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the horizontal radius for the gradient.
+    fn GetHradius(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRadialGradientNodeGetHradius(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the number of color stops in the gradient.
+    fn GetNColorStops(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRadialGradientNodeGetNColorStops(
+                self.Pointer()
+            )
+            return raw
+        }
+    }
+
+    // Retrieves the start value for the gradient.
+    fn GetStart(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRadialGradientNodeGetStart(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the vertical radius for the gradient.
+    fn GetVradius(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRadialGradientNodeGetVradius(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native RadialGradientNode.
+struct RadialGradientNode implements IsRadialGradientNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRadialGradientNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RadialGradientNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RadialGradientNode instance.
+fn RadialGradientNodeFrom(pointer *void, full bool) RadialGradientNode {
+    if full return RadialGradientNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RadialGradientNode {
+            handle = nativeTakeRadialGradientNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RadialGradientNode.
+//
+// SAFETY: the pointer must be a live RadialGradientNode instance.
+fn RetainRadialGradientNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRadialGradientNode(pointer)
+    }
+}
+
+// Wraps a native RadialGradientNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RadialGradientNode.
+fn RadialGradientNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<RadialGradientNode> {
+    if isNull(pointer) return .None
+    .Some(RadialGradientNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RadialGradientNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RadialGradientNode.
+fn RadialGradientNodeFromNullable(pointer *void) RadialGradientNode {
+    if isNull(pointer) return RadialGradientNode { handle = pointer }
+    RadialGradientNodeFrom(pointer, false)
+}
+
+// The corner indices used by `SitRoundedRect`.
+enum RectCorner {
+    // The TopLeft value.
+    TopLeft
+    // The TopRight value.
+    TopRight
+    // The BottomRight value.
+    BottomRight
+    // The BottomLeft value.
+    BottomLeft
+}
+
+// Returns the native value of a RectCorner.
+fn RectCornerValue(value RectCorner) i32 {
+    match value {
+        TopLeft: 0
+        TopRight: 1
+        BottomRight: 2
+        BottomLeft: 3
+    }
+}
+
+// Returns the RectCorner for a native value.
+fn RectCornerFrom(value i32) RectCorner {
+    if value == 1 return .TopRight
+    if value == 2 return .BottomRight
+    if value == 3 return .BottomLeft
+    .TopLeft
+}
+
+// The basic block in a scene graph to be rendered using [class@Sit.Renderer].
+contract IsRenderNode {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Returns the type of the render node.
+    fn GetNodeType(self) RenderNodeType {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRenderNodeGetNodeType(self.Pointer())
+            return RenderNodeTypeFrom(raw)
+        }
+    }
+
+    // Acquires a reference on the given `SitRenderNode`.
+    fn Ref(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRenderNodeRef(self.Pointer())
+            return RenderNodeFrom(raw, true)
+        }
+    }
+
+    // Releases a reference on the given `SitRenderNode`.
+    fn Unref(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitRenderNodeUnref(self.Pointer())
+        }
+    }
+
+    // This function is equivalent to calling [method@Sit.RenderNode.serialize]
+    // followed by [func@GLib.file_set_contents].
+    fn WriteToFile(self, filename String) Result<bool, glib.Error> {
+        const filenameText = glib.NewCText(filename)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitRenderNodeWriteToFile(
+                self.Pointer(),
+                filenameText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+}
+
+// Holds one reference to a native RenderNode.
+struct RenderNode implements IsRenderNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRenderNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RenderNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RenderNode instance.
+fn RenderNodeFrom(pointer *void, full bool) RenderNode {
+    if full return RenderNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RenderNode {
+            handle = nativeTakeRenderNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RenderNode.
+//
+// SAFETY: the pointer must be a live RenderNode instance.
+fn RetainRenderNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRenderNode(pointer)
+    }
+}
+
+// Wraps a native RenderNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RenderNode.
+fn RenderNodeFromOptional(pointer *void, full bool) Option<RenderNode> {
+    if isNull(pointer) return .None
+    .Some(RenderNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RenderNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RenderNode.
+fn RenderNodeFromNullable(pointer *void) RenderNode {
+    if isNull(pointer) return RenderNode { handle = pointer }
+    RenderNodeFrom(pointer, false)
+}
+
+// The type of a node determines what the node is rendering.
+enum RenderNodeType {
+    // The NotARenderNode value.
+    NotARenderNode
+    // The ContainerNode value.
+    ContainerNode
+    // The CairoNode value.
+    CairoNode
+    // The ColorNode value.
+    ColorNode
+    // The LinearGradientNode value.
+    LinearGradientNode
+    // The RepeatingLinearGradientNode value.
+    RepeatingLinearGradientNode
+    // The RadialGradientNode value.
+    RadialGradientNode
+    // The RepeatingRadialGradientNode value.
+    RepeatingRadialGradientNode
+    // The ConicGradientNode value.
+    ConicGradientNode
+    // The BorderNode value.
+    BorderNode
+    // The TextureNode value.
+    TextureNode
+    // The InsetShadowNode value.
+    InsetShadowNode
+    // The OutsetShadowNode value.
+    OutsetShadowNode
+    // The TransformNode value.
+    TransformNode
+    // The OpacityNode value.
+    OpacityNode
+    // The ColorMatrixNode value.
+    ColorMatrixNode
+    // The RepeatNode value.
+    RepeatNode
+    // The ClipNode value.
+    ClipNode
+    // The RoundedClipNode value.
+    RoundedClipNode
+    // The ShadowNode value.
+    ShadowNode
+    // The BlendNode value.
+    BlendNode
+    // The CrossFadeNode value.
+    CrossFadeNode
+    // The TextNode value.
+    TextNode
+    // The BlurNode value.
+    BlurNode
+    // The RenderDebugNode value.
+    RenderDebugNode
+    // The GlShaderNode value.
+    GlShaderNode
+    // The TextureScaleNode value.
+    TextureScaleNode
+    // The MaskNode value.
+    MaskNode
+    // The FillNode value.
+    FillNode
+    // The StrokeNode value.
+    StrokeNode
+    // The SubsurfaceNode value.
+    SubsurfaceNode
+    // The ComponentTransferNode value.
+    ComponentTransferNode
+    // The CopyNode value.
+    CopyNode
+    // The PasteNode value.
+    PasteNode
+    // The CompositeNode value.
+    CompositeNode
+    // The IsolationNode value.
+    IsolationNode
+    // The DisplacementNode value.
+    DisplacementNode
+    // The ArithmeticNode value.
+    ArithmeticNode
+}
+
+// Returns the native value of a RenderNodeType.
+fn RenderNodeTypeValue(value RenderNodeType) i32 {
+    match value {
+        NotARenderNode: 0
+        ContainerNode: 1
+        CairoNode: 2
+        ColorNode: 3
+        LinearGradientNode: 4
+        RepeatingLinearGradientNode: 5
+        RadialGradientNode: 6
+        RepeatingRadialGradientNode: 7
+        ConicGradientNode: 8
+        BorderNode: 9
+        TextureNode: 10
+        InsetShadowNode: 11
+        OutsetShadowNode: 12
+        TransformNode: 13
+        OpacityNode: 14
+        ColorMatrixNode: 15
+        RepeatNode: 16
+        ClipNode: 17
+        RoundedClipNode: 18
+        ShadowNode: 19
+        BlendNode: 20
+        CrossFadeNode: 21
+        TextNode: 22
+        BlurNode: 23
+        RenderDebugNode: 24
+        GlShaderNode: 25
+        TextureScaleNode: 26
+        MaskNode: 27
+        FillNode: 28
+        StrokeNode: 29
+        SubsurfaceNode: 30
+        ComponentTransferNode: 31
+        CopyNode: 32
+        PasteNode: 33
+        CompositeNode: 34
+        IsolationNode: 35
+        DisplacementNode: 36
+        ArithmeticNode: 37
+    }
+}
+
+// Returns the RenderNodeType for a native value.
+fn RenderNodeTypeFrom(value i32) RenderNodeType {
+    if value == 1 return .ContainerNode
+    if value == 2 return .CairoNode
+    if value == 3 return .ColorNode
+    if value == 4 return .LinearGradientNode
+    if value == 5 return .RepeatingLinearGradientNode
+    if value == 6 return .RadialGradientNode
+    renderNodeTypeFrom2(value)
+}
+
+fn renderNodeTypeFrom2(value i32) RenderNodeType {
+    if value == 7 return .RepeatingRadialGradientNode
+    if value == 8 return .ConicGradientNode
+    if value == 9 return .BorderNode
+    if value == 10 return .TextureNode
+    if value == 11 return .InsetShadowNode
+    if value == 12 return .OutsetShadowNode
+    renderNodeTypeFrom3(value)
+}
+
+fn renderNodeTypeFrom3(value i32) RenderNodeType {
+    if value == 13 return .TransformNode
+    if value == 14 return .OpacityNode
+    if value == 15 return .ColorMatrixNode
+    if value == 16 return .RepeatNode
+    if value == 17 return .ClipNode
+    if value == 18 return .RoundedClipNode
+    renderNodeTypeFrom4(value)
+}
+
+fn renderNodeTypeFrom4(value i32) RenderNodeType {
+    if value == 19 return .ShadowNode
+    if value == 20 return .BlendNode
+    if value == 21 return .CrossFadeNode
+    if value == 22 return .TextNode
+    if value == 23 return .BlurNode
+    if value == 24 return .RenderDebugNode
+    renderNodeTypeFrom5(value)
+}
+
+fn renderNodeTypeFrom5(value i32) RenderNodeType {
+    if value == 25 return .GlShaderNode
+    if value == 26 return .TextureScaleNode
+    if value == 27 return .MaskNode
+    if value == 28 return .FillNode
+    if value == 29 return .StrokeNode
+    if value == 30 return .SubsurfaceNode
+    renderNodeTypeFrom6(value)
+}
+
+fn renderNodeTypeFrom6(value i32) RenderNodeType {
+    if value == 31 return .ComponentTransferNode
+    if value == 32 return .CopyNode
+    if value == 33 return .PasteNode
+    if value == 34 return .CompositeNode
+    if value == 35 return .IsolationNode
+    if value == 36 return .DisplacementNode
+    renderNodeTypeFrom7(value)
+}
+
+fn renderNodeTypeFrom7(value i32) RenderNodeType {
+    if value == 37 return .ArithmeticNode
+    .NotARenderNode
+}
+
+// Renders a scene graph defined via a tree of [class@Sit.RenderNode] instances.
+contract IsRenderer extends gobject.IsObject {
+
+    // Retrieves the surface that the renderer is associated with.
+    fn GetSurface(self) Option<display.Surface> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRendererGetSurface(self.Pointer())
+            return display.SurfaceFromOptional(raw, false)
+        }
+    }
+
+    // Checks whether the renderer is realized or not.
+    fn IsRealized(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRendererIsRealized(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Creates the resources needed by the renderer.
+    fn Realize(self, surface display.IsSurface) Result<bool, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitRendererRealize(
+                self.Pointer(),
+                surface.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+
+    // Creates the resources needed by the renderer.
+    fn RealizeForDisplay(
+        self,
+        displayValue display.IsDisplay
+    ) Result<bool, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitRendererRealizeForDisplay(
+                self.Pointer(),
+                displayValue.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+
+    // Releases all the resources created by [method@Sit.Renderer.realize].
+    fn Unrealize(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitRendererUnrealize(self.Pointer())
+        }
+    }
+}
+
+// Holds one reference to a native Renderer.
+struct Renderer implements IsRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Renderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Renderer instance.
+fn RendererFrom(pointer *void, full bool) Renderer {
+    Renderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Renderer that may be null.
+//
+// SAFETY: the pointer must be null or a live Renderer.
+fn RendererFromOptional(pointer *void, full bool) Option<Renderer> {
+    if isNull(pointer) return .None
+    .Some(RendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native Renderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Renderer.
+fn RendererFromNullable(pointer *void) Renderer {
+    if isNull(pointer) return Renderer { handle = pointer }
+    RendererFrom(pointer, false)
+}
+
+// A render node repeating its single child node.
+contract IsRepeatNode extends IsRenderNode {
+
+    // Retrieves the child of @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRepeatNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native RepeatNode.
+struct RepeatNode implements IsRepeatNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRepeatNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RepeatNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RepeatNode instance.
+fn RepeatNodeFrom(pointer *void, full bool) RepeatNode {
+    if full return RepeatNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RepeatNode {
+            handle = nativeTakeRepeatNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RepeatNode.
+//
+// SAFETY: the pointer must be a live RepeatNode instance.
+fn RetainRepeatNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRepeatNode(pointer)
+    }
+}
+
+// Wraps a native RepeatNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RepeatNode.
+fn RepeatNodeFromOptional(pointer *void, full bool) Option<RepeatNode> {
+    if isNull(pointer) return .None
+    .Some(RepeatNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RepeatNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RepeatNode.
+fn RepeatNodeFromNullable(pointer *void) RepeatNode {
+    if isNull(pointer) return RepeatNode { handle = pointer }
+    RepeatNodeFrom(pointer, false)
+}
+
+// A render node for a repeating linear gradient.
+contract IsRepeatingLinearGradientNode extends IsRenderNode {
+}
+
+// Holds one reference to a native RepeatingLinearGradientNode.
+struct RepeatingLinearGradientNode implements IsRepeatingLinearGradientNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRepeatingLinearGradientNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RepeatingLinearGradientNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RepeatingLinearGradientNode instance.
+fn RepeatingLinearGradientNodeFrom(
+    pointer *void,
+    full bool
+) RepeatingLinearGradientNode {
+    if full return RepeatingLinearGradientNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RepeatingLinearGradientNode {
+            handle = nativeTakeRepeatingLinearGradientNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RepeatingLinearGradientNode.
+//
+// SAFETY: the pointer must be a live RepeatingLinearGradientNode instance.
+fn RetainRepeatingLinearGradientNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRepeatingLinearGradientNode(pointer)
+    }
+}
+
+// Wraps a native RepeatingLinearGradientNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RepeatingLinearGradientNode.
+fn RepeatingLinearGradientNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<RepeatingLinearGradientNode> {
+    if isNull(pointer) return .None
+    .Some(RepeatingLinearGradientNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RepeatingLinearGradientNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RepeatingLinearGradientNode.
+fn RepeatingLinearGradientNodeFromNullable(
+    pointer *void
+) RepeatingLinearGradientNode {
+    if isNull(pointer) return RepeatingLinearGradientNode { handle = pointer }
+    RepeatingLinearGradientNodeFrom(pointer, false)
+}
+
+// A render node for a repeating radial gradient.
+contract IsRepeatingRadialGradientNode extends IsRenderNode {
+}
+
+// Holds one reference to a native RepeatingRadialGradientNode.
+struct RepeatingRadialGradientNode implements IsRepeatingRadialGradientNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRepeatingRadialGradientNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RepeatingRadialGradientNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RepeatingRadialGradientNode instance.
+fn RepeatingRadialGradientNodeFrom(
+    pointer *void,
+    full bool
+) RepeatingRadialGradientNode {
+    if full return RepeatingRadialGradientNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RepeatingRadialGradientNode {
+            handle = nativeTakeRepeatingRadialGradientNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RepeatingRadialGradientNode.
+//
+// SAFETY: the pointer must be a live RepeatingRadialGradientNode instance.
+fn RetainRepeatingRadialGradientNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRepeatingRadialGradientNode(pointer)
+    }
+}
+
+// Wraps a native RepeatingRadialGradientNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RepeatingRadialGradientNode.
+fn RepeatingRadialGradientNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<RepeatingRadialGradientNode> {
+    if isNull(pointer) return .None
+    .Some(RepeatingRadialGradientNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RepeatingRadialGradientNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RepeatingRadialGradientNode.
+fn RepeatingRadialGradientNodeFromNullable(
+    pointer *void
+) RepeatingRadialGradientNode {
+    if isNull(pointer) return RepeatingRadialGradientNode { handle = pointer }
+    RepeatingRadialGradientNodeFrom(pointer, false)
+}
+
+// A render node applying a rounded rectangle clip to its single child.
+contract IsRoundedClipNode extends IsRenderNode {
+
+    // Gets the child node that is getting clipped by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitRoundedClipNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native RoundedClipNode.
+struct RoundedClipNode implements IsRoundedClipNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRoundedClipNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native RoundedClipNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live RoundedClipNode instance.
+fn RoundedClipNodeFrom(pointer *void, full bool) RoundedClipNode {
+    if full return RoundedClipNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return RoundedClipNode {
+            handle = nativeTakeRoundedClipNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native RoundedClipNode.
+//
+// SAFETY: the pointer must be a live RoundedClipNode instance.
+fn RetainRoundedClipNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRoundedClipNode(pointer)
+    }
+}
+
+// Wraps a native RoundedClipNode that may be null.
+//
+// SAFETY: the pointer must be null or a live RoundedClipNode.
+fn RoundedClipNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<RoundedClipNode> {
+    if isNull(pointer) return .None
+    .Some(RoundedClipNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native RoundedClipNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live RoundedClipNode.
+fn RoundedClipNodeFromNullable(pointer *void) RoundedClipNode {
+    if isNull(pointer) return RoundedClipNode { handle = pointer }
+    RoundedClipNodeFrom(pointer, false)
+}
+
+// The filters used when scaling texture data.
+enum ScalingFilter {
+    // The Linear value.
+    Linear
+    // The Nearest value.
+    Nearest
+    // The Trilinear value.
+    Trilinear
+}
+
+// Returns the native value of a ScalingFilter.
+fn ScalingFilterValue(value ScalingFilter) i32 {
+    match value {
+        Linear: 0
+        Nearest: 1
+        Trilinear: 2
+    }
+}
+
+// Returns the ScalingFilter for a native value.
+fn ScalingFilterFrom(value i32) ScalingFilter {
+    if value == 1 return .Nearest
+    if value == 2 return .Trilinear
+    .Linear
+}
+
+// Errors that can happen during (de)serialization.
+enum SerializationError {
+    // The UnsupportedFormat value.
+    UnsupportedFormat
+    // The UnsupportedVersion value.
+    UnsupportedVersion
+    // The InvalidData value.
+    InvalidData
+}
+
+// Returns the native value of a SerializationError.
+fn SerializationErrorValue(value SerializationError) i32 {
+    match value {
+        UnsupportedFormat: 0
+        UnsupportedVersion: 1
+        InvalidData: 2
+    }
+}
+
+// Returns the SerializationError for a native value.
+fn SerializationErrorFrom(value i32) SerializationError {
+    if value == 1 return .UnsupportedVersion
+    if value == 2 return .InvalidData
+    .UnsupportedFormat
+}
+
+// A render node drawing one or more shadows behind its single child node.
+contract IsShadowNode extends IsRenderNode {
+
+    // Retrieves the child `SitRenderNode` of the shadow @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitShadowNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the number of shadows in the @node.
+    fn GetNShadows(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitShadowNodeGetNShadows(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native ShadowNode.
+struct ShadowNode implements IsShadowNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseShadowNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native ShadowNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ShadowNode instance.
+fn ShadowNodeFrom(pointer *void, full bool) ShadowNode {
+    if full return ShadowNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ShadowNode {
+            handle = nativeTakeShadowNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ShadowNode.
+//
+// SAFETY: the pointer must be a live ShadowNode instance.
+fn RetainShadowNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeShadowNode(pointer)
+    }
+}
+
+// Wraps a native ShadowNode that may be null.
+//
+// SAFETY: the pointer must be null or a live ShadowNode.
+fn ShadowNodeFromOptional(pointer *void, full bool) Option<ShadowNode> {
+    if isNull(pointer) return .None
+    .Some(ShadowNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native ShadowNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ShadowNode.
+fn ShadowNodeFromNullable(pointer *void) ShadowNode {
+    if isNull(pointer) return ShadowNode { handle = pointer }
+    ShadowNodeFrom(pointer, false)
+}
+
+// Assists in creating [class@Sit.RenderNode]s for widgets.
+contract IsSnapshot extends display.IsSnapshotBase {
+
+    // Appends @node to the current render node of @snapshot, without changing
+    // the current node.
+    fn AppendNode(self, node IsRenderNode) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotAppendNode(self.Pointer(), node.Pointer())
+        }
+    }
+
+    // Applies a perspective projection transform.
+    fn Perspective(self, depth f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPerspective(self.Pointer(), depth)
+        }
+    }
+
+    // Blends together two images with the given blend mode.
+    fn PushBlend(self, blendMode BlendMode) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushBlend(
+                self.Pointer(),
+                BlendModeValue(blendMode)
+            )
+        }
+    }
+
+    // Until the first call to [method@Sit.Snapshot.pop], the mask image for the
+    // mask operation will be recorded.
+    fn PushComposite(self, op PorterDuff) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushComposite(self.Pointer(), PorterDuffValue(op))
+        }
+    }
+
+    // Stores the current rendering state for later pasting via
+    // [method@Sit.Snapshot.append_paste].
+    fn PushCopy(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushCopy(self.Pointer())
+        }
+    }
+
+    // Snapshots a cross-fade operation between two images with the given
+    // @progress.
+    fn PushCrossFade(self, progress f64) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushCrossFade(self.Pointer(), progress)
+        }
+    }
+
+    // Isolates the following drawing operations from previous ones.
+    fn PushIsolation(self, features u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushIsolation(self.Pointer(), features)
+        }
+    }
+
+    // Until the first call to [method@Sit.Snapshot.pop], the mask image for the
+    // mask operation will be recorded.
+    fn PushMask(self, maskMode MaskMode) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushMask(self.Pointer(), MaskModeValue(maskMode))
+        }
+    }
+
+    // Scales @snapshot's coordinate system by the given factors.
+    fn Scale3d(self, factorX f32, factorY f32, factorZ f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotScale3d(self.Pointer(), factorX, factorY, factorZ)
+        }
+    }
+
+    // Returns the render node that was constructed by @snapshot.
+    fn ToNode(self) Option<RenderNode> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSnapshotToNode(self.Pointer())
+            return RenderNodeFromOptional(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native Snapshot.
+struct Snapshot implements IsSnapshot {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Snapshot, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Snapshot instance.
+fn SnapshotFrom(pointer *void, full bool) Snapshot {
+    Snapshot { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Snapshot that may be null.
+//
+// SAFETY: the pointer must be null or a live Snapshot.
+fn SnapshotFromOptional(pointer *void, full bool) Option<Snapshot> {
+    if isNull(pointer) return .None
+    .Some(SnapshotFrom(pointer, full))
+}
+
+// Wraps a borrowed native Snapshot that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Snapshot.
+fn SnapshotFromNullable(pointer *void) Snapshot {
+    if isNull(pointer) return Snapshot { handle = pointer }
+    SnapshotFrom(pointer, false)
+}
+
+// A render node that will fill the area determined by stroking the the given
+// [struct@Sit.Path] using the [struct@Sit.Stroke] attributes.
+contract IsStrokeNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native StrokeNode.
+struct StrokeNode implements IsStrokeNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseStrokeNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native StrokeNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live StrokeNode instance.
+fn StrokeNodeFrom(pointer *void, full bool) StrokeNode {
+    if full return StrokeNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return StrokeNode {
+            handle = nativeTakeStrokeNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native StrokeNode.
+//
+// SAFETY: the pointer must be a live StrokeNode instance.
+fn RetainStrokeNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeStrokeNode(pointer)
+    }
+}
+
+// Wraps a native StrokeNode that may be null.
+//
+// SAFETY: the pointer must be null or a live StrokeNode.
+fn StrokeNodeFromOptional(pointer *void, full bool) Option<StrokeNode> {
+    if isNull(pointer) return .None
+    .Some(StrokeNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native StrokeNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live StrokeNode.
+fn StrokeNodeFromNullable(pointer *void) StrokeNode {
+    if isNull(pointer) return StrokeNode { handle = pointer }
+    StrokeNodeFrom(pointer, false)
+}
+
+// A render node that potentially diverts a part of the scene graph to a
+// subsurface.
+contract IsSubsurfaceNode extends IsRenderNode {
+
+    // Gets the child node that is getting drawn by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSubsurfaceNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native SubsurfaceNode.
+struct SubsurfaceNode implements IsSubsurfaceNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseSubsurfaceNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native SubsurfaceNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SubsurfaceNode instance.
+fn SubsurfaceNodeFrom(pointer *void, full bool) SubsurfaceNode {
+    if full return SubsurfaceNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return SubsurfaceNode {
+            handle = nativeTakeSubsurfaceNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native SubsurfaceNode.
+//
+// SAFETY: the pointer must be a live SubsurfaceNode instance.
+fn RetainSubsurfaceNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeSubsurfaceNode(pointer)
+    }
+}
+
+// Wraps a native SubsurfaceNode that may be null.
+//
+// SAFETY: the pointer must be null or a live SubsurfaceNode.
+fn SubsurfaceNodeFromOptional(pointer *void, full bool) Option<SubsurfaceNode> {
+    if isNull(pointer) return .None
+    .Some(SubsurfaceNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native SubsurfaceNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SubsurfaceNode.
+fn SubsurfaceNodeFromNullable(pointer *void) SubsurfaceNode {
+    if isNull(pointer) return SubsurfaceNode { handle = pointer }
+    SubsurfaceNodeFrom(pointer, false)
+}
+
+// A paintable implementation that renders SVG, with animations.
+contract IsSvg extends
+gobject.IsObject,
+display.IsPaintable,
+IsSymbolicPaintable {
+
+    // Returns the currently enabled features.
+    fn GetFeatures(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSvgGetFeatures(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the current state of the paintable.
+    fn GetState(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSvgGetState(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the value of the weight property.
+    fn GetWeight(self) f64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSvgGetWeight(self.Pointer())
+            return raw
+        }
+    }
+
+    // Loads SVG content into an existing SVG paintable.
+    fn LoadFromResource(self, path String) void {
+        const pathText = glib.NewCText(path)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgLoadFromResource(self.Pointer(), pathText.Pointer())
+        }
+    }
+
+    // Stop any playing animations and state transitions.
+    fn Pause(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgPause(self.Pointer())
+        }
+    }
+
+    // Start playing animations and state transitions.
+    fn Play(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgPlay(self.Pointer())
+        }
+    }
+
+    // Enables or disables features of the SVG paintable.
+    fn SetFeatures(self, features u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgSetFeatures(self.Pointer(), features)
+        }
+    }
+
+    // Sets a frame clock.
+    fn SetFrameClock(self, clock display.IsFrameClock) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgSetFrameClock(self.Pointer(), clock.Pointer())
+        }
+    }
+
+    // Sets the state of the paintable.
+    fn SetState(self, state u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgSetState(self.Pointer(), state)
+        }
+    }
+
+    // Sets the weight that is used when rendering.
+    fn SetWeight(self, weight f64) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSvgSetWeight(self.Pointer(), weight)
+        }
+    }
+
+    // Serializes the paintable, and saves the result to a file.
+    fn WriteToFile(self, filename String) Result<bool, glib.Error> {
+        const filenameText = glib.NewCText(filename)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitSvgWriteToFile(
+                self.Pointer(),
+                filenameText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+}
+
+// Holds one reference to a native Svg.
+struct Svg implements IsSvg {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Svg, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Svg instance.
+fn SvgFrom(pointer *void, full bool) Svg {
+    Svg { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Svg that may be null.
+//
+// SAFETY: the pointer must be null or a live Svg.
+fn SvgFromOptional(pointer *void, full bool) Option<Svg> {
+    if isNull(pointer) return .None
+    .Some(SvgFrom(pointer, full))
+}
+
+// Wraps a borrowed native Svg that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Svg.
+fn SvgFromNullable(pointer *void) Svg {
+    if isNull(pointer) return Svg { handle = pointer }
+    SvgFrom(pointer, false)
+}
+
+// Error codes in the `SIT_SVG_ERROR` domain for errors that happen during
+// parsing or rendering of SVG.
+enum SvgError {
+    // The InvalidSyntax value.
+    InvalidSyntax
+    // The InvalidElement value.
+    InvalidElement
+    // The InvalidAttribute value.
+    InvalidAttribute
+    // The MissingAttribute value.
+    MissingAttribute
+    // The InvalidReference value.
+    InvalidReference
+    // The FailedUpdate value.
+    FailedUpdate
+    // The FailedRendering value.
+    FailedRendering
+    // The IgnoredElement value.
+    IgnoredElement
+    // The LimitsExceeded value.
+    LimitsExceeded
+    // The NotImplemented value.
+    NotImplemented
+}
+
+// Returns the native value of a SvgError.
+fn SvgErrorValue(value SvgError) i32 {
+    match value {
+        InvalidSyntax: 0
+        InvalidElement: 1
+        InvalidAttribute: 2
+        MissingAttribute: 3
+        InvalidReference: 4
+        FailedUpdate: 5
+        FailedRendering: 6
+        IgnoredElement: 7
+        LimitsExceeded: 8
+        NotImplemented: 9
+    }
+}
+
+// Returns the SvgError for a native value.
+fn SvgErrorFrom(value i32) SvgError {
+    if value == 1 return .InvalidElement
+    if value == 2 return .InvalidAttribute
+    if value == 3 return .MissingAttribute
+    if value == 4 return .InvalidReference
+    if value == 5 return .FailedUpdate
+    if value == 6 return .FailedRendering
+    svgErrorFrom2(value)
+}
+
+fn svgErrorFrom2(value i32) SvgError {
+    if value == 7 return .IgnoredElement
+    if value == 8 return .LimitsExceeded
+    if value == 9 return .NotImplemented
+    .InvalidSyntax
+}
+
+// The Animations flag of SvgFeatures.
+fn SvgFeaturesAnimations() u32 {
+    1
+}
+
+// The SystemResources flag of SvgFeatures.
+fn SvgFeaturesSystemResources() u32 {
+    2
+}
+
+// The ExternalResources flag of SvgFeatures.
+fn SvgFeaturesExternalResources() u32 {
+    4
+}
+
+// The Extensions flag of SvgFeatures.
+fn SvgFeaturesExtensions() u32 {
+    8
+}
+
+// The TraditionalSymbolic flag of SvgFeatures.
+fn SvgFeaturesTraditionalSymbolic() u32 {
+    16
+}
+
+// The indexes of colors passed to symbolic color rendering, such as
+// [vfunc@Sit.SymbolicPaintable.snapshot_symbolic].
+enum SymbolicColor {
+    // The Foreground value.
+    Foreground
+    // The Error value.
+    Error
+    // The Warning value.
+    Warning
+    // The Success value.
+    Success
+    // The Accent value.
+    Accent
+}
+
+// Returns the native value of a SymbolicColor.
+fn SymbolicColorValue(value SymbolicColor) i32 {
+    match value {
+        Foreground: 0
+        Error: 1
+        Warning: 2
+        Success: 3
+        Accent: 4
+    }
+}
+
+// Returns the SymbolicColor for a native value.
+fn SymbolicColorFrom(value i32) SymbolicColor {
+    if value == 1 return .Error
+    if value == 2 return .Warning
+    if value == 3 return .Success
+    if value == 4 return .Accent
+    .Foreground
+}
+
+// An interface that supports symbolic colors in paintables.
+contract IsSymbolicPaintable extends gobject.IsObject {
+}
+
+// Holds one reference to a native SymbolicPaintable.
+struct SymbolicPaintable implements IsSymbolicPaintable {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native SymbolicPaintable, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SymbolicPaintable instance.
+fn SymbolicPaintableFrom(pointer *void, full bool) SymbolicPaintable {
+    SymbolicPaintable { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native SymbolicPaintable that may be null.
+//
+// SAFETY: the pointer must be null or a live SymbolicPaintable.
+fn SymbolicPaintableFromOptional(
+    pointer *void,
+    full bool
+) Option<SymbolicPaintable> {
+    if isNull(pointer) return .None
+    .Some(SymbolicPaintableFrom(pointer, full))
+}
+
+// Wraps a borrowed native SymbolicPaintable that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SymbolicPaintable.
+fn SymbolicPaintableFromNullable(pointer *void) SymbolicPaintable {
+    if isNull(pointer) return SymbolicPaintable { handle = pointer }
+    SymbolicPaintableFrom(pointer, false)
+}
+
+// A render node drawing a set of glyphs.
+contract IsTextNode extends IsRenderNode {
+
+    // Retrieves the number of glyphs in the text node.
+    fn GetNumGlyphs(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextNodeGetNumGlyphs(self.Pointer())
+            return raw
+        }
+    }
+
+    // Checks whether the text @node has color glyphs.
+    fn HasColorGlyphs(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextNodeHasColorGlyphs(self.Pointer())
+            return raw != 0
+        }
+    }
+}
+
+// Holds one reference to a native TextNode.
+struct TextNode implements IsTextNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTextNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native TextNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TextNode instance.
+fn TextNodeFrom(pointer *void, full bool) TextNode {
+    if full return TextNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TextNode {
+            handle = nativeTakeTextNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TextNode.
+//
+// SAFETY: the pointer must be a live TextNode instance.
+fn RetainTextNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTextNode(pointer)
+    }
+}
+
+// Wraps a native TextNode that may be null.
+//
+// SAFETY: the pointer must be null or a live TextNode.
+fn TextNodeFromOptional(pointer *void, full bool) Option<TextNode> {
+    if isNull(pointer) return .None
+    .Some(TextNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native TextNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TextNode.
+fn TextNodeFromNullable(pointer *void) TextNode {
+    if isNull(pointer) return TextNode { handle = pointer }
+    TextNodeFrom(pointer, false)
+}
+
+// A render node for a `SitTexture`.
+contract IsTextureNode extends IsRenderNode {
+
+    // Retrieves the `SitTexture` used when creating this `SitRenderNode`.
+    fn GetTexture(self) display.Texture {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureNodeGetTexture(self.Pointer())
+            return display.TextureFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native TextureNode.
+struct TextureNode implements IsTextureNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTextureNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native TextureNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TextureNode instance.
+fn TextureNodeFrom(pointer *void, full bool) TextureNode {
+    if full return TextureNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TextureNode {
+            handle = nativeTakeTextureNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TextureNode.
+//
+// SAFETY: the pointer must be a live TextureNode instance.
+fn RetainTextureNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTextureNode(pointer)
+    }
+}
+
+// Wraps a native TextureNode that may be null.
+//
+// SAFETY: the pointer must be null or a live TextureNode.
+fn TextureNodeFromOptional(pointer *void, full bool) Option<TextureNode> {
+    if isNull(pointer) return .None
+    .Some(TextureNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native TextureNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TextureNode.
+fn TextureNodeFromNullable(pointer *void) TextureNode {
+    if isNull(pointer) return TextureNode { handle = pointer }
+    TextureNodeFrom(pointer, false)
+}
+
+// A render node for a `SitTexture`, with control over scaling.
+contract IsTextureScaleNode extends IsRenderNode {
+
+    // Retrieves the `SitScalingFilter` used when creating this `SitRenderNode`.
+    fn GetFilter(self) ScalingFilter {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureScaleNodeGetFilter(self.Pointer())
+            return ScalingFilterFrom(raw)
+        }
+    }
+
+    // Retrieves the `SitTexture` used when creating this `SitRenderNode`.
+    fn GetTexture(self) display.Texture {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureScaleNodeGetTexture(self.Pointer())
+            return display.TextureFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native TextureScaleNode.
+struct TextureScaleNode implements IsTextureScaleNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTextureScaleNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native TextureScaleNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TextureScaleNode instance.
+fn TextureScaleNodeFrom(pointer *void, full bool) TextureScaleNode {
+    if full return TextureScaleNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TextureScaleNode {
+            handle = nativeTakeTextureScaleNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TextureScaleNode.
+//
+// SAFETY: the pointer must be a live TextureScaleNode instance.
+fn RetainTextureScaleNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTextureScaleNode(pointer)
+    }
+}
+
+// Wraps a native TextureScaleNode that may be null.
+//
+// SAFETY: the pointer must be null or a live TextureScaleNode.
+fn TextureScaleNodeFromOptional(
+    pointer *void,
+    full bool
+) Option<TextureScaleNode> {
+    if isNull(pointer) return .None
+    .Some(TextureScaleNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native TextureScaleNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TextureScaleNode.
+fn TextureScaleNodeFromNullable(pointer *void) TextureScaleNode {
+    if isNull(pointer) return TextureScaleNode { handle = pointer }
+    TextureScaleNodeFrom(pointer, false)
+}
+
+// The categories of matrices relevant for SIT and SIT.
+enum TransformCategory {
+    // The Unknown value.
+    Unknown
+    // The Any value.
+    Any
+    // The Value3d value.
+    Value3d
+    // The Value2d value.
+    Value2d
+    // The Value2dAffine value.
+    Value2dAffine
+    // The Value2dTranslate value.
+    Value2dTranslate
+    // The Identity value.
+    Identity
+}
+
+// Returns the native value of a TransformCategory.
+fn TransformCategoryValue(value TransformCategory) i32 {
+    match value {
+        Unknown: 0
+        Any: 1
+        Value3d: 2
+        Value2d: 3
+        Value2dAffine: 4
+        Value2dTranslate: 5
+        Identity: 6
+    }
+}
+
+// Returns the TransformCategory for a native value.
+fn TransformCategoryFrom(value i32) TransformCategory {
+    if value == 1 return .Any
+    if value == 2 return .Value3d
+    if value == 3 return .Value2d
+    if value == 4 return .Value2dAffine
+    if value == 5 return .Value2dTranslate
+    if value == 6 return .Identity
+    .Unknown
+}
+
+// A render node applying a `SitTransform` to its single child node.
+contract IsTransformNode extends IsRenderNode {
+
+    // Gets the child node that is getting transformed by the given @node.
+    fn GetChild(self) RenderNode {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformNodeGetChild(self.Pointer())
+            return RenderNodeFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native TransformNode.
+struct TransformNode implements IsTransformNode {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTransformNode(self.handle)
+        }
+    }
+}
+
+// Wraps a native TransformNode, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TransformNode instance.
+fn TransformNodeFrom(pointer *void, full bool) TransformNode {
+    if full return TransformNode { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TransformNode {
+            handle = nativeTakeTransformNode(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TransformNode.
+//
+// SAFETY: the pointer must be a live TransformNode instance.
+fn RetainTransformNode(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTransformNode(pointer)
+    }
+}
+
+// Wraps a native TransformNode that may be null.
+//
+// SAFETY: the pointer must be null or a live TransformNode.
+fn TransformNodeFromOptional(pointer *void, full bool) Option<TransformNode> {
+    if isNull(pointer) return .None
+    .Some(TransformNodeFrom(pointer, full))
+}
+
+// Wraps a borrowed native TransformNode that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TransformNode.
+fn TransformNodeFromNullable(pointer *void) TransformNode {
+    if isNull(pointer) return TransformNode { handle = pointer }
+    TransformNodeFrom(pointer, false)
+}
+
+// Renders a SIT rendernode tree with Vulkan.
+contract IsVulkanRenderer extends IsRenderer {
+}
+
+// Holds one reference to a native VulkanRenderer.
+struct VulkanRenderer implements IsVulkanRenderer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native VulkanRenderer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live VulkanRenderer instance.
+fn VulkanRendererFrom(pointer *void, full bool) VulkanRenderer {
+    VulkanRenderer { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native VulkanRenderer that may be null.
+//
+// SAFETY: the pointer must be null or a live VulkanRenderer.
+fn VulkanRendererFromOptional(pointer *void, full bool) Option<VulkanRenderer> {
+    if isNull(pointer) return .None
+    .Some(VulkanRendererFrom(pointer, full))
+}
+
+// Wraps a borrowed native VulkanRenderer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live VulkanRenderer.
+fn VulkanRendererFromNullable(pointer *void) VulkanRenderer {
+    if isNull(pointer) return VulkanRenderer { handle = pointer }
+    VulkanRendererFrom(pointer, false)
+}
+
+// Creates a `SitRenderNode` that will use @blend_mode to blend the @top node
+// onto the @bottom node.
+fn NewBlendNode(
+    bottom IsRenderNode,
+    top IsRenderNode,
+    blendMode BlendMode
+) BlendNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitBlendNodeNew(
+            bottom.Pointer(),
+            top.Pointer(),
+            BlendModeValue(blendMode)
+        )
+        return BlendNodeFrom(raw, true)
+    }
+}
+
+// Creates a render node that blurs the child.
+fn NewBlurNode(child IsRenderNode, radius f32) BlurNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitBlurNodeNew(child.Pointer(), radius)
+        return BlurNodeFrom(raw, true)
+    }
+}
+
+// Creates a new Cairo renderer.
+fn NewCairoRenderer() CairoRenderer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitCairoRendererNew()
+        return CairoRendererFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will composite the child onto the background
+// with the given operator wherever the mask is set.
+fn NewCompositeNode(
+    child IsRenderNode,
+    mask IsRenderNode,
+    op PorterDuff
+) CompositeNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitCompositeNodeNew(
+            child.Pointer(),
+            mask.Pointer(),
+            PorterDuffValue(op)
+        )
+        return CompositeNodeFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that copies the current rendering canvas for
+// playback by paste nodes that are part of the child.
+fn NewCopyNode(child IsRenderNode) CopyNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitCopyNodeNew(child.Pointer())
+        return CopyNodeFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will do a cross-fade between @start and @end.
+fn NewCrossFadeNode(
+    start IsRenderNode,
+    end IsRenderNode,
+    progress f32
+) CrossFadeNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitCrossFadeNodeNew(
+            start.Pointer(),
+            end.Pointer(),
+            progress
+        )
+        return CrossFadeNodeFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will add debug information about the given
+// @child.
+fn NewDebugNode(child IsRenderNode, message String) DebugNode {
+    const messageText = glib.NewCText(message)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitDebugNodeNew(
+            child.Pointer(),
+            glib.DuplicateText(messageText.Pointer())
+        )
+        return DebugNodeFrom(raw, true)
+    }
+}
+
+// Creates an instance of the GL renderer.
+fn NewGLRenderer() GLRenderer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitGlRendererNew()
+        return GLRendererFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that isolates the drawing operations of the child
+// from surrounding ones.
+fn NewIsolationNode(child IsRenderNode, isolations u32) IsolationNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitIsolationNodeNew(child.Pointer(), isolations)
+        return IsolationNodeFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will mask a given node by another.
+fn NewMaskNode(
+    source IsRenderNode,
+    mask IsRenderNode,
+    maskMode MaskMode
+) MaskNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitMaskNodeNew(
+            source.Pointer(),
+            mask.Pointer(),
+            MaskModeValue(maskMode)
+        )
+        return MaskNodeFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will drawn the @child with reduced @opacity.
+fn NewOpacityNode(child IsRenderNode, opacity f32) OpacityNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitOpacityNodeNew(child.Pointer(), opacity)
+        return OpacityNodeFrom(raw, true)
+    }
+}
+
+// Creates an appropriate `SitRenderer` instance for the given surface.
+fn NewRendererForSurface(surface display.IsSurface) Renderer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitRendererNewForSurface(surface.Pointer())
+        return RendererFrom(raw, true)
+    }
+}
+
+// Creates a new `SitSnapshot`.
+fn NewSnapshot() Snapshot {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSnapshotNew()
+        return SnapshotFrom(raw, true)
+    }
+}
+
+// Creates a new, empty SVG paintable.
+fn NewSvg() Svg {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSvgNew()
+        return SvgFrom(raw, true)
+    }
+}
+
+// Parses the SVG data in the resource and creates a paintable.
+fn NewSvgFromResource(path String) Svg {
+    const pathText = glib.NewCText(path)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSvgNewFromResource(pathText.Pointer())
+        return SvgFrom(raw, true)
+    }
+}
+
+// Creates a new Vulkan renderer.
+fn NewVulkanRenderer() VulkanRenderer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitVulkanRendererNew()
+        return VulkanRendererFrom(raw, true)
+    }
+}
+
+extern c fn nativeSitBlendNodeGetBlendMode(
+    p0 *void
+) i32 as sit_blend_node_get_blend_mode
+
+extern c fn nativeSitBlendNodeGetBottomChild(
+    p0 *void
+) *void as sit_blend_node_get_bottom_child
+
+extern c fn nativeSitBlendNodeGetTopChild(
+    p0 *void
+) *void as sit_blend_node_get_top_child
+
+extern c fn nativeTakeBlendNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseBlendNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitBlurNodeGetChild(p0 *void) *void as sit_blur_node_get_child
+
+extern c fn nativeSitBlurNodeGetRadius(p0 *void) f32 as sit_blur_node_get_radius
+
+extern c fn nativeTakeBlurNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseBlurNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTakeBorderNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseBorderNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTakeCairoNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseCairoNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitClipNodeGetChild(p0 *void) *void as sit_clip_node_get_child
+
+extern c fn nativeTakeClipNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseClipNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitColorMatrixNodeGetChild(
+    p0 *void
+) *void as sit_color_matrix_node_get_child
+
+extern c fn nativeTakeColorMatrixNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseColorMatrixNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTakeColorNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseColorNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitComponentTransferNodeGetChild(
+    p0 *void
+) *void as sit_component_transfer_node_get_child
+
+extern c fn nativeTakeComponentTransferNode(
+    p0 *void
+) *void as sit_render_node_ref
+
+extern c fn nativeReleaseComponentTransferNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitCompositeNodeGetChild(
+    p0 *void
+) *void as sit_composite_node_get_child
+
+extern c fn nativeSitCompositeNodeGetMask(
+    p0 *void
+) *void as sit_composite_node_get_mask
+
+extern c fn nativeSitCompositeNodeGetOperator(
+    p0 *void
+) i32 as sit_composite_node_get_operator
+
+extern c fn nativeTakeCompositeNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseCompositeNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitConicGradientNodeGetAngle(
+    p0 *void
+) f32 as sit_conic_gradient_node_get_angle
+
+extern c fn nativeSitConicGradientNodeGetNColorStops(
+    p0 *void
+) usize as sit_conic_gradient_node_get_n_color_stops
+
+extern c fn nativeSitConicGradientNodeGetRotation(
+    p0 *void
+) f32 as sit_conic_gradient_node_get_rotation
+
+extern c fn nativeTakeConicGradientNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseConicGradientNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitContainerNodeGetChild(
+    p0 *void,
+    p1 u32
+) *void as sit_container_node_get_child
+
+extern c fn nativeSitContainerNodeGetNChildren(
+    p0 *void
+) u32 as sit_container_node_get_n_children
+
+extern c fn nativeTakeContainerNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseContainerNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitCopyNodeGetChild(p0 *void) *void as sit_copy_node_get_child
+
+extern c fn nativeTakeCopyNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseCopyNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitCrossFadeNodeGetEndChild(
+    p0 *void
+) *void as sit_cross_fade_node_get_end_child
+
+extern c fn nativeSitCrossFadeNodeGetProgress(
+    p0 *void
+) f32 as sit_cross_fade_node_get_progress
+
+extern c fn nativeSitCrossFadeNodeGetStartChild(
+    p0 *void
+) *void as sit_cross_fade_node_get_start_child
+
+extern c fn nativeTakeCrossFadeNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseCrossFadeNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitDebugNodeGetChild(
+    p0 *void
+) *void as sit_debug_node_get_child
+
+extern c fn nativeSitDebugNodeGetMessage(
+    p0 *void
+) *const u8 as sit_debug_node_get_message
+
+extern c fn nativeTakeDebugNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseDebugNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitFillNodeGetChild(p0 *void) *void as sit_fill_node_get_child
+
+extern c fn nativeSitFillNodeGetFillRule(
+    p0 *void
+) i32 as sit_fill_node_get_fill_rule
+
+extern c fn nativeTakeFillNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseFillNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTakeGLShaderNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseGLShaderNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitInsetShadowNodeGetBlurRadius(
+    p0 *void
+) f32 as sit_inset_shadow_node_get_blur_radius
+
+extern c fn nativeSitInsetShadowNodeGetDx(
+    p0 *void
+) f32 as sit_inset_shadow_node_get_dx
+
+extern c fn nativeSitInsetShadowNodeGetDy(
+    p0 *void
+) f32 as sit_inset_shadow_node_get_dy
+
+extern c fn nativeSitInsetShadowNodeGetSpread(
+    p0 *void
+) f32 as sit_inset_shadow_node_get_spread
+
+extern c fn nativeTakeInsetShadowNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseInsetShadowNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitIsolationNodeGetChild(
+    p0 *void
+) *void as sit_isolation_node_get_child
+
+extern c fn nativeSitIsolationNodeGetIsolations(
+    p0 *void
+) u32 as sit_isolation_node_get_isolations
+
+extern c fn nativeTakeIsolationNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseIsolationNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitLinearGradientNodeGetNColorStops(
+    p0 *void
+) usize as sit_linear_gradient_node_get_n_color_stops
+
+extern c fn nativeTakeLinearGradientNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseLinearGradientNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitMaskNodeGetMask(p0 *void) *void as sit_mask_node_get_mask
+
+extern c fn nativeSitMaskNodeGetMaskMode(
+    p0 *void
+) i32 as sit_mask_node_get_mask_mode
+
+extern c fn nativeSitMaskNodeGetSource(
+    p0 *void
+) *void as sit_mask_node_get_source
+
+extern c fn nativeTakeMaskNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseMaskNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitOpacityNodeGetChild(
+    p0 *void
+) *void as sit_opacity_node_get_child
+
+extern c fn nativeSitOpacityNodeGetOpacity(
+    p0 *void
+) f32 as sit_opacity_node_get_opacity
+
+extern c fn nativeTakeOpacityNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseOpacityNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitOutsetShadowNodeGetBlurRadius(
+    p0 *void
+) f32 as sit_outset_shadow_node_get_blur_radius
+
+extern c fn nativeSitOutsetShadowNodeGetDx(
+    p0 *void
+) f32 as sit_outset_shadow_node_get_dx
+
+extern c fn nativeSitOutsetShadowNodeGetDy(
+    p0 *void
+) f32 as sit_outset_shadow_node_get_dy
+
+extern c fn nativeSitOutsetShadowNodeGetSpread(
+    p0 *void
+) f32 as sit_outset_shadow_node_get_spread
+
+extern c fn nativeTakeOutsetShadowNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseOutsetShadowNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitPasteNodeGetDepth(
+    p0 *void
+) usize as sit_paste_node_get_depth
+
+extern c fn nativeTakePasteNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleasePasteNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitRadialGradientNodeGetEnd(
+    p0 *void
+) f32 as sit_radial_gradient_node_get_end
+
+extern c fn nativeSitRadialGradientNodeGetHradius(
+    p0 *void
+) f32 as sit_radial_gradient_node_get_hradius
+
+extern c fn nativeSitRadialGradientNodeGetNColorStops(
+    p0 *void
+) usize as sit_radial_gradient_node_get_n_color_stops
+
+extern c fn nativeSitRadialGradientNodeGetStart(
+    p0 *void
+) f32 as sit_radial_gradient_node_get_start
+
+extern c fn nativeSitRadialGradientNodeGetVradius(
+    p0 *void
+) f32 as sit_radial_gradient_node_get_vradius
+
+extern c fn nativeTakeRadialGradientNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRadialGradientNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitRenderNodeGetNodeType(
+    p0 *void
+) i32 as sit_render_node_get_node_type
+
+extern c fn nativeSitRenderNodeRef(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeSitRenderNodeUnref(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitRenderNodeWriteToFile(
+    p0 *void,
+    p1 *const u8,
+    error **void
+) i32 as sit_render_node_write_to_file
+
+extern c fn nativeTakeRenderNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRenderNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitRendererGetSurface(
+    p0 *void
+) *void as sit_renderer_get_surface
+
+extern c fn nativeSitRendererIsRealized(
+    p0 *void
+) i32 as sit_renderer_is_realized
+
+extern c fn nativeSitRendererRealize(
+    p0 *void,
+    p1 *void,
+    error **void
+) i32 as sit_renderer_realize
+
+extern c fn nativeSitRendererRealizeForDisplay(
+    p0 *void,
+    p1 *void,
+    error **void
+) i32 as sit_renderer_realize_for_display
+
+extern c fn nativeSitRendererUnrealize(p0 *void) void as sit_renderer_unrealize
+
+extern c fn nativeSitRepeatNodeGetChild(
+    p0 *void
+) *void as sit_repeat_node_get_child
+
+extern c fn nativeTakeRepeatNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRepeatNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTakeRepeatingLinearGradientNode(
+    p0 *void
+) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRepeatingLinearGradientNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeTakeRepeatingRadialGradientNode(
+    p0 *void
+) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRepeatingRadialGradientNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitRoundedClipNodeGetChild(
+    p0 *void
+) *void as sit_rounded_clip_node_get_child
+
+extern c fn nativeTakeRoundedClipNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseRoundedClipNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitShadowNodeGetChild(
+    p0 *void
+) *void as sit_shadow_node_get_child
+
+extern c fn nativeSitShadowNodeGetNShadows(
+    p0 *void
+) usize as sit_shadow_node_get_n_shadows
+
+extern c fn nativeTakeShadowNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseShadowNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitSnapshotAppendNode(
+    p0 *void,
+    p1 *void
+) void as sit_snapshot_append_node
+
+extern c fn nativeSitSnapshotPerspective(
+    p0 *void,
+    p1 f32
+) void as sit_snapshot_perspective
+
+extern c fn nativeSitSnapshotPushBlend(
+    p0 *void,
+    p1 i32
+) void as sit_snapshot_push_blend
+
+extern c fn nativeSitSnapshotPushComposite(
+    p0 *void,
+    p1 i32
+) void as sit_snapshot_push_composite
+
+extern c fn nativeSitSnapshotPushCopy(p0 *void) void as sit_snapshot_push_copy
+
+extern c fn nativeSitSnapshotPushCrossFade(
+    p0 *void,
+    p1 f64
+) void as sit_snapshot_push_cross_fade
+
+extern c fn nativeSitSnapshotPushIsolation(
+    p0 *void,
+    p1 u32
+) void as sit_snapshot_push_isolation
+
+extern c fn nativeSitSnapshotPushMask(
+    p0 *void,
+    p1 i32
+) void as sit_snapshot_push_mask
+
+extern c fn nativeSitSnapshotScale3d(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32
+) void as sit_snapshot_scale_3d
+
+extern c fn nativeSitSnapshotToNode(p0 *void) *void as sit_snapshot_to_node
+
+extern c fn nativeSitStrokeNodeGetChild(
+    p0 *void
+) *void as sit_stroke_node_get_child
+
+extern c fn nativeTakeStrokeNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseStrokeNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitSubsurfaceNodeGetChild(
+    p0 *void
+) *void as sit_subsurface_node_get_child
+
+extern c fn nativeTakeSubsurfaceNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseSubsurfaceNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitSvgGetFeatures(p0 *void) u32 as sit_svg_get_features
+
+extern c fn nativeSitSvgGetState(p0 *void) u32 as sit_svg_get_state
+
+extern c fn nativeSitSvgGetWeight(p0 *void) f64 as sit_svg_get_weight
+
+extern c fn nativeSitSvgLoadFromResource(
+    p0 *void,
+    p1 *const u8
+) void as sit_svg_load_from_resource
+
+extern c fn nativeSitSvgPause(p0 *void) void as sit_svg_pause
+
+extern c fn nativeSitSvgPlay(p0 *void) void as sit_svg_play
+
+extern c fn nativeSitSvgSetFeatures(
+    p0 *void,
+    p1 u32
+) void as sit_svg_set_features
+
+extern c fn nativeSitSvgSetFrameClock(
+    p0 *void,
+    p1 *void
+) void as sit_svg_set_frame_clock
+
+extern c fn nativeSitSvgSetState(p0 *void, p1 u32) void as sit_svg_set_state
+
+extern c fn nativeSitSvgSetWeight(p0 *void, p1 f64) void as sit_svg_set_weight
+
+extern c fn nativeSitSvgWriteToFile(
+    p0 *void,
+    p1 *const u8,
+    error **void
+) i32 as sit_svg_write_to_file
+
+extern c fn nativeSitTextNodeGetNumGlyphs(
+    p0 *void
+) u32 as sit_text_node_get_num_glyphs
+
+extern c fn nativeSitTextNodeHasColorGlyphs(
+    p0 *void
+) i32 as sit_text_node_has_color_glyphs
+
+extern c fn nativeTakeTextNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseTextNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitTextureNodeGetTexture(
+    p0 *void
+) *void as sit_texture_node_get_texture
+
+extern c fn nativeTakeTextureNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseTextureNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitTextureScaleNodeGetFilter(
+    p0 *void
+) i32 as sit_texture_scale_node_get_filter
+
+extern c fn nativeSitTextureScaleNodeGetTexture(
+    p0 *void
+) *void as sit_texture_scale_node_get_texture
+
+extern c fn nativeTakeTextureScaleNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseTextureScaleNode(
+    p0 *void
+) void as sit_render_node_unref
+
+extern c fn nativeSitTransformNodeGetChild(
+    p0 *void
+) *void as sit_transform_node_get_child
+
+extern c fn nativeTakeTransformNode(p0 *void) *void as sit_render_node_ref
+
+extern c fn nativeReleaseTransformNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeSitBlendNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 i32
+) *void as sit_blend_node_new
+
+extern c fn nativeSitBlurNodeNew(p0 *void, p1 f32) *void as sit_blur_node_new
+
+extern c fn nativeSitCairoRendererNew() *void as sit_cairo_renderer_new
+
+extern c fn nativeSitCompositeNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 i32
+) *void as sit_composite_node_new
+
+extern c fn nativeSitCopyNodeNew(p0 *void) *void as sit_copy_node_new
+
+extern c fn nativeSitCrossFadeNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 f32
+) *void as sit_cross_fade_node_new
+
+extern c fn nativeSitDebugNodeNew(
+    p0 *void,
+    p1 *const u8
+) *void as sit_debug_node_new
+
+extern c fn nativeSitGlRendererNew() *void as sit_gl_renderer_new
+
+extern c fn nativeSitIsolationNodeNew(
+    p0 *void,
+    p1 u32
+) *void as sit_isolation_node_new
+
+extern c fn nativeSitMaskNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 i32
+) *void as sit_mask_node_new
+
+extern c fn nativeSitOpacityNodeNew(
+    p0 *void,
+    p1 f32
+) *void as sit_opacity_node_new
+
+extern c fn nativeSitRendererNewForSurface(
+    p0 *void
+) *void as sit_renderer_new_for_surface
+
+extern c fn nativeSitSnapshotNew() *void as sit_snapshot_new
+
+extern c fn nativeSitSvgNew() *void as sit_svg_new
+
+extern c fn nativeSitSvgNewFromResource(
+    p0 *const u8
+) *void as sit_svg_new_from_resource
+
+extern c fn nativeSitVulkanRendererNew() *void as sit_vulkan_renderer_new

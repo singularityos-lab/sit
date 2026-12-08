@@ -1,4 +1,4 @@
-/* gtkellview.c
+/* sitellview.c
  * Copyright (C) 2002, 2003  Kristian Rietveld <kris@gtk.org>
  *
  * This library is free software; you can redistribute it and/or
@@ -658,7 +658,7 @@ sit_cell_view_snapshot (SitWidget   *widget,
 {
   SitCellView *cellview = SIT_CELL_VIEW (widget);
   SitCellViewPrivate *priv = sit_cell_view_get_instance_private (cellview);
-  GdkRectangle area;
+  SitRectangle area;
   SitCellRendererState state;
 
   /* render cells */
@@ -932,7 +932,7 @@ sit_cell_view_new_with_markup (const char *markup)
  * Deprecated: 4.10
  */
 SitWidget *
-sit_cell_view_new_with_texture (GdkTexture *texture)
+sit_cell_view_new_with_texture (SitTexture *texture)
 {
   SitCellView *cellview;
   SitCellRenderer *renderer;
@@ -944,7 +944,7 @@ sit_cell_view_new_with_texture (GdkTexture *texture)
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (cellview),
 			      renderer, TRUE);
 
-  g_value_init (&value, GDK_TYPE_TEXTURE);
+  g_value_init (&value, SIT_TYPE_TEXTURE);
   g_value_set_object (&value, texture);
   sit_cell_view_set_value (cellview, renderer, "texture", &value);
   g_value_unset (&value);

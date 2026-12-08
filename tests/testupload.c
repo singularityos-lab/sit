@@ -7,7 +7,7 @@ static const char *format_name[] = {
 };
 
 static const char *
-format_to_string (GdkMemoryFormat format)
+format_to_string (SitMemoryFormat format)
 {
   if (format < g_strv_length ((gchar **) format_name))
     return format_name[format];
@@ -15,7 +15,7 @@ format_to_string (GdkMemoryFormat format)
     return "ERROR";
 }
 
-/* Copied from gdkmemorytexture.c */
+/* Copied from sitmemorytexture.c */
 
 static void
 convert_memcpy (guchar       *dest_data,
@@ -182,7 +182,7 @@ typedef void (* ConversionFunc) (guchar       *dest_data,
                                  gsize         width,
                                  gsize         height);
 
-static ConversionFunc converters[GDK_MEMORY_N_FORMATS][GDK_MEMORY_N_FORMATS] =
+static ConversionFunc converters[SIT_MEMORY_N_FORMATS][SIT_MEMORY_N_FORMATS] =
 {
   { convert_memcpy, convert_swizzle3210, convert_swizzle2103, NULL, NULL, NULL, NULL, NULL, NULL },
   { convert_swizzle3210, convert_memcpy, convert_swizzle3012, NULL, NULL, NULL, NULL, NULL, NULL },
@@ -196,17 +196,17 @@ static ConversionFunc converters[GDK_MEMORY_N_FORMATS][GDK_MEMORY_N_FORMATS] =
 };
 
 static void
-gdk_memory_convert (guchar          *dest_data,
+sit_memory_convert (guchar          *dest_data,
                     gsize            dest_stride,
-                    GdkMemoryFormat  dest_format,
+                    SitMemoryFormat  dest_format,
                     const guchar    *src_data,
                     gsize            src_stride,
-                    GdkMemoryFormat  src_format,
+                    SitMemoryFormat  src_format,
                     gsize            width,
                     gsize            height)
 {
-  g_assert (dest_format < GDK_MEMORY_N_FORMATS);
-  g_assert (src_format < GDK_MEMORY_N_FORMATS);
+  g_assert (dest_format < SIT_MEMORY_N_FORMATS);
+  g_assert (src_format < SIT_MEMORY_N_FORMATS);
 
   if (converters[src_format][dest_format] == NULL)
     g_error ("Conversion from %s to %s not supported", format_to_string (src_format), format_to_string (dest_format));
@@ -216,82 +216,82 @@ gdk_memory_convert (guchar          *dest_data,
 
 /* End of copied code */
 
-static GdkTexture *
-render_scaled (GdkTexture *texture,
+static SitTexture *
+render_scaled (SitTexture *texture,
                int         width,
                int         height,
                float       opacity)
 {
-  GskRenderer *renderer;
+  SitRenderer *renderer;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
-  GdkTexture *result;
+  SitRenderNode *node;
+  SitTexture *result;
 
   snapshot = sit_snapshot_new ();
   sit_snapshot_push_opacity (snapshot, opacity);
   sit_snapshot_append_scaled_texture (snapshot, texture,
-                                      GSK_SCALING_FILTER_LINEAR,
+                                      SIT_SCALING_FILTER_LINEAR,
                                       &GRAPHENE_RECT_INIT (0, 0, width, height));
   sit_snapshot_pop (snapshot);
   node = sit_snapshot_free_to_node (snapshot);
 
-  renderer = gsk_cairo_renderer_new ();
-  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
-  result = gsk_renderer_render_texture (renderer, node,
+  renderer = sit_cairo_renderer_new ();
+  sit_renderer_realize_for_display (renderer, sit_display_get_default (), NULL);
+  result = sit_renderer_render_texture (renderer, node,
                                         &GRAPHENE_RECT_INIT (0, 0, width, height));
-  gsk_renderer_unrealize (renderer);
+  sit_renderer_unrealize (renderer);
 
   g_object_unref (renderer);
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
   return result;
 }
 
-static GdkTexture *
-make_texture (GdkMemoryFormat  format,
+static SitTexture *
+make_texture (SitMemoryFormat  format,
               int              padding,
               int             *out_stride,
               int             *out_bpp)
 {
-  GdkTextureDownloader *downloader;
-  GdkTexture *source, *scaled;
-  GdkMemoryFormat source_format;
+  SitTextureDownloader *downloader;
+  SitTexture *source, *scaled;
+  SitMemoryFormat source_format;
   int width, height, stride, bpp;
   gsize source_stride;
   guchar *data;
   GBytes *bytes, *source_bytes;
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
 
   width = height = 200;
 
-  source = gdk_texture_new_from_filename ("tests/portland-rose.jpg", &error);
+  source = sit_texture_new_from_filename ("tests/portland-rose.jpg", &error);
   if (!source)
     g_error ("%s", error->message);
 
-  source_format = GDK_MEMORY_R8G8B8;
+  source_format = SIT_MEMORY_R8G8B8;
   bpp = 3;
 
-  if (format != GDK_MEMORY_R8G8B8 && format != GDK_MEMORY_B8G8R8)
+  if (format != SIT_MEMORY_R8G8B8 && format != SIT_MEMORY_B8G8R8)
     {
       bpp = 4;
-      source_format = GDK_MEMORY_R8G8B8A8;
+      source_format = SIT_MEMORY_R8G8B8A8;
     }
 
   /* add an alpha channel with 50% alpha */
   scaled = render_scaled (source, width, height, bpp == 4 ? 0.5 : 1.0);
   g_object_unref (source);
 
-  downloader = gdk_texture_downloader_new (scaled);
-  gdk_texture_downloader_set_format (downloader, source_format);
-  source_bytes = gdk_texture_downloader_download_bytes (downloader, &source_stride);
-  gdk_texture_downloader_free (downloader);
+  downloader = sit_texture_downloader_new (scaled);
+  sit_texture_downloader_set_format (downloader, source_format);
+  source_bytes = sit_texture_downloader_download_bytes (downloader, &source_stride);
+  sit_texture_downloader_free (downloader);
   g_object_unref (scaled);
 
   stride = bpp * width + padding;
   data = g_new0 (guchar, stride * height);
 
-  gdk_memory_convert (data, stride, format,
+  sit_memory_convert (data, stride, format,
                       g_bytes_get_data (source_bytes, NULL),
                       source_stride,
                       source_format,
@@ -300,7 +300,7 @@ make_texture (GdkMemoryFormat  format,
   g_bytes_unref (source_bytes);
 
   bytes = g_bytes_new_take (data, stride * height);
-  texture = gdk_memory_texture_new (width, height, format, bytes, stride);
+  texture = sit_memory_texture_new (width, height, format, bytes, stride);
   g_bytes_unref (bytes);
 
   *out_stride = stride;
@@ -312,9 +312,9 @@ make_texture (GdkMemoryFormat  format,
 static void
 update_picture (SitWidget *picture)
 {
-  GdkMemoryFormat format;
+  SitMemoryFormat format;
   int padding;
-  GdkTexture *texture;
+  SitTexture *texture;
   SitLabel *label;
   char *text;
   int stride;
@@ -324,12 +324,12 @@ update_picture (SitWidget *picture)
   padding = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (picture), "padding"));
 
   texture = make_texture (format, padding, &stride, &bpp);
-  sit_picture_set_paintable (SIT_PICTURE (picture), GDK_PAINTABLE (texture));
+  sit_picture_set_paintable (SIT_PICTURE (picture), SIT_PAINTABLE (texture));
 
   label = SIT_LABEL (g_object_get_data (G_OBJECT (picture), "size_label"));
   text = g_strdup_printf ("%d x %d @ %d",
-                          gdk_texture_get_width (texture),
-                          gdk_texture_get_height (texture),
+                          sit_texture_get_width (texture),
+                          sit_texture_get_height (texture),
                           bpp);
   sit_label_set_label (label, text);
   g_free (text);
@@ -364,7 +364,7 @@ static void
 add_to_grid (SitWidget      *grid,
              int             left,
              int             top,
-             GdkMemoryFormat format,
+             SitMemoryFormat format,
              int             padding)
 {
   SitWidget *dropdown, *spin, *picture, *label;
@@ -422,7 +422,7 @@ main (int argc, char *argv[])
   sit_grid_set_column_spacing (SIT_GRID (grid), 6);
   sit_window_set_child (SIT_WINDOW (window), grid);
 
-  add_to_grid (grid, 0, 0, GDK_MEMORY_R8G8B8, 0);
+  add_to_grid (grid, 0, 0, SIT_MEMORY_R8G8B8, 0);
 
   sit_window_present (SIT_WINDOW (window));
 

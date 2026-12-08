@@ -173,7 +173,7 @@ create_tree (gboolean rtl)
   SitListStore *list_store;
   SitTreeViewColumn *column;
   SitCellRenderer *renderer;
-  GdkTexture *texture;
+  SitTexture *texture;
 
   sw = sit_scrolled_window_new ();
   sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
@@ -232,7 +232,7 @@ create_tree (gboolean rtl)
 
   /* Empty column */
 
-  texture = gdk_texture_new_from_filename ("apple-red.png", NULL);
+  texture = sit_texture_new_from_filename ("apple-red.png", NULL);
 
   renderer = sit_cell_renderer_image_new ();
   g_object_set (renderer,

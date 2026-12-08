@@ -172,14 +172,14 @@ sit_switch_end_toggle_animation (SitSwitch *self)
 
 static gboolean
 sit_switch_on_frame_clock_update (SitWidget     *widget,
-                                  GdkFrameClock *clock,
+                                  SitFrameClock *clock,
                                   gpointer       user_data)
 {
   SitSwitch *self = SIT_SWITCH (widget);
   double progress;
 
   sit_progress_tracker_advance_frame (&self->tracker,
-                                      gdk_frame_clock_get_frame_time (clock));
+                                      sit_frame_clock_get_frame_time (clock));
 
   if (sit_progress_tracker_get_state (&self->tracker) != SIT_PROGRESS_STATE_AFTER)
     {
@@ -245,7 +245,7 @@ sit_switch_click_gesture_released (SitGestureClick *gesture,
                                    double           y,
                                    SitSwitch       *self)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 
@@ -291,7 +291,7 @@ sit_switch_pan_gesture_drag_end (SitGestureDrag *gesture,
                                  SitSwitch      *self)
 {
   SitWidget *widget = SIT_WIDGET (self);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   gboolean active;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -721,7 +721,7 @@ sit_switch_init (SitSwitch *self)
                                  NULL);
   sit_widget_set_parent (self->on_image, SIT_WIDGET (self));
 
-  g_object_bind_property_full (sit_settings, "gtk-show-status-shapes",
+  g_object_bind_property_full (sit_settings, "sit-show-status-shapes",
                                self->on_image, "opacity",
                                G_BINDING_SYNC_CREATE,
                                translate_switch_shapes_to_opacity,
@@ -733,7 +733,7 @@ sit_switch_init (SitSwitch *self)
                                   NULL);
   sit_widget_set_parent (self->off_image, SIT_WIDGET (self));
 
-  g_object_bind_property_full (sit_settings, "gtk-show-status-shapes",
+  g_object_bind_property_full (sit_settings, "sit-show-status-shapes",
                                self->off_image, "opacity",
                                G_BINDING_SYNC_CREATE,
                                translate_switch_shapes_to_opacity,

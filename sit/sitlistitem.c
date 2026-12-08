@@ -486,7 +486,7 @@ sit_list_item_get_selectable (SitListItem *self)
  * may still be selected.
  *
  * By default, listitems are selectable. When rebinding them to
- * a new item, they will also be reset to be selectable by GTK.
+ * a new item, they will also be reset to be selectable by SIT.
  */
 void
 sit_list_item_set_selectable (SitListItem *self,

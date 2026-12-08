@@ -22,7 +22,7 @@
 G_BEGIN_DECLS
 
 void _sit_color_chooser_color_activated (SitColorChooser *chooser,
-                                         const GdkRGBA   *color);
+                                         const SitRGBA   *color);
 
 void _sit_color_chooser_snapshot_checkered_pattern (SitSnapshot *snapshot,
                                                     int          width,

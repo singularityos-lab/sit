@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2013.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -39,7 +39,7 @@
 #include "sitprivate.h"
 #include "sitrevealer.h"
 #include "sitsearchentryprivate.h"
-#include "gsk/gsksnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 
 /**
@@ -538,21 +538,21 @@ static gboolean
 capture_widget_key_handled (SitEventControllerKey *controller,
                             guint                  keyval,
                             guint                  keycode,
-                            GdkModifierType        state,
+                            SitModifierType        state,
                             SitSearchBar          *bar)
 {
   gboolean handled;
 
   if (!sit_widget_get_mapped (SIT_WIDGET (bar)))
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (bar->reveal_child)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
   if (bar->entry == NULL)
     {
       g_warning ("The search bar does not have an entry connected to it. Call sit_search_bar_connect_entry() to connect one.");
-      return GDK_EVENT_PROPAGATE;
+      return SIT_EVENT_PROPAGATE;
     }
 
   if (SIT_IS_SEARCH_ENTRY (bar->entry))
@@ -570,22 +570,22 @@ capture_widget_key_handled (SitEventControllerKey *controller,
       gboolean res;
 
       if (sit_search_entry_is_keynav (keyval, state) ||
-          keyval == GDK_KEY_space ||
-          keyval == GDK_KEY_Menu)
-        return GDK_EVENT_PROPAGATE;
+          keyval == SIT_KEY_space ||
+          keyval == SIT_KEY_Menu)
+        return SIT_EVENT_PROPAGATE;
 
-      if (keyval == GDK_KEY_Escape)
+      if (keyval == SIT_KEY_Escape)
         {
           if (sit_revealer_get_reveal_child (SIT_REVEALER (bar->revealer)))
             {
               stop_search_cb (bar->entry, bar);
-              return GDK_EVENT_STOP;
+              return SIT_EVENT_STOP;
             }
 
-          return GDK_EVENT_PROPAGATE;
+          return SIT_EVENT_PROPAGATE;
         }
 
-      handled = GDK_EVENT_PROPAGATE;
+      handled = SIT_EVENT_PROPAGATE;
       preedit_changed = buffer_changed = FALSE;
       preedit_change_id = g_signal_connect_swapped (bar->entry, "preedit-changed",
                                                     G_CALLBACK (changed_cb), &preedit_changed);
@@ -598,10 +598,10 @@ capture_widget_key_handled (SitEventControllerKey *controller,
       g_signal_handler_disconnect (bar->entry, buffer_change_id);
 
       if ((res && buffer_changed) || preedit_changed)
-        handled = GDK_EVENT_STOP;
+        handled = SIT_EVENT_STOP;
     }
 
-  if (handled == GDK_EVENT_STOP)
+  if (handled == SIT_EVENT_STOP)
     sit_revealer_set_reveal_child (SIT_REVEALER (bar->revealer), TRUE);
 
   return handled;
@@ -652,7 +652,7 @@ sit_search_bar_set_key_capture_widget (SitSearchBar *bar,
 
       bar->capture_widget_controller = sit_event_controller_key_new ();
       sit_event_controller_set_static_name (bar->capture_widget_controller,
-                                            "gtk-search-bar-capture");
+                                            "sit-search-bar-capture");
       sit_event_controller_set_propagation_phase (bar->capture_widget_controller,
                                                   SIT_PHASE_BUBBLE);
       g_signal_connect (bar->capture_widget_controller, "key-pressed",

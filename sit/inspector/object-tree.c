@@ -380,8 +380,8 @@ object_tree_cell_area_add_child (SitCellRenderer  *renderer,
 {
   gpointer cell_layout;
 
-  cell_layout = g_object_get_data (store, "gtk-inspector-cell-layout");
-  g_object_set_data (G_OBJECT (renderer), "gtk-inspector-cell-layout", cell_layout);
+  cell_layout = g_object_get_data (store, "sit-inspector-cell-layout");
+  g_object_set_data (G_OBJECT (renderer), "sit-inspector-cell-layout", cell_layout);
 
   g_list_store_append (store, renderer);
 
@@ -394,9 +394,9 @@ object_tree_cell_area_get_children (GObject *object)
   GListStore *store;
   gpointer cell_layout;
 
-  cell_layout = g_object_get_data (object, "gtk-inspector-cell-layout");
+  cell_layout = g_object_get_data (object, "sit-inspector-cell-layout");
   store = g_list_store_new (SIT_TYPE_CELL_RENDERER);
-  g_object_set_data (G_OBJECT (store), "gtk-inspector-cell-layout", cell_layout);
+  g_object_set_data (G_OBJECT (store), "sit-inspector-cell-layout", cell_layout);
   /* XXX: no change notification for cell areas */
   sit_cell_area_foreach (SIT_CELL_AREA (object), object_tree_cell_area_add_child, store);
 
@@ -417,7 +417,7 @@ object_tree_cell_layout_get_children (GObject *object)
   if (!area)
     return NULL;
 
-  g_object_set_data (G_OBJECT (area), "gtk-inspector-cell-layout", object);
+  g_object_set_data (G_OBJECT (area), "sit-inspector-cell-layout", object);
   /* XXX: are cell areas immutable? */
   store = g_list_store_new (G_TYPE_OBJECT);
   g_list_store_append (store, area);
@@ -754,50 +754,50 @@ static gboolean
 key_pressed (SitEventController     *controller,
              guint                   keyval,
              guint                   keycode,
-             GdkModifierType         state,
+             SitModifierType         state,
              SitInspectorObjectTree *wt)
 {
   if (sit_widget_get_mapped (SIT_WIDGET (wt)))
     {
-      GdkModifierType default_accel;
+      SitModifierType default_accel;
       gboolean search_started;
 
       search_started = sit_search_bar_get_search_mode (SIT_SEARCH_BAR (wt->priv->search_bar));
-      default_accel = GDK_CONTROL_MASK;
+      default_accel = SIT_CONTROL_MASK;
 
       if (search_started &&
-          (keyval == GDK_KEY_Return ||
-           keyval == GDK_KEY_ISO_Enter ||
-           keyval == GDK_KEY_KP_Enter))
+          (keyval == SIT_KEY_Return ||
+           keyval == SIT_KEY_ISO_Enter ||
+           keyval == SIT_KEY_KP_Enter))
         {
           sit_widget_activate (SIT_WIDGET (wt->priv->list));
-          return GDK_EVENT_PROPAGATE;
+          return SIT_EVENT_PROPAGATE;
         }
       else if (search_started &&
-               (keyval == GDK_KEY_Escape))
+               (keyval == SIT_KEY_Escape))
         {
           sit_search_bar_set_search_mode (SIT_SEARCH_BAR (wt->priv->search_bar), FALSE);
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
       else if (search_started &&
-               ((state & (default_accel | GDK_SHIFT_MASK)) == (default_accel | GDK_SHIFT_MASK)) &&
-               (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+               ((state & (default_accel | SIT_SHIFT_MASK)) == (default_accel | SIT_SHIFT_MASK)) &&
+               (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
         {
           if (!search (wt, TRUE, TRUE))
             sit_widget_error_bell (SIT_WIDGET (wt));
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
       else if (search_started &&
-               ((state & (default_accel | GDK_SHIFT_MASK)) == default_accel) &&
-               (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+               ((state & (default_accel | SIT_SHIFT_MASK)) == default_accel) &&
+               (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
         {
           if (!search (wt, TRUE, TRUE))
             sit_widget_error_bell (SIT_WIDGET (wt));
-          return GDK_EVENT_STOP;
+          return SIT_EVENT_STOP;
         }
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static void
@@ -1167,7 +1167,7 @@ static gboolean
 toplevel_filter_func (gpointer item,
                       gpointer data)
 {
-  GdkDisplay *display = data;
+  SitDisplay *display = data;
   gpointer iw;
 
   if (!SIT_IS_WINDOW (item))
@@ -1176,7 +1176,7 @@ toplevel_filter_func (gpointer item,
   if (sit_widget_get_display (item) != display)
     return FALSE;
 
-  iw = g_object_get_data (G_OBJECT (display), "-gtk-inspector");
+  iw = g_object_get_data (G_OBJECT (display), "-sit-inspector");
   if (iw == item)
     return FALSE;
 
@@ -1184,7 +1184,7 @@ toplevel_filter_func (gpointer item,
 }
 
 static GListModel *
-create_root_model (GdkDisplay *display)
+create_root_model (SitDisplay *display)
 {
   SitFilter *filter;
   SitFilterListModel *filter_model;
@@ -1261,7 +1261,7 @@ sit_inspector_object_tree_class_init (SitInspectorObjectTreeClass *klass)
                     NULL,
                     G_TYPE_NONE, 1, G_TYPE_OBJECT);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/object-tree.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/object-tree.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorObjectTree, list);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorObjectTree, search_bar);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorObjectTree, search_entry);
@@ -1363,7 +1363,7 @@ on_selected_item (SitSingleSelection     *selection,
 
 void
 sit_inspector_object_tree_set_display (SitInspectorObjectTree *wt,
-                                       GdkDisplay *display)
+                                       SitDisplay *display)
 {
   wt->priv->tree_model = sit_tree_list_model_new (create_root_model (display),
                                                   FALSE,
