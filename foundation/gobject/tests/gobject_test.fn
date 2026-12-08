@@ -1,0 +1,154 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn objectType() usize as g_object_get_type
+
+extern c fn initiallyUnownedType() usize as g_initially_unowned_get_type
+
+extern c fn newObject(
+    kind usize,
+    count u32,
+    names *void,
+    values *void
+) *void as g_object_new_with_properties
+
+extern c fn valueInit(target *Value, kind usize) *Value as g_value_init
+
+extern c fn valueUnset(target *Value) void as g_value_unset
+
+fn create(kind usize) *void {
+    // SAFETY: a classed type with no properties set takes null arrays.
+    unsafe {
+        return newObject(kind, 0, null<*void>(), null<*void>())
+    }
+}
+
+fn references(instance *void) u32 {
+    // SAFETY: a live GObject keeps its reference count after the class.
+    unsafe {
+        return *pointerFromAddress<*u32>(pointerAddress(instance) + 8)
+    }
+}
+
+fn floating(instance *void) bool {
+    // SAFETY: the instance is a live GObject.
+    unsafe {
+        return nativeIsFloating(instance) != 0
+    }
+}
+
+fn watchDisposal(instance *void, cell glib.CellRef) void {
+    const callback = cCallback<extern c fn(*void, *void) void>(
+        fn(dying *void) void capture(cell) {
+            discard dying
+            cell.Set(cell.Get() + 1)
+        },
+        userData = 1
+    )
+    const native = $callback.IntoNativeOnce()
+    WeakRef(instance, native.Function, native.Data)
+}
+
+fn adopt(instance *void) void {
+    const wrapper = ObjectFrom(instance, true)
+    expect(wrapper.Pointer() == instance && !wrapper.IsNull())
+    expect(references(instance) == 1)
+}
+
+fn borrow(instance *void) void {
+    const borrowed = ObjectFrom(instance, false)
+    expect(borrowed.Pointer() == instance)
+    expect(references(instance) == 2)
+}
+
+fn sink(fresh *void) void {
+    const sunk = InitiallyUnownedFrom(fresh, true)
+    expect(!floating(sunk.Pointer()))
+    expect(references(fresh) == 1)
+    const shared = InitiallyUnownedFrom(fresh, false)
+    expect(references(shared.Pointer()) == 2)
+}
+
+test "a wrapper adopts a full reference and releases it when dropped" {
+    const disposed = glib.NewCell()
+    const instance = create(objectType())
+    watchDisposal(instance, disposed.Ref())
+    expect(references(instance) == 1)
+    adopt(instance)
+    expect(disposed.Get() == 1)
+}
+
+test "a borrowed wrapper adds a reference and gives it back" {
+    const owner = ObjectFrom(create(objectType()), true)
+    const instance = owner.Pointer()
+    borrow(instance)
+    expect(references(instance) == 1)
+    discard Ref(instance)
+    expect(references(instance) == 2)
+    Unref(instance)
+    expect(references(instance) == 1)
+}
+
+test "floating references are sunk once" {
+    const disposed = glib.NewCell()
+    const fresh = create(initiallyUnownedType())
+    watchDisposal(fresh, disposed.Ref())
+    expect(floating(fresh))
+    sink(fresh)
+    expect(disposed.Get() == 1)
+}
+
+fn nothing() *void {
+    // SAFETY: the null pointer is only passed where null is accepted.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+test "null pointers give empty or missing wrappers" {
+    expect(ObjectFromNullable(nothing()).IsNull())
+    expect(InitiallyUnownedFromNullable(nothing()).IsNull())
+    match ObjectFromOptional(nothing(), true) {
+        Some(found): {
+            discard found
+            fail("a null pointer was wrapped")
+        }
+        None: {}
+    }
+    Unref(nothing())
+}
+
+test "instances report their type and its ancestors" {
+    const plain = ObjectFrom(create(objectType()), true)
+    const unowned = InitiallyUnownedFrom(create(initiallyUnownedType()), false)
+    expect(InstanceType(plain.Pointer()) == objectType())
+    expect(InstanceType(unowned.Pointer()) == initiallyUnownedType())
+    expect(InstanceIsA(unowned.Pointer(), objectType()))
+    expect(InstanceIsA(plain.Pointer(), objectType()))
+    expect(!InstanceIsA(plain.Pointer(), initiallyUnownedType()))
+    expect(!isNull(TypeClassRef(initiallyUnownedType())))
+    expect(TypeClassPeek(objectType()) == TypeClassRef(objectType()))
+    expect(!EmitSignal(plain.Pointer(), "no-such-signal"))
+}
+
+test "values keep what they are given" {
+    var number = Value { A = 0 B = 0 C = 0 }
+    var fraction = Value { A = 0 B = 0 C = 0 }
+    var precise = Value { A = 0 B = 0 C = 0 }
+    // SAFETY: each value is initialised before use and unset after it.
+    unsafe {
+        const numberAt = valueInit(addressOf(number), 24)
+        const fractionAt = valueInit(addressOf(fraction), 56)
+        const preciseAt = valueInit(addressOf(precise), 60)
+        SetValueInt(numberAt, -42)
+        SetValueFloat(fractionAt, 1.5)
+        SetValueDouble(preciseAt, 0.25)
+        expect(ValueInt(numberAt) == -42)
+        expect(ValueFloat(fractionAt) == 1.5)
+        expect(ValueDouble(preciseAt) == 0.25)
+        valueUnset(numberAt)
+        valueUnset(fractionAt)
+        valueUnset(preciseAt)
+    }
+}
