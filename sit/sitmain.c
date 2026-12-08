@@ -190,7 +190,6 @@ static const GdkDebugKey sit_debug_keys[] = {
   { "geometry", SIT_DEBUG_GEOMETRY, "Information about size allocation" },
   { "size-request", SIT_DEBUG_SIZE_REQUEST, "Information about size requests" },
   { "actions", SIT_DEBUG_ACTIONS, "Information about actions and menu models" },
-  { "constraints", SIT_DEBUG_CONSTRAINTS, "Information from the constraints solver" },
   { "text", SIT_DEBUG_TEXT, "Information about SitTextView" },
   { "tree", SIT_DEBUG_TREE, "Information about SitTreeView" },
   { "layout", SIT_DEBUG_LAYOUT, "Information from layout managers" },

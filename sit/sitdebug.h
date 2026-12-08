@@ -49,7 +49,6 @@ G_BEGIN_DECLS
  * @SIT_DEBUG_ACTIONS: Information about actions and menu models
  * @SIT_DEBUG_LAYOUT: Information from layout managers
  * @SIT_DEBUG_SNAPSHOT: Include debug render nodes in the generated snapshots
- * @SIT_DEBUG_CONSTRAINTS: Information from the constraints solver
  * @SIT_DEBUG_BUILDER_OBJECTS: Log unused SitBuilder objects
  * @SIT_DEBUG_A11Y: Information about accessibility state changes
  *
@@ -123,7 +122,6 @@ typedef enum {
   SIT_DEBUG_ACTIONS         = 1 << 12,
   SIT_DEBUG_LAYOUT          = 1 << 13,
   SIT_DEBUG_SNAPSHOT        = 1 << 14,
-  SIT_DEBUG_CONSTRAINTS     = 1 << 15,
   SIT_DEBUG_BUILDER_OBJECTS = 1 << 16,
   SIT_DEBUG_A11Y            = 1 << 17,
   SIT_DEBUG_ICONFALLBACK    = 1 << 18,

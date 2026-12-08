@@ -76,7 +76,6 @@ struct _SitInspectorLogs
   SitWidget *printing;
   SitWidget *tree;
   SitWidget *text;
-  SitWidget *constraints;
   SitWidget *layout;
   SitWidget *a11y;
 
@@ -171,7 +170,6 @@ flag_toggled (SitWidget        *button,
   update_flag (logs->printing, &flags, SIT_DEBUG_PRINTING);
   update_flag (logs->tree, &flags, SIT_DEBUG_TREE);
   update_flag (logs->text, &flags, SIT_DEBUG_TEXT);
-  update_flag (logs->constraints, &flags, SIT_DEBUG_CONSTRAINTS);
   update_flag (logs->layout, &flags, SIT_DEBUG_LAYOUT);
   update_flag (logs->a11y, &flags, SIT_DEBUG_A11Y);
   sit_set_display_debug_flags (logs->display, flags);
@@ -217,7 +215,6 @@ sit_inspector_logs_class_init (SitInspectorLogsClass *klass)
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, printing);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, tree);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, text);
-  sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, constraints);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, layout);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, a11y);
   sit_widget_class_bind_template_callback (widget_class, flag_toggled);

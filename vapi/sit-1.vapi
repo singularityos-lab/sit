@@ -6761,7 +6761,7 @@ namespace Sit {
 		public signal void state_change ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_about_dialog_get_type ()")]
-	public class AboutDialog : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class AboutDialog : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public AboutDialog ();
 		public void add_credit_section (string section_name, [CCode (array_length = false, array_null_terminated = true)] string[] people);
@@ -6832,7 +6832,7 @@ namespace Sit {
 		public GLib.List<weak Sit.Accessible> get_objects ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_action_bar_get_type ()")]
-	public class ActionBar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ActionBar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ActionBar ();
 		public unowned Sit.Widget? get_center_widget ();
@@ -6923,7 +6923,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_app_chooser_button_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class AppChooserButton : Sit.Widget, Sit.Accessible, Sit.AppChooser, Sit.Buildable, Sit.ConstraintTarget {
+	public class AppChooserButton : Sit.Widget, Sit.Accessible, Sit.AppChooser, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public AppChooserButton (string content_type);
 		public void append_custom_item (string name, string label, GLib.Icon icon);
@@ -6948,7 +6948,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_app_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class AppChooserDialog : Sit.Dialog, Sit.Accessible, Sit.AppChooser, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class AppChooserDialog : Sit.Dialog, Sit.Accessible, Sit.AppChooser, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public AppChooserDialog (Sit.Window? parent, Sit.DialogFlags flags, GLib.File file);
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -6962,7 +6962,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_app_chooser_widget_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class AppChooserWidget : Sit.Widget, Sit.Accessible, Sit.AppChooser, Sit.Buildable, Sit.ConstraintTarget {
+	public class AppChooserWidget : Sit.Widget, Sit.Accessible, Sit.AppChooser, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public AppChooserWidget (string content_type);
 		public unowned string? get_default_text ();
@@ -7018,7 +7018,7 @@ namespace Sit {
 		public virtual signal void window_removed (Sit.Window window);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_application_window_get_type ()")]
-	public class ApplicationWindow : Sit.Window, GLib.ActionGroup, GLib.ActionMap, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class ApplicationWindow : Sit.Window, GLib.ActionGroup, GLib.ActionMap, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ApplicationWindow (Sit.Application application);
 		public unowned Sit.ShortcutsWindow? get_help_overlay ();
@@ -7029,7 +7029,7 @@ namespace Sit {
 		public bool show_menubar { get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_aspect_frame_get_type ()")]
-	public class AspectFrame : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class AspectFrame : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public AspectFrame (float xalign, float yalign, float ratio, bool obey_child);
 		public unowned Sit.Widget? get_child ();
@@ -7050,7 +7050,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_assistant_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class Assistant : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class Assistant : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Assistant ();
 		public void add_action_widget (Sit.Widget child);
@@ -7151,7 +7151,7 @@ namespace Sit {
 		public bool invert { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_box_get_type ()")]
-	public class Box : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Box : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Box (Sit.Orientation orientation, int spacing);
 		public void append (Sit.Widget child);
@@ -7262,7 +7262,7 @@ namespace Sit {
 		public Sit.BuilderScope scope { get; construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_button_get_type ()")]
-	public class Button : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class Button : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Button ();
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -7301,7 +7301,7 @@ namespace Sit {
 		public CClosureExpression (GLib.Type value_type, GLib.ClosureMarshal? marshal, [CCode (array_length_cname = "n_params", array_length_pos = 2.5, array_length_type = "guint")] owned Sit.Expression[] @params, GLib.Callback callback_func, void* user_data, GLib.ClosureNotify? user_destroy);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_calendar_get_type ()")]
-	public class Calendar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Calendar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Calendar ();
 		public void clear_marks ();
@@ -7725,7 +7725,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_cell_view_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class CellView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellLayout, Sit.ConstraintTarget, Sit.Orientable {
+	public class CellView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellLayout, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public CellView ();
 		public Sit.TreePath? get_displayed_row ();
@@ -7753,7 +7753,7 @@ namespace Sit {
 		public Sit.TreeModel model { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_center_box_get_type ()")]
-	public class CenterBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class CenterBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public CenterBox ();
 		public Sit.BaselinePosition get_baseline_position ();
@@ -7800,7 +7800,7 @@ namespace Sit {
 		public bool shrink_center_last { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_check_button_get_type ()")]
-	public class CheckButton : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class CheckButton : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public CheckButton ();
 		public bool get_active ();
@@ -7838,7 +7838,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_color_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class ColorChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ColorChooser, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class ColorChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ColorChooser, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ColorChooserDialog (string? title, Sit.Window? parent);
 		[NoAccessorMethod]
@@ -7846,7 +7846,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_color_chooser_widget_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class ColorChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ColorChooser, Sit.ConstraintTarget {
+	public class ColorChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ColorChooser {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ColorChooserWidget ();
 		[NoAccessorMethod]
@@ -7870,7 +7870,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_color_dialog_button_get_type ()")]
 	[Version (since = "4.10")]
-	public class ColorDialogButton : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ColorDialogButton : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ColorDialogButton (owned Sit.ColorDialog? dialog);
 		public unowned Sit.ColorDialog? get_dialog ();
@@ -7883,7 +7883,7 @@ namespace Sit {
 		public signal void activate ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_column_view_get_type ()")]
-	public class ColumnView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
+	public class ColumnView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ColumnView (owned Sit.SelectionModel? model);
 		public void append_column (Sit.ColumnViewColumn column);
@@ -8030,7 +8030,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_combo_box_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class ComboBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.CellLayout, Sit.ConstraintTarget {
+	public class ComboBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.CellLayout {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ComboBox ();
 		public int get_active ();
@@ -8087,7 +8087,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_combo_box_text_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class ComboBoxText : Sit.ComboBox, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.CellLayout, Sit.ConstraintTarget {
+	public class ComboBoxText : Sit.ComboBox, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.CellLayout {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ComboBoxText ();
 		public void append (string? id, string text);
@@ -8109,80 +8109,6 @@ namespace Sit {
 		[CCode (has_construct_function = false, type = "SitExpression*")]
 		public ConstantExpression.for_value (GLib.Value value);
 		public unowned GLib.Value? get_value ();
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_constraint_get_type ()")]
-	public sealed class Constraint : GLib.Object {
-		[CCode (has_construct_function = false)]
-		public Constraint (Sit.ConstraintTarget? target, Sit.ConstraintAttribute target_attribute, Sit.ConstraintRelation relation, Sit.ConstraintTarget? source, Sit.ConstraintAttribute source_attribute, double multiplier, double constant, int strength);
-		[CCode (cname = "sit_constraint_new_constant", has_construct_function = false)]
-		public Constraint.@const (Sit.ConstraintTarget? target, Sit.ConstraintAttribute target_attribute, Sit.ConstraintRelation relation, double constant, int strength);
-		public double get_constant ();
-		public double get_multiplier ();
-		public Sit.ConstraintRelation get_relation ();
-		public unowned Sit.ConstraintTarget? get_source ();
-		public Sit.ConstraintAttribute get_source_attribute ();
-		public int get_strength ();
-		public unowned Sit.ConstraintTarget? get_target ();
-		public Sit.ConstraintAttribute get_target_attribute ();
-		public bool is_attached ();
-		public bool is_constant ();
-		public bool is_required ();
-		public double constant { get; construct; }
-		public double multiplier { get; construct; }
-		public Sit.ConstraintRelation relation { get; construct; }
-		public Sit.ConstraintTarget source { get; construct; }
-		public Sit.ConstraintAttribute source_attribute { get; construct; }
-		public int strength { get; construct; }
-		public Sit.ConstraintTarget target { get; construct; }
-		public Sit.ConstraintAttribute target_attribute { get; construct; }
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_constraint_guide_get_type ()")]
-	public sealed class ConstraintGuide : GLib.Object, Sit.ConstraintTarget {
-		[CCode (has_construct_function = false)]
-		public ConstraintGuide ();
-		public void get_max_size (out int width, out int height);
-		public void get_min_size (out int width, out int height);
-		public unowned string? get_name ();
-		public void get_nat_size (out int width, out int height);
-		public Sit.ConstraintStrength get_strength ();
-		public void set_max_size (int width, int height);
-		public void set_min_size (int width, int height);
-		public void set_name (string? name);
-		public void set_nat_size (int width, int height);
-		public void set_strength (Sit.ConstraintStrength strength);
-		[NoAccessorMethod]
-		public int max_height { get; set; }
-		[NoAccessorMethod]
-		public int max_width { get; set; }
-		[NoAccessorMethod]
-		public int min_height { get; set; }
-		[NoAccessorMethod]
-		public int min_width { get; set; }
-		public string name { get; set; }
-		[NoAccessorMethod]
-		public int nat_height { get; set; }
-		[NoAccessorMethod]
-		public int nat_width { get; set; }
-		public Sit.ConstraintStrength strength { get; set; }
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_constraint_layout_get_type ()")]
-	public sealed class ConstraintLayout : Sit.LayoutManager, Sit.Buildable {
-		[CCode (has_construct_function = false, type = "SitLayoutManager*")]
-		public ConstraintLayout ();
-		public void add_constraint (owned Sit.Constraint constraint);
-		public GLib.List<weak Sit.Constraint> add_constraints_from_description ([CCode (array_length_cname = "n_lines", array_length_pos = 1.5, array_length_type = "gsize")] string[] lines, int hspacing, int vspacing, ...) throws GLib.Error;
-		public GLib.List<weak Sit.Constraint> add_constraints_from_descriptionv ([CCode (array_length_cname = "n_lines", array_length_pos = 1.5, array_length_type = "gsize")] string[] lines, int hspacing, int vspacing, GLib.HashTable<string,Sit.ConstraintTarget> views) throws GLib.Error;
-		public void add_guide (owned Sit.ConstraintGuide guide);
-		public GLib.ListModel observe_constraints ();
-		public GLib.ListModel observe_guides ();
-		public void remove_all_constraints ();
-		public void remove_constraint (Sit.Constraint constraint);
-		public void remove_guide (Sit.ConstraintGuide guide);
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_constraint_layout_child_get_type ()")]
-	public sealed class ConstraintLayoutChild : Sit.LayoutChild {
-		[CCode (has_construct_function = false)]
-		protected ConstraintLayoutChild ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_css_provider_get_type ()")]
 	public class CssProvider : GLib.Object, Sit.StyleProvider {
@@ -8238,7 +8164,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class Dialog : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class Dialog : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Dialog ();
 		public void add_action_widget (Sit.Widget child, int response_id);
@@ -8259,7 +8185,7 @@ namespace Sit {
 		public virtual signal void response (int response_id);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_drag_icon_get_type ()")]
-	public sealed class DragIcon : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root {
+	public sealed class DragIcon : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root {
 		[CCode (has_construct_function = false)]
 		protected DragIcon ();
 		public static Sit.Widget? create_widget_for_value (GLib.Value value);
@@ -8289,7 +8215,7 @@ namespace Sit {
 		public signal Gdk.ContentProvider? prepare (double x, double y);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_drawing_area_get_type ()")]
-	public class DrawingArea : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class DrawingArea : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public DrawingArea ();
 		public int get_content_height ();
@@ -8316,7 +8242,7 @@ namespace Sit {
 		public signal void motion (double x, double y);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_drop_down_get_type ()")]
-	public sealed class DropDown : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class DropDown : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public DropDown (owned GLib.ListModel? model, owned Sit.Expression? expression);
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -8413,7 +8339,7 @@ namespace Sit {
 		public signal bool drop (Gdk.Drop drop, double x, double y);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_editable_label_get_type ()")]
-	public sealed class EditableLabel : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Editable {
+	public sealed class EditableLabel : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Editable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public EditableLabel (string str);
 		public bool get_editing ();
@@ -8423,13 +8349,13 @@ namespace Sit {
 		public bool editing { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_emoji_chooser_get_type ()")]
-	public class EmojiChooser : Sit.Popover, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.ShortcutManager {
+	public class EmojiChooser : Sit.Popover, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public EmojiChooser ();
 		public signal void emoji_picked (string text);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_entry_get_type ()")]
-	public class Entry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.ConstraintTarget, Sit.Editable {
+	public class Entry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellEditable, Sit.Editable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Entry ();
 		public bool get_activates_default ();
@@ -8713,7 +8639,7 @@ namespace Sit {
 		public EveryFilter ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_expander_get_type ()")]
-	public class Expander : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Expander : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Expander (string? label);
 		public unowned Sit.Widget? get_child ();
@@ -8765,7 +8691,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_file_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class FileChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.FileChooser, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class FileChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.FileChooser, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FileChooserDialog (string? title, Sit.Window? parent, Sit.FileChooserAction action, ...);
 	}
@@ -8783,7 +8709,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_file_chooser_widget_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class FileChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.FileChooser {
+	public class FileChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.FileChooser {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FileChooserWidget (Sit.FileChooserAction action);
 		[NoAccessorMethod]
@@ -8930,7 +8856,7 @@ namespace Sit {
 		public uint pending { get; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_fixed_get_type ()")]
-	public class Fixed : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Fixed : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Fixed ();
 		public void get_child_position (Sit.Widget widget, out double x, out double y);
@@ -8969,7 +8895,7 @@ namespace Sit {
 		public uint n_items { get; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_flow_box_get_type ()")]
-	public class FlowBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class FlowBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FlowBox ();
 		[Version (since = "4.6")]
@@ -9027,7 +8953,7 @@ namespace Sit {
 		public signal void unselect_all ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_flow_box_child_get_type ()")]
-	public class FlowBoxChild : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class FlowBoxChild : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FlowBoxChild ();
 		public void changed ();
@@ -9040,13 +8966,13 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_font_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class FontChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.FontChooser, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class FontChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.FontChooser, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FontChooserDialog (string? title, Sit.Window? parent);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_font_chooser_widget_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class FontChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.FontChooser {
+	public class FontChooserWidget : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.FontChooser {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FontChooserWidget ();
 		[NoAccessorMethod]
@@ -9079,7 +9005,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_font_dialog_button_get_type ()")]
 	[Version (since = "4.10")]
-	public class FontDialogButton : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class FontDialogButton : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public FontDialogButton (owned Sit.FontDialog? dialog);
 		public unowned Sit.FontDialog? get_dialog ();
@@ -9107,7 +9033,7 @@ namespace Sit {
 		public signal void activate ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_frame_get_type ()")]
-	public class Frame : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Frame : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Frame (string? label);
 		[NoWrapper]
@@ -9127,7 +9053,7 @@ namespace Sit {
 		public float label_xalign { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_gl_area_get_type ()")]
-	public class GLArea : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class GLArea : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public GLArea ();
 		public void attach_buffers ();
@@ -9294,7 +9220,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_graphics_offload_get_type ()")]
 	[Version (since = "4.14")]
-	public class GraphicsOffload : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class GraphicsOffload : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public GraphicsOffload (Sit.Widget? child);
 		public unowned Sit.Widget? get_child ();
@@ -9305,7 +9231,7 @@ namespace Sit {
 		public Sit.GraphicsOffloadEnabled enabled { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_grid_get_type ()")]
-	public class Grid : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Grid : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Grid ();
 		public void attach (Sit.Widget child, int column, int row, int width = 1, int height = 1);
@@ -9376,7 +9302,7 @@ namespace Sit {
 		public int row_span { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_grid_view_get_type ()")]
-	public class GridView : Sit.ListBase, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable, Sit.Scrollable {
+	public class GridView : Sit.ListBase, Sit.Accessible, Sit.Buildable, Sit.Orientable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public GridView (owned Sit.SelectionModel? model, owned Sit.ListItemFactory? factory);
 		public bool get_enable_rubberband ();
@@ -9408,7 +9334,7 @@ namespace Sit {
 		public signal void activate (uint position);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_header_bar_get_type ()")]
-	public class HeaderBar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class HeaderBar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public HeaderBar ();
 		public unowned string? get_decoration_layout ();
@@ -9525,7 +9451,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_icon_view_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class IconView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellLayout, Sit.ConstraintTarget, Sit.Scrollable {
+	public class IconView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.CellLayout, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public IconView ();
 		public Gdk.Paintable? create_drag_icon (Sit.TreePath path);
@@ -9620,7 +9546,7 @@ namespace Sit {
 		public signal void unselect_all ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_image_get_type ()")]
-	public class Image : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Image : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Image ();
 		public void clear ();
@@ -9670,7 +9596,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_info_bar_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class InfoBar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class InfoBar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public InfoBar ();
 		public void add_action_widget (Sit.Widget child, int response_id);
@@ -9698,7 +9624,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_inscription_get_type ()")]
 	[Version (since = "4.8")]
-	public class Inscription : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget {
+	public class Inscription : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Inscription (string? text);
 		public unowned Pango.AttrList? get_attributes ();
@@ -9744,7 +9670,7 @@ namespace Sit {
 		public Gdk.ModifierType modifiers { get; construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_label_get_type ()")]
-	public class Label : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget {
+	public class Label : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Label (string? str);
 		public unowned Pango.AttrList? get_attributes ();
@@ -9859,7 +9785,7 @@ namespace Sit {
 		public virtual void unroot ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_level_bar_get_type ()")]
-	public class LevelBar : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class LevelBar : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public LevelBar ();
 		public void add_offset_value (string name, double value);
@@ -9885,7 +9811,7 @@ namespace Sit {
 		public signal void offset_changed (string name);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_link_button_get_type ()")]
-	public class LinkButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class LinkButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public LinkButton (string uri);
 		public unowned string get_uri ();
@@ -9899,12 +9825,12 @@ namespace Sit {
 		public signal bool activate_link ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_list_base_get_type ()")]
-	public abstract class ListBase : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable, Sit.Scrollable {
+	public abstract class ListBase : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable, Sit.Scrollable {
 		[CCode (has_construct_function = false)]
 		protected ListBase ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_list_box_get_type ()")]
-	public class ListBox : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ListBox : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ListBox ();
 		public void append (Sit.Widget child);
@@ -9955,7 +9881,7 @@ namespace Sit {
 		public signal void unselect_all ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_list_box_row_get_type ()")]
-	public class ListBoxRow : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class ListBoxRow : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ListBoxRow ();
 		public void changed ();
@@ -10064,7 +9990,7 @@ namespace Sit {
 		public void swap (Sit.TreeIter a, Sit.TreeIter b);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_list_view_get_type ()")]
-	public class ListView : Sit.ListBase, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable, Sit.Scrollable {
+	public class ListView : Sit.ListBase, Sit.Accessible, Sit.Buildable, Sit.Orientable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ListView (owned Sit.SelectionModel? model, owned Sit.ListItemFactory? factory);
 		public bool get_enable_rubberband ();
@@ -10100,7 +10026,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_lock_button_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class LockButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class LockButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public LockButton (GLib.Permission? permission);
 		public unowned GLib.Permission? get_permission ();
@@ -10118,7 +10044,7 @@ namespace Sit {
 		public string tooltip_unlock { owned get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_media_controls_get_type ()")]
-	public sealed class MediaControls : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class MediaControls : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public MediaControls (Sit.MediaStream? stream);
 		public unowned Sit.MediaStream? get_media_stream ();
@@ -10213,7 +10139,7 @@ namespace Sit {
 		public double volume { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_menu_button_get_type ()")]
-	public class MenuButton : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class MenuButton : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public MenuButton ();
 		[Version (since = "4.10")]
@@ -10275,7 +10201,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_message_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class MessageDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class MessageDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		[PrintfFormat]
 		public MessageDialog (Sit.Window? parent, Sit.DialogFlags flags, Sit.MessageType type, Sit.ButtonsType buttons, string? message_format, ...);
@@ -10417,7 +10343,7 @@ namespace Sit {
 		public uint n_items { get; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_notebook_get_type ()")]
-	public class Notebook : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Notebook : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Notebook ();
 		public int append_page (Sit.Widget child, Sit.Widget? tab_label = null);
@@ -10534,7 +10460,7 @@ namespace Sit {
 		public unowned GLib.Object? get_object ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_overlay_get_type ()")]
-	public class Overlay : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Overlay : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Overlay ();
 		public void add_overlay (Sit.Widget widget);
@@ -10600,7 +10526,7 @@ namespace Sit {
 		public void to_key_file (GLib.KeyFile key_file, string? group_name);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_paned_get_type ()")]
-	public class Paned : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Paned : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Paned (Sit.Orientation orientation);
 		public unowned Sit.Widget? get_end_child ();
@@ -10683,7 +10609,7 @@ namespace Sit {
 		public ParamSpecExpression (string name, string nick, string blurb, GLib.ParamFlags flags);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_password_entry_get_type ()")]
-	public class PasswordEntry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Editable {
+	public class PasswordEntry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Editable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public PasswordEntry ();
 		public unowned GLib.MenuModel? get_extra_menu ();
@@ -10705,7 +10631,7 @@ namespace Sit {
 		public PasswordEntryBuffer ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_picture_get_type ()")]
-	public sealed class Picture : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class Picture : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Picture ();
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -10749,7 +10675,7 @@ namespace Sit {
 		public Gdk.Paintable paintable { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_popover_get_type ()")]
-	public class Popover : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.ShortcutManager {
+	public class Popover : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Popover ();
 		public bool get_autohide ();
@@ -10786,7 +10712,7 @@ namespace Sit {
 		public virtual signal void closed ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_popover_menu_get_type ()")]
-	public class PopoverMenu : Sit.Popover, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.ShortcutManager {
+	public class PopoverMenu : Sit.Popover, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.ShortcutManager {
 		[CCode (has_construct_function = false)]
 		protected PopoverMenu ();
 		public new bool add_child (Sit.Widget child, string id);
@@ -10808,7 +10734,7 @@ namespace Sit {
 		public string visible_submenu { owned get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_popover_menu_bar_get_type ()")]
-	public class PopoverMenuBar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class PopoverMenuBar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false)]
 		protected PopoverMenuBar ();
 		public new bool add_child (Sit.Widget child, string id);
@@ -10994,7 +10920,7 @@ namespace Sit {
 		public void unset (string key);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_progress_bar_get_type ()")]
-	public class ProgressBar : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class ProgressBar : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ProgressBar ();
 		public Pango.EllipsizeMode get_ellipsize ();
@@ -11027,7 +10953,7 @@ namespace Sit {
 		public unowned GLib.ParamSpec get_pspec ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_range_get_type ()")]
-	public class Range : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Range : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false)]
 		protected Range ();
 		public unowned Sit.Adjustment get_adjustment ();
@@ -11115,7 +11041,7 @@ namespace Sit {
 		public virtual signal void changed ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_revealer_get_type ()")]
-	public class Revealer : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Revealer : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Revealer ();
 		public unowned Sit.Widget? get_child ();
@@ -11134,7 +11060,7 @@ namespace Sit {
 		public Sit.RevealerTransitionType transition_type { get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_scale_get_type ()")]
-	public class Scale : Sit.Range, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Scale : Sit.Range, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Scale (Sit.Orientation orientation, Sit.Adjustment? adjustment);
 		public void add_mark (double value, Sit.PositionType position, string? markup);
@@ -11158,7 +11084,7 @@ namespace Sit {
 		public Sit.PositionType value_pos { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_scale_button_get_type ()")]
-	public class ScaleButton : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class ScaleButton : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ScaleButton (double min = 0.0, double max = 100.0, double step = 2.0, [CCode (array_length = false, array_null_terminated = true)] string[]? icons = null);
 		[Version (since = "4.10")]
@@ -11202,7 +11128,7 @@ namespace Sit {
 		public void unref ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_scrollbar_get_type ()")]
-	public class Scrollbar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Scrollbar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Scrollbar (Sit.Orientation orientation, Sit.Adjustment? adjustment);
 		public unowned Sit.Adjustment get_adjustment ();
@@ -11210,7 +11136,7 @@ namespace Sit {
 		public Sit.Adjustment adjustment { get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_scrolled_window_get_type ()")]
-	public class ScrolledWindow : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ScrolledWindow : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ScrolledWindow ();
 		public unowned Sit.Widget? get_child ();
@@ -11268,7 +11194,7 @@ namespace Sit {
 		public signal bool scroll_child (Sit.ScrollType scroll, bool horizontal);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_search_bar_get_type ()")]
-	public class SearchBar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class SearchBar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public SearchBar ();
 		public void connect_entry (Sit.Editable entry);
@@ -11287,7 +11213,7 @@ namespace Sit {
 		public bool show_close_button { get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_search_entry_get_type ()")]
-	public class SearchEntry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Editable {
+	public class SearchEntry : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Editable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public SearchEntry ();
 		[Version (since = "4.14")]
@@ -11324,7 +11250,7 @@ namespace Sit {
 		public signal void stop_search ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_separator_get_type ()")]
-	public class Separator : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class Separator : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Separator (Sit.Orientation orientation);
 	}
@@ -11490,7 +11416,7 @@ namespace Sit {
 		public Sit.ShortcutScope scope { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_shortcut_label_get_type ()")]
-	public class ShortcutLabel : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ShortcutLabel : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ShortcutLabel (string accelerator);
 		public unowned string? get_accelerator ();
@@ -11515,7 +11441,7 @@ namespace Sit {
 		public Gdk.KeyMatch trigger (Gdk.Event event, bool enable_mnemonics);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_shortcuts_group_get_type ()")]
-	public class ShortcutsGroup : Sit.Box, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class ShortcutsGroup : Sit.Box, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false)]
 		protected ShortcutsGroup ();
 		[Version (since = "4.14")]
@@ -11532,7 +11458,7 @@ namespace Sit {
 		public string view { owned get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_shortcuts_section_get_type ()")]
-	public class ShortcutsSection : Sit.Box, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class ShortcutsSection : Sit.Box, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false)]
 		protected ShortcutsSection ();
 		[Version (since = "4.14")]
@@ -11548,7 +11474,7 @@ namespace Sit {
 		public signal bool change_current_page (int object);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_shortcuts_shortcut_get_type ()")]
-	public class ShortcutsShortcut : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class ShortcutsShortcut : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false)]
 		protected ShortcutsShortcut ();
 		[NoAccessorMethod]
@@ -11575,7 +11501,7 @@ namespace Sit {
 		public Sit.SizeGroup title_size_group { set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_shortcuts_window_get_type ()")]
-	public class ShortcutsWindow : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class ShortcutsWindow : Sit.Window, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false)]
 		protected ShortcutsWindow ();
 		[Version (since = "4.14")]
@@ -11767,7 +11693,7 @@ namespace Sit {
 		public signal void changed (Sit.SorterChange change);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_spin_button_get_type ()")]
-	public class SpinButton : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.CellEditable, Sit.ConstraintTarget, Sit.Editable, Sit.Orientable {
+	public class SpinButton : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.CellEditable, Sit.Editable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public SpinButton (Sit.Adjustment? adjustment, double climb_rate, uint digits);
 		public void configure (Sit.Adjustment? adjustment, double climb_rate, uint digits);
@@ -11819,7 +11745,7 @@ namespace Sit {
 		public signal void wrapped ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_spinner_get_type ()")]
-	public class Spinner : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Spinner : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Spinner ();
 		public bool get_spinning ();
@@ -11829,7 +11755,7 @@ namespace Sit {
 		public bool spinning { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_stack_get_type ()")]
-	public class Stack : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Stack : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Stack ();
 		public new unowned Sit.StackPage add_child (Sit.Widget child);
@@ -11891,7 +11817,7 @@ namespace Sit {
 		public bool visible { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_stack_sidebar_get_type ()")]
-	public class StackSidebar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class StackSidebar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public StackSidebar ();
 		public unowned Sit.Stack? get_stack ();
@@ -11899,7 +11825,7 @@ namespace Sit {
 		public Sit.Stack stack { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_stack_switcher_get_type ()")]
-	public class StackSwitcher : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class StackSwitcher : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public StackSwitcher ();
 		public unowned Sit.Stack? get_stack ();
@@ -11908,7 +11834,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_statusbar_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class Statusbar : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public class Statusbar : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Statusbar ();
 		public uint get_context_id (string context_description);
@@ -12035,7 +11961,7 @@ namespace Sit {
 		public Gdk.Display display { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_switch_get_type ()")]
-	public class Switch : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class Switch : Sit.Widget, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Switch ();
 		public bool get_active ();
@@ -12048,7 +11974,7 @@ namespace Sit {
 		public signal bool state_set (bool state);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_text_get_type ()")]
-	public class Text : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget, Sit.Editable {
+	public class Text : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.Editable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Text ();
 		[Version (since = "4.4")]
@@ -12448,7 +12374,7 @@ namespace Sit {
 		public signal void tag_removed (Sit.TextTag tag);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_text_view_get_type ()")]
-	public class TextView : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
+	public class TextView : Sit.Widget, Sit.Accessible, Sit.AccessibleText, Sit.Buildable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public TextView ();
 		public void add_child_at_anchor (Sit.Widget child, Sit.TextChildAnchor anchor);
@@ -12569,7 +12495,7 @@ namespace Sit {
 		public virtual signal void toggle_overwrite ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_toggle_button_get_type ()")]
-	public class ToggleButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable, Sit.ConstraintTarget {
+	public class ToggleButton : Sit.Button, Sit.Accessible, Sit.Actionable, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public ToggleButton ();
 		public bool get_active ();
@@ -12597,7 +12523,7 @@ namespace Sit {
 		public void set_tip_area (Gdk.Rectangle rect);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_tree_expander_get_type ()")]
-	public sealed class TreeExpander : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class TreeExpander : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public TreeExpander ();
 		public unowned Sit.Widget? get_child ();
@@ -12828,7 +12754,7 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_tree_view_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class TreeView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
+	public class TreeView : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public TreeView ();
 		public int append_column (Sit.TreeViewColumn column);
@@ -13045,7 +12971,7 @@ namespace Sit {
 		public string uri { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_video_get_type ()")]
-	public sealed class Video : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class Video : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Video ();
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -13078,7 +13004,7 @@ namespace Sit {
 		public Sit.MediaStream media_stream { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_viewport_get_type ()")]
-	public class Viewport : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Scrollable {
+	public class Viewport : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Scrollable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Viewport (Sit.Adjustment? hadjustment, Sit.Adjustment? vadjustment);
 		public unowned Sit.Widget? get_child ();
@@ -13092,14 +13018,14 @@ namespace Sit {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_volume_button_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class VolumeButton : Sit.ScaleButton, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
+	public class VolumeButton : Sit.ScaleButton, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.Orientable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public VolumeButton ();
 		[NoAccessorMethod]
 		public bool use_symbolic { get; set construct; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_widget_get_type ()")]
-	public abstract class Widget : GLib.InitiallyUnowned, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public abstract class Widget : GLib.InitiallyUnowned, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false)]
 		protected Widget ();
 		public void action_set_enabled (string action_name, bool enabled);
@@ -13392,7 +13318,7 @@ namespace Sit {
 		public Sit.Widget widget { get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_window_get_type ()")]
-	public class Window : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
+	public class Window : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.Native, Sit.Root, Sit.ShortcutManager {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Window ();
 		public void close ();
@@ -13506,7 +13432,7 @@ namespace Sit {
 		public virtual signal void keys_changed ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_window_controls_get_type ()")]
-	public sealed class WindowControls : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class WindowControls : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public WindowControls (Sit.PackType side);
 		public unowned string? get_decoration_layout ();
@@ -13527,7 +13453,7 @@ namespace Sit {
 		public void remove_window (Sit.Window window);
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_window_handle_get_type ()")]
-	public sealed class WindowHandle : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
+	public sealed class WindowHandle : Sit.Widget, Sit.Accessible, Sit.Buildable {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public WindowHandle ();
 		public unowned Sit.Widget? get_child ();
@@ -13683,9 +13609,6 @@ namespace Sit {
 		[ConcreteAccessor]
 		public abstract bool use_alpha { get; set; }
 		public virtual signal void color_activated (Gdk.RGBA color);
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_cname = "SitConstraintTargetInterface", type_id = "sit_constraint_target_get_type ()")]
-	public interface ConstraintTarget : GLib.Object {
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_cname = "SitEditableInterface", type_id = "sit_editable_get_type ()")]
 	public interface Editable : Sit.Widget {
@@ -14455,34 +14378,6 @@ namespace Sit {
 		UNICODE,
 		FILENAME
 	}
-	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CONSTRAINT_ATTRIBUTE_", type_id = "sit_constraint_attribute_get_type ()")]
-	public enum ConstraintAttribute {
-		NONE,
-		LEFT,
-		RIGHT,
-		TOP,
-		BOTTOM,
-		START,
-		END,
-		WIDTH,
-		HEIGHT,
-		CENTER_X,
-		CENTER_Y,
-		BASELINE
-	}
-	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CONSTRAINT_RELATION_", type_id = "sit_constraint_relation_get_type ()")]
-	public enum ConstraintRelation {
-		LE,
-		EQ,
-		GE
-	}
-	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CONSTRAINT_STRENGTH_", type_id = "sit_constraint_strength_get_type ()")]
-	public enum ConstraintStrength {
-		REQUIRED,
-		STRONG,
-		MEDIUM,
-		WEAK
-	}
 	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CONTENT_FIT_", type_id = "sit_content_fit_get_type ()")]
 	[Version (since = "4.8")]
 	public enum ContentFit {
@@ -15241,16 +15136,6 @@ namespace Sit {
 		INVALID_FUNCTION;
 		public static GLib.Quark quark ();
 	}
-	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CONSTRAINT_VFL_PARSER_ERROR_INVALID_", type_id = "sit_constraint_vfl_parser_error_get_type ()")]
-	public errordomain ConstraintVflParserError {
-		SYMBOL,
-		ATTRIBUTE,
-		VIEW,
-		METRIC,
-		PRIORITY,
-		RELATION;
-		public static GLib.Quark quark ();
-	}
 	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_CSS_PARSER_ERROR_", has_type_id = false)]
 	public errordomain CssParserError {
 		FAILED,
@@ -15664,9 +15549,6 @@ namespace Sit {
 	public static GLib.Quark builder_error_quark ();
 	[CCode (cheader_filename = "sit/sit.h")]
 	public static unowned string? check_version (uint required_major, uint required_minor, uint required_micro);
-	[CCode (cheader_filename = "sit/sit.h")]
-	[Version (replacement = "ConstraintVflParserError.quark")]
-	public static GLib.Quark constraint_vfl_parser_error_quark ();
 	[CCode (cheader_filename = "sit/sit.h")]
 	[Version (replacement = "DialogError.quark")]
 	public static GLib.Quark dialog_error_quark ();

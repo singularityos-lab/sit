@@ -32,7 +32,6 @@
 #include "sitapplicationprivate.h"
 #include "sitbuildable.h"
 #include "sitbuilderprivate.h"
-#include "sitconstraint.h"
 #include "sitcssboxesprivate.h"
 #include "sitcssfiltervalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
@@ -696,13 +695,6 @@ sit_widget_get_type (void)
         NULL /* interface data */
       };
 
-      const GInterfaceInfo constraint_target_info =
-      {
-        (GInterfaceInitFunc) NULL,
-        (GInterfaceFinalizeFunc) NULL,
-        NULL /* interface data */
-      };
-
       widget_type = g_type_register_static (G_TYPE_INITIALLY_UNOWNED, g_intern_static_string ("SitWidget"),
                                             &widget_info, G_TYPE_FLAG_ABSTRACT);
 
@@ -714,8 +706,6 @@ sit_widget_get_type (void)
                                    &accessible_info);
       g_type_add_interface_static (widget_type, SIT_TYPE_BUILDABLE,
                                    &buildable_info);
-      g_type_add_interface_static (widget_type, SIT_TYPE_CONSTRAINT_TARGET,
-                                   &constraint_target_info);
     }
 
   return widget_type;

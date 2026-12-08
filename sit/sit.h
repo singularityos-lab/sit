@@ -93,8 +93,6 @@
 #include <sit/deprecated/sitcombobox.h>
 #include <sit/deprecated/sitcomboboxtext.h>
 #include <sit/sitconfig.h>
-#include <sit/sitconstraintlayout.h>
-#include <sit/sitconstraint.h>
 #include <sit/sitcssprovider.h>
 #include <sit/sitcustomlayout.h>
 #include <sit/sitcustomsorter.h>

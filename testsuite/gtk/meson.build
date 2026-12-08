@@ -127,8 +127,6 @@ internal_tests = [
   },
   { 'name': 'sitsearch' },
   { 'name': 'imcontext' },
-  { 'name': 'constraint-solver' },
-  { 'name': 'constraint-layout' },
   { 'name': 'rbtree-crash' },
   { 'name': 'propertylookuplistmodel' },
   { 'name': 'rbtree' },

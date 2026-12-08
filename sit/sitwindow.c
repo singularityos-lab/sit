@@ -295,7 +295,6 @@ typedef struct
 
   GList *foci;
 
-  SitConstraintSolver *constraint_solver;
 
   int surface_width;
   int surface_height;
@@ -2236,21 +2235,6 @@ sit_window_native_get_renderer (SitNative *native)
   return priv->renderer;
 }
 
-static SitConstraintSolver *
-sit_window_root_get_constraint_solver (SitRoot *root)
-{
-  SitWindow *self = SIT_WINDOW (root);
-  SitWindowPrivate *priv = sit_window_get_instance_private (self);
-
-  if (!priv->constraint_solver)
-    {
-      /* Shared constraint solver */
-      priv->constraint_solver = sit_constraint_solver_new ();
-    }
-
-  return priv->constraint_solver;
-}
-
 static SitWidget *
 sit_window_root_get_focus (SitRoot *root)
 {
@@ -2392,7 +2376,6 @@ static void
 sit_window_root_interface_init (SitRootInterface *iface)
 {
   iface->get_display = sit_window_root_get_display;
-  iface->get_constraint_solver = sit_window_root_get_constraint_solver;
   iface->get_focus = sit_window_root_get_focus;
   iface->set_focus = sit_window_root_set_focus;
 }
@@ -3974,7 +3957,6 @@ sit_window_finalize (GObject *object)
       priv->focus_visible_timeout = 0;
     }
 
-  g_clear_object (&priv->constraint_solver);
   g_clear_object (&priv->renderer);
   g_clear_object (&priv->resize_cursor);
 
