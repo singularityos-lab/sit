@@ -24,10 +24,6 @@
 
 #include "reftest-module.h"
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
-#include <cairo-xlib.h>
-#endif
 
 #include <string.h>
 

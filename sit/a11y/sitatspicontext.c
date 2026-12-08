@@ -65,10 +65,6 @@
 #if defined(GDK_WINDOWING_WAYLAND)
 # include <gdk/wayland/gdkwaylanddisplay.h>
 #endif
-#if defined(GDK_WINDOWING_X11)
-# include <gdk/x11/gdkx11display.h>
-# include <gdk/x11/gdkx11property.h>
-#endif
 
 /* We create a SitAtSpiContext object for (almost) every widget.
  *
@@ -1826,44 +1822,8 @@ sit_at_spi_context_init (SitAtSpiContext *self)
 }
 /* }}} */
 /* {{{ Bus address discovery */
-#ifdef GDK_WINDOWING_X11
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-static char *
-get_bus_address_x11 (GdkDisplay *display)
-{
-  SIT_DEBUG (A11Y, "Acquiring a11y bus via X11...");
-
-  Display *xdisplay = gdk_x11_display_get_xdisplay (display);
-  Atom type_return;
-  int format_return;
-  gulong nitems_return;
-  gulong bytes_after_return;
-  guchar *data = NULL;
-  char *address = NULL;
-
-  gdk_x11_display_error_trap_push (display);
-  XGetWindowProperty (xdisplay, DefaultRootWindow (xdisplay),
-                      gdk_x11_get_xatom_by_name_for_display (display, "AT_SPI_BUS"),
-                      0L, BUFSIZ, False,
-                      (Atom) 31,
-                      &type_return, &format_return, &nitems_return,
-                      &bytes_after_return, &data);
-  gdk_x11_display_error_trap_pop_ignored (display);
-
-  address = g_strdup ((char *) data);
-
-  XFree (data);
-
-  return address;
-}
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
-
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(GDK_WINDOWING_WAYLAND)
 static char *
 get_bus_address_dbus (GdkDisplay *display)
 {
@@ -1950,31 +1910,6 @@ get_bus_address (GdkDisplay *display)
         }
     }
 #endif
-#if defined(GDK_WINDOWING_X11)
-  if (bus_address == NULL)
-    {
-      if (GDK_IS_X11_DISPLAY (display))
-        {
-          char *addr = get_bus_address_dbus (display);
-
-          if (addr == NULL)
-            {
-              addr = get_bus_address_x11 (display);
-              SIT_DEBUG (A11Y, "Using ATSPI bus address from X11: %s", addr);
-            }
-          else
-            {
-              SIT_DEBUG (A11Y, "Using ATSPI bus address from D-Bus: %s", addr);
-            }
-
-          g_object_set_data_full (G_OBJECT (display), "-gtk-atspi-bus-address",
-                                  addr,
-                                  g_free);
-
-          bus_address = addr;
-        }
-    }
-#endif
 
 out:
 
@@ -2008,14 +1943,6 @@ sit_at_spi_create_context (SitAccessibleRole  accessible_role,
 
 #if defined(GDK_WINDOWING_WAYLAND)
   if (GDK_IS_WAYLAND_DISPLAY (display))
-    return g_object_new (SIT_TYPE_AT_SPI_CONTEXT,
-                         "accessible-role", accessible_role,
-                         "accessible", accessible,
-                         "display", display,
-                         NULL);
-#endif
-#if defined(GDK_WINDOWING_X11)
-  if (GDK_IS_X11_DISPLAY (display))
     return g_object_new (SIT_TYPE_AT_SPI_CONTEXT,
                          "accessible-role", accessible_role,
                          "accessible", accessible,

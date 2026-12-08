@@ -33,10 +33,6 @@
 
 #include <string.h>
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#include <pango/pangofc-fontmap.h>
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkwayland.h"
@@ -1582,7 +1578,7 @@ settings_update_font_options (SitSettings *settings)
 static gboolean
 settings_update_fontconfig (SitSettings *settings)
 {
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
   static guint    last_update_timestamp;
   static gboolean last_update_needed;
 

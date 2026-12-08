@@ -45,9 +45,6 @@
 #include <gsk/broadway/gskbroadwayrenderer.h>
 #endif
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
-#endif
 
 /**
  * sit_test_init:

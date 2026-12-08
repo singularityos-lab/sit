@@ -24,13 +24,6 @@
 
 #include "sitgstpaintableprivate.h"
 
-#if GST_GL_HAVE_WINDOW_X11 && (GST_GL_HAVE_PLATFORM_GLX || GST_GL_HAVE_PLATFORM_EGL) && defined (GDK_WINDOWING_X11)
-#define HAVE_GST_X11_SUPPORT
-#include <gdk/x11/gdkx.h>
-#if GST_GL_HAVE_PLATFORM_GLX
-#include <gst/gl/x11/gstgldisplay_x11.h>
-#endif
-#endif
 
 #if GST_GL_HAVE_WINDOW_WAYLAND && GST_GL_HAVE_PLATFORM_EGL && defined (GDK_WINDOWING_WAYLAND)
 #define HAVE_GST_WAYLAND_SUPPORT

@@ -46,11 +46,6 @@
 
 #include <epoxy/gl.h>
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#include <epoxy/glx.h>
-#include <epoxy/egl.h>
-#endif
 
 
 
@@ -273,11 +268,6 @@ dump_os_info (GdkDisplay *display,
 static const char *
 get_display_kind (GdkDisplay *display)
 {
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    return "X11";
-  else
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
   if (GDK_IS_WAYLAND_DISPLAY (display))
     return "Wayland";
@@ -585,7 +575,7 @@ append_extensions (SitStringList *list,
   g_strfreev (items);
 }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
 static EGLDisplay
 get_egl_display (GdkDisplay *display)
 {
@@ -593,13 +583,6 @@ get_egl_display (GdkDisplay *display)
   if (GDK_IS_WAYLAND_DISPLAY (display))
     return gdk_wayland_display_get_egl_display (display);
   else
-#endif
-#ifdef GDK_WINDOWING_X11
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (GDK_IS_X11_DISPLAY (display))
-    return gdk_x11_display_get_egl_display (display);
-  else
-G_GNUC_END_IGNORE_DEPRECATIONS
 #endif
    return NULL;
 }
@@ -643,7 +626,7 @@ init_gl (SitInspectorGeneral *gen)
       sit_string_list_append (SIT_STRING_LIST (gen->gl_extensions_list), gl_ext);
     }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (gen->display);
   if (egl_display)
     {
@@ -659,35 +642,6 @@ init_gl (SitInspectorGeneral *gen)
       append_extensions (gen->egl_extensions_list, eglQueryString (egl_display, EGL_EXTENSIONS));
     }
   else
-#endif
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (GDK_IS_X11_DISPLAY (gen->display))
-    {
-      Display *dpy = GDK_DISPLAY_XDISPLAY (gen->display);
-      int error_base, event_base, screen;
-      char *version;
-
-      if (!glXQueryExtension (dpy, &error_base, &event_base))
-        return;
-
-      version = g_strconcat ("GLX ", glXGetClientString (dpy, GLX_VERSION), NULL);
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_version), version);
-      g_free (version);
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_vendor), glXGetClientString (dpy, GLX_VENDOR));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      screen = XScreenNumberOfScreen (gdk_x11_display_get_xscreen (gen->display));
-G_GNUC_END_IGNORE_DEPRECATIONS
-      sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "GLX extensions");
-      append_extensions (gen->egl_extensions_list, glXQueryExtensionsString (dpy, screen));
-    }
-  else
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
 #endif
     {
       sit_label_set_text (SIT_LABEL (gen->gl_backend_version), C_("GL version", "Unknown"));
@@ -733,7 +687,7 @@ dump_gl (GdkDisplay *display,
 
   ext = g_string_new ("");
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (display);
   if (egl_display)
     {
@@ -755,42 +709,6 @@ dump_gl (GdkDisplay *display,
       g_free (prefix);
     }
   else
-#endif
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (GDK_IS_X11_DISPLAY (display))
-    {
-      Display *dpy = GDK_DISPLAY_XDISPLAY (display);
-      int error_base, event_base, screen;
-      char *version;
-      guint count;
-      char *prefix;
-
-      if (!glXQueryExtension (dpy, &error_base, &event_base))
-        return;
-
-      version = g_strconcat ("GLX ", glXGetClientString (dpy, GLX_VERSION), NULL);
-      g_string_append_printf (string, "| GL Backend Version | %s |\n", version);
-      g_free (version);
-
-      g_string_append_printf (string, "| GL Backend Vendor | %s |\n", glXGetClientString (dpy, GLX_VENDOR));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      screen = XScreenNumberOfScreen (gdk_x11_display_get_xscreen (display));
-G_GNUC_END_IGNORE_DEPRECATIONS
-      g_string_assign (ext, glXQueryExtensionsString (dpy, screen));
-      count = g_string_replace (ext, " ", "<br>", 0);
-      prefix = g_strdup_printf ("| GLX Extensions | <details><summary>%u Extensions</summary>", count + 1);
-      g_string_prepend (ext, prefix);
-      g_string_append (ext, "</details> |\n");
-      g_free (prefix);
-    }
-  else
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
 #endif
     {
       g_string_append (string, "| GL Backend Version | Unknown |\n");

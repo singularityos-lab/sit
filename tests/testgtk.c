@@ -2808,9 +2808,6 @@ set_cursor_from_name (SitWidget *entry,
   g_object_set_data_full (G_OBJECT (widget), "name", g_strdup (name), g_free);
 }
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkwayland.h"
 #endif
@@ -2819,7 +2816,7 @@ static void
 change_cursor_theme (SitWidget *widget,
                      gpointer   data)
 {
-#if defined(GDK_WINDOWING_X11) || defined (GDK_WINDOWING_WAYLAND)
+#if defined (GDK_WINDOWING_WAYLAND)
   const char *theme;
   int size;
   GdkDisplay *display;
@@ -2833,10 +2830,6 @@ change_cursor_theme (SitWidget *widget,
   size = (int) sit_spin_button_get_value (SIT_SPIN_BUTTON (spin));
 
   display = sit_widget_get_display (widget);
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    gdk_x11_display_set_cursor_theme (display, theme, size);
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
   if (GDK_IS_WAYLAND_DISPLAY (display))
     gdk_wayland_display_set_cursor_theme (display, theme, size);
@@ -2883,10 +2876,6 @@ create_cursors (SitWidget *widget)
                            NULL);
       sit_box_append (SIT_BOX (main_vbox), vbox);
 
-#ifdef GDK_WINDOWING_X11
-      if (GDK_IS_X11_DISPLAY (sit_widget_get_display (vbox)))
-        cursor_demo = TRUE;
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
       if (GDK_IS_WAYLAND_DISPLAY (sit_widget_get_display (vbox)))
         cursor_demo = TRUE;

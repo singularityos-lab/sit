@@ -31,10 +31,6 @@
 #include "gdkprivate.h"
 #include <glib/gi18n-lib.h>
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#include "x11/gdkprivate-x11.h"
-#endif
 
 
 #ifdef GDK_WINDOWING_BROADWAY
@@ -74,13 +70,13 @@
  * runtime. At compile time, use the `GDK_WINDOWING_WAYLAND`
  * macros, etc. to find out which backends are present in the GDK library
  * you are building your application against. At runtime, use type-check
- * macros like GDK_IS_X11_DISPLAY() to find out which backend is in use:
+ * macros like GDK_IS_WAYLAND_DISPLAY() to find out which backend is in use:
  *
  * ```c
- * #ifdef GDK_WINDOWING_X11
- *   if (GDK_IS_X11_DISPLAY (display))
+ * #ifdef GDK_WINDOWING_WAYLAND
+ *   if (GDK_IS_WAYLAND_DISPLAY (display))
  *     {
- *       // make X11-specific calls here
+ *       // make Wayland-specific calls here
  *     }
  *   else
  * #endif
@@ -206,11 +202,10 @@ static const char *allowed_backends;
  * For example:
  *
  * ```c
- * gdk_set_allowed_backends ("wayland,macos,*");
+ * gdk_set_allowed_backends ("wayland,*");
  * ```
  *
- * instructs GDK to try the Wayland backend first, followed by the
- * MacOs backend, and then all others.
+ * instructs GDK to try the Wayland backend first, and then all others.
  *
  * If the `GDK_BACKEND` environment variable is set, it determines
  * what backends are tried in what order, while still respecting the
@@ -219,10 +214,7 @@ static const char *allowed_backends;
  * The possible backend names are:
  *
  *   - `broadway`
- *   - `macos`
- *   - `wayland`.
- *   - `win32`
- *   - `x11`
+ *   - `wayland`
  *
  * You can also include a `*` in the list to try all remaining backends.
  *
@@ -248,9 +240,6 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 static GdkBackend gdk_backends[] = {
 #ifdef GDK_WINDOWING_WAYLAND
   { "wayland",  _gdk_wayland_display_open },
-#endif
-#ifdef GDK_WINDOWING_X11
-  { "x11",      gdk_x11_display_open },
 #endif
 #ifdef GDK_WINDOWING_BROADWAY
   { "broadway", _gdk_broadway_display_open },

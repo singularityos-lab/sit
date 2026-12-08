@@ -21,9 +21,6 @@
 
 #include "sitapplicationprivate.h"
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/wayland/gdkwayland.h>
@@ -224,10 +221,6 @@ sit_application_impl_new (SitApplication *application,
 
   impl_type = sit_application_impl_get_type ();
 
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    impl_type = sit_application_impl_x11_get_type ();
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
   if (GDK_IS_WAYLAND_DISPLAY (display))

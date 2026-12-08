@@ -82,9 +82,6 @@
 #include <string.h>
 #include <stdlib.h>
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#endif
 
 
 #ifdef GDK_WINDOWING_WAYLAND
@@ -464,11 +461,6 @@ static void     get_shadow_width                      (SitWindow    *window,
 static gboolean    sit_window_activate_menubar        (SitWidget    *widget,
                                                        GVariant     *args,
                                                        gpointer      unused);
-#ifdef GDK_WINDOWING_X11
-static void        sit_window_on_theme_variant_changed (SitSettings *settings,
-                                                        GParamSpec  *pspec,
-                                                        SitWindow   *window);
-#endif
 static void        sit_window_set_theme_variant         (SitWindow  *window);
 
 static void sit_window_activate_default_activate (SitWidget *widget,
@@ -1890,11 +1882,6 @@ sit_window_init (SitWindow *window)
 
   g_object_ref_sink (window);
 
-#ifdef GDK_WINDOWING_X11
-  g_signal_connect (sit_settings_get_for_display (priv->display),
-                    "notify::gtk-application-prefer-dark-theme",
-                    G_CALLBACK (sit_window_on_theme_variant_changed), window);
-#endif
 
   sit_widget_add_css_class (widget, "background");
 
@@ -3931,11 +3918,6 @@ sit_window_finalize (GObject *object)
   if (seat)
     g_signal_handlers_disconnect_by_func (seat, device_removed_cb, window);
 
-#ifdef GDK_WINDOWING_X11
-  g_signal_handlers_disconnect_by_func (sit_settings_get_for_display (priv->display),
-                                        sit_window_on_theme_variant_changed,
-                                        window);
-#endif
 
   g_free (priv->startup_id);
 
@@ -4805,28 +4787,6 @@ sit_window_realize (SitWidget *widget)
   gdk_toplevel_set_modal (GDK_TOPLEVEL (surface), priv->modal);
   gdk_toplevel_set_gravity (GDK_TOPLEVEL (surface), get_gdk_gravity (window));
 
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (priv->startup_id)
-    {
-      if (GDK_IS_X11_SURFACE (surface))
-        {
-          guint32 timestamp = extract_time_from_startup_id (priv->startup_id);
-          if (timestamp != GDK_CURRENT_TIME)
-            gdk_x11_surface_set_user_time (surface, timestamp);
-        }
-    }
-
-  if (priv->initial_timestamp != GDK_CURRENT_TIME)
-    {
-      if (GDK_IS_X11_SURFACE (surface))
-        gdk_x11_surface_set_user_time (surface, priv->initial_timestamp);
-    }
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-#endif
 
   update_realized_window_properties (window);
 
@@ -5671,20 +5631,6 @@ _sit_window_present (SitWindow *window,
       /* Translate a timestamp of GDK_CURRENT_TIME appropriately */
       if (timestamp == GDK_CURRENT_TIME)
         {
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-          if (GDK_IS_X11_SURFACE (priv->surface))
-            {
-              GdkDisplay *display = sit_widget_get_display (widget);
-              timestamp = gdk_x11_display_get_user_time (display);
-            }
-          else
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
             timestamp = sit_get_current_event_time ();
         }
     }
@@ -5739,16 +5685,6 @@ sit_window_set_startup_id (SitWindow   *window,
     {
       guint32 timestamp = extract_time_from_startup_id (priv->startup_id);
 
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-      if (timestamp != GDK_CURRENT_TIME && GDK_IS_X11_SURFACE (priv->surface))
-        gdk_x11_surface_set_user_time (priv->surface, timestamp);
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
 
       /* Here we differentiate real and "fake" startup notification IDs,
        * constructed on purpose just to pass interaction timestamp
@@ -6208,13 +6144,6 @@ sit_window_set_display (SitWindow  *window,
   if (priv->transient_parent && sit_widget_get_display (SIT_WIDGET (priv->transient_parent)) != display)
     sit_window_set_transient_for (window, NULL);
 
-#ifdef GDK_WINDOWING_X11
-  g_signal_handlers_disconnect_by_func (sit_settings_get_for_display (priv->display),
-                                        sit_window_on_theme_variant_changed, window);
-  g_signal_connect (sit_settings_get_for_display (display),
-                    "notify::gtk-application-prefer-dark-theme",
-                    G_CALLBACK (sit_window_on_theme_variant_changed), window);
-#endif
 
   sit_widget_unroot (widget);
   priv->display = display;
@@ -6235,34 +6164,8 @@ sit_window_set_display (SitWindow  *window,
 static void
 sit_window_set_theme_variant (SitWindow *window)
 {
-#ifdef GDK_WINDOWING_X11
-  SitWindowPrivate *priv = sit_window_get_instance_private (window);
-  gboolean   dark_theme_requested;
-
-  g_object_get (sit_settings_get_for_display (priv->display),
-                "gtk-application-prefer-dark-theme", &dark_theme_requested,
-                NULL);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (GDK_IS_X11_SURFACE (priv->surface))
-    gdk_x11_surface_set_theme_variant (priv->surface,
-                                       dark_theme_requested ? "dark" : NULL);
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
 }
 
-#ifdef GDK_WINDOWING_X11
-static void
-sit_window_on_theme_variant_changed (SitSettings *settings,
-                                     GParamSpec  *pspec,
-                                     SitWindow   *window)
-{
-  sit_window_set_theme_variant (window);
-}
-#endif
 
 /**
  * sit_window_is_active:
@@ -6840,11 +6743,6 @@ prefix_handle (GdkDisplay *display,
 #ifdef GDK_WINDOWING_WAYLAND
   if (GDK_IS_WAYLAND_DISPLAY (display))
     return g_strconcat ("wayland:", handle, NULL);
-  else
-#endif
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    return g_strconcat ("x11:", handle, NULL);
   else
 #endif
     return NULL;

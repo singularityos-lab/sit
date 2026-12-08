@@ -644,10 +644,6 @@ if os_unix
   sit_sources += sit_unix_print_sources
 endif
 
-if x11_enabled
-  sit_sources += ['sitapplication-x11.c', 'sitmountoperation-x11.c']
-endif
-
 if wayland_enabled
   xml = wlmod.find_protocol('text-input', state: 'unstable', version: 3)
   sit_sources += [
@@ -657,13 +653,7 @@ if wayland_enabled
   ]
 endif
 
-if x11_enabled or wayland_enabled
-  sit_sources += ['sitapplication-dbus.c']
-endif
-
-if not x11_enabled
-  sit_sources += ['sitmountoperation-stub.c', ]
-endif
+sit_sources += ['sitmountoperation-stub.c', ]
 
 sit_sources += ['sitopenuriportal.c', ]
 
@@ -744,16 +734,11 @@ foreach lang : [
   )
 endforeach
 
-sit_x11_sources = files([
-  'sitapplication-x11.c',
-  'sitmountoperation-x11.c',
-])
-
 sit_wayland_sources = files([
   'sitapplication-wayland.c'
 ])
 
-sit_use_wayland_or_x11_c_sources = files([
+sit_use_wayland_c_sources = files([
   'sitapplication-dbus.c'
 ])
 
@@ -873,7 +858,6 @@ sit_deps = [
   hb_subset_dep,
   fribidi_dep,
   cairogobj_dep,
-  fontconfig_dep,
   pixbuf_dep,
   epoxy_dep,
   media_deps,
@@ -883,14 +867,6 @@ sit_deps = [
   profile_conf_h,
 ]
 
-if x11_enabled
-  x11_data_prefix = dependency('x11').get_variable(pkgconfig: 'prefix')
-
-  sit_cargs += [ '-DX11_DATA_PREFIX="@0@"'.format(x11_data_prefix), ]
-  sit_sources += sit_x11_sources
-  sit_deps += [ xi_dep, x11_dep, ]
-endif
-
 if wayland_enabled
   sit_sources += sit_wayland_sources
 endif
@@ -899,9 +875,8 @@ if broadway_enabled
   sit_sources += ['sitimcontextbroadway.c']
 endif
 
-# So we don't add these twice
-if x11_enabled or wayland_enabled
-  sit_sources += sit_use_wayland_or_x11_c_sources
+if wayland_enabled
+  sit_sources += sit_use_wayland_c_sources
 endif
 
 if pangoft_dep.found()
@@ -1027,24 +1002,6 @@ if build_gir
     fatal_warnings: false,
   )
   sit_dep_sources += gdk_gir
-
-  if x11_enabled
-    gdk_x11_gir = gnome.generate_gir(libgtk,
-      sources: gdk_x11_public_headers + gdk_x11_public_sources,
-      namespace: 'GdkX11',
-      nsversion: sit_api_version,
-      identifier_prefix: 'Gdk',
-      symbol_prefix: 'gdk',
-      export_packages: 'sit-1-x11',
-      includes: [ gdk_gir[0], 'xlib-2.0', ],
-      install: true,
-      dependencies: libgdk_dep,
-      header: 'gdk/x11/gdkx.h',
-      extra_args: gir_args,
-      fatal_warnings: get_option('werror'),
-    )
-    sit_dep_sources += gdk_x11_gir
-  endif
 
   if wayland_enabled
     gdk_wayland_gir = gnome.generate_gir(libgtk,

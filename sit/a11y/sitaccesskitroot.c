@@ -41,7 +41,7 @@ struct _SitAccessKitRoot
   gboolean did_initial_update;
   gboolean requested_initial_tree;
 
-#if   defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(GDK_WINDOWING_WAYLAND)
   accesskit_unix_adapter *adapter;
 #endif
 };
@@ -65,7 +65,7 @@ sit_accesskit_root_finalize (GObject *gobject)
   g_clear_pointer (&self->contexts, g_hash_table_destroy);
   g_clear_pointer (&self->update_queue, g_array_unref);
 
-#if   defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(GDK_WINDOWING_WAYLAND)
   g_clear_pointer (&self->adapter, accesskit_unix_adapter_free);
 #endif
 
@@ -210,7 +210,7 @@ build_full_update (void *data)
 static void
 update_if_active (SitAccessKitRoot *self, accesskit_tree_update_factory factory)
 {
-#if   defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(GDK_WINDOWING_WAYLAND)
   accesskit_unix_adapter_update_if_active (self->adapter, factory, self);
 #endif
 }
@@ -225,7 +225,7 @@ queue_tree_update (SitAccessKitRoot *self)
   gdk_surface_queue_render (surface);
 }
 
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(GDK_WINDOWING_WAYLAND)
 static accesskit_tree_update *
 request_initial_tree_other_thread (void *data)
 {
@@ -276,7 +276,7 @@ do_action (accesskit_action_request *request, void *data)
   g_idle_add (do_action_main_thread, main_thread_data);
 }
 
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(GDK_WINDOWING_WAYLAND)
 static void
 add_context_to_unrealize_queue (gpointer key,
                                 gpointer value,
@@ -327,7 +327,7 @@ sit_accesskit_root_constructed (GObject *gobject)
 
   self->contexts = g_hash_table_new (NULL, NULL);
 
-#if   defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(GDK_WINDOWING_WAYLAND)
   self->adapter =
     accesskit_unix_adapter_new (request_initial_tree_other_thread, self,
                                 do_action, self,
@@ -530,7 +530,7 @@ void
 sit_accesskit_root_update_window_focus_state (SitAccessKitRoot *self,
                                               gboolean          focused)
 {
-#if   defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(GDK_WINDOWING_WAYLAND)
   accesskit_unix_adapter_update_window_focus_state (self->adapter, focused);
 #endif
 }

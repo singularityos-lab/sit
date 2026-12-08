@@ -187,7 +187,6 @@ gdk_marshalers = gnome.genmarshal('gdkmarshalers',
 gdkmarshal_h = gdk_marshalers[1]
 
 gdkconfig_cdata = configuration_data()
-gdkconfig_cdata.set('GDK_WINDOWING_X11', x11_enabled)
 gdkconfig_cdata.set('GDK_WINDOWING_WAYLAND', wayland_enabled)
 gdkconfig_cdata.set('GDK_WINDOWING_BROADWAY', broadway_enabled)
 gdkconfig_cdata.set('GDK_RENDERING_CAIRO', true)
@@ -207,7 +206,6 @@ gdkversion_cdata.set('SIT_MINOR_VERSION', sit_minor_version)
 gdkversion_cdata.set('SIT_MICRO_VERSION', sit_micro_version)
 
 gdkinc = include_directories('.')
-gdkx11_inc = include_directories('x11')
 gdkwayland_inc = include_directories('wayland')
 
 wlinc = include_directories('.')
@@ -231,7 +229,6 @@ gdk_deps = [
   gobject_dep,
   graphene_dep,
   epoxy_dep,
-  fontconfig_dep,
   platform_gio_dep,
   pangocairo_dep,
   vulkan_dep,
@@ -276,7 +273,7 @@ libgdk_c_args = [
 
 gdk_backends = []
 gdk_backends_gen_headers = []  # non-public generated headers
-foreach backend : ['broadway', 'wayland', 'x11']
+foreach backend : ['broadway', 'wayland']
   if get_variable('@0@_enabled'.format(backend))
     subdir(backend)
     gdk_deps += get_variable('gdk_@0@_deps'.format(backend))
@@ -297,7 +294,7 @@ libgdk = static_library('gdk',
   sources: [gdk_sources, gdk_backends_gen_headers, gdk_gen_headers],
   dependencies: gdk_deps + [libgtk_css_dep],
   link_with: [libgtk_css],
-  include_directories: [confinc, gdkx11_inc, wlinc],
+  include_directories: [confinc, wlinc],
   c_args: libgdk_c_args + common_cflags,
   link_whole: gdk_backends,
 )
@@ -307,6 +304,6 @@ libgdk = static_library('gdk',
 # "public" libgtk_dep used by internal executables.
 libgdk_dep = declare_dependency(
   sources: ['gdk.h', gdk_gen_headers],
-  include_directories: [confinc, gdkx11_inc, wlinc],
+  include_directories: [confinc, wlinc],
   dependencies: gdk_deps + [libgtk_css_dep],
 )

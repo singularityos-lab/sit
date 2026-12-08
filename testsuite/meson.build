@@ -38,7 +38,6 @@ common_env += [ 'GIO_USE_VOLUME_MONITOR=unix' ]
 
 
 setups = [
-  { 'backend': 'x11', 'if': x11_enabled, },
   { 'backend': 'wayland', 'if': wayland_enabled, 'is_default': true, },
   { 'name': 'wayland_gl',
     'backend': 'wayland', 'if': wayland_enabled,

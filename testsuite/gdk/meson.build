@@ -25,13 +25,6 @@ tests = [
   { 'name': 'popuplayout' },
 ]
 
-if x11_enabled
-  tests += [
-    { 'name': 'display' },
-    { 'name': 'encoding' },
-  ]
-endif
-
 if os_linux
   tests += [
     { 'name': 'dmabuf-support',

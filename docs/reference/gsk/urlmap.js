@@ -8,7 +8,6 @@ baseURLs = [
     [ 'Gio', 'https://docs.gtk.org/gio/' ],
     [ 'Gdk', 'https://docs.gtk.org/gdk4/' ],
     [ 'GdkWayland', 'https://docs.gtk.org/gdk4-wayland/' ],
-    [ 'GdkX11', 'https://docs.gtk.org/gdk4-x11/' ],
     [ 'Gsk', 'https://docs.gtk.org/gsk4/' ],
     [ 'Sit', 'https://docs.gtk.org/gtk4/' ],
     [ 'Pango', 'https://docs.gtk.org/Pango/' ],

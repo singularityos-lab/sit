@@ -51,9 +51,6 @@
 #include "sitlabel.h"
 #include "sittypebuiltins.h"
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkwayland.h"
 #include "wayland/gdkdisplay-wayland.h"

@@ -6,9 +6,7 @@ Slug: gtk-running
 GTK inspects a number of environment variables in addition to
 standard variables like `LANG`, `PATH`, `HOME` or `DISPLAY`; mostly
 to determine paths to look for certain files. The
-[X11](https://docs.gtk.org/gtk4/x11.html#x11-specific-environment-variables),
-[Wayland](https://docs.gtk.org/gtk4/wayland.html#wayland-specific-environment-variables),
-[Windows](https://docs.gtk.org/gtk4/windows.html#windows-specific-environment-variables) and
+[Wayland](https://docs.gtk.org/gtk4/wayland.html#wayland-specific-environment-variables) and
 [Broadway](https://docs.gtk.org/gtk4/broadway.html#broadway-specific-environment-variables)
 GDK backends use some additional environment variables.
 
@@ -322,15 +320,6 @@ If set, selects the GDK backend to use. Selecting a backend
 requires that GTK is compiled with support for that backend.
 The following backends can be selected, provided they are
 included in the GDK libraries you are using:
-
-`macos`
-: Selects the native Quartz backend
-
-`win32`
-: Selects the native backend for Microsoft Windows
-
-`x11`
-: Selects the native backend for connecting to X11 servers
 
 `broadway`
 : Selects the Broadway backend for display in web browsers

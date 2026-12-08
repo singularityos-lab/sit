@@ -54,15 +54,6 @@ G_STATIC_ASSERT (sizeof (gsize) == sizeof (void *));
 G_STATIC_ASSERT (G_ALIGNOF (gsize) == G_ALIGNOF (void *));
 
 /**
- * GDK_WINDOWING_X11:
- *
- * The `GDK_WINDOWING_X11` macro is defined if the X11 backend
- * is supported.
- *
- * Use this macro to guard code that is specific to the X11 backend.
- */
-
-/**
  * GDK_WINDOWING_WAYLAND:
  *
  * The `GDK_WINDOWING_WAYLAND` macro is defined if the Wayland backend

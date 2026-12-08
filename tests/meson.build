@@ -143,10 +143,6 @@ if os_linux
   endif
 endif
 
-if x11_enabled
-  sit_tests += [['testerrors']]
-endif
-
 # Pass the source dir here so programs can change into the source directory
 # and find .ui files and .png files and such that they load at runtime
 test_args = ['-DSIT_SRCDIR="@0@"'.format(meson.current_source_dir())]

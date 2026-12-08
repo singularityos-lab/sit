@@ -314,11 +314,7 @@ sit_compose_table_get_x11_compose_file_dir (void)
 {
   char * compose_file_dir;
 
-#if defined (X11_DATA_PREFIX)
-  compose_file_dir = g_strdup (X11_DATA_PREFIX "/share/X11/locale");
-#else
   compose_file_dir = g_build_filename (_sit_get_datadir (), "X11", "locale", NULL);
-#endif
 
   return compose_file_dir;
 }

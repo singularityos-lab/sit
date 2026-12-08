@@ -104,7 +104,6 @@ sit_library_version = '1.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit
 
 sit_api_version = '4.0'
 
-x11_enabled      = get_option('x11-backend')
 wayland_enabled  = get_option('wayland-backend')
 broadway_enabled = get_option('broadway-backend')
 vulkan_enabled   = get_option('vulkan')
@@ -352,9 +351,8 @@ harfbuzz_dep   = dependency('harfbuzz', version: harfbuzz_req,
                             default_options: harfbuzz_fallback_options)
 hb_subset_dep  = dependency('harfbuzz-subset', version: harfbuzz_req)
 
-# Require PangoFT2 if on X11 or wayland
 pangoft_dep    = dependency('pangoft2', version: pango_req,
-                            required: wayland_enabled or x11_enabled)
+                            required: wayland_enabled)
 
 pangocairo_dep    = dependency('pangocairo', version: pango_req)
 pixbuf_dep        = dependency('gdk-pixbuf-2.0', version: gdk_pixbuf_req,
@@ -379,7 +377,6 @@ gstallocators_dep = dependency('gstreamer-allocators-1.0', version: gstreamer_re
 gstd3d12_dep = dependency('', required: false)
 
 
-fontconfig_dep = [] # only used in x11 backend
 
 platform_gio_dep = giounix_dep
 
@@ -401,7 +398,7 @@ else
 endif
 
 cairo_backends = []
-foreach backend: [ ['cairo-xlib', cairo_req, x11_enabled],
+foreach backend: [
                    ['cairo', cairo_req, broadway_enabled or wayland_enabled], ]
  backend_enabled = backend.get(2)
  cairo_backend_req = backend.get(1)
@@ -453,76 +450,6 @@ if wayland_enabled
     'xkbcommon @0@'.format(xkbcommon_req),
     'wayland-egl',
   ]
-endif
-
-x11_pkgs = []
-if x11_enabled
-  xrandr_dep     = dependency('xrandr', version: '>= 1.2.99')
-  xrandr15_dep   = dependency('xrandr', version: '>= 1.5', required: false)
-  x11_dep        = dependency('x11')
-  xrender_dep    = dependency('xrender')
-  xi_dep         = dependency('xi')
-  xext_dep       = dependency('xext')
-  xcursor_dep    = dependency('xcursor')
-  xdamage_dep    = dependency('xdamage')
-  xfixes_dep     = dependency('xfixes')
-  fontconfig_dep = dependency('fontconfig')
-
-  x11_pkgs = ['fontconfig', 'x11', 'xext', 'xi', 'xrandr', 'xcursor', 'xdamage', 'xfixes', 'xinerama']
-
-  cdata.set('HAVE_XCURSOR', 1)
-  cdata.set('HAVE_XDAMAGE', 1)
-  cdata.set('HAVE_XFIXES', 1)
-
-  if not cc.has_function('XkbQueryExtension', dependencies: x11_dep,
-                         prefix : '#include <X11/XKBlib.h>')
-    error('X11 backend enabled, but Xkb not found.')
-  endif
-  cdata.set('HAVE_XKB', 1)
-
-  if not cc.has_function('XSyncQueryExtension', dependencies: xext_dep,
-                         prefix: '''#include <X11/Xlib.h>
-                                    #include <X11/extensions/sync.h>''')
-    error('X11 backend enabled, but Xsync not found.')
-  endif
-  cdata.set('HAVE_XSYNC', 1)
-
-  if not cc.has_function('XGetEventData', dependencies: x11_dep)
-    error('X11 backend enabled, but no generic event support.')
-  endif
-  cdata.set('HAVE_XGENERICEVENTS', 1)
-
-  if not xi_dep.found() or not cc.has_header('X11/extensions/XInput2.h', dependencies: xi_dep)
-    error('X11 backend enabled, but XInput2 not found.')
-  endif
-
-  # Note that we also check that the XIScrollClassInfo struct is defined,
-  # because at least Ubuntu Oneiric seems to have XIAllowTouchEvents(),
-  #   but not the XIScrollClassInfo struct
-  has_allow_touch_events = cc.has_function('XIAllowTouchEvents', dependencies: xi_dep)
-  has_scroll_class_info = cc.has_member('XIScrollClassInfo', 'number', dependencies: xi_dep,
-                                        prefix: '''#include <X11/Xlib.h>
-                                                   #include <X11/extensions/XInput2.h>''')
-  if not has_allow_touch_events or not has_scroll_class_info
-    error('X11 backend enabled, but XInput2.2 not found.')
-  endif
-  cdata.set('XINPUT_2_2', 1)
-
-  has_gesture_pinch_event = cc.has_member('XIGesturePinchEvent', 'type', dependencies: xi_dep,
-                                          prefix: '''#include <X11/Xlib.h>
-                                                     #include <X11/extensions/XInput2.h>''')
-  if has_gesture_pinch_event
-    cdata.set('XINPUT_2_4', 1)
-  endif
-
-  xinerama_dep = dependency('xinerama')
-  if not cc.has_header_symbol('X11/extensions/Xinerama.h', 'XineramaQueryExtension', dependencies: xinerama_dep)
-    error('X11 backend enabled, but Xinerama extension does not work.')
-  endif
-  cdata.set('HAVE_XFREE_XINERAMA', 1)
-
-  cdata.set('HAVE_RANDR', xrandr_dep.found())
-  cdata.set('HAVE_RANDR15', xrandr15_dep.found())
 endif
 
 extra_demo_ldflags = []
@@ -816,7 +743,7 @@ gsk_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
 sit_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
 
 enabled_backends = []
-foreach backend: [ 'broadway', 'wayland', 'x11', ]
+foreach backend: [ 'broadway', 'wayland', ]
   if get_variable('@0@_enabled'.format(backend))
     enabled_backends += backend
   endif

@@ -51,7 +51,7 @@
 #ifdef HAVE_ACCESSKIT
 #include "a11y/sitaccesskitcontextprivate.h"
 #endif
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
 #include "a11y/sitatspicontextprivate.h"
 #endif
 
@@ -705,7 +705,7 @@ static const struct {
                                      SitAccessible    *accessible,
                                      GdkDisplay       *display);
 } a11y_backends[] = {
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(GDK_WINDOWING_WAYLAND)
   { "AT-SPI", "atspi", sit_at_spi_create_context },
 #endif
 #ifdef HAVE_ACCESSKIT
@@ -750,7 +750,7 @@ sit_at_context_create (SitAccessibleRole  accessible_role,
 #else
           g_print ("   accesskit - Disabled during GTK build\n");
 #endif
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(GDK_WINDOWING_WAYLAND)
           g_print ("       atspi - Use the AT-SPI accessibility backend\n");
 #else
           g_print ("       atspi - Not available on this platform\n");
