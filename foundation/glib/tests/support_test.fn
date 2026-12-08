@@ -16,3 +16,24 @@ test "a null pointer gives an empty string" {
         expect(TextFromPointer(null<*const u8>()) == "")
     }
 }
+
+test "a native text list keeps every value and ends with null" {
+    const values = ["one", "", "tré"]
+    const native = NewCTextList(values)
+    // SAFETY: the vector holds three texts and a null end while alive.
+    unsafe {
+        const slots = native.Pointer()
+        expect(TextFromPointer(*(slots + 0)) == "one")
+        expect(TextFromPointer(*(slots + 1)) == "")
+        expect(TextFromPointer(*(slots + 2)) == "tré")
+        expect(isNull(*(slots + 3)))
+    }
+}
+
+test "an empty native text list is only the null end" {
+    const native = NewCTextList([])
+    // SAFETY: the vector holds only its null end while alive.
+    unsafe {
+        expect(isNull(*native.Pointer()))
+    }
+}

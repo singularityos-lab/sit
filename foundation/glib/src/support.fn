@@ -336,3 +336,56 @@ fn NewCell() Cell {
         return Cell { pointer = pointerCast<*u32>(nativeMalloc0(size)) }
     }
 }
+
+extern c fn nativeStrfreev(values **u8) void as g_strfreev
+
+// Holds a null-terminated vector of native texts, as GLib takes a
+// gchar** or a GStrv.
+struct CTextList {
+    pointer **u8
+
+    // Returns the vector, ended by a null entry.
+    //
+    // SAFETY: the pointer is valid only while this list is alive; callers
+    // must not release it.
+    fn Pointer(self) **u8 {
+        self.pointer
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: g_strfreev releases the g_malloc0 vector and texts once.
+        unsafe {
+            nativeStrfreev(self.pointer)
+        }
+    }
+}
+
+// Copies each String into a null-terminated native vector.
+fn NewCTextList(values [String]) CTextList {
+    const count = usize.From(len(values))
+    // SAFETY: count + 1 zeroed slots; the last one stays null.
+    unsafe {
+        const slots = pointerCast<**u8>(nativeMalloc0((count + 1) * 8))
+        var index usize = 0
+        while index < count {
+            *(slots + index) = copyText(values[index])
+            index = index + 1
+        }
+        return CTextList { pointer = slots }
+    }
+}
+
+fn copyText(value String) *u8 {
+    const length = text.ByteLen(value)
+    const size = usize.From(length + 1)
+    const data = bytes.FromText(value)
+    // SAFETY: the buffer holds length + 1 zeroed bytes.
+    unsafe {
+        const target = nativeMalloc0(size)
+        data.CopyToRaw(target, length + 1) else {
+            panic("text copy failed")
+        }
+        return target
+    }
+}
