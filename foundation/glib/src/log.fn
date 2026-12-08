@@ -1,0 +1,114 @@
+package sit.glib
+
+extern c fn nativeLogStructuredArray(
+    level u32,
+    fields *const void,
+    count usize
+) void as g_log_structured_array
+
+// Mirrors the native GLogField layout.
+@layout(c)
+struct NativeLogField {
+    // Points at the field name.
+    Key *const u8
+    // Points at the field value.
+    Value *const u8
+    // Holds the value length, -1 for a terminated string.
+    Length isize
+}
+
+// Holds the fields g_log sends, in native order.
+@layout(c)
+struct NativeLogFields {
+    // Marks the record as coming from the g_log API.
+    Api NativeLogField
+    // Holds the message text.
+    Message NativeLogField
+    // Holds the syslog priority.
+    Priority NativeLogField
+    // Holds the log domain, present only when one is given.
+    Domain NativeLogField
+}
+
+fn logPriority(level u32) String {
+    if level == LogLevelFlagsLevelError() return "3"
+    if level == LogLevelFlagsLevelCritical() return "4"
+    if level == LogLevelFlagsLevelWarning() return "4"
+    if level == LogLevelFlagsLevelMessage() return "5"
+    if level == LogLevelFlagsLevelInfo() return "6"
+    "7"
+}
+
+// Logs a message the way g_log does; an empty domain stands for no domain.
+//
+// The record goes to the GLib writer, so G_MESSAGES_DEBUG, the journal and
+// the fatal masks behave as for g_log. LogLevelFlagsLevelError aborts.
+fn Log(domain String, level u32, message String) void {
+    const apiKey = NewCText("GLIB_OLD_LOG_API")
+    const apiValue = NewCText("1")
+    const messageKey = NewCText("MESSAGE")
+    const messageValue = NewCText(message)
+    const priorityKey = NewCText("PRIORITY")
+    const priorityValue = NewCText(logPriority(level))
+    const domainKey = NewCText("GLIB_DOMAIN")
+    const domainValue = NewCText(domain)
+    var count usize = 3
+    if domain != "" {
+        count = 4
+    }
+    const fields = NativeLogFields {
+        Api = NativeLogField {
+            Key = apiKey.Pointer()
+            Value = apiValue.Pointer()
+            Length = -1
+        }
+        Message = NativeLogField {
+            Key = messageKey.Pointer()
+            Value = messageValue.Pointer()
+            Length = -1
+        }
+        Priority = NativeLogField {
+            Key = priorityKey.Pointer()
+            Value = priorityValue.Pointer()
+            Length = -1
+        }
+        Domain = NativeLogField {
+            Key = domainKey.Pointer()
+            Value = domainValue.Pointer()
+            Length = -1
+        }
+    }
+    // SAFETY: the fields and every text they point at outlive the call.
+    unsafe {
+        nativeLogStructuredArray(
+            level,
+            pointerCast<*const void>(addressOf(fields)),
+            count
+        )
+    }
+}
+
+// Logs a debug message, shown when G_MESSAGES_DEBUG selects its domain.
+fn Debug(domain String, message String) void {
+    Log(domain, LogLevelFlagsLevelDebug(), message)
+}
+
+// Logs an informational message, filtered like debug messages.
+fn Info(domain String, message String) void {
+    Log(domain, LogLevelFlagsLevelInfo(), message)
+}
+
+// Logs a normal message.
+fn Message(domain String, message String) void {
+    Log(domain, LogLevelFlagsLevelMessage(), message)
+}
+
+// Logs a warning.
+fn Warning(domain String, message String) void {
+    Log(domain, LogLevelFlagsLevelWarning(), message)
+}
+
+// Logs a critical warning.
+fn Critical(domain String, message String) void {
+    Log(domain, LogLevelFlagsLevelCritical(), message)
+}

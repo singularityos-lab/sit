@@ -1,5 +1,1000 @@
 package sit.glib
 
+// The Alnum flag of AsciiType.
+fn AsciiTypeAlnum() u32 {
+    1
+}
+
+// The Alpha flag of AsciiType.
+fn AsciiTypeAlpha() u32 {
+    2
+}
+
+// The Cntrl flag of AsciiType.
+fn AsciiTypeCntrl() u32 {
+    4
+}
+
+// The Digit flag of AsciiType.
+fn AsciiTypeDigit() u32 {
+    8
+}
+
+// The Graph flag of AsciiType.
+fn AsciiTypeGraph() u32 {
+    16
+}
+
+// The Lower flag of AsciiType.
+fn AsciiTypeLower() u32 {
+    32
+}
+
+// The Print flag of AsciiType.
+fn AsciiTypePrint() u32 {
+    64
+}
+
+// The Punct flag of AsciiType.
+fn AsciiTypePunct() u32 {
+    128
+}
+
+// The Space flag of AsciiType.
+fn AsciiTypeSpace() u32 {
+    256
+}
+
+// The Upper flag of AsciiType.
+fn AsciiTypeUpper() u32 {
+    512
+}
+
+// The Xdigit flag of AsciiType.
+fn AsciiTypeXdigit() u32 {
+    1024
+}
+
+// Error codes returned by bookmark file parsing.
+enum BookmarkFileError {
+    // The InvalidUri value.
+    InvalidUri
+    // The InvalidValue value.
+    InvalidValue
+    // The AppNotRegistered value.
+    AppNotRegistered
+    // The UriNotFound value.
+    UriNotFound
+    // The Read value.
+    Read
+    // The UnknownEncoding value.
+    UnknownEncoding
+    // The Write value.
+    Write
+    // The FileNotFound value.
+    FileNotFound
+}
+
+// Returns the native value of a BookmarkFileError.
+fn BookmarkFileErrorValue(value BookmarkFileError) i32 {
+    match value {
+        InvalidUri: 0
+        InvalidValue: 1
+        AppNotRegistered: 2
+        UriNotFound: 3
+        Read: 4
+        UnknownEncoding: 5
+        Write: 6
+        FileNotFound: 7
+    }
+}
+
+// Returns the BookmarkFileError for a native value.
+fn BookmarkFileErrorFrom(value i32) BookmarkFileError {
+    if value == 1 return .InvalidValue
+    if value == 2 return .AppNotRegistered
+    if value == 3 return .UriNotFound
+    if value == 4 return .Read
+    if value == 5 return .UnknownEncoding
+    if value == 6 return .Write
+    bookmarkFileErrorFrom2(value)
+}
+
+fn bookmarkFileErrorFrom2(value i32) BookmarkFileError {
+    if value == 7 return .FileNotFound
+    .InvalidUri
+}
+
+// Error codes returned by character set conversion routines.
+enum ConvertError {
+    // The NoConversion value.
+    NoConversion
+    // The IllegalSequence value.
+    IllegalSequence
+    // The Failed value.
+    Failed
+    // The PartialInput value.
+    PartialInput
+    // The BadUri value.
+    BadUri
+    // The NotAbsolutePath value.
+    NotAbsolutePath
+    // The NoMemory value.
+    NoMemory
+    // The EmbeddedNul value.
+    EmbeddedNul
+}
+
+// Returns the native value of a ConvertError.
+fn ConvertErrorValue(value ConvertError) i32 {
+    match value {
+        NoConversion: 0
+        IllegalSequence: 1
+        Failed: 2
+        PartialInput: 3
+        BadUri: 4
+        NotAbsolutePath: 5
+        NoMemory: 6
+        EmbeddedNul: 7
+    }
+}
+
+// Returns the ConvertError for a native value.
+fn ConvertErrorFrom(value i32) ConvertError {
+    if value == 1 return .IllegalSequence
+    if value == 2 return .Failed
+    if value == 3 return .PartialInput
+    if value == 4 return .BadUri
+    if value == 5 return .NotAbsolutePath
+    if value == 6 return .NoMemory
+    convertErrorFrom2(value)
+}
+
+fn convertErrorFrom2(value i32) ConvertError {
+    if value == 7 return .EmbeddedNul
+    .NoConversion
+}
+
+// This enumeration isn't used in the API, but may be useful if you need to mark
+// a number as a day, month, or year.
+enum DateDMY {
+    // The Day value.
+    Day
+    // The Month value.
+    Month
+    // The Year value.
+    Year
+}
+
+// Returns the native value of a DateDMY.
+fn DateDMYValue(value DateDMY) i32 {
+    match value {
+        Day: 0
+        Month: 1
+        Year: 2
+    }
+}
+
+// Returns the DateDMY for a native value.
+fn DateDMYFrom(value i32) DateDMY {
+    if value == 1 return .Month
+    if value == 2 return .Year
+    .Day
+}
+
+// Enumeration representing a month; values are %G_DATE_JANUARY,
+// %G_DATE_FEBRUARY, etc.
+enum DateMonth {
+    // The BadMonth value.
+    BadMonth
+    // The January value.
+    January
+    // The February value.
+    February
+    // The March value.
+    March
+    // The April value.
+    April
+    // The May value.
+    May
+    // The June value.
+    June
+    // The July value.
+    July
+    // The August value.
+    August
+    // The September value.
+    September
+    // The October value.
+    October
+    // The November value.
+    November
+    // The December value.
+    December
+}
+
+// Returns the native value of a DateMonth.
+fn DateMonthValue(value DateMonth) i32 {
+    match value {
+        BadMonth: 0
+        January: 1
+        February: 2
+        March: 3
+        April: 4
+        May: 5
+        June: 6
+        July: 7
+        August: 8
+        September: 9
+        October: 10
+        November: 11
+        December: 12
+    }
+}
+
+// Returns the DateMonth for a native value.
+fn DateMonthFrom(value i32) DateMonth {
+    if value == 1 return .January
+    if value == 2 return .February
+    if value == 3 return .March
+    if value == 4 return .April
+    if value == 5 return .May
+    if value == 6 return .June
+    dateMonthFrom2(value)
+}
+
+fn dateMonthFrom2(value i32) DateMonth {
+    if value == 7 return .July
+    if value == 8 return .August
+    if value == 9 return .September
+    if value == 10 return .October
+    if value == 11 return .November
+    if value == 12 return .December
+    .BadMonth
+}
+
+// Enumeration representing a day of the week; %G_DATE_MONDAY, %G_DATE_TUESDAY,
+// etc.
+enum DateWeekday {
+    // The BadWeekday value.
+    BadWeekday
+    // The Monday value.
+    Monday
+    // The Tuesday value.
+    Tuesday
+    // The Wednesday value.
+    Wednesday
+    // The Thursday value.
+    Thursday
+    // The Friday value.
+    Friday
+    // The Saturday value.
+    Saturday
+    // The Sunday value.
+    Sunday
+}
+
+// Returns the native value of a DateWeekday.
+fn DateWeekdayValue(value DateWeekday) i32 {
+    match value {
+        BadWeekday: 0
+        Monday: 1
+        Tuesday: 2
+        Wednesday: 3
+        Thursday: 4
+        Friday: 5
+        Saturday: 6
+        Sunday: 7
+    }
+}
+
+// Returns the DateWeekday for a native value.
+fn DateWeekdayFrom(value i32) DateWeekday {
+    if value == 1 return .Monday
+    if value == 2 return .Tuesday
+    if value == 3 return .Wednesday
+    if value == 4 return .Thursday
+    if value == 5 return .Friday
+    if value == 6 return .Saturday
+    dateWeekdayFrom2(value)
+}
+
+fn dateWeekdayFrom2(value i32) DateWeekday {
+    if value == 7 return .Sunday
+    .BadWeekday
+}
+
+// The possible errors, used in the @v_error field of #GTokenValue, when the
+// token is a %G_TOKEN_ERROR.
+enum ErrorType {
+    // The Unknown value.
+    Unknown
+    // The UnexpEof value.
+    UnexpEof
+    // The UnexpEofInString value.
+    UnexpEofInString
+    // The UnexpEofInComment value.
+    UnexpEofInComment
+    // The NonDigitInConst value.
+    NonDigitInConst
+    // The DigitRadix value.
+    DigitRadix
+    // The FloatRadix value.
+    FloatRadix
+    // The FloatMalformed value.
+    FloatMalformed
+}
+
+// Returns the native value of a ErrorType.
+fn ErrorTypeValue(value ErrorType) i32 {
+    match value {
+        Unknown: 0
+        UnexpEof: 1
+        UnexpEofInString: 2
+        UnexpEofInComment: 3
+        NonDigitInConst: 4
+        DigitRadix: 5
+        FloatRadix: 6
+        FloatMalformed: 7
+    }
+}
+
+// Returns the ErrorType for a native value.
+fn ErrorTypeFrom(value i32) ErrorType {
+    if value == 1 return .UnexpEof
+    if value == 2 return .UnexpEofInString
+    if value == 3 return .UnexpEofInComment
+    if value == 4 return .NonDigitInConst
+    if value == 5 return .DigitRadix
+    if value == 6 return .FloatRadix
+    errorTypeFrom2(value)
+}
+
+fn errorTypeFrom2(value i32) ErrorType {
+    if value == 7 return .FloatMalformed
+    .Unknown
+}
+
+// Values corresponding to @errno codes returned from file operations on UNIX.
+enum FileError {
+    // The Exist value.
+    Exist
+    // The Isdir value.
+    Isdir
+    // The Acces value.
+    Acces
+    // The Nametoolong value.
+    Nametoolong
+    // The Noent value.
+    Noent
+    // The Notdir value.
+    Notdir
+    // The Nxio value.
+    Nxio
+    // The Nodev value.
+    Nodev
+    // The Rofs value.
+    Rofs
+    // The Txtbsy value.
+    Txtbsy
+    // The Fault value.
+    Fault
+    // The Loop value.
+    Loop
+    // The Nospc value.
+    Nospc
+    // The Nomem value.
+    Nomem
+    // The Mfile value.
+    Mfile
+    // The Nfile value.
+    Nfile
+    // The Badf value.
+    Badf
+    // The Inval value.
+    Inval
+    // The Pipe value.
+    Pipe
+    // The Again value.
+    Again
+    // The Intr value.
+    Intr
+    // The Io value.
+    Io
+    // The Perm value.
+    Perm
+    // The Nosys value.
+    Nosys
+    // The Failed value.
+    Failed
+}
+
+// Returns the native value of a FileError.
+fn FileErrorValue(value FileError) i32 {
+    match value {
+        Exist: 0
+        Isdir: 1
+        Acces: 2
+        Nametoolong: 3
+        Noent: 4
+        Notdir: 5
+        Nxio: 6
+        Nodev: 7
+        Rofs: 8
+        Txtbsy: 9
+        Fault: 10
+        Loop: 11
+        Nospc: 12
+        Nomem: 13
+        Mfile: 14
+        Nfile: 15
+        Badf: 16
+        Inval: 17
+        Pipe: 18
+        Again: 19
+        Intr: 20
+        Io: 21
+        Perm: 22
+        Nosys: 23
+        Failed: 24
+    }
+}
+
+// Returns the FileError for a native value.
+fn FileErrorFrom(value i32) FileError {
+    if value == 1 return .Isdir
+    if value == 2 return .Acces
+    if value == 3 return .Nametoolong
+    if value == 4 return .Noent
+    if value == 5 return .Notdir
+    if value == 6 return .Nxio
+    fileErrorFrom2(value)
+}
+
+fn fileErrorFrom2(value i32) FileError {
+    if value == 7 return .Nodev
+    if value == 8 return .Rofs
+    if value == 9 return .Txtbsy
+    if value == 10 return .Fault
+    if value == 11 return .Loop
+    if value == 12 return .Nospc
+    fileErrorFrom3(value)
+}
+
+fn fileErrorFrom3(value i32) FileError {
+    if value == 13 return .Nomem
+    if value == 14 return .Mfile
+    if value == 15 return .Nfile
+    if value == 16 return .Badf
+    if value == 17 return .Inval
+    if value == 18 return .Pipe
+    fileErrorFrom4(value)
+}
+
+fn fileErrorFrom4(value i32) FileError {
+    if value == 19 return .Again
+    if value == 20 return .Intr
+    if value == 21 return .Io
+    if value == 22 return .Perm
+    if value == 23 return .Nosys
+    if value == 24 return .Failed
+    .Exist
+}
+
+// The None flag of FileSetContentsFlags.
+fn FileSetContentsFlagsNone() u32 {
+    0
+}
+
+// The Consistent flag of FileSetContentsFlags.
+fn FileSetContentsFlagsConsistent() u32 {
+    1
+}
+
+// The Durable flag of FileSetContentsFlags.
+fn FileSetContentsFlagsDurable() u32 {
+    2
+}
+
+// The OnlyExisting flag of FileSetContentsFlags.
+fn FileSetContentsFlagsOnlyExisting() u32 {
+    4
+}
+
+// The IsRegular flag of FileTest.
+fn FileTestIsRegular() u32 {
+    1
+}
+
+// The IsSymlink flag of FileTest.
+fn FileTestIsSymlink() u32 {
+    2
+}
+
+// The IsDir flag of FileTest.
+fn FileTestIsDir() u32 {
+    4
+}
+
+// The IsExecutable flag of FileTest.
+fn FileTestIsExecutable() u32 {
+    8
+}
+
+// The Exists flag of FileTest.
+fn FileTestExists() u32 {
+    16
+}
+
+// The Default flag of FormatSizeFlags.
+fn FormatSizeFlagsDefault() u32 {
+    0
+}
+
+// The LongFormat flag of FormatSizeFlags.
+fn FormatSizeFlagsLongFormat() u32 {
+    1
+}
+
+// The IecUnits flag of FormatSizeFlags.
+fn FormatSizeFlagsIecUnits() u32 {
+    2
+}
+
+// The Bits flag of FormatSizeFlags.
+fn FormatSizeFlagsBits() u32 {
+    4
+}
+
+// The OnlyValue flag of FormatSizeFlags.
+fn FormatSizeFlagsOnlyValue() u32 {
+    8
+}
+
+// The OnlyUnit flag of FormatSizeFlags.
+fn FormatSizeFlagsOnlyUnit() u32 {
+    16
+}
+
+// The Active flag of HookFlagMask.
+fn HookFlagMaskActive() u32 {
+    1
+}
+
+// The InCall flag of HookFlagMask.
+fn HookFlagMaskInCall() u32 {
+    2
+}
+
+// The Reserved1 flag of HookFlagMask.
+fn HookFlagMaskReserved1() u32 {
+    4
+}
+
+// Error codes returned by #GIOChannel operations.
+enum IOChannelError {
+    // The Fbig value.
+    Fbig
+    // The Inval value.
+    Inval
+    // The Io value.
+    Io
+    // The Isdir value.
+    Isdir
+    // The Nospc value.
+    Nospc
+    // The Nxio value.
+    Nxio
+    // The Overflow value.
+    Overflow
+    // The Pipe value.
+    Pipe
+    // The Failed value.
+    Failed
+}
+
+// Returns the native value of a IOChannelError.
+fn IOChannelErrorValue(value IOChannelError) i32 {
+    match value {
+        Fbig: 0
+        Inval: 1
+        Io: 2
+        Isdir: 3
+        Nospc: 4
+        Nxio: 5
+        Overflow: 6
+        Pipe: 7
+        Failed: 8
+    }
+}
+
+// Returns the IOChannelError for a native value.
+fn IOChannelErrorFrom(value i32) IOChannelError {
+    if value == 1 return .Inval
+    if value == 2 return .Io
+    if value == 3 return .Isdir
+    if value == 4 return .Nospc
+    if value == 5 return .Nxio
+    if value == 6 return .Overflow
+    iOChannelErrorFrom2(value)
+}
+
+fn iOChannelErrorFrom2(value i32) IOChannelError {
+    if value == 7 return .Pipe
+    if value == 8 return .Failed
+    .Fbig
+}
+
+// The In flag of IOCondition.
+fn IOConditionIn() u32 {
+    1
+}
+
+// The Out flag of IOCondition.
+fn IOConditionOut() u32 {
+    4
+}
+
+// The Pri flag of IOCondition.
+fn IOConditionPri() u32 {
+    2
+}
+
+// The Err flag of IOCondition.
+fn IOConditionErr() u32 {
+    8
+}
+
+// The Hup flag of IOCondition.
+fn IOConditionHup() u32 {
+    16
+}
+
+// The Nval flag of IOCondition.
+fn IOConditionNval() u32 {
+    32
+}
+
+// #GIOError is only used by the deprecated functions g_io_channel_read(),
+// g_io_channel_write(), and g_io_channel_seek().
+enum IOError {
+    // The None value.
+    None
+    // The Again value.
+    Again
+    // The Inval value.
+    Inval
+    // The Unknown value.
+    Unknown
+}
+
+// Returns the native value of a IOError.
+fn IOErrorValue(value IOError) i32 {
+    match value {
+        None: 0
+        Again: 1
+        Inval: 2
+        Unknown: 3
+    }
+}
+
+// Returns the IOError for a native value.
+fn IOErrorFrom(value i32) IOError {
+    if value == 1 return .Again
+    if value == 2 return .Inval
+    if value == 3 return .Unknown
+    .None
+}
+
+// The None flag of IOFlags.
+fn IOFlagsNone() u32 {
+    0
+}
+
+// The Append flag of IOFlags.
+fn IOFlagsAppend() u32 {
+    1
+}
+
+// The Nonblock flag of IOFlags.
+fn IOFlagsNonblock() u32 {
+    2
+}
+
+// The IsReadable flag of IOFlags.
+fn IOFlagsIsReadable() u32 {
+    4
+}
+
+// The IsWritable flag of IOFlags.
+fn IOFlagsIsWritable() u32 {
+    8
+}
+
+// The IsWriteable flag of IOFlags.
+fn IOFlagsIsWriteable() u32 {
+    8
+}
+
+// The IsSeekable flag of IOFlags.
+fn IOFlagsIsSeekable() u32 {
+    16
+}
+
+// The Mask flag of IOFlags.
+fn IOFlagsMask() u32 {
+    31
+}
+
+// The GetMask flag of IOFlags.
+fn IOFlagsGetMask() u32 {
+    31
+}
+
+// The SetMask flag of IOFlags.
+fn IOFlagsSetMask() u32 {
+    3
+}
+
+// Statuses returned by most of the #GIOFuncs functions.
+enum IOStatus {
+    // The Error value.
+    Error
+    // The Normal value.
+    Normal
+    // The Eof value.
+    Eof
+    // The Again value.
+    Again
+}
+
+// Returns the native value of a IOStatus.
+fn IOStatusValue(value IOStatus) i32 {
+    match value {
+        Error: 0
+        Normal: 1
+        Eof: 2
+        Again: 3
+    }
+}
+
+// Returns the IOStatus for a native value.
+fn IOStatusFrom(value i32) IOStatus {
+    if value == 1 return .Normal
+    if value == 2 return .Eof
+    if value == 3 return .Again
+    .Error
+}
+
+// Error codes returned by key file parsing.
+enum KeyFileError {
+    // The UnknownEncoding value.
+    UnknownEncoding
+    // The Parse value.
+    Parse
+    // The NotFound value.
+    NotFound
+    // The KeyNotFound value.
+    KeyNotFound
+    // The GroupNotFound value.
+    GroupNotFound
+    // The InvalidValue value.
+    InvalidValue
+}
+
+// Returns the native value of a KeyFileError.
+fn KeyFileErrorValue(value KeyFileError) i32 {
+    match value {
+        UnknownEncoding: 0
+        Parse: 1
+        NotFound: 2
+        KeyNotFound: 3
+        GroupNotFound: 4
+        InvalidValue: 5
+    }
+}
+
+// Returns the KeyFileError for a native value.
+fn KeyFileErrorFrom(value i32) KeyFileError {
+    if value == 1 return .Parse
+    if value == 2 return .NotFound
+    if value == 3 return .KeyNotFound
+    if value == 4 return .GroupNotFound
+    if value == 5 return .InvalidValue
+    .UnknownEncoding
+}
+
+// The None flag of KeyFileFlags.
+fn KeyFileFlagsNone() u32 {
+    0
+}
+
+// The KeepComments flag of KeyFileFlags.
+fn KeyFileFlagsKeepComments() u32 {
+    1
+}
+
+// The KeepTranslations flag of KeyFileFlags.
+fn KeyFileFlagsKeepTranslations() u32 {
+    2
+}
+
+// The FlagRecursion flag of LogLevelFlags.
+fn LogLevelFlagsFlagRecursion() u32 {
+    1
+}
+
+// The FlagFatal flag of LogLevelFlags.
+fn LogLevelFlagsFlagFatal() u32 {
+    2
+}
+
+// The LevelError flag of LogLevelFlags.
+fn LogLevelFlagsLevelError() u32 {
+    4
+}
+
+// The LevelCritical flag of LogLevelFlags.
+fn LogLevelFlagsLevelCritical() u32 {
+    8
+}
+
+// The LevelWarning flag of LogLevelFlags.
+fn LogLevelFlagsLevelWarning() u32 {
+    16
+}
+
+// The LevelMessage flag of LogLevelFlags.
+fn LogLevelFlagsLevelMessage() u32 {
+    32
+}
+
+// The LevelInfo flag of LogLevelFlags.
+fn LogLevelFlagsLevelInfo() u32 {
+    64
+}
+
+// The LevelDebug flag of LogLevelFlags.
+fn LogLevelFlagsLevelDebug() u32 {
+    128
+}
+
+// The LevelMask flag of LogLevelFlags.
+fn LogLevelFlagsLevelMask() u32 {
+    4294967292
+}
+
+// Return values from #GLogWriterFuncs to indicate whether the given log entry
+// was successfully handled by the writer, or whether there was an error in
+// handling it (and hence a fallback writer should be used).
+enum LogWriterOutput {
+    // The Handled value.
+    Handled
+    // The Unhandled value.
+    Unhandled
+}
+
+// Returns the native value of a LogWriterOutput.
+fn LogWriterOutputValue(value LogWriterOutput) i32 {
+    match value {
+        Handled: 1
+        Unhandled: 0
+    }
+}
+
+// Returns the LogWriterOutput for a native value.
+fn LogWriterOutputFrom(value i32) LogWriterOutput {
+    if value == 0 return .Unhandled
+    .Handled
+}
+
+// The None flag of MainContextFlags.
+fn MainContextFlagsNone() u32 {
+    0
+}
+
+// The OwnerlessPolling flag of MainContextFlags.
+fn MainContextFlagsOwnerlessPolling() u32 {
+    1
+}
+
+// The Invalid flag of MarkupCollectType.
+fn MarkupCollectTypeInvalid() u32 {
+    0
+}
+
+// The String flag of MarkupCollectType.
+fn MarkupCollectTypeString() u32 {
+    1
+}
+
+// The Strdup flag of MarkupCollectType.
+fn MarkupCollectTypeStrdup() u32 {
+    2
+}
+
+// The Boolean flag of MarkupCollectType.
+fn MarkupCollectTypeBoolean() u32 {
+    3
+}
+
+// The Tristate flag of MarkupCollectType.
+fn MarkupCollectTypeTristate() u32 {
+    4
+}
+
+// The Optional flag of MarkupCollectType.
+fn MarkupCollectTypeOptional() u32 {
+    65536
+}
+
+// Error codes returned by markup parsing.
+enum MarkupError {
+    // The BadUtf8 value.
+    BadUtf8
+    // The Empty value.
+    Empty
+    // The Parse value.
+    Parse
+    // The UnknownElement value.
+    UnknownElement
+    // The UnknownAttribute value.
+    UnknownAttribute
+    // The InvalidContent value.
+    InvalidContent
+    // The MissingAttribute value.
+    MissingAttribute
+}
+
+// Returns the native value of a MarkupError.
+fn MarkupErrorValue(value MarkupError) i32 {
+    match value {
+        BadUtf8: 0
+        Empty: 1
+        Parse: 2
+        UnknownElement: 3
+        UnknownAttribute: 4
+        InvalidContent: 5
+        MissingAttribute: 6
+    }
+}
+
+// Returns the MarkupError for a native value.
+fn MarkupErrorFrom(value i32) MarkupError {
+    if value == 1 return .Empty
+    if value == 2 return .Parse
+    if value == 3 return .UnknownElement
+    if value == 4 return .UnknownAttribute
+    if value == 5 return .InvalidContent
+    if value == 6 return .MissingAttribute
+    .BadUtf8
+}
+
+// The DefaultFlags flag of MarkupParseFlags.
+fn MarkupParseFlagsDefaultFlags() u32 {
+    0
+}
+
+// The DoNotUseThisUnsupportedFlag flag of MarkupParseFlags.
+fn MarkupParseFlagsDoNotUseThisUnsupportedFlag() u32 {
+    1
+}
+
+// The TreatCdataAsText flag of MarkupParseFlags.
+fn MarkupParseFlagsTreatCdataAsText() u32 {
+    2
+}
+
+// The PrefixErrorPosition flag of MarkupParseFlags.
+fn MarkupParseFlagsPrefixErrorPosition() u32 {
+    4
+}
+
+// The IgnoreQualified flag of MarkupParseFlags.
+fn MarkupParseFlagsIgnoreQualified() u32 {
+    8
+}
+
 // Defines how a Unicode string is transformed in a canonical form,
 // standardizing such issues as whether a character with an accent is
 // represented as a base character and combining accent or as a single
@@ -45,6 +1040,2887 @@ fn NormalizeModeFrom(value i32) NormalizeMode {
     .Default
 }
 
+// Error codes returned by functions converting a string to a number.
+enum NumberParserError {
+    // The Invalid value.
+    Invalid
+    // The OutOfBounds value.
+    OutOfBounds
+}
+
+// Returns the native value of a NumberParserError.
+fn NumberParserErrorValue(value NumberParserError) i32 {
+    match value {
+        Invalid: 0
+        OutOfBounds: 1
+    }
+}
+
+// Returns the NumberParserError for a native value.
+fn NumberParserErrorFrom(value i32) NumberParserError {
+    if value == 1 return .OutOfBounds
+    .Invalid
+}
+
+// The possible statuses of a one-time initialization function controlled by a
+// #GOnce struct.
+enum OnceStatus {
+    // The Notcalled value.
+    Notcalled
+    // The Progress value.
+    Progress
+    // The Ready value.
+    Ready
+}
+
+// Returns the native value of a OnceStatus.
+fn OnceStatusValue(value OnceStatus) i32 {
+    match value {
+        Notcalled: 0
+        Progress: 1
+        Ready: 2
+    }
+}
+
+// Returns the OnceStatus for a native value.
+fn OnceStatusFrom(value i32) OnceStatus {
+    if value == 1 return .Progress
+    if value == 2 return .Ready
+    .Notcalled
+}
+
+// The #GOptionArg enum values determine which type of extra argument the
+// options expect to find.
+enum OptionArg {
+    // The None value.
+    None
+    // The String value.
+    String
+    // The Int value.
+    Int
+    // The Callback value.
+    Callback
+    // The Filename value.
+    Filename
+    // The StringArray value.
+    StringArray
+    // The FilenameArray value.
+    FilenameArray
+    // The Double value.
+    Double
+    // The Int64 value.
+    Int64
+}
+
+// Returns the native value of a OptionArg.
+fn OptionArgValue(value OptionArg) i32 {
+    match value {
+        None: 0
+        String: 1
+        Int: 2
+        Callback: 3
+        Filename: 4
+        StringArray: 5
+        FilenameArray: 6
+        Double: 7
+        Int64: 8
+    }
+}
+
+// Returns the OptionArg for a native value.
+fn OptionArgFrom(value i32) OptionArg {
+    if value == 1 return .String
+    if value == 2 return .Int
+    if value == 3 return .Callback
+    if value == 4 return .Filename
+    if value == 5 return .StringArray
+    if value == 6 return .FilenameArray
+    optionArgFrom2(value)
+}
+
+fn optionArgFrom2(value i32) OptionArg {
+    if value == 7 return .Double
+    if value == 8 return .Int64
+    .None
+}
+
+// Error codes returned by option parsing.
+enum OptionError {
+    // The UnknownOption value.
+    UnknownOption
+    // The BadValue value.
+    BadValue
+    // The Failed value.
+    Failed
+}
+
+// Returns the native value of a OptionError.
+fn OptionErrorValue(value OptionError) i32 {
+    match value {
+        UnknownOption: 0
+        BadValue: 1
+        Failed: 2
+    }
+}
+
+// Returns the OptionError for a native value.
+fn OptionErrorFrom(value i32) OptionError {
+    if value == 1 return .BadValue
+    if value == 2 return .Failed
+    .UnknownOption
+}
+
+// The None flag of OptionFlags.
+fn OptionFlagsNone() u32 {
+    0
+}
+
+// The Hidden flag of OptionFlags.
+fn OptionFlagsHidden() u32 {
+    1
+}
+
+// The InMain flag of OptionFlags.
+fn OptionFlagsInMain() u32 {
+    2
+}
+
+// The Reverse flag of OptionFlags.
+fn OptionFlagsReverse() u32 {
+    4
+}
+
+// The NoArg flag of OptionFlags.
+fn OptionFlagsNoArg() u32 {
+    8
+}
+
+// The Filename flag of OptionFlags.
+fn OptionFlagsFilename() u32 {
+    16
+}
+
+// The OptionalArg flag of OptionFlags.
+fn OptionFlagsOptionalArg() u32 {
+    32
+}
+
+// The Noalias flag of OptionFlags.
+fn OptionFlagsNoalias() u32 {
+    64
+}
+
+// The Deprecated flag of OptionFlags.
+fn OptionFlagsDeprecated() u32 {
+    128
+}
+
+// The Default flag of RegexCompileFlags.
+fn RegexCompileFlagsDefault() u32 {
+    0
+}
+
+// The Caseless flag of RegexCompileFlags.
+fn RegexCompileFlagsCaseless() u32 {
+    1
+}
+
+// The Multiline flag of RegexCompileFlags.
+fn RegexCompileFlagsMultiline() u32 {
+    2
+}
+
+// The Dotall flag of RegexCompileFlags.
+fn RegexCompileFlagsDotall() u32 {
+    4
+}
+
+// The Extended flag of RegexCompileFlags.
+fn RegexCompileFlagsExtended() u32 {
+    8
+}
+
+// The Anchored flag of RegexCompileFlags.
+fn RegexCompileFlagsAnchored() u32 {
+    16
+}
+
+// The DollarEndonly flag of RegexCompileFlags.
+fn RegexCompileFlagsDollarEndonly() u32 {
+    32
+}
+
+// The Ungreedy flag of RegexCompileFlags.
+fn RegexCompileFlagsUngreedy() u32 {
+    512
+}
+
+// The Raw flag of RegexCompileFlags.
+fn RegexCompileFlagsRaw() u32 {
+    2048
+}
+
+// The NoAutoCapture flag of RegexCompileFlags.
+fn RegexCompileFlagsNoAutoCapture() u32 {
+    4096
+}
+
+// The Optimize flag of RegexCompileFlags.
+fn RegexCompileFlagsOptimize() u32 {
+    8192
+}
+
+// The Firstline flag of RegexCompileFlags.
+fn RegexCompileFlagsFirstline() u32 {
+    262144
+}
+
+// The Dupnames flag of RegexCompileFlags.
+fn RegexCompileFlagsDupnames() u32 {
+    524288
+}
+
+// The NewlineCr flag of RegexCompileFlags.
+fn RegexCompileFlagsNewlineCr() u32 {
+    1048576
+}
+
+// The NewlineLf flag of RegexCompileFlags.
+fn RegexCompileFlagsNewlineLf() u32 {
+    2097152
+}
+
+// The NewlineReserved1 flag of RegexCompileFlags.
+fn RegexCompileFlagsNewlineReserved1() u32 {
+    4194304
+}
+
+// Error codes returned by regular expressions functions.
+enum RegexError {
+    // The Compile value.
+    Compile
+    // The Optimize value.
+    Optimize
+    // The Replace value.
+    Replace
+    // The Match value.
+    Match
+    // The Internal value.
+    Internal
+    // The StrayBackslash value.
+    StrayBackslash
+    // The MissingControlChar value.
+    MissingControlChar
+    // The UnrecognizedEscape value.
+    UnrecognizedEscape
+    // The QuantifiersOutOfOrder value.
+    QuantifiersOutOfOrder
+    // The QuantifierTooBig value.
+    QuantifierTooBig
+    // The UnterminatedCharacterClass value.
+    UnterminatedCharacterClass
+    // The InvalidEscapeInCharacterClass value.
+    InvalidEscapeInCharacterClass
+    // The RangeOutOfOrder value.
+    RangeOutOfOrder
+    // The NothingToRepeat value.
+    NothingToRepeat
+    // The UnrecognizedCharacter value.
+    UnrecognizedCharacter
+    // The PosixNamedClassOutsideClass value.
+    PosixNamedClassOutsideClass
+    // The UnmatchedParenthesis value.
+    UnmatchedParenthesis
+    // The InexistentSubpatternReference value.
+    InexistentSubpatternReference
+    // The UnterminatedComment value.
+    UnterminatedComment
+    // The ExpressionTooLarge value.
+    ExpressionTooLarge
+    // The MemoryError value.
+    MemoryError
+    // The VariableLengthLookbehind value.
+    VariableLengthLookbehind
+    // The MalformedCondition value.
+    MalformedCondition
+    // The TooManyConditionalBranches value.
+    TooManyConditionalBranches
+    // The AssertionExpected value.
+    AssertionExpected
+    // The UnknownPosixClassName value.
+    UnknownPosixClassName
+    // The PosixCollatingElementsNotSupported value.
+    PosixCollatingElementsNotSupported
+    // The HexCodeTooLarge value.
+    HexCodeTooLarge
+    // The InvalidCondition value.
+    InvalidCondition
+    // The SingleByteMatchInLookbehind value.
+    SingleByteMatchInLookbehind
+    // The InfiniteLoop value.
+    InfiniteLoop
+    // The MissingSubpatternNameTerminator value.
+    MissingSubpatternNameTerminator
+    // The DuplicateSubpatternName value.
+    DuplicateSubpatternName
+    // The MalformedProperty value.
+    MalformedProperty
+    // The UnknownProperty value.
+    UnknownProperty
+    // The SubpatternNameTooLong value.
+    SubpatternNameTooLong
+    // The TooManySubpatterns value.
+    TooManySubpatterns
+    // The InvalidOctalValue value.
+    InvalidOctalValue
+    // The TooManyBranchesInDefine value.
+    TooManyBranchesInDefine
+    // The DefineRepetion value.
+    DefineRepetion
+    // The InconsistentNewlineOptions value.
+    InconsistentNewlineOptions
+    // The MissingBackReference value.
+    MissingBackReference
+    // The InvalidRelativeReference value.
+    InvalidRelativeReference
+    // The BacktrackingControlVerbArgumentForbidden value.
+    BacktrackingControlVerbArgumentForbidden
+    // The UnknownBacktrackingControlVerb value.
+    UnknownBacktrackingControlVerb
+    // The NumberTooBig value.
+    NumberTooBig
+    // The MissingSubpatternName value.
+    MissingSubpatternName
+    // The MissingDigit value.
+    MissingDigit
+    // The InvalidDataCharacter value.
+    InvalidDataCharacter
+    // The ExtraSubpatternName value.
+    ExtraSubpatternName
+    // The BacktrackingControlVerbArgumentRequired value.
+    BacktrackingControlVerbArgumentRequired
+    // The InvalidControlChar value.
+    InvalidControlChar
+    // The MissingName value.
+    MissingName
+    // The NotSupportedInClass value.
+    NotSupportedInClass
+    // The TooManyForwardReferences value.
+    TooManyForwardReferences
+    // The NameTooLong value.
+    NameTooLong
+    // The CharacterValueTooLarge value.
+    CharacterValueTooLarge
+}
+
+// Returns the native value of a RegexError.
+fn RegexErrorValue(value RegexError) i32 {
+    match value {
+        Compile: 0
+        Optimize: 1
+        Replace: 2
+        Match: 3
+        Internal: 4
+        StrayBackslash: 101
+        MissingControlChar: 102
+        UnrecognizedEscape: 103
+        QuantifiersOutOfOrder: 104
+        QuantifierTooBig: 105
+        UnterminatedCharacterClass: 106
+        InvalidEscapeInCharacterClass: 107
+        RangeOutOfOrder: 108
+        NothingToRepeat: 109
+        UnrecognizedCharacter: 112
+        PosixNamedClassOutsideClass: 113
+        UnmatchedParenthesis: 114
+        InexistentSubpatternReference: 115
+        UnterminatedComment: 118
+        ExpressionTooLarge: 120
+        MemoryError: 121
+        VariableLengthLookbehind: 125
+        MalformedCondition: 126
+        TooManyConditionalBranches: 127
+        AssertionExpected: 128
+        UnknownPosixClassName: 130
+        PosixCollatingElementsNotSupported: 131
+        HexCodeTooLarge: 134
+        InvalidCondition: 135
+        SingleByteMatchInLookbehind: 136
+        InfiniteLoop: 140
+        MissingSubpatternNameTerminator: 142
+        DuplicateSubpatternName: 143
+        MalformedProperty: 146
+        UnknownProperty: 147
+        SubpatternNameTooLong: 148
+        TooManySubpatterns: 149
+        InvalidOctalValue: 151
+        TooManyBranchesInDefine: 154
+        DefineRepetion: 155
+        InconsistentNewlineOptions: 156
+        MissingBackReference: 157
+        InvalidRelativeReference: 158
+        BacktrackingControlVerbArgumentForbidden: 159
+        UnknownBacktrackingControlVerb: 160
+        NumberTooBig: 161
+        MissingSubpatternName: 162
+        MissingDigit: 163
+        InvalidDataCharacter: 164
+        ExtraSubpatternName: 165
+        BacktrackingControlVerbArgumentRequired: 166
+        InvalidControlChar: 168
+        MissingName: 169
+        NotSupportedInClass: 171
+        TooManyForwardReferences: 172
+        NameTooLong: 175
+        CharacterValueTooLarge: 176
+    }
+}
+
+// Returns the RegexError for a native value.
+fn RegexErrorFrom(value i32) RegexError {
+    if value == 1 return .Optimize
+    if value == 2 return .Replace
+    if value == 3 return .Match
+    if value == 4 return .Internal
+    if value == 101 return .StrayBackslash
+    if value == 102 return .MissingControlChar
+    regexErrorFrom2(value)
+}
+
+fn regexErrorFrom2(value i32) RegexError {
+    if value == 103 return .UnrecognizedEscape
+    if value == 104 return .QuantifiersOutOfOrder
+    if value == 105 return .QuantifierTooBig
+    if value == 106 return .UnterminatedCharacterClass
+    if value == 107 return .InvalidEscapeInCharacterClass
+    if value == 108 return .RangeOutOfOrder
+    regexErrorFrom3(value)
+}
+
+fn regexErrorFrom3(value i32) RegexError {
+    if value == 109 return .NothingToRepeat
+    if value == 112 return .UnrecognizedCharacter
+    if value == 113 return .PosixNamedClassOutsideClass
+    if value == 114 return .UnmatchedParenthesis
+    if value == 115 return .InexistentSubpatternReference
+    if value == 118 return .UnterminatedComment
+    regexErrorFrom4(value)
+}
+
+fn regexErrorFrom4(value i32) RegexError {
+    if value == 120 return .ExpressionTooLarge
+    if value == 121 return .MemoryError
+    if value == 125 return .VariableLengthLookbehind
+    if value == 126 return .MalformedCondition
+    if value == 127 return .TooManyConditionalBranches
+    if value == 128 return .AssertionExpected
+    regexErrorFrom5(value)
+}
+
+fn regexErrorFrom5(value i32) RegexError {
+    if value == 130 return .UnknownPosixClassName
+    if value == 131 return .PosixCollatingElementsNotSupported
+    if value == 134 return .HexCodeTooLarge
+    if value == 135 return .InvalidCondition
+    if value == 136 return .SingleByteMatchInLookbehind
+    if value == 140 return .InfiniteLoop
+    regexErrorFrom6(value)
+}
+
+fn regexErrorFrom6(value i32) RegexError {
+    if value == 142 return .MissingSubpatternNameTerminator
+    if value == 143 return .DuplicateSubpatternName
+    if value == 146 return .MalformedProperty
+    if value == 147 return .UnknownProperty
+    if value == 148 return .SubpatternNameTooLong
+    if value == 149 return .TooManySubpatterns
+    regexErrorFrom7(value)
+}
+
+fn regexErrorFrom7(value i32) RegexError {
+    if value == 151 return .InvalidOctalValue
+    if value == 154 return .TooManyBranchesInDefine
+    if value == 155 return .DefineRepetion
+    if value == 156 return .InconsistentNewlineOptions
+    if value == 157 return .MissingBackReference
+    if value == 158 return .InvalidRelativeReference
+    regexErrorFrom8(value)
+}
+
+fn regexErrorFrom8(value i32) RegexError {
+    if value == 159 return .BacktrackingControlVerbArgumentForbidden
+    if value == 160 return .UnknownBacktrackingControlVerb
+    if value == 161 return .NumberTooBig
+    if value == 162 return .MissingSubpatternName
+    if value == 163 return .MissingDigit
+    if value == 164 return .InvalidDataCharacter
+    regexErrorFrom9(value)
+}
+
+fn regexErrorFrom9(value i32) RegexError {
+    if value == 165 return .ExtraSubpatternName
+    if value == 166 return .BacktrackingControlVerbArgumentRequired
+    if value == 168 return .InvalidControlChar
+    if value == 169 return .MissingName
+    if value == 171 return .NotSupportedInClass
+    if value == 172 return .TooManyForwardReferences
+    regexErrorFrom10(value)
+}
+
+fn regexErrorFrom10(value i32) RegexError {
+    if value == 175 return .NameTooLong
+    if value == 176 return .CharacterValueTooLarge
+    .Compile
+}
+
+// The Default flag of RegexMatchFlags.
+fn RegexMatchFlagsDefault() u32 {
+    0
+}
+
+// The Anchored flag of RegexMatchFlags.
+fn RegexMatchFlagsAnchored() u32 {
+    16
+}
+
+// The Notbol flag of RegexMatchFlags.
+fn RegexMatchFlagsNotbol() u32 {
+    128
+}
+
+// The Noteol flag of RegexMatchFlags.
+fn RegexMatchFlagsNoteol() u32 {
+    256
+}
+
+// The Notempty flag of RegexMatchFlags.
+fn RegexMatchFlagsNotempty() u32 {
+    1024
+}
+
+// The Partial flag of RegexMatchFlags.
+fn RegexMatchFlagsPartial() u32 {
+    32768
+}
+
+// The NewlineCr flag of RegexMatchFlags.
+fn RegexMatchFlagsNewlineCr() u32 {
+    1048576
+}
+
+// The NewlineLf flag of RegexMatchFlags.
+fn RegexMatchFlagsNewlineLf() u32 {
+    2097152
+}
+
+// The NewlineCrlf flag of RegexMatchFlags.
+fn RegexMatchFlagsNewlineCrlf() u32 {
+    3145728
+}
+
+// The NewlineAny flag of RegexMatchFlags.
+fn RegexMatchFlagsNewlineAny() u32 {
+    4194304
+}
+
+// The NewlineAnycrlf flag of RegexMatchFlags.
+fn RegexMatchFlagsNewlineAnycrlf() u32 {
+    5242880
+}
+
+// The BsrAnycrlf flag of RegexMatchFlags.
+fn RegexMatchFlagsBsrAnycrlf() u32 {
+    8388608
+}
+
+// The BsrAny flag of RegexMatchFlags.
+fn RegexMatchFlagsBsrAny() u32 {
+    16777216
+}
+
+// The PartialSoft flag of RegexMatchFlags.
+fn RegexMatchFlagsPartialSoft() u32 {
+    32768
+}
+
+// The PartialHard flag of RegexMatchFlags.
+fn RegexMatchFlagsPartialHard() u32 {
+    134217728
+}
+
+// The NotemptyAtstart flag of RegexMatchFlags.
+fn RegexMatchFlagsNotemptyAtstart() u32 {
+    268435456
+}
+
+// An enumeration specifying the base position for a
+// g_io_channel_seek_position() operation.
+enum SeekType {
+    // The Cur value.
+    Cur
+    // The Set value.
+    Set
+    // The End value.
+    End
+}
+
+// Returns the native value of a SeekType.
+fn SeekTypeValue(value SeekType) i32 {
+    match value {
+        Cur: 0
+        Set: 1
+        End: 2
+    }
+}
+
+// Returns the SeekType for a native value.
+fn SeekTypeFrom(value i32) SeekType {
+    if value == 1 return .Set
+    if value == 2 return .End
+    .Cur
+}
+
+// Error codes returned by shell functions.
+enum ShellError {
+    // The BadQuoting value.
+    BadQuoting
+    // The EmptyString value.
+    EmptyString
+    // The Failed value.
+    Failed
+}
+
+// Returns the native value of a ShellError.
+fn ShellErrorValue(value ShellError) i32 {
+    match value {
+        BadQuoting: 0
+        EmptyString: 1
+        Failed: 2
+    }
+}
+
+// Returns the ShellError for a native value.
+fn ShellErrorFrom(value i32) ShellError {
+    if value == 1 return .EmptyString
+    if value == 2 return .Failed
+    .BadQuoting
+}
+
+// Values of SliceConfig.
+enum SliceConfig {
+    // The AlwaysMalloc value.
+    AlwaysMalloc
+    // The BypassMagazines value.
+    BypassMagazines
+    // The WorkingSetMsecs value.
+    WorkingSetMsecs
+    // The ColorIncrement value.
+    ColorIncrement
+    // The ChunkSizes value.
+    ChunkSizes
+    // The ContentionCounter value.
+    ContentionCounter
+}
+
+// Returns the native value of a SliceConfig.
+fn SliceConfigValue(value SliceConfig) i32 {
+    match value {
+        AlwaysMalloc: 1
+        BypassMagazines: 2
+        WorkingSetMsecs: 3
+        ColorIncrement: 4
+        ChunkSizes: 5
+        ContentionCounter: 6
+    }
+}
+
+// Returns the SliceConfig for a native value.
+fn SliceConfigFrom(value i32) SliceConfig {
+    if value == 2 return .BypassMagazines
+    if value == 3 return .WorkingSetMsecs
+    if value == 4 return .ColorIncrement
+    if value == 5 return .ChunkSizes
+    if value == 6 return .ContentionCounter
+    .AlwaysMalloc
+}
+
+// Error codes returned by spawning processes.
+enum SpawnError {
+    // The Fork value.
+    Fork
+    // The Read value.
+    Read
+    // The Chdir value.
+    Chdir
+    // The Acces value.
+    Acces
+    // The Perm value.
+    Perm
+    // The TooBig value.
+    TooBig
+    // The Value2big value.
+    Value2big
+    // The Noexec value.
+    Noexec
+    // The Nametoolong value.
+    Nametoolong
+    // The Noent value.
+    Noent
+    // The Nomem value.
+    Nomem
+    // The Notdir value.
+    Notdir
+    // The Loop value.
+    Loop
+    // The Txtbusy value.
+    Txtbusy
+    // The Io value.
+    Io
+    // The Nfile value.
+    Nfile
+    // The Mfile value.
+    Mfile
+    // The Inval value.
+    Inval
+    // The Isdir value.
+    Isdir
+    // The Libbad value.
+    Libbad
+    // The Failed value.
+    Failed
+}
+
+// Returns the native value of a SpawnError.
+fn SpawnErrorValue(value SpawnError) i32 {
+    match value {
+        Fork: 0
+        Read: 1
+        Chdir: 2
+        Acces: 3
+        Perm: 4
+        TooBig: 5
+        Value2big: 5
+        Noexec: 6
+        Nametoolong: 7
+        Noent: 8
+        Nomem: 9
+        Notdir: 10
+        Loop: 11
+        Txtbusy: 12
+        Io: 13
+        Nfile: 14
+        Mfile: 15
+        Inval: 16
+        Isdir: 17
+        Libbad: 18
+        Failed: 19
+    }
+}
+
+// Returns the SpawnError for a native value.
+fn SpawnErrorFrom(value i32) SpawnError {
+    if value == 1 return .Read
+    if value == 2 return .Chdir
+    if value == 3 return .Acces
+    if value == 4 return .Perm
+    if value == 5 return .TooBig
+    if value == 6 return .Noexec
+    spawnErrorFrom2(value)
+}
+
+fn spawnErrorFrom2(value i32) SpawnError {
+    if value == 7 return .Nametoolong
+    if value == 8 return .Noent
+    if value == 9 return .Nomem
+    if value == 10 return .Notdir
+    if value == 11 return .Loop
+    if value == 12 return .Txtbusy
+    spawnErrorFrom3(value)
+}
+
+fn spawnErrorFrom3(value i32) SpawnError {
+    if value == 13 return .Io
+    if value == 14 return .Nfile
+    if value == 15 return .Mfile
+    if value == 16 return .Inval
+    if value == 17 return .Isdir
+    if value == 18 return .Libbad
+    spawnErrorFrom4(value)
+}
+
+fn spawnErrorFrom4(value i32) SpawnError {
+    if value == 19 return .Failed
+    .Fork
+}
+
+// The Default flag of SpawnFlags.
+fn SpawnFlagsDefault() u32 {
+    0
+}
+
+// The LeaveDescriptorsOpen flag of SpawnFlags.
+fn SpawnFlagsLeaveDescriptorsOpen() u32 {
+    1
+}
+
+// The DoNotReapChild flag of SpawnFlags.
+fn SpawnFlagsDoNotReapChild() u32 {
+    2
+}
+
+// The SearchPath flag of SpawnFlags.
+fn SpawnFlagsSearchPath() u32 {
+    4
+}
+
+// The StdoutToDevNull flag of SpawnFlags.
+fn SpawnFlagsStdoutToDevNull() u32 {
+    8
+}
+
+// The StderrToDevNull flag of SpawnFlags.
+fn SpawnFlagsStderrToDevNull() u32 {
+    16
+}
+
+// The ChildInheritsStdin flag of SpawnFlags.
+fn SpawnFlagsChildInheritsStdin() u32 {
+    32
+}
+
+// The FileAndArgvZero flag of SpawnFlags.
+fn SpawnFlagsFileAndArgvZero() u32 {
+    64
+}
+
+// The SearchPathFromEnvp flag of SpawnFlags.
+fn SpawnFlagsSearchPathFromEnvp() u32 {
+    128
+}
+
+// The CloexecPipes flag of SpawnFlags.
+fn SpawnFlagsCloexecPipes() u32 {
+    256
+}
+
+// The ChildInheritsStdout flag of SpawnFlags.
+fn SpawnFlagsChildInheritsStdout() u32 {
+    512
+}
+
+// The ChildInheritsStderr flag of SpawnFlags.
+fn SpawnFlagsChildInheritsStderr() u32 {
+    1024
+}
+
+// The StdinFromDevNull flag of SpawnFlags.
+fn SpawnFlagsStdinFromDevNull() u32 {
+    2048
+}
+
+// The type of file to return the filename for, when used with
+// [func@GLib.test_build_filename].
+enum TestFileType {
+    // The Dist value.
+    Dist
+    // The Built value.
+    Built
+}
+
+// Returns the native value of a TestFileType.
+fn TestFileTypeValue(value TestFileType) i32 {
+    match value {
+        Dist: 0
+        Built: 1
+    }
+}
+
+// Returns the TestFileType for a native value.
+fn TestFileTypeFrom(value i32) TestFileType {
+    if value == 1 return .Built
+    .Dist
+}
+
+// Values of TestLogType.
+enum TestLogType {
+    // The None value.
+    None
+    // The Error value.
+    Error
+    // The StartBinary value.
+    StartBinary
+    // The ListCase value.
+    ListCase
+    // The SkipCase value.
+    SkipCase
+    // The StartCase value.
+    StartCase
+    // The StopCase value.
+    StopCase
+    // The MinResult value.
+    MinResult
+    // The MaxResult value.
+    MaxResult
+    // The Message value.
+    Message
+    // The StartSuite value.
+    StartSuite
+    // The StopSuite value.
+    StopSuite
+}
+
+// Returns the native value of a TestLogType.
+fn TestLogTypeValue(value TestLogType) i32 {
+    match value {
+        None: 0
+        Error: 1
+        StartBinary: 2
+        ListCase: 3
+        SkipCase: 4
+        StartCase: 5
+        StopCase: 6
+        MinResult: 7
+        MaxResult: 8
+        Message: 9
+        StartSuite: 10
+        StopSuite: 11
+    }
+}
+
+// Returns the TestLogType for a native value.
+fn TestLogTypeFrom(value i32) TestLogType {
+    if value == 1 return .Error
+    if value == 2 return .StartBinary
+    if value == 3 return .ListCase
+    if value == 4 return .SkipCase
+    if value == 5 return .StartCase
+    if value == 6 return .StopCase
+    testLogTypeFrom2(value)
+}
+
+fn testLogTypeFrom2(value i32) TestLogType {
+    if value == 7 return .MinResult
+    if value == 8 return .MaxResult
+    if value == 9 return .Message
+    if value == 10 return .StartSuite
+    if value == 11 return .StopSuite
+    .None
+}
+
+// Values of TestResult.
+enum TestResult {
+    // The Success value.
+    Success
+    // The Skipped value.
+    Skipped
+    // The Failure value.
+    Failure
+    // The Incomplete value.
+    Incomplete
+}
+
+// Returns the native value of a TestResult.
+fn TestResultValue(value TestResult) i32 {
+    match value {
+        Success: 0
+        Skipped: 1
+        Failure: 2
+        Incomplete: 3
+    }
+}
+
+// Returns the TestResult for a native value.
+fn TestResultFrom(value i32) TestResult {
+    if value == 1 return .Skipped
+    if value == 2 return .Failure
+    if value == 3 return .Incomplete
+    .Success
+}
+
+// The Default flag of TestSubprocessFlags.
+fn TestSubprocessFlagsDefault() u32 {
+    0
+}
+
+// The InheritStdin flag of TestSubprocessFlags.
+fn TestSubprocessFlagsInheritStdin() u32 {
+    1
+}
+
+// The InheritStdout flag of TestSubprocessFlags.
+fn TestSubprocessFlagsInheritStdout() u32 {
+    2
+}
+
+// The InheritStderr flag of TestSubprocessFlags.
+fn TestSubprocessFlagsInheritStderr() u32 {
+    4
+}
+
+// The InheritDescriptors flag of TestSubprocessFlags.
+fn TestSubprocessFlagsInheritDescriptors() u32 {
+    8
+}
+
+// Possible errors of thread related functions.
+enum ThreadError {
+    // The ThreadErrorAgain value.
+    ThreadErrorAgain
+}
+
+// Returns the native value of a ThreadError.
+fn ThreadErrorValue(value ThreadError) i32 {
+    match value {
+        ThreadErrorAgain: 0
+    }
+}
+
+// Returns the ThreadError for a native value.
+fn ThreadErrorFrom(value i32) ThreadError {
+    .ThreadErrorAgain
+}
+
+// Disambiguates a given time in two ways.
+enum TimeType {
+    // The Standard value.
+    Standard
+    // The Daylight value.
+    Daylight
+    // The Universal value.
+    Universal
+}
+
+// Returns the native value of a TimeType.
+fn TimeTypeValue(value TimeType) i32 {
+    match value {
+        Standard: 0
+        Daylight: 1
+        Universal: 2
+    }
+}
+
+// Returns the TimeType for a native value.
+fn TimeTypeFrom(value i32) TimeType {
+    if value == 1 return .Daylight
+    if value == 2 return .Universal
+    .Standard
+}
+
+// The possible types of token returned from each g_scanner_get_next_token()
+// call.
+enum TokenType {
+    // The Eof value.
+    Eof
+    // The LeftParen value.
+    LeftParen
+    // The RightParen value.
+    RightParen
+    // The LeftCurly value.
+    LeftCurly
+    // The RightCurly value.
+    RightCurly
+    // The LeftBrace value.
+    LeftBrace
+    // The RightBrace value.
+    RightBrace
+    // The EqualSign value.
+    EqualSign
+    // The Comma value.
+    Comma
+    // The None value.
+    None
+    // The Error value.
+    Error
+    // The Char value.
+    Char
+    // The Binary value.
+    Binary
+    // The Octal value.
+    Octal
+    // The Int value.
+    Int
+    // The Hex value.
+    Hex
+    // The Float value.
+    Float
+    // The String value.
+    String
+    // The Symbol value.
+    Symbol
+    // The Identifier value.
+    Identifier
+    // The IdentifierNull value.
+    IdentifierNull
+    // The CommentSingle value.
+    CommentSingle
+    // The CommentMulti value.
+    CommentMulti
+}
+
+// Returns the native value of a TokenType.
+fn TokenTypeValue(value TokenType) i32 {
+    match value {
+        Eof: 0
+        LeftParen: 40
+        RightParen: 41
+        LeftCurly: 123
+        RightCurly: 125
+        LeftBrace: 91
+        RightBrace: 93
+        EqualSign: 61
+        Comma: 44
+        None: 256
+        Error: 257
+        Char: 258
+        Binary: 259
+        Octal: 260
+        Int: 261
+        Hex: 262
+        Float: 263
+        String: 264
+        Symbol: 265
+        Identifier: 266
+        IdentifierNull: 267
+        CommentSingle: 268
+        CommentMulti: 269
+    }
+}
+
+// Returns the TokenType for a native value.
+fn TokenTypeFrom(value i32) TokenType {
+    if value == 40 return .LeftParen
+    if value == 41 return .RightParen
+    if value == 123 return .LeftCurly
+    if value == 125 return .RightCurly
+    if value == 91 return .LeftBrace
+    if value == 93 return .RightBrace
+    tokenTypeFrom2(value)
+}
+
+fn tokenTypeFrom2(value i32) TokenType {
+    if value == 61 return .EqualSign
+    if value == 44 return .Comma
+    if value == 256 return .None
+    if value == 257 return .Error
+    if value == 258 return .Char
+    if value == 259 return .Binary
+    tokenTypeFrom3(value)
+}
+
+fn tokenTypeFrom3(value i32) TokenType {
+    if value == 260 return .Octal
+    if value == 261 return .Int
+    if value == 262 return .Hex
+    if value == 263 return .Float
+    if value == 264 return .String
+    if value == 265 return .Symbol
+    tokenTypeFrom4(value)
+}
+
+fn tokenTypeFrom4(value i32) TokenType {
+    if value == 266 return .Identifier
+    if value == 267 return .IdentifierNull
+    if value == 268 return .CommentSingle
+    if value == 269 return .CommentMulti
+    .Eof
+}
+
+// The Leaves flag of TraverseFlags.
+fn TraverseFlagsLeaves() u32 {
+    1
+}
+
+// The NonLeaves flag of TraverseFlags.
+fn TraverseFlagsNonLeaves() u32 {
+    2
+}
+
+// The All flag of TraverseFlags.
+fn TraverseFlagsAll() u32 {
+    3
+}
+
+// The Mask flag of TraverseFlags.
+fn TraverseFlagsMask() u32 {
+    3
+}
+
+// The Leafs flag of TraverseFlags.
+fn TraverseFlagsLeafs() u32 {
+    1
+}
+
+// The NonLeafs flag of TraverseFlags.
+fn TraverseFlagsNonLeafs() u32 {
+    2
+}
+
+// Specifies the type of traversal performed by g_tree_traverse(),
+// g_node_traverse() and g_node_find().
+enum TraverseType {
+    // The InOrder value.
+    InOrder
+    // The PreOrder value.
+    PreOrder
+    // The PostOrder value.
+    PostOrder
+    // The LevelOrder value.
+    LevelOrder
+}
+
+// Returns the native value of a TraverseType.
+fn TraverseTypeValue(value TraverseType) i32 {
+    match value {
+        InOrder: 0
+        PreOrder: 1
+        PostOrder: 2
+        LevelOrder: 3
+    }
+}
+
+// Returns the TraverseType for a native value.
+fn TraverseTypeFrom(value i32) TraverseType {
+    if value == 1 return .PreOrder
+    if value == 2 return .PostOrder
+    if value == 3 return .LevelOrder
+    .InOrder
+}
+
+// These are the possible line break classifications.
+enum UnicodeBreakType {
+    // The Mandatory value.
+    Mandatory
+    // The CarriageReturn value.
+    CarriageReturn
+    // The LineFeed value.
+    LineFeed
+    // The CombiningMark value.
+    CombiningMark
+    // The Surrogate value.
+    Surrogate
+    // The ZeroWidthSpace value.
+    ZeroWidthSpace
+    // The Inseparable value.
+    Inseparable
+    // The NonBreakingGlue value.
+    NonBreakingGlue
+    // The Contingent value.
+    Contingent
+    // The Space value.
+    Space
+    // The After value.
+    After
+    // The Before value.
+    Before
+    // The BeforeAndAfter value.
+    BeforeAndAfter
+    // The Hyphen value.
+    Hyphen
+    // The NonStarter value.
+    NonStarter
+    // The OpenPunctuation value.
+    OpenPunctuation
+    // The ClosePunctuation value.
+    ClosePunctuation
+    // The Quotation value.
+    Quotation
+    // The Exclamation value.
+    Exclamation
+    // The Ideographic value.
+    Ideographic
+    // The Numeric value.
+    Numeric
+    // The InfixSeparator value.
+    InfixSeparator
+    // The Symbol value.
+    Symbol
+    // The Alphabetic value.
+    Alphabetic
+    // The Prefix value.
+    Prefix
+    // The Postfix value.
+    Postfix
+    // The ComplexContext value.
+    ComplexContext
+    // The Ambiguous value.
+    Ambiguous
+    // The Unknown value.
+    Unknown
+    // The NextLine value.
+    NextLine
+    // The WordJoiner value.
+    WordJoiner
+    // The HangulLJamo value.
+    HangulLJamo
+    // The HangulVJamo value.
+    HangulVJamo
+    // The HangulTJamo value.
+    HangulTJamo
+    // The HangulLvSyllable value.
+    HangulLvSyllable
+    // The HangulLvtSyllable value.
+    HangulLvtSyllable
+    // The CloseParanthesis value.
+    CloseParanthesis
+    // The CloseParenthesis value.
+    CloseParenthesis
+    // The ConditionalJapaneseStarter value.
+    ConditionalJapaneseStarter
+    // The HebrewLetter value.
+    HebrewLetter
+    // The RegionalIndicator value.
+    RegionalIndicator
+    // The EmojiBase value.
+    EmojiBase
+    // The EmojiModifier value.
+    EmojiModifier
+    // The ZeroWidthJoiner value.
+    ZeroWidthJoiner
+    // The Aksara value.
+    Aksara
+    // The AksaraPreBase value.
+    AksaraPreBase
+    // The AksaraStart value.
+    AksaraStart
+    // The ViramaFinal value.
+    ViramaFinal
+    // The Virama value.
+    Virama
+    // The UnambiguousHyphen value.
+    UnambiguousHyphen
+}
+
+// Returns the native value of a UnicodeBreakType.
+fn UnicodeBreakTypeValue(value UnicodeBreakType) i32 {
+    match value {
+        Mandatory: 0
+        CarriageReturn: 1
+        LineFeed: 2
+        CombiningMark: 3
+        Surrogate: 4
+        ZeroWidthSpace: 5
+        Inseparable: 6
+        NonBreakingGlue: 7
+        Contingent: 8
+        Space: 9
+        After: 10
+        Before: 11
+        BeforeAndAfter: 12
+        Hyphen: 13
+        NonStarter: 14
+        OpenPunctuation: 15
+        ClosePunctuation: 16
+        Quotation: 17
+        Exclamation: 18
+        Ideographic: 19
+        Numeric: 20
+        InfixSeparator: 21
+        Symbol: 22
+        Alphabetic: 23
+        Prefix: 24
+        Postfix: 25
+        ComplexContext: 26
+        Ambiguous: 27
+        Unknown: 28
+        NextLine: 29
+        WordJoiner: 30
+        HangulLJamo: 31
+        HangulVJamo: 32
+        HangulTJamo: 33
+        HangulLvSyllable: 34
+        HangulLvtSyllable: 35
+        CloseParanthesis: 36
+        CloseParenthesis: 36
+        ConditionalJapaneseStarter: 37
+        HebrewLetter: 38
+        RegionalIndicator: 39
+        EmojiBase: 40
+        EmojiModifier: 41
+        ZeroWidthJoiner: 42
+        Aksara: 43
+        AksaraPreBase: 44
+        AksaraStart: 45
+        ViramaFinal: 46
+        Virama: 47
+        UnambiguousHyphen: 48
+    }
+}
+
+// Returns the UnicodeBreakType for a native value.
+fn UnicodeBreakTypeFrom(value i32) UnicodeBreakType {
+    if value == 1 return .CarriageReturn
+    if value == 2 return .LineFeed
+    if value == 3 return .CombiningMark
+    if value == 4 return .Surrogate
+    if value == 5 return .ZeroWidthSpace
+    if value == 6 return .Inseparable
+    unicodeBreakTypeFrom2(value)
+}
+
+fn unicodeBreakTypeFrom2(value i32) UnicodeBreakType {
+    if value == 7 return .NonBreakingGlue
+    if value == 8 return .Contingent
+    if value == 9 return .Space
+    if value == 10 return .After
+    if value == 11 return .Before
+    if value == 12 return .BeforeAndAfter
+    unicodeBreakTypeFrom3(value)
+}
+
+fn unicodeBreakTypeFrom3(value i32) UnicodeBreakType {
+    if value == 13 return .Hyphen
+    if value == 14 return .NonStarter
+    if value == 15 return .OpenPunctuation
+    if value == 16 return .ClosePunctuation
+    if value == 17 return .Quotation
+    if value == 18 return .Exclamation
+    unicodeBreakTypeFrom4(value)
+}
+
+fn unicodeBreakTypeFrom4(value i32) UnicodeBreakType {
+    if value == 19 return .Ideographic
+    if value == 20 return .Numeric
+    if value == 21 return .InfixSeparator
+    if value == 22 return .Symbol
+    if value == 23 return .Alphabetic
+    if value == 24 return .Prefix
+    unicodeBreakTypeFrom5(value)
+}
+
+fn unicodeBreakTypeFrom5(value i32) UnicodeBreakType {
+    if value == 25 return .Postfix
+    if value == 26 return .ComplexContext
+    if value == 27 return .Ambiguous
+    if value == 28 return .Unknown
+    if value == 29 return .NextLine
+    if value == 30 return .WordJoiner
+    unicodeBreakTypeFrom6(value)
+}
+
+fn unicodeBreakTypeFrom6(value i32) UnicodeBreakType {
+    if value == 31 return .HangulLJamo
+    if value == 32 return .HangulVJamo
+    if value == 33 return .HangulTJamo
+    if value == 34 return .HangulLvSyllable
+    if value == 35 return .HangulLvtSyllable
+    if value == 36 return .CloseParanthesis
+    unicodeBreakTypeFrom7(value)
+}
+
+fn unicodeBreakTypeFrom7(value i32) UnicodeBreakType {
+    if value == 37 return .ConditionalJapaneseStarter
+    if value == 38 return .HebrewLetter
+    if value == 39 return .RegionalIndicator
+    if value == 40 return .EmojiBase
+    if value == 41 return .EmojiModifier
+    if value == 42 return .ZeroWidthJoiner
+    unicodeBreakTypeFrom8(value)
+}
+
+fn unicodeBreakTypeFrom8(value i32) UnicodeBreakType {
+    if value == 43 return .Aksara
+    if value == 44 return .AksaraPreBase
+    if value == 45 return .AksaraStart
+    if value == 46 return .ViramaFinal
+    if value == 47 return .Virama
+    if value == 48 return .UnambiguousHyphen
+    .Mandatory
+}
+
+// The #GUnicodeScript enumeration identifies different writing systems.
+enum UnicodeScript {
+    // The InvalidCode value.
+    InvalidCode
+    // The Common value.
+    Common
+    // The Inherited value.
+    Inherited
+    // The Arabic value.
+    Arabic
+    // The Armenian value.
+    Armenian
+    // The Bengali value.
+    Bengali
+    // The Bopomofo value.
+    Bopomofo
+    // The Cherokee value.
+    Cherokee
+    // The Coptic value.
+    Coptic
+    // The Cyrillic value.
+    Cyrillic
+    // The Deseret value.
+    Deseret
+    // The Devanagari value.
+    Devanagari
+    // The Ethiopic value.
+    Ethiopic
+    // The Georgian value.
+    Georgian
+    // The Gothic value.
+    Gothic
+    // The Greek value.
+    Greek
+    // The Gujarati value.
+    Gujarati
+    // The Gurmukhi value.
+    Gurmukhi
+    // The Han value.
+    Han
+    // The Hangul value.
+    Hangul
+    // The Hebrew value.
+    Hebrew
+    // The Hiragana value.
+    Hiragana
+    // The Kannada value.
+    Kannada
+    // The Katakana value.
+    Katakana
+    // The Khmer value.
+    Khmer
+    // The Lao value.
+    Lao
+    // The Latin value.
+    Latin
+    // The Malayalam value.
+    Malayalam
+    // The Mongolian value.
+    Mongolian
+    // The Myanmar value.
+    Myanmar
+    // The Ogham value.
+    Ogham
+    // The OldItalic value.
+    OldItalic
+    // The Oriya value.
+    Oriya
+    // The Runic value.
+    Runic
+    // The Sinhala value.
+    Sinhala
+    // The Syriac value.
+    Syriac
+    // The Tamil value.
+    Tamil
+    // The Telugu value.
+    Telugu
+    // The Thaana value.
+    Thaana
+    // The Thai value.
+    Thai
+    // The Tibetan value.
+    Tibetan
+    // The CanadianAboriginal value.
+    CanadianAboriginal
+    // The Yi value.
+    Yi
+    // The Tagalog value.
+    Tagalog
+    // The Hanunoo value.
+    Hanunoo
+    // The Buhid value.
+    Buhid
+    // The Tagbanwa value.
+    Tagbanwa
+    // The Braille value.
+    Braille
+    // The Cypriot value.
+    Cypriot
+    // The Limbu value.
+    Limbu
+    // The Osmanya value.
+    Osmanya
+    // The Shavian value.
+    Shavian
+    // The LinearB value.
+    LinearB
+    // The TaiLe value.
+    TaiLe
+    // The Ugaritic value.
+    Ugaritic
+    // The NewTaiLue value.
+    NewTaiLue
+    // The Buginese value.
+    Buginese
+    // The Glagolitic value.
+    Glagolitic
+    // The Tifinagh value.
+    Tifinagh
+    // The SylotiNagri value.
+    SylotiNagri
+    // The OldPersian value.
+    OldPersian
+    // The Kharoshthi value.
+    Kharoshthi
+    // The Unknown value.
+    Unknown
+    // The Balinese value.
+    Balinese
+    // The Cuneiform value.
+    Cuneiform
+    // The Phoenician value.
+    Phoenician
+    // The PhagsPa value.
+    PhagsPa
+    // The Nko value.
+    Nko
+    // The KayahLi value.
+    KayahLi
+    // The Lepcha value.
+    Lepcha
+    // The Rejang value.
+    Rejang
+    // The Sundanese value.
+    Sundanese
+    // The Saurashtra value.
+    Saurashtra
+    // The Cham value.
+    Cham
+    // The OlChiki value.
+    OlChiki
+    // The Vai value.
+    Vai
+    // The Carian value.
+    Carian
+    // The Lycian value.
+    Lycian
+    // The Lydian value.
+    Lydian
+    // The Avestan value.
+    Avestan
+    // The Bamum value.
+    Bamum
+    // The EgyptianHieroglyphs value.
+    EgyptianHieroglyphs
+    // The ImperialAramaic value.
+    ImperialAramaic
+    // The InscriptionalPahlavi value.
+    InscriptionalPahlavi
+    // The InscriptionalParthian value.
+    InscriptionalParthian
+    // The Javanese value.
+    Javanese
+    // The Kaithi value.
+    Kaithi
+    // The Lisu value.
+    Lisu
+    // The MeeteiMayek value.
+    MeeteiMayek
+    // The OldSouthArabian value.
+    OldSouthArabian
+    // The OldTurkic value.
+    OldTurkic
+    // The Samaritan value.
+    Samaritan
+    // The TaiTham value.
+    TaiTham
+    // The TaiViet value.
+    TaiViet
+    // The Batak value.
+    Batak
+    // The Brahmi value.
+    Brahmi
+    // The Mandaic value.
+    Mandaic
+    // The Chakma value.
+    Chakma
+    // The MeroiticCursive value.
+    MeroiticCursive
+    // The MeroiticHieroglyphs value.
+    MeroiticHieroglyphs
+    // The Miao value.
+    Miao
+    // The Sharada value.
+    Sharada
+    // The SoraSompeng value.
+    SoraSompeng
+    // The Takri value.
+    Takri
+    // The BassaVah value.
+    BassaVah
+    // The CaucasianAlbanian value.
+    CaucasianAlbanian
+    // The Duployan value.
+    Duployan
+    // The Elbasan value.
+    Elbasan
+    // The Grantha value.
+    Grantha
+    // The Khojki value.
+    Khojki
+    // The Khudawadi value.
+    Khudawadi
+    // The LinearA value.
+    LinearA
+    // The Mahajani value.
+    Mahajani
+    // The Manichaean value.
+    Manichaean
+    // The MendeKikakui value.
+    MendeKikakui
+    // The Modi value.
+    Modi
+    // The Mro value.
+    Mro
+    // The Nabataean value.
+    Nabataean
+    // The OldNorthArabian value.
+    OldNorthArabian
+    // The OldPermic value.
+    OldPermic
+    // The PahawhHmong value.
+    PahawhHmong
+    // The Palmyrene value.
+    Palmyrene
+    // The PauCinHau value.
+    PauCinHau
+    // The PsalterPahlavi value.
+    PsalterPahlavi
+    // The Siddham value.
+    Siddham
+    // The Tirhuta value.
+    Tirhuta
+    // The WarangCiti value.
+    WarangCiti
+    // The Ahom value.
+    Ahom
+    // The AnatolianHieroglyphs value.
+    AnatolianHieroglyphs
+    // The Hatran value.
+    Hatran
+    // The Multani value.
+    Multani
+    // The OldHungarian value.
+    OldHungarian
+    // The Signwriting value.
+    Signwriting
+    // The Adlam value.
+    Adlam
+    // The Bhaiksuki value.
+    Bhaiksuki
+    // The Marchen value.
+    Marchen
+    // The Newa value.
+    Newa
+    // The Osage value.
+    Osage
+    // The Tangut value.
+    Tangut
+    // The MasaramGondi value.
+    MasaramGondi
+    // The Nushu value.
+    Nushu
+    // The Soyombo value.
+    Soyombo
+    // The ZanabazarSquare value.
+    ZanabazarSquare
+    // The Dogra value.
+    Dogra
+    // The GunjalaGondi value.
+    GunjalaGondi
+    // The HanifiRohingya value.
+    HanifiRohingya
+    // The Makasar value.
+    Makasar
+    // The Medefaidrin value.
+    Medefaidrin
+    // The OldSogdian value.
+    OldSogdian
+    // The Sogdian value.
+    Sogdian
+    // The Elymaic value.
+    Elymaic
+    // The Nandinagari value.
+    Nandinagari
+    // The NyiakengPuachueHmong value.
+    NyiakengPuachueHmong
+    // The Wancho value.
+    Wancho
+    // The Chorasmian value.
+    Chorasmian
+    // The DivesAkuru value.
+    DivesAkuru
+    // The KhitanSmallScript value.
+    KhitanSmallScript
+    // The Yezidi value.
+    Yezidi
+    // The CyproMinoan value.
+    CyproMinoan
+    // The OldUyghur value.
+    OldUyghur
+    // The Tangsa value.
+    Tangsa
+    // The Toto value.
+    Toto
+    // The Vithkuqi value.
+    Vithkuqi
+    // The Math value.
+    Math
+    // The Kawi value.
+    Kawi
+    // The NagMundari value.
+    NagMundari
+    // The Todhri value.
+    Todhri
+    // The Garay value.
+    Garay
+    // The TuluTigalari value.
+    TuluTigalari
+    // The Sunuwar value.
+    Sunuwar
+    // The GurungKhema value.
+    GurungKhema
+    // The KiratRai value.
+    KiratRai
+    // The OlOnal value.
+    OlOnal
+    // The Sidetic value.
+    Sidetic
+    // The TolongSiki value.
+    TolongSiki
+    // The TaiYo value.
+    TaiYo
+    // The BeriaErfe value.
+    BeriaErfe
+}
+
+// Returns the native value of a UnicodeScript.
+fn UnicodeScriptValue(value UnicodeScript) i32 {
+    match value {
+        InvalidCode: -1
+        Common: 0
+        Inherited: 1
+        Arabic: 2
+        Armenian: 3
+        Bengali: 4
+        Bopomofo: 5
+        Cherokee: 6
+        Coptic: 7
+        Cyrillic: 8
+        Deseret: 9
+        Devanagari: 10
+        Ethiopic: 11
+        Georgian: 12
+        Gothic: 13
+        Greek: 14
+        Gujarati: 15
+        Gurmukhi: 16
+        Han: 17
+        Hangul: 18
+        Hebrew: 19
+        Hiragana: 20
+        Kannada: 21
+        Katakana: 22
+        Khmer: 23
+        Lao: 24
+        Latin: 25
+        Malayalam: 26
+        Mongolian: 27
+        Myanmar: 28
+        Ogham: 29
+        OldItalic: 30
+        Oriya: 31
+        Runic: 32
+        Sinhala: 33
+        Syriac: 34
+        Tamil: 35
+        Telugu: 36
+        Thaana: 37
+        Thai: 38
+        Tibetan: 39
+        CanadianAboriginal: 40
+        Yi: 41
+        Tagalog: 42
+        Hanunoo: 43
+        Buhid: 44
+        Tagbanwa: 45
+        Braille: 46
+        Cypriot: 47
+        Limbu: 48
+        Osmanya: 49
+        Shavian: 50
+        LinearB: 51
+        TaiLe: 52
+        Ugaritic: 53
+        NewTaiLue: 54
+        Buginese: 55
+        Glagolitic: 56
+        Tifinagh: 57
+        SylotiNagri: 58
+        OldPersian: 59
+        Kharoshthi: 60
+        Unknown: 61
+        Balinese: 62
+        Cuneiform: 63
+        Phoenician: 64
+        PhagsPa: 65
+        Nko: 66
+        KayahLi: 67
+        Lepcha: 68
+        Rejang: 69
+        Sundanese: 70
+        Saurashtra: 71
+        Cham: 72
+        OlChiki: 73
+        Vai: 74
+        Carian: 75
+        Lycian: 76
+        Lydian: 77
+        Avestan: 78
+        Bamum: 79
+        EgyptianHieroglyphs: 80
+        ImperialAramaic: 81
+        InscriptionalPahlavi: 82
+        InscriptionalParthian: 83
+        Javanese: 84
+        Kaithi: 85
+        Lisu: 86
+        MeeteiMayek: 87
+        OldSouthArabian: 88
+        OldTurkic: 89
+        Samaritan: 90
+        TaiTham: 91
+        TaiViet: 92
+        Batak: 93
+        Brahmi: 94
+        Mandaic: 95
+        Chakma: 96
+        MeroiticCursive: 97
+        MeroiticHieroglyphs: 98
+        Miao: 99
+        Sharada: 100
+        SoraSompeng: 101
+        Takri: 102
+        BassaVah: 103
+        CaucasianAlbanian: 104
+        Duployan: 105
+        Elbasan: 106
+        Grantha: 107
+        Khojki: 108
+        Khudawadi: 109
+        LinearA: 110
+        Mahajani: 111
+        Manichaean: 112
+        MendeKikakui: 113
+        Modi: 114
+        Mro: 115
+        Nabataean: 116
+        OldNorthArabian: 117
+        OldPermic: 118
+        PahawhHmong: 119
+        Palmyrene: 120
+        PauCinHau: 121
+        PsalterPahlavi: 122
+        Siddham: 123
+        Tirhuta: 124
+        WarangCiti: 125
+        Ahom: 126
+        AnatolianHieroglyphs: 127
+        Hatran: 128
+        Multani: 129
+        OldHungarian: 130
+        Signwriting: 131
+        Adlam: 132
+        Bhaiksuki: 133
+        Marchen: 134
+        Newa: 135
+        Osage: 136
+        Tangut: 137
+        MasaramGondi: 138
+        Nushu: 139
+        Soyombo: 140
+        ZanabazarSquare: 141
+        Dogra: 142
+        GunjalaGondi: 143
+        HanifiRohingya: 144
+        Makasar: 145
+        Medefaidrin: 146
+        OldSogdian: 147
+        Sogdian: 148
+        Elymaic: 149
+        Nandinagari: 150
+        NyiakengPuachueHmong: 151
+        Wancho: 152
+        Chorasmian: 153
+        DivesAkuru: 154
+        KhitanSmallScript: 155
+        Yezidi: 156
+        CyproMinoan: 157
+        OldUyghur: 158
+        Tangsa: 159
+        Toto: 160
+        Vithkuqi: 161
+        Math: 162
+        Kawi: 163
+        NagMundari: 164
+        Todhri: 165
+        Garay: 166
+        TuluTigalari: 167
+        Sunuwar: 168
+        GurungKhema: 169
+        KiratRai: 170
+        OlOnal: 171
+        Sidetic: 172
+        TolongSiki: 173
+        TaiYo: 174
+        BeriaErfe: 175
+    }
+}
+
+// Returns the UnicodeScript for a native value.
+fn UnicodeScriptFrom(value i32) UnicodeScript {
+    if value == 0 return .Common
+    if value == 1 return .Inherited
+    if value == 2 return .Arabic
+    if value == 3 return .Armenian
+    if value == 4 return .Bengali
+    if value == 5 return .Bopomofo
+    unicodeScriptFrom2(value)
+}
+
+fn unicodeScriptFrom2(value i32) UnicodeScript {
+    if value == 6 return .Cherokee
+    if value == 7 return .Coptic
+    if value == 8 return .Cyrillic
+    if value == 9 return .Deseret
+    if value == 10 return .Devanagari
+    if value == 11 return .Ethiopic
+    unicodeScriptFrom3(value)
+}
+
+fn unicodeScriptFrom3(value i32) UnicodeScript {
+    if value == 12 return .Georgian
+    if value == 13 return .Gothic
+    if value == 14 return .Greek
+    if value == 15 return .Gujarati
+    if value == 16 return .Gurmukhi
+    if value == 17 return .Han
+    unicodeScriptFrom4(value)
+}
+
+fn unicodeScriptFrom4(value i32) UnicodeScript {
+    if value == 18 return .Hangul
+    if value == 19 return .Hebrew
+    if value == 20 return .Hiragana
+    if value == 21 return .Kannada
+    if value == 22 return .Katakana
+    if value == 23 return .Khmer
+    unicodeScriptFrom5(value)
+}
+
+fn unicodeScriptFrom5(value i32) UnicodeScript {
+    if value == 24 return .Lao
+    if value == 25 return .Latin
+    if value == 26 return .Malayalam
+    if value == 27 return .Mongolian
+    if value == 28 return .Myanmar
+    if value == 29 return .Ogham
+    unicodeScriptFrom6(value)
+}
+
+fn unicodeScriptFrom6(value i32) UnicodeScript {
+    if value == 30 return .OldItalic
+    if value == 31 return .Oriya
+    if value == 32 return .Runic
+    if value == 33 return .Sinhala
+    if value == 34 return .Syriac
+    if value == 35 return .Tamil
+    unicodeScriptFrom7(value)
+}
+
+fn unicodeScriptFrom7(value i32) UnicodeScript {
+    if value == 36 return .Telugu
+    if value == 37 return .Thaana
+    if value == 38 return .Thai
+    if value == 39 return .Tibetan
+    if value == 40 return .CanadianAboriginal
+    if value == 41 return .Yi
+    unicodeScriptFrom8(value)
+}
+
+fn unicodeScriptFrom8(value i32) UnicodeScript {
+    if value == 42 return .Tagalog
+    if value == 43 return .Hanunoo
+    if value == 44 return .Buhid
+    if value == 45 return .Tagbanwa
+    if value == 46 return .Braille
+    if value == 47 return .Cypriot
+    unicodeScriptFrom9(value)
+}
+
+fn unicodeScriptFrom9(value i32) UnicodeScript {
+    if value == 48 return .Limbu
+    if value == 49 return .Osmanya
+    if value == 50 return .Shavian
+    if value == 51 return .LinearB
+    if value == 52 return .TaiLe
+    if value == 53 return .Ugaritic
+    unicodeScriptFrom10(value)
+}
+
+fn unicodeScriptFrom10(value i32) UnicodeScript {
+    if value == 54 return .NewTaiLue
+    if value == 55 return .Buginese
+    if value == 56 return .Glagolitic
+    if value == 57 return .Tifinagh
+    if value == 58 return .SylotiNagri
+    if value == 59 return .OldPersian
+    unicodeScriptFrom11(value)
+}
+
+fn unicodeScriptFrom11(value i32) UnicodeScript {
+    if value == 60 return .Kharoshthi
+    if value == 61 return .Unknown
+    if value == 62 return .Balinese
+    if value == 63 return .Cuneiform
+    if value == 64 return .Phoenician
+    if value == 65 return .PhagsPa
+    unicodeScriptFrom12(value)
+}
+
+fn unicodeScriptFrom12(value i32) UnicodeScript {
+    if value == 66 return .Nko
+    if value == 67 return .KayahLi
+    if value == 68 return .Lepcha
+    if value == 69 return .Rejang
+    if value == 70 return .Sundanese
+    if value == 71 return .Saurashtra
+    unicodeScriptFrom13(value)
+}
+
+fn unicodeScriptFrom13(value i32) UnicodeScript {
+    if value == 72 return .Cham
+    if value == 73 return .OlChiki
+    if value == 74 return .Vai
+    if value == 75 return .Carian
+    if value == 76 return .Lycian
+    if value == 77 return .Lydian
+    unicodeScriptFrom14(value)
+}
+
+fn unicodeScriptFrom14(value i32) UnicodeScript {
+    if value == 78 return .Avestan
+    if value == 79 return .Bamum
+    if value == 80 return .EgyptianHieroglyphs
+    if value == 81 return .ImperialAramaic
+    if value == 82 return .InscriptionalPahlavi
+    if value == 83 return .InscriptionalParthian
+    unicodeScriptFrom15(value)
+}
+
+fn unicodeScriptFrom15(value i32) UnicodeScript {
+    if value == 84 return .Javanese
+    if value == 85 return .Kaithi
+    if value == 86 return .Lisu
+    if value == 87 return .MeeteiMayek
+    if value == 88 return .OldSouthArabian
+    if value == 89 return .OldTurkic
+    unicodeScriptFrom16(value)
+}
+
+fn unicodeScriptFrom16(value i32) UnicodeScript {
+    if value == 90 return .Samaritan
+    if value == 91 return .TaiTham
+    if value == 92 return .TaiViet
+    if value == 93 return .Batak
+    if value == 94 return .Brahmi
+    if value == 95 return .Mandaic
+    unicodeScriptFrom17(value)
+}
+
+fn unicodeScriptFrom17(value i32) UnicodeScript {
+    if value == 96 return .Chakma
+    if value == 97 return .MeroiticCursive
+    if value == 98 return .MeroiticHieroglyphs
+    if value == 99 return .Miao
+    if value == 100 return .Sharada
+    if value == 101 return .SoraSompeng
+    unicodeScriptFrom18(value)
+}
+
+fn unicodeScriptFrom18(value i32) UnicodeScript {
+    if value == 102 return .Takri
+    if value == 103 return .BassaVah
+    if value == 104 return .CaucasianAlbanian
+    if value == 105 return .Duployan
+    if value == 106 return .Elbasan
+    if value == 107 return .Grantha
+    unicodeScriptFrom19(value)
+}
+
+fn unicodeScriptFrom19(value i32) UnicodeScript {
+    if value == 108 return .Khojki
+    if value == 109 return .Khudawadi
+    if value == 110 return .LinearA
+    if value == 111 return .Mahajani
+    if value == 112 return .Manichaean
+    if value == 113 return .MendeKikakui
+    unicodeScriptFrom20(value)
+}
+
+fn unicodeScriptFrom20(value i32) UnicodeScript {
+    if value == 114 return .Modi
+    if value == 115 return .Mro
+    if value == 116 return .Nabataean
+    if value == 117 return .OldNorthArabian
+    if value == 118 return .OldPermic
+    if value == 119 return .PahawhHmong
+    unicodeScriptFrom21(value)
+}
+
+fn unicodeScriptFrom21(value i32) UnicodeScript {
+    if value == 120 return .Palmyrene
+    if value == 121 return .PauCinHau
+    if value == 122 return .PsalterPahlavi
+    if value == 123 return .Siddham
+    if value == 124 return .Tirhuta
+    if value == 125 return .WarangCiti
+    unicodeScriptFrom22(value)
+}
+
+fn unicodeScriptFrom22(value i32) UnicodeScript {
+    if value == 126 return .Ahom
+    if value == 127 return .AnatolianHieroglyphs
+    if value == 128 return .Hatran
+    if value == 129 return .Multani
+    if value == 130 return .OldHungarian
+    if value == 131 return .Signwriting
+    unicodeScriptFrom23(value)
+}
+
+fn unicodeScriptFrom23(value i32) UnicodeScript {
+    if value == 132 return .Adlam
+    if value == 133 return .Bhaiksuki
+    if value == 134 return .Marchen
+    if value == 135 return .Newa
+    if value == 136 return .Osage
+    if value == 137 return .Tangut
+    unicodeScriptFrom24(value)
+}
+
+fn unicodeScriptFrom24(value i32) UnicodeScript {
+    if value == 138 return .MasaramGondi
+    if value == 139 return .Nushu
+    if value == 140 return .Soyombo
+    if value == 141 return .ZanabazarSquare
+    if value == 142 return .Dogra
+    if value == 143 return .GunjalaGondi
+    unicodeScriptFrom25(value)
+}
+
+fn unicodeScriptFrom25(value i32) UnicodeScript {
+    if value == 144 return .HanifiRohingya
+    if value == 145 return .Makasar
+    if value == 146 return .Medefaidrin
+    if value == 147 return .OldSogdian
+    if value == 148 return .Sogdian
+    if value == 149 return .Elymaic
+    unicodeScriptFrom26(value)
+}
+
+fn unicodeScriptFrom26(value i32) UnicodeScript {
+    if value == 150 return .Nandinagari
+    if value == 151 return .NyiakengPuachueHmong
+    if value == 152 return .Wancho
+    if value == 153 return .Chorasmian
+    if value == 154 return .DivesAkuru
+    if value == 155 return .KhitanSmallScript
+    unicodeScriptFrom27(value)
+}
+
+fn unicodeScriptFrom27(value i32) UnicodeScript {
+    if value == 156 return .Yezidi
+    if value == 157 return .CyproMinoan
+    if value == 158 return .OldUyghur
+    if value == 159 return .Tangsa
+    if value == 160 return .Toto
+    if value == 161 return .Vithkuqi
+    unicodeScriptFrom28(value)
+}
+
+fn unicodeScriptFrom28(value i32) UnicodeScript {
+    if value == 162 return .Math
+    if value == 163 return .Kawi
+    if value == 164 return .NagMundari
+    if value == 165 return .Todhri
+    if value == 166 return .Garay
+    if value == 167 return .TuluTigalari
+    unicodeScriptFrom29(value)
+}
+
+fn unicodeScriptFrom29(value i32) UnicodeScript {
+    if value == 168 return .Sunuwar
+    if value == 169 return .GurungKhema
+    if value == 170 return .KiratRai
+    if value == 171 return .OlOnal
+    if value == 172 return .Sidetic
+    if value == 173 return .TolongSiki
+    unicodeScriptFrom30(value)
+}
+
+fn unicodeScriptFrom30(value i32) UnicodeScript {
+    if value == 174 return .TaiYo
+    if value == 175 return .BeriaErfe
+    .InvalidCode
+}
+
+// These are the possible character classifications from the Unicode
+// specification.
+enum UnicodeType {
+    // The Control value.
+    Control
+    // The Format value.
+    Format
+    // The Unassigned value.
+    Unassigned
+    // The PrivateUse value.
+    PrivateUse
+    // The Surrogate value.
+    Surrogate
+    // The LowercaseLetter value.
+    LowercaseLetter
+    // The ModifierLetter value.
+    ModifierLetter
+    // The OtherLetter value.
+    OtherLetter
+    // The TitlecaseLetter value.
+    TitlecaseLetter
+    // The UppercaseLetter value.
+    UppercaseLetter
+    // The SpacingMark value.
+    SpacingMark
+    // The EnclosingMark value.
+    EnclosingMark
+    // The NonSpacingMark value.
+    NonSpacingMark
+    // The DecimalNumber value.
+    DecimalNumber
+    // The LetterNumber value.
+    LetterNumber
+    // The OtherNumber value.
+    OtherNumber
+    // The ConnectPunctuation value.
+    ConnectPunctuation
+    // The DashPunctuation value.
+    DashPunctuation
+    // The ClosePunctuation value.
+    ClosePunctuation
+    // The FinalPunctuation value.
+    FinalPunctuation
+    // The InitialPunctuation value.
+    InitialPunctuation
+    // The OtherPunctuation value.
+    OtherPunctuation
+    // The OpenPunctuation value.
+    OpenPunctuation
+    // The CurrencySymbol value.
+    CurrencySymbol
+    // The ModifierSymbol value.
+    ModifierSymbol
+    // The MathSymbol value.
+    MathSymbol
+    // The OtherSymbol value.
+    OtherSymbol
+    // The LineSeparator value.
+    LineSeparator
+    // The ParagraphSeparator value.
+    ParagraphSeparator
+    // The SpaceSeparator value.
+    SpaceSeparator
+}
+
+// Returns the native value of a UnicodeType.
+fn UnicodeTypeValue(value UnicodeType) i32 {
+    match value {
+        Control: 0
+        Format: 1
+        Unassigned: 2
+        PrivateUse: 3
+        Surrogate: 4
+        LowercaseLetter: 5
+        ModifierLetter: 6
+        OtherLetter: 7
+        TitlecaseLetter: 8
+        UppercaseLetter: 9
+        SpacingMark: 10
+        EnclosingMark: 11
+        NonSpacingMark: 12
+        DecimalNumber: 13
+        LetterNumber: 14
+        OtherNumber: 15
+        ConnectPunctuation: 16
+        DashPunctuation: 17
+        ClosePunctuation: 18
+        FinalPunctuation: 19
+        InitialPunctuation: 20
+        OtherPunctuation: 21
+        OpenPunctuation: 22
+        CurrencySymbol: 23
+        ModifierSymbol: 24
+        MathSymbol: 25
+        OtherSymbol: 26
+        LineSeparator: 27
+        ParagraphSeparator: 28
+        SpaceSeparator: 29
+    }
+}
+
+// Returns the UnicodeType for a native value.
+fn UnicodeTypeFrom(value i32) UnicodeType {
+    if value == 1 return .Format
+    if value == 2 return .Unassigned
+    if value == 3 return .PrivateUse
+    if value == 4 return .Surrogate
+    if value == 5 return .LowercaseLetter
+    if value == 6 return .ModifierLetter
+    unicodeTypeFrom2(value)
+}
+
+fn unicodeTypeFrom2(value i32) UnicodeType {
+    if value == 7 return .OtherLetter
+    if value == 8 return .TitlecaseLetter
+    if value == 9 return .UppercaseLetter
+    if value == 10 return .SpacingMark
+    if value == 11 return .EnclosingMark
+    if value == 12 return .NonSpacingMark
+    unicodeTypeFrom3(value)
+}
+
+fn unicodeTypeFrom3(value i32) UnicodeType {
+    if value == 13 return .DecimalNumber
+    if value == 14 return .LetterNumber
+    if value == 15 return .OtherNumber
+    if value == 16 return .ConnectPunctuation
+    if value == 17 return .DashPunctuation
+    if value == 18 return .ClosePunctuation
+    unicodeTypeFrom4(value)
+}
+
+fn unicodeTypeFrom4(value i32) UnicodeType {
+    if value == 19 return .FinalPunctuation
+    if value == 20 return .InitialPunctuation
+    if value == 21 return .OtherPunctuation
+    if value == 22 return .OpenPunctuation
+    if value == 23 return .CurrencySymbol
+    if value == 24 return .ModifierSymbol
+    unicodeTypeFrom5(value)
+}
+
+fn unicodeTypeFrom5(value i32) UnicodeType {
+    if value == 25 return .MathSymbol
+    if value == 26 return .OtherSymbol
+    if value == 27 return .LineSeparator
+    if value == 28 return .ParagraphSeparator
+    if value == 29 return .SpaceSeparator
+    .Control
+}
+
+// Error codes returned by #GUri methods.
+enum UriError {
+    // The Failed value.
+    Failed
+    // The BadScheme value.
+    BadScheme
+    // The BadUser value.
+    BadUser
+    // The BadPassword value.
+    BadPassword
+    // The BadAuthParams value.
+    BadAuthParams
+    // The BadHost value.
+    BadHost
+    // The BadPort value.
+    BadPort
+    // The BadPath value.
+    BadPath
+    // The BadQuery value.
+    BadQuery
+    // The BadFragment value.
+    BadFragment
+}
+
+// Returns the native value of a UriError.
+fn UriErrorValue(value UriError) i32 {
+    match value {
+        Failed: 0
+        BadScheme: 1
+        BadUser: 2
+        BadPassword: 3
+        BadAuthParams: 4
+        BadHost: 5
+        BadPort: 6
+        BadPath: 7
+        BadQuery: 8
+        BadFragment: 9
+    }
+}
+
+// Returns the UriError for a native value.
+fn UriErrorFrom(value i32) UriError {
+    if value == 1 return .BadScheme
+    if value == 2 return .BadUser
+    if value == 3 return .BadPassword
+    if value == 4 return .BadAuthParams
+    if value == 5 return .BadHost
+    if value == 6 return .BadPort
+    uriErrorFrom2(value)
+}
+
+fn uriErrorFrom2(value i32) UriError {
+    if value == 7 return .BadPath
+    if value == 8 return .BadQuery
+    if value == 9 return .BadFragment
+    .Failed
+}
+
+// The None flag of UriFlags.
+fn UriFlagsNone() u32 {
+    0
+}
+
+// The ParseRelaxed flag of UriFlags.
+fn UriFlagsParseRelaxed() u32 {
+    1
+}
+
+// The HasPassword flag of UriFlags.
+fn UriFlagsHasPassword() u32 {
+    2
+}
+
+// The HasAuthParams flag of UriFlags.
+fn UriFlagsHasAuthParams() u32 {
+    4
+}
+
+// The Encoded flag of UriFlags.
+fn UriFlagsEncoded() u32 {
+    8
+}
+
+// The NonDns flag of UriFlags.
+fn UriFlagsNonDns() u32 {
+    16
+}
+
+// The EncodedQuery flag of UriFlags.
+fn UriFlagsEncodedQuery() u32 {
+    32
+}
+
+// The EncodedPath flag of UriFlags.
+fn UriFlagsEncodedPath() u32 {
+    64
+}
+
+// The EncodedFragment flag of UriFlags.
+fn UriFlagsEncodedFragment() u32 {
+    128
+}
+
+// The SchemeNormalize flag of UriFlags.
+fn UriFlagsSchemeNormalize() u32 {
+    256
+}
+
+// The None flag of UriHideFlags.
+fn UriHideFlagsNone() u32 {
+    0
+}
+
+// The Userinfo flag of UriHideFlags.
+fn UriHideFlagsUserinfo() u32 {
+    1
+}
+
+// The Password flag of UriHideFlags.
+fn UriHideFlagsPassword() u32 {
+    2
+}
+
+// The AuthParams flag of UriHideFlags.
+fn UriHideFlagsAuthParams() u32 {
+    4
+}
+
+// The Query flag of UriHideFlags.
+fn UriHideFlagsQuery() u32 {
+    8
+}
+
+// The Fragment flag of UriHideFlags.
+fn UriHideFlagsFragment() u32 {
+    16
+}
+
+// The None flag of UriParamsFlags.
+fn UriParamsFlagsNone() u32 {
+    0
+}
+
+// The CaseInsensitive flag of UriParamsFlags.
+fn UriParamsFlagsCaseInsensitive() u32 {
+    1
+}
+
+// The WwwForm flag of UriParamsFlags.
+fn UriParamsFlagsWwwForm() u32 {
+    2
+}
+
+// The ParseRelaxed flag of UriParamsFlags.
+fn UriParamsFlagsParseRelaxed() u32 {
+    4
+}
+
+// These are logical ids for special directories which are defined depending on
+// the platform used.
+enum UserDirectory {
+    // The DirectoryDesktop value.
+    DirectoryDesktop
+    // The DirectoryDocuments value.
+    DirectoryDocuments
+    // The DirectoryDownload value.
+    DirectoryDownload
+    // The DirectoryMusic value.
+    DirectoryMusic
+    // The DirectoryPictures value.
+    DirectoryPictures
+    // The DirectoryPublicShare value.
+    DirectoryPublicShare
+    // The DirectoryTemplates value.
+    DirectoryTemplates
+    // The DirectoryVideos value.
+    DirectoryVideos
+    // The NDirectories value.
+    NDirectories
+}
+
+// Returns the native value of a UserDirectory.
+fn UserDirectoryValue(value UserDirectory) i32 {
+    match value {
+        DirectoryDesktop: 0
+        DirectoryDocuments: 1
+        DirectoryDownload: 2
+        DirectoryMusic: 3
+        DirectoryPictures: 4
+        DirectoryPublicShare: 5
+        DirectoryTemplates: 6
+        DirectoryVideos: 7
+        NDirectories: 8
+    }
+}
+
+// Returns the UserDirectory for a native value.
+fn UserDirectoryFrom(value i32) UserDirectory {
+    if value == 1 return .DirectoryDocuments
+    if value == 2 return .DirectoryDownload
+    if value == 3 return .DirectoryMusic
+    if value == 4 return .DirectoryPictures
+    if value == 5 return .DirectoryPublicShare
+    if value == 6 return .DirectoryTemplates
+    userDirectoryFrom2(value)
+}
+
+fn userDirectoryFrom2(value i32) UserDirectory {
+    if value == 7 return .DirectoryVideos
+    if value == 8 return .NDirectories
+    .DirectoryDesktop
+}
+
+// The range of possible top-level types of #GVariant instances.
+enum VariantClass {
+    // The Boolean value.
+    Boolean
+    // The Byte value.
+    Byte
+    // The Int16 value.
+    Int16
+    // The Uint16 value.
+    Uint16
+    // The Int32 value.
+    Int32
+    // The Uint32 value.
+    Uint32
+    // The Int64 value.
+    Int64
+    // The Uint64 value.
+    Uint64
+    // The Handle value.
+    Handle
+    // The Double value.
+    Double
+    // The String value.
+    String
+    // The ObjectPath value.
+    ObjectPath
+    // The Signature value.
+    Signature
+    // The Variant value.
+    Variant
+    // The Maybe value.
+    Maybe
+    // The Array value.
+    Array
+    // The Tuple value.
+    Tuple
+    // The DictEntry value.
+    DictEntry
+}
+
+// Returns the native value of a VariantClass.
+fn VariantClassValue(value VariantClass) i32 {
+    match value {
+        Boolean: 98
+        Byte: 121
+        Int16: 110
+        Uint16: 113
+        Int32: 105
+        Uint32: 117
+        Int64: 120
+        Uint64: 116
+        Handle: 104
+        Double: 100
+        String: 115
+        ObjectPath: 111
+        Signature: 103
+        Variant: 118
+        Maybe: 109
+        Array: 97
+        Tuple: 40
+        DictEntry: 123
+    }
+}
+
+// Returns the VariantClass for a native value.
+fn VariantClassFrom(value i32) VariantClass {
+    if value == 121 return .Byte
+    if value == 110 return .Int16
+    if value == 113 return .Uint16
+    if value == 105 return .Int32
+    if value == 117 return .Uint32
+    if value == 120 return .Int64
+    variantClassFrom2(value)
+}
+
+fn variantClassFrom2(value i32) VariantClass {
+    if value == 116 return .Uint64
+    if value == 104 return .Handle
+    if value == 100 return .Double
+    if value == 115 return .String
+    if value == 111 return .ObjectPath
+    if value == 103 return .Signature
+    variantClassFrom3(value)
+}
+
+fn variantClassFrom3(value i32) VariantClass {
+    if value == 118 return .Variant
+    if value == 109 return .Maybe
+    if value == 97 return .Array
+    if value == 40 return .Tuple
+    if value == 123 return .DictEntry
+    .Boolean
+}
+
+// Error codes returned by parsing text-format GVariants.
+enum VariantParseError {
+    // The Failed value.
+    Failed
+    // The BasicTypeExpected value.
+    BasicTypeExpected
+    // The CannotInferType value.
+    CannotInferType
+    // The DefiniteTypeExpected value.
+    DefiniteTypeExpected
+    // The InputNotAtEnd value.
+    InputNotAtEnd
+    // The InvalidCharacter value.
+    InvalidCharacter
+    // The InvalidFormatString value.
+    InvalidFormatString
+    // The InvalidObjectPath value.
+    InvalidObjectPath
+    // The InvalidSignature value.
+    InvalidSignature
+    // The InvalidTypeString value.
+    InvalidTypeString
+    // The NoCommonType value.
+    NoCommonType
+    // The NumberOutOfRange value.
+    NumberOutOfRange
+    // The NumberTooBig value.
+    NumberTooBig
+    // The TypeError value.
+    TypeError
+    // The UnexpectedToken value.
+    UnexpectedToken
+    // The UnknownKeyword value.
+    UnknownKeyword
+    // The UnterminatedStringConstant value.
+    UnterminatedStringConstant
+    // The ValueExpected value.
+    ValueExpected
+    // The Recursion value.
+    Recursion
+}
+
+// Returns the native value of a VariantParseError.
+fn VariantParseErrorValue(value VariantParseError) i32 {
+    match value {
+        Failed: 0
+        BasicTypeExpected: 1
+        CannotInferType: 2
+        DefiniteTypeExpected: 3
+        InputNotAtEnd: 4
+        InvalidCharacter: 5
+        InvalidFormatString: 6
+        InvalidObjectPath: 7
+        InvalidSignature: 8
+        InvalidTypeString: 9
+        NoCommonType: 10
+        NumberOutOfRange: 11
+        NumberTooBig: 12
+        TypeError: 13
+        UnexpectedToken: 14
+        UnknownKeyword: 15
+        UnterminatedStringConstant: 16
+        ValueExpected: 17
+        Recursion: 18
+    }
+}
+
+// Returns the VariantParseError for a native value.
+fn VariantParseErrorFrom(value i32) VariantParseError {
+    if value == 1 return .BasicTypeExpected
+    if value == 2 return .CannotInferType
+    if value == 3 return .DefiniteTypeExpected
+    if value == 4 return .InputNotAtEnd
+    if value == 5 return .InvalidCharacter
+    if value == 6 return .InvalidFormatString
+    variantParseErrorFrom2(value)
+}
+
+fn variantParseErrorFrom2(value i32) VariantParseError {
+    if value == 7 return .InvalidObjectPath
+    if value == 8 return .InvalidSignature
+    if value == 9 return .InvalidTypeString
+    if value == 10 return .NoCommonType
+    if value == 11 return .NumberOutOfRange
+    if value == 12 return .NumberTooBig
+    variantParseErrorFrom3(value)
+}
+
+fn variantParseErrorFrom3(value i32) VariantParseError {
+    if value == 13 return .TypeError
+    if value == 14 return .UnexpectedToken
+    if value == 15 return .UnknownKeyword
+    if value == 16 return .UnterminatedStringConstant
+    if value == 17 return .ValueExpected
+    if value == 18 return .Recursion
+    .Failed
+}
+
 // Removes the source with the given ID from the default main context.
 fn SourceRemove(tag u32) bool {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -73,6 +3949,440 @@ fn UriEscapeString(
     }
 }
 
+// A wrapper for the POSIX access() function.
+fn Access(filename String, mode i32) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAccess(filenameText.Pointer(), mode)
+        return raw
+    }
+}
+
+// Converts a `gdouble` to a string, using the '.' as decimal point.
+fn AsciiDtostr(buffer String, bufLen i32, d f64) String {
+    const bufferText = NewCText(buffer)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiDtostr(bufferText.Pointer(), bufLen, d)
+        return TextFromFull(raw)
+    }
+}
+
+// Converts a `gdouble` to a string, using the '.' as decimal point.
+fn AsciiFormatd(buffer String, bufLen i32, format String, d f64) String {
+    const bufferText = NewCText(buffer)
+    const formatText = NewCText(format)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiFormatd(
+            bufferText.Pointer(),
+            bufLen,
+            formatText.Pointer(),
+            d
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// Compare two strings, ignoring the case of ASCII characters.
+fn AsciiStrcasecmp(s1 String, s2 String) i32 {
+    const s1Text = NewCText(s1)
+    const s2Text = NewCText(s2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiStrcasecmp(s1Text.Pointer(), s2Text.Pointer())
+        return raw
+    }
+}
+
+// Converts all upper case ASCII letters to lower case ASCII letters, with
+// semantics that exactly match [func@GLib.ascii_tolower].
+fn AsciiStrdown(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiStrdown(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Compare @s1 and @s2, ignoring the case of ASCII characters and any characters
+// after the first @n in each string.
+fn AsciiStrncasecmp(s1 String, s2 String, n usize) i32 {
+    const s1Text = NewCText(s1)
+    const s2Text = NewCText(s2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiStrncasecmp(
+            s1Text.Pointer(),
+            s2Text.Pointer(),
+            n
+        )
+        return raw
+    }
+}
+
+// Converts all lower case ASCII letters to upper case ASCII letters, with
+// semantics that exactly match [func@GLib.ascii_toupper].
+fn AsciiStrup(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAsciiStrup(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Calls g_assert_warning.
+fn AssertWarning(
+    logDomain String,
+    file String,
+    line i32,
+    prettyFunction String,
+    expression String
+) void {
+    const logDomainText = NewCText(logDomain)
+    const fileText = NewCText(file)
+    const prettyFunctionText = NewCText(prettyFunction)
+    const expressionText = NewCText(expression)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGAssertWarning(
+            logDomainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            prettyFunctionText.Pointer(),
+            expressionText.Pointer()
+        )
+    }
+}
+
+// Calls g_assertion_message.
+fn AssertionMessage(
+    domain String,
+    file String,
+    line i32,
+    func String,
+    message String
+) void {
+    const domainText = NewCText(domain)
+    const fileText = NewCText(file)
+    const funcText = NewCText(func)
+    const messageText = NewCText(message)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGAssertionMessage(
+            domainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            funcText.Pointer(),
+            messageText.Pointer()
+        )
+    }
+}
+
+// Calls g_assertion_message_cmpstr.
+fn AssertionMessageCmpstr(
+    domain String,
+    file String,
+    line i32,
+    func String,
+    expr String,
+    arg1 String,
+    cmp String,
+    arg2 String
+) void {
+    const domainText = NewCText(domain)
+    const fileText = NewCText(file)
+    const funcText = NewCText(func)
+    const exprText = NewCText(expr)
+    const arg1Text = NewCText(arg1)
+    const cmpText = NewCText(cmp)
+    const arg2Text = NewCText(arg2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGAssertionMessageCmpstr(
+            domainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            funcText.Pointer(),
+            exprText.Pointer(),
+            arg1Text.Pointer(),
+            cmpText.Pointer(),
+            arg2Text.Pointer()
+        )
+    }
+}
+
+// Calls g_assertion_message_cmpstrv.
+fn AssertionMessageCmpstrv(
+    domain String,
+    file String,
+    line i32,
+    func String,
+    expr String,
+    arg1 String,
+    arg2 String,
+    firstWrongIdx usize
+) void {
+    const domainText = NewCText(domain)
+    const fileText = NewCText(file)
+    const funcText = NewCText(func)
+    const exprText = NewCText(expr)
+    const arg1Text = NewCText(arg1)
+    const arg2Text = NewCText(arg2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGAssertionMessageCmpstrv(
+            domainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            funcText.Pointer(),
+            exprText.Pointer(),
+            arg1Text.Pointer(),
+            arg2Text.Pointer(),
+            firstWrongIdx
+        )
+    }
+}
+
+// Atomically compares the current value of @arc with @val.
+fn AtomicRefCountCompare(arc i32, val i32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAtomicRefCountCompare(arc, val)
+        return raw != 0
+    }
+}
+
+// Atomically decreases the reference count.
+fn AtomicRefCountDec(arc i32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAtomicRefCountDec(arc)
+        return raw != 0
+    }
+}
+
+// Atomically increases the reference count.
+fn AtomicRefCountInc(arc i32) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGAtomicRefCountInc(arc)
+    }
+}
+
+// Find the position of the first bit set in @mask, searching from (but not
+// including) @nth_bit upwards.
+fn BitNthLsf(mask u64, nthBit i32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGBitNthLsf(mask, nthBit)
+        return raw
+    }
+}
+
+// Find the position of the first bit set in @mask, searching from (but not
+// including) @nth_bit downwards.
+fn BitNthMsf(mask u64, nthBit i32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGBitNthMsf(mask, nthBit)
+        return raw
+    }
+}
+
+// Gets the number of bits used to hold @number, e.g.
+fn BitStorage(number u64) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGBitStorage(number)
+        return raw
+    }
+}
+
+// Gets the canonical file name from @filename.
+fn CanonicalizeFilename(filename String, relativeTo String) String {
+    const filenameText = NewCText(filename)
+    const relativeToText = NewCTextOrNull(relativeTo)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGCanonicalizeFilename(
+            filenameText.Pointer(),
+            relativeToText.Pointer()
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// A wrapper for the POSIX chdir() function.
+fn Chdir(path String) i32 {
+    const pathText = NewCText(path)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGChdir(pathText.Pointer())
+        return raw
+    }
+}
+
+// Checks that the GLib library in use is compatible with the given version.
+fn CheckVersion(
+    requiredMajor u32,
+    requiredMinor u32,
+    requiredMicro u32
+) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGlibCheckVersion(
+            requiredMajor,
+            requiredMinor,
+            requiredMicro
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// A wrapper for the POSIX chmod() function.
+fn Chmod(filename String, mode i32) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGChmod(filenameText.Pointer(), mode)
+        return raw
+    }
+}
+
+// If @err or `*err` is null, does nothing.
+fn ClearError() Result<void, Error> {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        nativeGClearError(addressOf(error))
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok
+    }
+}
+
+// A wrapper for the POSIX creat() function.
+fn Creat(filename String, mode i32) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGCreat(filenameText.Pointer(), mode)
+        return raw
+    }
+}
+
+// This is a variant of g_dgettext() that allows specifying a locale category
+// instead of always using `LC_MESSAGES`.
+fn Dcgettext(domain String, msgid String, category i32) String {
+    const domainText = NewCTextOrNull(domain)
+    const msgidText = NewCText(msgid)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGDcgettext(
+            domainText.Pointer(),
+            msgidText.Pointer(),
+            category
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// This function is a variant of g_dgettext() which supports a disambiguating
+// message context.
+fn Dpgettext(domain String, msgctxtid String, msgidoffset usize) String {
+    const domainText = NewCTextOrNull(domain)
+    const msgctxtidText = NewCText(msgctxtid)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGDpgettext(
+            domainText.Pointer(),
+            msgctxtidText.Pointer(),
+            msgidoffset
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// This function is a variant of g_dgettext() which supports a disambiguating
+// message context.
+fn Dpgettext2(domain String, context String, msgid String) String {
+    const domainText = NewCTextOrNull(domain)
+    const contextText = NewCText(context)
+    const msgidText = NewCText(msgid)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGDpgettext2(
+            domainText.Pointer(),
+            contextText.Pointer(),
+            msgidText.Pointer()
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets a #GFileError constant based on the passed-in @err_no.
+fn FileErrorFromErrno(errNo i32) FileError {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFileErrorFromErrno(errNo)
+        return FileErrorFrom(raw)
+    }
+}
+
+// Reads the contents of the symbolic link @filename like the POSIX `readlink()`
+// function.
+fn FileReadLink(filename String) Result<String, Error> {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGFileReadLink(
+            filenameText.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(TextFromFull(raw))
+    }
+}
+
+// Returns true if any of the tests in the bitfield @test are true.
+fn FileTest(filename String, testValue u32) bool {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFileTest(filenameText.Pointer(), testValue)
+        return raw != 0
+    }
+}
+
+// Returns the display basename for the particular filename, guaranteed to be
+// valid UTF-8.
+fn FilenameDisplayBasename(filename String) String {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFilenameDisplayBasename(filenameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Converts a filename into a valid UTF-8 string.
+fn FilenameDisplayName(filename String) String {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFilenameDisplayName(filenameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
 // Converts an absolute filename to an escaped ASCII-encoded URI, with the path
 // component following Section 3.3.
 fn FilenameToUri(filename String, hostname String) Result<String, Error> {
@@ -90,6 +4400,72 @@ fn FilenameToUri(filename String, hostname String) Result<String, Error> {
             return .Err(ErrorFrom(error))
         }
         return .Ok(TextFromFull(raw))
+    }
+}
+
+// Locates the first executable named @program in the user's path, in the same
+// way that execvp() would locate it.
+fn FindProgramInPath(program String) String {
+    const programText = NewCText(program)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFindProgramInPath(programText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Formats a size (for example the size of a file) into a human readable string.
+fn FormatSize(size u64) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFormatSize(size)
+        return TextFromFull(raw)
+    }
+}
+
+// Formats a size.
+fn FormatSizeFull(size u64, flags u32) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFormatSizeFull(size, flags)
+        return TextFromFull(raw)
+    }
+}
+
+// A wrapper for the POSIX `fsync()` function.
+fn Fsync(fd i32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGFsync(fd)
+        return raw
+    }
+}
+
+// Gets a human-readable name for the application, as set by
+// g_set_application_name().
+fn GetApplicationName() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetApplicationName()
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets the character set for the current locale.
+fn GetCodeset() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetCodeset()
+        return TextFromFull(raw)
+    }
+}
+
+// Gets the current directory.
+fn GetCurrentDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetCurrentDir()
+        return TextFromFull(raw)
     }
 }
 
@@ -120,6 +4496,53 @@ fn GetMonotonicTime() i64 {
     }
 }
 
+// Queries the system monotonic time in nanoseconds.
+fn GetMonotonicTimeNs() u64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetMonotonicTimeNs()
+        return raw
+    }
+}
+
+// Determine the approximate number of threads that the system will schedule
+// simultaneously for this process.
+fn GetNumProcessors() u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetNumProcessors()
+        return raw
+    }
+}
+
+// Get information about the operating system.
+fn GetOsInfo(keyName String) String {
+    const keyNameText = NewCText(keyName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetOsInfo(keyNameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Gets the name of the program.
+fn GetPrgname() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetPrgname()
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets the real name of the user.
+fn GetRealName() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetRealName()
+        return TextFromPointer(raw)
+    }
+}
+
 // Queries the system wall-clock time.
 fn GetRealTime() i64 {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -134,6 +4557,16 @@ fn GetTmpDir() String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGGetTmpDir()
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a base directory in which to store non-essential, cached data
+// specific to particular user.
+fn GetUserCacheDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserCacheDir()
         return TextFromPointer(raw)
     }
 }
@@ -176,6 +4609,25 @@ fn GetUserRuntimeDir() String {
     }
 }
 
+// Returns the full path of a special directory using its logical id.
+fn GetUserSpecialDir(directory UserDirectory) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserSpecialDir(UserDirectoryValue(directory))
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a base directory in which to store state files specific to particular
+// user.
+fn GetUserStateDir() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGGetUserStateDir()
+        return TextFromPointer(raw)
+    }
+}
+
 // Returns the value of an environment variable.
 fn Getenv(variable String) String {
     const variableText = NewCText(variable)
@@ -183,6 +4635,61 @@ fn Getenv(variable String) String {
     unsafe {
         const raw = nativeGGetenv(variableText.Pointer())
         return TextFromPointer(raw)
+    }
+}
+
+// Tests if @hostname contains segments with an ASCII-compatible encoding of an
+// Internationalized Domain Name.
+fn HostnameIsAsciiEncoded(hostname String) bool {
+    const hostnameText = NewCText(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGHostnameIsAsciiEncoded(hostnameText.Pointer())
+        return raw != 0
+    }
+}
+
+// Tests if @hostname is the string form of an IPv4 or IPv6 address.
+fn HostnameIsIpAddress(hostname String) bool {
+    const hostnameText = NewCText(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGHostnameIsIpAddress(hostnameText.Pointer())
+        return raw != 0
+    }
+}
+
+// Tests if @hostname contains Unicode characters.
+fn HostnameIsNonAscii(hostname String) bool {
+    const hostnameText = NewCText(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGHostnameIsNonAscii(hostnameText.Pointer())
+        return raw != 0
+    }
+}
+
+// Converts @hostname to its canonical ASCII form; an ASCII-only string
+// containing no uppercase letters and not ending with a trailing dot.
+fn HostnameToAscii(hostname String) String {
+    const hostnameText = NewCText(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGHostnameToAscii(hostnameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Converts @hostname to its canonical presentation form; a UTF-8 string in
+// Unicode normalization form C, containing no uppercase letters, no forbidden
+// characters, and no ASCII-encoded segments, and not ending with a trailing
+// dot.
+fn HostnameToUnicode(hostname String) String {
+    const hostnameText = NewCText(hostname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGHostnameToUnicode(hostnameText.Pointer())
+        return TextFromFull(raw)
     }
 }
 
@@ -212,6 +4719,174 @@ fn IdleAddFull(priority i32, $function fn() bool) u32 {
     }
 }
 
+// Returns a canonical representation for @string.
+fn InternStaticString(string String) String {
+    const stringText = NewCTextOrNull(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGInternStaticString(stringText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a canonical representation for @string.
+fn InternString(string String) String {
+    const stringText = NewCTextOrNull(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGInternString(stringText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets the current fatal mask.
+fn LogGetAlwaysFatal() u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogGetAlwaysFatal()
+        return raw
+    }
+}
+
+// Return whether debug output from the GLib logging system is enabled.
+fn LogGetDebugEnabled() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogGetDebugEnabled()
+        return raw != 0
+    }
+}
+
+// Removes the log handler.
+fn LogRemoveHandler(logDomain String, handlerId u32) void {
+    const logDomainText = NewCText(logDomain)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGLogRemoveHandler(logDomainText.Pointer(), handlerId)
+    }
+}
+
+// Sets the message levels which are always fatal, in any log domain.
+fn LogSetAlwaysFatal(fatalMask u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogSetAlwaysFatal(fatalMask)
+        return raw
+    }
+}
+
+// Enable or disable debug output from the GLib logging system for all domains.
+fn LogSetDebugEnabled(enabled bool) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGLogSetDebugEnabled(FromBool(enabled))
+    }
+}
+
+// Sets the log levels which are fatal in the given domain.
+fn LogSetFatalMask(logDomain String, fatalMask u32) u32 {
+    const logDomainText = NewCText(logDomain)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogSetFatalMask(logDomainText.Pointer(), fatalMask)
+        return raw
+    }
+}
+
+// Like [func@GLib.log_set_handler], but takes a destroy notify for the
+// @user_data.
+fn LogSetHandlerFull(
+    logDomain String,
+    logLevels u32,
+    $logFunc fn(String, u32, String) void
+) u32 {
+    const logDomainText = NewCTextOrNull(logDomain)
+    const callback2 = cCallback<
+    extern c fn(*const u8, u32, *const u8, *void) void
+    >(
+        fn(a0 *const u8, a1 u32, a2 *const u8) void capture($logFunc) {
+            logFunc(TextFromPointer(a0), a1, TextFromPointer(a2))
+        },
+        userData = 4
+    )
+    const callback2Native = $callback2.IntoNative()
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogSetHandlerFull(
+            logDomainText.Pointer(),
+            logLevels,
+            callback2Native.Function,
+            callback2Native.Data,
+            callback2Native.Destroy
+        )
+        return raw
+    }
+}
+
+// Reset the list of domains to be logged, that might be initially set by the
+// `G_MESSAGES_DEBUG` or `DEBUG_INVOCATION` environment variables.
+fn LogWriterDefaultSetDebugDomains(domains String) void {
+    const domainsText = NewCTextOrNull(domains)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGLogWriterDefaultSetDebugDomains(domainsText.Pointer())
+    }
+}
+
+// Configure whether the built-in log functions will output all log messages to
+// `stderr`.
+fn LogWriterDefaultSetUseStderr(useStderr bool) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGLogWriterDefaultSetUseStderr(FromBool(useStderr))
+    }
+}
+
+// Check whether [func@GLib.log_writer_default] and
+// [func@GLib.log_default_handler] would ignore a message with the given domain
+// and level.
+fn LogWriterDefaultWouldDrop(logLevel u32, logDomain String) bool {
+    const logDomainText = NewCTextOrNull(logDomain)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogWriterDefaultWouldDrop(
+            logLevel,
+            logDomainText.Pointer()
+        )
+        return raw != 0
+    }
+}
+
+// Check whether the given @output_fd file descriptor is a connection to the
+// systemd journal, or something else (like a log file or `stdout` or `stderr`).
+fn LogWriterIsJournald(outputFd i32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogWriterIsJournald(outputFd)
+        return raw != 0
+    }
+}
+
+// Check whether the given @output_fd file descriptor supports [ANSI color
+// escape sequences](https://en.wikipedia.org/wiki/ANSI_escape_code).
+fn LogWriterSupportsColor(outputFd i32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGLogWriterSupportsColor(outputFd)
+        return raw != 0
+    }
+}
+
+// Returns the depth of the stack of calls to [method@GLib.MainContext.dispatch]
+// on any #GMainContext in the current thread.
+fn MainDepth() i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGMainDepth()
+        return raw
+    }
+}
+
 // Escapes text so that the markup parser will parse it verbatim.
 fn MarkupEscapeText(textValue String, length isize) String {
     const textValueText = NewCText(textValue)
@@ -219,6 +4894,263 @@ fn MarkupEscapeText(textValue String, length isize) String {
     unsafe {
         const raw = nativeGMarkupEscapeText(textValueText.Pointer(), length)
         return TextFromFull(raw)
+    }
+}
+
+// A wrapper for the POSIX mkdir() function.
+fn Mkdir(filename String, mode i32) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGMkdir(filenameText.Pointer(), mode)
+        return raw
+    }
+}
+
+// Create a directory if it doesn't already exist.
+fn MkdirWithParents(pathname String, mode i32) i32 {
+    const pathnameText = NewCText(pathname)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGMkdirWithParents(pathnameText.Pointer(), mode)
+        return raw
+    }
+}
+
+// Prompts the user with `[E]xit, [H]alt, show [S]tack trace or [P]roceed`.
+fn OnErrorQuery(prgName String) void {
+    const prgNameText = NewCText(prgName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGOnErrorQuery(prgNameText.Pointer())
+    }
+}
+
+// Invokes gdb, which attaches to the current process and shows a stack trace.
+fn OnErrorStackTrace(prgName String) void {
+    const prgNameText = NewCTextOrNull(prgName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGOnErrorStackTrace(prgNameText.Pointer())
+    }
+}
+
+// Gets the last component of the filename.
+fn PathGetBasename(fileName String) String {
+    const fileNameText = NewCText(fileName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGPathGetBasename(fileNameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Gets the directory components of a file name.
+fn PathGetDirname(fileName String) String {
+    const fileNameText = NewCText(fileName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGPathGetDirname(fileNameText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Returns true if the given @file_name is an absolute file name.
+fn PathIsAbsolute(fileName String) bool {
+    const fileNameText = NewCText(fileName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGPathIsAbsolute(fileNameText.Pointer())
+        return raw != 0
+    }
+}
+
+// Returns a pointer into @file_name after the root component, i.e.
+fn PathSkipRoot(fileName String) String {
+    const fileNameText = NewCText(fileName)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGPathSkipRoot(fileNameText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Matches a string against a pattern given as a string.
+fn PatternMatchSimple(pattern String, string String) bool {
+    const patternText = NewCText(pattern)
+    const stringText = NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGPatternMatchSimple(
+            patternText.Pointer(),
+            stringText.Pointer()
+        )
+        return raw != 0
+    }
+}
+
+// Returns a random #gdouble equally distributed over the range [0..1).
+fn RandomDouble() f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRandomDouble()
+        return raw
+    }
+}
+
+// Returns a random #gdouble equally distributed over the range [@begin..@end).
+fn RandomDoubleRange(begin f64, end f64) f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRandomDoubleRange(begin, end)
+        return raw
+    }
+}
+
+// Returns a random #gint32 equally distributed over the range [@begin..@end-1].
+fn RandomIntRange(begin i32, end i32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRandomIntRange(begin, end)
+        return raw
+    }
+}
+
+// Sets the seed for the global random number generator, which is used by the
+// g_random_* functions, to @seed.
+fn RandomSetSeed(seed u32) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGRandomSetSeed(seed)
+    }
+}
+
+// Compares the current value of @rc with @val.
+fn RefCountCompare(rc i32, val i32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefCountCompare(rc, val)
+        return raw != 0
+    }
+}
+
+// Acquires a reference on a string.
+fn RefStringAcquire(str String) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringAcquire(strText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Compares two ref-counted strings for byte-by-byte equality.
+fn RefStringEqual(str1 String, str2 String) bool {
+    const str1Text = NewCText(str1)
+    const str2Text = NewCText(str2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringEqual(
+            str1Text.Pointer(),
+            str2Text.Pointer()
+        )
+        return raw != 0
+    }
+}
+
+// Retrieves the length of @str.
+fn RefStringLength(str String) usize {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringLength(strText.Pointer())
+        return raw
+    }
+}
+
+// Creates a new reference counted string and copies the contents of @str into
+// it.
+fn RefStringNew(str String) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringNew(strText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Creates a new reference counted string and copies the content of @str into
+// it.
+fn RefStringNewIntern(str String) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringNewIntern(strText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Creates a new reference counted string and copies the contents of @str into
+// it, up to @len bytes.
+fn RefStringNewLen(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRefStringNewLen(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Releases a reference on a string; if it was the last reference, the resources
+// allocated by the string are freed as well.
+fn RefStringRelease(str String) void {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGRefStringRelease(strText.Pointer())
+    }
+}
+
+// Resets the cache used for g_get_user_special_dir(), so that the latest
+// on-disk version is used.
+fn ReloadUserSpecialDirsCache() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGReloadUserSpecialDirsCache()
+    }
+}
+
+// A wrapper for the POSIX remove() function.
+fn Remove(filename String) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRemove(filenameText.Pointer())
+        return raw
+    }
+}
+
+// A wrapper for the POSIX rename() function.
+fn Rename(oldfilename String, newfilename String) i32 {
+    const oldfilenameText = NewCText(oldfilename)
+    const newfilenameText = NewCText(newfilename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRename(
+            oldfilenameText.Pointer(),
+            newfilenameText.Pointer()
+        )
+        return raw
+    }
+}
+
+// A wrapper for the POSIX rmdir() function.
+fn Rmdir(filename String) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGRmdir(filenameText.Pointer())
+        return raw
     }
 }
 
@@ -266,12 +5198,670 @@ fn ShellQuote(unquotedString String) String {
     }
 }
 
+// Unquotes a string as the shell (/bin/sh) would.
+fn ShellUnquote(quotedString String) Result<String, Error> {
+    const quotedStringText = NewCText(quotedString)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGShellUnquote(
+            quotedStringText.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(TextFromFull(raw))
+    }
+}
+
+// Calls g_slice_get_config.
+fn SliceGetConfig(ckey SliceConfig) i64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSliceGetConfig(SliceConfigValue(ckey))
+        return raw
+    }
+}
+
+// Calls g_slice_get_config_state.
+fn SliceGetConfigState(ckey SliceConfig, address i64, nValues u32) i64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSliceGetConfigState(
+            SliceConfigValue(ckey),
+            address,
+            nValues
+        )
+        return raw
+    }
+}
+
+// Calls g_slice_set_config.
+fn SliceSetConfig(ckey SliceConfig, valueValue i64) void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGSliceSetConfig(SliceConfigValue(ckey), valueValue)
+    }
+}
+
+// Gets the smallest prime number from a built-in array of primes which is
+// larger than @num.
+fn SpacedPrimesClosest(num u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSpacedPrimesClosest(num)
+        return raw
+    }
+}
+
+// Set @error if @wait_status indicates the child exited abnormally (e.g.
+fn SpawnCheckWaitStatus(waitStatus i32) Result<bool, Error> {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGSpawnCheckWaitStatus(waitStatus, addressOf(error))
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(raw != 0)
+    }
+}
+
+// A simple version of g_spawn_async() that parses a command line with
+// g_shell_parse_argv() and passes it to g_spawn_async().
+fn SpawnCommandLineAsync(commandLine String) Result<bool, Error> {
+    const commandLineText = NewCText(commandLine)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeGSpawnCommandLineAsync(
+            commandLineText.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(raw != 0)
+    }
+}
+
+// Copies a nul-terminated string into the destination buffer, including the
+// trailing nul byte, and returns a pointer to the trailing nul byte in `dest`.
+fn Stpcpy(dest String, src String) String {
+    const destText = NewCText(dest)
+    const srcText = NewCText(src)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStpcpy(destText.Pointer(), srcText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Looks whether the string @str begins with @prefix.
+fn StrHasPrefix(str String, prefix String) bool {
+    const strText = NewCText(str)
+    const prefixText = NewCText(prefix)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrHasPrefix(strText.Pointer(), prefixText.Pointer())
+        return raw != 0
+    }
+}
+
+// Looks whether a string ends with @suffix.
+fn StrHasSuffix(str String, suffix String) bool {
+    const strText = NewCText(str)
+    const suffixText = NewCText(suffix)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrHasSuffix(strText.Pointer(), suffixText.Pointer())
+        return raw != 0
+    }
+}
+
+// Determines if a string is pure ASCII.
+fn StrIsAscii(str String) bool {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrIsAscii(strText.Pointer())
+        return raw != 0
+    }
+}
+
+// Checks if a search conducted for @search_term should match @potential_hit.
+fn StrMatchString(
+    searchTerm String,
+    potentialHit String,
+    acceptAlternates bool
+) bool {
+    const searchTermText = NewCText(searchTerm)
+    const potentialHitText = NewCText(potentialHit)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrMatchString(
+            searchTermText.Pointer(),
+            potentialHitText.Pointer(),
+            FromBool(acceptAlternates)
+        )
+        return raw != 0
+    }
+}
+
+// Transliterate @str to plain ASCII.
+fn StrToAscii(str String, fromLocale String) String {
+    const strText = NewCText(str)
+    const fromLocaleText = NewCTextOrNull(fromLocale)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrToAscii(
+            strText.Pointer(),
+            fromLocaleText.Pointer()
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// Removes trailing whitespace from a string.
+fn Strchomp(string String) String {
+    const stringText = NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrchomp(stringText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Removes leading whitespace from a string, by moving the rest of the
+// characters forward.
+fn Strchug(string String) String {
+    const stringText = NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrchug(stringText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Compares @str1 and @str2 like `strcmp()`.
+fn Strcmp0(str1 String, str2 String) i32 {
+    const str1Text = NewCTextOrNull(str1)
+    const str2Text = NewCTextOrNull(str2)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrcmp0(str1Text.Pointer(), str2Text.Pointer())
+        return raw
+    }
+}
+
+// Makes a copy of a string replacing C string-style escape sequences with their
+// one byte equivalent: - `\b` → [U+0008
+// Backspace](https://en.wikipedia.org/wiki/Backspace) - `\f` → [U+000C Form
+// Feed](https://en.wikipedia.org/wiki/Form_feed) - `\n` → [U+000A Line
+// Feed](https://en.wikipedia.org/wiki/Newline) - `\r` → [U+000D Carriage
+// Return](https://en.wikipedia.org/wiki/Carriage_return) - `\t` → [U+0009
+// Horizontal Tabulation](https://en.wikipedia.org/wiki/Tab_character) - `\v`
+// → [U+000B Vertical Tabulation](https://en.wikipedia.org/wiki/Vertical_Tab)
+// - `\` followed by one to three octal digits → the numeric value (mod 256) -
+// `\` followed by any other character → the character as is.
+fn Strcompress(source String) String {
+    const sourceText = NewCText(source)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrcompress(sourceText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
 // Returns a string corresponding to the given error code, e.g.
 fn Strerror(errnum i32) String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGStrerror(errnum)
         return TextFromPointer(raw)
+    }
+}
+
+// It replaces the following special characters in the string @source with their
+// corresponding C escape sequence: | Symbol | Escape | | [U+0008
+// Backspace](https://en.wikipedia.org/wiki/Backspace) | `\b` | | [U+000C Form
+// Feed](https://en.wikipedia.org/wiki/Form_feed) | `\f` | | [U+000A Line
+// Feed](https://en.wikipedia.org/wiki/Newline) | `\n` | | [U+000D Carriage
+// Return](https://en.wikipedia.org/wiki/Carriage_return) | `\r` | | [U+0009
+// Horizontal Tabulation](https://en.wikipedia.org/wiki/Tab_character) | `\t` |
+// | [U+000B Vertical Tabulation](https://en.wikipedia.org/wiki/Vertical_Tab) |
+// `\v` | It also inserts a backslash (`\`) before any backslash or a double
+// quote (`"`).
+fn Strescape(source String, exceptions String) String {
+    const sourceText = NewCText(source)
+    const exceptionsText = NewCTextOrNull(exceptions)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrescape(
+            sourceText.Pointer(),
+            exceptionsText.Pointer()
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// An auxiliary function for gettext() support (see Q_()).
+fn StripContext(msgid String, msgval String) String {
+    const msgidText = NewCText(msgid)
+    const msgvalText = NewCText(msgval)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStripContext(
+            msgidText.Pointer(),
+            msgvalText.Pointer()
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// Portability wrapper that calls `strlcat()` on systems which have it, and
+// emulates it otherwise.
+fn Strlcat(dest String, src String, destSize usize) usize {
+    const destText = NewCText(dest)
+    const srcText = NewCText(src)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrlcat(
+            destText.Pointer(),
+            srcText.Pointer(),
+            destSize
+        )
+        return raw
+    }
+}
+
+// Portability wrapper that calls `strlcpy()` on systems which have it, and
+// emulates `strlcpy()` otherwise.
+fn Strlcpy(dest String, src String, destSize usize) usize {
+    const destText = NewCText(dest)
+    const srcText = NewCText(src)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrlcpy(
+            destText.Pointer(),
+            srcText.Pointer(),
+            destSize
+        )
+        return raw
+    }
+}
+
+// Duplicates the first @n bytes of a string, returning a newly-allocated buffer
+// @n + 1 bytes long which will always be nul-terminated.
+fn Strndup(str String, n usize) String {
+    const strText = NewCTextOrNull(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrndup(strText.Pointer(), n)
+        return TextFromFull(raw)
+    }
+}
+
+// Reverses all of the bytes in a string.
+fn Strreverse(string String) String {
+    const stringText = NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrreverse(stringText.Pointer())
+        return TextFromFull(raw)
+    }
+}
+
+// Searches the string @haystack for the last occurrence of the string @needle.
+fn Strrstr(haystack String, needle String) String {
+    const haystackText = NewCText(haystack)
+    const needleText = NewCText(needle)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrrstr(haystackText.Pointer(), needleText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Searches the string @haystack for the last occurrence of the string @needle,
+// limiting the length of the search to @haystack_len.
+fn StrrstrLen(haystack String, haystackLen isize, needle String) String {
+    const haystackText = NewCText(haystack)
+    const needleText = NewCText(needle)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrrstrLen(
+            haystackText.Pointer(),
+            haystackLen,
+            needleText.Pointer()
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// Returns a string describing the given signal, e.g.
+fn Strsignal(signum i32) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrsignal(signum)
+        return TextFromPointer(raw)
+    }
+}
+
+// Searches the string @haystack for the first occurrence of the string @needle,
+// limiting the length of the search to @haystack_len or a nul terminator byte
+// (whichever is reached first).
+fn StrstrLen(haystack String, haystackLen isize, needle String) String {
+    const haystackText = NewCText(haystack)
+    const needleText = NewCText(needle)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrstrLen(
+            haystackText.Pointer(),
+            haystackLen,
+            needleText.Pointer()
+        )
+        return TextFromPointer(raw)
+    }
+}
+
+// Calls g_strv_get_type.
+fn StrvGetType() usize {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGStrvGetType()
+        return raw
+    }
+}
+
+// Calls g_test_assert_expected_messages_internal.
+fn TestAssertExpectedMessagesInternal(
+    domain String,
+    file String,
+    line i32,
+    func String
+) void {
+    const domainText = NewCText(domain)
+    const fileText = NewCText(file)
+    const funcText = NewCText(func)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestAssertExpectedMessagesInternal(
+            domainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            funcText.Pointer()
+        )
+    }
+}
+
+// Adds a message to test reports that associates a bug URI with a test case.
+fn TestBug(bugUriSnippet String) void {
+    const bugUriSnippetText = NewCText(bugUriSnippet)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestBug(bugUriSnippetText.Pointer())
+    }
+}
+
+// Specifies the base URI for bug reports.
+fn TestBugBase(uriPattern String) void {
+    const uriPatternText = NewCText(uriPattern)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestBugBase(uriPatternText.Pointer())
+    }
+}
+
+// Attempts to disable system crash reporting infrastructure.
+fn TestDisableCrashReporting() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestDisableCrashReporting()
+    }
+}
+
+// Indicates that a message with the given @log_domain and @log_level, with text
+// matching @pattern, is expected to be logged.
+fn TestExpectMessage(logDomain String, logLevel u32, pattern String) void {
+    const logDomainText = NewCTextOrNull(logDomain)
+    const patternText = NewCText(pattern)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestExpectMessage(
+            logDomainText.Pointer(),
+            logLevel,
+            patternText.Pointer()
+        )
+    }
+}
+
+// Indicates that a test failed.
+fn TestFail() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestFail()
+    }
+}
+
+// Returns whether a test has already failed.
+fn TestFailed() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestFailed()
+        return raw != 0
+    }
+}
+
+// Gets the pathname of the directory containing test files of the type
+// specified by @file_type.
+fn TestGetDir(fileType TestFileType) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestGetDir(TestFileTypeValue(fileType))
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets the test path for the test currently being run.
+fn TestGetPath() String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestGetPath()
+        return TextFromPointer(raw)
+    }
+}
+
+// Indicates that a test failed because of some incomplete functionality.
+fn TestIncomplete(msg String) void {
+    const msgText = NewCTextOrNull(msg)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestIncomplete(msgText.Pointer())
+    }
+}
+
+// Calls g_test_log_type_name.
+fn TestLogTypeName(logType TestLogType) String {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestLogTypeName(TestLogTypeValue(logType))
+        return TextFromPointer(raw)
+    }
+}
+
+// Gets a reproducible random floating point number.
+fn TestRandDouble() f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestRandDouble()
+        return raw
+    }
+}
+
+// Gets a reproducible random floating point number out of a specified range.
+fn TestRandDoubleRange(rangeStart f64, rangeEnd f64) f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestRandDoubleRange(rangeStart, rangeEnd)
+        return raw
+    }
+}
+
+// Gets a reproducible random integer number.
+fn TestRandInt() i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestRandInt()
+        return raw
+    }
+}
+
+// Gets a reproducible random integer number out of a specified range.
+fn TestRandIntRange(begin i32, end i32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestRandIntRange(begin, end)
+        return raw
+    }
+}
+
+// Runs all tests under the toplevel suite.
+fn TestRun() i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestRun()
+        return raw
+    }
+}
+
+// Changes the behaviour of the various assertion macros.
+fn TestSetNonfatalAssertions() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestSetNonfatalAssertions()
+    }
+}
+
+// Indicates that a test was skipped.
+fn TestSkip(msg String) void {
+    const msgText = NewCTextOrNull(msg)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestSkip(msgText.Pointer())
+    }
+}
+
+// Returns true if the test program is running under
+// [func@GLib.test_trap_subprocess].
+fn TestSubprocess() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestSubprocess()
+        return raw != 0
+    }
+}
+
+// Sets the summary for a test.
+fn TestSummary(summary String) void {
+    const summaryText = NewCText(summary)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestSummary(summaryText.Pointer())
+    }
+}
+
+// Gets the number of seconds since the last start of the timer with
+// [func@GLib.test_timer_start].
+fn TestTimerElapsed() f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestTimerElapsed()
+        return raw
+    }
+}
+
+// Reports the last result of [func@GLib.test_timer_elapsed].
+fn TestTimerLast() f64 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestTimerLast()
+        return raw
+    }
+}
+
+// Starts a timing test.
+fn TestTimerStart() void {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestTimerStart()
+    }
+}
+
+// Calls g_test_trap_assertions.
+fn TestTrapAssertions(
+    domain String,
+    file String,
+    line i32,
+    func String,
+    assertionFlags u64,
+    pattern String
+) void {
+    const domainText = NewCText(domain)
+    const fileText = NewCText(file)
+    const funcText = NewCText(func)
+    const patternText = NewCText(pattern)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestTrapAssertions(
+            domainText.Pointer(),
+            fileText.Pointer(),
+            line,
+            funcText.Pointer(),
+            assertionFlags,
+            patternText.Pointer()
+        )
+    }
+}
+
+// Checks the result of the last [func@GLib.test_trap_subprocess] call.
+fn TestTrapHasPassed() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestTrapHasPassed()
+        return raw != 0
+    }
+}
+
+// Checks the result of the last [func@GLib.test_trap_subprocess] call.
+fn TestTrapHasSkipped() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestTrapHasSkipped()
+        return raw != 0
+    }
+}
+
+// Checks the result of the last [func@GLib.test_trap_subprocess] call.
+fn TestTrapReachedTimeout() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTestTrapReachedTimeout()
+        return raw != 0
+    }
+}
+
+// Respawns the test program to run only @test_path in a subprocess.
+fn TestTrapSubprocess(testPath String, usecTimeout u64, testFlags u32) void {
+    const testPathText = NewCTextOrNull(testPath)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGTestTrapSubprocess(
+            testPathText.Pointer(),
+            usecTimeout,
+            testFlags
+        )
     }
 }
 
@@ -301,12 +5891,287 @@ fn TimeoutAddFull(priority i32, interval u32, $function fn() bool) u32 {
     }
 }
 
+// Sets a function to be called at regular intervals, with @priority.
+fn TimeoutAddSecondsFull(priority i32, interval u32, $function fn() bool) u32 {
+    const callback2 = cCallback<
+    extern c fn(*void) i32
+    >(
+        fn() i32 capture($function) {
+            const answer = function()
+            if answer return 1
+            0
+        },
+        userData = 1
+    )
+    const callback2Native = $callback2.IntoNative()
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGTimeoutAddSecondsFull(
+            priority,
+            interval,
+            callback2Native.Function,
+            callback2Native.Data,
+            callback2Native.Destroy
+        )
+        return raw
+    }
+}
+
+// Determines the break type of @c.
+fn UnicharBreakType(c u32) UnicodeBreakType {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharBreakType(c)
+        return UnicodeBreakTypeFrom(raw)
+    }
+}
+
+// Determines the canonical combining class of a Unicode character.
+fn UnicharCombiningClass(uc u32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharCombiningClass(uc)
+        return raw
+    }
+}
+
+// Determines the numeric value of a character as a decimal digit.
+fn UnicharDigitValue(c u32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharDigitValue(c)
+        return raw
+    }
+}
+
+// Looks up the #GUnicodeScript for a particular character (as defined by
+// Unicode Standard Annex \#24).
+fn UnicharGetScript(ch u32) UnicodeScript {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharGetScript(ch)
+        return UnicodeScriptFrom(raw)
+    }
+}
+
+// Determines whether a character is alphanumeric.
+fn UnicharIsalnum(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsalnum(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is alphabetic (i.e.
+fn UnicharIsalpha(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsalpha(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is a control character.
+fn UnicharIscntrl(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIscntrl(c)
+        return raw != 0
+    }
+}
+
+// Determines if a given character is assigned in the Unicode standard.
+fn UnicharIsdefined(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsdefined(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is numeric (i.e.
+fn UnicharIsdigit(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsdigit(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is printable and not a space (returns false
+// for control characters, format characters, and spaces).
+fn UnicharIsgraph(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsgraph(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is a lowercase letter.
+fn UnicharIslower(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIslower(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is a mark (non-spacing mark, combining mark,
+// or enclosing mark in Unicode speak).
+fn UnicharIsmark(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsmark(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is printable.
+fn UnicharIsprint(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsprint(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is punctuation or a symbol.
+fn UnicharIspunct(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIspunct(c)
+        return raw != 0
+    }
+}
+
+// Determines whether a character is a space, tab, or line separator (newline,
+// carriage return, etc.).
+fn UnicharIsspace(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsspace(c)
+        return raw != 0
+    }
+}
+
+// Determines if a character is titlecase.
+fn UnicharIstitle(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIstitle(c)
+        return raw != 0
+    }
+}
+
+// Determines if a character is typically rendered in a double-width cell.
+fn UnicharIswide(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIswide(c)
+        return raw != 0
+    }
+}
+
+// Determines if a character is typically rendered in a double-width cell under
+// legacy East Asian locales.
+fn UnicharIswideCjk(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIswideCjk(c)
+        return raw != 0
+    }
+}
+
+// Determines if a character is a hexadecimal digit.
+fn UnicharIsxdigit(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIsxdigit(c)
+        return raw != 0
+    }
+}
+
+// Determines if a given character typically takes zero width when rendered.
+fn UnicharIszerowidth(c u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharIszerowidth(c)
+        return raw != 0
+    }
+}
+
 // Converts a character to lower case.
 fn UnicharTolower(c u32) u32 {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGUnicharTolower(c)
         return raw
+    }
+}
+
+// Converts a character to the titlecase.
+fn UnicharTotitle(c u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharTotitle(c)
+        return raw
+    }
+}
+
+// Converts a character to uppercase.
+fn UnicharToupper(c u32) u32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharToupper(c)
+        return raw
+    }
+}
+
+// Classifies a Unicode character by type.
+fn UnicharType(c u32) UnicodeType {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharType(c)
+        return UnicodeTypeFrom(raw)
+    }
+}
+
+// Checks whether @ch is a valid Unicode character.
+fn UnicharValidate(ch u32) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharValidate(ch)
+        return raw != 0
+    }
+}
+
+// Determines the numeric value of a character as a hexadecimal digit.
+fn UnicharXdigitValue(c u32) i32 {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnicharXdigitValue(c)
+        return raw
+    }
+}
+
+// A wrapper for the POSIX unlink() function.
+fn Unlink(filename String) i32 {
+    const filenameText = NewCText(filename)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUnlink(filenameText.Pointer())
+        return raw
+    }
+}
+
+// Removes an environment variable from the environment.
+fn Unsetenv(variable String) void {
+    const variableText = NewCText(variable)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeGUnsetenv(variableText.Pointer())
     }
 }
 
@@ -340,6 +6205,81 @@ fn Utf8Collate(str1 String, str2 String) i32 {
     }
 }
 
+// Converts a string into a collation key that can be compared with other
+// collation keys produced by the same function using strcmp().
+fn Utf8CollateKey(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8CollateKey(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Converts a string into a collation key that can be compared with other
+// collation keys produced by the same function using strcmp().
+fn Utf8CollateKeyForFilename(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8CollateKeyForFilename(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Finds the start of the next UTF-8 character in the string after @p.
+fn Utf8FindNextChar(p String, end String) String {
+    const pText = NewCText(p)
+    const endText = NewCTextOrNull(end)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8FindNextChar(pText.Pointer(), endText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Given a position @p with a UTF-8 encoded string @str, find the start of the
+// previous UTF-8 character starting before @p.
+fn Utf8FindPrevChar(str String, p String) String {
+    const strText = NewCText(str)
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8FindPrevChar(strText.Pointer(), pText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Converts a sequence of bytes encoded as UTF-8 to a Unicode character.
+fn Utf8GetChar(p String) u32 {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8GetChar(pText.Pointer())
+        return raw
+    }
+}
+
+// Convert a sequence of bytes encoded as UTF-8 to a Unicode character.
+fn Utf8GetCharValidated(p String, maxLen isize) u32 {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8GetCharValidated(pText.Pointer(), maxLen)
+        return raw
+    }
+}
+
+// If the provided string is valid UTF-8, return a copy of it.
+fn Utf8MakeValid(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8MakeValid(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
 // Converts a string into canonical form, standardizing such issues as whether a
 // character with an accent is represented as a base character and combining
 // accent or as a single precomposed character.
@@ -356,12 +6296,103 @@ fn Utf8Normalize(str String, len isize, mode NormalizeMode) String {
     }
 }
 
+// Converts from an integer character offset to a pointer to a position within
+// the string.
+fn Utf8OffsetToPointer(str String, offset i64) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8OffsetToPointer(strText.Pointer(), offset)
+        return TextFromPointer(raw)
+    }
+}
+
+// Converts from a pointer to position within a string to an integer character
+// offset.
+fn Utf8PointerToOffset(str String, pos String) i64 {
+    const strText = NewCText(str)
+    const posText = NewCText(pos)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8PointerToOffset(
+            strText.Pointer(),
+            posText.Pointer()
+        )
+        return raw
+    }
+}
+
+// Finds the previous UTF-8 character in the string before @p.
+fn Utf8PrevChar(p String) String {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8PrevChar(pText.Pointer())
+        return TextFromPointer(raw)
+    }
+}
+
+// Finds the leftmost occurrence of the given Unicode character in a UTF-8
+// encoded string, while limiting the search to @len bytes.
+fn Utf8Strchr(p String, len isize, c u32) String {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strchr(pText.Pointer(), len, c)
+        return TextFromPointer(raw)
+    }
+}
+
 // Converts all Unicode characters in the string that have a case to lowercase.
 fn Utf8Strdown(str String, len isize) String {
     const strText = NewCText(str)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGUtf8Strdown(strText.Pointer(), len)
+        return TextFromFull(raw)
+    }
+}
+
+// Computes the length of the string in characters, not including the
+// terminating nul character.
+fn Utf8Strlen(p String, max isize) i64 {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strlen(pText.Pointer(), max)
+        return raw
+    }
+}
+
+// Like the standard C [`strncpy()`](man:strncpy) function, but copies a given
+// number of characters instead of a given number of bytes.
+fn Utf8Strncpy(dest String, src String, n usize) String {
+    const destText = NewCText(dest)
+    const srcText = NewCText(src)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strncpy(destText.Pointer(), srcText.Pointer(), n)
+        return TextFromPointer(raw)
+    }
+}
+
+// Find the rightmost occurrence of the given Unicode character in a UTF-8
+// encoded string, while limiting the search to @len bytes.
+fn Utf8Strrchr(p String, len isize, c u32) String {
+    const pText = NewCText(p)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strrchr(pText.Pointer(), len, c)
+        return TextFromPointer(raw)
+    }
+}
+
+// Reverses a UTF-8 string.
+fn Utf8Strreverse(str String, len isize) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Strreverse(strText.Pointer(), len)
         return TextFromFull(raw)
     }
 }
@@ -376,12 +6407,55 @@ fn Utf8Strup(str String, len isize) String {
     }
 }
 
+// Copies a substring out of a UTF-8 encoded string.
+fn Utf8Substring(str String, startPos i64, endPos i64) String {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8Substring(strText.Pointer(), startPos, endPos)
+        return TextFromFull(raw)
+    }
+}
+
+// Cuts off the middle of the string, preserving half of @truncate_length
+// characters at the beginning and half at the end.
+fn Utf8TruncateMiddle(string String, truncateLength usize) String {
+    const stringText = NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUtf8TruncateMiddle(
+            stringText.Pointer(),
+            truncateLength
+        )
+        return TextFromFull(raw)
+    }
+}
+
+// Parses the string @str and verify if it is a UUID.
+fn UuidStringIsValid(str String) bool {
+    const strText = NewCText(str)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGUuidStringIsValid(strText.Pointer())
+        return raw != 0
+    }
+}
+
 // Generates a random UUID (RFC 4122 version 4) as a string.
 fn UuidStringRandom() String {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeGUuidStringRandom()
         return TextFromFull(raw)
+    }
+}
+
+// Calls g_variant_get_gtype.
+fn VariantGetGtype() usize {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGVariantGetGtype()
+        return raw
     }
 }
 
@@ -393,11 +6467,162 @@ extern c fn nativeGUriEscapeString(
     p2 i32
 ) *u8 as g_uri_escape_string
 
+extern c fn nativeGAccess(p0 *const u8, p1 i32) i32 as g_access
+
+extern c fn nativeGAsciiDtostr(
+    p0 *const u8,
+    p1 i32,
+    p2 f64
+) *u8 as g_ascii_dtostr
+
+extern c fn nativeGAsciiFormatd(
+    p0 *const u8,
+    p1 i32,
+    p2 *const u8,
+    p3 f64
+) *u8 as g_ascii_formatd
+
+extern c fn nativeGAsciiStrcasecmp(
+    p0 *const u8,
+    p1 *const u8
+) i32 as g_ascii_strcasecmp
+
+extern c fn nativeGAsciiStrdown(p0 *const u8, p1 isize) *u8 as g_ascii_strdown
+
+extern c fn nativeGAsciiStrncasecmp(
+    p0 *const u8,
+    p1 *const u8,
+    p2 usize
+) i32 as g_ascii_strncasecmp
+
+extern c fn nativeGAsciiStrup(p0 *const u8, p1 isize) *u8 as g_ascii_strup
+
+extern c fn nativeGAssertWarning(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8,
+    p4 *const u8
+) void as g_assert_warning
+
+extern c fn nativeGAssertionMessage(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8,
+    p4 *const u8
+) void as g_assertion_message
+
+extern c fn nativeGAssertionMessageCmpstr(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8,
+    p4 *const u8,
+    p5 *const u8,
+    p6 *const u8,
+    p7 *const u8
+) void as g_assertion_message_cmpstr
+
+extern c fn nativeGAssertionMessageCmpstrv(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8,
+    p4 *const u8,
+    p5 *const u8,
+    p6 *const u8,
+    p7 usize
+) void as g_assertion_message_cmpstrv
+
+extern c fn nativeGAtomicRefCountCompare(
+    p0 i32,
+    p1 i32
+) i32 as g_atomic_ref_count_compare
+
+extern c fn nativeGAtomicRefCountDec(p0 i32) i32 as g_atomic_ref_count_dec
+
+extern c fn nativeGAtomicRefCountInc(p0 i32) void as g_atomic_ref_count_inc
+
+extern c fn nativeGBitNthLsf(p0 u64, p1 i32) i32 as g_bit_nth_lsf
+
+extern c fn nativeGBitNthMsf(p0 u64, p1 i32) i32 as g_bit_nth_msf
+
+extern c fn nativeGBitStorage(p0 u64) u32 as g_bit_storage
+
+extern c fn nativeGCanonicalizeFilename(
+    p0 *const u8,
+    p1 *const u8
+) *u8 as g_canonicalize_filename
+
+extern c fn nativeGChdir(p0 *const u8) i32 as g_chdir
+
+extern c fn nativeGlibCheckVersion(
+    p0 u32,
+    p1 u32,
+    p2 u32
+) *const u8 as glib_check_version
+
+extern c fn nativeGChmod(p0 *const u8, p1 i32) i32 as g_chmod
+
+extern c fn nativeGClearError(error **void) void as g_clear_error
+
+extern c fn nativeGCreat(p0 *const u8, p1 i32) i32 as g_creat
+
+extern c fn nativeGDcgettext(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32
+) *const u8 as g_dcgettext
+
+extern c fn nativeGDpgettext(
+    p0 *const u8,
+    p1 *const u8,
+    p2 usize
+) *const u8 as g_dpgettext
+
+extern c fn nativeGDpgettext2(
+    p0 *const u8,
+    p1 *const u8,
+    p2 *const u8
+) *const u8 as g_dpgettext2
+
+extern c fn nativeGFileErrorFromErrno(p0 i32) i32 as g_file_error_from_errno
+
+extern c fn nativeGFileReadLink(
+    p0 *const u8,
+    error **void
+) *u8 as g_file_read_link
+
+extern c fn nativeGFileTest(p0 *const u8, p1 u32) i32 as g_file_test
+
+extern c fn nativeGFilenameDisplayBasename(
+    p0 *const u8
+) *u8 as g_filename_display_basename
+
+extern c fn nativeGFilenameDisplayName(
+    p0 *const u8
+) *u8 as g_filename_display_name
+
 extern c fn nativeGFilenameToUri(
     p0 *const u8,
     p1 *const u8,
     error **void
 ) *u8 as g_filename_to_uri
+
+extern c fn nativeGFindProgramInPath(p0 *const u8) *u8 as g_find_program_in_path
+
+extern c fn nativeGFormatSize(p0 u64) *u8 as g_format_size
+
+extern c fn nativeGFormatSizeFull(p0 u64, p1 u32) *u8 as g_format_size_full
+
+extern c fn nativeGFsync(p0 i32) i32 as g_fsync
+
+extern c fn nativeGGetApplicationName() *const u8 as g_get_application_name
+
+extern c fn nativeGGetCodeset() *u8 as g_get_codeset
+
+extern c fn nativeGGetCurrentDir() *u8 as g_get_current_dir
 
 extern c fn nativeGGetHomeDir() *const u8 as g_get_home_dir
 
@@ -405,9 +6630,21 @@ extern c fn nativeGGetHostName() *const u8 as g_get_host_name
 
 extern c fn nativeGGetMonotonicTime() i64 as g_get_monotonic_time
 
+extern c fn nativeGGetMonotonicTimeNs() u64 as g_get_monotonic_time_ns
+
+extern c fn nativeGGetNumProcessors() u32 as g_get_num_processors
+
+extern c fn nativeGGetOsInfo(p0 *const u8) *u8 as g_get_os_info
+
+extern c fn nativeGGetPrgname() *const u8 as g_get_prgname
+
+extern c fn nativeGGetRealName() *const u8 as g_get_real_name
+
 extern c fn nativeGGetRealTime() i64 as g_get_real_time
 
 extern c fn nativeGGetTmpDir() *const u8 as g_get_tmp_dir
+
+extern c fn nativeGGetUserCacheDir() *const u8 as g_get_user_cache_dir
 
 extern c fn nativeGGetUserConfigDir() *const u8 as g_get_user_config_dir
 
@@ -417,7 +6654,27 @@ extern c fn nativeGGetUserName() *const u8 as g_get_user_name
 
 extern c fn nativeGGetUserRuntimeDir() *const u8 as g_get_user_runtime_dir
 
+extern c fn nativeGGetUserSpecialDir(p0 i32) *const u8 as g_get_user_special_dir
+
+extern c fn nativeGGetUserStateDir() *const u8 as g_get_user_state_dir
+
 extern c fn nativeGGetenv(p0 *const u8) *const u8 as g_getenv
+
+extern c fn nativeGHostnameIsAsciiEncoded(
+    p0 *const u8
+) i32 as g_hostname_is_ascii_encoded
+
+extern c fn nativeGHostnameIsIpAddress(
+    p0 *const u8
+) i32 as g_hostname_is_ip_address
+
+extern c fn nativeGHostnameIsNonAscii(
+    p0 *const u8
+) i32 as g_hostname_is_non_ascii
+
+extern c fn nativeGHostnameToAscii(p0 *const u8) *u8 as g_hostname_to_ascii
+
+extern c fn nativeGHostnameToUnicode(p0 *const u8) *u8 as g_hostname_to_unicode
 
 extern c fn nativeGIdleAddFull(
     p0 i32,
@@ -426,10 +6683,133 @@ extern c fn nativeGIdleAddFull(
     p3 extern c fn(*void) void
 ) u32 as g_idle_add_full
 
+extern c fn nativeGInternStaticString(
+    p0 *const u8
+) *const u8 as g_intern_static_string
+
+extern c fn nativeGInternString(p0 *const u8) *const u8 as g_intern_string
+
+extern c fn nativeGLogGetAlwaysFatal() u32 as g_log_get_always_fatal
+
+extern c fn nativeGLogGetDebugEnabled() i32 as g_log_get_debug_enabled
+
+extern c fn nativeGLogRemoveHandler(
+    p0 *const u8,
+    p1 u32
+) void as g_log_remove_handler
+
+extern c fn nativeGLogSetAlwaysFatal(p0 u32) u32 as g_log_set_always_fatal
+
+extern c fn nativeGLogSetDebugEnabled(p0 i32) void as g_log_set_debug_enabled
+
+extern c fn nativeGLogSetFatalMask(
+    p0 *const u8,
+    p1 u32
+) u32 as g_log_set_fatal_mask
+
+extern c fn nativeGLogSetHandlerFull(
+    p0 *const u8,
+    p1 u32,
+    p2 extern c fn(*const u8, u32, *const u8, *void) void,
+    p3 *void,
+    p4 extern c fn(*void) void
+) u32 as g_log_set_handler_full
+
+extern c fn nativeGLogWriterDefaultSetDebugDomains(
+    p0 *const u8
+) void as g_log_writer_default_set_debug_domains
+
+extern c fn nativeGLogWriterDefaultSetUseStderr(
+    p0 i32
+) void as g_log_writer_default_set_use_stderr
+
+extern c fn nativeGLogWriterDefaultWouldDrop(
+    p0 u32,
+    p1 *const u8
+) i32 as g_log_writer_default_would_drop
+
+extern c fn nativeGLogWriterIsJournald(p0 i32) i32 as g_log_writer_is_journald
+
+extern c fn nativeGLogWriterSupportsColor(
+    p0 i32
+) i32 as g_log_writer_supports_color
+
+extern c fn nativeGMainDepth() i32 as g_main_depth
+
 extern c fn nativeGMarkupEscapeText(
     p0 *const u8,
     p1 isize
 ) *u8 as g_markup_escape_text
+
+extern c fn nativeGMkdir(p0 *const u8, p1 i32) i32 as g_mkdir
+
+extern c fn nativeGMkdirWithParents(
+    p0 *const u8,
+    p1 i32
+) i32 as g_mkdir_with_parents
+
+extern c fn nativeGOnErrorQuery(p0 *const u8) void as g_on_error_query
+
+extern c fn nativeGOnErrorStackTrace(
+    p0 *const u8
+) void as g_on_error_stack_trace
+
+extern c fn nativeGPathGetBasename(p0 *const u8) *u8 as g_path_get_basename
+
+extern c fn nativeGPathGetDirname(p0 *const u8) *u8 as g_path_get_dirname
+
+extern c fn nativeGPathIsAbsolute(p0 *const u8) i32 as g_path_is_absolute
+
+extern c fn nativeGPathSkipRoot(p0 *const u8) *const u8 as g_path_skip_root
+
+extern c fn nativeGPatternMatchSimple(
+    p0 *const u8,
+    p1 *const u8
+) i32 as g_pattern_match_simple
+
+extern c fn nativeGRandomDouble() f64 as g_random_double
+
+extern c fn nativeGRandomDoubleRange(
+    p0 f64,
+    p1 f64
+) f64 as g_random_double_range
+
+extern c fn nativeGRandomIntRange(p0 i32, p1 i32) i32 as g_random_int_range
+
+extern c fn nativeGRandomSetSeed(p0 u32) void as g_random_set_seed
+
+extern c fn nativeGRefCountCompare(p0 i32, p1 i32) i32 as g_ref_count_compare
+
+extern c fn nativeGRefStringAcquire(p0 *const u8) *u8 as g_ref_string_acquire
+
+extern c fn nativeGRefStringEqual(
+    p0 *const u8,
+    p1 *const u8
+) i32 as g_ref_string_equal
+
+extern c fn nativeGRefStringLength(p0 *const u8) usize as g_ref_string_length
+
+extern c fn nativeGRefStringNew(p0 *const u8) *u8 as g_ref_string_new
+
+extern c fn nativeGRefStringNewIntern(
+    p0 *const u8
+) *u8 as g_ref_string_new_intern
+
+extern c fn nativeGRefStringNewLen(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_ref_string_new_len
+
+extern c fn nativeGRefStringRelease(p0 *const u8) void as g_ref_string_release
+
+extern c fn nativeGReloadUserSpecialDirsCache(
+) void as g_reload_user_special_dirs_cache
+
+extern c fn nativeGRemove(p0 *const u8) i32 as g_remove
+
+extern c fn nativeGRename(p0 *const u8, p1 *const u8) i32 as g_rename
+
+extern c fn nativeGRmdir(p0 *const u8) i32 as g_rmdir
 
 extern c fn nativeGSetApplicationName(
     p0 *const u8
@@ -441,7 +6821,186 @@ extern c fn nativeGSetenv(p0 *const u8, p1 *const u8, p2 i32) i32 as g_setenv
 
 extern c fn nativeGShellQuote(p0 *const u8) *u8 as g_shell_quote
 
+extern c fn nativeGShellUnquote(
+    p0 *const u8,
+    error **void
+) *u8 as g_shell_unquote
+
+extern c fn nativeGSliceGetConfig(p0 i32) i64 as g_slice_get_config
+
+extern c fn nativeGSliceGetConfigState(
+    p0 i32,
+    p1 i64,
+    p2 u32
+) i64 as g_slice_get_config_state
+
+extern c fn nativeGSliceSetConfig(p0 i32, p1 i64) void as g_slice_set_config
+
+extern c fn nativeGSpacedPrimesClosest(p0 u32) u32 as g_spaced_primes_closest
+
+extern c fn nativeGSpawnCheckWaitStatus(
+    p0 i32,
+    error **void
+) i32 as g_spawn_check_wait_status
+
+extern c fn nativeGSpawnCommandLineAsync(
+    p0 *const u8,
+    error **void
+) i32 as g_spawn_command_line_async
+
+extern c fn nativeGStpcpy(p0 *const u8, p1 *const u8) *u8 as g_stpcpy
+
+extern c fn nativeGStrHasPrefix(
+    p0 *const u8,
+    p1 *const u8
+) i32 as g_str_has_prefix
+
+extern c fn nativeGStrHasSuffix(
+    p0 *const u8,
+    p1 *const u8
+) i32 as g_str_has_suffix
+
+extern c fn nativeGStrIsAscii(p0 *const u8) i32 as g_str_is_ascii
+
+extern c fn nativeGStrMatchString(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32
+) i32 as g_str_match_string
+
+extern c fn nativeGStrToAscii(p0 *const u8, p1 *const u8) *u8 as g_str_to_ascii
+
+extern c fn nativeGStrchomp(p0 *const u8) *u8 as g_strchomp
+
+extern c fn nativeGStrchug(p0 *const u8) *u8 as g_strchug
+
+extern c fn nativeGStrcmp0(p0 *const u8, p1 *const u8) i32 as g_strcmp0
+
+extern c fn nativeGStrcompress(p0 *const u8) *u8 as g_strcompress
+
 extern c fn nativeGStrerror(p0 i32) *const u8 as g_strerror
+
+extern c fn nativeGStrescape(p0 *const u8, p1 *const u8) *u8 as g_strescape
+
+extern c fn nativeGStripContext(
+    p0 *const u8,
+    p1 *const u8
+) *const u8 as g_strip_context
+
+extern c fn nativeGStrlcat(
+    p0 *const u8,
+    p1 *const u8,
+    p2 usize
+) usize as g_strlcat
+
+extern c fn nativeGStrlcpy(
+    p0 *const u8,
+    p1 *const u8,
+    p2 usize
+) usize as g_strlcpy
+
+extern c fn nativeGStrndup(p0 *const u8, p1 usize) *u8 as g_strndup
+
+extern c fn nativeGStrreverse(p0 *const u8) *u8 as g_strreverse
+
+extern c fn nativeGStrrstr(p0 *const u8, p1 *const u8) *const u8 as g_strrstr
+
+extern c fn nativeGStrrstrLen(
+    p0 *const u8,
+    p1 isize,
+    p2 *const u8
+) *const u8 as g_strrstr_len
+
+extern c fn nativeGStrsignal(p0 i32) *const u8 as g_strsignal
+
+extern c fn nativeGStrstrLen(
+    p0 *const u8,
+    p1 isize,
+    p2 *const u8
+) *const u8 as g_strstr_len
+
+extern c fn nativeGStrvGetType() usize as g_strv_get_type
+
+extern c fn nativeGTestAssertExpectedMessagesInternal(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8
+) void as g_test_assert_expected_messages_internal
+
+extern c fn nativeGTestBug(p0 *const u8) void as g_test_bug
+
+extern c fn nativeGTestBugBase(p0 *const u8) void as g_test_bug_base
+
+extern c fn nativeGTestDisableCrashReporting(
+) void as g_test_disable_crash_reporting
+
+extern c fn nativeGTestExpectMessage(
+    p0 *const u8,
+    p1 u32,
+    p2 *const u8
+) void as g_test_expect_message
+
+extern c fn nativeGTestFail() void as g_test_fail
+
+extern c fn nativeGTestFailed() i32 as g_test_failed
+
+extern c fn nativeGTestGetDir(p0 i32) *const u8 as g_test_get_dir
+
+extern c fn nativeGTestGetPath() *const u8 as g_test_get_path
+
+extern c fn nativeGTestIncomplete(p0 *const u8) void as g_test_incomplete
+
+extern c fn nativeGTestLogTypeName(p0 i32) *const u8 as g_test_log_type_name
+
+extern c fn nativeGTestRandDouble() f64 as g_test_rand_double
+
+extern c fn nativeGTestRandDoubleRange(
+    p0 f64,
+    p1 f64
+) f64 as g_test_rand_double_range
+
+extern c fn nativeGTestRandInt() i32 as g_test_rand_int
+
+extern c fn nativeGTestRandIntRange(p0 i32, p1 i32) i32 as g_test_rand_int_range
+
+extern c fn nativeGTestRun() i32 as g_test_run
+
+extern c fn nativeGTestSetNonfatalAssertions(
+) void as g_test_set_nonfatal_assertions
+
+extern c fn nativeGTestSkip(p0 *const u8) void as g_test_skip
+
+extern c fn nativeGTestSubprocess() i32 as g_test_subprocess
+
+extern c fn nativeGTestSummary(p0 *const u8) void as g_test_summary
+
+extern c fn nativeGTestTimerElapsed() f64 as g_test_timer_elapsed
+
+extern c fn nativeGTestTimerLast() f64 as g_test_timer_last
+
+extern c fn nativeGTestTimerStart() void as g_test_timer_start
+
+extern c fn nativeGTestTrapAssertions(
+    p0 *const u8,
+    p1 *const u8,
+    p2 i32,
+    p3 *const u8,
+    p4 u64,
+    p5 *const u8
+) void as g_test_trap_assertions
+
+extern c fn nativeGTestTrapHasPassed() i32 as g_test_trap_has_passed
+
+extern c fn nativeGTestTrapHasSkipped() i32 as g_test_trap_has_skipped
+
+extern c fn nativeGTestTrapReachedTimeout() i32 as g_test_trap_reached_timeout
+
+extern c fn nativeGTestTrapSubprocess(
+    p0 *const u8,
+    p1 u64,
+    p2 u32
+) void as g_test_trap_subprocess
 
 extern c fn nativeGTimeoutAddFull(
     p0 i32,
@@ -451,7 +7010,71 @@ extern c fn nativeGTimeoutAddFull(
     p4 extern c fn(*void) void
 ) u32 as g_timeout_add_full
 
+extern c fn nativeGTimeoutAddSecondsFull(
+    p0 i32,
+    p1 u32,
+    p2 extern c fn(*void) i32,
+    p3 *void,
+    p4 extern c fn(*void) void
+) u32 as g_timeout_add_seconds_full
+
+extern c fn nativeGUnicharBreakType(p0 u32) i32 as g_unichar_break_type
+
+extern c fn nativeGUnicharCombiningClass(
+    p0 u32
+) i32 as g_unichar_combining_class
+
+extern c fn nativeGUnicharDigitValue(p0 u32) i32 as g_unichar_digit_value
+
+extern c fn nativeGUnicharGetScript(p0 u32) i32 as g_unichar_get_script
+
+extern c fn nativeGUnicharIsalnum(p0 u32) i32 as g_unichar_isalnum
+
+extern c fn nativeGUnicharIsalpha(p0 u32) i32 as g_unichar_isalpha
+
+extern c fn nativeGUnicharIscntrl(p0 u32) i32 as g_unichar_iscntrl
+
+extern c fn nativeGUnicharIsdefined(p0 u32) i32 as g_unichar_isdefined
+
+extern c fn nativeGUnicharIsdigit(p0 u32) i32 as g_unichar_isdigit
+
+extern c fn nativeGUnicharIsgraph(p0 u32) i32 as g_unichar_isgraph
+
+extern c fn nativeGUnicharIslower(p0 u32) i32 as g_unichar_islower
+
+extern c fn nativeGUnicharIsmark(p0 u32) i32 as g_unichar_ismark
+
+extern c fn nativeGUnicharIsprint(p0 u32) i32 as g_unichar_isprint
+
+extern c fn nativeGUnicharIspunct(p0 u32) i32 as g_unichar_ispunct
+
+extern c fn nativeGUnicharIsspace(p0 u32) i32 as g_unichar_isspace
+
+extern c fn nativeGUnicharIstitle(p0 u32) i32 as g_unichar_istitle
+
+extern c fn nativeGUnicharIswide(p0 u32) i32 as g_unichar_iswide
+
+extern c fn nativeGUnicharIswideCjk(p0 u32) i32 as g_unichar_iswide_cjk
+
+extern c fn nativeGUnicharIsxdigit(p0 u32) i32 as g_unichar_isxdigit
+
+extern c fn nativeGUnicharIszerowidth(p0 u32) i32 as g_unichar_iszerowidth
+
 extern c fn nativeGUnicharTolower(p0 u32) u32 as g_unichar_tolower
+
+extern c fn nativeGUnicharTotitle(p0 u32) u32 as g_unichar_totitle
+
+extern c fn nativeGUnicharToupper(p0 u32) u32 as g_unichar_toupper
+
+extern c fn nativeGUnicharType(p0 u32) i32 as g_unichar_type
+
+extern c fn nativeGUnicharValidate(p0 u32) i32 as g_unichar_validate
+
+extern c fn nativeGUnicharXdigitValue(p0 u32) i32 as g_unichar_xdigit_value
+
+extern c fn nativeGUnlink(p0 *const u8) i32 as g_unlink
+
+extern c fn nativeGUnsetenv(p0 *const u8) void as g_unsetenv
 
 extern c fn nativeGUsleep(p0 u64) void as g_usleep
 
@@ -459,14 +7082,98 @@ extern c fn nativeGUtf8Casefold(p0 *const u8, p1 isize) *u8 as g_utf8_casefold
 
 extern c fn nativeGUtf8Collate(p0 *const u8, p1 *const u8) i32 as g_utf8_collate
 
+extern c fn nativeGUtf8CollateKey(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_utf8_collate_key
+
+extern c fn nativeGUtf8CollateKeyForFilename(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_utf8_collate_key_for_filename
+
+extern c fn nativeGUtf8FindNextChar(
+    p0 *const u8,
+    p1 *const u8
+) *const u8 as g_utf8_find_next_char
+
+extern c fn nativeGUtf8FindPrevChar(
+    p0 *const u8,
+    p1 *const u8
+) *const u8 as g_utf8_find_prev_char
+
+extern c fn nativeGUtf8GetChar(p0 *const u8) u32 as g_utf8_get_char
+
+extern c fn nativeGUtf8GetCharValidated(
+    p0 *const u8,
+    p1 isize
+) u32 as g_utf8_get_char_validated
+
+extern c fn nativeGUtf8MakeValid(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_utf8_make_valid
+
 extern c fn nativeGUtf8Normalize(
     p0 *const u8,
     p1 isize,
     p2 i32
 ) *u8 as g_utf8_normalize
 
+extern c fn nativeGUtf8OffsetToPointer(
+    p0 *const u8,
+    p1 i64
+) *const u8 as g_utf8_offset_to_pointer
+
+extern c fn nativeGUtf8PointerToOffset(
+    p0 *const u8,
+    p1 *const u8
+) i64 as g_utf8_pointer_to_offset
+
+extern c fn nativeGUtf8PrevChar(p0 *const u8) *const u8 as g_utf8_prev_char
+
+extern c fn nativeGUtf8Strchr(
+    p0 *const u8,
+    p1 isize,
+    p2 u32
+) *const u8 as g_utf8_strchr
+
 extern c fn nativeGUtf8Strdown(p0 *const u8, p1 isize) *u8 as g_utf8_strdown
+
+extern c fn nativeGUtf8Strlen(p0 *const u8, p1 isize) i64 as g_utf8_strlen
+
+extern c fn nativeGUtf8Strncpy(
+    p0 *const u8,
+    p1 *const u8,
+    p2 usize
+) *const u8 as g_utf8_strncpy
+
+extern c fn nativeGUtf8Strrchr(
+    p0 *const u8,
+    p1 isize,
+    p2 u32
+) *const u8 as g_utf8_strrchr
+
+extern c fn nativeGUtf8Strreverse(
+    p0 *const u8,
+    p1 isize
+) *u8 as g_utf8_strreverse
 
 extern c fn nativeGUtf8Strup(p0 *const u8, p1 isize) *u8 as g_utf8_strup
 
+extern c fn nativeGUtf8Substring(
+    p0 *const u8,
+    p1 i64,
+    p2 i64
+) *u8 as g_utf8_substring
+
+extern c fn nativeGUtf8TruncateMiddle(
+    p0 *const u8,
+    p1 usize
+) *u8 as g_utf8_truncate_middle
+
+extern c fn nativeGUuidStringIsValid(p0 *const u8) i32 as g_uuid_string_is_valid
+
 extern c fn nativeGUuidStringRandom() *u8 as g_uuid_string_random
+
+extern c fn nativeGVariantGetGtype() usize as g_variant_get_gtype

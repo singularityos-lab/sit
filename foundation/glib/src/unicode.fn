@@ -9,3 +9,15 @@ fn UnicharIsupper(c u32) bool {
         return nativeUnicharIsupper(c) != 0
     }
 }
+
+extern c fn nativeUnicharToUtf8(c u32, target *u8) i32 as g_unichar_to_utf8
+
+// Encodes a character as UTF-8.
+fn UnicharToUtf8(c u32) String {
+    // SAFETY: at most 6 bytes land in 7 zeroed bytes; freed once below.
+    unsafe {
+        const target = nativeMalloc0(7)
+        nativeUnicharToUtf8(c, target)
+        return TextFromFull(target)
+    }
+}
