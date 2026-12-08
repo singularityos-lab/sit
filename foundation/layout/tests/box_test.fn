@@ -1,0 +1,81 @@
+package sit.layout
+
+fn share(
+    space i32,
+    minimum i32,
+    &sizes [RequestedSize],
+    &expand [u8],
+    homogeneous u8
+) void {
+    const count = u32.From(len(sizes)) else {
+        return
+    }
+    var order [4]u32 = [0, 0, 0, 0]
+    var scratch [4]u32 = [0, 0, 0, 0]
+    run(space, minimum, count, &sizes, &expand, homogeneous, &order, &scratch)
+}
+
+fn run(
+    space i32,
+    minimum i32,
+    count u32,
+    &sizes [RequestedSize],
+    &expand [u8],
+    homogeneous u8,
+    &order [u32],
+    &scratch [u32]
+) void {
+    // SAFETY: every view is live for count slots during the call.
+    unsafe {
+        const at = sizes.pointer
+        const flags = expand.pointer
+        const work = order.pointer
+        Share(space, minimum, count, at, flags, homogeneous, work,
+            scratch.pointer)
+    }
+}
+
+fn place(&sizes [RequestedSize], &offsets [i32]) void {
+    // SAFETY: both views hold two live slots during the call.
+    unsafe {
+        Place(2, sizes.pointer, 5, 100, 1, offsets.pointer)
+    }
+}
+
+fn sized(minimum i32, natural i32) RequestedSize {
+    RequestedSize { Data = 0 Minimum = minimum Natural = natural }
+}
+
+test "expanding children split what natural sizes leave" {
+    var sizes [3]RequestedSize = [sized(10, 20), sized(5, 5), sized(0, 10)]
+    var expand [3]u8 = [1, 0, 1]
+    share(100, 15, &sizes, &expand, 0)
+    expect(sizes[0].Natural == 53)
+    expect(sizes[1].Natural == 5)
+    expect(sizes[2].Natural == 42)
+}
+
+test "without expanding children sizes stop at natural" {
+    var sizes [2]RequestedSize = [sized(10, 20), sized(0, 10)]
+    var expand [2]u8 = [0, 0]
+    share(100, 10, &sizes, &expand, 0)
+    expect(sizes[0].Natural == 20)
+    expect(sizes[1].Natural == 10)
+}
+
+test "a homogeneous box gives the remainder to the first children" {
+    var sizes [3]RequestedSize = [sized(50, 90), sized(0, 0), sized(1, 1)]
+    var expand [3]u8 = [0, 0, 0]
+    share(11, 51, &sizes, &expand, 1)
+    expect(sizes[0].Natural == 4)
+    expect(sizes[1].Natural == 4)
+    expect(sizes[2].Natural == 3)
+}
+
+test "a reversed box mirrors the starts" {
+    var sizes [2]RequestedSize = [sized(0, 10), sized(0, 20)]
+    var offsets [2]i32 = [0, 0]
+    place(&sizes, &offsets)
+    expect(offsets[0] == 90)
+    expect(offsets[1] == 65)
+}

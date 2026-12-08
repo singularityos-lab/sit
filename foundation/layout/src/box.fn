@@ -1,0 +1,115 @@
+package sit.layout
+
+// Turns the measured requests of a box into final child sizes, written to
+// each request's `Natural`. `space` is the length left once spacing is
+// taken out, `minimum` the sum of the minimum sizes, and `expand` holds one
+// flag per request, nonzero when that child takes a share of what remains.
+// A homogeneous box splits `space` evenly and ignores the requests.
+// The first children of a share absorb the remainder, one unit each.
+//
+// SAFETY: sizes, expand, order and scratch point to count live slots each,
+// which the caller does not touch during the call.
+extern c fn Share(
+    space i32,
+    minimum i32,
+    count u32,
+    sizes *RequestedSize,
+    expand *u8,
+    homogeneous u8,
+    order *u32,
+    scratch *u32
+) void as sit_layout_box_share {
+    if count == 0 return
+    const length = usize.From(count)
+    if homogeneous != 0 {
+        const parts = i32.From(count) else {
+            return
+        }
+        // SAFETY: the caller hands count live slots at each pointer.
+        unsafe {
+            settle(space / parts, space % parts, length, sizes, expand, false)
+        }
+        return
+    }
+    const above = if space - minimum > 0 { space - minimum } else { 0 }
+    // SAFETY: the caller hands count live slots at each pointer.
+    unsafe {
+        const left = Distribute(above, count, sizes, order, scratch)
+        const takers = expanding(length, expand)
+        if takers == 0 {
+            settle(0, 0, length, sizes, expand, true)
+            return
+        }
+        settle(left / takers, left % takers, length, sizes, expand, true)
+    }
+}
+
+// Lays the sized requests end to end with `spacing` between them and
+// writes each start to `offsets`. A reversed box mirrors the starts inside
+// `length`, as right-to-left text does.
+//
+// SAFETY: sizes and offsets point to count live slots each.
+extern c fn Place(
+    count u32,
+    sizes *RequestedSize,
+    spacing i32,
+    length i32,
+    reversed u8,
+    offsets *i32
+) void as sit_layout_box_place {
+    const total = usize.From(count)
+    var start = 0
+    var index usize = 0
+    // SAFETY: the caller hands count live slots at each pointer.
+    unsafe {
+        while index < total {
+            const size = (*(sizes + index)).Natural
+            const mirrored = length - start - size
+            *(offsets + index) = if reversed != 0 { mirrored } else { start }
+            start += size + spacing
+            index += 1
+        }
+    }
+}
+
+// SAFETY: expand holds length flags.
+fn expanding(length usize, expand *u8) i32 {
+    var takers = 0
+    var index usize = 0
+    // SAFETY: index stays below length.
+    unsafe {
+        while index < length {
+            if *(expand + index) != 0 {
+                takers += 1
+            }
+            index += 1
+        }
+    }
+    takers
+}
+
+// SAFETY: sizes and expand hold length slots each.
+fn settle(
+    share i32,
+    extra i32,
+    length usize,
+    sizes *RequestedSize,
+    expand *u8,
+    grow bool
+) void {
+    var left = extra
+    var index usize = 0
+    // SAFETY: index stays below length.
+    unsafe {
+        while index < length {
+            var request = *(sizes + index)
+            const taking = !grow || *(expand + index) != 0
+            const base = if grow { request.Minimum } else { 0 }
+            const bonus = if taking && left > 0 { 1 } else { 0 }
+            left -= bonus
+            request.Natural = if taking { base + share + bonus } else { base }
+            *(sizes + index) = request
+            index += 1
+        }
+    }
+}
