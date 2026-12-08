@@ -3213,6 +3213,9 @@ theme_subdir_load (SitIconTheme *self,
   guint i;
   GString *str;
 
+  if (g_key_file_get_boolean (theme_file, subdir, "X-Sit-Prerendered", NULL))
+    return;
+
   size = g_key_file_get_integer (theme_file, subdir, "Size", &error);
   if (error)
     {
