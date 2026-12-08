@@ -335,22 +335,6 @@ new_model (GListModel *store)
   return result;
 }
 
-static SitSelectionFilterModel *
-new_filter_model (SitSelectionModel *model)
-{
-  SitSelectionFilterModel *result;
-  GString *changes;
-
-  result = sit_selection_filter_model_new (model);
-
-  changes = g_string_new ("");
-  g_object_set_qdata_full (G_OBJECT(result), changes_quark, changes, free_changes);
-  g_signal_connect (result, "items-changed", G_CALLBACK (items_changed), changes);
-  g_signal_connect (result, "notify::n-items", G_CALLBACK (notify_n_items), changes);
-
-  return result;
-}
-
 static void
 test_create (void)
 {
@@ -599,117 +583,6 @@ test_set_selection (void)
 }
 
 static void
-test_selection_filter (void)
-{
-  SitSelectionModel *selection;
-  SitSelectionFilterModel *filter;
-  GListStore *store;
-  gboolean ret;
-
-  store = new_store (1, 5, 1);
-  selection = new_model (G_LIST_MODEL (store));
-  assert_selection (selection, "");
-  assert_selection_changes (selection, "");
-
-  filter = new_filter_model (selection);
-  assert_model (filter, "");
-  assert_changes (filter, "");
-
-  ret = sit_selection_model_select_item (selection, 3, FALSE);
-  g_assert_true (ret);
-  assert_selection (selection, "4");
-  assert_selection_changes (selection, "3:1");
-  assert_model (filter, "4");
-  assert_changes (filter, "+0*");
-
-  ret = sit_selection_model_unselect_item (selection, 3);
-  g_assert_true (ret);
-  assert_selection (selection, "");
-  assert_selection_changes (selection, "3:1");
-  assert_model (filter, "");
-  assert_changes (filter, "-0*");
-
-  ret = sit_selection_model_select_item (selection, 1, FALSE);
-  g_assert_true (ret);
-  assert_selection (selection, "2");
-  assert_selection_changes (selection, "1:1");
-  assert_model (filter, "2");
-  assert_changes (filter, "+0*");
-
-  ret = sit_selection_model_select_item (selection, 0, FALSE);
-  g_assert_true (ret);
-  assert_selection (selection, "1 2");
-  assert_selection_changes (selection, "0:1");
-  assert_model (filter, "1 2");
-  assert_changes (filter, "+0*");
-
-  ret = sit_selection_model_unselect_item (selection, 0);
-  g_assert_true (ret);
-  assert_selection (selection, "2");
-  assert_selection_changes (selection, "0:1");
-  assert_model (filter, "2");
-  assert_changes (filter, "-0*");
-
-  ret = sit_selection_model_select_range (selection, 3, 2, FALSE);
-  g_assert_true (ret);
-  assert_selection (selection, "2 4 5");
-  assert_selection_changes (selection, "3:2");
-  assert_model (filter, "2 4 5");
-  assert_changes (filter, "1+2*");
-
-  ret = sit_selection_model_unselect_range (selection, 3, 2);
-  g_assert_true (ret);
-  assert_selection (selection, "2");
-  assert_selection_changes (selection, "3:2");
-  assert_model (filter, "2");
-  assert_changes (filter, "1-2*");
-
-  ret = sit_selection_model_select_all (selection);
-  g_assert_true (ret);
-  assert_selection (selection, "1 2 3 4 5");
-  assert_selection_changes (selection, "0:5");
-  assert_model (filter, "1 2 3 4 5");
-  assert_changes (filter, "0-1+5*");
-
-  ret = sit_selection_model_unselect_all (selection);
-  g_assert_true (ret);
-  assert_selection (selection, "");
-  assert_selection_changes (selection, "0:5");
-  assert_model (filter, "");
-  assert_changes (filter, "0-5*");
-
-  ret = sit_selection_model_select_range (selection, 1, 3, FALSE);
-  g_assert_true (ret);
-  assert_selection (selection, "2 3 4");
-  assert_selection_changes (selection, "1:3");
-  assert_model (filter, "2 3 4");
-  assert_changes (filter, "0+3*");
-
-  insert (store, 2, 22);
-  assert_model (selection, "1 2 22 3 4 5");
-  assert_changes (selection, "+2*");
-  assert_selection (selection, "2 3 4");
-  assert_selection_changes (selection, "");
-  assert_model (filter, "2 3 4");
-  assert_changes (filter, "");
-
-  g_list_store_remove (store, 2);
-  assert_model (selection, "1 2 3 4 5");
-  assert_changes (selection, "-2*");
-  assert_selection (selection, "2 3 4");
-  assert_selection_changes (selection, "");
-  assert_model (filter, "2 3 4");
-  assert_changes (filter, "");
-
-  g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (filter)) == G_TYPE_OBJECT);
-  g_assert_true (sit_selection_filter_model_get_model (filter) == selection);
-
-  g_object_unref (store);
-  g_object_unref (selection);
-  g_object_unref (filter);
-}
-
-static void
 test_set_model (void)
 {
   SitSelectionModel *selection;
@@ -779,26 +652,6 @@ test_empty (void)
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (selection)), ==, 0);
   g_assert_null (g_list_model_get_item (G_LIST_MODEL (selection), 11));
 
-  g_object_unref (selection);
-}
-
-static void
-test_empty_filter (void)
-{
-  SitStringList *stringlist;
-  SitMultiSelection *selection;
-  SitSelectionFilterModel *selection_filter;
-
-  stringlist = sit_string_list_new (NULL);
-  sit_string_list_append (stringlist, "first item");
-
-  selection = sit_multi_selection_new (G_LIST_MODEL (stringlist));
-  selection_filter = sit_selection_filter_model_new (SIT_SELECTION_MODEL (selection));
-
-  g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (selection_filter)), ==, 0);
-  g_assert_null (g_list_model_get_item (G_LIST_MODEL (selection_filter), 11));
-
-  g_object_unref (selection_filter);
   g_object_unref (selection);
 }
 
@@ -881,10 +734,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/multiselection/select-range", test_select_range);
   g_test_add_func ("/multiselection/readd", test_readd);
   g_test_add_func ("/multiselection/set_selection", test_set_selection);
-  g_test_add_func ("/multiselection/selection-filter", test_selection_filter);
   g_test_add_func ("/multiselection/set-model", test_set_model);
   g_test_add_func ("/multiselection/empty", test_empty);
-  g_test_add_func ("/multiselection/selection-filter/empty", test_empty_filter);
   g_test_add_func ("/multiselection/sections", test_sections);
 
   return g_test_run ();

@@ -281,11 +281,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
            strcmp (pspec->name, "cell-area-context") == 0))
         check = FALSE;
 
-      if (g_type_is_a (type, SIT_TYPE_COLOR_BUTTON) &&
-          (strcmp (pspec->name, "color") == 0 ||
-           strcmp (pspec->name, "rgba") == 0))
-        check = FALSE;
-
       if (g_type_is_a (type, SIT_TYPE_COLUMN_VIEW) &&
           (strcmp (pspec->name, "columns") == 0 ||
            strcmp (pspec->name, "sorter") == 0))
@@ -465,11 +460,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
       if (g_type_is_a (type, SIT_TYPE_DROP_DOWN) &&
           strcmp (pspec->name, "factory") == 0)
-        check = FALSE;
-
-      if (g_type_is_a (type, SIT_TYPE_BOOKMARK_LIST) &&
-          (strcmp (pspec->name, "filename") == 0 ||
-           strcmp (pspec->name, "loading") == 0))
         check = FALSE;
 
       /* All the icontheme properties depend on the environment */

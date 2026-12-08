@@ -126,7 +126,6 @@ Here is a list of existing dialogs
 | Folders      | [class@Sit.FileDialog]   | [method@Sit.FileDialog.select_folder]  |
 | Fonts        | [class@Sit.FontDialog]   | [method@Sit.FontDialog.choose_font]    |
 | Colors       | [class@Sit.ColorDialog]  | [method@Sit.ColorDialog.choose_rgba]   |
-| Printing     | [class@Sit.PrintDialog]  | [method@Sit.PrintDialog.print]         |
 | Alerts       | [class@Sit.AlertDialog]  | [method@Sit.AlertDialog.choose]        |
 | URIs         | [class@Sit.UriLauncher]  | [method@Sit.UriLauncher.launch]        |
 | Applications | [class@Sit.FileLauncher] | [method@Sit.FileLauncher.launch]       |

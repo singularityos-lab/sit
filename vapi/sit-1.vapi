@@ -7139,28 +7139,6 @@ namespace Sit {
 		public void union (Sit.Bitset other);
 		public void unref ();
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_bookmark_list_get_type ()")]
-	public sealed class BookmarkList : GLib.Object, GLib.ListModel {
-		[CCode (has_construct_function = false)]
-		public BookmarkList (string? filename, string? attributes);
-		public unowned string? get_attributes ();
-		public unowned string get_filename ();
-		public int get_io_priority ();
-		public bool is_loading ();
-		public void set_attributes (string? attributes);
-		public void set_io_priority (int io_priority);
-		public string attributes { get; set; }
-		public string filename { get; construct; }
-		public int io_priority { get; set; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public GLib.Type item_type { get; }
-		[NoAccessorMethod]
-		public bool loading { get; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public uint n_items { get; }
-	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_bool_filter_get_type ()")]
 	public sealed class BoolFilter : Sit.Filter {
 		[CCode (has_construct_function = false)]
@@ -7858,25 +7836,6 @@ namespace Sit {
 		[CCode (has_construct_function = false, type = "SitExpression*")]
 		public ClosureExpression (GLib.Type value_type, GLib.Closure closure, [CCode (array_length_cname = "n_params", array_length_pos = 2.5, array_length_type = "guint")] owned Sit.Expression[]? @params);
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_color_button_get_type ()")]
-	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class ColorButton : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ColorChooser, Sit.ConstraintTarget {
-		[CCode (has_construct_function = false, type = "SitWidget*")]
-		public ColorButton ();
-		public bool get_modal ();
-		public unowned string get_title ();
-		public void set_modal (bool modal);
-		public void set_title (string title);
-		[CCode (has_construct_function = false, type = "SitWidget*")]
-		public ColorButton.with_rgba (Gdk.RGBA rgba);
-		public bool modal { get; set; }
-		[NoAccessorMethod]
-		public bool show_editor { get; set; }
-		public string title { get; set; }
-		[Version (since = "4.4")]
-		public signal void activate ();
-		public signal void color_set ();
-	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_color_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
 	public class ColorChooserDialog : Sit.Dialog, Sit.Accessible, Sit.Buildable, Sit.ColorChooser, Sit.ConstraintTarget, Sit.Native, Sit.Root, Sit.ShortcutManager {
@@ -8298,34 +8257,6 @@ namespace Sit {
 		public virtual signal void close ();
 		[HasEmitter]
 		public virtual signal void response (int response_id);
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_directory_list_get_type ()")]
-	public sealed class DirectoryList : GLib.Object, GLib.ListModel {
-		[CCode (has_construct_function = false)]
-		public DirectoryList (string? attributes, GLib.File? file);
-		public unowned string? get_attributes ();
-		public unowned GLib.Error? get_error ();
-		public unowned GLib.File? get_file ();
-		public int get_io_priority ();
-		public bool get_monitored ();
-		public bool is_loading ();
-		public void set_attributes (string? attributes);
-		public void set_file (GLib.File? file);
-		public void set_io_priority (int io_priority);
-		public void set_monitored (bool monitored);
-		public string attributes { get; set; }
-		public GLib.Error error { get; }
-		public GLib.File file { get; set; }
-		public int io_priority { get; set; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public GLib.Type item_type { get; }
-		[NoAccessorMethod]
-		public bool loading { get; }
-		public bool monitored { get; set; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public uint n_items { get; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_drag_icon_get_type ()")]
 	public sealed class DragIcon : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Native, Sit.Root {
@@ -9106,29 +9037,6 @@ namespace Sit {
 		public void set_child (Sit.Widget? child);
 		public Sit.Widget child { get; set; }
 		public virtual signal void activate ();
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_font_button_get_type ()")]
-	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class FontButton : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.FontChooser {
-		[CCode (has_construct_function = false, type = "SitWidget*")]
-		public FontButton ();
-		public bool get_modal ();
-		public unowned string get_title ();
-		public bool get_use_font ();
-		public bool get_use_size ();
-		public void set_modal (bool modal);
-		public void set_title (string title);
-		public void set_use_font (bool use_font);
-		public void set_use_size (bool use_size);
-		[CCode (has_construct_function = false, type = "SitWidget*")]
-		public FontButton.with_font (string fontname);
-		public bool modal { get; set; }
-		public string title { get; set; }
-		public bool use_font { get; set; }
-		public bool use_size { get; set; }
-		[Version (since = "4.4")]
-		public signal void activate ();
-		public signal void font_set ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_font_chooser_dialog_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
@@ -10209,23 +10117,6 @@ namespace Sit {
 		[NoAccessorMethod]
 		public string tooltip_unlock { owned get; set construct; }
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_map_list_model_get_type ()")]
-	public sealed class MapListModel : GLib.Object, GLib.ListModel, Sit.SectionModel {
-		[CCode (has_construct_function = false)]
-		public MapListModel (owned GLib.ListModel? model, owned Sit.MapListModelMapFunc? map_func);
-		public unowned GLib.ListModel? get_model ();
-		public void set_map_func (owned Sit.MapListModelMapFunc? map_func);
-		public void set_model (GLib.ListModel? model);
-		[NoAccessorMethod]
-		public bool has_map { get; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public GLib.Type item_type { get; }
-		public GLib.ListModel model { get; construct; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public uint n_items { get; }
-	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_media_controls_get_type ()")]
 	public sealed class MediaControls : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
@@ -10673,17 +10564,6 @@ namespace Sit {
 		public bool clip_overlay { get; set; }
 		public bool measure { get; set; }
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_pad_controller_get_type ()")]
-	public class PadController : Sit.EventController {
-		[CCode (has_construct_function = false)]
-		public PadController (GLib.ActionGroup group, Gdk.Device? pad);
-		public void set_action (Sit.PadActionType type, int index, int mode, string label, string action_name);
-		public void set_action_entries ([CCode (array_length_cname = "n_entries", array_length_pos = 1.1)] Sit.PadActionEntry[] entries);
-		[NoAccessorMethod]
-		public GLib.ActionGroup action_group { owned get; construct; }
-		[NoAccessorMethod]
-		public Gdk.Device pad { owned get; construct; }
-	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_page_setup_get_type ()")]
 	public class PageSetup : GLib.Object {
 		[CCode (has_construct_function = false)]
@@ -10955,30 +10835,6 @@ namespace Sit {
 		public double get_width ();
 		public void set_cairo_context (Cairo.Context cr, double dpi_x, double dpi_y);
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_print_dialog_get_type ()")]
-	[Version (since = "4.14")]
-	public class PrintDialog : GLib.Object {
-		[CCode (has_construct_function = false)]
-		public PrintDialog ();
-		public unowned string get_accept_label ();
-		public bool get_modal ();
-		public unowned Sit.PageSetup get_page_setup ();
-		public unowned Sit.PrintSettings get_print_settings ();
-		public unowned string get_title ();
-		public async GLib.OutputStream? print (Sit.Window? parent, Sit.PrintSetup? setup, GLib.Cancellable? cancellable) throws GLib.Error;
-		public async bool print_file (Sit.Window? parent, Sit.PrintSetup? setup, GLib.File file, GLib.Cancellable? cancellable) throws GLib.Error;
-		public void set_accept_label (string accept_label);
-		public void set_modal (bool modal);
-		public void set_page_setup (Sit.PageSetup page_setup);
-		public void set_print_settings (Sit.PrintSettings print_settings);
-		public void set_title (string title);
-		public async Sit.PrintSetup? setup (Sit.Window? parent, GLib.Cancellable? cancellable) throws GLib.Error;
-		public string accept_label { get; set; }
-		public bool modal { get; set; }
-		public Sit.PageSetup page_setup { get; set; }
-		public Sit.PrintSettings print_settings { get; set; }
-		public string title { get; set; }
-	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_print_operation_get_type ()")]
 	public class PrintOperation : GLib.Object, Sit.PrintOperationPreview {
 		[CCode (has_construct_function = false)]
@@ -11136,15 +10992,6 @@ namespace Sit {
 		public GLib.Variant to_gvariant ();
 		public void to_key_file (GLib.KeyFile key_file, string? group_name);
 		public void unset (string key);
-	}
-	[CCode (cheader_filename = "sit/sit.h", ref_function = "sit_print_setup_ref", type_id = "sit_print_setup_get_type ()", unref_function = "sit_print_setup_unref")]
-	[Compact]
-	[Version (since = "4.14")]
-	public class PrintSetup {
-		public unowned Sit.PageSetup? get_page_setup ();
-		public unowned Sit.PrintSettings? get_print_settings ();
-		public unowned Sit.PrintSetup @ref ();
-		public void unref ();
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_progress_bar_get_type ()")]
 	public class ProgressBar : Sit.Widget, Sit.Accessible, Sit.AccessibleRange, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
@@ -11475,20 +11322,6 @@ namespace Sit {
 		public signal void search_changed ();
 		public signal void search_started ();
 		public signal void stop_search ();
-	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_selection_filter_model_get_type ()")]
-	public sealed class SelectionFilterModel : GLib.Object, GLib.ListModel {
-		[CCode (has_construct_function = false)]
-		public SelectionFilterModel (Sit.SelectionModel? model);
-		public unowned Sit.SelectionModel? get_model ();
-		public void set_model (Sit.SelectionModel? model);
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public GLib.Type item_type { get; }
-		public Sit.SelectionModel model { get; set; }
-		[NoAccessorMethod]
-		[Version (since = "4.8")]
-		public uint n_items { get; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_separator_get_type ()")]
 	public class Separator : Sit.Widget, Sit.Accessible, Sit.Buildable, Sit.ConstraintTarget, Sit.Orientable {
@@ -14182,14 +14015,6 @@ namespace Sit {
 		public size_t line_chars;
 	}
 	[CCode (cheader_filename = "sit/sit.h", has_type_id = false)]
-	public struct PadActionEntry {
-		public Sit.PadActionType type;
-		public int index;
-		public int mode;
-		public weak string label;
-		public weak string action_name;
-	}
-	[CCode (cheader_filename = "sit/sit.h", has_type_id = false)]
 	public struct PageRange {
 		public int start;
 		public int end;
@@ -14999,12 +14824,6 @@ namespace Sit {
 		START,
 		END
 	}
-	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_PAD_ACTION_", type_id = "sit_pad_action_type_get_type ()")]
-	public enum PadActionType {
-		BUTTON,
-		RING,
-		STRIP
-	}
 	[CCode (cheader_filename = "sit/sit.h", cprefix = "SIT_PAGE_ORIENTATION_", type_id = "sit_page_orientation_get_type ()")]
 	public enum PageOrientation {
 		PORTRAIT,
@@ -15535,8 +15354,6 @@ namespace Sit {
 	public delegate int ListBoxSortFunc (Sit.ListBoxRow row1, Sit.ListBoxRow row2);
 	[CCode (cheader_filename = "sit/sit.h", instance_pos = 2.9)]
 	public delegate void ListBoxUpdateHeaderFunc (Sit.ListBoxRow row, Sit.ListBoxRow? before);
-	[CCode (cheader_filename = "sit/sit.h", instance_pos = 1.9)]
-	public delegate GLib.Object MapListModelMapFunc (owned GLib.Object item);
 	[CCode (cheader_filename = "sit/sit.h", instance_pos = 1.9)]
 	public delegate void MenuButtonCreatePopupFunc (Sit.MenuButton menu_button);
 	[CCode (cheader_filename = "sit/sit.h", instance_pos = 1.9)]

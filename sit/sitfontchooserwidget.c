@@ -56,7 +56,6 @@
 #include "sitfilterlistmodel.h"
 #include "sitflattenlistmodel.h"
 #include "sitslicelistmodel.h"
-#include "sitmaplistmodel.h"
 #include "sitlistitem.h"
 #include "sitsignallistitemfactory.h"
 #include "sitstringlist.h"

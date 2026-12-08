@@ -1309,7 +1309,10 @@ Lets start with the template.
               </object>
             </child>
             <child>
-              <object class="SitFontButton" id="font">
+              <object class="SitFontDialogButton" id="font">
+                <property name="dialog">
+                  <object class="SitFontDialog"/>
+                </property>
                 <layout>
                   <property name="column">1</property>
                   <property name="row">0</property>

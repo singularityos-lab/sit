@@ -30,7 +30,6 @@ tests = [
   { 'name': 'sitmotion' },
   { 'name': 'sitasync' },
   { 'name': 'sitsort' },
-  { 'name': 'sitdirlist' },
   { 'name': 'sitwidget' },
   { 'name': 'sitwindow' },
   {
@@ -63,7 +62,6 @@ tests = [
   { 'name': 'listbox' },
   { 'name': 'listlistmodel' },
   { 'name': 'main' },
-  { 'name': 'maplistmodel' },
   { 'name': 'mediafile' },
   { 'name': 'misc' },
   { 'name': 'multiselection' },

@@ -1,9 +1,8 @@
 /* Pickers and Launchers
- * #Keywords: SitColorDialog, SitFontDialog, SitFileDialog, SitPrintDialog, SitFileLauncher, SitUriLauncher
+ * #Keywords: SitColorDialog, SitFontDialog, SitFileDialog, SitFileLauncher, SitUriLauncher
  *
  * The dialogs are mainly intended for use in preference dialogs.
- * They allow to select colors, fonts and files. There is also a
- * print dialog.
+ * They allow to select colors, fonts and files.
  *
  * The launchers let you open files or URIs in applications that
  * can handle them.
@@ -13,13 +12,11 @@
 
 static SitWidget *app_picker;
 static SitWidget *open_folder_button;
-static SitWidget *print_button;
 
 static void
 set_file (GFile    *file,
           gpointer  data)
 {
-  GFileInfo *info;
   char *name;
 
   if (!file)
@@ -39,13 +36,6 @@ set_file (GFile    *file,
   g_object_set_data_full (G_OBJECT (app_picker), "file", g_object_ref (file), g_object_unref);
   sit_widget_set_sensitive (open_folder_button, TRUE);
   g_object_set_data_full (G_OBJECT (open_folder_button), "file", g_object_ref (file), g_object_unref);
-
-  info = g_file_query_info (file, "standard::content-type", 0, NULL, NULL);
-  if (strcmp (g_file_info_get_content_type (info), "application/pdf") == 0)
-    {
-      sit_widget_set_sensitive (print_button, TRUE);
-      g_object_set_data_full (G_OBJECT (print_button), "file", g_object_ref (file), g_object_unref);
-    }
 }
 
 static void
@@ -64,8 +54,6 @@ file_opened (GObject *source,
       g_error_free (error);
       sit_widget_set_sensitive (app_picker, FALSE);
       g_object_set_data (G_OBJECT (app_picker), "file", NULL);
-      sit_widget_set_sensitive (print_button, FALSE);
-      g_object_set_data (G_OBJECT (print_button), "file", NULL);
     }
 
   set_file (file, data);
@@ -161,53 +149,6 @@ open_folder (SitButton *picker)
   sit_file_launcher_open_containing_folder (launcher, parent, NULL, open_folder_done, NULL);
 
   g_object_unref (launcher);
-}
-
-static void
-print_file_done (GObject      *source,
-                 GAsyncResult *result,
-                 gpointer      data)
-{
-  SitPrintDialog *dialog = SIT_PRINT_DIALOG (source);
-  GError *error = NULL;
-  GCancellable *cancellable;
-  unsigned int id;
-
-  cancellable = g_task_get_cancellable (G_TASK (result));
-  id = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (cancellable), "timeout"));
-  if (id)
-    g_source_remove (id);
-
-  if (!sit_print_dialog_print_file_finish (dialog, result, &error))
-    {
-      g_print ("%s\n", error->message);
-      g_error_free (error);
-    }
-}
-
-static void
-print_file (SitButton *picker)
-{
-  SitWindow *parent = SIT_WINDOW (sit_widget_get_root (SIT_WIDGET (picker)));
-  SitPrintDialog *dialog;
-  GCancellable *cancellable;
-  GFile *file;
-  unsigned int id;
-
-  file = G_FILE (g_object_get_data (G_OBJECT (picker), "file"));
-  dialog = sit_print_dialog_new ();
-
-  cancellable = g_cancellable_new ();
-
-  id = g_timeout_add_seconds_full (G_PRIORITY_DEFAULT,
-                                   20,
-                                   abort_mission, g_object_ref (cancellable), g_object_unref);
-  g_object_set_data (G_OBJECT (cancellable), "timeout", GUINT_TO_POINTER (id));
-
-  sit_print_dialog_print_file (dialog, parent, NULL, file, cancellable, print_file_done, NULL);
-
-  g_object_unref (cancellable);
-  g_object_unref (dialog);
 }
 
 static void
@@ -342,16 +283,6 @@ do_pickers (SitWidget *do_widget)
     sit_widget_set_sensitive (open_folder_button, FALSE);
     g_signal_connect (open_folder_button, "clicked", G_CALLBACK (open_folder), NULL);
     sit_box_append (SIT_BOX (picker), open_folder_button);
-
-    print_button = sit_button_new_from_icon_name ("printer-symbolic");
-    sit_widget_set_tooltip_text (print_button, "Print File");
-    sit_widget_set_sensitive (print_button, FALSE);
-    sit_accessible_update_property (SIT_ACCESSIBLE (print_button),
-                                    SIT_ACCESSIBLE_PROPERTY_LABEL, "Print File",
-                                    SIT_ACCESSIBLE_PROPERTY_HAS_POPUP, TRUE,
-                                    -1);
-    g_signal_connect (print_button, "clicked", G_CALLBACK (print_file), NULL);
-    sit_box_append (SIT_BOX (picker), print_button);
 
     sit_grid_attach (SIT_GRID (table), picker, 1, 2, 1, 1);
 

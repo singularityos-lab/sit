@@ -850,7 +850,6 @@ test_types (void)
     "  <object class=\"SitDialog\" id=\"dialog\"/>"
     "  <object class=\"SitDrawingArea\" id=\"drawingarea\"/>"
     "  <object class=\"SitEntry\" id=\"entry\"/>"
-    "  <object class=\"SitFontButton\" id=\"fontbutton\"/>"
     "  <object class=\"SitImage\" id=\"image\"/>"
     "  <object class=\"SitLabel\" id=\"label\"/>"
     "  <object class=\"SitListStore\" id=\"liststore\"/>"
@@ -2746,7 +2745,7 @@ test_expressions (void)
 </interface>\n"
 
 #define MY_TYPE_GTK_BOX (my_gtk_box_get_type ())
-G_DECLARE_FINAL_TYPE    (MyGtkBox, my_gtk_box, MY, SIT_BOX, SitWidget)
+G_DECLARE_FINAL_TYPE    (MyGtkBox, my_gtk_box, MY, GTK_BOX, SitWidget)
 
 struct _MyGtkBox
 {
@@ -2849,7 +2848,7 @@ test_child_dispose_order (void)
 </interface>\n"
 
 #define MY_TYPE_GTK_BUILDABLE (my_gtk_buildable_get_type ())
-G_DECLARE_FINAL_TYPE          (MyGtkBuildable, my_gtk_buildable, MY, SIT_BUILDABLE, SitWidget)
+G_DECLARE_FINAL_TYPE          (MyGtkBuildable, my_gtk_buildable, MY, GTK_BUILDABLE, SitWidget)
 
 struct _MyGtkBuildable
 {
