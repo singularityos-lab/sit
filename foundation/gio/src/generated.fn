@@ -1149,7 +1149,10 @@ fn SimpleActionFromNullable(pointer *void) SimpleAction {
 // `GSimpleActionGroup` is a hash table filled with [iface@Gio.Action] objects,
 // implementing the [iface@Gio.ActionGroup] and [iface@Gio.ActionMap]
 // interfaces.
-contract IsSimpleActionGroup extends gobject.IsObject, IsActionGroup, IsActionMap {
+contract IsSimpleActionGroup extends
+gobject.IsObject,
+IsActionGroup,
+IsActionMap {
 }
 
 // Holds one reference to a native SimpleActionGroup.

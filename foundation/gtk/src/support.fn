@@ -6,14 +6,14 @@ extern c fn nativeBufferBounds(
     buffer *void,
     start *TextIter,
     end *TextIter
-) void as gtk_text_buffer_get_bounds
+) void as sit_text_buffer_get_bounds
 
 extern c fn nativeBufferText(
     buffer *void,
     start *TextIter,
     end *TextIter,
     hidden i32
-) *u8 as gtk_text_buffer_get_text
+) *u8 as sit_text_buffer_get_text
 
 // Mirrors the native GtkTextIter storage.
 @layout(c)
@@ -62,7 +62,7 @@ fn TextBufferText(buffer IsTextBuffer) String {
     }
 }
 
-extern c fn nativeSettingsType() usize as gtk_settings_get_type
+extern c fn nativeSettingsType() usize as sit_settings_get_type
 
 extern c fn nativeClassRef(kind usize) *void as g_type_class_ref
 
@@ -87,12 +87,12 @@ extern c fn nativeAddTickCallback(
     callback extern c fn(*void, *void, *void) i32,
     data *void,
     destroy extern c fn(*void) void
-) u32 as gtk_widget_add_tick_callback
+) u32 as sit_widget_add_tick_callback
 
 extern c fn nativeRemoveTickCallback(
     widget *void,
     id u32
-) void as gtk_widget_remove_tick_callback
+) void as sit_widget_remove_tick_callback
 
 // Runs callback at every frame of the widget's frame clock until it returns
 // false or is removed, and returns its id. destroy receives data once the

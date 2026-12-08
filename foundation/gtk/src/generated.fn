@@ -48,13 +48,16 @@ fn AlignFrom(value i32) Align {
 }
 
 // A high-level API for writing applications.
-contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActionMap {
+contract IsApplication extends
+gio.IsApplication,
+gio.IsActionGroup,
+gio.IsActionMap {
 
     // Adds a window to the application.
     fn AddWindow(self, window IsWindow) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkApplicationAddWindow(self.Pointer(), window.Pointer())
+            nativeSitApplicationAddWindow(self.Pointer(), window.Pointer())
         }
     }
 
@@ -62,7 +65,7 @@ contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActio
     fn GetActiveWindow(self) Option<Window> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkApplicationGetActiveWindow(self.Pointer())
+            const raw = nativeSitApplicationGetActiveWindow(self.Pointer())
             return WindowFromOptional(raw, false)
         }
     }
@@ -71,7 +74,7 @@ contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActio
     fn RemoveWindow(self, window IsWindow) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkApplicationRemoveWindow(self.Pointer(), window.Pointer())
+            nativeSitApplicationRemoveWindow(self.Pointer(), window.Pointer())
         }
     }
 
@@ -79,7 +82,7 @@ contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActio
     fn SetMenubar(self, menubar gio.IsMenuModel) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkApplicationSetMenubar(self.Pointer(), menubar.Pointer())
+            nativeSitApplicationSetMenubar(self.Pointer(), menubar.Pointer())
         }
     }
 
@@ -87,7 +90,7 @@ contract IsApplication extends gio.IsApplication, gio.IsActionGroup, gio.IsActio
     fn UnsetMenubar(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkApplicationSetMenubar(self.Pointer(), null<*void>())
+            nativeSitApplicationSetMenubar(self.Pointer(), null<*void>())
         }
     }
 }
@@ -138,14 +141,19 @@ fn ApplicationFromNullable(pointer *void) Application {
     ApplicationFrom(pointer, false)
 }
 
-// A `GtkWindow` subclass that integrates with `GtkApplication`.
-contract IsApplicationWindow extends IsWindow, gio.IsActionGroup, gio.IsActionMap, IsNative, IsRoot {
+// A `SitWindow` subclass that integrates with `SitApplication`.
+contract IsApplicationWindow extends
+IsWindow,
+gio.IsActionGroup,
+gio.IsActionMap,
+IsNative,
+IsRoot {
 
     // Returns the unique ID of the window.
     fn GetId(self) u32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkApplicationWindowGetId(self.Pointer())
+            const raw = nativeSitApplicationWindowGetId(self.Pointer())
             return raw
         }
     }
@@ -155,7 +163,7 @@ contract IsApplicationWindow extends IsWindow, gio.IsActionGroup, gio.IsActionMa
     fn SetShowMenubar(self, showMenubar bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkApplicationWindowSetShowMenubar(
+            nativeSitApplicationWindowSetShowMenubar(
                 self.Pointer(),
                 glib.FromBool(showMenubar)
             )
@@ -219,7 +227,7 @@ contract IsBox extends IsWidget {
     fn Append(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxAppend(self.Pointer(), child.Pointer())
+            nativeSitBoxAppend(self.Pointer(), child.Pointer())
         }
     }
 
@@ -227,7 +235,7 @@ contract IsBox extends IsWidget {
     fn InsertChildAfter(self, child IsWidget, sibling IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxInsertChildAfter(
+            nativeSitBoxInsertChildAfter(
                 self.Pointer(),
                 child.Pointer(),
                 sibling.Pointer()
@@ -239,7 +247,7 @@ contract IsBox extends IsWidget {
     fn Prepend(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxPrepend(self.Pointer(), child.Pointer())
+            nativeSitBoxPrepend(self.Pointer(), child.Pointer())
         }
     }
 
@@ -247,7 +255,7 @@ contract IsBox extends IsWidget {
     fn Remove(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxRemove(self.Pointer(), child.Pointer())
+            nativeSitBoxRemove(self.Pointer(), child.Pointer())
         }
     }
 
@@ -255,7 +263,7 @@ contract IsBox extends IsWidget {
     fn ReorderChildAfter(self, child IsWidget, sibling IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxReorderChildAfter(
+            nativeSitBoxReorderChildAfter(
                 self.Pointer(),
                 child.Pointer(),
                 sibling.Pointer()
@@ -267,7 +275,7 @@ contract IsBox extends IsWidget {
     fn SetHomogeneous(self, homogeneous bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxSetHomogeneous(
+            nativeSitBoxSetHomogeneous(
                 self.Pointer(),
                 glib.FromBool(homogeneous)
             )
@@ -278,7 +286,7 @@ contract IsBox extends IsWidget {
     fn SetSpacing(self, spacing i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkBoxSetSpacing(self.Pointer(), spacing)
+            nativeSitBoxSetSpacing(self.Pointer(), spacing)
         }
     }
 }
@@ -336,7 +344,7 @@ contract IsButton extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkButtonSetChild(self.Pointer(), child.Pointer())
+            nativeSitButtonSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -344,7 +352,7 @@ contract IsButton extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkButtonSetChild(self.Pointer(), null<*void>())
+            nativeSitButtonSetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -352,16 +360,16 @@ contract IsButton extends IsWidget {
     fn SetHasFrame(self, hasFrame bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkButtonSetHasFrame(self.Pointer(), glib.FromBool(hasFrame))
+            nativeSitButtonSetHasFrame(self.Pointer(), glib.FromBool(hasFrame))
         }
     }
 
-    // Adds a `GtkImage` with the given icon name as a child.
+    // Adds a `SitImage` with the given icon name as a child.
     fn SetIconName(self, iconName String) void {
         const iconNameText = glib.NewCText(iconName)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkButtonSetIconName(self.Pointer(), iconNameText.Pointer())
+            nativeSitButtonSetIconName(self.Pointer(), iconNameText.Pointer())
         }
     }
 
@@ -370,7 +378,7 @@ contract IsButton extends IsWidget {
         const labelText = glib.NewCText(label)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkButtonSetLabel(self.Pointer(), labelText.Pointer())
+            nativeSitButtonSetLabel(self.Pointer(), labelText.Pointer())
         }
     }
 
@@ -452,7 +460,7 @@ contract IsCenterBox extends IsWidget {
     fn SetCenterWidget(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetCenterWidget(self.Pointer(), child.Pointer())
+            nativeSitCenterBoxSetCenterWidget(self.Pointer(), child.Pointer())
         }
     }
 
@@ -460,7 +468,7 @@ contract IsCenterBox extends IsWidget {
     fn UnsetCenterWidget(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetCenterWidget(self.Pointer(), null<*void>())
+            nativeSitCenterBoxSetCenterWidget(self.Pointer(), null<*void>())
         }
     }
 
@@ -468,7 +476,7 @@ contract IsCenterBox extends IsWidget {
     fn SetEndWidget(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetEndWidget(self.Pointer(), child.Pointer())
+            nativeSitCenterBoxSetEndWidget(self.Pointer(), child.Pointer())
         }
     }
 
@@ -476,7 +484,7 @@ contract IsCenterBox extends IsWidget {
     fn UnsetEndWidget(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetEndWidget(self.Pointer(), null<*void>())
+            nativeSitCenterBoxSetEndWidget(self.Pointer(), null<*void>())
         }
     }
 
@@ -484,7 +492,7 @@ contract IsCenterBox extends IsWidget {
     fn SetStartWidget(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetStartWidget(self.Pointer(), child.Pointer())
+            nativeSitCenterBoxSetStartWidget(self.Pointer(), child.Pointer())
         }
     }
 
@@ -492,7 +500,7 @@ contract IsCenterBox extends IsWidget {
     fn UnsetStartWidget(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCenterBoxSetStartWidget(self.Pointer(), null<*void>())
+            nativeSitCenterBoxSetStartWidget(self.Pointer(), null<*void>())
         }
     }
 }
@@ -581,7 +589,7 @@ contract IsCssProvider extends gobject.IsObject, IsStyleProvider {
         const stringText = glib.NewCText(string)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkCssProviderLoadFromString(
+            nativeSitCssProviderLoadFromString(
                 self.Pointer(),
                 stringText.Pointer()
             )
@@ -638,27 +646,27 @@ fn CssProviderFromNullable(pointer *void) CssProvider {
 // An event controller to initiate Drag-And-Drop operations.
 contract IsDragSource extends IsGestureSingle {
 
-    // Sets the actions on the `GtkDragSource`.
+    // Sets the actions on the `SitDragSource`.
     fn SetActions(self, actions u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDragSourceSetActions(self.Pointer(), actions)
+            nativeSitDragSourceSetActions(self.Pointer(), actions)
         }
     }
 
-    // Sets a content provider on a `GtkDragSource`.
+    // Sets a content provider on a `SitDragSource`.
     fn SetContent(self, content gdk.IsContentProvider) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDragSourceSetContent(self.Pointer(), content.Pointer())
+            nativeSitDragSourceSetContent(self.Pointer(), content.Pointer())
         }
     }
 
-    // Sets a content provider on a `GtkDragSource`.
+    // Sets a content provider on a `SitDragSource`.
     fn UnsetContent(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDragSourceSetContent(self.Pointer(), null<*void>())
+            nativeSitDragSourceSetContent(self.Pointer(), null<*void>())
         }
     }
 
@@ -666,7 +674,7 @@ contract IsDragSource extends IsGestureSingle {
     fn SetIcon(self, paintable gdk.IsPaintable, hotX i32, hotY i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDragSourceSetIcon(
+            nativeSitDragSourceSetIcon(
                 self.Pointer(),
                 paintable.Pointer(),
                 hotX,
@@ -679,7 +687,7 @@ contract IsDragSource extends IsGestureSingle {
     fn UnsetIcon(self, hotX i32, hotY i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDragSourceSetIcon(
+            nativeSitDragSourceSetIcon(
                 self.Pointer(),
                 null<*void>(),
                 hotX,
@@ -788,7 +796,7 @@ contract IsDropTarget extends IsEventController {
     fn SetPreload(self, preload bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkDropTargetSetPreload(
+            nativeSitDropTargetSetPreload(
                 self.Pointer(),
                 glib.FromBool(preload)
             )
@@ -872,7 +880,7 @@ contract IsEditable extends gobject.IsObject {
     fn GetText(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkEditableGetText(self.Pointer())
+            const raw = nativeSitEditableGetText(self.Pointer())
             return glib.TextFromPointer(raw)
         }
     }
@@ -881,7 +889,7 @@ contract IsEditable extends gobject.IsObject {
     fn SelectRegion(self, startPos i32, endPos i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEditableSelectRegion(self.Pointer(), startPos, endPos)
+            nativeSitEditableSelectRegion(self.Pointer(), startPos, endPos)
         }
     }
 
@@ -889,7 +897,7 @@ contract IsEditable extends gobject.IsObject {
     fn SetMaxWidthChars(self, nChars i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEditableSetMaxWidthChars(self.Pointer(), nChars)
+            nativeSitEditableSetMaxWidthChars(self.Pointer(), nChars)
         }
     }
 
@@ -897,7 +905,7 @@ contract IsEditable extends gobject.IsObject {
     fn SetPosition(self, position i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEditableSetPosition(self.Pointer(), position)
+            nativeSitEditableSetPosition(self.Pointer(), position)
         }
     }
 
@@ -906,7 +914,7 @@ contract IsEditable extends gobject.IsObject {
         const textValueText = glib.NewCText(textValue)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEditableSetText(self.Pointer(), textValueText.Pointer())
+            nativeSitEditableSetText(self.Pointer(), textValueText.Pointer())
         }
     }
 
@@ -915,7 +923,7 @@ contract IsEditable extends gobject.IsObject {
     fn SetWidthChars(self, nChars i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEditableSetWidthChars(self.Pointer(), nChars)
+            nativeSitEditableSetWidthChars(self.Pointer(), nChars)
         }
     }
 
@@ -996,7 +1004,7 @@ contract IsEntry extends IsWidget, IsEditable {
     fn SetHasFrame(self, setting bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEntrySetHasFrame(self.Pointer(), glib.FromBool(setting))
+            nativeSitEntrySetHasFrame(self.Pointer(), glib.FromBool(setting))
         }
     }
 
@@ -1005,7 +1013,7 @@ contract IsEntry extends IsWidget, IsEditable {
     fn SetInputPurpose(self, purpose InputPurpose) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEntrySetInputPurpose(
+            nativeSitEntrySetInputPurpose(
                 self.Pointer(),
                 InputPurposeValue(purpose)
             )
@@ -1017,7 +1025,7 @@ contract IsEntry extends IsWidget, IsEditable {
         const textValueText = glib.NewCTextOrNull(textValue)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEntrySetPlaceholderText(
+            nativeSitEntrySetPlaceholderText(
                 self.Pointer(),
                 textValueText.Pointer()
             )
@@ -1028,7 +1036,7 @@ contract IsEntry extends IsWidget, IsEditable {
     fn SetVisibility(self, visible bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEntrySetVisibility(self.Pointer(), glib.FromBool(visible))
+            nativeSitEntrySetVisibility(self.Pointer(), glib.FromBool(visible))
         }
     }
 
@@ -1109,7 +1117,7 @@ contract IsEventController extends gobject.IsObject {
     fn SetPropagationPhase(self, phase PropagationPhase) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkEventControllerSetPropagationPhase(
+            nativeSitEventControllerSetPropagationPhase(
                 self.Pointer(),
                 PropagationPhaseValue(phase)
             )
@@ -1517,7 +1525,7 @@ contract IsFileDialog extends gobject.IsObject {
         const callback3Native = $callback3.IntoNativeOnce()
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogOpen(
+            nativeSitFileDialogOpen(
                 self.Pointer(),
                 parent.Pointer(),
                 cancellable.Pointer(),
@@ -1527,7 +1535,7 @@ contract IsFileDialog extends gobject.IsObject {
         }
     }
 
-    // Finishes the [method@Gtk.FileDialog.open] call.
+    // Finishes the [method@Sit.FileDialog.open] call.
     fn OpenFinish(
         self,
         resultValue gio.IsAsyncResult
@@ -1535,7 +1543,7 @@ contract IsFileDialog extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             var error = null<*void>()
-            const raw = nativeGtkFileDialogOpenFinish(
+            const raw = nativeSitFileDialogOpenFinish(
                 self.Pointer(),
                 resultValue.Pointer(),
                 addressOf(error)
@@ -1568,7 +1576,7 @@ contract IsFileDialog extends gobject.IsObject {
         const callback3Native = $callback3.IntoNativeOnce()
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSave(
+            nativeSitFileDialogSave(
                 self.Pointer(),
                 parent.Pointer(),
                 cancellable.Pointer(),
@@ -1578,7 +1586,7 @@ contract IsFileDialog extends gobject.IsObject {
         }
     }
 
-    // Finishes the [method@Gtk.FileDialog.save] call.
+    // Finishes the [method@Sit.FileDialog.save] call.
     fn SaveFinish(
         self,
         resultValue gio.IsAsyncResult
@@ -1586,7 +1594,7 @@ contract IsFileDialog extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             var error = null<*void>()
-            const raw = nativeGtkFileDialogSaveFinish(
+            const raw = nativeSitFileDialogSaveFinish(
                 self.Pointer(),
                 resultValue.Pointer(),
                 addressOf(error)
@@ -1603,7 +1611,7 @@ contract IsFileDialog extends gobject.IsObject {
         const acceptLabelText = glib.NewCTextOrNull(acceptLabel)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSetAcceptLabel(
+            nativeSitFileDialogSetAcceptLabel(
                 self.Pointer(),
                 acceptLabelText.Pointer()
             )
@@ -1615,7 +1623,7 @@ contract IsFileDialog extends gobject.IsObject {
     fn SetDefaultFilter(self, filter IsFileFilter) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSetDefaultFilter(
+            nativeSitFileDialogSetDefaultFilter(
                 self.Pointer(),
                 filter.Pointer()
             )
@@ -1627,7 +1635,7 @@ contract IsFileDialog extends gobject.IsObject {
     fn UnsetDefaultFilter(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSetDefaultFilter(self.Pointer(), null<*void>())
+            nativeSitFileDialogSetDefaultFilter(self.Pointer(), null<*void>())
         }
     }
 
@@ -1636,7 +1644,7 @@ contract IsFileDialog extends gobject.IsObject {
         const nameText = glib.NewCTextOrNull(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSetInitialName(
+            nativeSitFileDialogSetInitialName(
                 self.Pointer(),
                 nameText.Pointer()
             )
@@ -1648,7 +1656,7 @@ contract IsFileDialog extends gobject.IsObject {
         const titleText = glib.NewCText(title)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileDialogSetTitle(self.Pointer(), titleText.Pointer())
+            nativeSitFileDialogSetTitle(self.Pointer(), titleText.Pointer())
         }
     }
 }
@@ -1709,7 +1717,7 @@ contract IsFileFilter {
         const mimeTypeText = glib.NewCText(mimeType)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileFilterAddMimeType(
+            nativeSitFileFilterAddMimeType(
                 self.Pointer(),
                 mimeTypeText.Pointer()
             )
@@ -1721,7 +1729,7 @@ contract IsFileFilter {
         const suffixText = glib.NewCText(suffix)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileFilterAddSuffix(self.Pointer(), suffixText.Pointer())
+            nativeSitFileFilterAddSuffix(self.Pointer(), suffixText.Pointer())
         }
     }
 
@@ -1730,7 +1738,7 @@ contract IsFileFilter {
         const nameText = glib.NewCTextOrNull(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkFileFilterSetName(self.Pointer(), nameText.Pointer())
+            nativeSitFileFilterSetName(self.Pointer(), nameText.Pointer())
         }
     }
 }
@@ -1788,7 +1796,7 @@ contract IsGesture extends IsEventController {
     fn GetDevice(self) Option<gdk.Device> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkGestureGetDevice(self.Pointer())
+            const raw = nativeSitGestureGetDevice(self.Pointer())
             return gdk.DeviceFromOptional(raw, false)
         }
     }
@@ -1798,7 +1806,7 @@ contract IsGesture extends IsEventController {
     fn SetState(self, state EventSequenceState) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkGestureSetState(
+            const raw = nativeSitGestureSetState(
                 self.Pointer(),
                 EventSequenceStateValue(state)
             )
@@ -2145,14 +2153,14 @@ fn GestureLongPressFromNullable(pointer *void) GestureLongPress {
     GestureLongPressFrom(pointer, false)
 }
 
-// A `GtkGesture` subclass optimized for singe-touch and mouse gestures.
+// A `SitGesture` subclass optimized for singe-touch and mouse gestures.
 contract IsGestureSingle extends IsGesture {
 
     // Sets the button number @gesture listens to.
     fn SetButton(self, button u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkGestureSingleSetButton(self.Pointer(), button)
+            nativeSitGestureSingleSetButton(self.Pointer(), button)
         }
     }
 }
@@ -2206,31 +2214,31 @@ fn GestureSingleFromNullable(pointer *void) GestureSingle {
 // Displays an image.
 contract IsImage extends IsWidget {
 
-    // Sets a `GtkImage` to show a named icon.
+    // Sets a `SitImage` to show a named icon.
     fn SetFromIconName(self, iconName String) void {
         const iconNameText = glib.NewCTextOrNull(iconName)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkImageSetFromIconName(
+            nativeSitImageSetFromIconName(
                 self.Pointer(),
                 iconNameText.Pointer()
             )
         }
     }
 
-    // Sets a `GtkImage` to show a `GdkPaintable`.
+    // Sets a `SitImage` to show a `GdkPaintable`.
     fn SetFromPaintable(self, paintable gdk.IsPaintable) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkImageSetFromPaintable(self.Pointer(), paintable.Pointer())
+            nativeSitImageSetFromPaintable(self.Pointer(), paintable.Pointer())
         }
     }
 
-    // Sets a `GtkImage` to show a `GdkPaintable`.
+    // Sets a `SitImage` to show a `GdkPaintable`.
     fn UnsetFromPaintable(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkImageSetFromPaintable(self.Pointer(), null<*void>())
+            nativeSitImageSetFromPaintable(self.Pointer(), null<*void>())
         }
     }
 
@@ -2238,7 +2246,7 @@ contract IsImage extends IsWidget {
     fn SetPixelSize(self, pixelSize i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkImageSetPixelSize(self.Pointer(), pixelSize)
+            nativeSitImageSetPixelSize(self.Pointer(), pixelSize)
         }
     }
 }
@@ -2388,7 +2396,7 @@ contract IsLabel extends IsWidget {
     fn GetText(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkLabelGetText(self.Pointer())
+            const raw = nativeSitLabelGetText(self.Pointer())
             return glib.TextFromPointer(raw)
         }
     }
@@ -2397,7 +2405,7 @@ contract IsLabel extends IsWidget {
     fn SetEllipsize(self, mode pango.EllipsizeMode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetEllipsize(
+            nativeSitLabelSetEllipsize(
                 self.Pointer(),
                 pango.EllipsizeModeValue(mode)
             )
@@ -2408,7 +2416,7 @@ contract IsLabel extends IsWidget {
     fn SetJustify(self, jtype Justification) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetJustify(self.Pointer(), JustificationValue(jtype))
+            nativeSitLabelSetJustify(self.Pointer(), JustificationValue(jtype))
         }
     }
 
@@ -2417,7 +2425,7 @@ contract IsLabel extends IsWidget {
         const strText = glib.NewCText(str)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetLabel(self.Pointer(), strText.Pointer())
+            nativeSitLabelSetLabel(self.Pointer(), strText.Pointer())
         }
     }
 
@@ -2426,7 +2434,7 @@ contract IsLabel extends IsWidget {
     fn SetLines(self, lines i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetLines(self.Pointer(), lines)
+            nativeSitLabelSetLines(self.Pointer(), lines)
         }
     }
 
@@ -2435,7 +2443,7 @@ contract IsLabel extends IsWidget {
         const strText = glib.NewCText(str)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetMarkup(self.Pointer(), strText.Pointer())
+            nativeSitLabelSetMarkup(self.Pointer(), strText.Pointer())
         }
     }
 
@@ -2443,7 +2451,7 @@ contract IsLabel extends IsWidget {
     fn SetMaxWidthChars(self, nChars i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetMaxWidthChars(self.Pointer(), nChars)
+            nativeSitLabelSetMaxWidthChars(self.Pointer(), nChars)
         }
     }
 
@@ -2451,7 +2459,7 @@ contract IsLabel extends IsWidget {
     fn SetNaturalWrapMode(self, wrapMode NaturalWrapMode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetNaturalWrapMode(
+            nativeSitLabelSetNaturalWrapMode(
                 self.Pointer(),
                 NaturalWrapModeValue(wrapMode)
             )
@@ -2462,7 +2470,7 @@ contract IsLabel extends IsWidget {
     fn SetSelectable(self, setting bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetSelectable(self.Pointer(), glib.FromBool(setting))
+            nativeSitLabelSetSelectable(self.Pointer(), glib.FromBool(setting))
         }
     }
 
@@ -2471,7 +2479,7 @@ contract IsLabel extends IsWidget {
         const strText = glib.NewCText(str)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetText(self.Pointer(), strText.Pointer())
+            nativeSitLabelSetText(self.Pointer(), strText.Pointer())
         }
     }
 
@@ -2479,7 +2487,7 @@ contract IsLabel extends IsWidget {
     fn SetUseMarkup(self, setting bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetUseMarkup(self.Pointer(), glib.FromBool(setting))
+            nativeSitLabelSetUseMarkup(self.Pointer(), glib.FromBool(setting))
         }
     }
 
@@ -2487,7 +2495,7 @@ contract IsLabel extends IsWidget {
     fn SetWidthChars(self, nChars i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetWidthChars(self.Pointer(), nChars)
+            nativeSitLabelSetWidthChars(self.Pointer(), nChars)
         }
     }
 
@@ -2495,7 +2503,7 @@ contract IsLabel extends IsWidget {
     fn SetWrap(self, wrap bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetWrap(self.Pointer(), glib.FromBool(wrap))
+            nativeSitLabelSetWrap(self.Pointer(), glib.FromBool(wrap))
         }
     }
 
@@ -2503,7 +2511,7 @@ contract IsLabel extends IsWidget {
     fn SetWrapMode(self, wrapMode pango.WrapMode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetWrapMode(
+            nativeSitLabelSetWrapMode(
                 self.Pointer(),
                 pango.WrapModeValue(wrapMode)
             )
@@ -2514,7 +2522,7 @@ contract IsLabel extends IsWidget {
     fn SetXalign(self, xalign f32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetXalign(self.Pointer(), xalign)
+            nativeSitLabelSetXalign(self.Pointer(), xalign)
         }
     }
 
@@ -2522,7 +2530,7 @@ contract IsLabel extends IsWidget {
     fn SetYalign(self, yalign f32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkLabelSetYalign(self.Pointer(), yalign)
+            nativeSitLabelSetYalign(self.Pointer(), yalign)
         }
     }
 }
@@ -2580,7 +2588,7 @@ contract IsListBox extends IsWidget {
     fn Append(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxAppend(self.Pointer(), child.Pointer())
+            nativeSitListBoxAppend(self.Pointer(), child.Pointer())
         }
     }
 
@@ -2588,7 +2596,7 @@ contract IsListBox extends IsWidget {
     fn GetRowAtIndex(self, index i32) Option<ListBoxRow> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkListBoxGetRowAtIndex(self.Pointer(), index)
+            const raw = nativeSitListBoxGetRowAtIndex(self.Pointer(), index)
             return ListBoxRowFromOptional(raw, false)
         }
     }
@@ -2597,7 +2605,7 @@ contract IsListBox extends IsWidget {
     fn GetSelectedRow(self) Option<ListBoxRow> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkListBoxGetSelectedRow(self.Pointer())
+            const raw = nativeSitListBoxGetSelectedRow(self.Pointer())
             return ListBoxRowFromOptional(raw, false)
         }
     }
@@ -2606,7 +2614,7 @@ contract IsListBox extends IsWidget {
     fn Remove(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRemove(self.Pointer(), child.Pointer())
+            nativeSitListBoxRemove(self.Pointer(), child.Pointer())
         }
     }
 
@@ -2614,7 +2622,7 @@ contract IsListBox extends IsWidget {
     fn RemoveAll(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRemoveAll(self.Pointer())
+            nativeSitListBoxRemoveAll(self.Pointer())
         }
     }
 
@@ -2622,7 +2630,7 @@ contract IsListBox extends IsWidget {
     fn SelectRow(self, row IsListBoxRow) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxSelectRow(self.Pointer(), row.Pointer())
+            nativeSitListBoxSelectRow(self.Pointer(), row.Pointer())
         }
     }
 
@@ -2631,7 +2639,7 @@ contract IsListBox extends IsWidget {
     fn SetActivateOnSingleClick(self, single bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxSetActivateOnSingleClick(
+            nativeSitListBoxSetActivateOnSingleClick(
                 self.Pointer(),
                 glib.FromBool(single)
             )
@@ -2654,7 +2662,7 @@ contract IsListBox extends IsWidget {
         const callback1Native = $callback1.IntoNative()
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxSetHeaderFunc(
+            nativeSitListBoxSetHeaderFunc(
                 self.Pointer(),
                 callback1Native.Function,
                 callback1Native.Data,
@@ -2667,7 +2675,7 @@ contract IsListBox extends IsWidget {
     fn SetSelectionMode(self, mode SelectionMode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxSetSelectionMode(
+            nativeSitListBoxSetSelectionMode(
                 self.Pointer(),
                 SelectionModeValue(mode)
             )
@@ -2678,7 +2686,7 @@ contract IsListBox extends IsWidget {
     fn UnselectAll(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxUnselectAll(self.Pointer())
+            nativeSitListBoxUnselectAll(self.Pointer())
         }
     }
 
@@ -2776,33 +2784,33 @@ fn ListBoxFromNullable(pointer *void) ListBox {
     ListBoxFrom(pointer, false)
 }
 
-// The kind of widget that can be added to a `GtkListBox`.
+// The kind of widget that can be added to a `SitListBox`.
 contract IsListBoxRow extends IsWidget {
 
     // Returns the current header of the @row.
     fn GetHeader(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkListBoxRowGetHeader(self.Pointer())
+            const raw = nativeSitListBoxRowGetHeader(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
 
-    // Gets the current index of the @row in its `GtkListBox` container.
+    // Gets the current index of the @row in its `SitListBox` container.
     fn GetIndex(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkListBoxRowGetIndex(self.Pointer())
+            const raw = nativeSitListBoxRowGetIndex(self.Pointer())
             return raw
         }
     }
 
-    // Returns whether the child is currently selected in its `GtkListBox`
+    // Returns whether the child is currently selected in its `SitListBox`
     // container.
     fn IsSelected(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkListBoxRowIsSelected(self.Pointer())
+            const raw = nativeSitListBoxRowIsSelected(self.Pointer())
             return raw != 0
         }
     }
@@ -2811,7 +2819,7 @@ contract IsListBoxRow extends IsWidget {
     fn SetActivatable(self, activatable bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetActivatable(
+            nativeSitListBoxRowSetActivatable(
                 self.Pointer(),
                 glib.FromBool(activatable)
             )
@@ -2822,7 +2830,7 @@ contract IsListBoxRow extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetChild(self.Pointer(), child.Pointer())
+            nativeSitListBoxRowSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -2830,7 +2838,7 @@ contract IsListBoxRow extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetChild(self.Pointer(), null<*void>())
+            nativeSitListBoxRowSetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -2838,7 +2846,7 @@ contract IsListBoxRow extends IsWidget {
     fn SetHeader(self, header IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetHeader(self.Pointer(), header.Pointer())
+            nativeSitListBoxRowSetHeader(self.Pointer(), header.Pointer())
         }
     }
 
@@ -2846,7 +2854,7 @@ contract IsListBoxRow extends IsWidget {
     fn UnsetHeader(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetHeader(self.Pointer(), null<*void>())
+            nativeSitListBoxRowSetHeader(self.Pointer(), null<*void>())
         }
     }
 
@@ -2854,7 +2862,7 @@ contract IsListBoxRow extends IsWidget {
     fn SetSelectable(self, selectable bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkListBoxRowSetSelectable(
+            nativeSitListBoxRowSetSelectable(
                 self.Pointer(),
                 glib.FromBool(selectable)
             )
@@ -2911,11 +2919,11 @@ fn ListBoxRowFromNullable(pointer *void) ListBoxRow {
 // An interface for widgets that have their own [class@Gdk.Surface].
 contract IsNative extends gobject.IsObject {
 
-    // Returns the surface of this `GtkNative`.
+    // Returns the surface of this `SitNative`.
     fn GetSurface(self) Option<gdk.Surface> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkNativeGetSurface(self.Pointer())
+            const raw = nativeSitNativeGetSurface(self.Pointer())
             return gdk.SurfaceFromOptional(raw, false)
         }
     }
@@ -3044,7 +3052,7 @@ contract IsOverlay extends IsWidget {
     fn AddOverlay(self, widget IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlayAddOverlay(self.Pointer(), widget.Pointer())
+            nativeSitOverlayAddOverlay(self.Pointer(), widget.Pointer())
         }
     }
 
@@ -3052,16 +3060,16 @@ contract IsOverlay extends IsWidget {
     fn GetChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkOverlayGetChild(self.Pointer())
+            const raw = nativeSitOverlayGetChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
 
-    // Removes an overlay that was added with gtk_overlay_add_overlay().
+    // Removes an overlay that was added with sit_overlay_add_overlay().
     fn RemoveOverlay(self, widget IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlayRemoveOverlay(self.Pointer(), widget.Pointer())
+            nativeSitOverlayRemoveOverlay(self.Pointer(), widget.Pointer())
         }
     }
 
@@ -3069,7 +3077,7 @@ contract IsOverlay extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlaySetChild(self.Pointer(), child.Pointer())
+            nativeSitOverlaySetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3077,7 +3085,7 @@ contract IsOverlay extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlaySetChild(self.Pointer(), null<*void>())
+            nativeSitOverlaySetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -3085,7 +3093,7 @@ contract IsOverlay extends IsWidget {
     fn SetClipOverlay(self, widget IsWidget, clipOverlay bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlaySetClipOverlay(
+            nativeSitOverlaySetClipOverlay(
                 self.Pointer(),
                 widget.Pointer(),
                 glib.FromBool(clipOverlay)
@@ -3097,7 +3105,7 @@ contract IsOverlay extends IsWidget {
     fn SetMeasureOverlay(self, widget IsWidget, measure bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkOverlaySetMeasureOverlay(
+            nativeSitOverlaySetMeasureOverlay(
                 self.Pointer(),
                 widget.Pointer(),
                 glib.FromBool(measure)
@@ -3155,11 +3163,11 @@ fn OverlayFromNullable(pointer *void) Overlay {
 // Arranges its children in two panes, horizontally or vertically.
 contract IsPaned extends IsWidget {
 
-    // Retrieves the end child of the given `GtkPaned`.
+    // Retrieves the end child of the given `SitPaned`.
     fn GetEndChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkPanedGetEndChild(self.Pointer())
+            const raw = nativeSitPanedGetEndChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -3168,16 +3176,16 @@ contract IsPaned extends IsWidget {
     fn GetPosition(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkPanedGetPosition(self.Pointer())
+            const raw = nativeSitPanedGetPosition(self.Pointer())
             return raw
         }
     }
 
-    // Retrieves the start child of the given `GtkPaned`.
+    // Retrieves the start child of the given `SitPaned`.
     fn GetStartChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkPanedGetStartChild(self.Pointer())
+            const raw = nativeSitPanedGetStartChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -3186,7 +3194,7 @@ contract IsPaned extends IsWidget {
     fn SetEndChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetEndChild(self.Pointer(), child.Pointer())
+            nativeSitPanedSetEndChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3194,7 +3202,7 @@ contract IsPaned extends IsWidget {
     fn UnsetEndChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetEndChild(self.Pointer(), null<*void>())
+            nativeSitPanedSetEndChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -3202,48 +3210,48 @@ contract IsPaned extends IsWidget {
     fn SetPosition(self, position i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetPosition(self.Pointer(), position)
+            nativeSitPanedSetPosition(self.Pointer(), position)
         }
     }
 
-    // Sets whether the [property@Gtk.Paned:end-child] can be resized.
+    // Sets whether the [property@Sit.Paned:end-child] can be resized.
     fn SetResizeEndChild(self, resize bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetResizeEndChild(
+            nativeSitPanedSetResizeEndChild(
                 self.Pointer(),
                 glib.FromBool(resize)
             )
         }
     }
 
-    // Sets whether the [property@Gtk.Paned:start-child] can be resized.
+    // Sets whether the [property@Sit.Paned:start-child] can be resized.
     fn SetResizeStartChild(self, resize bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetResizeStartChild(
+            nativeSitPanedSetResizeStartChild(
                 self.Pointer(),
                 glib.FromBool(resize)
             )
         }
     }
 
-    // Sets whether the [property@Gtk.Paned:end-child] can shrink.
+    // Sets whether the [property@Sit.Paned:end-child] can shrink.
     fn SetShrinkEndChild(self, resize bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetShrinkEndChild(
+            nativeSitPanedSetShrinkEndChild(
                 self.Pointer(),
                 glib.FromBool(resize)
             )
         }
     }
 
-    // Sets whether the [property@Gtk.Paned:start-child] can shrink.
+    // Sets whether the [property@Sit.Paned:start-child] can shrink.
     fn SetShrinkStartChild(self, resize bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetShrinkStartChild(
+            nativeSitPanedSetShrinkStartChild(
                 self.Pointer(),
                 glib.FromBool(resize)
             )
@@ -3254,7 +3262,7 @@ contract IsPaned extends IsWidget {
     fn SetStartChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetStartChild(self.Pointer(), child.Pointer())
+            nativeSitPanedSetStartChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3262,7 +3270,7 @@ contract IsPaned extends IsWidget {
     fn UnsetStartChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPanedSetStartChild(self.Pointer(), null<*void>())
+            nativeSitPanedSetStartChild(self.Pointer(), null<*void>())
         }
     }
 }
@@ -3321,7 +3329,7 @@ contract IsPasswordEntry extends IsWidget, IsEditable {
     fn SetShowPeekIcon(self, showPeekIcon bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPasswordEntrySetShowPeekIcon(
+            nativeSitPasswordEntrySetShowPeekIcon(
                 self.Pointer(),
                 glib.FromBool(showPeekIcon)
             )
@@ -3382,18 +3390,18 @@ contract IsPicture extends IsWidget {
     fn SetCanShrink(self, canShrink bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPictureSetCanShrink(
+            nativeSitPictureSetCanShrink(
                 self.Pointer(),
                 glib.FromBool(canShrink)
             )
         }
     }
 
-    // Sets how the content should be resized to fit the `GtkPicture`.
+    // Sets how the content should be resized to fit the `SitPicture`.
     fn SetContentFit(self, contentFit ContentFit) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPictureSetContentFit(
+            nativeSitPictureSetContentFit(
                 self.Pointer(),
                 ContentFitValue(contentFit)
             )
@@ -3485,7 +3493,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn Popdown(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverPopdown(self.Pointer())
+            nativeSitPopoverPopdown(self.Pointer())
         }
     }
 
@@ -3493,7 +3501,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn Popup(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverPopup(self.Pointer())
+            nativeSitPopoverPopup(self.Pointer())
         }
     }
 
@@ -3501,7 +3509,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn SetAutohide(self, autohide bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetAutohide(self.Pointer(), glib.FromBool(autohide))
+            nativeSitPopoverSetAutohide(self.Pointer(), glib.FromBool(autohide))
         }
     }
 
@@ -3509,7 +3517,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetChild(self.Pointer(), child.Pointer())
+            nativeSitPopoverSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3517,7 +3525,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetChild(self.Pointer(), null<*void>())
+            nativeSitPopoverSetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -3526,7 +3534,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn SetHasArrow(self, hasArrow bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetHasArrow(self.Pointer(), glib.FromBool(hasArrow))
+            nativeSitPopoverSetHasArrow(self.Pointer(), glib.FromBool(hasArrow))
         }
     }
 
@@ -3534,7 +3542,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn SetOffset(self, xOffset i32, yOffset i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetOffset(self.Pointer(), xOffset, yOffset)
+            nativeSitPopoverSetOffset(self.Pointer(), xOffset, yOffset)
         }
     }
 
@@ -3542,7 +3550,7 @@ contract IsPopover extends IsWidget, IsNative {
     fn SetPosition(self, position PositionType) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkPopoverSetPosition(
+            nativeSitPopoverSetPosition(
                 self.Pointer(),
                 PositionTypeValue(position)
             )
@@ -3619,7 +3627,7 @@ fn PopoverFromNullable(pointer *void) Popover {
     PopoverFrom(pointer, false)
 }
 
-// A subclass of `GtkPopover` that implements menu behavior.
+// A subclass of `SitPopover` that implements menu behavior.
 contract IsPopoverMenu extends IsPopover, IsNative {
 }
 
@@ -3736,7 +3744,7 @@ contract IsRevealer extends IsWidget {
     fn GetRevealChild(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkRevealerGetRevealChild(self.Pointer())
+            const raw = nativeSitRevealerGetRevealChild(self.Pointer())
             return raw != 0
         }
     }
@@ -3745,7 +3753,7 @@ contract IsRevealer extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkRevealerSetChild(self.Pointer(), child.Pointer())
+            nativeSitRevealerSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3753,15 +3761,15 @@ contract IsRevealer extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkRevealerSetChild(self.Pointer(), null<*void>())
+            nativeSitRevealerSetChild(self.Pointer(), null<*void>())
         }
     }
 
-    // Tells the `GtkRevealer` to reveal or conceal its child.
+    // Tells the `SitRevealer` to reveal or conceal its child.
     fn SetRevealChild(self, revealChild bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkRevealerSetRevealChild(
+            nativeSitRevealerSetRevealChild(
                 self.Pointer(),
                 glib.FromBool(revealChild)
             )
@@ -3772,7 +3780,7 @@ contract IsRevealer extends IsWidget {
     fn SetTransitionDuration(self, duration u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkRevealerSetTransitionDuration(self.Pointer(), duration)
+            nativeSitRevealerSetTransitionDuration(self.Pointer(), duration)
         }
     }
 
@@ -3781,7 +3789,7 @@ contract IsRevealer extends IsWidget {
     fn SetTransitionType(self, transition RevealerTransitionType) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkRevealerSetTransitionType(
+            nativeSitRevealerSetTransitionType(
                 self.Pointer(),
                 RevealerTransitionTypeValue(transition)
             )
@@ -3836,7 +3844,7 @@ fn RevealerFromNullable(pointer *void) Revealer {
 }
 
 // These enumeration values describe the possible transitions when the child of
-// a `GtkRevealer` widget is shown or hidden.
+// a `SitRevealer` widget is shown or hidden.
 enum RevealerTransitionType {
     // The None value.
     None
@@ -3971,7 +3979,7 @@ contract IsScrolledWindow extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetChild(self.Pointer(), child.Pointer())
+            nativeSitScrolledWindowSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -3979,7 +3987,7 @@ contract IsScrolledWindow extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetChild(self.Pointer(), null<*void>())
+            nativeSitScrolledWindowSetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -3987,7 +3995,7 @@ contract IsScrolledWindow extends IsWidget {
     fn SetMaxContentHeight(self, height i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetMaxContentHeight(self.Pointer(), height)
+            nativeSitScrolledWindowSetMaxContentHeight(self.Pointer(), height)
         }
     }
 
@@ -3999,7 +4007,7 @@ contract IsScrolledWindow extends IsWidget {
     ) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetPolicy(
+            nativeSitScrolledWindowSetPolicy(
                 self.Pointer(),
                 PolicyTypeValue(hscrollbarPolicy),
                 PolicyTypeValue(vscrollbarPolicy)
@@ -4012,7 +4020,7 @@ contract IsScrolledWindow extends IsWidget {
     fn SetPropagateNaturalHeight(self, propagate bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetPropagateNaturalHeight(
+            nativeSitScrolledWindowSetPropagateNaturalHeight(
                 self.Pointer(),
                 glib.FromBool(propagate)
             )
@@ -4024,7 +4032,7 @@ contract IsScrolledWindow extends IsWidget {
     fn SetPropagateNaturalWidth(self, propagate bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkScrolledWindowSetPropagateNaturalWidth(
+            nativeSitScrolledWindowSetPropagateNaturalWidth(
                 self.Pointer(),
                 glib.FromBool(propagate)
             )
@@ -4086,7 +4094,7 @@ contract IsSearchEntry extends IsWidget, IsEditable {
         const textValueText = glib.NewCTextOrNull(textValue)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkSearchEntrySetPlaceholderText(
+            nativeSitSearchEntrySetPlaceholderText(
                 self.Pointer(),
                 textValueText.Pointer()
             )
@@ -4346,7 +4354,7 @@ contract IsSpinButton extends IsWidget, IsEditable {
     fn GetValue(self) f64 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkSpinButtonGetValue(self.Pointer())
+            const raw = nativeSitSpinButtonGetValue(self.Pointer())
             return raw
         }
     }
@@ -4355,7 +4363,7 @@ contract IsSpinButton extends IsWidget, IsEditable {
     fn SetDigits(self, digits u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkSpinButtonSetDigits(self.Pointer(), digits)
+            nativeSitSpinButtonSetDigits(self.Pointer(), digits)
         }
     }
 
@@ -4363,7 +4371,7 @@ contract IsSpinButton extends IsWidget, IsEditable {
     fn SetValue(self, valueValue f64) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkSpinButtonSetValue(self.Pointer(), valueValue)
+            nativeSitSpinButtonSetValue(self.Pointer(), valueValue)
         }
     }
 
@@ -4445,7 +4453,7 @@ contract IsStack extends IsWidget {
         const nameText = glib.NewCTextOrNull(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkStackAddNamed(
+            const raw = nativeSitStackAddNamed(
                 self.Pointer(),
                 child.Pointer(),
                 nameText.Pointer()
@@ -4458,7 +4466,7 @@ contract IsStack extends IsWidget {
     fn GetVisibleChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkStackGetVisibleChild(self.Pointer())
+            const raw = nativeSitStackGetVisibleChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -4467,7 +4475,7 @@ contract IsStack extends IsWidget {
     fn GetVisibleChildName(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkStackGetVisibleChildName(self.Pointer())
+            const raw = nativeSitStackGetVisibleChildName(self.Pointer())
             return glib.TextFromPointer(raw)
         }
     }
@@ -4476,15 +4484,15 @@ contract IsStack extends IsWidget {
     fn Remove(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackRemove(self.Pointer(), child.Pointer())
+            nativeSitStackRemove(self.Pointer(), child.Pointer())
         }
     }
 
-    // Sets the `GtkStack` to be horizontally homogeneous or not.
+    // Sets the `SitStack` to be horizontally homogeneous or not.
     fn SetHhomogeneous(self, hhomogeneous bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetHhomogeneous(
+            nativeSitStackSetHhomogeneous(
                 self.Pointer(),
                 glib.FromBool(hhomogeneous)
             )
@@ -4495,7 +4503,7 @@ contract IsStack extends IsWidget {
     fn SetTransitionDuration(self, duration u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetTransitionDuration(self.Pointer(), duration)
+            nativeSitStackSetTransitionDuration(self.Pointer(), duration)
         }
     }
 
@@ -4504,18 +4512,18 @@ contract IsStack extends IsWidget {
     fn SetTransitionType(self, transition StackTransitionType) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetTransitionType(
+            nativeSitStackSetTransitionType(
                 self.Pointer(),
                 StackTransitionTypeValue(transition)
             )
         }
     }
 
-    // Sets the `GtkStack` to be vertically homogeneous or not.
+    // Sets the `SitStack` to be vertically homogeneous or not.
     fn SetVhomogeneous(self, vhomogeneous bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetVhomogeneous(
+            nativeSitStackSetVhomogeneous(
                 self.Pointer(),
                 glib.FromBool(vhomogeneous)
             )
@@ -4526,7 +4534,7 @@ contract IsStack extends IsWidget {
     fn SetVisibleChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetVisibleChild(self.Pointer(), child.Pointer())
+            nativeSitStackSetVisibleChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -4535,7 +4543,7 @@ contract IsStack extends IsWidget {
         const nameText = glib.NewCText(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkStackSetVisibleChildName(
+            nativeSitStackSetVisibleChildName(
                 self.Pointer(),
                 nameText.Pointer()
             )
@@ -4589,7 +4597,7 @@ fn StackFromNullable(pointer *void) Stack {
     StackFrom(pointer, false)
 }
 
-// An auxiliary class used by `GtkStack`.
+// An auxiliary class used by `SitStack`.
 contract IsStackPage extends gobject.IsObject {
 }
 
@@ -4639,7 +4647,7 @@ fn StackPageFromNullable(pointer *void) StackPage {
     StackPageFrom(pointer, false)
 }
 
-// Possible transitions between pages in a `GtkStack` widget.
+// Possible transitions between pages in a `SitStack` widget.
 enum StackTransitionType {
     // The None value.
     None
@@ -4757,7 +4765,7 @@ fn stackTransitionTypeFrom4(value i32) StackTransitionType {
     .None
 }
 
-// `GtkStyleContext` stores styling information affecting a widget.
+// `SitStyleContext` stores styling information affecting a widget.
 contract IsStyleContext extends gobject.IsObject {
 }
 
@@ -4807,7 +4815,7 @@ fn StyleContextFromNullable(pointer *void) StyleContext {
     StyleContextFrom(pointer, false)
 }
 
-// An interface for style information used by [class@Gtk.StyleContext].
+// An interface for style information used by [class@Sit.StyleContext].
 contract IsStyleProvider extends gobject.IsObject {
 }
 
@@ -4857,7 +4865,7 @@ fn StyleProviderFromNullable(pointer *void) StyleProvider {
     StyleProviderFrom(pointer, false)
 }
 
-// Stores text and attributes for display in a `GtkTextView`.
+// Stores text and attributes for display in a `SitTextView`.
 contract IsTextBuffer extends gobject.IsObject {
 
     // Deletes current contents of @buffer, and inserts @text instead.
@@ -4865,7 +4873,7 @@ contract IsTextBuffer extends gobject.IsObject {
         const textValueText = glib.NewCText(textValue)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextBufferSetText(
+            nativeSitTextBufferSetText(
                 self.Pointer(),
                 textValueText.Pointer(),
                 len
@@ -4920,14 +4928,14 @@ fn TextBufferFromNullable(pointer *void) TextBuffer {
     TextBufferFrom(pointer, false)
 }
 
-// Displays the contents of a [class@Gtk.TextBuffer].
+// Displays the contents of a [class@Sit.TextBuffer].
 contract IsTextView extends IsWidget {
 
-    // Returns the `GtkTextBuffer` being displayed by this text view.
+    // Returns the `SitTextBuffer` being displayed by this text view.
     fn GetBuffer(self) TextBuffer {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkTextViewGetBuffer(self.Pointer())
+            const raw = nativeSitTextViewGetBuffer(self.Pointer())
             return TextBufferFrom(raw, false)
         }
     }
@@ -4937,7 +4945,7 @@ contract IsTextView extends IsWidget {
     fn SetAcceptsTab(self, acceptsTab bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetAcceptsTab(
+            nativeSitTextViewSetAcceptsTab(
                 self.Pointer(),
                 glib.FromBool(acceptsTab)
             )
@@ -4948,7 +4956,7 @@ contract IsTextView extends IsWidget {
     fn SetBottomMargin(self, bottomMargin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetBottomMargin(self.Pointer(), bottomMargin)
+            nativeSitTextViewSetBottomMargin(self.Pointer(), bottomMargin)
         }
     }
 
@@ -4956,7 +4964,7 @@ contract IsTextView extends IsWidget {
     fn SetLeftMargin(self, leftMargin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetLeftMargin(self.Pointer(), leftMargin)
+            nativeSitTextViewSetLeftMargin(self.Pointer(), leftMargin)
         }
     }
 
@@ -4964,7 +4972,7 @@ contract IsTextView extends IsWidget {
     fn SetRightMargin(self, rightMargin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetRightMargin(self.Pointer(), rightMargin)
+            nativeSitTextViewSetRightMargin(self.Pointer(), rightMargin)
         }
     }
 
@@ -4972,7 +4980,7 @@ contract IsTextView extends IsWidget {
     fn SetTopMargin(self, topMargin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetTopMargin(self.Pointer(), topMargin)
+            nativeSitTextViewSetTopMargin(self.Pointer(), topMargin)
         }
     }
 
@@ -4980,7 +4988,7 @@ contract IsTextView extends IsWidget {
     fn SetWrapMode(self, wrapMode WrapMode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkTextViewSetWrapMode(
+            nativeSitTextViewSetWrapMode(
                 self.Pointer(),
                 WrapModeValue(wrapMode)
             )
@@ -5058,7 +5066,7 @@ contract IsUriLauncher extends gobject.IsObject {
         const callback3Native = $callback3.IntoNativeOnce()
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkUriLauncherLaunch(
+            nativeSitUriLauncherLaunch(
                 self.Pointer(),
                 parent.Pointer(),
                 cancellable.Pointer(),
@@ -5068,7 +5076,7 @@ contract IsUriLauncher extends gobject.IsObject {
         }
     }
 
-    // Finishes the [method@Gtk.UriLauncher.launch] call and returns the result.
+    // Finishes the [method@Sit.UriLauncher.launch] call and returns the result.
     fn LaunchFinish(
         self,
         resultValue gio.IsAsyncResult
@@ -5076,7 +5084,7 @@ contract IsUriLauncher extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             var error = null<*void>()
-            const raw = nativeGtkUriLauncherLaunchFinish(
+            const raw = nativeSitUriLauncherLaunchFinish(
                 self.Pointer(),
                 resultValue.Pointer(),
                 addressOf(error)
@@ -5142,7 +5150,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn AddController(self, controller IsEventController) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetAddController(
+            nativeSitWidgetAddController(
                 self.Pointer(),
                 gobject.Ref(controller.Pointer())
             )
@@ -5154,7 +5162,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const cssClassText = glib.NewCText(cssClass)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetAddCssClass(self.Pointer(), cssClassText.Pointer())
+            nativeSitWidgetAddCssClass(self.Pointer(), cssClassText.Pointer())
         }
     }
 
@@ -5162,7 +5170,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetAllocatedWidth(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetAllocatedWidth(self.Pointer())
+            const raw = nativeSitWidgetGetAllocatedWidth(self.Pointer())
             return raw
         }
     }
@@ -5171,16 +5179,16 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetAncestor(self, widgetType usize) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetAncestor(self.Pointer(), widgetType)
+            const raw = nativeSitWidgetGetAncestor(self.Pointer(), widgetType)
             return WidgetFromOptional(raw, false)
         }
     }
 
-    // Gets the value set with [method@Gtk.Widget.set_child_visible].
+    // Gets the value set with [method@Sit.Widget.set_child_visible].
     fn GetChildVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetChildVisible(self.Pointer())
+            const raw = nativeSitWidgetGetChildVisible(self.Pointer())
             return raw != 0
         }
     }
@@ -5189,7 +5197,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetClipboard(self) gdk.Clipboard {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetClipboard(self.Pointer())
+            const raw = nativeSitWidgetGetClipboard(self.Pointer())
             return gdk.ClipboardFrom(raw, false)
         }
     }
@@ -5198,7 +5206,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetDisplay(self) gdk.Display {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetDisplay(self.Pointer())
+            const raw = nativeSitWidgetGetDisplay(self.Pointer())
             return gdk.DisplayFrom(raw, false)
         }
     }
@@ -5207,7 +5215,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetFirstChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetFirstChild(self.Pointer())
+            const raw = nativeSitWidgetGetFirstChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5216,7 +5224,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetFocusChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetFocusChild(self.Pointer())
+            const raw = nativeSitWidgetGetFocusChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5225,7 +5233,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetHeight(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetHeight(self.Pointer())
+            const raw = nativeSitWidgetGetHeight(self.Pointer())
             return raw
         }
     }
@@ -5234,7 +5242,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetLastChild(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetLastChild(self.Pointer())
+            const raw = nativeSitWidgetGetLastChild(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5243,7 +5251,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetMapped(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetMapped(self.Pointer())
+            const raw = nativeSitWidgetGetMapped(self.Pointer())
             return raw != 0
         }
     }
@@ -5252,7 +5260,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetMarginStart(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetMarginStart(self.Pointer())
+            const raw = nativeSitWidgetGetMarginStart(self.Pointer())
             return raw
         }
     }
@@ -5261,7 +5269,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetMarginTop(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetMarginTop(self.Pointer())
+            const raw = nativeSitWidgetGetMarginTop(self.Pointer())
             return raw
         }
     }
@@ -5270,16 +5278,16 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetName(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetName(self.Pointer())
+            const raw = nativeSitWidgetGetName(self.Pointer())
             return glib.TextFromPointer(raw)
         }
     }
 
-    // Returns the nearest `GtkNative` ancestor of the widget.
+    // Returns the nearest `SitNative` ancestor of the widget.
     fn GetNative(self) Option<Native> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetNative(self.Pointer())
+            const raw = nativeSitWidgetGetNative(self.Pointer())
             return NativeFromOptional(raw, false)
         }
     }
@@ -5288,7 +5296,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetNextSibling(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetNextSibling(self.Pointer())
+            const raw = nativeSitWidgetGetNextSibling(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5297,7 +5305,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetParent(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetParent(self.Pointer())
+            const raw = nativeSitWidgetGetParent(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5306,16 +5314,16 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetPrevSibling(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetPrevSibling(self.Pointer())
+            const raw = nativeSitWidgetGetPrevSibling(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
 
-    // Returns the `GtkRoot` widget of the widget.
+    // Returns the `SitRoot` widget of the widget.
     fn GetRoot(self) Option<Root> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetRoot(self.Pointer())
+            const raw = nativeSitWidgetGetRoot(self.Pointer())
             return RootFromOptional(raw, false)
         }
     }
@@ -5324,7 +5332,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetVisible(self.Pointer())
+            const raw = nativeSitWidgetGetVisible(self.Pointer())
             return raw != 0
         }
     }
@@ -5333,7 +5341,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GetWidth(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGetWidth(self.Pointer())
+            const raw = nativeSitWidgetGetWidth(self.Pointer())
             return raw
         }
     }
@@ -5343,7 +5351,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn GrabFocus(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetGrabFocus(self.Pointer())
+            const raw = nativeSitWidgetGrabFocus(self.Pointer())
             return raw != 0
         }
     }
@@ -5353,7 +5361,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const cssClassText = glib.NewCText(cssClass)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetHasCssClass(
+            const raw = nativeSitWidgetHasCssClass(
                 self.Pointer(),
                 cssClassText.Pointer()
             )
@@ -5365,7 +5373,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn HasFocus(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetHasFocus(self.Pointer())
+            const raw = nativeSitWidgetHasFocus(self.Pointer())
             return raw != 0
         }
     }
@@ -5375,7 +5383,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const nameText = glib.NewCText(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetInsertActionGroup(
+            nativeSitWidgetInsertActionGroup(
                 self.Pointer(),
                 nameText.Pointer(),
                 group.Pointer()
@@ -5387,7 +5395,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn IsAncestor(self, ancestor IsWidget) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetIsAncestor(
+            const raw = nativeSitWidgetIsAncestor(
                 self.Pointer(),
                 ancestor.Pointer()
             )
@@ -5399,7 +5407,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn IsFocus(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWidgetIsFocus(self.Pointer())
+            const raw = nativeSitWidgetIsFocus(self.Pointer())
             return raw != 0
         }
     }
@@ -5408,7 +5416,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn QueueDraw(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetQueueDraw(self.Pointer())
+            nativeSitWidgetQueueDraw(self.Pointer())
         }
     }
 
@@ -5416,7 +5424,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn QueueResize(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetQueueResize(self.Pointer())
+            nativeSitWidgetQueueResize(self.Pointer())
         }
     }
 
@@ -5425,7 +5433,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const cssClassText = glib.NewCText(cssClass)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetRemoveCssClass(
+            nativeSitWidgetRemoveCssClass(
                 self.Pointer(),
                 cssClassText.Pointer()
             )
@@ -5436,7 +5444,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetCanFocus(self, canFocus bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetCanFocus(self.Pointer(), glib.FromBool(canFocus))
+            nativeSitWidgetSetCanFocus(self.Pointer(), glib.FromBool(canFocus))
         }
     }
 
@@ -5444,7 +5452,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetCanTarget(self, canTarget bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetCanTarget(
+            nativeSitWidgetSetCanTarget(
                 self.Pointer(),
                 glib.FromBool(canTarget)
             )
@@ -5455,7 +5463,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetChildVisible(self, childVisible bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetChildVisible(
+            nativeSitWidgetSetChildVisible(
                 self.Pointer(),
                 glib.FromBool(childVisible)
             )
@@ -5467,7 +5475,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const nameText = glib.NewCTextOrNull(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetCursorFromName(self.Pointer(), nameText.Pointer())
+            nativeSitWidgetSetCursorFromName(self.Pointer(), nameText.Pointer())
         }
     }
 
@@ -5476,7 +5484,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetFocusOnClick(self, focusOnClick bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetFocusOnClick(
+            nativeSitWidgetSetFocusOnClick(
                 self.Pointer(),
                 glib.FromBool(focusOnClick)
             )
@@ -5487,7 +5495,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetFocusable(self, focusable bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetFocusable(
+            nativeSitWidgetSetFocusable(
                 self.Pointer(),
                 glib.FromBool(focusable)
             )
@@ -5498,7 +5506,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetHalign(self, align Align) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetHalign(self.Pointer(), AlignValue(align))
+            nativeSitWidgetSetHalign(self.Pointer(), AlignValue(align))
         }
     }
 
@@ -5506,7 +5514,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetHexpand(self, expand bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetHexpand(self.Pointer(), glib.FromBool(expand))
+            nativeSitWidgetSetHexpand(self.Pointer(), glib.FromBool(expand))
         }
     }
 
@@ -5514,7 +5522,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetMarginBottom(self, margin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetMarginBottom(self.Pointer(), margin)
+            nativeSitWidgetSetMarginBottom(self.Pointer(), margin)
         }
     }
 
@@ -5522,7 +5530,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetMarginEnd(self, margin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetMarginEnd(self.Pointer(), margin)
+            nativeSitWidgetSetMarginEnd(self.Pointer(), margin)
         }
     }
 
@@ -5530,7 +5538,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetMarginStart(self, margin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetMarginStart(self.Pointer(), margin)
+            nativeSitWidgetSetMarginStart(self.Pointer(), margin)
         }
     }
 
@@ -5538,7 +5546,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetMarginTop(self, margin i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetMarginTop(self.Pointer(), margin)
+            nativeSitWidgetSetMarginTop(self.Pointer(), margin)
         }
     }
 
@@ -5547,7 +5555,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const nameText = glib.NewCText(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetName(self.Pointer(), nameText.Pointer())
+            nativeSitWidgetSetName(self.Pointer(), nameText.Pointer())
         }
     }
 
@@ -5555,7 +5563,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetOpacity(self, opacity f64) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetOpacity(self.Pointer(), opacity)
+            nativeSitWidgetSetOpacity(self.Pointer(), opacity)
         }
     }
 
@@ -5564,7 +5572,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetOverflow(self, overflow Overflow) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetOverflow(self.Pointer(), OverflowValue(overflow))
+            nativeSitWidgetSetOverflow(self.Pointer(), OverflowValue(overflow))
         }
     }
 
@@ -5572,7 +5580,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetParent(self, parent IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetParent(self.Pointer(), parent.Pointer())
+            nativeSitWidgetSetParent(self.Pointer(), parent.Pointer())
         }
     }
 
@@ -5581,7 +5589,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetReceivesDefault(self, receivesDefault bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetReceivesDefault(
+            nativeSitWidgetSetReceivesDefault(
                 self.Pointer(),
                 glib.FromBool(receivesDefault)
             )
@@ -5592,7 +5600,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetSensitive(self, sensitive bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetSensitive(
+            nativeSitWidgetSetSensitive(
                 self.Pointer(),
                 glib.FromBool(sensitive)
             )
@@ -5603,7 +5611,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetSizeRequest(self, width i32, height i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetSizeRequest(self.Pointer(), width, height)
+            nativeSitWidgetSetSizeRequest(self.Pointer(), width, height)
         }
     }
 
@@ -5612,7 +5620,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         const textValueText = glib.NewCTextOrNull(textValue)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetTooltipText(
+            nativeSitWidgetSetTooltipText(
                 self.Pointer(),
                 textValueText.Pointer()
             )
@@ -5623,7 +5631,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetValign(self, align Align) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetValign(self.Pointer(), AlignValue(align))
+            nativeSitWidgetSetValign(self.Pointer(), AlignValue(align))
         }
     }
 
@@ -5631,7 +5639,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetVexpand(self, expand bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetVexpand(self.Pointer(), glib.FromBool(expand))
+            nativeSitWidgetSetVexpand(self.Pointer(), glib.FromBool(expand))
         }
     }
 
@@ -5639,7 +5647,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn SetVisible(self, visible bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetSetVisible(self.Pointer(), glib.FromBool(visible))
+            nativeSitWidgetSetVisible(self.Pointer(), glib.FromBool(visible))
         }
     }
 
@@ -5647,7 +5655,7 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
     fn Unparent(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWidgetUnparent(self.Pointer())
+            nativeSitWidgetUnparent(self.Pointer())
         }
     }
 
@@ -5782,7 +5790,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Close(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowClose(self.Pointer())
+            nativeSitWindowClose(self.Pointer())
         }
     }
 
@@ -5790,7 +5798,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Destroy(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowDestroy(self.Pointer())
+            nativeSitWindowDestroy(self.Pointer())
         }
     }
 
@@ -5798,7 +5806,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Fullscreen(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowFullscreen(self.Pointer())
+            nativeSitWindowFullscreen(self.Pointer())
         }
     }
 
@@ -5806,7 +5814,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn GetFocus(self) Option<Widget> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWindowGetFocus(self.Pointer())
+            const raw = nativeSitWindowGetFocus(self.Pointer())
             return WidgetFromOptional(raw, false)
         }
     }
@@ -5815,7 +5823,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn IsActive(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWindowIsActive(self.Pointer())
+            const raw = nativeSitWindowIsActive(self.Pointer())
             return raw != 0
         }
     }
@@ -5824,7 +5832,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn IsFullscreen(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWindowIsFullscreen(self.Pointer())
+            const raw = nativeSitWindowIsFullscreen(self.Pointer())
             return raw != 0
         }
     }
@@ -5833,7 +5841,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn IsMaximized(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            const raw = nativeGtkWindowIsMaximized(self.Pointer())
+            const raw = nativeSitWindowIsMaximized(self.Pointer())
             return raw != 0
         }
     }
@@ -5842,7 +5850,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Maximize(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowMaximize(self.Pointer())
+            nativeSitWindowMaximize(self.Pointer())
         }
     }
 
@@ -5850,7 +5858,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Minimize(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowMinimize(self.Pointer())
+            nativeSitWindowMinimize(self.Pointer())
         }
     }
 
@@ -5858,7 +5866,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Present(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowPresent(self.Pointer())
+            nativeSitWindowPresent(self.Pointer())
         }
     }
 
@@ -5866,7 +5874,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetApplication(self, application IsApplication) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetApplication(self.Pointer(), application.Pointer())
+            nativeSitWindowSetApplication(self.Pointer(), application.Pointer())
         }
     }
 
@@ -5874,7 +5882,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn UnsetApplication(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetApplication(self.Pointer(), null<*void>())
+            nativeSitWindowSetApplication(self.Pointer(), null<*void>())
         }
     }
 
@@ -5882,7 +5890,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetChild(self.Pointer(), child.Pointer())
+            nativeSitWindowSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -5890,7 +5898,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetChild(self.Pointer(), null<*void>())
+            nativeSitWindowSetChild(self.Pointer(), null<*void>())
         }
     }
 
@@ -5898,7 +5906,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetDecorated(self, setting bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetDecorated(self.Pointer(), glib.FromBool(setting))
+            nativeSitWindowSetDecorated(self.Pointer(), glib.FromBool(setting))
         }
     }
 
@@ -5906,7 +5914,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetDefaultSize(self, width i32, height i32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetDefaultSize(self.Pointer(), width, height)
+            nativeSitWindowSetDefaultSize(self.Pointer(), width, height)
         }
     }
 
@@ -5915,7 +5923,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
         const nameText = glib.NewCTextOrNull(name)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetIconName(self.Pointer(), nameText.Pointer())
+            nativeSitWindowSetIconName(self.Pointer(), nameText.Pointer())
         }
     }
 
@@ -5923,7 +5931,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetModal(self, modal bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetModal(self.Pointer(), glib.FromBool(modal))
+            nativeSitWindowSetModal(self.Pointer(), glib.FromBool(modal))
         }
     }
 
@@ -5931,7 +5939,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetResizable(self, resizable bool) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetResizable(
+            nativeSitWindowSetResizable(
                 self.Pointer(),
                 glib.FromBool(resizable)
             )
@@ -5943,7 +5951,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
         const titleText = glib.NewCTextOrNull(title)
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetTitle(self.Pointer(), titleText.Pointer())
+            nativeSitWindowSetTitle(self.Pointer(), titleText.Pointer())
         }
     }
 
@@ -5951,7 +5959,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetTitlebar(self, titlebar IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetTitlebar(self.Pointer(), titlebar.Pointer())
+            nativeSitWindowSetTitlebar(self.Pointer(), titlebar.Pointer())
         }
     }
 
@@ -5959,7 +5967,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn UnsetTitlebar(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetTitlebar(self.Pointer(), null<*void>())
+            nativeSitWindowSetTitlebar(self.Pointer(), null<*void>())
         }
     }
 
@@ -5967,7 +5975,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn SetTransientFor(self, parent IsWindow) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetTransientFor(self.Pointer(), parent.Pointer())
+            nativeSitWindowSetTransientFor(self.Pointer(), parent.Pointer())
         }
     }
 
@@ -5975,7 +5983,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn UnsetTransientFor(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowSetTransientFor(self.Pointer(), null<*void>())
+            nativeSitWindowSetTransientFor(self.Pointer(), null<*void>())
         }
     }
 
@@ -5984,7 +5992,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Unfullscreen(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowUnfullscreen(self.Pointer())
+            nativeSitWindowUnfullscreen(self.Pointer())
         }
     }
 
@@ -5992,7 +6000,7 @@ contract IsWindow extends IsWidget, IsNative, IsRoot {
     fn Unmaximize(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowUnmaximize(self.Pointer())
+            nativeSitWindowUnmaximize(self.Pointer())
         }
     }
 
@@ -6075,7 +6083,7 @@ contract IsWindowHandle extends IsWidget {
     fn SetChild(self, child IsWidget) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowHandleSetChild(self.Pointer(), child.Pointer())
+            nativeSitWindowHandleSetChild(self.Pointer(), child.Pointer())
         }
     }
 
@@ -6083,7 +6091,7 @@ contract IsWindowHandle extends IsWidget {
     fn UnsetChild(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
-            nativeGtkWindowHandleSetChild(self.Pointer(), null<*void>())
+            nativeSitWindowHandleSetChild(self.Pointer(), null<*void>())
         }
     }
 }
@@ -6169,16 +6177,16 @@ fn NewApplication(applicationId String, flags u32) Application {
     const applicationIdText = glib.NewCTextOrNull(applicationId)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkApplicationNew(applicationIdText.Pointer(), flags)
+        const raw = nativeSitApplicationNew(applicationIdText.Pointer(), flags)
         return ApplicationFrom(raw, true)
     }
 }
 
-// Creates a new `GtkApplicationWindow`.
+// Creates a new `SitApplicationWindow`.
 fn NewApplicationWindow(application IsApplication) ApplicationWindow {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkApplicationWindowNew(application.Pointer())
+        const raw = nativeSitApplicationWindowNew(application.Pointer())
         return ApplicationWindowFrom(raw, false)
     }
 }
@@ -6187,16 +6195,16 @@ fn NewApplicationWindow(application IsApplication) ApplicationWindow {
 fn NewBox(orientation Orientation, spacing i32) Box {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkBoxNew(OrientationValue(orientation), spacing)
+        const raw = nativeSitBoxNew(OrientationValue(orientation), spacing)
         return BoxFrom(raw, false)
     }
 }
 
-// Creates a new `GtkButton` widget.
+// Creates a new `SitButton` widget.
 fn NewButton() Button {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkButtonNew()
+        const raw = nativeSitButtonNew()
         return ButtonFrom(raw, false)
     }
 }
@@ -6206,53 +6214,53 @@ fn NewButtonFromIconName(iconName String) Button {
     const iconNameText = glib.NewCText(iconName)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkButtonNewFromIconName(iconNameText.Pointer())
+        const raw = nativeSitButtonNewFromIconName(iconNameText.Pointer())
         return ButtonFrom(raw, false)
     }
 }
 
-// Creates a `GtkButton` widget with a `GtkLabel` child.
+// Creates a `SitButton` widget with a `SitLabel` child.
 fn NewButtonWithLabel(label String) Button {
     const labelText = glib.NewCText(label)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkButtonNewWithLabel(labelText.Pointer())
+        const raw = nativeSitButtonNewWithLabel(labelText.Pointer())
         return ButtonFrom(raw, false)
     }
 }
 
-// Creates a new `GtkCenterBox`.
+// Creates a new `SitCenterBox`.
 fn NewCenterBox() CenterBox {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkCenterBoxNew()
+        const raw = nativeSitCenterBoxNew()
         return CenterBoxFrom(raw, false)
     }
 }
 
-// Returns a newly created `GtkCssProvider`.
+// Returns a newly created `SitCssProvider`.
 fn NewCssProvider() CssProvider {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkCssProviderNew()
+        const raw = nativeSitCssProviderNew()
         return CssProviderFrom(raw, true)
     }
 }
 
-// Creates a new `GtkDragSource` object.
+// Creates a new `SitDragSource` object.
 fn NewDragSource() DragSource {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkDragSourceNew()
+        const raw = nativeSitDragSourceNew()
         return DragSourceFrom(raw, true)
     }
 }
 
-// Creates a new `GtkDropTarget` object.
+// Creates a new `SitDropTarget` object.
 fn NewDropTarget(typeValue usize, actions u32) DropTarget {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkDropTargetNew(typeValue, actions)
+        const raw = nativeSitDropTargetNew(typeValue, actions)
         return DropTargetFrom(raw, true)
     }
 }
@@ -6261,7 +6269,7 @@ fn NewDropTarget(typeValue usize, actions u32) DropTarget {
 fn NewEntry() Entry {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkEntryNew()
+        const raw = nativeSitEntryNew()
         return EntryFrom(raw, false)
     }
 }
@@ -6270,7 +6278,7 @@ fn NewEntry() Entry {
 fn NewEventControllerFocus() EventControllerFocus {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkEventControllerFocusNew()
+        const raw = nativeSitEventControllerFocusNew()
         return EventControllerFocusFrom(raw, true)
     }
 }
@@ -6279,7 +6287,7 @@ fn NewEventControllerFocus() EventControllerFocus {
 fn NewEventControllerKey() EventControllerKey {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkEventControllerKeyNew()
+        const raw = nativeSitEventControllerKeyNew()
         return EventControllerKeyFrom(raw, true)
     }
 }
@@ -6288,81 +6296,81 @@ fn NewEventControllerKey() EventControllerKey {
 fn NewEventControllerMotion() EventControllerMotion {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkEventControllerMotionNew()
+        const raw = nativeSitEventControllerMotionNew()
         return EventControllerMotionFrom(raw, true)
     }
 }
 
-// Creates a new `GtkFileDialog` object.
+// Creates a new `SitFileDialog` object.
 fn NewFileDialog() FileDialog {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkFileDialogNew()
+        const raw = nativeSitFileDialogNew()
         return FileDialogFrom(raw, true)
     }
 }
 
-// Creates a new `GtkFileFilter` with no rules added to it.
+// Creates a new `SitFileFilter` with no rules added to it.
 fn NewFileFilter() FileFilter {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkFileFilterNew()
+        const raw = nativeSitFileFilterNew()
         return FileFilterFrom(raw, true)
     }
 }
 
-// Returns a newly created `GtkGesture` that recognizes single and multiple
+// Returns a newly created `SitGesture` that recognizes single and multiple
 // presses.
 fn NewGestureClick() GestureClick {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkGestureClickNew()
+        const raw = nativeSitGestureClickNew()
         return GestureClickFrom(raw, true)
     }
 }
 
-// Returns a newly created `GtkGesture` that recognizes drags.
+// Returns a newly created `SitGesture` that recognizes drags.
 fn NewGestureDrag() GestureDrag {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkGestureDragNew()
+        const raw = nativeSitGestureDragNew()
         return GestureDragFrom(raw, true)
     }
 }
 
-// Returns a newly created `GtkGesture` that recognizes long presses.
+// Returns a newly created `SitGesture` that recognizes long presses.
 fn NewGestureLongPress() GestureLongPress {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkGestureLongPressNew()
+        const raw = nativeSitGestureLongPressNew()
         return GestureLongPressFrom(raw, true)
     }
 }
 
-// Creates a new empty `GtkImage` widget.
+// Creates a new empty `SitImage` widget.
 fn NewImage() Image {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkImageNew()
+        const raw = nativeSitImageNew()
         return ImageFrom(raw, false)
     }
 }
 
-// Creates a `GtkImage` displaying an icon from the current icon theme.
+// Creates a `SitImage` displaying an icon from the current icon theme.
 fn NewImageFromIconName(iconName String) Image {
     const iconNameText = glib.NewCTextOrNull(iconName)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkImageNewFromIconName(iconNameText.Pointer())
+        const raw = nativeSitImageNewFromIconName(iconNameText.Pointer())
         return ImageFrom(raw, false)
     }
 }
 
-// Creates a new `GtkImage` displaying @paintable.
+// Creates a new `SitImage` displaying @paintable.
 fn NewImageFromPaintable(paintable gdk.IsPaintable) Image {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkImageNewFromPaintable(paintable.Pointer())
+        const raw = nativeSitImageNewFromPaintable(paintable.Pointer())
         return ImageFrom(raw, false)
     }
 }
@@ -6372,88 +6380,88 @@ fn NewLabel(str String) Label {
     const strText = glib.NewCTextOrNull(str)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkLabelNew(strText.Pointer())
+        const raw = nativeSitLabelNew(strText.Pointer())
         return LabelFrom(raw, false)
     }
 }
 
-// Creates a new `GtkListBox` container.
+// Creates a new `SitListBox` container.
 fn NewListBox() ListBox {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkListBoxNew()
+        const raw = nativeSitListBoxNew()
         return ListBoxFrom(raw, false)
     }
 }
 
-// Creates a new `GtkListBoxRow`.
+// Creates a new `SitListBoxRow`.
 fn NewListBoxRow() ListBoxRow {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkListBoxRowNew()
+        const raw = nativeSitListBoxRowNew()
         return ListBoxRowFrom(raw, false)
     }
 }
 
-// Creates a new `GtkOverlay`.
+// Creates a new `SitOverlay`.
 fn NewOverlay() Overlay {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkOverlayNew()
+        const raw = nativeSitOverlayNew()
         return OverlayFrom(raw, false)
     }
 }
 
-// Creates a new `GtkPaned` widget.
+// Creates a new `SitPaned` widget.
 fn NewPaned(orientation Orientation) Paned {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkPanedNew(OrientationValue(orientation))
+        const raw = nativeSitPanedNew(OrientationValue(orientation))
         return PanedFrom(raw, false)
     }
 }
 
-// Creates a `GtkPasswordEntry`.
+// Creates a `SitPasswordEntry`.
 fn NewPasswordEntry() PasswordEntry {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkPasswordEntryNew()
+        const raw = nativeSitPasswordEntryNew()
         return PasswordEntryFrom(raw, false)
     }
 }
 
-// Creates a new `GtkPicture` displaying @paintable.
+// Creates a new `SitPicture` displaying @paintable.
 fn NewPictureForPaintable(paintable gdk.IsPaintable) Picture {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkPictureNewForPaintable(paintable.Pointer())
+        const raw = nativeSitPictureNewForPaintable(paintable.Pointer())
         return PictureFrom(raw, false)
     }
 }
 
-// Creates a new `GtkPopover`.
+// Creates a new `SitPopover`.
 fn NewPopover() Popover {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkPopoverNew()
+        const raw = nativeSitPopoverNew()
         return PopoverFrom(raw, false)
     }
 }
 
-// Creates a `GtkPopoverMenu` and populates it according to @model.
+// Creates a `SitPopoverMenu` and populates it according to @model.
 fn NewPopoverMenuFromModel(model gio.IsMenuModel) PopoverMenu {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkPopoverMenuNewFromModel(model.Pointer())
+        const raw = nativeSitPopoverMenuNewFromModel(model.Pointer())
         return PopoverMenuFrom(raw, false)
     }
 }
 
-// Creates a new `GtkRevealer`.
+// Creates a new `SitRevealer`.
 fn NewRevealer() Revealer {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkRevealerNew()
+        const raw = nativeSitRevealerNew()
         return RevealerFrom(raw, false)
     }
 }
@@ -6462,59 +6470,59 @@ fn NewRevealer() Revealer {
 fn NewScrolledWindow() ScrolledWindow {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkScrolledWindowNew()
+        const raw = nativeSitScrolledWindowNew()
         return ScrolledWindowFrom(raw, false)
     }
 }
 
-// Creates a `GtkSearchEntry`.
+// Creates a `SitSearchEntry`.
 fn NewSearchEntry() SearchEntry {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkSearchEntryNew()
+        const raw = nativeSitSearchEntryNew()
         return SearchEntryFrom(raw, false)
     }
 }
 
-// Creates a new `GtkSeparator` with the given orientation.
+// Creates a new `SitSeparator` with the given orientation.
 fn NewSeparator(orientation Orientation) Separator {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkSeparatorNew(OrientationValue(orientation))
+        const raw = nativeSitSeparatorNew(OrientationValue(orientation))
         return SeparatorFrom(raw, false)
     }
 }
 
-// Gets the `GtkSettings` object for the default display, creating it if
+// Gets the `SitSettings` object for the default display, creating it if
 // necessary.
 fn SettingsGetDefault() Option<Settings> {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkSettingsGetDefault()
+        const raw = nativeSitSettingsGetDefault()
         return SettingsFromOptional(raw, false)
     }
 }
 
-// Creates a new `GtkSpinButton` with the given properties.
+// Creates a new `SitSpinButton` with the given properties.
 fn NewSpinButtonWithRange(min f64, max f64, step f64) SpinButton {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkSpinButtonNewWithRange(min, max, step)
+        const raw = nativeSitSpinButtonNewWithRange(min, max, step)
         return SpinButtonFrom(raw, false)
     }
 }
 
-// Creates a new `GtkStack`.
+// Creates a new `SitStack`.
 fn NewStack() Stack {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkStackNew()
+        const raw = nativeSitStackNew()
         return StackFrom(raw, false)
     }
 }
 
 // Adds a global style provider to @display, which will be used in style
-// construction for all `GtkStyleContexts` under @display.
+// construction for all `SitStyleContexts` under @display.
 fn StyleContextAddProviderForDisplay(
     display gdk.IsDisplay,
     provider IsStyleProvider,
@@ -6522,7 +6530,7 @@ fn StyleContextAddProviderForDisplay(
 ) void {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        nativeGtkStyleContextAddProviderForDisplay(
+        nativeSitStyleContextAddProviderForDisplay(
             display.Pointer(),
             provider.Pointer(),
             priority
@@ -6537,28 +6545,28 @@ fn StyleContextRemoveProviderForDisplay(
 ) void {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        nativeGtkStyleContextRemoveProviderForDisplay(
+        nativeSitStyleContextRemoveProviderForDisplay(
             display.Pointer(),
             provider.Pointer()
         )
     }
 }
 
-// Creates a new `GtkTextView`.
+// Creates a new `SitTextView`.
 fn NewTextView() TextView {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkTextViewNew()
+        const raw = nativeSitTextViewNew()
         return TextViewFrom(raw, false)
     }
 }
 
-// Creates a new `GtkUriLauncher` object.
+// Creates a new `SitUriLauncher` object.
 fn NewUriLauncher(uri String) UriLauncher {
     const uriText = glib.NewCTextOrNull(uri)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkUriLauncherNew(uriText.Pointer())
+        const raw = nativeSitUriLauncherNew(uriText.Pointer())
         return UriLauncherFrom(raw, true)
     }
 }
@@ -6567,16 +6575,16 @@ fn NewUriLauncher(uri String) UriLauncher {
 fn NewWidgetPaintable(widget IsWidget) WidgetPaintable {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkWidgetPaintableNew(widget.Pointer())
+        const raw = nativeSitWidgetPaintableNew(widget.Pointer())
         return WidgetPaintableFrom(raw, true)
     }
 }
 
-// Creates a new `GtkWindow`.
+// Creates a new `SitWindow`.
 fn NewWindow() Window {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkWindowNew()
+        const raw = nativeSitWindowNew()
         return WindowFrom(raw, false)
     }
 }
@@ -6586,15 +6594,15 @@ fn WindowSetDefaultIconName(name String) void {
     const nameText = glib.NewCText(name)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        nativeGtkWindowSetDefaultIconName(nameText.Pointer())
+        nativeSitWindowSetDefaultIconName(nameText.Pointer())
     }
 }
 
-// Creates a new `GtkWindowHandle`.
+// Creates a new `SitWindowHandle`.
 fn NewWindowHandle() WindowHandle {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        const raw = nativeGtkWindowHandleNew()
+        const raw = nativeSitWindowHandleNew()
         return WindowHandleFrom(raw, false)
     }
 }
@@ -6603,1142 +6611,1142 @@ fn NewWindowHandle() WindowHandle {
 fn Init() void {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
-        nativeGtkInit()
+        nativeSitInit()
     }
 }
 
-extern c fn nativeGtkApplicationAddWindow(
+extern c fn nativeSitApplicationAddWindow(
     p0 *void,
     p1 *void
-) void as gtk_application_add_window
+) void as sit_application_add_window
 
-extern c fn nativeGtkApplicationGetActiveWindow(
+extern c fn nativeSitApplicationGetActiveWindow(
     p0 *void
-) *void as gtk_application_get_active_window
+) *void as sit_application_get_active_window
 
-extern c fn nativeGtkApplicationRemoveWindow(
+extern c fn nativeSitApplicationRemoveWindow(
     p0 *void,
     p1 *void
-) void as gtk_application_remove_window
+) void as sit_application_remove_window
 
-extern c fn nativeGtkApplicationSetMenubar(
+extern c fn nativeSitApplicationSetMenubar(
     p0 *void,
     p1 *void
-) void as gtk_application_set_menubar
+) void as sit_application_set_menubar
 
-extern c fn nativeGtkApplicationWindowGetId(
+extern c fn nativeSitApplicationWindowGetId(
     p0 *void
-) u32 as gtk_application_window_get_id
+) u32 as sit_application_window_get_id
 
-extern c fn nativeGtkApplicationWindowSetShowMenubar(
+extern c fn nativeSitApplicationWindowSetShowMenubar(
     p0 *void,
     p1 i32
-) void as gtk_application_window_set_show_menubar
+) void as sit_application_window_set_show_menubar
 
-extern c fn nativeGtkBoxAppend(p0 *void, p1 *void) void as gtk_box_append
+extern c fn nativeSitBoxAppend(p0 *void, p1 *void) void as sit_box_append
 
-extern c fn nativeGtkBoxInsertChildAfter(
+extern c fn nativeSitBoxInsertChildAfter(
     p0 *void,
     p1 *void,
     p2 *void
-) void as gtk_box_insert_child_after
+) void as sit_box_insert_child_after
 
-extern c fn nativeGtkBoxPrepend(p0 *void, p1 *void) void as gtk_box_prepend
+extern c fn nativeSitBoxPrepend(p0 *void, p1 *void) void as sit_box_prepend
 
-extern c fn nativeGtkBoxRemove(p0 *void, p1 *void) void as gtk_box_remove
+extern c fn nativeSitBoxRemove(p0 *void, p1 *void) void as sit_box_remove
 
-extern c fn nativeGtkBoxReorderChildAfter(
+extern c fn nativeSitBoxReorderChildAfter(
     p0 *void,
     p1 *void,
     p2 *void
-) void as gtk_box_reorder_child_after
+) void as sit_box_reorder_child_after
 
-extern c fn nativeGtkBoxSetHomogeneous(
+extern c fn nativeSitBoxSetHomogeneous(
     p0 *void,
     p1 i32
-) void as gtk_box_set_homogeneous
+) void as sit_box_set_homogeneous
 
-extern c fn nativeGtkBoxSetSpacing(p0 *void, p1 i32) void as gtk_box_set_spacing
+extern c fn nativeSitBoxSetSpacing(p0 *void, p1 i32) void as sit_box_set_spacing
 
-extern c fn nativeGtkButtonSetChild(
+extern c fn nativeSitButtonSetChild(
     p0 *void,
     p1 *void
-) void as gtk_button_set_child
+) void as sit_button_set_child
 
-extern c fn nativeGtkButtonSetHasFrame(
+extern c fn nativeSitButtonSetHasFrame(
     p0 *void,
     p1 i32
-) void as gtk_button_set_has_frame
+) void as sit_button_set_has_frame
 
-extern c fn nativeGtkButtonSetIconName(
+extern c fn nativeSitButtonSetIconName(
     p0 *void,
     p1 *const u8
-) void as gtk_button_set_icon_name
+) void as sit_button_set_icon_name
 
-extern c fn nativeGtkButtonSetLabel(
+extern c fn nativeSitButtonSetLabel(
     p0 *void,
     p1 *const u8
-) void as gtk_button_set_label
+) void as sit_button_set_label
 
-extern c fn nativeGtkCenterBoxSetCenterWidget(
+extern c fn nativeSitCenterBoxSetCenterWidget(
     p0 *void,
     p1 *void
-) void as gtk_center_box_set_center_widget
+) void as sit_center_box_set_center_widget
 
-extern c fn nativeGtkCenterBoxSetEndWidget(
+extern c fn nativeSitCenterBoxSetEndWidget(
     p0 *void,
     p1 *void
-) void as gtk_center_box_set_end_widget
+) void as sit_center_box_set_end_widget
 
-extern c fn nativeGtkCenterBoxSetStartWidget(
+extern c fn nativeSitCenterBoxSetStartWidget(
     p0 *void,
     p1 *void
-) void as gtk_center_box_set_start_widget
+) void as sit_center_box_set_start_widget
 
-extern c fn nativeGtkCssProviderLoadFromString(
+extern c fn nativeSitCssProviderLoadFromString(
     p0 *void,
     p1 *const u8
-) void as gtk_css_provider_load_from_string
+) void as sit_css_provider_load_from_string
 
-extern c fn nativeGtkDragSourceSetActions(
+extern c fn nativeSitDragSourceSetActions(
     p0 *void,
     p1 u32
-) void as gtk_drag_source_set_actions
+) void as sit_drag_source_set_actions
 
-extern c fn nativeGtkDragSourceSetContent(
+extern c fn nativeSitDragSourceSetContent(
     p0 *void,
     p1 *void
-) void as gtk_drag_source_set_content
+) void as sit_drag_source_set_content
 
-extern c fn nativeGtkDragSourceSetIcon(
+extern c fn nativeSitDragSourceSetIcon(
     p0 *void,
     p1 *void,
     p2 i32,
     p3 i32
-) void as gtk_drag_source_set_icon
+) void as sit_drag_source_set_icon
 
-extern c fn nativeGtkDropTargetSetPreload(
+extern c fn nativeSitDropTargetSetPreload(
     p0 *void,
     p1 i32
-) void as gtk_drop_target_set_preload
+) void as sit_drop_target_set_preload
 
-extern c fn nativeGtkEditableGetText(
+extern c fn nativeSitEditableGetText(
     p0 *void
-) *const u8 as gtk_editable_get_text
+) *const u8 as sit_editable_get_text
 
-extern c fn nativeGtkEditableSelectRegion(
+extern c fn nativeSitEditableSelectRegion(
     p0 *void,
     p1 i32,
     p2 i32
-) void as gtk_editable_select_region
+) void as sit_editable_select_region
 
-extern c fn nativeGtkEditableSetMaxWidthChars(
+extern c fn nativeSitEditableSetMaxWidthChars(
     p0 *void,
     p1 i32
-) void as gtk_editable_set_max_width_chars
+) void as sit_editable_set_max_width_chars
 
-extern c fn nativeGtkEditableSetPosition(
+extern c fn nativeSitEditableSetPosition(
     p0 *void,
     p1 i32
-) void as gtk_editable_set_position
+) void as sit_editable_set_position
 
-extern c fn nativeGtkEditableSetText(
+extern c fn nativeSitEditableSetText(
     p0 *void,
     p1 *const u8
-) void as gtk_editable_set_text
+) void as sit_editable_set_text
 
-extern c fn nativeGtkEditableSetWidthChars(
+extern c fn nativeSitEditableSetWidthChars(
     p0 *void,
     p1 i32
-) void as gtk_editable_set_width_chars
+) void as sit_editable_set_width_chars
 
-extern c fn nativeGtkEntrySetHasFrame(
+extern c fn nativeSitEntrySetHasFrame(
     p0 *void,
     p1 i32
-) void as gtk_entry_set_has_frame
+) void as sit_entry_set_has_frame
 
-extern c fn nativeGtkEntrySetInputPurpose(
+extern c fn nativeSitEntrySetInputPurpose(
     p0 *void,
     p1 i32
-) void as gtk_entry_set_input_purpose
+) void as sit_entry_set_input_purpose
 
-extern c fn nativeGtkEntrySetPlaceholderText(
+extern c fn nativeSitEntrySetPlaceholderText(
     p0 *void,
     p1 *const u8
-) void as gtk_entry_set_placeholder_text
+) void as sit_entry_set_placeholder_text
 
-extern c fn nativeGtkEntrySetVisibility(
+extern c fn nativeSitEntrySetVisibility(
     p0 *void,
     p1 i32
-) void as gtk_entry_set_visibility
+) void as sit_entry_set_visibility
 
-extern c fn nativeGtkEventControllerSetPropagationPhase(
+extern c fn nativeSitEventControllerSetPropagationPhase(
     p0 *void,
     p1 i32
-) void as gtk_event_controller_set_propagation_phase
+) void as sit_event_controller_set_propagation_phase
 
-extern c fn nativeGtkFileDialogOpen(
+extern c fn nativeSitFileDialogOpen(
     p0 *void,
     p1 *void,
     p2 *void,
     p3 extern c fn(*void, *void, *void) void,
     p4 *void
-) void as gtk_file_dialog_open
+) void as sit_file_dialog_open
 
-extern c fn nativeGtkFileDialogOpenFinish(
+extern c fn nativeSitFileDialogOpenFinish(
     p0 *void,
     p1 *void,
     error **void
-) *void as gtk_file_dialog_open_finish
+) *void as sit_file_dialog_open_finish
 
-extern c fn nativeGtkFileDialogSave(
+extern c fn nativeSitFileDialogSave(
     p0 *void,
     p1 *void,
     p2 *void,
     p3 extern c fn(*void, *void, *void) void,
     p4 *void
-) void as gtk_file_dialog_save
+) void as sit_file_dialog_save
 
-extern c fn nativeGtkFileDialogSaveFinish(
+extern c fn nativeSitFileDialogSaveFinish(
     p0 *void,
     p1 *void,
     error **void
-) *void as gtk_file_dialog_save_finish
+) *void as sit_file_dialog_save_finish
 
-extern c fn nativeGtkFileDialogSetAcceptLabel(
+extern c fn nativeSitFileDialogSetAcceptLabel(
     p0 *void,
     p1 *const u8
-) void as gtk_file_dialog_set_accept_label
+) void as sit_file_dialog_set_accept_label
 
-extern c fn nativeGtkFileDialogSetDefaultFilter(
+extern c fn nativeSitFileDialogSetDefaultFilter(
     p0 *void,
     p1 *void
-) void as gtk_file_dialog_set_default_filter
+) void as sit_file_dialog_set_default_filter
 
-extern c fn nativeGtkFileDialogSetInitialName(
+extern c fn nativeSitFileDialogSetInitialName(
     p0 *void,
     p1 *const u8
-) void as gtk_file_dialog_set_initial_name
+) void as sit_file_dialog_set_initial_name
 
-extern c fn nativeGtkFileDialogSetTitle(
+extern c fn nativeSitFileDialogSetTitle(
     p0 *void,
     p1 *const u8
-) void as gtk_file_dialog_set_title
+) void as sit_file_dialog_set_title
 
-extern c fn nativeGtkFileFilterAddMimeType(
+extern c fn nativeSitFileFilterAddMimeType(
     p0 *void,
     p1 *const u8
-) void as gtk_file_filter_add_mime_type
+) void as sit_file_filter_add_mime_type
 
-extern c fn nativeGtkFileFilterAddSuffix(
+extern c fn nativeSitFileFilterAddSuffix(
     p0 *void,
     p1 *const u8
-) void as gtk_file_filter_add_suffix
+) void as sit_file_filter_add_suffix
 
-extern c fn nativeGtkFileFilterSetName(
+extern c fn nativeSitFileFilterSetName(
     p0 *void,
     p1 *const u8
-) void as gtk_file_filter_set_name
+) void as sit_file_filter_set_name
 
-extern c fn nativeGtkGestureGetDevice(p0 *void) *void as gtk_gesture_get_device
+extern c fn nativeSitGestureGetDevice(p0 *void) *void as sit_gesture_get_device
 
-extern c fn nativeGtkGestureSetState(
+extern c fn nativeSitGestureSetState(
     p0 *void,
     p1 i32
-) i32 as gtk_gesture_set_state
+) i32 as sit_gesture_set_state
 
-extern c fn nativeGtkGestureSingleSetButton(
+extern c fn nativeSitGestureSingleSetButton(
     p0 *void,
     p1 u32
-) void as gtk_gesture_single_set_button
+) void as sit_gesture_single_set_button
 
-extern c fn nativeGtkImageSetFromIconName(
+extern c fn nativeSitImageSetFromIconName(
     p0 *void,
     p1 *const u8
-) void as gtk_image_set_from_icon_name
+) void as sit_image_set_from_icon_name
 
-extern c fn nativeGtkImageSetFromPaintable(
+extern c fn nativeSitImageSetFromPaintable(
     p0 *void,
     p1 *void
-) void as gtk_image_set_from_paintable
+) void as sit_image_set_from_paintable
 
-extern c fn nativeGtkImageSetPixelSize(
+extern c fn nativeSitImageSetPixelSize(
     p0 *void,
     p1 i32
-) void as gtk_image_set_pixel_size
+) void as sit_image_set_pixel_size
 
-extern c fn nativeGtkLabelGetText(p0 *void) *const u8 as gtk_label_get_text
+extern c fn nativeSitLabelGetText(p0 *void) *const u8 as sit_label_get_text
 
-extern c fn nativeGtkLabelSetEllipsize(
+extern c fn nativeSitLabelSetEllipsize(
     p0 *void,
     p1 i32
-) void as gtk_label_set_ellipsize
+) void as sit_label_set_ellipsize
 
-extern c fn nativeGtkLabelSetJustify(
+extern c fn nativeSitLabelSetJustify(
     p0 *void,
     p1 i32
-) void as gtk_label_set_justify
+) void as sit_label_set_justify
 
-extern c fn nativeGtkLabelSetLabel(
+extern c fn nativeSitLabelSetLabel(
     p0 *void,
     p1 *const u8
-) void as gtk_label_set_label
+) void as sit_label_set_label
 
-extern c fn nativeGtkLabelSetLines(p0 *void, p1 i32) void as gtk_label_set_lines
+extern c fn nativeSitLabelSetLines(p0 *void, p1 i32) void as sit_label_set_lines
 
-extern c fn nativeGtkLabelSetMarkup(
+extern c fn nativeSitLabelSetMarkup(
     p0 *void,
     p1 *const u8
-) void as gtk_label_set_markup
+) void as sit_label_set_markup
 
-extern c fn nativeGtkLabelSetMaxWidthChars(
+extern c fn nativeSitLabelSetMaxWidthChars(
     p0 *void,
     p1 i32
-) void as gtk_label_set_max_width_chars
+) void as sit_label_set_max_width_chars
 
-extern c fn nativeGtkLabelSetNaturalWrapMode(
+extern c fn nativeSitLabelSetNaturalWrapMode(
     p0 *void,
     p1 i32
-) void as gtk_label_set_natural_wrap_mode
+) void as sit_label_set_natural_wrap_mode
 
-extern c fn nativeGtkLabelSetSelectable(
+extern c fn nativeSitLabelSetSelectable(
     p0 *void,
     p1 i32
-) void as gtk_label_set_selectable
+) void as sit_label_set_selectable
 
-extern c fn nativeGtkLabelSetText(
+extern c fn nativeSitLabelSetText(
     p0 *void,
     p1 *const u8
-) void as gtk_label_set_text
+) void as sit_label_set_text
 
-extern c fn nativeGtkLabelSetUseMarkup(
+extern c fn nativeSitLabelSetUseMarkup(
     p0 *void,
     p1 i32
-) void as gtk_label_set_use_markup
+) void as sit_label_set_use_markup
 
-extern c fn nativeGtkLabelSetWidthChars(
+extern c fn nativeSitLabelSetWidthChars(
     p0 *void,
     p1 i32
-) void as gtk_label_set_width_chars
+) void as sit_label_set_width_chars
 
-extern c fn nativeGtkLabelSetWrap(p0 *void, p1 i32) void as gtk_label_set_wrap
+extern c fn nativeSitLabelSetWrap(p0 *void, p1 i32) void as sit_label_set_wrap
 
-extern c fn nativeGtkLabelSetWrapMode(
+extern c fn nativeSitLabelSetWrapMode(
     p0 *void,
     p1 i32
-) void as gtk_label_set_wrap_mode
+) void as sit_label_set_wrap_mode
 
-extern c fn nativeGtkLabelSetXalign(
+extern c fn nativeSitLabelSetXalign(
     p0 *void,
     p1 f32
-) void as gtk_label_set_xalign
+) void as sit_label_set_xalign
 
-extern c fn nativeGtkLabelSetYalign(
+extern c fn nativeSitLabelSetYalign(
     p0 *void,
     p1 f32
-) void as gtk_label_set_yalign
+) void as sit_label_set_yalign
 
-extern c fn nativeGtkListBoxAppend(
+extern c fn nativeSitListBoxAppend(
     p0 *void,
     p1 *void
-) void as gtk_list_box_append
+) void as sit_list_box_append
 
-extern c fn nativeGtkListBoxGetRowAtIndex(
+extern c fn nativeSitListBoxGetRowAtIndex(
     p0 *void,
     p1 i32
-) *void as gtk_list_box_get_row_at_index
+) *void as sit_list_box_get_row_at_index
 
-extern c fn nativeGtkListBoxGetSelectedRow(
+extern c fn nativeSitListBoxGetSelectedRow(
     p0 *void
-) *void as gtk_list_box_get_selected_row
+) *void as sit_list_box_get_selected_row
 
-extern c fn nativeGtkListBoxRemove(
+extern c fn nativeSitListBoxRemove(
     p0 *void,
     p1 *void
-) void as gtk_list_box_remove
+) void as sit_list_box_remove
 
-extern c fn nativeGtkListBoxRemoveAll(p0 *void) void as gtk_list_box_remove_all
+extern c fn nativeSitListBoxRemoveAll(p0 *void) void as sit_list_box_remove_all
 
-extern c fn nativeGtkListBoxSelectRow(
+extern c fn nativeSitListBoxSelectRow(
     p0 *void,
     p1 *void
-) void as gtk_list_box_select_row
+) void as sit_list_box_select_row
 
-extern c fn nativeGtkListBoxSetActivateOnSingleClick(
+extern c fn nativeSitListBoxSetActivateOnSingleClick(
     p0 *void,
     p1 i32
-) void as gtk_list_box_set_activate_on_single_click
+) void as sit_list_box_set_activate_on_single_click
 
-extern c fn nativeGtkListBoxSetHeaderFunc(
+extern c fn nativeSitListBoxSetHeaderFunc(
     p0 *void,
     p1 extern c fn(*void, *void, *void) void,
     p2 *void,
     p3 extern c fn(*void) void
-) void as gtk_list_box_set_header_func
+) void as sit_list_box_set_header_func
 
-extern c fn nativeGtkListBoxSetSelectionMode(
+extern c fn nativeSitListBoxSetSelectionMode(
     p0 *void,
     p1 i32
-) void as gtk_list_box_set_selection_mode
+) void as sit_list_box_set_selection_mode
 
-extern c fn nativeGtkListBoxUnselectAll(
+extern c fn nativeSitListBoxUnselectAll(
     p0 *void
-) void as gtk_list_box_unselect_all
+) void as sit_list_box_unselect_all
 
-extern c fn nativeGtkListBoxRowGetHeader(
+extern c fn nativeSitListBoxRowGetHeader(
     p0 *void
-) *void as gtk_list_box_row_get_header
+) *void as sit_list_box_row_get_header
 
-extern c fn nativeGtkListBoxRowGetIndex(
+extern c fn nativeSitListBoxRowGetIndex(
     p0 *void
-) i32 as gtk_list_box_row_get_index
+) i32 as sit_list_box_row_get_index
 
-extern c fn nativeGtkListBoxRowIsSelected(
+extern c fn nativeSitListBoxRowIsSelected(
     p0 *void
-) i32 as gtk_list_box_row_is_selected
+) i32 as sit_list_box_row_is_selected
 
-extern c fn nativeGtkListBoxRowSetActivatable(
+extern c fn nativeSitListBoxRowSetActivatable(
     p0 *void,
     p1 i32
-) void as gtk_list_box_row_set_activatable
+) void as sit_list_box_row_set_activatable
 
-extern c fn nativeGtkListBoxRowSetChild(
+extern c fn nativeSitListBoxRowSetChild(
     p0 *void,
     p1 *void
-) void as gtk_list_box_row_set_child
+) void as sit_list_box_row_set_child
 
-extern c fn nativeGtkListBoxRowSetHeader(
+extern c fn nativeSitListBoxRowSetHeader(
     p0 *void,
     p1 *void
-) void as gtk_list_box_row_set_header
+) void as sit_list_box_row_set_header
 
-extern c fn nativeGtkListBoxRowSetSelectable(
+extern c fn nativeSitListBoxRowSetSelectable(
     p0 *void,
     p1 i32
-) void as gtk_list_box_row_set_selectable
+) void as sit_list_box_row_set_selectable
 
-extern c fn nativeGtkNativeGetSurface(p0 *void) *void as gtk_native_get_surface
+extern c fn nativeSitNativeGetSurface(p0 *void) *void as sit_native_get_surface
 
-extern c fn nativeGtkOverlayAddOverlay(
+extern c fn nativeSitOverlayAddOverlay(
     p0 *void,
     p1 *void
-) void as gtk_overlay_add_overlay
+) void as sit_overlay_add_overlay
 
-extern c fn nativeGtkOverlayGetChild(p0 *void) *void as gtk_overlay_get_child
+extern c fn nativeSitOverlayGetChild(p0 *void) *void as sit_overlay_get_child
 
-extern c fn nativeGtkOverlayRemoveOverlay(
+extern c fn nativeSitOverlayRemoveOverlay(
     p0 *void,
     p1 *void
-) void as gtk_overlay_remove_overlay
+) void as sit_overlay_remove_overlay
 
-extern c fn nativeGtkOverlaySetChild(
+extern c fn nativeSitOverlaySetChild(
     p0 *void,
     p1 *void
-) void as gtk_overlay_set_child
+) void as sit_overlay_set_child
 
-extern c fn nativeGtkOverlaySetClipOverlay(
+extern c fn nativeSitOverlaySetClipOverlay(
     p0 *void,
     p1 *void,
     p2 i32
-) void as gtk_overlay_set_clip_overlay
+) void as sit_overlay_set_clip_overlay
 
-extern c fn nativeGtkOverlaySetMeasureOverlay(
+extern c fn nativeSitOverlaySetMeasureOverlay(
     p0 *void,
     p1 *void,
     p2 i32
-) void as gtk_overlay_set_measure_overlay
+) void as sit_overlay_set_measure_overlay
 
-extern c fn nativeGtkPanedGetEndChild(p0 *void) *void as gtk_paned_get_end_child
+extern c fn nativeSitPanedGetEndChild(p0 *void) *void as sit_paned_get_end_child
 
-extern c fn nativeGtkPanedGetPosition(p0 *void) i32 as gtk_paned_get_position
+extern c fn nativeSitPanedGetPosition(p0 *void) i32 as sit_paned_get_position
 
-extern c fn nativeGtkPanedGetStartChild(
+extern c fn nativeSitPanedGetStartChild(
     p0 *void
-) *void as gtk_paned_get_start_child
+) *void as sit_paned_get_start_child
 
-extern c fn nativeGtkPanedSetEndChild(
+extern c fn nativeSitPanedSetEndChild(
     p0 *void,
     p1 *void
-) void as gtk_paned_set_end_child
+) void as sit_paned_set_end_child
 
-extern c fn nativeGtkPanedSetPosition(
+extern c fn nativeSitPanedSetPosition(
     p0 *void,
     p1 i32
-) void as gtk_paned_set_position
+) void as sit_paned_set_position
 
-extern c fn nativeGtkPanedSetResizeEndChild(
+extern c fn nativeSitPanedSetResizeEndChild(
     p0 *void,
     p1 i32
-) void as gtk_paned_set_resize_end_child
+) void as sit_paned_set_resize_end_child
 
-extern c fn nativeGtkPanedSetResizeStartChild(
+extern c fn nativeSitPanedSetResizeStartChild(
     p0 *void,
     p1 i32
-) void as gtk_paned_set_resize_start_child
+) void as sit_paned_set_resize_start_child
 
-extern c fn nativeGtkPanedSetShrinkEndChild(
+extern c fn nativeSitPanedSetShrinkEndChild(
     p0 *void,
     p1 i32
-) void as gtk_paned_set_shrink_end_child
+) void as sit_paned_set_shrink_end_child
 
-extern c fn nativeGtkPanedSetShrinkStartChild(
+extern c fn nativeSitPanedSetShrinkStartChild(
     p0 *void,
     p1 i32
-) void as gtk_paned_set_shrink_start_child
+) void as sit_paned_set_shrink_start_child
 
-extern c fn nativeGtkPanedSetStartChild(
+extern c fn nativeSitPanedSetStartChild(
     p0 *void,
     p1 *void
-) void as gtk_paned_set_start_child
+) void as sit_paned_set_start_child
 
-extern c fn nativeGtkPasswordEntrySetShowPeekIcon(
+extern c fn nativeSitPasswordEntrySetShowPeekIcon(
     p0 *void,
     p1 i32
-) void as gtk_password_entry_set_show_peek_icon
+) void as sit_password_entry_set_show_peek_icon
 
-extern c fn nativeGtkPictureSetCanShrink(
+extern c fn nativeSitPictureSetCanShrink(
     p0 *void,
     p1 i32
-) void as gtk_picture_set_can_shrink
+) void as sit_picture_set_can_shrink
 
-extern c fn nativeGtkPictureSetContentFit(
+extern c fn nativeSitPictureSetContentFit(
     p0 *void,
     p1 i32
-) void as gtk_picture_set_content_fit
+) void as sit_picture_set_content_fit
 
-extern c fn nativeGtkPopoverPopdown(p0 *void) void as gtk_popover_popdown
+extern c fn nativeSitPopoverPopdown(p0 *void) void as sit_popover_popdown
 
-extern c fn nativeGtkPopoverPopup(p0 *void) void as gtk_popover_popup
+extern c fn nativeSitPopoverPopup(p0 *void) void as sit_popover_popup
 
-extern c fn nativeGtkPopoverSetAutohide(
+extern c fn nativeSitPopoverSetAutohide(
     p0 *void,
     p1 i32
-) void as gtk_popover_set_autohide
+) void as sit_popover_set_autohide
 
-extern c fn nativeGtkPopoverSetChild(
+extern c fn nativeSitPopoverSetChild(
     p0 *void,
     p1 *void
-) void as gtk_popover_set_child
+) void as sit_popover_set_child
 
-extern c fn nativeGtkPopoverSetHasArrow(
+extern c fn nativeSitPopoverSetHasArrow(
     p0 *void,
     p1 i32
-) void as gtk_popover_set_has_arrow
+) void as sit_popover_set_has_arrow
 
-extern c fn nativeGtkPopoverSetOffset(
+extern c fn nativeSitPopoverSetOffset(
     p0 *void,
     p1 i32,
     p2 i32
-) void as gtk_popover_set_offset
+) void as sit_popover_set_offset
 
-extern c fn nativeGtkPopoverSetPosition(
+extern c fn nativeSitPopoverSetPosition(
     p0 *void,
     p1 i32
-) void as gtk_popover_set_position
+) void as sit_popover_set_position
 
-extern c fn nativeGtkRevealerGetRevealChild(
+extern c fn nativeSitRevealerGetRevealChild(
     p0 *void
-) i32 as gtk_revealer_get_reveal_child
+) i32 as sit_revealer_get_reveal_child
 
-extern c fn nativeGtkRevealerSetChild(
+extern c fn nativeSitRevealerSetChild(
     p0 *void,
     p1 *void
-) void as gtk_revealer_set_child
+) void as sit_revealer_set_child
 
-extern c fn nativeGtkRevealerSetRevealChild(
+extern c fn nativeSitRevealerSetRevealChild(
     p0 *void,
     p1 i32
-) void as gtk_revealer_set_reveal_child
+) void as sit_revealer_set_reveal_child
 
-extern c fn nativeGtkRevealerSetTransitionDuration(
+extern c fn nativeSitRevealerSetTransitionDuration(
     p0 *void,
     p1 u32
-) void as gtk_revealer_set_transition_duration
+) void as sit_revealer_set_transition_duration
 
-extern c fn nativeGtkRevealerSetTransitionType(
+extern c fn nativeSitRevealerSetTransitionType(
     p0 *void,
     p1 i32
-) void as gtk_revealer_set_transition_type
+) void as sit_revealer_set_transition_type
 
-extern c fn nativeGtkScrolledWindowSetChild(
+extern c fn nativeSitScrolledWindowSetChild(
     p0 *void,
     p1 *void
-) void as gtk_scrolled_window_set_child
+) void as sit_scrolled_window_set_child
 
-extern c fn nativeGtkScrolledWindowSetMaxContentHeight(
+extern c fn nativeSitScrolledWindowSetMaxContentHeight(
     p0 *void,
     p1 i32
-) void as gtk_scrolled_window_set_max_content_height
+) void as sit_scrolled_window_set_max_content_height
 
-extern c fn nativeGtkScrolledWindowSetPolicy(
+extern c fn nativeSitScrolledWindowSetPolicy(
     p0 *void,
     p1 i32,
     p2 i32
-) void as gtk_scrolled_window_set_policy
+) void as sit_scrolled_window_set_policy
 
-extern c fn nativeGtkScrolledWindowSetPropagateNaturalHeight(
+extern c fn nativeSitScrolledWindowSetPropagateNaturalHeight(
     p0 *void,
     p1 i32
-) void as gtk_scrolled_window_set_propagate_natural_height
+) void as sit_scrolled_window_set_propagate_natural_height
 
-extern c fn nativeGtkScrolledWindowSetPropagateNaturalWidth(
+extern c fn nativeSitScrolledWindowSetPropagateNaturalWidth(
     p0 *void,
     p1 i32
-) void as gtk_scrolled_window_set_propagate_natural_width
+) void as sit_scrolled_window_set_propagate_natural_width
 
-extern c fn nativeGtkSearchEntrySetPlaceholderText(
+extern c fn nativeSitSearchEntrySetPlaceholderText(
     p0 *void,
     p1 *const u8
-) void as gtk_search_entry_set_placeholder_text
+) void as sit_search_entry_set_placeholder_text
 
-extern c fn nativeGtkSpinButtonGetValue(
+extern c fn nativeSitSpinButtonGetValue(
     p0 *void
-) f64 as gtk_spin_button_get_value
+) f64 as sit_spin_button_get_value
 
-extern c fn nativeGtkSpinButtonSetDigits(
+extern c fn nativeSitSpinButtonSetDigits(
     p0 *void,
     p1 u32
-) void as gtk_spin_button_set_digits
+) void as sit_spin_button_set_digits
 
-extern c fn nativeGtkSpinButtonSetValue(
+extern c fn nativeSitSpinButtonSetValue(
     p0 *void,
     p1 f64
-) void as gtk_spin_button_set_value
+) void as sit_spin_button_set_value
 
-extern c fn nativeGtkStackAddNamed(
+extern c fn nativeSitStackAddNamed(
     p0 *void,
     p1 *void,
     p2 *const u8
-) *void as gtk_stack_add_named
+) *void as sit_stack_add_named
 
-extern c fn nativeGtkStackGetVisibleChild(
+extern c fn nativeSitStackGetVisibleChild(
     p0 *void
-) *void as gtk_stack_get_visible_child
+) *void as sit_stack_get_visible_child
 
-extern c fn nativeGtkStackGetVisibleChildName(
+extern c fn nativeSitStackGetVisibleChildName(
     p0 *void
-) *const u8 as gtk_stack_get_visible_child_name
+) *const u8 as sit_stack_get_visible_child_name
 
-extern c fn nativeGtkStackRemove(p0 *void, p1 *void) void as gtk_stack_remove
+extern c fn nativeSitStackRemove(p0 *void, p1 *void) void as sit_stack_remove
 
-extern c fn nativeGtkStackSetHhomogeneous(
+extern c fn nativeSitStackSetHhomogeneous(
     p0 *void,
     p1 i32
-) void as gtk_stack_set_hhomogeneous
+) void as sit_stack_set_hhomogeneous
 
-extern c fn nativeGtkStackSetTransitionDuration(
+extern c fn nativeSitStackSetTransitionDuration(
     p0 *void,
     p1 u32
-) void as gtk_stack_set_transition_duration
+) void as sit_stack_set_transition_duration
 
-extern c fn nativeGtkStackSetTransitionType(
+extern c fn nativeSitStackSetTransitionType(
     p0 *void,
     p1 i32
-) void as gtk_stack_set_transition_type
+) void as sit_stack_set_transition_type
 
-extern c fn nativeGtkStackSetVhomogeneous(
+extern c fn nativeSitStackSetVhomogeneous(
     p0 *void,
     p1 i32
-) void as gtk_stack_set_vhomogeneous
+) void as sit_stack_set_vhomogeneous
 
-extern c fn nativeGtkStackSetVisibleChild(
+extern c fn nativeSitStackSetVisibleChild(
     p0 *void,
     p1 *void
-) void as gtk_stack_set_visible_child
+) void as sit_stack_set_visible_child
 
-extern c fn nativeGtkStackSetVisibleChildName(
+extern c fn nativeSitStackSetVisibleChildName(
     p0 *void,
     p1 *const u8
-) void as gtk_stack_set_visible_child_name
+) void as sit_stack_set_visible_child_name
 
-extern c fn nativeGtkTextBufferSetText(
+extern c fn nativeSitTextBufferSetText(
     p0 *void,
     p1 *const u8,
     p2 i32
-) void as gtk_text_buffer_set_text
+) void as sit_text_buffer_set_text
 
-extern c fn nativeGtkTextViewGetBuffer(
+extern c fn nativeSitTextViewGetBuffer(
     p0 *void
-) *void as gtk_text_view_get_buffer
+) *void as sit_text_view_get_buffer
 
-extern c fn nativeGtkTextViewSetAcceptsTab(
+extern c fn nativeSitTextViewSetAcceptsTab(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_accepts_tab
+) void as sit_text_view_set_accepts_tab
 
-extern c fn nativeGtkTextViewSetBottomMargin(
+extern c fn nativeSitTextViewSetBottomMargin(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_bottom_margin
+) void as sit_text_view_set_bottom_margin
 
-extern c fn nativeGtkTextViewSetLeftMargin(
+extern c fn nativeSitTextViewSetLeftMargin(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_left_margin
+) void as sit_text_view_set_left_margin
 
-extern c fn nativeGtkTextViewSetRightMargin(
+extern c fn nativeSitTextViewSetRightMargin(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_right_margin
+) void as sit_text_view_set_right_margin
 
-extern c fn nativeGtkTextViewSetTopMargin(
+extern c fn nativeSitTextViewSetTopMargin(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_top_margin
+) void as sit_text_view_set_top_margin
 
-extern c fn nativeGtkTextViewSetWrapMode(
+extern c fn nativeSitTextViewSetWrapMode(
     p0 *void,
     p1 i32
-) void as gtk_text_view_set_wrap_mode
+) void as sit_text_view_set_wrap_mode
 
-extern c fn nativeGtkUriLauncherLaunch(
+extern c fn nativeSitUriLauncherLaunch(
     p0 *void,
     p1 *void,
     p2 *void,
     p3 extern c fn(*void, *void, *void) void,
     p4 *void
-) void as gtk_uri_launcher_launch
+) void as sit_uri_launcher_launch
 
-extern c fn nativeGtkUriLauncherLaunchFinish(
+extern c fn nativeSitUriLauncherLaunchFinish(
     p0 *void,
     p1 *void,
     error **void
-) i32 as gtk_uri_launcher_launch_finish
+) i32 as sit_uri_launcher_launch_finish
 
-extern c fn nativeGtkWidgetAddController(
+extern c fn nativeSitWidgetAddController(
     p0 *void,
     p1 *void
-) void as gtk_widget_add_controller
+) void as sit_widget_add_controller
 
-extern c fn nativeGtkWidgetAddCssClass(
+extern c fn nativeSitWidgetAddCssClass(
     p0 *void,
     p1 *const u8
-) void as gtk_widget_add_css_class
+) void as sit_widget_add_css_class
 
-extern c fn nativeGtkWidgetGetAllocatedWidth(
+extern c fn nativeSitWidgetGetAllocatedWidth(
     p0 *void
-) i32 as gtk_widget_get_allocated_width
+) i32 as sit_widget_get_allocated_width
 
-extern c fn nativeGtkWidgetGetAncestor(
+extern c fn nativeSitWidgetGetAncestor(
     p0 *void,
     p1 usize
-) *void as gtk_widget_get_ancestor
+) *void as sit_widget_get_ancestor
 
-extern c fn nativeGtkWidgetGetChildVisible(
+extern c fn nativeSitWidgetGetChildVisible(
     p0 *void
-) i32 as gtk_widget_get_child_visible
+) i32 as sit_widget_get_child_visible
 
-extern c fn nativeGtkWidgetGetClipboard(
+extern c fn nativeSitWidgetGetClipboard(
     p0 *void
-) *void as gtk_widget_get_clipboard
+) *void as sit_widget_get_clipboard
 
-extern c fn nativeGtkWidgetGetDisplay(p0 *void) *void as gtk_widget_get_display
+extern c fn nativeSitWidgetGetDisplay(p0 *void) *void as sit_widget_get_display
 
-extern c fn nativeGtkWidgetGetFirstChild(
+extern c fn nativeSitWidgetGetFirstChild(
     p0 *void
-) *void as gtk_widget_get_first_child
+) *void as sit_widget_get_first_child
 
-extern c fn nativeGtkWidgetGetFocusChild(
+extern c fn nativeSitWidgetGetFocusChild(
     p0 *void
-) *void as gtk_widget_get_focus_child
+) *void as sit_widget_get_focus_child
 
-extern c fn nativeGtkWidgetGetHeight(p0 *void) i32 as gtk_widget_get_height
+extern c fn nativeSitWidgetGetHeight(p0 *void) i32 as sit_widget_get_height
 
-extern c fn nativeGtkWidgetGetLastChild(
+extern c fn nativeSitWidgetGetLastChild(
     p0 *void
-) *void as gtk_widget_get_last_child
+) *void as sit_widget_get_last_child
 
-extern c fn nativeGtkWidgetGetMapped(p0 *void) i32 as gtk_widget_get_mapped
+extern c fn nativeSitWidgetGetMapped(p0 *void) i32 as sit_widget_get_mapped
 
-extern c fn nativeGtkWidgetGetMarginStart(
+extern c fn nativeSitWidgetGetMarginStart(
     p0 *void
-) i32 as gtk_widget_get_margin_start
+) i32 as sit_widget_get_margin_start
 
-extern c fn nativeGtkWidgetGetMarginTop(
+extern c fn nativeSitWidgetGetMarginTop(
     p0 *void
-) i32 as gtk_widget_get_margin_top
+) i32 as sit_widget_get_margin_top
 
-extern c fn nativeGtkWidgetGetName(p0 *void) *const u8 as gtk_widget_get_name
+extern c fn nativeSitWidgetGetName(p0 *void) *const u8 as sit_widget_get_name
 
-extern c fn nativeGtkWidgetGetNative(p0 *void) *void as gtk_widget_get_native
+extern c fn nativeSitWidgetGetNative(p0 *void) *void as sit_widget_get_native
 
-extern c fn nativeGtkWidgetGetNextSibling(
+extern c fn nativeSitWidgetGetNextSibling(
     p0 *void
-) *void as gtk_widget_get_next_sibling
+) *void as sit_widget_get_next_sibling
 
-extern c fn nativeGtkWidgetGetParent(p0 *void) *void as gtk_widget_get_parent
+extern c fn nativeSitWidgetGetParent(p0 *void) *void as sit_widget_get_parent
 
-extern c fn nativeGtkWidgetGetPrevSibling(
+extern c fn nativeSitWidgetGetPrevSibling(
     p0 *void
-) *void as gtk_widget_get_prev_sibling
+) *void as sit_widget_get_prev_sibling
 
-extern c fn nativeGtkWidgetGetRoot(p0 *void) *void as gtk_widget_get_root
+extern c fn nativeSitWidgetGetRoot(p0 *void) *void as sit_widget_get_root
 
-extern c fn nativeGtkWidgetGetVisible(p0 *void) i32 as gtk_widget_get_visible
+extern c fn nativeSitWidgetGetVisible(p0 *void) i32 as sit_widget_get_visible
 
-extern c fn nativeGtkWidgetGetWidth(p0 *void) i32 as gtk_widget_get_width
+extern c fn nativeSitWidgetGetWidth(p0 *void) i32 as sit_widget_get_width
 
-extern c fn nativeGtkWidgetGrabFocus(p0 *void) i32 as gtk_widget_grab_focus
+extern c fn nativeSitWidgetGrabFocus(p0 *void) i32 as sit_widget_grab_focus
 
-extern c fn nativeGtkWidgetHasCssClass(
+extern c fn nativeSitWidgetHasCssClass(
     p0 *void,
     p1 *const u8
-) i32 as gtk_widget_has_css_class
+) i32 as sit_widget_has_css_class
 
-extern c fn nativeGtkWidgetHasFocus(p0 *void) i32 as gtk_widget_has_focus
+extern c fn nativeSitWidgetHasFocus(p0 *void) i32 as sit_widget_has_focus
 
-extern c fn nativeGtkWidgetInsertActionGroup(
+extern c fn nativeSitWidgetInsertActionGroup(
     p0 *void,
     p1 *const u8,
     p2 *void
-) void as gtk_widget_insert_action_group
+) void as sit_widget_insert_action_group
 
-extern c fn nativeGtkWidgetIsAncestor(
+extern c fn nativeSitWidgetIsAncestor(
     p0 *void,
     p1 *void
-) i32 as gtk_widget_is_ancestor
+) i32 as sit_widget_is_ancestor
 
-extern c fn nativeGtkWidgetIsFocus(p0 *void) i32 as gtk_widget_is_focus
+extern c fn nativeSitWidgetIsFocus(p0 *void) i32 as sit_widget_is_focus
 
-extern c fn nativeGtkWidgetQueueDraw(p0 *void) void as gtk_widget_queue_draw
+extern c fn nativeSitWidgetQueueDraw(p0 *void) void as sit_widget_queue_draw
 
-extern c fn nativeGtkWidgetQueueResize(p0 *void) void as gtk_widget_queue_resize
+extern c fn nativeSitWidgetQueueResize(p0 *void) void as sit_widget_queue_resize
 
-extern c fn nativeGtkWidgetRemoveCssClass(
+extern c fn nativeSitWidgetRemoveCssClass(
     p0 *void,
     p1 *const u8
-) void as gtk_widget_remove_css_class
+) void as sit_widget_remove_css_class
 
-extern c fn nativeGtkWidgetSetCanFocus(
+extern c fn nativeSitWidgetSetCanFocus(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_can_focus
+) void as sit_widget_set_can_focus
 
-extern c fn nativeGtkWidgetSetCanTarget(
+extern c fn nativeSitWidgetSetCanTarget(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_can_target
+) void as sit_widget_set_can_target
 
-extern c fn nativeGtkWidgetSetChildVisible(
+extern c fn nativeSitWidgetSetChildVisible(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_child_visible
+) void as sit_widget_set_child_visible
 
-extern c fn nativeGtkWidgetSetCursorFromName(
+extern c fn nativeSitWidgetSetCursorFromName(
     p0 *void,
     p1 *const u8
-) void as gtk_widget_set_cursor_from_name
+) void as sit_widget_set_cursor_from_name
 
-extern c fn nativeGtkWidgetSetFocusOnClick(
+extern c fn nativeSitWidgetSetFocusOnClick(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_focus_on_click
+) void as sit_widget_set_focus_on_click
 
-extern c fn nativeGtkWidgetSetFocusable(
+extern c fn nativeSitWidgetSetFocusable(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_focusable
+) void as sit_widget_set_focusable
 
-extern c fn nativeGtkWidgetSetHalign(
+extern c fn nativeSitWidgetSetHalign(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_halign
+) void as sit_widget_set_halign
 
-extern c fn nativeGtkWidgetSetHexpand(
+extern c fn nativeSitWidgetSetHexpand(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_hexpand
+) void as sit_widget_set_hexpand
 
-extern c fn nativeGtkWidgetSetMarginBottom(
+extern c fn nativeSitWidgetSetMarginBottom(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_margin_bottom
+) void as sit_widget_set_margin_bottom
 
-extern c fn nativeGtkWidgetSetMarginEnd(
+extern c fn nativeSitWidgetSetMarginEnd(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_margin_end
+) void as sit_widget_set_margin_end
 
-extern c fn nativeGtkWidgetSetMarginStart(
+extern c fn nativeSitWidgetSetMarginStart(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_margin_start
+) void as sit_widget_set_margin_start
 
-extern c fn nativeGtkWidgetSetMarginTop(
+extern c fn nativeSitWidgetSetMarginTop(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_margin_top
+) void as sit_widget_set_margin_top
 
-extern c fn nativeGtkWidgetSetName(
+extern c fn nativeSitWidgetSetName(
     p0 *void,
     p1 *const u8
-) void as gtk_widget_set_name
+) void as sit_widget_set_name
 
-extern c fn nativeGtkWidgetSetOpacity(
+extern c fn nativeSitWidgetSetOpacity(
     p0 *void,
     p1 f64
-) void as gtk_widget_set_opacity
+) void as sit_widget_set_opacity
 
-extern c fn nativeGtkWidgetSetOverflow(
+extern c fn nativeSitWidgetSetOverflow(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_overflow
+) void as sit_widget_set_overflow
 
-extern c fn nativeGtkWidgetSetParent(
+extern c fn nativeSitWidgetSetParent(
     p0 *void,
     p1 *void
-) void as gtk_widget_set_parent
+) void as sit_widget_set_parent
 
-extern c fn nativeGtkWidgetSetReceivesDefault(
+extern c fn nativeSitWidgetSetReceivesDefault(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_receives_default
+) void as sit_widget_set_receives_default
 
-extern c fn nativeGtkWidgetSetSensitive(
+extern c fn nativeSitWidgetSetSensitive(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_sensitive
+) void as sit_widget_set_sensitive
 
-extern c fn nativeGtkWidgetSetSizeRequest(
+extern c fn nativeSitWidgetSetSizeRequest(
     p0 *void,
     p1 i32,
     p2 i32
-) void as gtk_widget_set_size_request
+) void as sit_widget_set_size_request
 
-extern c fn nativeGtkWidgetSetTooltipText(
+extern c fn nativeSitWidgetSetTooltipText(
     p0 *void,
     p1 *const u8
-) void as gtk_widget_set_tooltip_text
+) void as sit_widget_set_tooltip_text
 
-extern c fn nativeGtkWidgetSetValign(
+extern c fn nativeSitWidgetSetValign(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_valign
+) void as sit_widget_set_valign
 
-extern c fn nativeGtkWidgetSetVexpand(
+extern c fn nativeSitWidgetSetVexpand(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_vexpand
+) void as sit_widget_set_vexpand
 
-extern c fn nativeGtkWidgetSetVisible(
+extern c fn nativeSitWidgetSetVisible(
     p0 *void,
     p1 i32
-) void as gtk_widget_set_visible
+) void as sit_widget_set_visible
 
-extern c fn nativeGtkWidgetUnparent(p0 *void) void as gtk_widget_unparent
+extern c fn nativeSitWidgetUnparent(p0 *void) void as sit_widget_unparent
 
-extern c fn nativeGtkWindowClose(p0 *void) void as gtk_window_close
+extern c fn nativeSitWindowClose(p0 *void) void as sit_window_close
 
-extern c fn nativeGtkWindowDestroy(p0 *void) void as gtk_window_destroy
+extern c fn nativeSitWindowDestroy(p0 *void) void as sit_window_destroy
 
-extern c fn nativeGtkWindowFullscreen(p0 *void) void as gtk_window_fullscreen
+extern c fn nativeSitWindowFullscreen(p0 *void) void as sit_window_fullscreen
 
-extern c fn nativeGtkWindowGetFocus(p0 *void) *void as gtk_window_get_focus
+extern c fn nativeSitWindowGetFocus(p0 *void) *void as sit_window_get_focus
 
-extern c fn nativeGtkWindowIsActive(p0 *void) i32 as gtk_window_is_active
+extern c fn nativeSitWindowIsActive(p0 *void) i32 as sit_window_is_active
 
-extern c fn nativeGtkWindowIsFullscreen(
+extern c fn nativeSitWindowIsFullscreen(
     p0 *void
-) i32 as gtk_window_is_fullscreen
+) i32 as sit_window_is_fullscreen
 
-extern c fn nativeGtkWindowIsMaximized(p0 *void) i32 as gtk_window_is_maximized
+extern c fn nativeSitWindowIsMaximized(p0 *void) i32 as sit_window_is_maximized
 
-extern c fn nativeGtkWindowMaximize(p0 *void) void as gtk_window_maximize
+extern c fn nativeSitWindowMaximize(p0 *void) void as sit_window_maximize
 
-extern c fn nativeGtkWindowMinimize(p0 *void) void as gtk_window_minimize
+extern c fn nativeSitWindowMinimize(p0 *void) void as sit_window_minimize
 
-extern c fn nativeGtkWindowPresent(p0 *void) void as gtk_window_present
+extern c fn nativeSitWindowPresent(p0 *void) void as sit_window_present
 
-extern c fn nativeGtkWindowSetApplication(
+extern c fn nativeSitWindowSetApplication(
     p0 *void,
     p1 *void
-) void as gtk_window_set_application
+) void as sit_window_set_application
 
-extern c fn nativeGtkWindowSetChild(
+extern c fn nativeSitWindowSetChild(
     p0 *void,
     p1 *void
-) void as gtk_window_set_child
+) void as sit_window_set_child
 
-extern c fn nativeGtkWindowSetDecorated(
+extern c fn nativeSitWindowSetDecorated(
     p0 *void,
     p1 i32
-) void as gtk_window_set_decorated
+) void as sit_window_set_decorated
 
-extern c fn nativeGtkWindowSetDefaultSize(
+extern c fn nativeSitWindowSetDefaultSize(
     p0 *void,
     p1 i32,
     p2 i32
-) void as gtk_window_set_default_size
+) void as sit_window_set_default_size
 
-extern c fn nativeGtkWindowSetIconName(
+extern c fn nativeSitWindowSetIconName(
     p0 *void,
     p1 *const u8
-) void as gtk_window_set_icon_name
+) void as sit_window_set_icon_name
 
-extern c fn nativeGtkWindowSetModal(
+extern c fn nativeSitWindowSetModal(
     p0 *void,
     p1 i32
-) void as gtk_window_set_modal
+) void as sit_window_set_modal
 
-extern c fn nativeGtkWindowSetResizable(
+extern c fn nativeSitWindowSetResizable(
     p0 *void,
     p1 i32
-) void as gtk_window_set_resizable
+) void as sit_window_set_resizable
 
-extern c fn nativeGtkWindowSetTitle(
+extern c fn nativeSitWindowSetTitle(
     p0 *void,
     p1 *const u8
-) void as gtk_window_set_title
+) void as sit_window_set_title
 
-extern c fn nativeGtkWindowSetTitlebar(
+extern c fn nativeSitWindowSetTitlebar(
     p0 *void,
     p1 *void
-) void as gtk_window_set_titlebar
+) void as sit_window_set_titlebar
 
-extern c fn nativeGtkWindowSetTransientFor(
+extern c fn nativeSitWindowSetTransientFor(
     p0 *void,
     p1 *void
-) void as gtk_window_set_transient_for
+) void as sit_window_set_transient_for
 
-extern c fn nativeGtkWindowUnfullscreen(
+extern c fn nativeSitWindowUnfullscreen(
     p0 *void
-) void as gtk_window_unfullscreen
+) void as sit_window_unfullscreen
 
-extern c fn nativeGtkWindowUnmaximize(p0 *void) void as gtk_window_unmaximize
+extern c fn nativeSitWindowUnmaximize(p0 *void) void as sit_window_unmaximize
 
-extern c fn nativeGtkWindowHandleSetChild(
+extern c fn nativeSitWindowHandleSetChild(
     p0 *void,
     p1 *void
-) void as gtk_window_handle_set_child
+) void as sit_window_handle_set_child
 
-extern c fn nativeGtkApplicationNew(
+extern c fn nativeSitApplicationNew(
     p0 *const u8,
     p1 u32
-) *void as gtk_application_new
+) *void as sit_application_new
 
-extern c fn nativeGtkApplicationWindowNew(
+extern c fn nativeSitApplicationWindowNew(
     p0 *void
-) *void as gtk_application_window_new
+) *void as sit_application_window_new
 
-extern c fn nativeGtkBoxNew(p0 i32, p1 i32) *void as gtk_box_new
+extern c fn nativeSitBoxNew(p0 i32, p1 i32) *void as sit_box_new
 
-extern c fn nativeGtkButtonNew() *void as gtk_button_new
+extern c fn nativeSitButtonNew() *void as sit_button_new
 
-extern c fn nativeGtkButtonNewFromIconName(
+extern c fn nativeSitButtonNewFromIconName(
     p0 *const u8
-) *void as gtk_button_new_from_icon_name
+) *void as sit_button_new_from_icon_name
 
-extern c fn nativeGtkButtonNewWithLabel(
+extern c fn nativeSitButtonNewWithLabel(
     p0 *const u8
-) *void as gtk_button_new_with_label
+) *void as sit_button_new_with_label
 
-extern c fn nativeGtkCenterBoxNew() *void as gtk_center_box_new
+extern c fn nativeSitCenterBoxNew() *void as sit_center_box_new
 
-extern c fn nativeGtkCssProviderNew() *void as gtk_css_provider_new
+extern c fn nativeSitCssProviderNew() *void as sit_css_provider_new
 
-extern c fn nativeGtkDragSourceNew() *void as gtk_drag_source_new
+extern c fn nativeSitDragSourceNew() *void as sit_drag_source_new
 
-extern c fn nativeGtkDropTargetNew(
+extern c fn nativeSitDropTargetNew(
     p0 usize,
     p1 u32
-) *void as gtk_drop_target_new
+) *void as sit_drop_target_new
 
-extern c fn nativeGtkEntryNew() *void as gtk_entry_new
+extern c fn nativeSitEntryNew() *void as sit_entry_new
 
-extern c fn nativeGtkEventControllerFocusNew(
-) *void as gtk_event_controller_focus_new
+extern c fn nativeSitEventControllerFocusNew(
+) *void as sit_event_controller_focus_new
 
-extern c fn nativeGtkEventControllerKeyNew(
-) *void as gtk_event_controller_key_new
+extern c fn nativeSitEventControllerKeyNew(
+) *void as sit_event_controller_key_new
 
-extern c fn nativeGtkEventControllerMotionNew(
-) *void as gtk_event_controller_motion_new
+extern c fn nativeSitEventControllerMotionNew(
+) *void as sit_event_controller_motion_new
 
-extern c fn nativeGtkFileDialogNew() *void as gtk_file_dialog_new
+extern c fn nativeSitFileDialogNew() *void as sit_file_dialog_new
 
-extern c fn nativeGtkFileFilterNew() *void as gtk_file_filter_new
+extern c fn nativeSitFileFilterNew() *void as sit_file_filter_new
 
-extern c fn nativeGtkGestureClickNew() *void as gtk_gesture_click_new
+extern c fn nativeSitGestureClickNew() *void as sit_gesture_click_new
 
-extern c fn nativeGtkGestureDragNew() *void as gtk_gesture_drag_new
+extern c fn nativeSitGestureDragNew() *void as sit_gesture_drag_new
 
-extern c fn nativeGtkGestureLongPressNew() *void as gtk_gesture_long_press_new
+extern c fn nativeSitGestureLongPressNew() *void as sit_gesture_long_press_new
 
-extern c fn nativeGtkImageNew() *void as gtk_image_new
+extern c fn nativeSitImageNew() *void as sit_image_new
 
-extern c fn nativeGtkImageNewFromIconName(
+extern c fn nativeSitImageNewFromIconName(
     p0 *const u8
-) *void as gtk_image_new_from_icon_name
+) *void as sit_image_new_from_icon_name
 
-extern c fn nativeGtkImageNewFromPaintable(
+extern c fn nativeSitImageNewFromPaintable(
     p0 *void
-) *void as gtk_image_new_from_paintable
+) *void as sit_image_new_from_paintable
 
-extern c fn nativeGtkLabelNew(p0 *const u8) *void as gtk_label_new
+extern c fn nativeSitLabelNew(p0 *const u8) *void as sit_label_new
 
-extern c fn nativeGtkListBoxNew() *void as gtk_list_box_new
+extern c fn nativeSitListBoxNew() *void as sit_list_box_new
 
-extern c fn nativeGtkListBoxRowNew() *void as gtk_list_box_row_new
+extern c fn nativeSitListBoxRowNew() *void as sit_list_box_row_new
 
-extern c fn nativeGtkOverlayNew() *void as gtk_overlay_new
+extern c fn nativeSitOverlayNew() *void as sit_overlay_new
 
-extern c fn nativeGtkPanedNew(p0 i32) *void as gtk_paned_new
+extern c fn nativeSitPanedNew(p0 i32) *void as sit_paned_new
 
-extern c fn nativeGtkPasswordEntryNew() *void as gtk_password_entry_new
+extern c fn nativeSitPasswordEntryNew() *void as sit_password_entry_new
 
-extern c fn nativeGtkPictureNewForPaintable(
+extern c fn nativeSitPictureNewForPaintable(
     p0 *void
-) *void as gtk_picture_new_for_paintable
+) *void as sit_picture_new_for_paintable
 
-extern c fn nativeGtkPopoverNew() *void as gtk_popover_new
+extern c fn nativeSitPopoverNew() *void as sit_popover_new
 
-extern c fn nativeGtkPopoverMenuNewFromModel(
+extern c fn nativeSitPopoverMenuNewFromModel(
     p0 *void
-) *void as gtk_popover_menu_new_from_model
+) *void as sit_popover_menu_new_from_model
 
-extern c fn nativeGtkRevealerNew() *void as gtk_revealer_new
+extern c fn nativeSitRevealerNew() *void as sit_revealer_new
 
-extern c fn nativeGtkScrolledWindowNew() *void as gtk_scrolled_window_new
+extern c fn nativeSitScrolledWindowNew() *void as sit_scrolled_window_new
 
-extern c fn nativeGtkSearchEntryNew() *void as gtk_search_entry_new
+extern c fn nativeSitSearchEntryNew() *void as sit_search_entry_new
 
-extern c fn nativeGtkSeparatorNew(p0 i32) *void as gtk_separator_new
+extern c fn nativeSitSeparatorNew(p0 i32) *void as sit_separator_new
 
-extern c fn nativeGtkSettingsGetDefault() *void as gtk_settings_get_default
+extern c fn nativeSitSettingsGetDefault() *void as sit_settings_get_default
 
-extern c fn nativeGtkSpinButtonNewWithRange(
+extern c fn nativeSitSpinButtonNewWithRange(
     p0 f64,
     p1 f64,
     p2 f64
-) *void as gtk_spin_button_new_with_range
+) *void as sit_spin_button_new_with_range
 
-extern c fn nativeGtkStackNew() *void as gtk_stack_new
+extern c fn nativeSitStackNew() *void as sit_stack_new
 
-extern c fn nativeGtkStyleContextAddProviderForDisplay(
+extern c fn nativeSitStyleContextAddProviderForDisplay(
     p0 *void,
     p1 *void,
     p2 u32
-) void as gtk_style_context_add_provider_for_display
+) void as sit_style_context_add_provider_for_display
 
-extern c fn nativeGtkStyleContextRemoveProviderForDisplay(
+extern c fn nativeSitStyleContextRemoveProviderForDisplay(
     p0 *void,
     p1 *void
-) void as gtk_style_context_remove_provider_for_display
+) void as sit_style_context_remove_provider_for_display
 
-extern c fn nativeGtkTextViewNew() *void as gtk_text_view_new
+extern c fn nativeSitTextViewNew() *void as sit_text_view_new
 
-extern c fn nativeGtkUriLauncherNew(p0 *const u8) *void as gtk_uri_launcher_new
+extern c fn nativeSitUriLauncherNew(p0 *const u8) *void as sit_uri_launcher_new
 
-extern c fn nativeGtkWidgetPaintableNew(
+extern c fn nativeSitWidgetPaintableNew(
     p0 *void
-) *void as gtk_widget_paintable_new
+) *void as sit_widget_paintable_new
 
-extern c fn nativeGtkWindowNew() *void as gtk_window_new
+extern c fn nativeSitWindowNew() *void as sit_window_new
 
-extern c fn nativeGtkWindowSetDefaultIconName(
+extern c fn nativeSitWindowSetDefaultIconName(
     p0 *const u8
-) void as gtk_window_set_default_icon_name
+) void as sit_window_set_default_icon_name
 
-extern c fn nativeGtkWindowHandleNew() *void as gtk_window_handle_new
+extern c fn nativeSitWindowHandleNew() *void as sit_window_handle_new
 
-extern c fn nativeGtkInit() void as gtk_init
+extern c fn nativeSitInit() void as sit_init

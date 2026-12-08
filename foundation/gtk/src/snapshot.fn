@@ -3,63 +3,63 @@ package sit.gtk
 extern c fn nativeSnapshotTranslate(
     snapshot *void,
     point *const f32
-) void as gtk_snapshot_translate
+) void as sit_snapshot_translate
 
 extern c fn nativeSnapshotScale(
     snapshot *void,
     x f32,
     y f32
-) void as gtk_snapshot_scale
+) void as sit_snapshot_scale
 
 extern c fn nativeSnapshotRotate(
     snapshot *void,
     angle f32
-) void as gtk_snapshot_rotate
+) void as sit_snapshot_rotate
 
 extern c fn nativeSnapshotSave(
     snapshot *void
-) void as gtk_snapshot_save
+) void as sit_snapshot_save
 
 extern c fn nativeSnapshotRestore(
     snapshot *void
-) void as gtk_snapshot_restore
+) void as sit_snapshot_restore
 
 extern c fn nativeSnapshotPushOpacity(
     snapshot *void,
     opacity f64
-) void as gtk_snapshot_push_opacity
+) void as sit_snapshot_push_opacity
 
 extern c fn nativeSnapshotPushBlur(
     snapshot *void,
     radius f64
-) void as gtk_snapshot_push_blur
+) void as sit_snapshot_push_blur
 
 extern c fn nativeSnapshotPushClip(
     snapshot *void,
     area *const f32
-) void as gtk_snapshot_push_clip
+) void as sit_snapshot_push_clip
 
 extern c fn nativeSnapshotPushRoundedClip(
     snapshot *void,
     area *const f32
-) void as gtk_snapshot_push_rounded_clip
+) void as sit_snapshot_push_rounded_clip
 
 extern c fn nativeSnapshotPop(
     snapshot *void
-) void as gtk_snapshot_pop
+) void as sit_snapshot_pop
 
 extern c fn nativeSnapshotAppendColor(
     snapshot *void,
     color *const f32,
     area *const f32
-) void as gtk_snapshot_append_color
+) void as sit_snapshot_append_color
 
 extern c fn nativeSnapshotAppendBorder(
     snapshot *void,
     outline *const f32,
     widths *const f32,
     colors *const f32
-) void as gtk_snapshot_append_border
+) void as sit_snapshot_append_border
 
 extern c fn nativeSnapshotAppendInsetShadow(
     snapshot *void,
@@ -69,7 +69,7 @@ extern c fn nativeSnapshotAppendInsetShadow(
     dy f32,
     spread f32,
     blur f32
-) void as gtk_snapshot_append_inset_shadow
+) void as sit_snapshot_append_inset_shadow
 
 // Moves the origin of a snapshot by a point of two floats.
 //

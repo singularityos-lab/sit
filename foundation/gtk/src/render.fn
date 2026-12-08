@@ -5,15 +5,15 @@ import sit.glib
 extern c fn nativeWidgetColor(
     widget *void,
     color *f32
-) void as gtk_widget_get_color
+) void as sit_widget_get_color
 
 extern c fn nativeComputeBounds(
     widget *void,
     target *void,
     bounds *f32
-) i32 as gtk_widget_compute_bounds
+) i32 as sit_widget_compute_bounds
 
-extern c fn nativeQueueAllocate(widget *void) void as gtk_widget_queue_allocate
+extern c fn nativeQueueAllocate(widget *void) void as sit_widget_queue_allocate
 
 extern c fn nativeTransformScale(
     transform *void,
@@ -21,7 +21,7 @@ extern c fn nativeTransformScale(
     y f32
 ) *void as gsk_transform_scale
 
-extern c fn nativeStackPages(stack *void) *void as gtk_stack_get_pages
+extern c fn nativeStackPages(stack *void) *void as sit_stack_get_pages
 
 extern c fn nativeModelItemCount(model *void) u32 as g_list_model_get_n_items
 
@@ -30,9 +30,9 @@ extern c fn nativeModelItem(
     index u32
 ) *void as g_list_model_get_item
 
-extern c fn nativePageName(page *void) *const u8 as gtk_stack_page_get_name
+extern c fn nativePageName(page *void) *const u8 as sit_stack_page_get_name
 
-extern c fn nativePageTitle(page *void) *const u8 as gtk_stack_page_get_title
+extern c fn nativePageTitle(page *void) *const u8 as sit_stack_page_get_title
 
 extern c fn nativeUnrefObject(instance *void) void as g_object_unref
 

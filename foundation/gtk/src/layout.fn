@@ -1,23 +1,23 @@
 package sit.gtk
 
-extern c fn nativeWidgetTypeId() usize as gtk_widget_get_type
+extern c fn nativeWidgetTypeId() usize as sit_widget_get_type
 
 extern c fn nativeClassSetCssName(
     klass *void,
     name *const u8
-) void as gtk_widget_class_set_css_name
+) void as sit_widget_class_set_css_name
 
 extern c fn nativeSnapshotChild(
     widget *void,
     child *void,
     snapshot *void
-) void as gtk_widget_snapshot_child
+) void as sit_widget_snapshot_child
 
 extern c fn nativeInsertBefore(
     widget *void,
     parent *void,
     next *void
-) void as gtk_widget_insert_before
+) void as sit_widget_insert_before
 
 extern c fn nativeMeasure(
     widget *void,
@@ -27,7 +27,7 @@ extern c fn nativeMeasure(
     natural *i32,
     minimumBaseline *i32,
     naturalBaseline *i32
-) void as gtk_widget_measure
+) void as sit_widget_measure
 
 extern c fn nativeAllocate(
     widget *void,
@@ -35,7 +35,7 @@ extern c fn nativeAllocate(
     height i32,
     baseline i32,
     transform *void
-) void as gtk_widget_allocate
+) void as sit_widget_allocate
 
 extern c fn nativeTransformTranslate(
     transform *void,
@@ -44,19 +44,19 @@ extern c fn nativeTransformTranslate(
 
 extern c fn nativeTransformUnref(transform *void) void as gsk_transform_unref
 
-extern c fn nativeShouldLayout(widget *void) i32 as gtk_widget_should_layout
+extern c fn nativeShouldLayout(widget *void) i32 as sit_widget_should_layout
 
-extern c fn nativeFrameClock(widget *void) *void as gtk_widget_get_frame_clock
+extern c fn nativeFrameClock(widget *void) *void as sit_widget_get_frame_clock
 
 extern c fn nativeSizeRequest(
     widget *void,
     width *i32,
     height *i32
-) void as gtk_widget_get_size_request
+) void as sit_widget_get_size_request
 
-extern c fn nativeMajorVersion() u32 as gtk_get_major_version
+extern c fn nativeMajorVersion() u32 as sit_get_major_version
 
-extern c fn nativeMinorVersion() u32 as gtk_get_minor_version
+extern c fn nativeMinorVersion() u32 as sit_get_minor_version
 
 // Returns the GType of GtkWidget.
 fn WidgetTypeId() usize {
@@ -108,7 +108,7 @@ fn SnapshotChild(widget *void, child *void, snapshot *void) void {
 fn FirstChild(widget *void) *void {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        return nativeGtkWidgetGetFirstChild(widget)
+        return nativeSitWidgetGetFirstChild(widget)
     }
 }
 
@@ -118,7 +118,7 @@ fn FirstChild(widget *void) *void {
 fn NextSibling(widget *void) *void {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        return nativeGtkWidgetGetNextSibling(widget)
+        return nativeSitWidgetGetNextSibling(widget)
     }
 }
 
@@ -128,7 +128,7 @@ fn NextSibling(widget *void) *void {
 fn Unparent(widget *void) void {
     // SAFETY: the caller passes a live parented widget.
     unsafe {
-        nativeGtkWidgetUnparent(widget)
+        nativeSitWidgetUnparent(widget)
     }
 }
 
@@ -138,7 +138,7 @@ fn Unparent(widget *void) void {
 fn SetParent(widget *void, parent *void) void {
     // SAFETY: the caller passes live widgets.
     unsafe {
-        nativeGtkWidgetSetParent(widget, parent)
+        nativeSitWidgetSetParent(widget, parent)
     }
 }
 
@@ -221,7 +221,7 @@ fn ShouldLayout(widget *void) bool {
 fn QueueResize(widget *void) void {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        nativeGtkWidgetQueueResize(widget)
+        nativeSitWidgetQueueResize(widget)
     }
 }
 
@@ -231,7 +231,7 @@ fn QueueResize(widget *void) void {
 fn QueueDraw(widget *void) void {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        nativeGtkWidgetQueueDraw(widget)
+        nativeSitWidgetQueueDraw(widget)
     }
 }
 
@@ -241,7 +241,7 @@ fn QueueDraw(widget *void) void {
 fn WidgetWidth(widget *void) i32 {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        return nativeGtkWidgetGetWidth(widget)
+        return nativeSitWidgetGetWidth(widget)
     }
 }
 
@@ -251,7 +251,7 @@ fn WidgetWidth(widget *void) i32 {
 fn WidgetHeight(widget *void) i32 {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        return nativeGtkWidgetGetHeight(widget)
+        return nativeSitWidgetGetHeight(widget)
     }
 }
 
@@ -261,7 +261,7 @@ fn WidgetHeight(widget *void) i32 {
 fn WidgetVisible(widget *void) bool {
     // SAFETY: the caller passes a live widget.
     unsafe {
-        return nativeGtkWidgetGetVisible(widget) != 0
+        return nativeSitWidgetGetVisible(widget) != 0
     }
 }
 
@@ -291,7 +291,7 @@ fn SizeRequest(widget *void, width *i32, height *i32) void {
 fn DefaultSettings() *void {
     // SAFETY: the call only reads the default display settings.
     unsafe {
-        return nativeGtkSettingsGetDefault()
+        return nativeSitSettingsGetDefault()
     }
 }
 
