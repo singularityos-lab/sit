@@ -700,13 +700,6 @@ if get_option('build-examples')
   subdir('examples')
 endif
 
-if get_option('gtk-compat')
-  meson.add_install_script(find_program('build-aux/meson/gen-compat.py'),
-                           get_option('includedir'),
-                           get_option('libdir'),
-                           meson.project_version())
-endif
-
 vapidir = get_option('datadir') / 'vala' / 'vapi'
 install_data('vapi/sit-1.vapi', 'vapi/sit-1.deps', install_dir: vapidir)
 if wayland_enabled

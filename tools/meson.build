@@ -90,11 +90,3 @@ if bash.found()
     install_tag: 'bin',
   )
 endif
-
-if get_option('gtk-compat')
-  install_data('sit-migrate.py',
-    rename: 'sit-migrate',
-    install_dir: get_option('bindir'),
-    install_mode: 'rwxr-xr-x',
-  )
-endif
