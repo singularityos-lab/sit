@@ -44,7 +44,13 @@ fn memberValue(member String) String {
 fn emitEnumValue(&out output, name String, members texts.List) void {
     out.lines.Append("")
     out.lines.Append("// Returns the native value of a " + name + ".")
-    out.lines.Append("fn " + name + "Value(value " + name + ") i32 {")
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "Value",
+        single("value " + name),
+        " i32 {"
+    )
     out.lines.Append("    match value {")
     var seen = texts.NewList()
     var position = 0
@@ -63,7 +69,13 @@ fn emitEnumValue(&out output, name String, members texts.List) void {
 fn emitEnumFrom(&out output, name String, members texts.List) void {
     out.lines.Append("")
     out.lines.Append("// Returns the " + name + " for a native value.")
-    out.lines.Append("fn " + name + "From(value i32) " + name + " {")
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "From",
+        single("value i32"),
+        " " + name + " {"
+    )
     var values = texts.NewList()
     values.Append(memberValue(members.At(0)))
     var position = 1
@@ -80,8 +92,12 @@ fn emitEnumFrom(&out output, name String, members texts.List) void {
             out.lines.Append("    " + helperName + "(value)")
             out.lines.Append("}")
             out.lines.Append("")
-            out.lines.Append(
-                "fn " + helperName + "(value i32) " + name + " {"
+            signatureLines(
+                &out.lines,
+                "",
+                "fn " + helperName,
+                single("value i32"),
+                " " + name + " {"
             )
             checks = 0
         }
@@ -109,7 +125,7 @@ fn emitFlags(&out output, world universe, index i32) void {
         out.lines.Append(
             "fn " + name + memberName(member) + "() u32 {"
         )
-        out.lines.Append("    " + memberValue(member))
+        out.lines.Append("    " + unsignedValue(memberValue(member)))
         out.lines.Append("}")
     }
 }
@@ -183,7 +199,8 @@ fn emitMembers(&out output, world universe, home String, fq String) void {
         position += 1
         if item.owner != fq continue
         if item.kind == "method" && world.wantedCalls.Contains(item.cName) {
-            emitCallable(&out, world, home, "    ", item, pascal(item.name))
+            const label = memberLabel(world, fq, item)
+            emitCallable(&out, world, home, "    ", item, label)
             continue
         }
         const signal = fq + "::" + item.name
@@ -236,12 +253,12 @@ fn emitWrapper(
         name +
         " instance."
     )
-    out.lines.Append(
-        "fn " +
-        name +
-        "From(pointer *void, full bool) " +
-        name +
-        " {"
+    signatureLines(
+        &out.lines,
+        "",
+        "fn " + name + "From",
+        pointerParams(),
+        " " + name + " {"
     )
     out.lines.Append(
         "    " +
@@ -349,4 +366,19 @@ fn lowerFirst(value String) String {
     if first < 65 || first > 90 return text.Copy(value)
     texts.FromCode(first + 32) +
         texts.Slice(value, 1, text.ByteLen(value))
+}
+
+fn unsignedValue(value String) String {
+    if !text.StartsWith(value, "-") return text.Copy(value)
+    const digits = texts.Slice(value, 1, text.ByteLen(value))
+    const magnitude = texts.ParseUnsigned(digits, 10, 32) else {
+        return "0"
+    }
+    texts.FormatUnsigned(4294967296 - magnitude, 10)
+}
+
+fn single(entry String) texts.List {
+    var out = texts.NewList()
+    out.Append(text.Copy(entry))
+    out
 }

@@ -44,7 +44,8 @@ fn roles(world universe, item callable) texts.List {
     index = 0
     while index < item.params.Len() {
         const entry = paramAt(item, index)
-        if kindOf(world, entry.typeName) == "callback" {
+        const notify = entry.typeName == "GLib.DestroyNotify"
+        if kindOf(world, entry.typeName) == "callback" && !notify {
             markRole(&out, entry.closure + offset(item), "data")
             markRole(&out, entry.destroy + offset(item), "destroy")
         }

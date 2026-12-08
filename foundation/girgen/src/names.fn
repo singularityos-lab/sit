@@ -61,10 +61,20 @@ fn isReserved(name String) bool {
 }
 
 fn shortName(fq String) String {
-    match text.Find(fq, ".") {
+    const name = match text.Find(fq, ".") {
         None: text.Copy(fq)
         Some(dot): texts.Slice(fq, dot + 1, text.ByteLen(fq))
     }
+    if isBuiltinType(name) return name + "Value"
+    name
+}
+
+fn isBuiltinType(name String) bool {
+    const words = texts.Split(
+        "Channel,Option,Result,String,Task,Map,Set,Slice,Array",
+        44
+    )
+    words.Contains(name)
 }
 
 fn namespaceOf(fq String) String {
