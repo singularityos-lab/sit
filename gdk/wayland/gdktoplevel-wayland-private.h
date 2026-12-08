@@ -61,16 +61,9 @@ void gdk_wayland_toplevel_set_geometry_hints      (GdkWaylandToplevel *toplevel,
                                                    const GdkGeometry  *geometry,
                                                    GdkSurfaceHints     geom_mask);
 
-struct gtk_surface1 *
-     gdk_wayland_toplevel_get_gtk_surface         (GdkWaylandToplevel *wayland_toplevel);
-
-void gdk_wayland_toplevel_set_dbus_properties     (GdkToplevel *toplevel,
-                                                   const char  *application_id,
-                                                   const char  *app_menu_path,
-                                                   const char  *menubar_path,
-                                                   const char  *window_object_path,
-                                                   const char  *application_object_path,
-                                                   const char  *unique_bus_name);
+void gdk_wayland_toplevel_set_default_application_id
+                                                  (GdkToplevel *toplevel,
+                                                   const char  *application_id);
 
 gboolean gdk_wayland_toplevel_inhibit_idle        (GdkToplevel *toplevel);
 void     gdk_wayland_toplevel_uninhibit_idle      (GdkToplevel *toplevel);
@@ -87,7 +80,3 @@ void     gdk_wayland_toplevel_restore_from_session
                                                   (GdkToplevel *toplevel);
 
 void     gdk_wayland_toplevel_remove_from_session (GdkToplevel *toplevel);
-
-void gdk_wayland_toplevel_set_a11y_properties (GdkToplevel *toplevel,
-                                               const char  *bus_name,
-                                               const char  *toplevel_object_path);

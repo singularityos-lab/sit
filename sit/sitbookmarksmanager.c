@@ -1,6 +1,6 @@
 /* -*- Mode: C; c-file-style: "gnu"; tab-width: 8 -*- */
 /* GTK - The GIMP Toolkit
- * sitbookmarksmanager.c: Utilities to manage and monitor ~/.gtk-bookmarks
+ * sitbookmarksmanager.c: Bookmarks of the file chooser and places sidebar
  * Copyright (C) 2003, Red Hat, Inc.
  * Copyright (C) 2007-2008 Carlos Garnacho
  * Copyright (C) 2011 Suse
@@ -56,90 +56,6 @@ set_error_bookmark_doesnt_exist (GFile *file, GError **error)
   g_free (uri);
 }
 
-static GFile *
-get_legacy_bookmarks_file (void)
-{
-  GFile *file;
-  char *filename;
-
-  filename = g_build_filename (g_get_home_dir (), ".gtk-bookmarks", NULL);
-  file = g_file_new_for_path (filename);
-  g_free (filename);
-
-  return file;
-}
-
-static GFile *
-get_bookmarks_file (void)
-{
-  GFile *file;
-  char *filename;
-
-  /* Use gtk-3.0's bookmarks file as the format didn't change.
-   * Add the 3.0 file format to get_legacy_bookmarks_file() when
-   * the format does change.
-   */
-  filename = g_build_filename (g_get_user_config_dir (), "gtk-3.0", "bookmarks", NULL);
-  file = g_file_new_for_path (filename);
-  g_free (filename);
-
-  return file;
-}
-
-static GSList *
-parse_bookmarks (const char *contents)
-{
-  char **lines, *space;
-  GSList *bookmarks = NULL;
-  int i;
-
-  lines = g_strsplit (contents, "\n", -1);
-
-  for (i = 0; lines[i]; i++)
-    {
-      SitBookmark *bookmark;
-
-      if (!*lines[i])
-	continue;
-
-      if (!g_utf8_validate (lines[i], -1, NULL))
-	continue;
-
-      bookmark = g_new0 (SitBookmark, 1);
-
-      if ((space = strchr (lines[i], ' ')) != NULL)
-	{
-	  space[0] = '\0';
-	  bookmark->label = g_strdup (space + 1);
-	}
-
-      bookmark->file = g_file_new_for_uri (lines[i]);
-      bookmarks = g_slist_prepend (bookmarks, bookmark);
-    }
-
-  bookmarks = g_slist_reverse (bookmarks);
-  g_strfreev (lines);
-
-  return bookmarks;
-}
-
-static GSList *
-read_bookmarks (GFile *file)
-{
-  char *contents;
-  GSList *bookmarks = NULL;
-
-  if (!g_file_load_contents (file, NULL, &contents,
-			     NULL, NULL, NULL))
-    return NULL;
-
-  bookmarks = parse_bookmarks (contents);
-
-  g_free (contents);
-
-  return bookmarks;
-}
-
 static void
 notify_changed (SitBookmarksManager *manager)
 {
@@ -147,162 +63,15 @@ notify_changed (SitBookmarksManager *manager)
     manager->changed_func (manager->changed_func_data);
 }
 
-static void
-read_bookmarks_finish (GObject      *source,
-                       GAsyncResult *result,
-                       gpointer      data)
-{
-  GFile *file = G_FILE (source);
-  SitBookmarksManager *manager = data;
-  char *contents = NULL;
-  GError *error = NULL;
-
-  if (!g_file_load_contents_finish (file, result, &contents, NULL, NULL, &error)) 
-    {
-      if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
-        g_warning ("Failed to load '%s': %s", g_file_peek_path (file), error->message);
-      g_error_free (error);
-      return;
-    }
-
-  g_slist_free_full (manager->bookmarks, _sit_bookmark_free);
-  manager->bookmarks = parse_bookmarks (contents);
-
-  g_free (contents);
-
-  notify_changed (manager);
-}
-
-static void
-save_bookmarks (GFile  *bookmarks_file,
-		GSList *bookmarks)
-{
-  GError *error = NULL;
-  GString *contents;
-  GSList *l;
-  GFile *parent = NULL;
-
-  contents = g_string_new ("");
-
-  for (l = bookmarks; l; l = l->next)
-    {
-      SitBookmark *bookmark = l->data;
-      char *uri;
-
-      uri = g_file_get_uri (bookmark->file);
-      if (!uri)
-	continue;
-
-      g_string_append (contents, uri);
-
-      if (bookmark->label && g_utf8_validate (bookmark->label, -1, NULL))
-	g_string_append_printf (contents, " %s", bookmark->label);
-
-      g_string_append_c (contents, '\n');
-      g_free (uri);
-    }
-
-  parent = g_file_get_parent (bookmarks_file);
-  if (!g_file_make_directory_with_parents (parent, NULL, &error))
-    {
-       if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_EXISTS))
-	 g_clear_error (&error);
-       else
-	 goto out;
-    }
-  if (!g_file_replace_contents (bookmarks_file,
-				contents->str,
-				contents->len,
-				NULL, FALSE, 0, NULL,
-				NULL, &error))
-    goto out;
-
- out:
-  if (error)
-    {
-      g_critical ("%s", error->message);
-      g_error_free (error);
-    }
-  g_clear_object (&parent);
-  g_string_free (contents, TRUE);
-}
-
-static void
-bookmarks_file_changed (GFileMonitor      *monitor,
-			GFile             *file,
-			GFile             *other_file,
-			GFileMonitorEvent  event,
-			gpointer           data)
-{
-  SitBookmarksManager *manager = data;
-
-  switch (event)
-    {
-    case G_FILE_MONITOR_EVENT_CHANGED:
-    case G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT:
-    case G_FILE_MONITOR_EVENT_CREATED:
-      g_file_load_contents_async (file, manager->cancellable, read_bookmarks_finish, manager);
-      break;
-
-    case G_FILE_MONITOR_EVENT_DELETED:
-    case G_FILE_MONITOR_EVENT_ATTRIBUTE_CHANGED:
-    case G_FILE_MONITOR_EVENT_PRE_UNMOUNT:
-    case G_FILE_MONITOR_EVENT_UNMOUNTED:
-    case G_FILE_MONITOR_EVENT_MOVED:
-    case G_FILE_MONITOR_EVENT_RENAMED:
-    case G_FILE_MONITOR_EVENT_MOVED_IN:
-    case G_FILE_MONITOR_EVENT_MOVED_OUT:
-    default:
-      /* ignore at the moment */
-      break;
-    }
-}
-
 SitBookmarksManager *
 _sit_bookmarks_manager_new (SitBookmarksChangedFunc changed_func, gpointer changed_func_data)
 {
   SitBookmarksManager *manager;
-  GFile *bookmarks_file;
-  GError *error;
 
   manager = g_new0 (SitBookmarksManager, 1);
 
   manager->changed_func = changed_func;
   manager->changed_func_data = changed_func_data;
-
-  manager->cancellable = g_cancellable_new ();
-
-  bookmarks_file = get_bookmarks_file ();
-  if (!g_file_query_exists (bookmarks_file, NULL))
-    {
-      GFile *legacy_bookmarks_file;
-
-      /* Read the legacy one and write it to the new one */
-      legacy_bookmarks_file = get_legacy_bookmarks_file ();
-      manager->bookmarks = read_bookmarks (legacy_bookmarks_file);
-      if (manager->bookmarks)
-	save_bookmarks (bookmarks_file, manager->bookmarks);
-
-      g_object_unref (legacy_bookmarks_file);
-    }
-  else
-    g_file_load_contents_async (bookmarks_file, manager->cancellable, read_bookmarks_finish, manager);
-
-  error = NULL;
-  manager->bookmarks_monitor = g_file_monitor_file (bookmarks_file,
-						    G_FILE_MONITOR_NONE,
-						    NULL, &error);
-  if (error)
-    {
-      g_warning ("%s", error->message);
-      g_error_free (error);
-    }
-  else
-    manager->bookmarks_monitor_changed_id = g_signal_connect (manager->bookmarks_monitor, "changed",
-							      G_CALLBACK (bookmarks_file_changed), manager);
-
-
-  g_object_unref (bookmarks_file);
 
   return manager;
 }
@@ -311,17 +80,6 @@ void
 _sit_bookmarks_manager_free (SitBookmarksManager *manager)
 {
   g_return_if_fail (manager != NULL);
-
-  g_cancellable_cancel (manager->cancellable);
-  g_object_unref (manager->cancellable);
-
-  if (manager->bookmarks_monitor)
-    {
-      g_file_monitor_cancel (manager->bookmarks_monitor);
-      g_signal_handler_disconnect (manager->bookmarks_monitor, manager->bookmarks_monitor_changed_id);
-      manager->bookmarks_monitor_changed_id = 0;
-      g_object_unref (manager->bookmarks_monitor);
-    }
 
   g_slist_free_full (manager->bookmarks, _sit_bookmark_free);
 
@@ -395,7 +153,6 @@ _sit_bookmarks_manager_insert_bookmark (SitBookmarksManager *manager,
 {
   GSList *link;
   SitBookmark *bookmark;
-  GFile *bookmarks_file;
 
   g_return_val_if_fail (manager != NULL, FALSE);
   g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
@@ -424,10 +181,6 @@ _sit_bookmarks_manager_insert_bookmark (SitBookmarksManager *manager,
 
   manager->bookmarks = g_slist_insert (manager->bookmarks, bookmark, position);
 
-  bookmarks_file = get_bookmarks_file ();
-  save_bookmarks (bookmarks_file, manager->bookmarks);
-  g_object_unref (bookmarks_file);
-
   notify_changed (manager);
 
   return TRUE;
@@ -439,7 +192,6 @@ _sit_bookmarks_manager_remove_bookmark (SitBookmarksManager *manager,
 					GError             **error)
 {
   GSList *link;
-  GFile *bookmarks_file;
 
   g_return_val_if_fail (manager != NULL, FALSE);
   g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
@@ -462,10 +214,6 @@ _sit_bookmarks_manager_remove_bookmark (SitBookmarksManager *manager,
       return FALSE;
     }
 
-  bookmarks_file = get_bookmarks_file ();
-  save_bookmarks (bookmarks_file, manager->bookmarks);
-  g_object_unref (bookmarks_file);
-
   notify_changed (manager);
 
   return TRUE;
@@ -478,7 +226,6 @@ _sit_bookmarks_manager_reorder_bookmark (SitBookmarksManager *manager,
 					 GError             **error)
 {
   GSList *link;
-  GFile *bookmarks_file;
   int old_position;
 
   g_return_val_if_fail (manager != NULL, FALSE);
@@ -509,10 +256,6 @@ _sit_bookmarks_manager_reorder_bookmark (SitBookmarksManager *manager,
       set_error_bookmark_doesnt_exist (file, error);
       return FALSE;
     }
-
-  bookmarks_file = get_bookmarks_file ();
-  save_bookmarks (bookmarks_file, manager->bookmarks);
-  g_object_unref (bookmarks_file);
 
   notify_changed (manager);
 
@@ -554,7 +297,6 @@ _sit_bookmarks_manager_set_bookmark_label (SitBookmarksManager *manager,
 					   const char          *label,
 					   GError             **error)
 {
-  GFile *bookmarks_file;
   GSList *link;
 
   g_return_val_if_fail (manager != NULL, FALSE);
@@ -573,10 +315,6 @@ _sit_bookmarks_manager_set_bookmark_label (SitBookmarksManager *manager,
       set_error_bookmark_doesnt_exist (file, error);
       return FALSE;
     }
-
-  bookmarks_file = get_bookmarks_file ();
-  save_bookmarks (bookmarks_file, manager->bookmarks);
-  g_object_unref (bookmarks_file);
 
   notify_changed (manager);
 

@@ -60,7 +60,6 @@ static void gdk_wayland_toplevel_sync_parent_of_imported (GdkWaylandToplevel *to
 static void gdk_wayland_surface_create_xdg_toplevel      (GdkWaylandToplevel *toplevel);
 static void gdk_wayland_toplevel_sync_title              (GdkWaylandToplevel *toplevel);
 static void unset_transient_for_exported                 (GdkWaylandToplevel *toplevel);
-static gboolean gdk_wayland_toplevel_supports_titlebar_gestures (GdkWaylandToplevel *wayland_toplevel);
 static gboolean gdk_wayland_toplevel_compute_layer_size  (GdkWaylandToplevel *toplevel);
 static void gdk_wayland_toplevel_handle_layer_configure  (GdkWaylandToplevel *toplevel);
 static void gdk_wayland_toplevel_destroy_layer_surface   (GdkWaylandToplevel *toplevel);
@@ -89,7 +88,6 @@ struct _GdkWaylandToplevel
   GdkWaylandSurface parent_instance;
 
   struct {
-    struct gtk_surface1 *gtk_surface;
     struct xdg_toplevel *xdg_toplevel;
     struct zxdg_toplevel_v6 *zxdg_toplevel_v6;
     struct xdg_dialog_v1 *xdg_dialog;
@@ -118,22 +116,8 @@ struct _GdkWaylandToplevel
   } next_layout;
 
   struct {
-    gboolean was_set;
-
     char *application_id;
-    char *app_menu_path;
-    char *menubar_path;
-    char *window_object_path;
-    char *application_object_path;
-    char *unique_bus_name;
   } application;
-
-  struct {
-    gboolean was_set;
-
-    char *dbus_name;
-    char *toplevel_object_path;
-  } a11y;
 
   struct zwp_idle_inhibitor_v1 *idle_inhibitor;
   size_t idle_inhibitor_refcount;
@@ -253,14 +237,10 @@ gdk_wayland_toplevel_init_capabilities (GdkWaylandToplevel *toplevel)
   if (display_wayland->keyboard_shortcuts_inhibit)
     toplevel->capabilities |= GDK_TOPLEVEL_CAPABILITIES_INHIBIT_SHORTCUTS;
 
-  if (gdk_wayland_toplevel_supports_titlebar_gestures (toplevel))
-    toplevel->capabilities |= GDK_TOPLEVEL_CAPABILITIES_TITLEBAR_GESTURES;
-
   GDK_DISPLAY_DEBUG (display, MISC,
-                     "toplevel capabilities, surface %p%s%s%s", toplevel,
+                     "toplevel capabilities, surface %p%s%s", toplevel,
                      (toplevel->capabilities & GDK_TOPLEVEL_CAPABILITIES_EDGE_CONSTRAINTS) ? " edge-constraints" : "",
-                     (toplevel->capabilities & GDK_TOPLEVEL_CAPABILITIES_INHIBIT_SHORTCUTS) ? " inhibit-shortcuts" : "",
-                     (toplevel->capabilities & GDK_TOPLEVEL_CAPABILITIES_TITLEBAR_GESTURES) ? " titlebar-gestures" : "");
+                     (toplevel->capabilities & GDK_TOPLEVEL_CAPABILITIES_INHIBIT_SHORTCUTS) ? " inhibit-shortcuts" : "");
 
   /* wm capabilities get set from events */
 }
@@ -268,9 +248,6 @@ gdk_wayland_toplevel_init_capabilities (GdkWaylandToplevel *toplevel)
 /* }}} */
 /* {{{ Toplevel implementation */
 
-static void maybe_set_gtk_surface_dbus_properties (GdkWaylandToplevel *wayland_toplevel);
-static void maybe_set_gtk_surface_a11y_properties (GdkWaylandToplevel *wayland_toplevel);
-static void maybe_set_gtk_surface_modal (GdkWaylandToplevel *wayland_toplevel);
 static gboolean maybe_set_xdg_dialog_modal (GdkWaylandToplevel *wayland_toplevel);
 static gboolean maybe_set_xdg_toplevel_icon (GdkWaylandToplevel *wayland_toplevel);
 
@@ -283,16 +260,6 @@ gdk_wayland_toplevel_hide_surface (GdkWaylandSurface *wayland_surface)
   g_clear_pointer (&toplevel->display_server.zxdg_toplevel_v6, zxdg_toplevel_v6_destroy);
   g_clear_pointer (&toplevel->display_server.xdg_dialog, xdg_dialog_v1_destroy);
   gdk_wayland_toplevel_destroy_layer_surface (toplevel);
-
-  if (toplevel->display_server.gtk_surface)
-    {
-      if (gtk_surface1_get_version (toplevel->display_server.gtk_surface) >= GTK_SURFACE1_RELEASE_SINCE_VERSION)
-        gtk_surface1_release (toplevel->display_server.gtk_surface);
-      else
-        gtk_surface1_destroy (toplevel->display_server.gtk_surface);
-      toplevel->display_server.gtk_surface = NULL;
-      toplevel->application.was_set = FALSE;
-    }
 
   g_clear_pointer (&toplevel->layout, gdk_toplevel_layout_unref);
 
@@ -615,11 +582,6 @@ supports_native_edge_constraints (GdkWaylandToplevel *toplevel)
 {
   if (xdg_toplevel_get_version (toplevel->display_server.xdg_toplevel) >=
       XDG_TOPLEVEL_STATE_CONSTRAINED_LEFT_SINCE_VERSION)
-    return TRUE;
-
-  if (toplevel->display_server.gtk_surface &&
-      gtk_surface1_get_version (toplevel->display_server.gtk_surface) >=
-      GTK_SURFACE1_CONFIGURE_EDGES_SINCE_VERSION)
     return TRUE;
 
   return FALSE;
@@ -1488,10 +1450,7 @@ gdk_wayland_surface_create_xdg_toplevel (GdkWaylandToplevel *wayland_toplevel)
 
   gdk_wayland_toplevel_set_application_id (GDK_TOPLEVEL (wayland_toplevel), app_id);
 
-  maybe_set_gtk_surface_dbus_properties (wayland_toplevel);
-  maybe_set_gtk_surface_a11y_properties (wayland_toplevel);
-  if (!maybe_set_xdg_dialog_modal (wayland_toplevel))
-    maybe_set_gtk_surface_modal (wayland_toplevel);
+  maybe_set_xdg_dialog_modal (wayland_toplevel);
 
   maybe_set_xdg_toplevel_icon (wayland_toplevel);
   attempt_restore_toplevel (wayland_toplevel);
@@ -1524,121 +1483,6 @@ gdk_wayland_toplevel_init (GdkWaylandToplevel *toplevel)
 
   toplevel->title = g_strdup (get_default_title ());
   toplevel->gravity = GDK_GRAVITY_NORTH_WEST;
-}
-
-static void
-gtk_surface_configure (void                *data,
-                       struct gtk_surface1 *gtk_surface,
-                       struct wl_array     *states)
-{
-  GdkSurface *surface = GDK_SURFACE (data);
-  GdkWaylandToplevel *toplevel = GDK_WAYLAND_TOPLEVEL (surface);
-  GdkToplevelState new_state = 0;
-  uint32_t *p;
-
-  wl_array_for_each (p, states)
-    {
-      uint32_t state = *p;
-
-      switch (state)
-        {
-        case GTK_SURFACE1_STATE_TILED:
-          new_state |= GDK_TOPLEVEL_STATE_TILED;
-          break;
-
-        /* Since v2 */
-        case GTK_SURFACE1_STATE_TILED_TOP:
-          new_state |= (GDK_TOPLEVEL_STATE_TILED | GDK_TOPLEVEL_STATE_TOP_TILED);
-          break;
-        case GTK_SURFACE1_STATE_TILED_RIGHT:
-          new_state |= (GDK_TOPLEVEL_STATE_TILED | GDK_TOPLEVEL_STATE_RIGHT_TILED);
-          break;
-        case GTK_SURFACE1_STATE_TILED_BOTTOM:
-          new_state |= (GDK_TOPLEVEL_STATE_TILED | GDK_TOPLEVEL_STATE_BOTTOM_TILED);
-          break;
-        case GTK_SURFACE1_STATE_TILED_LEFT:
-          new_state |= (GDK_TOPLEVEL_STATE_TILED | GDK_TOPLEVEL_STATE_LEFT_TILED);
-          break;
-        default:
-          /* Unknown state */
-          break;
-        }
-    }
-
-  toplevel->pending.state |= new_state;
-}
-
-static void
-gtk_surface_configure_edges (void                *data,
-                             struct gtk_surface1 *gtk_surface,
-                             struct wl_array     *edge_constraints)
-{
-  GdkSurface *surface = GDK_SURFACE (data);
-  GdkWaylandToplevel *toplevel = GDK_WAYLAND_TOPLEVEL (surface);
-  GdkToplevelState new_state = 0;
-  uint32_t *p;
-
-  wl_array_for_each (p, edge_constraints)
-    {
-      uint32_t constraint = *p;
-
-      switch (constraint)
-        {
-        case GTK_SURFACE1_EDGE_CONSTRAINT_RESIZABLE_TOP:
-          new_state |= GDK_TOPLEVEL_STATE_TOP_RESIZABLE;
-          break;
-        case GTK_SURFACE1_EDGE_CONSTRAINT_RESIZABLE_RIGHT:
-          new_state |= GDK_TOPLEVEL_STATE_RIGHT_RESIZABLE;
-          break;
-        case GTK_SURFACE1_EDGE_CONSTRAINT_RESIZABLE_BOTTOM:
-          new_state |= GDK_TOPLEVEL_STATE_BOTTOM_RESIZABLE;
-          break;
-        case GTK_SURFACE1_EDGE_CONSTRAINT_RESIZABLE_LEFT:
-          new_state |= GDK_TOPLEVEL_STATE_LEFT_RESIZABLE;
-          break;
-        default:
-          /* Unknown state */
-          break;
-        }
-    }
-
-  toplevel->pending.state |= new_state;
-}
-
-static const struct gtk_surface1_listener gtk_surface_listener = {
-  gtk_surface_configure,
-  gtk_surface_configure_edges
-};
-
-static gboolean
-gdk_wayland_toplevel_init_gtk_surface (GdkWaylandToplevel *wayland_toplevel)
-{
-  GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (wayland_toplevel);
-  GdkWaylandDisplay *display =
-    GDK_WAYLAND_DISPLAY (gdk_surface_get_display (GDK_SURFACE (wayland_toplevel)));
-
-  if (wayland_toplevel->display_server.gtk_surface != NULL)
-    return TRUE;
-
-  if (!is_realized_toplevel (wayland_surface))
-    return FALSE;
-
-  if (display->gtk_shell == NULL)
-    return FALSE;
-
-  wayland_toplevel->display_server.gtk_surface =
-    gtk_shell1_get_gtk_surface (display->gtk_shell,
-                                wayland_surface->display_server.wl_surface);
-  wl_proxy_set_queue ((struct wl_proxy *) wayland_toplevel->display_server.gtk_surface,
-                      wayland_surface->event_queue);
-  gdk_wayland_toplevel_set_geometry_hints (wayland_toplevel,
-                                           &wayland_toplevel->geometry_hints,
-                                           wayland_toplevel->geometry_mask);
-  gtk_surface1_add_listener (wayland_toplevel->display_server.gtk_surface,
-                             &gtk_surface_listener,
-                             wayland_surface);
-
-  return TRUE;
 }
 
 static void
@@ -1697,19 +1541,6 @@ gdk_wayland_toplevel_set_startup_id (GdkWaylandToplevel *toplevel,
   g_free (free_me);
 }
 
-static void
-maybe_set_gtk_surface_modal (GdkWaylandToplevel *wayland_toplevel)
-{
-  if (!gdk_wayland_toplevel_init_gtk_surface (wayland_toplevel))
-    return;
-
-  if (GDK_SURFACE (wayland_toplevel)->modal_hint)
-    gtk_surface1_set_modal (wayland_toplevel->display_server.gtk_surface);
-  else
-    gtk_surface1_unset_modal (wayland_toplevel->display_server.gtk_surface);
-
-}
-
 static gboolean
 maybe_set_xdg_dialog_modal (GdkWaylandToplevel *wayland_toplevel)
 {
@@ -1742,8 +1573,7 @@ gdk_wayland_toplevel_set_modal_hint (GdkWaylandToplevel *wayland_toplevel,
 {
   GDK_SURFACE (wayland_toplevel)->modal_hint = modal;
 
-  if (!maybe_set_xdg_dialog_modal (wayland_toplevel))
-    maybe_set_gtk_surface_modal (wayland_toplevel);
+  maybe_set_xdg_dialog_modal (wayland_toplevel);
 }
 
 void
@@ -2071,11 +1901,6 @@ gdk_wayland_toplevel_finalize (GObject *object)
   g_clear_object (&self->layer.config.monitor);
 
   g_free (self->application.application_id);
-  g_free (self->application.app_menu_path);
-  g_free (self->application.menubar_path);
-  g_free (self->application.window_object_path);
-  g_free (self->application.application_object_path);
-  g_free (self->application.unique_bus_name);
 
   g_free (self->session_id);
   g_clear_pointer (&self->toplevel_session, xx_toplevel_session_v1_destroy);
@@ -2087,9 +1912,6 @@ gdk_wayland_toplevel_finalize (GObject *object)
 
   g_clear_pointer (&self->display_server.toplevel_icon, xdg_toplevel_icon_v1_destroy);
   g_list_free (self->icons);
-
-  g_clear_pointer (&self->a11y.dbus_name, g_free);
-  g_clear_pointer (&self->a11y.toplevel_object_path, g_free);
 
   G_OBJECT_CLASS (gdk_wayland_toplevel_parent_class)->finalize (object);
 }
@@ -2622,76 +2444,6 @@ gdk_wayland_toplevel_show_window_menu (GdkToplevel *toplevel,
 }
 
 static gboolean
-translate_gesture (GdkTitlebarGesture         gesture,
-                   enum gtk_surface1_gesture *out_gesture)
-{
-  switch (gesture)
-    {
-    case GDK_TITLEBAR_GESTURE_DOUBLE_CLICK:
-      *out_gesture = GTK_SURFACE1_GESTURE_DOUBLE_CLICK;
-      break;
-
-    case GDK_TITLEBAR_GESTURE_RIGHT_CLICK:
-      *out_gesture = GTK_SURFACE1_GESTURE_RIGHT_CLICK;
-      break;
-
-    case GDK_TITLEBAR_GESTURE_MIDDLE_CLICK:
-      *out_gesture = GTK_SURFACE1_GESTURE_MIDDLE_CLICK;
-      break;
-
-    default:
-      g_warning ("Not handling unknown titlebar gesture %u", gesture);
-      return FALSE;
-    }
-
-  return TRUE;
-}
-
-static gboolean
-gdk_wayland_toplevel_supports_titlebar_gestures (GdkWaylandToplevel *wayland_toplevel)
-{
-  if (!gdk_wayland_toplevel_init_gtk_surface (wayland_toplevel))
-    return FALSE;
-
-  if (gtk_surface1_get_version (wayland_toplevel->display_server.gtk_surface) < GTK_SURFACE1_TITLEBAR_GESTURE_SINCE_VERSION)
-    return FALSE;
-
-  return TRUE;
-}
-
-static gboolean
-gdk_wayland_toplevel_titlebar_gesture (GdkToplevel        *toplevel,
-                                       GdkTitlebarGesture  gesture)
-{
-  GdkSurface *surface = GDK_SURFACE (toplevel);
-  GdkWaylandToplevel *wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
-  enum gtk_surface1_gesture sit_gesture;
-  GdkSeat *seat;
-  struct wl_seat *wl_seat;
-  uint32_t serial;
-
-  if (!gdk_wayland_toplevel_supports_titlebar_gestures (wayland_toplevel))
-    return FALSE;
-
-  if (!translate_gesture (gesture, &sit_gesture))
-    return FALSE;
-
-  seat = gdk_display_get_default_seat (surface->display);
-  if (!seat)
-    return FALSE;
-
-  wl_seat = gdk_wayland_seat_get_wl_seat (seat);
-  serial = _gdk_wayland_seat_get_last_implicit_grab_serial (GDK_WAYLAND_SEAT (seat), NULL);
-
-  gtk_surface1_titlebar_gesture (wayland_toplevel->display_server.gtk_surface,
-                                 serial,
-                                 wl_seat,
-                                 sit_gesture);
-
-  return TRUE;
-}
-
-static gboolean
 gdk_wayland_toplevel_supports_edge_constraints (GdkToplevel *toplevel)
 {
   return TRUE;
@@ -2820,7 +2572,6 @@ gdk_wayland_toplevel_focus (GdkToplevel *toplevel,
                             uint32_t     timestamp)
 {
   GdkSurface *surface = GDK_SURFACE (toplevel);
-  GdkWaylandToplevel *wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
   GdkWaylandSurface *wayland_surface = GDK_WAYLAND_SURFACE (toplevel);
   GdkDisplay *display = gdk_surface_get_display (surface);
   GdkWaylandDisplay *display_wayland = GDK_WAYLAND_DISPLAY (display);
@@ -2876,14 +2627,6 @@ gdk_wayland_toplevel_focus (GdkToplevel *toplevel,
                                   startup_id,
                                   wayland_surface->display_server.wl_surface);
     }
-  else if (gdk_wayland_toplevel_init_gtk_surface (wayland_toplevel))
-    {
-      if (timestamp != GDK_CURRENT_TIME)
-        gtk_surface1_present (wayland_toplevel->display_server.gtk_surface, timestamp);
-      else if (startup_id && gtk_surface1_get_version (wayland_toplevel->display_server.gtk_surface) >= GTK_SURFACE1_REQUEST_FOCUS_SINCE_VERSION)
-        gtk_surface1_request_focus (wayland_toplevel->display_server.gtk_surface,
-                                    startup_id);
-    }
 
   g_free (startup_id);
 }
@@ -2895,7 +2638,6 @@ gdk_wayland_toplevel_iface_init (GdkToplevelInterface *iface)
   iface->minimize = gdk_wayland_toplevel_minimize;
   iface->focus = gdk_wayland_toplevel_focus;
   iface->show_window_menu = gdk_wayland_toplevel_show_window_menu;
-  iface->titlebar_gesture = gdk_wayland_toplevel_titlebar_gesture;
   iface->supports_edge_constraints = gdk_wayland_toplevel_supports_edge_constraints;
   iface->inhibit_system_shortcuts = gdk_wayland_toplevel_inhibit_system_shortcuts;
   iface->restore_system_shortcuts = gdk_wayland_toplevel_restore_system_shortcuts;
@@ -2909,47 +2651,9 @@ gdk_wayland_toplevel_iface_init (GdkToplevelInterface *iface)
 /* }}} */
 /* {{{ Private Toplevel API */
 
-struct gtk_surface1 *
-gdk_wayland_toplevel_get_gtk_surface (GdkWaylandToplevel *wayland_toplevel)
-{
-  return wayland_toplevel->display_server.gtk_surface;
-}
-
-static void
-maybe_set_gtk_surface_dbus_properties (GdkWaylandToplevel *wayland_toplevel)
-{
-  if (wayland_toplevel->application.was_set)
-    return;
-
-  if (wayland_toplevel->application.application_id == NULL &&
-      wayland_toplevel->application.app_menu_path == NULL &&
-      wayland_toplevel->application.menubar_path == NULL &&
-      wayland_toplevel->application.window_object_path == NULL &&
-      wayland_toplevel->application.application_object_path == NULL &&
-      wayland_toplevel->application.unique_bus_name == NULL)
-    return;
-
-  if (!gdk_wayland_toplevel_init_gtk_surface (wayland_toplevel))
-    return;
-
-  gtk_surface1_set_dbus_properties (wayland_toplevel->display_server.gtk_surface,
-                                    wayland_toplevel->application.application_id,
-                                    wayland_toplevel->application.app_menu_path,
-                                    wayland_toplevel->application.menubar_path,
-                                    wayland_toplevel->application.window_object_path,
-                                    wayland_toplevel->application.application_object_path,
-                                    wayland_toplevel->application.unique_bus_name);
-  wayland_toplevel->application.was_set = TRUE;
-}
-
 void
-gdk_wayland_toplevel_set_dbus_properties (GdkToplevel *toplevel,
-                                          const char  *application_id,
-                                          const char  *app_menu_path,
-                                          const char  *menubar_path,
-                                          const char  *window_object_path,
-                                          const char  *application_object_path,
-                                          const char *unique_bus_name)
+gdk_wayland_toplevel_set_default_application_id (GdkToplevel *toplevel,
+                                                 const char  *application_id)
 {
   GdkWaylandToplevel *wayland_toplevel;
 
@@ -2957,15 +2661,8 @@ gdk_wayland_toplevel_set_dbus_properties (GdkToplevel *toplevel,
 
   wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
 
+  g_free (wayland_toplevel->application.application_id);
   wayland_toplevel->application.application_id = g_strdup (application_id);
-  wayland_toplevel->application.app_menu_path = g_strdup (app_menu_path);
-  wayland_toplevel->application.menubar_path = g_strdup (menubar_path);
-  wayland_toplevel->application.window_object_path = g_strdup (window_object_path);
-  wayland_toplevel->application.application_object_path =
-    g_strdup (application_object_path);
-  wayland_toplevel->application.unique_bus_name = g_strdup (unique_bus_name);
-
-  maybe_set_gtk_surface_dbus_properties (wayland_toplevel);
 }
 
 void
@@ -3371,49 +3068,6 @@ gdk_wayland_toplevel_remove_from_session (GdkToplevel *toplevel)
       xx_toplevel_session_v1_remove (wayland_toplevel->toplevel_session);
       wayland_toplevel->toplevel_session = NULL;
     }
-}
-
-static void
-maybe_set_gtk_surface_a11y_properties (GdkWaylandToplevel *wayland_toplevel)
-{
-  if (wayland_toplevel->a11y.was_set)
-    return;
-
-  if (wayland_toplevel->a11y.dbus_name == NULL ||
-      wayland_toplevel->a11y.toplevel_object_path == NULL)
-    return;
-
-  if (!gdk_wayland_toplevel_init_gtk_surface (wayland_toplevel))
-    return;
-
-  if (gtk_surface1_get_version (wayland_toplevel->display_server.gtk_surface) <
-      GTK_SURFACE1_SET_A11Y_PROPERTIES_SINCE_VERSION)
-    return;
-
-  gtk_surface1_set_a11y_properties (wayland_toplevel->display_server.gtk_surface,
-                                    wayland_toplevel->a11y.dbus_name,
-                                    wayland_toplevel->a11y.toplevel_object_path);
-  wayland_toplevel->a11y.was_set = TRUE;
-}
-
-void
-gdk_wayland_toplevel_set_a11y_properties (GdkToplevel *toplevel,
-                                          const char  *bus_name,
-                                          const char  *toplevel_object_path)
-{
-  GdkWaylandToplevel *wayland_toplevel;
-
-  g_return_if_fail (GDK_IS_WAYLAND_TOPLEVEL (toplevel));
-
-  wayland_toplevel = GDK_WAYLAND_TOPLEVEL (toplevel);
-
-  g_clear_pointer (&wayland_toplevel->a11y.dbus_name, g_free);
-  wayland_toplevel->a11y.dbus_name = g_strdup (bus_name);
-  g_clear_pointer (&wayland_toplevel->a11y.toplevel_object_path, g_free);
-  wayland_toplevel->a11y.toplevel_object_path = g_strdup (toplevel_object_path);
-  wayland_toplevel->a11y.was_set = FALSE;
-
-  maybe_set_gtk_surface_a11y_properties (wayland_toplevel);
 }
 
 /* }}} */

@@ -1,6 +1,6 @@
 /* -*- Mode: C; c-file-style: "gnu"; tab-width: 8 -*- */
 /* GTK - The GIMP Toolkit
- * gtkbookmarksmanager.h: Utilities to manage and monitor ~/.gtk-bookmarks
+ * sitbookmarksmanagerprivate.h: Bookmarks of the file chooser and places sidebar
  * Copyright (C) 2003, Red Hat, Inc.
  * Copyright (C) 2007-2008 Carlos Garnacho
  * Copyright (C) 2011 Suse
@@ -32,13 +32,8 @@ typedef struct
   /* This list contains SitBookmark structs */
   GSList *bookmarks;
 
-  GFileMonitor *bookmarks_monitor;
-  gulong bookmarks_monitor_changed_id;
-
   gpointer changed_func_data;
   SitBookmarksChangedFunc changed_func;
-
-  GCancellable *cancellable;
 } SitBookmarksManager;
 
 typedef struct

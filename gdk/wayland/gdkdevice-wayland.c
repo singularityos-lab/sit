@@ -25,7 +25,6 @@
 #include "gdkeventsource.h"
 #include "gdkeventsprivate.h"
 
-#define  GTK_SHELL_FIXED_WL_SURFACE_OFFSET_VERSION 6
 
 #define GDK_SLOT_TO_EVENT_SEQUENCE(s) ((GdkEventSequence *) GUINT_TO_POINTER((s) + 1))
 #define GDK_EVENT_SEQUENCE_TO_SLOT(s) (GPOINTER_TO_UINT(s) - 1)
@@ -333,7 +332,6 @@ gdk_wayland_device_update_surface_cursor (GdkDevice *device)
   GdkWaylandSeat *seat = GDK_WAYLAND_SEAT (gdk_device_get_seat (device));
   GdkWaylandDevice *wayland_device = GDK_WAYLAND_DEVICE (device);
   GdkWaylandPointerData *pointer = gdk_wayland_device_get_pointer (wayland_device);
-  GdkWaylandDisplay *wayland_display = GDK_WAYLAND_DISPLAY (seat->display);
   struct wl_buffer *buffer;
   int x, y, w, h;
   double preferred_scale, scale;
@@ -386,10 +384,7 @@ gdk_wayland_device_update_surface_cursor (GdkDevice *device)
   use_surface_offset =
     pointer->has_cursor_surface &&
     wl_surface_get_version (pointer->pointer_surface) >=
-    WL_SURFACE_OFFSET_SINCE_VERSION &&
-    (!wayland_display->gtk_shell ||
-     gtk_shell1_get_version (wayland_display->gtk_shell) >=
-     GTK_SHELL_FIXED_WL_SURFACE_OFFSET_VERSION);
+    WL_SURFACE_OFFSET_SINCE_VERSION;
 
   if (use_surface_offset)
     {

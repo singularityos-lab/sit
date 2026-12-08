@@ -265,7 +265,6 @@ update_xft_settings (GdkDisplay *display)
 }
 
 static TranslationEntry translations[] = {
-  { FALSE, "org.gnome.desktop.interface", "gtk-theme", "gtk-theme-name" , G_TYPE_STRING, { .s = "Adwaita" } },
   { FALSE, "org.gnome.desktop.interface", "icon-theme", "gtk-icon-theme-name", G_TYPE_STRING, { .s = "gnome" } },
   { FALSE, "org.gnome.desktop.interface", "cursor-theme", "gtk-cursor-theme-name", G_TYPE_STRING, { .s = "Adwaita" } },
   { FALSE, "org.gnome.desktop.interface", "cursor-size", "gtk-cursor-theme-size", G_TYPE_INT, { .i = 24 } },
@@ -568,19 +567,6 @@ set_value_from_entry (GdkDisplay       *display,
     }
 }
 
-static gboolean
-set_capability_setting (GdkDisplay                *display,
-                        GValue                    *value,
-                        enum gtk_shell1_capability test)
-{
-  GdkWaylandDisplay *display_wayland = GDK_WAYLAND_DISPLAY (display);
-  int testbit = 1 << (test - 1);
-
-  g_value_set_boolean (value, (display_wayland->shell_capabilities & testbit) == testbit);
-
-  return TRUE;
-}
-
 gboolean
 gdk_wayland_display_get_setting (GdkDisplay *display,
                                  const char *name,
@@ -602,14 +588,13 @@ gdk_wayland_display_get_setting (GdkDisplay *display,
         }
     }
 
-  if (strcmp (name, "gtk-shell-shows-app-menu") == 0)
-    return set_capability_setting (display, value, GTK_SHELL1_CAPABILITY_GLOBAL_APP_MENU);
-
-  if (strcmp (name, "gtk-shell-shows-menubar") == 0)
-    return set_capability_setting (display, value, GTK_SHELL1_CAPABILITY_GLOBAL_MENU_BAR);
-
-  if (strcmp (name, "gtk-shell-shows-desktop") == 0)
-    return set_capability_setting (display, value, GTK_SHELL1_CAPABILITY_DESKTOP_ICONS);
+  if (strcmp (name, "gtk-shell-shows-app-menu") == 0 ||
+      strcmp (name, "gtk-shell-shows-menubar") == 0 ||
+      strcmp (name, "gtk-shell-shows-desktop") == 0)
+    {
+      g_value_set_boolean (value, FALSE);
+      return TRUE;
+    }
 
   if (strcmp (name, "gtk-dialogs-use-header") == 0)
     {

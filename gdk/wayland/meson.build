@@ -69,10 +69,6 @@ proto_sources = [
     'version': 1,
   },
   {
-    'name': 'gtk-shell',
-    'stability': 'private',
-  },
-  {
     'name': 'primary-selection',
     'stability': 'unstable',
     'version': 1,

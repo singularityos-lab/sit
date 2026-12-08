@@ -30,7 +30,6 @@
 #include <gdk/wayland/gdktoplevel-wayland-private.h>
 #include <gdk/wayland/gdkdisplay-wayland.h>
 
-#include "a11y/sitatspicontextprivate.h"
 #include "sitatcontextprivate.h"
 
 typedef struct
@@ -86,35 +85,6 @@ restore_wayland_fallback_state (SitWindow *window,
 }
 
 static void
-set_a11y_properties (SitWindow *window)
-{
-  GdkSurface *gdk_surface;
-  SitATContext *at_context;
-
-  gdk_surface = sit_native_get_surface (SIT_NATIVE (window));
-
-  at_context = sit_accessible_get_at_context (SIT_ACCESSIBLE (window));
-
-  if (SIT_IS_AT_SPI_CONTEXT (at_context))
-    {
-      const char *dbus_name = NULL, *object_path = NULL;
-      GVariant *ref_data;
-
-      sit_at_context_realize (at_context);
-
-      ref_data = sit_at_spi_context_to_ref (SIT_AT_SPI_CONTEXT (at_context));
-
-      g_variant_get (ref_data, "(&s&o)", &dbus_name, &object_path);
-
-      gdk_wayland_toplevel_set_a11y_properties (GDK_TOPLEVEL (gdk_surface),
-                                                dbus_name, object_path);
-      g_variant_unref (ref_data);
-    }
-
-  g_clear_object (&at_context);
-}
-
-static void
 sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
                                                     SitWindow          *window)
 {
@@ -122,10 +92,8 @@ sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
     SIT_APPLICATION_IMPL_CLASS (sit_application_impl_wayland_parent_class);
   SitApplicationImplDBus *dbus = (SitApplicationImplDBus *) impl;
   GdkSurface *gdk_surface;
-  char *window_path;
   GVariant *state;
   char *id = NULL;
-  SitATContext *at_context = NULL;
 
   SIT_DEBUG (SESSION, "Handle window realize");
 
@@ -134,17 +102,8 @@ sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
   if (!GDK_IS_WAYLAND_TOPLEVEL (gdk_surface))
     return;
 
-  window_path = sit_application_impl_dbus_get_window_path (dbus, window);
-
-  gdk_wayland_toplevel_set_dbus_properties (GDK_TOPLEVEL (gdk_surface),
-                                            dbus->application_id,
-                                            dbus->app_menu_path,
-                                            dbus->menubar_path,
-                                            window_path,
-                                            dbus->object_path,
-                                            dbus->unique_name);
-
-  g_free (window_path);
+  gdk_wayland_toplevel_set_default_application_id (GDK_TOPLEVEL (gdk_surface),
+                                                   dbus->application_id);
 
   state = sit_application_impl_dbus_get_window_state (dbus, window);
   if (state)
@@ -165,16 +124,6 @@ sit_application_impl_wayland_handle_window_realize (SitApplicationImpl *impl,
   gdk_wayland_toplevel_set_session_id (GDK_TOPLEVEL (gdk_surface), id);
   gdk_wayland_toplevel_restore_from_session (GDK_TOPLEVEL (gdk_surface));
   g_free (id);
-
-  at_context = sit_accessible_get_at_context (SIT_ACCESSIBLE (window));
-  if (at_context)
-    {
-      if (sit_at_context_is_realized (at_context))
-        set_a11y_properties (window);
-      else
-        g_signal_connect_object (at_context, "notify::realized", (GCallback) set_a11y_properties, window, G_CONNECT_SWAPPED);
-      g_clear_object (&at_context);
-    }
 
   impl_class->handle_window_realize (impl, window);
 }
