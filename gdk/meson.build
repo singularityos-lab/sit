@@ -77,6 +77,11 @@ gdk_public_sources = files([
   'loaders/gdkpng.c',
   'loaders/gdktiff.c',
   'loaders/gdkjpeg.c',
+  'loaders/gdkloader.c',
+  'loaders/gdkwebp.c',
+  'loaders/gdkgif.c',
+  'loaders/gdkbmp.c',
+  'loaders/gdkico.c',
 ])
 
 gdk_public_headers = files([
@@ -236,6 +241,9 @@ gdk_deps = [
   png_dep,
   tiff_dep,
   jpeg_dep,
+  webp_dep,
+  webpdemux_dep,
+  gif_dep,
 ]
 
 if profiler_enabled

@@ -2,6 +2,10 @@
 #include "gdk/loaders/gdkpngprivate.h"
 #include "gdk/loaders/gdktiffprivate.h"
 #include "gdk/loaders/gdkjpegprivate.h"
+#include "gdk/loaders/gdkwebpprivate.h"
+#include "gdk/loaders/gdkgifprivate.h"
+#include "gdk/loaders/gdkbmpprivate.h"
+#include "gdk/loaders/gdkicoprivate.h"
 
 static void
 assert_texture_equal (GdkTexture *t1,
@@ -54,6 +58,14 @@ test_load_image (gconstpointer data)
     texture = gdk_load_tiff (bytes, &error);
   else if (g_str_has_suffix (filename, ".jpeg"))
     texture = gdk_load_jpeg (bytes, &error);
+  else if (g_str_has_suffix (filename, ".webp"))
+    texture = gdk_load_webp (bytes, &error);
+  else if (g_str_has_suffix (filename, ".gif"))
+    texture = gdk_load_gif (bytes, &error);
+  else if (g_str_has_suffix (filename, ".bmp"))
+    texture = gdk_load_bmp (bytes, &error);
+  else if (g_str_has_suffix (filename, ".ico"))
+    texture = gdk_load_ico (bytes, &error);
   else
     g_assert_not_reached ();
 
@@ -117,6 +129,37 @@ test_save_image (gconstpointer test_data)
   g_free (path);
 }
 
+static GdkTexture *
+load_test_image (const char *filename)
+{
+  GdkTexture *texture;
+  GError *error = NULL;
+  char *path;
+
+  path = g_test_build_filename (G_TEST_DIST, "image-data", filename, NULL);
+  texture = gdk_texture_new_from_filename (path, &error);
+  g_assert_no_error (error);
+  g_free (path);
+
+  return texture;
+}
+
+static void
+test_compare_image (gconstpointer data)
+{
+  const char * const *pair = data;
+  GdkTexture *texture;
+  GdkTexture *reference;
+
+  texture = load_test_image (pair[0]);
+  reference = load_test_image (pair[1]);
+
+  assert_texture_equal (texture, reference);
+
+  g_object_unref (reference);
+  g_object_unref (texture);
+}
+
 static void
 test_load_image_fail (gconstpointer data)
 {
@@ -134,6 +177,22 @@ test_load_image_fail (gconstpointer data)
 
   g_free (path);
 }
+
+static const char *compared_images[][2] = {
+  { "loader-opaque.webp", "loader-opaque.png" },
+  { "loader-alpha.webp", "loader-alpha.png" },
+  { "loader-opaque.gif", "loader-opaque.png" },
+  { "loader-alpha.gif", "loader-alpha.png" },
+  { "loader-opaque-4.bmp", "loader-opaque.png" },
+  { "loader-opaque-8.bmp", "loader-opaque.png" },
+  { "loader-opaque-24.bmp", "loader-opaque.png" },
+  { "loader-opaque-rle4.bmp", "loader-opaque.png" },
+  { "loader-opaque-rle8.bmp", "loader-opaque.png" },
+  { "loader-opaque16-565.bmp", "loader-opaque16.png" },
+  { "loader-alpha-32-v4.bmp", "loader-alpha.png" },
+  { "loader-alpha-png.ico", "loader-alpha.png" },
+  { "loader-alpha-dib.ico", "loader-alpha.png" },
+};
 
 int
 main (int argc, char *argv[])
@@ -172,6 +231,13 @@ main (int argc, char *argv[])
    }
 
   g_dir_close (dir);
+
+  for (gsize i = 0; i < G_N_ELEMENTS (compared_images); i++)
+    {
+      char *test = g_strconcat ("/image/compare/", compared_images[i][0], NULL);
+      g_test_add_data_func (test, compared_images[i], test_compare_image);
+      g_free (test);
+    }
 
   g_test_add_data_func ("/image/save/image.png", "image.png", test_save_image);
   g_test_add_data_func ("/image/save/image.tiff", "image.tiff", test_save_image);

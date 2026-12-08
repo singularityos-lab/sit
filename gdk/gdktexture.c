@@ -65,6 +65,10 @@
 #include "loaders/gdkpngprivate.h"
 #include "loaders/gdktiffprivate.h"
 #include "loaders/gdkjpegprivate.h"
+#include "loaders/gdkwebpprivate.h"
+#include "loaders/gdkgifprivate.h"
+#include "loaders/gdkbmpprivate.h"
+#include "loaders/gdkicoprivate.h"
 
 /**
  * gdk_texture_error_quark:
@@ -569,7 +573,8 @@ gdk_texture_new_for_pixbuf (GdkPixbuf *pixbuf)
  * Creates a new texture by loading an image from a resource.
  *
  * The file format is detected automatically. The supported formats
- * are PNG, JPEG and TIFF, though more formats might be available.
+ * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
+ * be available.
  *
  * It is a fatal error if @resource_path does not specify a valid
  * image resource and the program will abort if that happens.
@@ -614,7 +619,8 @@ gdk_texture_new_from_resource (const char *resource_path)
  * Creates a new texture by loading an image from a file.
  *
  * The file format is detected automatically. The supported formats
- * are PNG, JPEG and TIFF, though more formats might be available.
+ * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
+ * be available.
  *
  * If `NULL` is returned, then @error will be set.
  *
@@ -655,7 +661,11 @@ gdk_texture_can_load (GBytes *bytes)
 {
   return gdk_is_png (bytes) ||
          gdk_is_jpeg (bytes) ||
-         gdk_is_tiff (bytes);
+         gdk_is_tiff (bytes) ||
+         gdk_is_webp (bytes) ||
+         gdk_is_gif (bytes) ||
+         gdk_is_bmp (bytes) ||
+         gdk_is_ico (bytes);
 }
 
 static GdkTexture *
@@ -673,6 +683,22 @@ gdk_texture_new_from_bytes_internal (GBytes  *bytes,
   else if (gdk_is_tiff (bytes))
     {
       return gdk_load_tiff (bytes, error);
+    }
+  else if (gdk_is_webp (bytes))
+    {
+      return gdk_load_webp (bytes, error);
+    }
+  else if (gdk_is_gif (bytes))
+    {
+      return gdk_load_gif (bytes, error);
+    }
+  else if (gdk_is_bmp (bytes))
+    {
+      return gdk_load_bmp (bytes, error);
+    }
+  else if (gdk_is_ico (bytes))
+    {
+      return gdk_load_ico (bytes, error);
     }
   else
     {
@@ -714,7 +740,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
  * Creates a new texture by loading an image from memory,
  *
  * The file format is detected automatically. The supported formats
- * are PNG, JPEG and TIFF, though more formats might be available.
+ * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
+ * be available.
  *
  * If `NULL` is returned, then @error will be set.
  *
@@ -769,7 +796,8 @@ gdk_texture_new_from_bytes (GBytes  *bytes,
  * Creates a new texture by loading an image from a file.
  *
  * The file format is detected automatically. The supported formats
- * are PNG, JPEG and TIFF, though more formats might be available.
+ * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
+ * be available.
  *
  * If `NULL` is returned, then @error will be set.
  *

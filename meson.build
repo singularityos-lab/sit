@@ -360,6 +360,12 @@ pixbuf_dep        = dependency('gdk-pixbuf-2.0', version: gdk_pixbuf_req,
 png_dep           = dependency('libpng', 'png')
 tiff_dep          = dependency('libtiff-4', 'tiff')
 jpeg_dep          = dependency('libjpeg', 'jpeg')
+webp_dep          = dependency('libwebp')
+webpdemux_dep     = dependency('libwebpdemux')
+gif_dep           = dependency('giflib', required: false)
+if not gif_dep.found()
+  gif_dep = cc.find_library('gif', has_headers: 'gif_lib.h')
+endif
 epoxy_dep         = dependency('epoxy', version: epoxy_req)
 xkbdep            = dependency('xkbcommon', version: xkbcommon_req, required: wayland_enabled)
 graphene_dep      = dependency('graphene-gobject-1.0', version: graphene_req,
