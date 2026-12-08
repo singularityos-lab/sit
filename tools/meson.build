@@ -66,6 +66,7 @@ sit_tools = [
                         '../testsuite/reftests/reftest-compare.c'], [libgtk_dep] ],
   ['sit-update-icon-cache', ['updateiconcache.c', '../sit/siticoncachevalidator.c' ] + extra_update_icon_cache_objs, [ libgtk_dep ] ],
   ['sit-encode-symbolic-svg', ['encodesymbolic.c'], [ libgtk_static_dep ] ],
+  ['sit-render-theme-icons', ['renderthemeicons.c'], [ libgtk_static_dep ] ],
 ]
 
 if os_unix

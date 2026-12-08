@@ -48,6 +48,7 @@ meson_dep = re.compile(r"dependency\(\s*'gtk4(-wayland|-unix-print)?'")
 quoted_pkg = re.compile(r"(['\"])gtk4(-wayland|-unix-print)?(?=['\" ])")
 quoted_gir = re.compile(r"(['\"])Gtk-4\.0(['\"])")
 quoted_layer = re.compile(r"(['\"])gtk4-layer-shell-0(['\"])")
+option_name = re.compile(r"\b(?:get_)?option\(\s*(['\"])[\w-]+\1")
 deps_line = re.compile(r'^gtk4(-wayland|-unix-print)?$', re.M)
 deps_layer = re.compile(r'^gtk4-layer-shell-0\n?', re.M)
 pc_requires = re.compile(r'(?<![\w-])gtk4(-wayland|-unix-print|-x11|-broadway)?(?![\w-])')
@@ -100,12 +101,23 @@ def migrate_foundation(text):
 
 
 def migrate_meson(text):
+    kept = {}
+
+    def keep(match):
+        key = '\0%d\0' % len(kept)
+        kept[key] = match.group(0)
+        return key
+
+    text = option_name.sub(keep, text)
     text = meson_vala_pkg.sub(lambda m: m.group(1) + 'sit-1' + (m.group(2) or ''), text)
     text = meson_layer.sub("dependency('sit-1'", text)
     text = meson_dep.sub(lambda m: "dependency('sit-1" + (m.group(1) or '') + "'", text)
     text = quoted_layer.sub(r'\1sit-1\2', text)
     text = quoted_gir.sub(r'\1Sit-1\2', text)
-    return quoted_pkg.sub(lambda m: m.group(1) + 'sit-1' + (m.group(2) or ''), text)
+    text = quoted_pkg.sub(lambda m: m.group(1) + 'sit-1' + (m.group(2) or ''), text)
+    for key, value in kept.items():
+        text = text.replace(key, value)
+    return text
 
 
 def migrate_deps(text):
@@ -134,7 +146,7 @@ def migrator(path):
         return migrate_zig
     if ext == '.fn':
         return migrate_foundation
-    if name in ('meson.build', 'meson_options.txt', 'meson.options'):
+    if name == 'meson.build':
         return migrate_meson
     if ext == '.deps':
         return migrate_deps
