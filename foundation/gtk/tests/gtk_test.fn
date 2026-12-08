@@ -1,5 +1,6 @@
 package sit.gtk
 
+import sit.gio
 import sit.glib
 import sit.gobject
 
@@ -314,4 +315,43 @@ test "widgets are released with their last reference" {
     const child = glib.NewCell()
     boxed(child.Ref())
     expect(child.Get() == 1)
+}
+
+test "widgets report targets, types and popover anchors" {
+    openDisplay()
+    const box = NewBox(.Vertical, 0)
+    expect(box.GetCanTarget())
+    box.SetCanTarget(false)
+    expect(!box.GetCanTarget())
+    // SAFETY: the box is live while its type is checked.
+    unsafe {
+        expect(gobject.InstanceIsA(box.Pointer(), BoxTypeId()))
+        expect(!gobject.InstanceIsA(box.Pointer(), OverlayTypeId()))
+    }
+    expect(WindowTypeId() != 0 && TextTypeId() != 0)
+    expect(TextViewTypeId() != 0 && ButtonTypeId() != 0)
+    const icon = gio.NewThemedIcon("edit-copy-symbolic")
+    const image = NewImageFromGicon(icon)
+    expect(!image.IsNull())
+    const popover = NewPopover()
+    var area [4]i32 = [0, 0, 0, 0]
+    var wanted [4]i32 = [3, 4, 5, 6]
+    // SAFETY: the popover is live and both arrays hold four integers.
+    unsafe {
+        PopoverSetPointingTo(popover.Pointer(), addressOf(wanted[0]))
+        expect(PopoverGetPointingTo(popover.Pointer(), addressOf(area[0])))
+    }
+    expect(area[0] == 3 && area[1] == 4 && area[2] == 5 && area[3] == 6)
+}
+
+test "gestures and controllers come and go" {
+    openDisplay()
+    const box = NewBox(.Vertical, 0)
+    const drag = NewGestureDrag()
+    drag.SetTouchOnly(true)
+    expect(ConnectGestureCancel(drag, fn() void {}) != 0)
+    box.AddController(drag)
+    expect(drag.GetCurrentEventTime() == 0)
+    box.RemoveController(drag)
+    expect(PackTypeValue(.End) == 1)
 }

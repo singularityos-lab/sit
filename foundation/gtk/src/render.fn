@@ -1,6 +1,7 @@
 package sit.gtk
 
 import sit.glib
+import sit.gobject
 
 extern c fn nativeWidgetColor(
     widget *void,
@@ -14,6 +15,16 @@ extern c fn nativeComputeBounds(
 ) i32 as sit_widget_compute_bounds
 
 extern c fn nativeQueueAllocate(widget *void) void as sit_widget_queue_allocate
+
+extern c fn nativeSetPointingTo(
+    popover *void,
+    area *i32
+) void as sit_popover_set_pointing_to
+
+extern c fn nativeGetPointingTo(
+    popover *void,
+    area *i32
+) i32 as sit_popover_get_pointing_to
 
 extern c fn nativeTransformScale(
     transform *void,
@@ -133,4 +144,49 @@ fn StackPages(stack *void) *void {
     unsafe {
         return nativeStackPages(stack)
     }
+}
+
+// Points a popover at a rectangle of its parent; area holds four
+// integers: x, y, width and height.
+//
+// SAFETY: popover must be live and area must hold four integers.
+fn PopoverSetPointingTo(popover *void, area *i32) void {
+    // SAFETY: the caller passes a live popover and four integers.
+    unsafe {
+        nativeSetPointingTo(popover, area)
+    }
+}
+
+// Fills area, four integers, with the rectangle a popover points at, and
+// tells whether one was set.
+//
+// SAFETY: popover must be live and area must hold four integers.
+fn PopoverGetPointingTo(popover *void, area *i32) bool {
+    // SAFETY: the caller passes a live popover and four integers.
+    unsafe {
+        return nativeGetPointingTo(popover, area) != 0
+    }
+}
+
+// Runs a handler when a gesture is cancelled, for example when a touch
+// sequence is taken by another gesture, and returns the handler id.
+fn ConnectGestureCancel(gesture IsGesture, $handler fn() void) u64 {
+    const callback = cCallback<
+    extern c fn(*void, *void, *void) void
+    >(
+        fn(instance *void, sequence *void) void capture($handler) {
+            discard instance
+            discard sequence
+            handler()
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    gobject.Connect(
+        gesture.Pointer(),
+        "cancel",
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
 }

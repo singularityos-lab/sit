@@ -2,6 +2,18 @@ package sit.gtk
 
 extern c fn nativeWidgetTypeId() usize as sit_widget_get_type
 
+extern c fn nativeWindowTypeId() usize as sit_window_get_type
+
+extern c fn nativeOverlayTypeId() usize as sit_overlay_get_type
+
+extern c fn nativeTextTypeId() usize as sit_text_get_type
+
+extern c fn nativeTextViewTypeId() usize as sit_text_view_get_type
+
+extern c fn nativeBoxTypeId() usize as sit_box_get_type
+
+extern c fn nativeButtonTypeId() usize as sit_button_get_type
+
 extern c fn nativeClassSetCssName(
     klass *void,
     name *const u8
@@ -63,6 +75,54 @@ fn WidgetTypeId() usize {
     // SAFETY: the call only reads the registered type.
     unsafe {
         return nativeWidgetTypeId()
+    }
+}
+
+// Returns the GType of SitWindow.
+fn WindowTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeWindowTypeId()
+    }
+}
+
+// Returns the GType of SitOverlay.
+fn OverlayTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeOverlayTypeId()
+    }
+}
+
+// Returns the GType of SitText.
+fn TextTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeTextTypeId()
+    }
+}
+
+// Returns the GType of SitTextView.
+fn TextViewTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeTextViewTypeId()
+    }
+}
+
+// Returns the GType of SitBox.
+fn BoxTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeBoxTypeId()
+    }
+}
+
+// Returns the GType of SitButton.
+fn ButtonTypeId() usize {
+    // SAFETY: the call only reads the registered type.
+    unsafe {
+        return nativeButtonTypeId()
     }
 }
 

@@ -42,6 +42,7 @@ type PolicyType
 type Justification
 type Overflow
 type PositionType
+type PackType
 type InputPurpose
 type ContentFit
 type WrapMode
@@ -89,6 +90,7 @@ call sit_widget_get_width
 call sit_widget_get_height
 call sit_widget_get_display
 call sit_widget_add_controller
+call sit_widget_remove_controller
 call sit_widget_set_overflow
 call sit_widget_set_focusable
 call sit_widget_set_can_focus
@@ -101,6 +103,7 @@ call sit_widget_set_opacity
 call sit_widget_set_name
 call sit_widget_get_name
 call sit_widget_get_mapped
+call sit_widget_get_can_target
 call sit_widget_set_receives_default
 call sit_box_new
 call sit_box_append
@@ -133,6 +136,7 @@ call sit_button_set_has_frame
 signal Button clicked
 call sit_image_new
 call sit_image_new_from_icon_name
+call sit_image_new_from_gicon
 call sit_image_new_from_paintable
 call sit_image_set_from_icon_name
 call sit_image_set_from_paintable
@@ -220,6 +224,7 @@ call sit_popover_set_has_arrow
 call sit_popover_set_autohide
 signal Popover closed
 call sit_gesture_single_set_button
+call sit_gesture_single_set_touch_only
 call sit_gesture_click_new
 signal GestureClick pressed
 signal GestureClick released
@@ -360,6 +365,7 @@ call sit_gesture_set_state
 call sit_gesture_drag_get_offset
 signal GestureDrag drag-update
 signal GestureDrag drag-end
+call sit_event_controller_get_current_event_time
 call sit_label_set_label
 call sit_overlay_get_child
 call sit_widget_get_margin_start

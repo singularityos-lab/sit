@@ -1113,6 +1113,18 @@ fn EntryFromNullable(pointer *void) Entry {
 // The base class for event controllers.
 contract IsEventController extends gobject.IsObject {
 
+    // Returns the timestamp of the event that is currently being handled by the
+    // controller.
+    fn GetCurrentEventTime(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventControllerGetCurrentEventTime(
+                self.Pointer()
+            )
+            return raw
+        }
+    }
+
     // Sets the propagation phase at which a controller handles events.
     fn SetPropagationPhase(self, phase PropagationPhase) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2163,6 +2175,17 @@ contract IsGestureSingle extends IsGesture {
             nativeSitGestureSingleSetButton(self.Pointer(), button)
         }
     }
+
+    // Sets whether to handle only touch events.
+    fn SetTouchOnly(self, touchOnly bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGestureSingleSetTouchOnly(
+                self.Pointer(),
+                glib.FromBool(touchOnly)
+            )
+        }
+    }
 }
 
 // Holds one reference to a native GestureSingle.
@@ -3158,6 +3181,28 @@ fn OverlayFromOptional(pointer *void, full bool) Option<Overlay> {
 fn OverlayFromNullable(pointer *void) Overlay {
     if isNull(pointer) return Overlay { handle = pointer }
     OverlayFrom(pointer, false)
+}
+
+// Represents the packing location of a children in its parent.
+enum PackType {
+    // The Start value.
+    Start
+    // The End value.
+    End
+}
+
+// Returns the native value of a PackType.
+fn PackTypeValue(value PackType) i32 {
+    match value {
+        Start: 0
+        End: 1
+    }
+}
+
+// Returns the PackType for a native value.
+fn PackTypeFrom(value i32) PackType {
+    if value == 1 return .End
+    .Start
 }
 
 // Arranges its children in two panes, horizontally or vertically.
@@ -5184,6 +5229,15 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         }
     }
 
+    // Queries whether the widget can be the target of pointer events.
+    fn GetCanTarget(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitWidgetGetCanTarget(self.Pointer())
+            return raw != 0
+        }
+    }
+
     // Gets the value set with [method@Sit.Widget.set_child_visible].
     fn GetChildVisible(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -5425,6 +5479,17 @@ contract IsWidget extends gobject.IsInitiallyUnowned {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitWidgetQueueResize(self.Pointer())
+        }
+    }
+
+    // Removes an event controller from the widget.
+    fn RemoveController(self, controller IsEventController) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitWidgetRemoveController(
+                self.Pointer(),
+                controller.Pointer()
+            )
         }
     }
 
@@ -6357,6 +6422,15 @@ fn NewImage() Image {
 }
 
 // Creates a `SitImage` displaying an icon from the current icon theme.
+fn NewImageFromGicon(icon gio.IsIcon) Image {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitImageNewFromGicon(icon.Pointer())
+        return ImageFrom(raw, false)
+    }
+}
+
+// Creates a `SitImage` displaying an icon from the current icon theme.
 fn NewImageFromIconName(iconName String) Image {
     const iconNameText = glib.NewCTextOrNull(iconName)
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -6780,6 +6854,10 @@ extern c fn nativeSitEntrySetVisibility(
     p1 i32
 ) void as sit_entry_set_visibility
 
+extern c fn nativeSitEventControllerGetCurrentEventTime(
+    p0 *void
+) u32 as sit_event_controller_get_current_event_time
+
 extern c fn nativeSitEventControllerSetPropagationPhase(
     p0 *void,
     p1 i32
@@ -6859,6 +6937,11 @@ extern c fn nativeSitGestureSingleSetButton(
     p0 *void,
     p1 u32
 ) void as sit_gesture_single_set_button
+
+extern c fn nativeSitGestureSingleSetTouchOnly(
+    p0 *void,
+    p1 i32
+) void as sit_gesture_single_set_touch_only
 
 extern c fn nativeSitImageSetFromIconName(
     p0 *void,
@@ -7332,6 +7415,10 @@ extern c fn nativeSitWidgetGetAncestor(
     p1 usize
 ) *void as sit_widget_get_ancestor
 
+extern c fn nativeSitWidgetGetCanTarget(
+    p0 *void
+) i32 as sit_widget_get_can_target
+
 extern c fn nativeSitWidgetGetChildVisible(
     p0 *void
 ) i32 as sit_widget_get_child_visible
@@ -7411,6 +7498,11 @@ extern c fn nativeSitWidgetIsFocus(p0 *void) i32 as sit_widget_is_focus
 extern c fn nativeSitWidgetQueueDraw(p0 *void) void as sit_widget_queue_draw
 
 extern c fn nativeSitWidgetQueueResize(p0 *void) void as sit_widget_queue_resize
+
+extern c fn nativeSitWidgetRemoveController(
+    p0 *void,
+    p1 *void
+) void as sit_widget_remove_controller
 
 extern c fn nativeSitWidgetRemoveCssClass(
     p0 *void,
@@ -7673,6 +7765,10 @@ extern c fn nativeSitGestureDragNew() *void as sit_gesture_drag_new
 extern c fn nativeSitGestureLongPressNew() *void as sit_gesture_long_press_new
 
 extern c fn nativeSitImageNew() *void as sit_image_new
+
+extern c fn nativeSitImageNewFromGicon(
+    p0 *void
+) *void as sit_image_new_from_gicon
 
 extern c fn nativeSitImageNewFromIconName(
     p0 *const u8
