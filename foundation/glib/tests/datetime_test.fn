@@ -1,0 +1,38 @@
+package sit.glib
+
+test "a local date time keeps its fields" {
+    const made = NewLocalDateTime(2026, 12, 8, 10, 30, 0.0)
+    match made {
+        Some(moment): {
+            expect(moment.Year() == 2026)
+            expect(moment.Month() == 12)
+            expect(moment.DayOfMonth() == 8)
+            expect(!isNull(moment.Pointer()))
+        }
+        None: {
+            expect(false)
+        }
+    }
+}
+
+test "an impossible date gives nothing" {
+    const made = NewLocalDateTime(2026, 2, 30, 0, 0, 0.0)
+    match made {
+        Some(_): {
+            expect(false)
+        }
+        None: {}
+    }
+}
+
+test "a null full reference gives nothing" {
+    // SAFETY: a null pointer owns nothing and is never read.
+    unsafe {
+        match DateTimeFromFull(null<*void>()) {
+            Some(_): {
+                expect(false)
+            }
+            None: {}
+        }
+    }
+}

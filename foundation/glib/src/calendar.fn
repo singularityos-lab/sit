@@ -171,3 +171,76 @@ fn FormatLocalTime(moment LocalTime, pattern String) String {
         return TextFromFull(written)
     }
 }
+
+// Holds a reference to a GLib GDateTime, for calls that take or give
+// one.
+struct DateTime {
+    pointer *void
+
+    // Returns the GDateTime pointer.
+    //
+    // SAFETY: the pointer is valid only while this value lives; callers
+    // must not release it.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    // Returns the year.
+    fn Year(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateYear(self.pointer)
+        }
+    }
+
+    // Returns the month, 1 to 12.
+    fn Month(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateMonth(self.pointer)
+        }
+    }
+
+    // Returns the day of the month, 1 to 31.
+    fn DayOfMonth(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateDay(self.pointer)
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeDateUnref(self.pointer)
+        }
+    }
+}
+
+// Returns the local moment with these fields as a GDateTime, or nothing
+// when g_date_time_new_local rejects them.
+fn NewLocalDateTime(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) Option<DateTime> {
+    // SAFETY: the new reference is owned by the returned value.
+    unsafe {
+        const raw = nativeDateNewLocal(year, month, day, hour, minute, seconds)
+        if isNull(raw) return .None
+        return .Some(DateTime { pointer = raw })
+    }
+}
+
+// Takes ownership of a GDateTime reference given in full, or returns
+// nothing for a null pointer.
+//
+// SAFETY: the caller hands over one reference it owns.
+fn DateTimeFromFull(raw *void) Option<DateTime> {
+    if isNull(raw) return .None
+    .Some(DateTime { pointer = raw })
+}
