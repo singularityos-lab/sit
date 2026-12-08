@@ -17,7 +17,8 @@ fn ProgramSymbol(name String) usize {
     unsafe {
         const program = nativeModuleOpen(null<*const u8>(), 0)
         if isNull(program) return 0
-        if nativeModuleSymbol(program, symbol.Pointer(), addressOf(found)) == 0 return 0
+        const address = addressOf(found)
+        if nativeModuleSymbol(program, symbol.Pointer(), address) == 0 return 0
     }
     found
 }
