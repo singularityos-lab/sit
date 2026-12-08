@@ -42,17 +42,11 @@
 #include "sitmarshalers.h"
 #include "sitprivate.h"
 
-#define CAPTURE_THRESHOLD_MS 150
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_input.h"
 
 typedef struct _SitGestureSwipePrivate SitGestureSwipePrivate;
-typedef struct _EventData EventData;
-
-struct _EventData
-{
-  guint32 evtime;
-  int x;
-  int y;
-};
+typedef sit_input_SwipeEvent EventData;
 
 struct _SitGestureSwipePrivate
 {
@@ -108,22 +102,10 @@ _sit_gesture_swipe_clear_backlog (SitGestureSwipe *gesture,
                                   guint32          evtime)
 {
   SitGestureSwipePrivate *priv;
-  int i, length = 0;
+  guint length;
 
   priv = sit_gesture_swipe_get_instance_private (gesture);
-
-  for (i = 0; i < (int) priv->events->len; i++)
-    {
-      EventData *data;
-
-      data = &g_array_index (priv->events, EventData, i);
-
-      if (data->evtime >= evtime - CAPTURE_THRESHOLD_MS)
-        {
-          length = i - 1;
-          break;
-        }
-    }
+  length = sit_input_swipe_backlog ((EventData *) priv->events->data, priv->events->len, evtime);
 
   if (length > 0)
     g_array_remove_range (priv->events, 0, length);
@@ -138,13 +120,13 @@ sit_gesture_swipe_append_event (SitGestureSwipe  *swipe,
   double x, y;
 
   priv = sit_gesture_swipe_get_instance_private (swipe);
-  _sit_gesture_get_last_update_time (SIT_GESTURE (swipe), sequence, &new.evtime);
+  _sit_gesture_get_last_update_time (SIT_GESTURE (swipe), sequence, &new.Time);
   sit_gesture_get_point (SIT_GESTURE (swipe), sequence, &x, &y);
 
-  new.x = x;
-  new.y = y;
+  new.X = x;
+  new.Y = y;
 
-  _sit_gesture_swipe_clear_backlog (swipe, new.evtime);
+  _sit_gesture_swipe_clear_backlog (swipe, new.Time);
   g_array_append_val (priv->events, new);
 }
 
@@ -164,33 +146,15 @@ _sit_gesture_swipe_calculate_velocity (SitGestureSwipe *gesture,
 {
   SitGestureSwipePrivate *priv;
   GdkEventSequence *sequence;
-  guint32 evtime, diff_time;
-  EventData *start, *end;
-  double diff_x, diff_y;
+  guint32 evtime;
 
   priv = sit_gesture_swipe_get_instance_private (gesture);
-  *velocity_x = *velocity_y = 0;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   _sit_gesture_get_last_update_time (SIT_GESTURE (gesture), sequence, &evtime);
   _sit_gesture_swipe_clear_backlog (gesture, evtime);
 
-  if (priv->events->len == 0)
-    return;
-
-  start = &g_array_index (priv->events, EventData, 0);
-  end = &g_array_index (priv->events, EventData, priv->events->len - 1);
-
-  diff_time = end->evtime - start->evtime;
-  diff_x = end->x - start->x;
-  diff_y = end->y - start->y;
-
-  if (diff_time == 0)
-    return;
-
-  /* Velocity in pixels/sec */
-  *velocity_x = diff_x * 1000 / diff_time;
-  *velocity_y = diff_y * 1000 / diff_time;
+  sit_input_swipe_velocity ((EventData *) priv->events->data, priv->events->len, velocity_x, velocity_y);
 }
 
 static void

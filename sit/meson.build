@@ -1066,8 +1066,8 @@ darwin_versions = [
 ]
 
 foundationc = find_program('foundationc-selfhost', 'foundationc')
-foundation_layout = custom_target('sit-layout',
-  output: ['sit_layout.o', 'sit_layout.h'],
+foundation_native = custom_target('sit-foundation',
+  output: ['sit_foundation.o', 'sit_layout.h', 'sit_input.h'],
   depend_files: files(
     '../foundation/layout/foundation.package',
     '../foundation/layout/foundation.lock',
@@ -1076,14 +1076,20 @@ foundation_layout = custom_target('sit-layout',
     '../foundation/layout/src/center.fn',
     '../foundation/layout/src/overlay.fn',
     '../foundation/layout/src/grid.fn',
+    '../foundation/input/foundation.package',
+    '../foundation/input/foundation.lock',
+    '../foundation/input/src/kinetic.fn',
+    '../foundation/input/src/swipe.fn',
   ),
   command: [
     find_program('../build-aux/meson/build-foundation.py'),
     '--compiler', foundationc,
     '--package', meson.project_source_root() / 'foundation' / 'layout',
-    '--work', meson.current_build_dir() / 'foundation-layout',
-    '--object', '@OUTPUT0@',
     '--header', '@OUTPUT1@',
+    '--package', meson.project_source_root() / 'foundation' / 'input',
+    '--header', '@OUTPUT2@',
+    '--work', meson.current_build_dir() / 'foundation',
+    '--object', '@OUTPUT0@',
     '--ar', find_program('ar'),
     '--', cc.cmd_array(), get_option('c_args'), '-fPIC',
   ],
@@ -1091,12 +1097,12 @@ foundation_layout = custom_target('sit-layout',
 
 # Library
 libgtk_static = static_library('sit',
-  sources: [typefuncs, sit_sources, gtkmarshal_h, gtkprivatetypebuiltins_h, xdp_dbus_generated, foundation_layout[1]],
+  sources: [typefuncs, sit_sources, gtkmarshal_h, gtkprivatetypebuiltins_h, xdp_dbus_generated, foundation_native[1], foundation_native[2]],
   c_args: sit_cargs + print_backend_cflags + common_cflags,
   include_directories: [confinc, gdkinc, gskinc, gtkinc],
   dependencies: sit_deps + [libgtk_css_dep, libgdk_dep, libgsk_dep, media_deps, print_backend_deps],
   link_with: [libgtk_css, libgdk, libgsk ],
-  objects: foundation_layout[0],
+  objects: foundation_native[0],
 )
 
 libgtk = shared_library('sit-1',

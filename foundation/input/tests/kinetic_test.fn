@@ -1,0 +1,125 @@
+package sit.input
+
+fn scrolling(lower f64, upper f64) KineticScrolling {
+    KineticScrolling {
+        Phase = 0
+        Lower = lower
+        Upper = upper
+        OvershootWidth = 200.0
+        DecelFriction = 4.0
+        OvershootFriction = 20.0
+        First = 0.0
+        Second = 0.0
+        Equilibrium = 0.0
+        Start = 0
+        Position = 0.0
+        Velocity = 0.0
+    }
+}
+
+fn begun(
+    lower f64,
+    upper f64,
+    position f64,
+    velocity f64
+) [1]KineticScrolling {
+    var state [1]KineticScrolling = [scrolling(lower, upper)]
+    begin(&state, position, velocity)
+    state
+}
+
+fn begin(&state [KineticScrolling], position f64, velocity f64) void {
+    // SAFETY: the view holds one live state during the call.
+    unsafe {
+        KineticBegin(state.pointer, 0, position, velocity)
+    }
+}
+
+fn ticked(&state [KineticScrolling], time i64) [3]f64 {
+    var spot [2]f64 = [0.0, 0.0]
+    const moving = tick(&state, time, &spot)
+    [f64.From(moving), spot[0], spot[1]]
+}
+
+fn tick(&state [KineticScrolling], time i64, &spot [f64]) u8 {
+    // SAFETY: the views hold one state and two slots during the call.
+    unsafe {
+        const at = spot.pointer
+        return KineticTick(state.pointer, time, at, at + 1)
+    }
+}
+
+fn resize(&state [KineticScrolling], lower f64, upper f64) u32 {
+    // SAFETY: the view holds one live state during the call.
+    unsafe {
+        return KineticResize(state.pointer, lower, upper)
+    }
+}
+
+fn stop(&state [KineticScrolling]) void {
+    // SAFETY: the view holds one live state during the call.
+    unsafe {
+        KineticStop(state.pointer)
+    }
+}
+
+fn near(left f64, right f64) bool {
+    magnitude(left - right) < 0.000001
+}
+
+test "a scroll inside the bounds starts decelerating" {
+    const state = begun(0.0, 1000.0, 100.0, 400.0)
+    expect(state[0].Phase == 0)
+    expect(near(state[0].First, 200.0) && near(state[0].Second, -100.0))
+}
+
+test "a scroll past the upper edge starts overshooting" {
+    const state = begun(0.0, 1000.0, 1050.0, 0.0)
+    expect(state[0].Phase == 1 && near(state[0].Equilibrium, 1000.0))
+    expect(near(state[0].First, 50.0) && near(state[0].Second, 500.0))
+}
+
+test "deceleration follows the exponential curve" {
+    var state = begun(0.0, 1000.0, 100.0, 400.0)
+    const result = ticked(&state, 250000)
+    const decay = exponential(-1.0)
+    expect(result[0] == 1.0)
+    expect(near(result[1], 200.0 - 100.0 * decay))
+    expect(near(result[2], 400.0 * decay))
+}
+
+test "a slow scroll stops on a whole position" {
+    var state = begun(0.0, 1000.0, 100.4, 0.2)
+    const result = ticked(&state, 1000000)
+    expect(result[0] == 0.0 && state[0].Phase == 2)
+    expect(near(result[1], 100.0))
+}
+
+test "a fast scroll bounces off the upper edge" {
+    var state = begun(0.0, 100.0, 90.0, 4000.0)
+    const result = ticked(&state, 100000)
+    expect(result[0] == 1.0 && state[0].Phase == 1)
+    expect(near(state[0].Equilibrium, 100.0))
+}
+
+test "an overshoot settles on its edge" {
+    var state = begun(0.0, 100.0, 100.05, 0.0)
+    const result = ticked(&state, 1000)
+    expect(result[0] == 0.0 && state[0].Phase == 2)
+    expect(near(result[1], 100.0) && result[2] == 0.0)
+}
+
+test "resizing reports the edges the content rested on" {
+    var state = begun(0.0, 1000.0, 1000.0, 0.0)
+    expect(resize(&state, 0.0, 1200.0) == 2)
+    expect(resize(&state, 1000.0, 1200.0) == 1)
+}
+
+test "stopping only rounds a decelerating scroll" {
+    var state = begun(0.0, 1000.0, 1050.5, 0.0)
+    stop(&state)
+    expect(state[0].Phase == 1)
+    var moving = begun(0.0, 1000.0, 100.6, 50.0)
+    stop(&moving)
+    expect(moving[0].Phase == 2 && moving[0].Position == 101.0)
+}

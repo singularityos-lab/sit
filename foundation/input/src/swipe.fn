@@ -1,0 +1,77 @@
+package sit.input
+
+// One pointer position a swipe recorded, laid out as the EventData of
+// SitGestureSwipe.
+@layout(c)
+struct SwipeEvent {
+    // The event time in milliseconds, wrapping like the server clock.
+    Time u32
+    // The horizontal position.
+    X i32
+    // The vertical position.
+    Y i32
+}
+
+// Counts the oldest of `count` recorded events a swipe drops at `time`,
+// keeping the events of the last 150 milliseconds and the one before them.
+//
+// SAFETY: events points to count live values.
+extern c fn SwipeBacklog(
+    events *SwipeEvent,
+    count u32,
+    time u32
+) u32 as sit_input_swipe_backlog {
+    const oldest = wrapped(u64.From(time) + 4294967296 - 150)
+    const recent = firstSince(events, count, oldest)
+    if recent < 2 return 0
+    const dropped = u32.From(recent - 1) else {
+        return 0
+    }
+    dropped
+}
+
+// SAFETY: events points to count live values.
+fn firstSince(events *SwipeEvent, count u32, oldest u32) usize {
+    var index usize = 0
+    // SAFETY: the caller hands count live values.
+    unsafe {
+        while index < usize.From(count) {
+            if (*(events + index)).Time >= oldest return index
+            index += 1
+        }
+    }
+    0
+}
+
+// Writes the velocity, in pixels per second, between the first and the
+// last of `count` recorded events, or zero when they share a time.
+//
+// SAFETY: events points to count live values, the velocities to two.
+extern c fn SwipeVelocity(
+    events *SwipeEvent,
+    count u32,
+    horizontal *f64,
+    vertical *f64
+) void as sit_input_swipe_velocity {
+    // SAFETY: the caller hands count events and two velocities.
+    unsafe {
+        *horizontal = 0.0
+        *vertical = 0.0
+        if count == 0 return
+        const first = *events
+        const last = *(events + usize.From(count - 1))
+        const ahead = u64.From(last.Time) + 4294967296
+        const span = wrapped(ahead - u64.From(first.Time))
+        if span == 0 return
+        const elapsed = f64.From(span)
+        *horizontal = f64.From(last.X - first.X) * 1000.0 / elapsed
+        *vertical = f64.From(last.Y - first.Y) * 1000.0 / elapsed
+    }
+}
+
+fn wrapped(value u64) u32 {
+    const kept = u32.From(value % 4294967296) else {
+        return 0
+    }
+    kept
+}
