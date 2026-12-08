@@ -60,6 +60,8 @@ gsk_public_sources = files([
 ])
 
 gsk_private_sources = files([
+  'gskallocatedbitmask.c',
+  'loaders/svg/gsksvgsymbolic.c',
   'gskrendernodepaintable.c',
   'gskcairoblur.c',
   'gskcairogradient.c',
@@ -159,12 +161,21 @@ install_headers(gsk_public_headers, 'gsk.h', subdir: 'sit-1/gsk')
 gsk_sit_public_sources = files([
   'gskpango.c',
   'gsksnapshot.c',
+  'gsksymbolicpaintable.c',
+  'loaders/svg/gsksvg.c',
 ])
 
 gsk_sit_public_headers = files([
   'gsksnapshot.h',
+  'gsksymbolicpaintable.h',
 ])
 install_headers(gsk_sit_public_headers, subdir: 'sit-1/gsk')
+
+gsk_sit_svg_public_headers = files([
+  'loaders/svg/gsksvg.h',
+])
+install_headers(gsk_sit_svg_public_headers, subdir: 'sit-1/gsk/loaders/svg')
+gsk_sit_public_headers += gsk_sit_svg_public_headers
 
 gsk_public_gl_headers = files([
   'gl/gskglrenderer.h',
@@ -229,6 +240,16 @@ gsk_enums = gnome.mkenums('gskenumtypes',
 
 gskenum_h = gsk_enums[1]
 
+gsk_sit_enums = gnome.mkenums('gsksittypebuiltins',
+  sources: gsk_sit_public_headers,
+  c_template: 'gsksittypebuiltins.c.template',
+  h_template: 'gsksittypebuiltins.h.template',
+  install_dir: sit_includedir / 'sit-1/gsk',
+  install_header: true,
+)
+
+gsk_sit_enum_h = gsk_sit_enums[1]
+
 gskresources = gnome.compile_resources('gskresources',
   gsk_resources_xml,
   dependencies: [
@@ -240,7 +261,7 @@ gskresources = gnome.compile_resources('gskresources',
   extra_args: [ '--manual-register', ],
 )
 
-gsk_gen_headers = [ gskenum_h, ]
+gsk_gen_headers = [ gskenum_h, gsk_sit_enum_h, ]
 
 gsk_deps = [
   graphene_dep,
@@ -267,6 +288,7 @@ libgsk = static_library('gsk',
     gsk_private_sources,
     gsk_sit_public_sources,
     gsk_enums,
+    gsk_sit_enums,
     gskresources,
     gsk_private_vulkan_shader_headers,
     gsk_private_gpu_shader_headers,
@@ -286,6 +308,6 @@ libgsk = static_library('gsk',
 # list the dependencies and generated headers and such, for use in the
 # "public" libgtk_dep used by internal executables.
 libgsk_dep = declare_dependency(include_directories: [ confinc, ],
-  sources: [ gskenum_h, ],
+  sources: [ gskenum_h, gsk_sit_enum_h, ],
   dependencies: [libgdk_dep, cairo_csi_dep],
 )

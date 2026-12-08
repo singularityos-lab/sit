@@ -28,7 +28,7 @@
 #include <gdk/gdk.h>
 #include <gsk/gsk.h>
 #include <gsk/gsksnapshot.h>
-#include <sit/sitenums.h>
+#include <gsk/gsksymbolicpaintable.h>
 
 G_BEGIN_DECLS
 

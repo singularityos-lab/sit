@@ -22,6 +22,7 @@
 #include "sitcssimagerecolorprivate.h"
 #include "sitcssimageprivate.h"
 #include "sitcsspalettevalueprivate.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "sitcsscolorvalueprivate.h"
 #include "gsk/gsksnapshotprivate.h"
 #include "gdktextureutilsprivate.h"

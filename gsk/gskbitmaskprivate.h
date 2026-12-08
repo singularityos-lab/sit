@@ -20,7 +20,7 @@
 #pragma once
 
 #include <glib.h>
-#include "sitallocatedbitmaskprivate.h"
+#include "gsk/gskallocatedbitmaskprivate.h"
 
 G_BEGIN_DECLS
 
@@ -60,7 +60,7 @@ static inline gboolean          _sit_bitmask_intersects           (const SitBitm
  * We put it in a separate file so people don’t get scared from looking at this
  * file when reading source code.
  */
-#include "sitbitmaskprivateimpl.h"
+#include "gsk/gskbitmaskprivateimpl.h"
 
 
 G_END_DECLS

@@ -22,7 +22,7 @@
 
 #include "sitaccessibleattributesetprivate.h"
 
-#include "sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sitenums.h"
 
 struct _SitAccessibleAttributeSet

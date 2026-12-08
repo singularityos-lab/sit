@@ -22,7 +22,7 @@
 #pragma once
 
 #include <sit/sit.h>
-#include "sitsvgprivate.h"
+#include "gsk/loaders/svg/gsksvgprivate.h"
 
 
 G_DECLARE_FINAL_TYPE (TransformEditor, transform_editor, TRANSFORM, EDITOR, SitWidget)

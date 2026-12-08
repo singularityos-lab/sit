@@ -27,7 +27,7 @@
 #include "sitsettingsprivate.h"
 #include "gsk/gsksnapshot.h"
 #include "sitstyleproviderprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "siticonthemeprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcsspalettevalueprivate.h"

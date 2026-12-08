@@ -1158,35 +1158,6 @@ typedef enum {
 } SitSystemSetting;
 
 /**
- * SitSymbolicColor:
- * @SIT_SYMBOLIC_COLOR_FOREGROUND: The default foreground color
- * @SIT_SYMBOLIC_COLOR_ERROR: Indication color for errors
- * @SIT_SYMBOLIC_COLOR_WARNING: Indication color for warnings
- * @SIT_SYMBOLIC_COLOR_SUCCESS: Indication color for success
- *
- * The indexes of colors passed to symbolic color rendering, such as
- * [vfunc@Sit.SymbolicPaintable.snapshot_symbolic].
- *
- * More values may be added over time.
- *
- * Since: 4.6
- */
-/**
- * SIT_SYMBOLIC_COLOR_ACCENT:
- *
- * The system accent color.
- *
- * Since: 4.22
- */
-typedef enum {
-  SIT_SYMBOLIC_COLOR_FOREGROUND,
-  SIT_SYMBOLIC_COLOR_ERROR,
-  SIT_SYMBOLIC_COLOR_WARNING,
-  SIT_SYMBOLIC_COLOR_SUCCESS,
-  SIT_SYMBOLIC_COLOR_ACCENT,
-} SitSymbolicColor;
-
-/**
  * SitAccessibleRole:
  * @SIT_ACCESSIBLE_ROLE_ALERT: An element with important, and usually
  *   time-sensitive, information

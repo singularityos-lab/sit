@@ -23,6 +23,7 @@
 #include "sitcssstyleprivate.h"
 
 #include "sitcssanimationprivate.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "sitcssarrayvalueprivate.h"
 #include "sitcsscustompropertypoolprivate.h"
 #include "sitcssenumvalueprivate.h"

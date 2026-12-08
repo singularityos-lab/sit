@@ -37,7 +37,7 @@
 #include "sitactionable.h"
 #include "siteventcontrollerkey.h"
 #include "sitaccessible.h"
-#include "sitsvg.h"
+#include "gsk/loaders/svg/gsksvg.h"
 #include "sitimage.h"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS

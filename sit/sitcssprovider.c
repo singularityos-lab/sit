@@ -23,7 +23,7 @@
 #include "sit/css/sitcsstokenizerprivate.h"
 #include "sit/css/sitcssparserprivate.h"
 #include "sit/css/sitcssvariablevalueprivate.h"
-#include "sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sitcssarrayvalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcsscustompropertypoolprivate.h"

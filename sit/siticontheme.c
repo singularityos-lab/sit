@@ -40,7 +40,7 @@
 #include "sitsettingsprivate.h"
 #include "gsk/gsksnapshotprivate.h"
 #include "sitstyleproviderprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "sitwidgetprivate.h"
 #include "gdktextureutilsprivate.h"
 #include "gdk/gdktextureprivate.h"

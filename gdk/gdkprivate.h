@@ -2,6 +2,16 @@
 
 #include "gdk/gdktypes.h"
 
+#ifndef G_ENABLE_CONSISTENCY_CHECKS
+/* This is true for buildtypes release and debugoptimized */
+#define sit_internal_return_if_fail(__expr) G_STMT_START{ (void)0; }G_STMT_END
+#define sit_internal_return_val_if_fail(__expr, __val) G_STMT_START{ (void)0; }G_STMT_END
+#else
+/* This is true for debug builds */
+#define sit_internal_return_if_fail(__expr) g_return_if_fail(__expr)
+#define sit_internal_return_val_if_fail(__expr, __val) g_return_val_if_fail(__expr, __val)
+#endif
+
 /* Private API for use in GTK+ */
 
 void            gdk_pre_parse                   (void);

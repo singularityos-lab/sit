@@ -22,7 +22,7 @@
 #include <glib-object.h>
 #include <sit/css/sitcss.h>
 
-#include "sit/sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sit/sitcssvalueprivate.h"
 #include "sit/sitcssvariablesetprivate.h"
 #include "sit/css/sitcssvariablevalueprivate.h"

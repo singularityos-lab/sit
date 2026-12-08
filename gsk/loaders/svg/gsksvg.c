@@ -21,12 +21,10 @@
 
 #include "config.h"
 
-#include "sitsvgprivate.h"
+#include "gsk/loaders/svg/gsksvgprivate.h"
 
-#include "sitenums.h"
-#include "sitmain.h"
-#include "sitsymbolicpaintable.h"
-#include "sittypebuiltins.h"
+#include "gsk/gsksymbolicpaintable.h"
+#include "gsk/gsksittypebuiltins.h"
 #include "sit/css/sitcssparserprivate.h"
 #include "sit/css/sitcssdataurlprivate.h"
 #include "gsk/gsksnapshotprivate.h"
@@ -9240,7 +9238,7 @@ svg_language_new_default (void)
   static SvgLanguage def = { { &SVG_LANGUAGE_CLASS, 0 }, .len = 1, .values[0] = NULL, };
 
   if (def.values[0] == NULL)
-    def.values[0] = sit_get_default_language ();
+    def.values[0] = pango_language_get_default ();
 
   return (SvgValue *) &def;
 }
@@ -11908,7 +11906,7 @@ shape_conditionally_excluded (Shape  *shape,
         return TRUE;
     }
 
-  lang = sit_get_default_language ();
+  lang = pango_language_get_default ();
 
   for (unsigned int i = 0; i < system_language->len; i++)
     {
@@ -24327,14 +24325,12 @@ sit_svg_snapshot_with_weight (SitSymbolicPaintable  *paintable,
 
       sit_snapshot_push_collect (snapshot);
 
-      if (self->overflow == SIT_OVERFLOW_HIDDEN)
-        sit_snapshot_push_clip (snapshot,
-                                &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_push_clip (snapshot,
+                              &GRAPHENE_RECT_INIT (0, 0, width, height));
 
       render_shape (self->content, &paint_context);
 
-      if (self->overflow == SIT_OVERFLOW_HIDDEN)
-        sit_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
       /* Sanity checks. */
       g_assert (paint_context.viewport_stack == NULL);
@@ -24474,7 +24470,6 @@ static void
 sit_svg_init (SitSvg *self)
 {
   self->weight = -1;
-  self->overflow = SIT_OVERFLOW_HIDDEN;
   self->state = 0;
   self->load_time = INDEFINITE;
   self->state_change_delay = 0;
@@ -25928,47 +25923,6 @@ sit_svg_clear_content (SitSvg *self)
 
   g_clear_pointer (&self->state_names, g_strfreev);
   self->n_state_names = 0;
-}
-
-/*< private >
- * sit_svg_set_overflow:
- * @self: an SVG paintable
- * @overflow: the new overflow value
- *
- * Sets whether the rendering will be clipped
- * to the bounds.
- *
- * Clipping is expected for [interface@Gdk.Paintable]
- * semantics, so this property should not be
- * changed when using a `SitSvg` as a paintable.
- */
-void
-sit_svg_set_overflow (SitSvg      *self,
-                      SitOverflow  overflow)
-{
-  g_return_if_fail (SIT_IS_SVG (self));
-
-  if (self->overflow == overflow)
-    return;
-
-  self->overflow = overflow;
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
-}
-
-/*< private >
- * sit_svg_get_overflow:
- * @self: an SVG paintable
- *
- * Gets the current overflow value.
- *
- * Returns: the current overflow value
- */
-SitOverflow
-sit_svg_get_overflow (SitSvg *self)
-{
-  g_return_val_if_fail (SIT_IS_SVG (self), SIT_OVERFLOW_HIDDEN);
-
-  return self->overflow;
 }
 
 static Shape *

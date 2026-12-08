@@ -3,7 +3,7 @@
 #include "gsk/gskpathprivate.h"
 #include "gsk/gskcontourprivate.h"
 
-/* Keep in sync with sitsvg.c */
+/* Keep in sync with gsksvg.c */
 /* {{{ Path decomposition */
 
 typedef enum

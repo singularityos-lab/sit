@@ -25,7 +25,6 @@ sit_private_sources = files([
   'sitactionmuxer.c',
   'sitactionobservable.c',
   'sitactionobserver.c',
-  'sitallocatedbitmask.c',
   'sitapplicationaccels.c',
   'sitapplicationimpl.c',
   'sitbookmarksmanager.c',
@@ -360,9 +359,7 @@ sit_public_sources = files([
   'sitstringlist.c',
   'sitstringsorter.c',
   'sitstyleprovider.c',
-  'sitsvg.c',
   'sitswitch.c',
-  'sitsymbolicpaintable.c',
   'sittestatcontext.c',
   'sittestutils.c',
   'sittext.c',
@@ -586,9 +583,7 @@ sit_public_headers = files([
   'sitstringlist.h',
   'sitstringsorter.h',
   'sitstyleprovider.h',
-  'sitsvg.h',
   'sitswitch.h',
-  'sitsymbolicpaintable.h',
   'sittestatcontext.h',
   'sittestutils.h',
   'sittext.h',
@@ -773,14 +768,15 @@ gtkprivatetypebuiltins_h = sitprivatetypebuiltins[1]
 
 # Generate sittypefuncs.inc
 typefuncs = custom_target('sittypefuncs.inc',
-  depends: [ gdkenum_h, gskenum_h, ],
+  depends: [ gdkenum_h, gskenum_h, gsk_sit_enum_h, ],
   output: 'sittypefuncs.inc',
   input: gdk_headers +
     gsk_public_headers +
+    gsk_sit_public_headers +
     sit_public_headers +
     sit_deprecated_headers +
     [ gtktypebuiltins_h, ] +
-    [ sit_css_enum_h, gdkenum_h, gskenum_h, ],
+    [ sit_css_enum_h, gdkenum_h, gskenum_h, gsk_sit_enum_h, ],
   command: [
     find_program('gentypefuncs.py'),
     '@OUTPUT@',
@@ -1041,6 +1037,7 @@ if build_gir
     sit_public_sources,
     gsk_sit_public_headers,
     gsk_sit_public_sources,
+    gsk_sit_enum_h,
     sit_print_headers,
     sit_css_public_headers,
     sit_css_public_sources,

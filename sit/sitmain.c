@@ -127,25 +127,34 @@ sit_get_any_display_debug_flag_set (void)
   return any_display_debug_flags_set;
 }
 
+static const struct {
+  SitDebugFlags widget_flag;
+  GskDebugFlags render_flag;
+} render_debug_flags[] = {
+  { SIT_DEBUG_SNAPSHOT, GSK_DEBUG_SNAPSHOT },
+  { SIT_DEBUG_ICONTHEME, GSK_DEBUG_ICONTHEME },
+};
+
 static void
 sync_render_debug_flags (void)
 {
-  static gboolean snapshot_set = FALSE;
+  static GskDebugFlags synced = 0;
+  SitDebugFlags widget_flags = sit_get_debug_flags ();
   GskDebugFlags flags = gsk_get_debug_flags ();
+  GskDebugFlags wanted = 0;
+  GskDebugFlags updated;
 
-  if (sit_get_debug_flags () & SIT_DEBUG_SNAPSHOT)
+  for (gsize i = 0; i < G_N_ELEMENTS (render_debug_flags); i++)
     {
-      if (!(flags & GSK_DEBUG_SNAPSHOT))
-        {
-          gsk_set_debug_flags (flags | GSK_DEBUG_SNAPSHOT);
-          snapshot_set = TRUE;
-        }
+      if (widget_flags & render_debug_flags[i].widget_flag)
+        wanted |= render_debug_flags[i].render_flag;
     }
-  else if (snapshot_set)
-    {
-      gsk_set_debug_flags (flags & ~GSK_DEBUG_SNAPSHOT);
-      snapshot_set = FALSE;
-    }
+
+  updated = (flags & ~(synced & ~wanted)) | wanted;
+  synced = wanted & ~(flags & ~synced);
+
+  if (updated != flags)
+    gsk_set_debug_flags (updated);
 }
 
 void

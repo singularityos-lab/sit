@@ -21,7 +21,7 @@
 #include "sitcssnodedeclarationprivate.h"
 #include "sitcssnodestylecacheprivate.h"
 #include "sitcssstylechangeprivate.h"
-#include "sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sitcsstypesprivate.h"
 #include "sitlistlistmodelprivate.h"
 

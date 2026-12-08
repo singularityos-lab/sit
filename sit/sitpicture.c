@@ -29,7 +29,7 @@
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 #include "gdktextureutilsprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "sitrendericonprivate.h"
 
 /**

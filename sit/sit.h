@@ -259,9 +259,9 @@
 #include <sit/sitstringsorter.h>
 #include <sit/deprecated/sitstylecontext.h>
 #include <sit/sitstyleprovider.h>
-#include <sit/sitsvg.h>
+#include <gsk/loaders/svg/gsksvg.h>
 #include <sit/sitswitch.h>
-#include <sit/sitsymbolicpaintable.h>
+#include <gsk/gsksymbolicpaintable.h>
 #include <sit/sittext.h>
 #include <sit/sittextbuffer.h>
 #include <sit/sittextchild.h>
@@ -287,6 +287,7 @@
 #include <sit/deprecated/sittreeview.h>
 #include <sit/deprecated/sittreeviewcolumn.h>
 #include <sit/sittypebuiltins.h>
+#include <gsk/gsksittypebuiltins.h>
 #include <sit/sittypes.h>
 #include <sit/siturilauncher.h>
 #include <sit/sitversion.h>

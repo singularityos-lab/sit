@@ -30,7 +30,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "siticonthemeprivate.h"
 #include "gsk/gsksnapshot.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "gsktransform.h"
 
 #include <math.h>

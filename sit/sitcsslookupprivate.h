@@ -19,7 +19,7 @@
 
 #include <glib-object.h>
 
-#include "sit/sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sit/sitcssstaticstyleprivate.h"
 
 #include "sit/css/sitcsssection.h"

@@ -33,7 +33,7 @@
 #include "gsk/gsksnapshot.h"
 #include "sitwidgetprivate.h"
 #include "gdk/gdkprofilerprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 
 struct _SitIconHelper
 {

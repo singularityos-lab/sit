@@ -19,8 +19,8 @@
 
 #include <config.h>
 
-#include "sitallocatedbitmaskprivate.h"
-#include "sitprivate.h"
+#include "gsk/gskallocatedbitmaskprivate.h"
+#include "gdk/gdkprivate.h"
 
 
 #define VALUE_TYPE gsize

@@ -19,9 +19,7 @@
 
 #include "config.h"
 
-#include "sitsymbolicpaintable.h"
-
-#include "sitenums.h"
+#include "gsk/gsksymbolicpaintable.h"
 
 /**
  * SitSymbolicPaintable:

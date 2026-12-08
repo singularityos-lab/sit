@@ -23,7 +23,7 @@
 
 #include "sitactionobservableprivate.h"
 #include "sitactionobserverprivate.h"
-#include "sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 #include "sitmarshalers.h"
 #include "sitwidgetprivate.h"
 #include "gsettings-mapping.h"

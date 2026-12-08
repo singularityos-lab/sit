@@ -21,9 +21,8 @@
 
 #pragma once
 
-#include "sitsvg.h"
-#include "sitbitmaskprivate.h"
-#include "sitenums.h"
+#include "gsk/loaders/svg/gsksvg.h"
+#include "gsk/gskbitmaskprivate.h"
 
 G_BEGIN_DECLS
 
@@ -89,7 +88,6 @@ struct _SitSvg
   int64_t current_time;
   int64_t pause_time;
 
-  SitOverflow overflow;
   gboolean playing;
   SitSvgRunMode run_mode;
   GdkFrameClock *clock;
@@ -566,10 +564,6 @@ void           sit_svg_set_playing     (SitSvg                *self,
                                         gboolean               playing);
 
 void           sit_svg_clear_content   (SitSvg                *self);
-
-void           sit_svg_set_overflow    (SitSvg                *self,
-                                        SitOverflow            overflow);
-SitOverflow    sit_svg_get_overflow    (SitSvg                *self);
 
 void           sit_svg_advance         (SitSvg                *self,
                                         int64_t                current_time);

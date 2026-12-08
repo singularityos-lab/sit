@@ -22,7 +22,7 @@
 #pragma once
 
 #include <sit/sit.h>
-#include "sit/sitsvgprivate.h"
+#include "gsk/loaders/svg/gsksvgprivate.h"
 #include <stdint.h>
 
 typedef enum

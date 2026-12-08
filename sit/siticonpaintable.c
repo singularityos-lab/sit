@@ -24,7 +24,7 @@
 
 #include "siticonthemeprivate.h"
 #include "gsk/gsksnapshotprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "gsk/gsksymbolicpaintable.h"
 #include "sitversion.h"
 #include "gdktextureutilsprivate.h"
 #include "gdk/gdktextureprivate.h"

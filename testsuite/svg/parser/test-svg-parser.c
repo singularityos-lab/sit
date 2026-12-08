@@ -21,7 +21,7 @@
 #include <string.h>
 #include <glib/gstdio.h>
 #include <sit/sit.h>
-#include "sit/sitsvgprivate.h"
+#include "gsk/loaders/svg/gsksvgprivate.h"
 #include "testsuite/testutils.h"
 
 typedef enum {

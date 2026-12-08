@@ -23,9 +23,39 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <sit/sittypes.h>
+#include <gdk/gdk.h>
 
 G_BEGIN_DECLS
+
+/**
+ * SitSymbolicColor:
+ * @SIT_SYMBOLIC_COLOR_FOREGROUND: The default foreground color
+ * @SIT_SYMBOLIC_COLOR_ERROR: Indication color for errors
+ * @SIT_SYMBOLIC_COLOR_WARNING: Indication color for warnings
+ * @SIT_SYMBOLIC_COLOR_SUCCESS: Indication color for success
+ *
+ * The indexes of colors passed to symbolic color rendering, such as
+ * [vfunc@Sit.SymbolicPaintable.snapshot_symbolic].
+ *
+ * More values may be added over time.
+ *
+ * Since: 4.6
+ */
+/**
+ * SIT_SYMBOLIC_COLOR_ACCENT:
+ *
+ * The system accent color.
+ *
+ * Since: 4.22
+ */
+typedef enum {
+  SIT_SYMBOLIC_COLOR_FOREGROUND,
+  SIT_SYMBOLIC_COLOR_ERROR,
+  SIT_SYMBOLIC_COLOR_WARNING,
+  SIT_SYMBOLIC_COLOR_SUCCESS,
+  SIT_SYMBOLIC_COLOR_ACCENT,
+} SitSymbolicColor;
+
 
 #define SIT_TYPE_SYMBOLIC_PAINTABLE       (sit_symbolic_paintable_get_type ())
 

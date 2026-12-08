@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include "../../sit/sitbitmaskprivate.h"
+#include "gsk/gskbitmaskprivate.h"
 
 #include <string.h>
 
