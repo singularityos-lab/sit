@@ -1074,6 +1074,7 @@ foundation_layout = custom_target('sit-layout',
     '../foundation/layout/src/distribute.fn',
     '../foundation/layout/src/box.fn',
     '../foundation/layout/src/center.fn',
+    '../foundation/layout/src/overlay.fn',
   ),
   command: [
     find_program('../build-aux/meson/build-foundation.py'),

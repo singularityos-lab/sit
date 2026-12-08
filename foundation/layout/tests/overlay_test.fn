@@ -1,0 +1,51 @@
+package sit.layout
+
+fn placed(size i32, minimum i32, natural i32, align i32) [3]i32 {
+    var spot [2]i32 = [-1, -1]
+    const done = overlay(size, minimum, natural, align, &spot)
+    [i32.From(done), spot[0], spot[1]]
+}
+
+fn overlay(
+    size i32,
+    minimum i32,
+    natural i32,
+    align i32,
+    &spot [i32]
+) u8 {
+    // SAFETY: the view holds two live slots during the call.
+    unsafe {
+        const at = spot.pointer
+        return OverlayPlace(size, minimum, natural, align, at, at + 1)
+    }
+}
+
+test "a filling child takes the whole overlay" {
+    const result = placed(300, 40, 120, 0)
+    expect(result[0] == 1 && result[1] == 0 && result[2] == 300)
+}
+
+test "a start child keeps its natural length at the origin" {
+    const result = placed(300, 40, 120, 1)
+    expect(result[0] == 1 && result[1] == 0 && result[2] == 120)
+}
+
+test "an end child sits against the far edge" {
+    const result = placed(300, 40, 120, 2)
+    expect(result[0] == 1 && result[1] == 180 && result[2] == 120)
+}
+
+test "a centered child rounds each half toward zero" {
+    const result = placed(301, 40, 121, 3)
+    expect(result[0] == 1 && result[1] == 90 && result[2] == 121)
+}
+
+test "a child larger than the overlay keeps its minimum and overflows" {
+    const result = placed(30, 40, 120, 2)
+    expect(result[0] == 1 && result[1] == -10 && result[2] == 40)
+}
+
+test "baseline alignments are refused" {
+    const result = placed(300, 40, 120, 4)
+    expect(result[0] == 0 && result[1] == -1)
+}

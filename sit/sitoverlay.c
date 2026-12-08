@@ -23,6 +23,8 @@
 #include "sitoverlay.h"
 
 #include "sitoverlaylayout.h"
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_layout.h"
 #include "sitbuildable.h"
 #include "sitbuilderprivate.h"
 #include "sitmarshalers.h"
@@ -138,56 +140,17 @@ sit_overlay_get_child_position (SitOverlay    *overlay,
   width = sit_widget_get_width (SIT_WIDGET (overlay));
   height = sit_widget_get_height (SIT_WIDGET (overlay));
 
-  alloc->x = 0;
-  alloc->width = MAX (min.width, MIN (width, req.width));
-
   direction = _sit_widget_get_direction (widget);
+  halign = effective_align (sit_widget_get_halign (widget), direction);
 
-  halign = sit_widget_get_halign (widget);
-  switch (effective_align (halign, direction))
-    {
-    case SIT_ALIGN_START:
-      /* nothing to do */
-      break;
-    case SIT_ALIGN_FILL:
-      alloc->width = MAX (alloc->width, width);
-      break;
-    case SIT_ALIGN_CENTER:
-      alloc->x += width / 2 - alloc->width / 2;
-      break;
-    case SIT_ALIGN_END:
-      alloc->x += width - alloc->width;
-      break;
-    case SIT_ALIGN_BASELINE_FILL:
-    case SIT_ALIGN_BASELINE_CENTER:
-    default:
-      g_assert_not_reached ();
-      break;
-    }
+  if (!sit_layout_overlay_place (width, min.width, req.width, halign,
+                                 &alloc->x, &alloc->width))
+    g_assert_not_reached ();
 
-  alloc->y = 0;
-  alloc->height = MAX  (min.height, MIN (height, req.height));
-
-  switch (sit_widget_get_valign (widget))
-    {
-    case SIT_ALIGN_START:
-      /* nothing to do */
-      break;
-    case SIT_ALIGN_FILL:
-      alloc->height = MAX (alloc->height, height);
-      break;
-    case SIT_ALIGN_CENTER:
-      alloc->y += height / 2 - alloc->height / 2;
-      break;
-    case SIT_ALIGN_END:
-      alloc->y += height - alloc->height;
-      break;
-    case SIT_ALIGN_BASELINE_FILL:
-    case SIT_ALIGN_BASELINE_CENTER:
-    default:
-      g_assert_not_reached ();
-      break;
-    }
+  if (!sit_layout_overlay_place (height, min.height, req.height,
+                                 sit_widget_get_valign (widget),
+                                 &alloc->y, &alloc->height))
+    g_assert_not_reached ();
 
   return TRUE;
 }
