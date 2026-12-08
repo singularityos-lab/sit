@@ -4,7 +4,7 @@ sitvfs_giomoduledir = gio_dep.get_variable('giomoduledir',
 
 shared_module('gio-sitvfs',
   files('sitvfs.c', '../sit/sitring.c'),
-  include_directories: [confinc, include_directories('..', '../gtk')],
+  include_directories: [confinc, include_directories('..', '../sit')],
   dependencies: [gio_dep, giounix_dep],
   install: true,
   install_dir: sitvfs_giomoduledir,
