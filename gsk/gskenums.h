@@ -17,7 +17,7 @@
 
 #pragma once
 
-#if !defined (__GSK_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GSK_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gsk/gsk.h> can be included directly."
 #endif
 
@@ -566,7 +566,7 @@ typedef enum
  * Defines the types of the uniforms that `GskGLShaders` declare.
  *
  * It defines both what the type is called in the GLSL shader
- * code, and what the corresponding C type is on the Gtk side.
+ * code, and what the corresponding C type is on the Sit side.
  *
  * Deprecated: 4.16
  */

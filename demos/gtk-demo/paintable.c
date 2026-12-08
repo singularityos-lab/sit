@@ -7,24 +7,24 @@
  * be created.
  *
  * Paintables can be used in many places inside GTK widgets, but the
- * most common usage is inside GtkImage and that's what we're going
+ * most common usage is inside SitImage and that's what we're going
  * to do here.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "paintable.h"
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 /* First, add the boilerplate for the object itself.
  * This part would normally go in the header.
  */
-#define GTK_TYPE_NUCLEAR_ICON (gtk_nuclear_icon_get_type ())
-G_DECLARE_FINAL_TYPE (GtkNuclearIcon, gtk_nuclear_icon, GTK, NUCLEAR_ICON, GObject)
+#define SIT_TYPE_NUCLEAR_ICON (sit_nuclear_icon_get_type ())
+G_DECLARE_FINAL_TYPE (SitNuclearIcon, sit_nuclear_icon, SIT, NUCLEAR_ICON, GObject)
 
 /* Declare the struct. */
-struct _GtkNuclearIcon
+struct _SitNuclearIcon
 {
   GObject parent_instance;
 
@@ -35,7 +35,7 @@ struct _GtkNuclearIcon
   double rotation;
 };
 
-struct _GtkNuclearIconClass
+struct _SitNuclearIconClass
 {
   GObjectClass parent_class;
 };
@@ -45,7 +45,7 @@ struct _GtkNuclearIconClass
  * so that it can be called from all the other demos, too.
  */
 void
-gtk_nuclear_snapshot (GtkSnapshot   *snapshot,
+sit_nuclear_snapshot (SitSnapshot   *snapshot,
                       const GdkRGBA *foreground,
                       const GdkRGBA *background,
                       double         width,
@@ -58,22 +58,22 @@ gtk_nuclear_snapshot (GtkSnapshot   *snapshot,
   GskStroke *stroke;
   double size;
 
-  gtk_snapshot_append_color (snapshot,
+  sit_snapshot_append_color (snapshot,
                              background,
                              &GRAPHENE_RECT_INIT (0, 0, width, height));
 
   size = MIN (width, height);
 
-  gtk_snapshot_save (snapshot);
+  sit_snapshot_save (snapshot);
 
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2.0, height / 2.0));
-  gtk_snapshot_scale (snapshot, size, size);
-  gtk_snapshot_rotate (snapshot, rotation);
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2.0, height / 2.0));
+  sit_snapshot_scale (snapshot, size, size);
+  sit_snapshot_rotate (snapshot, rotation);
 
   builder = gsk_path_builder_new ();
   gsk_path_builder_add_circle (builder, graphene_point_zero (), 0.1);
   path = gsk_path_builder_free_to_path (builder);
-  gtk_snapshot_append_fill (snapshot, path, GSK_FILL_RULE_WINDING, foreground);
+  sit_snapshot_append_fill (snapshot, path, GSK_FILL_RULE_WINDING, foreground);
   gsk_path_unref (path);
 
   stroke = gsk_stroke_new (RADIUS);
@@ -81,27 +81,27 @@ gtk_nuclear_snapshot (GtkSnapshot   *snapshot,
   builder = gsk_path_builder_new ();
   gsk_path_builder_add_circle (builder, graphene_point_zero(), RADIUS);
   path = gsk_path_builder_free_to_path (builder);
-  gtk_snapshot_append_stroke (snapshot, path, stroke, foreground);
+  sit_snapshot_append_stroke (snapshot, path, stroke, foreground);
   gsk_path_unref (path);
   gsk_stroke_free (stroke);
 
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 }
 
 /* Here, we implement the functionality required by the GdkPaintable interface */
 static void
-gtk_nuclear_icon_snapshot (GdkPaintable *paintable,
+sit_nuclear_icon_snapshot (GdkPaintable *paintable,
                            GdkSnapshot  *snapshot,
                            double        width,
                            double        height)
 {
-  GtkNuclearIcon *nuclear = GTK_NUCLEAR_ICON (paintable);
+  SitNuclearIcon *nuclear = SIT_NUCLEAR_ICON (paintable);
 
   /* The snapshot function is the only function we need to implement.
    * It does the actual drawing of the paintable.
    */
 
-  gtk_nuclear_snapshot (snapshot,
+  sit_nuclear_snapshot (snapshot,
                         &(GdkRGBA) { 0, 0, 0, 1 }, /* black */
                         &(GdkRGBA) { 0.9, 0.75, 0.15, 1.0 }, /* yellow */
                         width, height,
@@ -109,7 +109,7 @@ gtk_nuclear_icon_snapshot (GdkPaintable *paintable,
 }
 
 static GdkPaintableFlags
-gtk_nuclear_icon_get_flags (GdkPaintable *paintable)
+sit_nuclear_icon_get_flags (GdkPaintable *paintable)
 {
   /* The flags are very useful to let GTK know that this image
    * is never going to change.
@@ -120,28 +120,28 @@ gtk_nuclear_icon_get_flags (GdkPaintable *paintable)
 }
 
 static void
-gtk_nuclear_icon_paintable_init (GdkPaintableInterface *iface)
+sit_nuclear_icon_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_nuclear_icon_snapshot;
-  iface->get_flags = gtk_nuclear_icon_get_flags;
+  iface->snapshot = sit_nuclear_icon_snapshot;
+  iface->get_flags = sit_nuclear_icon_get_flags;
 }
 
 /* When defining the GType, we need to implement the GdkPaintable interface */
-G_DEFINE_TYPE_WITH_CODE (GtkNuclearIcon, gtk_nuclear_icon, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitNuclearIcon, sit_nuclear_icon, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_nuclear_icon_paintable_init))
+                                                sit_nuclear_icon_paintable_init))
 
 /* Here's the boilerplate for the GObject declaration.
  * We don't need to do anything special here, because we keep no
  * data of our own.
  */
 static void
-gtk_nuclear_icon_class_init (GtkNuclearIconClass *klass)
+sit_nuclear_icon_class_init (SitNuclearIconClass *klass)
 {
 }
 
 static void
-gtk_nuclear_icon_init (GtkNuclearIcon *nuclear)
+sit_nuclear_icon_init (SitNuclearIcon *nuclear)
 {
 }
 
@@ -150,42 +150,42 @@ gtk_nuclear_icon_init (GtkNuclearIcon *nuclear)
  * can use it.
  */
 GdkPaintable *
-gtk_nuclear_icon_new (double rotation)
+sit_nuclear_icon_new (double rotation)
 {
-  GtkNuclearIcon *nuclear;
+  SitNuclearIcon *nuclear;
 
-  nuclear = g_object_new (GTK_TYPE_NUCLEAR_ICON, NULL);
+  nuclear = g_object_new (SIT_TYPE_NUCLEAR_ICON, NULL);
   nuclear->rotation = rotation;
 
   return GDK_PAINTABLE (nuclear);
 }
 
-GtkWidget *
-do_paintable (GtkWidget *do_widget)
+SitWidget *
+do_paintable (SitWidget *do_widget)
 {
   GdkPaintable *nuclear;
-  GtkWidget *image;
+  SitWidget *image;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Nuclear Icon");
-      gtk_window_set_default_size (GTK_WINDOW (window), 300, 200);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Nuclear Icon");
+      sit_window_set_default_size (SIT_WINDOW (window), 300, 200);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      nuclear = gtk_nuclear_icon_new (0.0);
-      image = gtk_image_new_from_paintable (nuclear);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 256);
-      gtk_window_set_child (GTK_WINDOW (window), image);
+      nuclear = sit_nuclear_icon_new (0.0);
+      image = sit_image_new_from_paintable (nuclear);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 256);
+      sit_window_set_child (SIT_WINDOW (window), image);
       g_object_unref (nuclear);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

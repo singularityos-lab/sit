@@ -1,20 +1,20 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 update_offset (GObject    *object,
                GParamSpec *pspec,
-               GtkWidget  *widget)
+               SitWidget  *widget)
 {
-  if (gtk_check_button_get_active (GTK_CHECK_BUTTON (object)))
-    gtk_popover_set_offset (GTK_POPOVER (widget), 12, 12);
+  if (sit_check_button_get_active (SIT_CHECK_BUTTON (object)))
+    sit_popover_set_offset (SIT_POPOVER (widget), 12, 12);
   else
-    gtk_popover_set_offset (GTK_POPOVER (widget), 0, 0);
+    sit_popover_set_offset (SIT_POPOVER (widget), 0, 0);
 }
 
 static void
 update_shadow (GObject    *object,
                GParamSpec *pspec,
-               GtkWidget  *widget)
+               SitWidget  *widget)
 {
   const char *classes[] = {
     "no-shadow",
@@ -25,13 +25,13 @@ update_shadow (GObject    *object,
   };
   guint selected;
 
-  selected = gtk_drop_down_get_selected (GTK_DROP_DOWN (object));
+  selected = sit_drop_down_get_selected (SIT_DROP_DOWN (object));
   g_assert (selected < G_N_ELEMENTS (classes));
 
   for (int i = 0; i < G_N_ELEMENTS (classes); i++)
-    gtk_widget_remove_css_class (widget, classes[i]);
+    sit_widget_remove_css_class (widget, classes[i]);
 
-  gtk_widget_add_css_class (widget, classes[selected]);
+  sit_widget_add_css_class (widget, classes[selected]);
 }
 
 static const char css[] =
@@ -44,29 +44,29 @@ static const char css[] =
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *button;
-  GtkWidget *popover;
-  GtkWidget *box2;
-  GtkWidget *box3;
-  GtkWidget *checkbox;
-  GtkWidget *checkbox2;
-  GtkWidget *dropdown;
-  GtkWidget *dropdown2;
-  GtkCssProvider *provider;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *button;
+  SitWidget *popover;
+  SitWidget *box2;
+  SitWidget *box3;
+  SitWidget *checkbox;
+  SitWidget *checkbox2;
+  SitWidget *dropdown;
+  SitWidget *dropdown2;
+  SitCssProvider *provider;
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (provider, css);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_string (provider, css);
 
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
                                               800);
 
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
   g_object_set (box,
                 "margin-top", 20,
                 "margin-bottom", 20,
@@ -74,39 +74,39 @@ main (int argc, char *argv[])
                 "margin-end", 20,
                 NULL);
 
-  button = gtk_menu_button_new ();
+  button = sit_menu_button_new ();
 
-  gtk_widget_set_halign (button, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
+  sit_widget_set_halign (button, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (button, SIT_ALIGN_CENTER);
 
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
-  popover = gtk_popover_new ();
-  box2 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  gtk_popover_set_child (GTK_POPOVER (popover), box2);
+  popover = sit_popover_new ();
+  box2 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  sit_popover_set_child (SIT_POPOVER (popover), box2);
 
-  gtk_box_append (GTK_BOX (box2), gtk_label_new ("First item"));
-  gtk_box_append (GTK_BOX (box2), gtk_label_new ("Second item"));
-  gtk_box_append (GTK_BOX (box2), gtk_label_new ("Third item"));
+  sit_box_append (SIT_BOX (box2), sit_label_new ("First item"));
+  sit_box_append (SIT_BOX (box2), sit_label_new ("Second item"));
+  sit_box_append (SIT_BOX (box2), sit_label_new ("Third item"));
 
-  gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
+  sit_menu_button_set_popover (SIT_MENU_BUTTON (button), popover);
 
-  box3 = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-  dropdown = gtk_drop_down_new_from_strings ((const char*[]){ "Left", "Right", "Top", "Bottom", NULL });
-  gtk_drop_down_set_selected (GTK_DROP_DOWN (dropdown), 3);
+  box3 = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+  dropdown = sit_drop_down_new_from_strings ((const char*[]){ "Left", "Right", "Top", "Bottom", NULL });
+  sit_drop_down_set_selected (SIT_DROP_DOWN (dropdown), 3);
 
-  checkbox = gtk_check_button_new_with_label ("Arrow");
+  checkbox = sit_check_button_new_with_label ("Arrow");
 
-  checkbox2 = gtk_check_button_new_with_label ("Offset");
+  checkbox2 = sit_check_button_new_with_label ("Offset");
 
-  dropdown2 = gtk_drop_down_new_from_strings ((const char*[]){ "No Shadow", "Shadow 1", "Shadow 2", "Shadow 3", "Shadow 4", NULL });
+  dropdown2 = sit_drop_down_new_from_strings ((const char*[]){ "No Shadow", "Shadow 1", "Shadow 2", "Shadow 3", "Shadow 4", NULL });
 
-  gtk_box_append (GTK_BOX (box3), checkbox);
-  gtk_box_append (GTK_BOX (box3), checkbox2);
-  gtk_box_append (GTK_BOX (box3), dropdown);
-  gtk_box_append (GTK_BOX (box3), dropdown2);
+  sit_box_append (SIT_BOX (box3), checkbox);
+  sit_box_append (SIT_BOX (box3), checkbox2);
+  sit_box_append (SIT_BOX (box3), dropdown);
+  sit_box_append (SIT_BOX (box3), dropdown2);
 
-  gtk_box_append (GTK_BOX (box), box3);
+  sit_box_append (SIT_BOX (box), box3);
 
   g_object_bind_property (checkbox, "active",
                           popover, "has-arrow",
@@ -120,11 +120,11 @@ main (int argc, char *argv[])
                     G_CALLBACK (update_shadow), popover);
   update_shadow (G_OBJECT (dropdown2), NULL, popover);
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
-  while (g_list_model_get_n_items (gtk_window_get_toplevels ()) > 0)
+  while (g_list_model_get_n_items (sit_window_get_toplevels ()) > 0)
     g_main_context_iteration (NULL, TRUE);
 
   return 0;

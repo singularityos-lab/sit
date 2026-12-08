@@ -6,48 +6,48 @@
  * an animated linear gradient.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "demo4widget.h"
 
 
-GtkWidget *
-do_mask (GtkWidget *do_widget)
+SitWidget *
+do_mask (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *box;
-      GtkWidget *demo;
-      GtkWidget *scale;
+      SitWidget *box;
+      SitWidget *demo;
+      SitWidget *scale;
 
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Mask Nodes");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Mask Nodes");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
       demo = demo4_widget_new ();
-      gtk_widget_set_hexpand (demo, TRUE);
-      gtk_widget_set_vexpand (demo, TRUE);
+      sit_widget_set_hexpand (demo, TRUE);
+      sit_widget_set_vexpand (demo, TRUE);
 
-      gtk_box_append (GTK_BOX (box), demo);
+      sit_box_append (SIT_BOX (box), demo);
 
-      scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0, 1, 0.1);
-      gtk_range_set_value (GTK_RANGE (scale), 0.5);
-      g_object_bind_property (gtk_range_get_adjustment (GTK_RANGE (scale)), "value", demo, "progress", 0);
+      scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0, 1, 0.1);
+      sit_range_set_value (SIT_RANGE (scale), 0.5);
+      g_object_bind_property (sit_range_get_adjustment (SIT_RANGE (scale)), "value", demo, "progress", 0);
 
-      gtk_box_append (GTK_BOX (box), scale);
+      sit_box_append (SIT_BOX (box), scale);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

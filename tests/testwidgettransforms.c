@@ -1,6 +1,6 @@
 
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -21,9 +21,9 @@ static const char *css =
 ;
 
 /* Just so we can avoid a signal */
-GtkWidget *transform_tester;
-GtkWidget *test_widget;
-GtkWidget *test_child;
+SitWidget *transform_tester;
+SitWidget *test_widget;
+SitWidget *test_child;
 float scale = 1;
 gboolean do_picking = TRUE;
 
@@ -39,23 +39,23 @@ static const GdkRGBA BLACK = {0, 0, 0, 1  };
 /* ######################################################################### */
 
 
-#define GTK_TYPE_MATRIX_CHOOSER (gtk_matrix_chooser_get_type ())
-G_DECLARE_FINAL_TYPE (GtkMatrixChooser, gtk_matrix_chooser, GTK, MATRIX_CHOOSER, GtkWidget)
+#define SIT_TYPE_MATRIX_CHOOSER (sit_matrix_chooser_get_type ())
+G_DECLARE_FINAL_TYPE (SitMatrixChooser, sit_matrix_chooser, SIT, MATRIX_CHOOSER, SitWidget)
 
-struct _GtkMatrixChooser
+struct _SitMatrixChooser
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 };
 
-G_DEFINE_TYPE (GtkMatrixChooser, gtk_matrix_chooser, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (SitMatrixChooser, sit_matrix_chooser, SIT_TYPE_WIDGET)
 
 static void
-gtk_matrix_chooser_init (GtkMatrixChooser *self)
+sit_matrix_chooser_init (SitMatrixChooser *self)
 {
 }
 
 static void
-gtk_matrix_chooser_class_init (GtkMatrixChooserClass *klass)
+sit_matrix_chooser_class_init (SitMatrixChooserClass *klass)
 {
 
 }
@@ -67,44 +67,44 @@ gtk_matrix_chooser_class_init (GtkMatrixChooserClass *klass)
 
 #define TEST_WIDGET_MIN_SIZE 100
 
-#define GTK_TYPE_TRANSFORM_TESTER (gtk_transform_tester_get_type ())
-G_DECLARE_FINAL_TYPE (GtkTransformTester, gtk_transform_tester, GTK, TRANSFORM_TESTER, GtkWidget);
+#define SIT_TYPE_TRANSFORM_TESTER (sit_transform_tester_get_type ())
+G_DECLARE_FINAL_TYPE (SitTransformTester, sit_transform_tester, SIT, TRANSFORM_TESTER, SitWidget);
 
-struct _GtkTransformTester
+struct _SitTransformTester
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
-  GtkWidget *test_widget;
+  SitWidget *test_widget;
   int pick_increase;
 };
 
-G_DEFINE_TYPE (GtkTransformTester, gtk_transform_tester, GTK_TYPE_WIDGET);
+G_DEFINE_TYPE (SitTransformTester, sit_transform_tester, SIT_TYPE_WIDGET);
 
 static void
-gtk_transform_tester_measure (GtkWidget      *widget,
-                              GtkOrientation  orientation,
+sit_transform_tester_measure (SitWidget      *widget,
+                              SitOrientation  orientation,
                               int             for_size,
                               int            *minimum,
                               int            *natural,
                               int            *minimum_baseline,
                               int            *natural_baseline)
 {
-  GtkTransformTester *self = (GtkTransformTester *)widget;
+  SitTransformTester *self = (SitTransformTester *)widget;
 
   if (self->test_widget)
     {
-      gtk_widget_measure (self->test_widget, orientation, for_size,
+      sit_widget_measure (self->test_widget, orientation, for_size,
                           minimum, natural, NULL, NULL);
     }
 }
 
 static void
-gtk_transform_tester_size_allocate (GtkWidget  *widget,
+sit_transform_tester_size_allocate (SitWidget  *widget,
                                     int         width,
                                     int         height,
                                     int         baseline)
 {
-  GtkTransformTester *self = (GtkTransformTester *)widget;
+  SitTransformTester *self = (SitTransformTester *)widget;
   GskTransform *global_transform;
   int w, h;
 
@@ -113,9 +113,9 @@ gtk_transform_tester_size_allocate (GtkWidget  *widget,
 
   scale += 2.5f;
 
-  gtk_widget_measure (self->test_widget, GTK_ORIENTATION_HORIZONTAL, -1,
+  sit_widget_measure (self->test_widget, SIT_ORIENTATION_HORIZONTAL, -1,
                       &w, NULL, NULL, NULL);
-  gtk_widget_measure (self->test_widget, GTK_ORIENTATION_VERTICAL, w,
+  sit_widget_measure (self->test_widget, SIT_ORIENTATION_VERTICAL, w,
                       &h, NULL, NULL, NULL);
 
   g_message ("%s: %d, %d", __FUNCTION__, w, h);
@@ -126,29 +126,29 @@ gtk_transform_tester_size_allocate (GtkWidget  *widget,
   global_transform = gsk_transform_rotate (global_transform, scale);
   global_transform = gsk_transform_translate (global_transform, &GRAPHENE_POINT_INIT (-w / 2.0f, -h / 2.0f));
 
-  gtk_widget_allocate (self->test_widget,
+  sit_widget_allocate (self->test_widget,
                        w, h,
                        -1,
                        global_transform);
 }
 
 static void
-gtk_transform_tester_snapshot (GtkWidget   *widget,
-                               GtkSnapshot *snapshot)
+sit_transform_tester_snapshot (SitWidget   *widget,
+                               SitSnapshot *snapshot)
 {
-  GtkTransformTester *self = (GtkTransformTester *)widget;
-  const int width = gtk_widget_get_width (widget);
-  const int height = gtk_widget_get_height (widget);
+  SitTransformTester *self = (SitTransformTester *)widget;
+  const int width = sit_widget_get_width (widget);
+  const int height = sit_widget_get_height (widget);
   const int inc = self->pick_increase;
   graphene_rect_t child_bounds;
   graphene_rect_t self_bounds;
   int x, y;
 
-  GTK_WIDGET_CLASS (gtk_transform_tester_parent_class)->snapshot (widget, snapshot);
+  SIT_WIDGET_CLASS (sit_transform_tester_parent_class)->snapshot (widget, snapshot);
 
   if (!do_picking ||
-      !gtk_widget_compute_bounds (self->test_widget, widget, &child_bounds) ||
-      !gtk_widget_compute_bounds (self->test_widget, self->test_widget, &self_bounds))
+      !sit_widget_compute_bounds (self->test_widget, widget, &child_bounds) ||
+      !sit_widget_compute_bounds (self->test_widget, self->test_widget, &self_bounds))
     return;
 
   {
@@ -166,11 +166,11 @@ gtk_transform_tester_snapshot (GtkWidget   *widget,
       {
         double px, py;
 
-        gtk_widget_translate_coordinates (self->test_widget, widget,
+        sit_widget_translate_coordinates (self->test_widget, widget,
                                           points[x].coords.x, points[x].coords.y,
                                           &px, &py);
 
-        gtk_snapshot_append_color (snapshot, &points[x].color,
+        sit_snapshot_append_color (snapshot, &points[x].color,
                                    &GRAPHENE_RECT_INIT (px, py,
                                                         4,
                                                         4));
@@ -184,49 +184,49 @@ gtk_transform_tester_snapshot (GtkWidget   *widget,
         {
           const float px = x;
           const float py = y;
-          GtkWidget *picked;
+          SitWidget *picked;
 #if 1
-          picked = gtk_widget_pick (widget, px, py, GTK_PICK_DEFAULT);
+          picked = sit_widget_pick (widget, px, py, SIT_PICK_DEFAULT);
 #else
           {
             int dx, dy;
-            gtk_widget_translate_coordinates (widget, self->test_widget, px, py, &dx, &dy);
-            picked = gtk_widget_pick (self->test_widget, dx, dy, GTK_PICK_DEFAULT);
+            sit_widget_translate_coordinates (widget, self->test_widget, px, py, &dx, &dy);
+            picked = sit_widget_pick (self->test_widget, dx, dy, SIT_PICK_DEFAULT);
           }
 #endif
 
           if (picked == self->test_widget)
-            gtk_snapshot_append_color (snapshot, &GREEN,
+            sit_snapshot_append_color (snapshot, &GREEN,
                                        &GRAPHENE_RECT_INIT (px - (inc / 2), py - (inc / 2), inc, inc));
           else if (picked == test_child)
-            gtk_snapshot_append_color (snapshot, &BLUE,
+            sit_snapshot_append_color (snapshot, &BLUE,
                                        &GRAPHENE_RECT_INIT (px - (inc / 2), py - (inc / 2), inc, inc));
 
           else
-            gtk_snapshot_append_color (snapshot, &RED,
+            sit_snapshot_append_color (snapshot, &RED,
                                        &GRAPHENE_RECT_INIT (px - (inc / 2), py - (inc / 2), inc, inc));
         }
     }
 
-  gtk_snapshot_append_color (snapshot, &BLACK,
+  sit_snapshot_append_color (snapshot, &BLACK,
                              &GRAPHENE_RECT_INIT (child_bounds.origin.x,
                                                   child_bounds.origin.y,
                                                   child_bounds.size.width,
                                                   1));
 
-  gtk_snapshot_append_color (snapshot, &BLACK,
+  sit_snapshot_append_color (snapshot, &BLACK,
                              &GRAPHENE_RECT_INIT (child_bounds.origin.x + child_bounds.size.width,
                                                   child_bounds.origin.y,
                                                   1,
                                                   child_bounds.size.height));
 
-  gtk_snapshot_append_color (snapshot, &BLACK,
+  sit_snapshot_append_color (snapshot, &BLACK,
                              &GRAPHENE_RECT_INIT (child_bounds.origin.x,
                                                   child_bounds.origin.y + child_bounds.size.height,
                                                   child_bounds.size.width,
                                                   1));
 
-  gtk_snapshot_append_color (snapshot, &BLACK,
+  sit_snapshot_append_color (snapshot, &BLACK,
                              &GRAPHENE_RECT_INIT (child_bounds.origin.x,
                                                   child_bounds.origin.y,
                                                   1,
@@ -234,54 +234,54 @@ gtk_transform_tester_snapshot (GtkWidget   *widget,
 }
 
 static void
-gtk_transform_tester_init (GtkTransformTester *self)
+sit_transform_tester_init (SitTransformTester *self)
 {
   self->pick_increase = 4;
 }
 
 static void
-gtk_transform_tester_class_init (GtkTransformTesterClass *klass)
+sit_transform_tester_class_init (SitTransformTesterClass *klass)
 {
-  GtkWidgetClass *widget_class = (GtkWidgetClass *)klass;
+  SitWidgetClass *widget_class = (SitWidgetClass *)klass;
 
-  widget_class->measure = gtk_transform_tester_measure;
-  widget_class->size_allocate = gtk_transform_tester_size_allocate;
-  widget_class->snapshot = gtk_transform_tester_snapshot;
+  widget_class->measure = sit_transform_tester_measure;
+  widget_class->size_allocate = sit_transform_tester_size_allocate;
+  widget_class->snapshot = sit_transform_tester_snapshot;
 
-  gtk_widget_class_set_css_name (widget_class, "test");
+  sit_widget_class_set_css_name (widget_class, "test");
 }
 
 static gboolean
-tick_cb (GtkWidget     *widget,
+tick_cb (SitWidget     *widget,
          GdkFrameClock *frame_clock,
          gpointer       user_data)
 {
-  gtk_widget_queue_allocate (widget);
+  sit_widget_queue_allocate (widget);
 
   return G_SOURCE_CONTINUE;
 }
 
 static void
-gtk_transform_tester_set_test_widget (GtkTransformTester *self,
-                                      GtkWidget          *widget)
+sit_transform_tester_set_test_widget (SitTransformTester *self,
+                                      SitWidget          *widget)
 {
   g_assert (!self->test_widget);
 
   self->test_widget = widget;
-  gtk_widget_set_parent (widget, (GtkWidget *)self);
+  sit_widget_set_parent (widget, (SitWidget *)self);
 
-  gtk_widget_add_tick_callback (GTK_WIDGET (self), tick_cb, NULL, NULL);
+  sit_widget_add_tick_callback (SIT_WIDGET (self), tick_cb, NULL, NULL);
 }
 
 static void
-toggled_cb (GtkToggleButton *source,
+toggled_cb (SitToggleButton *source,
             gpointer         user_data)
 {
-  do_picking = gtk_toggle_button_get_active (source);
+  do_picking = sit_toggle_button_get_active (source);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -294,59 +294,59 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *matrix_chooser;
-  GtkWidget *box;
-  GtkWidget *titlebar;
-  GtkWidget *toggle_button;
-  GtkCssProvider *provider;
+  SitWidget *window;
+  SitWidget *matrix_chooser;
+  SitWidget *box;
+  SitWidget *titlebar;
+  SitWidget *toggle_button;
+  SitCssProvider *provider;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_data (provider, css, -1);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_data (provider, css, -1);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
-  window = gtk_window_new ();
-  matrix_chooser = g_object_new (GTK_TYPE_MATRIX_CHOOSER, NULL);
-  transform_tester = g_object_new (GTK_TYPE_TRANSFORM_TESTER, NULL);
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
-  titlebar = gtk_header_bar_new ();
+  window = sit_window_new ();
+  matrix_chooser = g_object_new (SIT_TYPE_MATRIX_CHOOSER, NULL);
+  transform_tester = g_object_new (SIT_TYPE_TRANSFORM_TESTER, NULL);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
+  titlebar = sit_header_bar_new ();
 
-  gtk_window_set_titlebar (GTK_WINDOW (window), titlebar);
+  sit_window_set_titlebar (SIT_WINDOW (window), titlebar);
 
-  toggle_button = gtk_toggle_button_new ();
-  gtk_button_set_label (GTK_BUTTON (toggle_button), "Picking");
-  gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (toggle_button), do_picking);
+  toggle_button = sit_toggle_button_new ();
+  sit_button_set_label (SIT_BUTTON (toggle_button), "Picking");
+  sit_toggle_button_set_active (SIT_TOGGLE_BUTTON (toggle_button), do_picking);
   g_signal_connect (toggle_button, "toggled", G_CALLBACK (toggled_cb), NULL);
-  gtk_header_bar_pack_start (GTK_HEADER_BAR (titlebar), toggle_button);
+  sit_header_bar_pack_start (SIT_HEADER_BAR (titlebar), toggle_button);
 
-  test_widget = gtk_button_new ();
-  gtk_widget_set_size_request (test_widget, TEST_WIDGET_MIN_SIZE, TEST_WIDGET_MIN_SIZE);
-  gtk_widget_set_halign (test_widget, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (test_widget, GTK_ALIGN_CENTER);
-
-
-  test_child = gtk_image_new_from_icon_name ("weather-clear");
-  gtk_widget_set_halign (test_child, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (test_child, GTK_ALIGN_CENTER);
-  gtk_widget_set_size_request (test_child, TEST_WIDGET_MIN_SIZE / 2, TEST_WIDGET_MIN_SIZE / 2);
-  gtk_button_set_child (GTK_BUTTON (test_widget), test_child);
+  test_widget = sit_button_new ();
+  sit_widget_set_size_request (test_widget, TEST_WIDGET_MIN_SIZE, TEST_WIDGET_MIN_SIZE);
+  sit_widget_set_halign (test_widget, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (test_widget, SIT_ALIGN_CENTER);
 
 
-  gtk_transform_tester_set_test_widget (GTK_TRANSFORM_TESTER (transform_tester), test_widget);
+  test_child = sit_image_new_from_icon_name ("weather-clear");
+  sit_widget_set_halign (test_child, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (test_child, SIT_ALIGN_CENTER);
+  sit_widget_set_size_request (test_child, TEST_WIDGET_MIN_SIZE / 2, TEST_WIDGET_MIN_SIZE / 2);
+  sit_button_set_child (SIT_BUTTON (test_widget), test_child);
 
-  gtk_widget_set_vexpand (transform_tester, TRUE);
-  gtk_box_append (GTK_BOX (box), transform_tester);
-  gtk_box_append (GTK_BOX (box), matrix_chooser);
-  gtk_window_set_child (GTK_WINDOW (window), box);
 
-  gtk_window_set_default_size ((GtkWindow *)window, 200, 200);
+  sit_transform_tester_set_test_widget (SIT_TRANSFORM_TESTER (transform_tester), test_widget);
+
+  sit_widget_set_vexpand (transform_tester, TRUE);
+  sit_box_append (SIT_BOX (box), transform_tester);
+  sit_box_append (SIT_BOX (box), matrix_chooser);
+  sit_window_set_child (SIT_WINDOW (window), box);
+
+  sit_window_set_default_size ((SitWindow *)window, 200, 200);
   g_signal_connect (window, "close-request", G_CALLBACK (quit_cb), &done);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

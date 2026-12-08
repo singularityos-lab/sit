@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">Fishbowl</property>
     <property name="default-width">400</property>
     <property name="default-height">400</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar" id="">
+      <object class="SitHeaderBar" id="">
         <child type="start">
-          <object class="GtkBox">
+          <object class="SitBox">
             <style>
               <class name="linked"/>
             </style>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="child">
-                  <object class="GtkImage">
+                  <object class="SitImage">
                     <property name="paintable">
-                      <object class="GtkIconPaintable">
+                      <object class="SitIconPaintable">
                         <property name="file">resource:///org/gtk/libgtk/icons/go-previous-symbolic.svg</property>
                       </object>
                     </property>
@@ -26,11 +26,11 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="child">
-                  <object class="GtkImage">
+                  <object class="SitImage">
                     <property name="paintable">
-                      <object class="GtkIconPaintable">
+                      <object class="SitIconPaintable">
                         <property name="file">resource:///org/gtk/libgtk/icons/go-next-symbolic.svg</property>
                       </object>
                     </property>
@@ -42,7 +42,7 @@
           </object>
         </child>
         <child type="end">
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <binding name="label">
               <closure type="gchararray" function="format_header_cb">
                 <lookup name="count">bowl</lookup>
@@ -53,11 +53,11 @@
           </object>
         </child>
         <child type="end">
-          <object class="GtkToggleButton" id="changes_allow">
+          <object class="SitToggleButton" id="changes_allow">
             <property name="child">
-              <object class="GtkImage">
+              <object class="SitImage">
                 <property name="paintable">
-                  <object class="GtkIconPaintable">
+                  <object class="SitIconPaintable">
                     <property name="file">resource:///org/gtk/libgtk/icons/changes-allow-symbolic.svg</property>
                   </object>
                 </property>
@@ -70,7 +70,7 @@
       </object>
     </property>
     <property name="child">
-      <object class="GtkFishbowl" id="bowl">
+      <object class="SitFishbowl" id="bowl">
         <property name="visible">True</property>
         <property name="overflow">hidden</property>
         <property name="animating">True</property>

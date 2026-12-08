@@ -16,7 +16,7 @@
  *
  * Authors: Tristan Van Berkom <tristanvb@openismus.com>
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 #ifdef GDK_WINDOWING_X11
@@ -84,10 +84,10 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
       g_bytes_unref (bytes);
 G_GNUC_END_IGNORE_DEPRECATIONS
     }
-  else if (g_type_is_a (test_type, GTK_TYPE_FILTER_LIST_MODEL) ||
-           g_type_is_a (test_type, GTK_TYPE_NO_SELECTION) ||
-           g_type_is_a (test_type, GTK_TYPE_SINGLE_SELECTION) ||
-           g_type_is_a (test_type, GTK_TYPE_MULTI_SELECTION))
+  else if (g_type_is_a (test_type, SIT_TYPE_FILTER_LIST_MODEL) ||
+           g_type_is_a (test_type, SIT_TYPE_NO_SELECTION) ||
+           g_type_is_a (test_type, SIT_TYPE_SINGLE_SELECTION) ||
+           g_type_is_a (test_type, SIT_TYPE_MULTI_SELECTION))
     {
       GListStore *list_store = g_list_store_new (G_TYPE_OBJECT);
       object = g_object_new (test_type,
@@ -95,7 +95,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
                              NULL);
       g_object_unref (list_store);
     }
-  else if (g_type_is_a (test_type, GTK_TYPE_LAYOUT_CHILD))
+  else if (g_type_is_a (test_type, SIT_TYPE_LAYOUT_CHILD))
     {
 #if 0
       // See https://github.com/mesonbuild/meson/issues/7515
@@ -117,8 +117,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   g_object_weak_ref (object, check_finalized, &finalized);
 
   /* Toplevels are owned by GTK, just tell GTK to destroy it */
-  if (GTK_IS_WINDOW (object))
-    gtk_window_destroy (GTK_WINDOW (object));
+  if (SIT_IS_WINDOW (object))
+    sit_window_destroy (SIT_WINDOW (object));
   else
     g_object_unref (object);
 
@@ -150,7 +150,7 @@ main (int argc, char **argv)
   int result;
   const char *display, *x_r_d;
 
-  /* These must be set before gtk_test_init */
+  /* These must be set before sit_test_init */
   g_setenv ("GSETTINGS_BACKEND", "memory", TRUE);
 
   /* g_test_dbus_up() helpfully clears these, so we have to re-set it */
@@ -165,10 +165,10 @@ main (int argc, char **argv)
   g_test_log_set_fatal_handler (dbind_warning_handler, NULL);
 
   /* initialize test program */
-  gtk_test_init (&argc, &argv);
-  gtk_test_register_all_types ();
+  sit_test_init (&argc, &argv);
+  sit_test_register_all_types ();
 
-  all_types = gtk_test_list_all_types (&n_types);
+  all_types = sit_test_list_all_types (&n_types);
 
   for (i = 0; i < n_types; i++)
     {
@@ -185,10 +185,10 @@ main (int argc, char **argv)
 	  /* Not allowed to finalize a GdkPixbufLoader without calling gdk_pixbuf_loader_close() */
 	  all_types[i] != GDK_TYPE_PIXBUF_LOADER &&
 	  all_types[i] != gdk_pixbuf_simple_anim_iter_get_type() &&
-          !g_type_is_a (all_types[i], GTK_TYPE_SHORTCUT_TRIGGER) &&
-          !g_type_is_a (all_types[i], GTK_TYPE_SHORTCUT_ACTION) &&
+          !g_type_is_a (all_types[i], SIT_TYPE_SHORTCUT_TRIGGER) &&
+          !g_type_is_a (all_types[i], SIT_TYPE_SHORTCUT_ACTION) &&
           /* can't instantiate empty stack pages */
-          all_types[i] != GTK_TYPE_STACK_PAGE)
+          all_types[i] != SIT_TYPE_STACK_PAGE)
 	{
 	  char *test_path = g_strdup_printf ("/FinalizeObject/%s", g_type_name (all_types[i]));
 

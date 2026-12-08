@@ -1,14 +1,14 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 #include "exampleappwin.h"
 
 struct _ExampleAppWindow
 {
-  GtkApplicationWindow parent;
+  SitApplicationWindow parent;
 };
 
-G_DEFINE_TYPE(ExampleAppWindow, example_app_window, GTK_TYPE_APPLICATION_WINDOW);
+G_DEFINE_TYPE(ExampleAppWindow, example_app_window, SIT_TYPE_APPLICATION_WINDOW);
 
 static void
 example_app_window_init (ExampleAppWindow *app)

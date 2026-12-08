@@ -29,7 +29,7 @@
 #endif
 #include <string.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #ifdef G_OS_WIN32
 # include <direct.h>
@@ -41,7 +41,7 @@ typedef enum {
 } SnapshotMode;
 
 /* This is exactly the style information you've been looking for */
-#define GTK_STYLE_PROVIDER_PRIORITY_FORCE G_MAXUINT
+#define SIT_STYLE_PROVIDER_PRIORITY_FORCE G_MAXUINT
 
 static char *arg_output_dir = NULL;
 static char *arg_base_dir = NULL;
@@ -96,12 +96,12 @@ parse_command_line (int *argc, char ***argv)
         using_tap = TRUE;
     }
 
-  gtk_test_init (argc, argv);
+  sit_test_init (argc, argv);
 
   if (g_strcmp0 (arg_direction, "rtl") == 0)
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_RTL);
+    sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
   else if (g_strcmp0 (arg_direction, "ltr") == 0)
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_LTR);
+    sit_widget_set_default_direction (SIT_TEXT_DIR_LTR);
   else if (arg_direction != NULL)
     g_printerr ("Invalid argument passed to --direction argument. Valid arguments are 'ltr' and 'rtl'\n");
 
@@ -245,23 +245,23 @@ get_reference_image (const char *ui_file)
   return reference_image;
 }
 
-static GtkStyleProvider *
+static SitStyleProvider *
 add_extra_css (const char *testname,
                const char *extension)
 {
-  GtkStyleProvider *provider = NULL;
+  SitStyleProvider *provider = NULL;
   char *css_file;
 
   css_file = get_test_file (testname, extension, TRUE);
   if (css_file == NULL)
     return NULL;
 
-  provider = GTK_STYLE_PROVIDER (gtk_css_provider_new ());
-  gtk_css_provider_load_from_path (GTK_CSS_PROVIDER (provider),
+  provider = SIT_STYLE_PROVIDER (sit_css_provider_new ());
+  sit_css_provider_load_from_path (SIT_CSS_PROVIDER (provider),
                                    css_file);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
                                               provider,
-                                              GTK_STYLE_PROVIDER_PRIORITY_FORCE);
+                                              SIT_STYLE_PROVIDER_PRIORITY_FORCE);
 
   g_free (css_file);
 
@@ -269,12 +269,12 @@ add_extra_css (const char *testname,
 }
 
 static void
-remove_extra_css (GtkStyleProvider *provider)
+remove_extra_css (SitStyleProvider *provider)
 {
   if (provider == NULL)
     return;
 
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (),
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
                                                  provider);
 }
 
@@ -340,7 +340,7 @@ test_ui_file (GFile *file)
 {
   char *ui_file, *reference_file;
   GdkTexture *ui_image, *reference_image, *diff_image;
-  GtkStyleProvider *provider;
+  SitStyleProvider *provider;
 
   ui_file = g_file_get_path (file);
 
@@ -525,7 +525,7 @@ main (int argc, char **argv)
   /* Override some settings that otherwise might affect
    * the reliability of our output.
    */
-  g_object_set (gtk_settings_get_default (),
+  g_object_set (sit_settings_get_default (),
                 "gtk-cursor-blink", FALSE,
                 NULL);
 
@@ -560,7 +560,7 @@ main (int argc, char **argv)
 
   /* We need to ensure the process' current working directory
    * is the same as the reftest data, because we're using the
-   * "file" property of GtkImage as a relative path in builder files.
+   * "file" property of SitImage as a relative path in builder files.
    */
   int res;
   res = chdir (basedir);

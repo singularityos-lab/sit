@@ -33,12 +33,12 @@ GTK depends on the following libraries:
    [Khronos website][vulkan].
  - **Pango**: Pango is a library for internationalized text handling. It
    centers around the `PangoLayout` object, representing a paragraph of
-   text.  Pango provides the engine for `GtkTextView`, `GtkLabel`,
-   `GtkEntry`, and all GTK widgets that display text. More information
+   text.  Pango provides the engine for `SitTextView`, `SitLabel`,
+   `SitEntry`, and all GTK widgets that display text. More information
    available on the [Pango website][pango].
  - **gdk-pixbuf**: A small, portable library which allows you to create
    `GdkPixbuf` ("pixel buffer") objects from image data or image files. You
-   can use `GdkPixbuf` in combination with widgets like `GtkImage` to
+   can use `GdkPixbuf` in combination with widgets like `SitImage` to
    display images. More information available on the
    [gdk-pixbuf website][gdkpixbuf].
  - **graphene**: A small library which provides vector and matrix

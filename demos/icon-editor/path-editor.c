@@ -24,15 +24,15 @@
 
 struct _PathEditor
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   double width;
   double height;
   GskPath *path;
 
-  GtkStack *path_cmds_stack;
-  GtkLabel *path_cmds_label;
-  GtkEntry *path_cmds_entry;
+  SitStack *path_cmds_stack;
+  SitLabel *path_cmds_label;
+  SitEntry *path_cmds_entry;
 };
 
 enum
@@ -113,9 +113,9 @@ path_to_svg_path (GskPath *path)
 static void
 path_cmds_clicked (PathEditor *self)
 {
-  gtk_stack_set_visible_child_name (self->path_cmds_stack, "entry");
+  sit_stack_set_visible_child_name (self->path_cmds_stack, "entry");
 
-  gtk_entry_grab_focus_without_selecting (self->path_cmds_entry);
+  sit_entry_grab_focus_without_selecting (self->path_cmds_entry);
 }
 
 static gboolean
@@ -129,11 +129,11 @@ path_cmds_key (PathEditor      *self,
       g_autofree char *text = NULL;
 
       text = gsk_path_to_string (self->path);
-      gtk_editable_set_text (GTK_EDITABLE (self->path_cmds_entry), text);
+      sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), text);
 
-      gtk_widget_remove_css_class (GTK_WIDGET (self->path_cmds_entry), "error");
-      gtk_accessible_reset_state (GTK_ACCESSIBLE (self->path_cmds_entry), GTK_ACCESSIBLE_STATE_INVALID);
-      gtk_stack_set_visible_child_name (self->path_cmds_stack, "label");
+      sit_widget_remove_css_class (SIT_WIDGET (self->path_cmds_entry), "error");
+      sit_accessible_reset_state (SIT_ACCESSIBLE (self->path_cmds_entry), SIT_ACCESSIBLE_STATE_INVALID);
+      sit_stack_set_visible_child_name (self->path_cmds_stack, "label");
       return TRUE;
     }
 
@@ -146,24 +146,24 @@ path_cmds_activated (PathEditor *self)
   const char *text;
   g_autoptr (GskPath) path = NULL;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (self->path_cmds_entry));
+  text = sit_editable_get_text (SIT_EDITABLE (self->path_cmds_entry));
   path = gsk_path_parse (text);
 
   if (!path)
     {
-      gtk_widget_error_bell (GTK_WIDGET (self->path_cmds_entry));
-      gtk_widget_add_css_class (GTK_WIDGET (self->path_cmds_entry), "error");
-      gtk_accessible_update_state (GTK_ACCESSIBLE (self->path_cmds_entry),
-                                   GTK_ACCESSIBLE_STATE_INVALID, GTK_ACCESSIBLE_INVALID_TRUE,
+      sit_widget_error_bell (SIT_WIDGET (self->path_cmds_entry));
+      sit_widget_add_css_class (SIT_WIDGET (self->path_cmds_entry), "error");
+      sit_accessible_update_state (SIT_ACCESSIBLE (self->path_cmds_entry),
+                                   SIT_ACCESSIBLE_STATE_INVALID, SIT_ACCESSIBLE_INVALID_TRUE,
                                    -1);
       return;
     }
   else
     {
-      gtk_widget_remove_css_class (GTK_WIDGET (self->path_cmds_entry), "error");
-      gtk_accessible_reset_state (GTK_ACCESSIBLE (self->path_cmds_entry), GTK_ACCESSIBLE_STATE_INVALID);
-      gtk_label_set_label (self->path_cmds_label, text);
-      gtk_stack_set_visible_child_name (self->path_cmds_stack, "label");
+      sit_widget_remove_css_class (SIT_WIDGET (self->path_cmds_entry), "error");
+      sit_accessible_reset_state (SIT_ACCESSIBLE (self->path_cmds_entry), SIT_ACCESSIBLE_STATE_INVALID);
+      sit_label_set_label (self->path_cmds_label, text);
+      sit_stack_set_visible_child_name (self->path_cmds_stack, "label");
     }
 
   gsk_path_unref (self->path);
@@ -176,12 +176,12 @@ show_error (PathEditor *self,
             const char *title,
             const char *detail)
 {
-  GtkWindow *window = GTK_WINDOW (gtk_widget_get_root (GTK_WIDGET (self)));
-  g_autoptr (GtkAlertDialog) alert = NULL;
+  SitWindow *window = SIT_WINDOW (sit_widget_get_root (SIT_WIDGET (self)));
+  g_autoptr (SitAlertDialog) alert = NULL;
 
-  alert = gtk_alert_dialog_new ("title");
-  gtk_alert_dialog_set_detail (alert, detail);
-  gtk_alert_dialog_show (alert, window);
+  alert = sit_alert_dialog_new ("title");
+  sit_alert_dialog_set_detail (alert, detail);
+  sit_alert_dialog_show (alert, window);
 }
 
 static void
@@ -223,10 +223,10 @@ file_launched (GObject      *source,
                GAsyncResult *result,
                gpointer      data)
 {
-  GtkFileLauncher *launcher = GTK_FILE_LAUNCHER (source);
+  SitFileLauncher *launcher = SIT_FILE_LAUNCHER (source);
   g_autoptr (GError) error = NULL;
 
-  if (!gtk_file_launcher_launch_finish (launcher, result, &error))
+  if (!sit_file_launcher_launch_finish (launcher, result, &error))
     {
       g_print ("Failed to launch path editor: %s", error->message);
     }
@@ -244,8 +244,8 @@ edit_path_externally (PathEditor *self)
   g_autoptr (GError) error = NULL;
   GFileMonitor *monitor;
   g_autoptr (GskPath) path = NULL;
-  g_autoptr(GtkFileLauncher) launcher = NULL;
-  GtkRoot *root = gtk_widget_get_root (GTK_WIDGET (self));
+  g_autoptr(SitFileLauncher) launcher = NULL;
+  SitRoot *root = sit_widget_get_root (SIT_WIDGET (self));
 
   path = path_to_svg_path (self->path);
 
@@ -298,11 +298,11 @@ edit_path_externally (PathEditor *self)
   g_signal_connect_object (monitor, "changed",
                            G_CALLBACK (temp_file_changed), self, G_CONNECT_DEFAULT);
 
-  launcher = gtk_file_launcher_new (file);
+  launcher = sit_file_launcher_new (file);
 
-  gtk_file_launcher_set_writable (launcher, TRUE);
+  sit_file_launcher_set_writable (launcher, TRUE);
 
-  gtk_file_launcher_launch (launcher, GTK_WINDOW (root), NULL, file_launched, self);
+  sit_file_launcher_launch (launcher, SIT_WINDOW (root), NULL, file_launched, self);
 }
 
 static void
@@ -316,15 +316,15 @@ edit_path (PathEditor *self)
 
 struct _PathEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (PathEditor, path_editor, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (PathEditor, path_editor, SIT_TYPE_WIDGET)
 
 static void
 path_editor_init (PathEditor *self)
 {
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 }
 
 static void
@@ -386,7 +386,7 @@ path_editor_get_property (GObject      *object,
 static void
 path_editor_dispose (GObject *object)
 {
-  gtk_widget_dispose_template (GTK_WIDGET (object), PATH_EDITOR_TYPE);
+  sit_widget_dispose_template (SIT_WIDGET (object), PATH_EDITOR_TYPE);
 
   G_OBJECT_CLASS (path_editor_parent_class)->dispose (object);
 }
@@ -405,7 +405,7 @@ static void
 path_editor_class_init (PathEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->set_property = path_editor_set_property;
   object_class->get_property = path_editor_get_property;
@@ -429,18 +429,18 @@ path_editor_class_init (PathEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/path-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/path-editor.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_stack);
-  gtk_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_label);
-  gtk_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_entry);
+  sit_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_stack);
+  sit_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_label);
+  sit_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_entry);
 
-  gtk_widget_class_bind_template_callback (widget_class, path_cmds_clicked);
-  gtk_widget_class_bind_template_callback (widget_class, path_cmds_activated);
-  gtk_widget_class_bind_template_callback (widget_class, path_cmds_key);
-  gtk_widget_class_bind_template_callback (widget_class, edit_path);
+  sit_widget_class_bind_template_callback (widget_class, path_cmds_clicked);
+  sit_widget_class_bind_template_callback (widget_class, path_cmds_activated);
+  sit_widget_class_bind_template_callback (widget_class, path_cmds_key);
+  sit_widget_class_bind_template_callback (widget_class, edit_path);
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
 }
 
 /* }}} */
@@ -479,14 +479,14 @@ path_editor_set_path (PathEditor *self,
 
   if (gsk_path_is_empty (path))
     {
-      gtk_label_set_label (self->path_cmds_label, "—");
-      gtk_editable_set_text (GTK_EDITABLE (self->path_cmds_entry), "");
+      sit_label_set_label (self->path_cmds_label, "—");
+      sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), "");
     }
   else
     {
       g_autofree char *text = gsk_path_to_string (path);
-      gtk_label_set_label (self->path_cmds_label, text);
-      gtk_editable_set_text (GTK_EDITABLE (self->path_cmds_entry), text);
+      sit_label_set_label (self->path_cmds_label, text);
+      sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), text);
     }
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PATH]);

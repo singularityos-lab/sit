@@ -1,5 +1,5 @@
 /* Lists/Words
- * #Keywords: GtkListView, GtkFilterListModel, GtkInscription
+ * #Keywords: SitListView, SitFilterListModel, SitInscription
  *
  * This demo shows filtering a long list - of words.
  *
@@ -7,21 +7,21 @@
  * this demo to work.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
-static GtkWidget *progress;
+static SitWidget *window = NULL;
+static SitWidget *progress;
 
 const char *factory_text =
 "<?xml version='1.0' encoding='UTF-8'?>\n"
 "<interface>\n"
-"  <template class='GtkListItem'>\n"
+"  <template class='SitListItem'>\n"
 "    <property name='child'>\n"
-"      <object class='GtkInscription'>\n"
+"      <object class='SitInscription'>\n"
 "        <property name='xalign'>0</property>\n"
 "        <binding name='text'>\n"
-"          <lookup name='string' type='GtkStringObject'>\n"
-"            <lookup name='item'>GtkListItem</lookup>\n"
+"          <lookup name='string' type='SitStringObject'>\n"
+"            <lookup name='item'>SitListItem</lookup>\n"
 "          </lookup>\n"
 "        </binding>\n"
 "      </object>\n"
@@ -30,20 +30,20 @@ const char *factory_text =
 "</interface>\n";
 
 static void
-update_title_cb (GtkFilterListModel *model)
+update_title_cb (SitFilterListModel *model)
 {
   guint total;
   char *title;
   guint pending;
 
-  total = g_list_model_get_n_items (gtk_filter_list_model_get_model (model));
-  pending = gtk_filter_list_model_get_pending (model);
+  total = g_list_model_get_n_items (sit_filter_list_model_get_model (model));
+  pending = sit_filter_list_model_get_pending (model);
 
   title = g_strdup_printf ("%u lines", g_list_model_get_n_items (G_LIST_MODEL (model)));
 
-  gtk_widget_set_visible (progress, pending != 0);
-  gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR (progress), total > 0 ? (total - pending) / (double) total : 0.);
-  gtk_window_set_title (GTK_WINDOW (window), title);
+  sit_widget_set_visible (progress, pending != 0);
+  sit_progress_bar_set_fraction (SIT_PROGRESS_BAR (progress), total > 0 ? (total - pending) / (double) total : 0.);
+  sit_window_set_title (SIT_WINDOW (window), title);
   g_free (title);
 }
 
@@ -53,7 +53,7 @@ read_lines_cb (GObject      *object,
                gpointer      data)
 {
   GBufferedInputStream *stream = G_BUFFERED_INPUT_STREAM (object);
-  GtkStringList *stringlist = data;
+  SitStringList *stringlist = data;
   GError *error = NULL;
   gsize size;
   GPtrArray *lines;
@@ -74,7 +74,7 @@ read_lines_cb (GObject      *object,
   if (n_filled == 0)
     {
       if (size)
-        gtk_string_list_take (stringlist, g_utf8_make_valid (buffer, size));
+        sit_string_list_take (stringlist, g_utf8_make_valid (buffer, size));
       g_object_unref (stringlist);
       return;
     }
@@ -102,7 +102,7 @@ read_lines_cb (GObject      *object,
   else
     {
       g_ptr_array_add (lines, NULL);
-      gtk_string_list_splice (stringlist, g_list_model_get_n_items (G_LIST_MODEL (stringlist)), 0, (const char **) lines->pdata);
+      sit_string_list_splice (stringlist, g_list_model_get_n_items (G_LIST_MODEL (stringlist)), 0, (const char **) lines->pdata);
       g_ptr_array_free (lines, TRUE);
     }
 
@@ -133,10 +133,10 @@ file_is_open_cb (GObject      *file,
 }
 
 static void
-load_file (GtkStringList *list,
+load_file (SitStringList *list,
            GFile         *file)
 {
-  gtk_string_list_splice (list, 0, g_list_model_get_n_items (G_LIST_MODEL (list)), NULL);
+  sit_string_list_splice (list, 0, g_list_model_get_n_items (G_LIST_MODEL (list)), NULL);
   g_file_read_async (file, G_PRIORITY_HIGH_IDLE, NULL, file_is_open_cb, g_object_ref (list));
 }
 
@@ -145,11 +145,11 @@ open_response_cb (GObject *source,
                   GAsyncResult *result,
                   void *user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
-  GtkStringList *stringlist = GTK_STRING_LIST (user_data);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
+  SitStringList *stringlist = SIT_STRING_LIST (user_data);
   GFile *file;
 
-  file = gtk_file_dialog_open_finish (dialog, result, NULL);
+  file = sit_file_dialog_open_finish (dialog, result, NULL);
   if (file)
     {
       load_file (stringlist, file);
@@ -158,88 +158,88 @@ open_response_cb (GObject *source,
 }
 
 static void
-file_open_cb (GtkWidget     *button,
-              GtkStringList *stringlist)
+file_open_cb (SitWidget     *button,
+              SitStringList *stringlist)
 {
-  GtkFileDialog *dialog;
+  SitFileDialog *dialog;
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_open (dialog,
-                        GTK_WINDOW (gtk_widget_get_root (button)),
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_open (dialog,
+                        SIT_WINDOW (sit_widget_get_root (button)),
                         NULL,
                         open_response_cb, stringlist);
   g_object_unref (dialog);
 }
 
-GtkWidget *
-do_listview_words (GtkWidget *do_widget)
+SitWidget *
+do_listview_words (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkWidget *header, *listview, *sw, *vbox, *search_entry, *open_button, *overlay;
-      GtkFilterListModel *filter_model;
-      GtkStringList *stringlist;
-      GtkFilter *filter;
+      SitWidget *header, *listview, *sw, *vbox, *search_entry, *open_button, *overlay;
+      SitFilterListModel *filter_model;
+      SitStringList *stringlist;
+      SitFilter *filter;
       GFile *file;
 
       file = g_file_new_for_path ("/usr/share/dict/words");
       if (g_file_query_exists (file, NULL))
         {
-          stringlist = gtk_string_list_new (NULL);
+          stringlist = sit_string_list_new (NULL);
           load_file (stringlist, file);
         }
       else
         {
           char **words;
           words = g_strsplit ("lorem ipsum dolor sit amet consectetur adipisci elit sed eiusmod tempor incidunt labore et dolore magna aliqua ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquid ex ea commodi consequat", " ", -1);
-          stringlist = gtk_string_list_new ((const char **) words);
+          stringlist = sit_string_list_new ((const char **) words);
           g_strfreev (words);
         }
       g_object_unref (file);
 
-      filter = GTK_FILTER (gtk_string_filter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string")));
-      filter_model = gtk_filter_list_model_new (G_LIST_MODEL (stringlist), filter);
-      gtk_filter_list_model_set_incremental (filter_model, TRUE);
+      filter = SIT_FILTER (sit_string_filter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string")));
+      filter_model = sit_filter_list_model_new (G_LIST_MODEL (stringlist), filter);
+      sit_filter_list_model_set_incremental (filter_model, TRUE);
 
-      window = gtk_window_new ();
-      gtk_window_set_default_size (GTK_WINDOW (window), 400, 600);
+      window = sit_window_new ();
+      sit_window_set_default_size (SIT_WINDOW (window), 400, 600);
 
-      header = gtk_header_bar_new ();
-      gtk_header_bar_set_show_title_buttons (GTK_HEADER_BAR (header), TRUE);
-      open_button = gtk_button_new_with_mnemonic ("_Open");
+      header = sit_header_bar_new ();
+      sit_header_bar_set_show_title_buttons (SIT_HEADER_BAR (header), TRUE);
+      open_button = sit_button_new_with_mnemonic ("_Open");
       g_signal_connect (open_button, "clicked", G_CALLBACK (file_open_cb), stringlist);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), open_button);
-      gtk_window_set_titlebar (GTK_WINDOW (window), header);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), open_button);
+      sit_window_set_titlebar (SIT_WINDOW (window), header);
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer*)&window);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
-      search_entry = gtk_search_entry_new ();
+      search_entry = sit_search_entry_new ();
       g_object_bind_property (search_entry, "text", filter, "search", 0);
-      gtk_box_append (GTK_BOX (vbox), search_entry);
+      sit_box_append (SIT_BOX (vbox), search_entry);
 
-      overlay = gtk_overlay_new ();
-      gtk_box_append (GTK_BOX (vbox), overlay);
+      overlay = sit_overlay_new ();
+      sit_box_append (SIT_BOX (vbox), overlay);
 
-      progress = gtk_progress_bar_new ();
-      gtk_widget_set_halign (progress, GTK_ALIGN_FILL);
-      gtk_widget_set_valign (progress, GTK_ALIGN_START);
-      gtk_widget_set_hexpand (progress, TRUE);
-      gtk_overlay_add_overlay (GTK_OVERLAY (overlay), progress);
+      progress = sit_progress_bar_new ();
+      sit_widget_set_halign (progress, SIT_ALIGN_FILL);
+      sit_widget_set_valign (progress, SIT_ALIGN_START);
+      sit_widget_set_hexpand (progress, TRUE);
+      sit_overlay_add_overlay (SIT_OVERLAY (overlay), progress);
 
-      sw = gtk_scrolled_window_new ();
-      gtk_widget_set_vexpand (sw, TRUE);
-      gtk_overlay_set_child (GTK_OVERLAY (overlay), sw);
+      sw = sit_scrolled_window_new ();
+      sit_widget_set_vexpand (sw, TRUE);
+      sit_overlay_set_child (SIT_OVERLAY (overlay), sw);
 
-      listview = gtk_list_view_new (
-          GTK_SELECTION_MODEL (gtk_no_selection_new (G_LIST_MODEL (filter_model))),
-          gtk_builder_list_item_factory_new_from_bytes (NULL,
+      listview = sit_list_view_new (
+          SIT_SELECTION_MODEL (sit_no_selection_new (G_LIST_MODEL (filter_model))),
+          sit_builder_list_item_factory_new_from_bytes (NULL,
               g_bytes_new_static (factory_text, strlen (factory_text))));
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), listview);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), listview);
 
       g_signal_connect (filter_model, "items-changed", G_CALLBACK (update_title_cb), progress);
       g_signal_connect (filter_model, "notify::pending", G_CALLBACK (update_title_cb), progress);
@@ -247,10 +247,10 @@ do_listview_words (GtkWidget *do_widget)
 
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

@@ -10,7 +10,7 @@
 
 #include "config.h"
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "paintable.h"
 
@@ -20,12 +20,12 @@
 #define MAZE_WIDTH 31
 #define MAZE_HEIGHT 21
 
-#define GTK_TYPE_MAZE (gtk_maze_get_type ())
-G_DECLARE_FINAL_TYPE (GtkMaze, gtk_maze, GTK, MAZE, GtkWidget)
+#define SIT_TYPE_MAZE (sit_maze_get_type ())
+G_DECLARE_FINAL_TYPE (SitMaze, sit_maze, SIT, MAZE, SitWidget)
 
-struct _GtkMaze
+struct _SitMaze
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   int width;
   int height;
@@ -36,37 +36,37 @@ struct _GtkMaze
   gboolean active;
 };
 
-struct _GtkMazeClass
+struct _SitMazeClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (GtkMaze, gtk_maze, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (SitMaze, sit_maze, SIT_TYPE_WIDGET)
 
 static void
-gtk_maze_measure (GtkWidget      *widget,
-                  GtkOrientation  orientation,
+sit_maze_measure (SitWidget      *widget,
+                  SitOrientation  orientation,
                   int             for_size,
                   int            *minimum,
                   int            *natural,
                   int            *minimum_baseline,
                   int            *natural_baseline)
 {
-  GtkMaze *self = GTK_MAZE (widget);
+  SitMaze *self = SIT_MAZE (widget);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     *minimum = *natural = self->width;
   else
     *minimum = *natural = self->height;
 }
 
 static void
-gtk_maze_snapshot (GtkWidget   *widget,
+sit_maze_snapshot (SitWidget   *widget,
                    GdkSnapshot *snapshot)
 {
-  GtkMaze *self = GTK_MAZE (widget);
-  double width = gtk_widget_get_width (widget);
-  double height = gtk_widget_get_height (widget);
+  SitMaze *self = SIT_MAZE (widget);
+  double width = sit_widget_get_width (widget);
+  double height = sit_widget_get_height (widget);
   GskStroke *stroke;
 
   stroke = gsk_stroke_new (MAZE_STROKE_SIZE_INACTIVE);
@@ -74,7 +74,7 @@ gtk_maze_snapshot (GtkWidget   *widget,
     gsk_stroke_set_line_width (stroke, MAZE_STROKE_SIZE_ACTIVE);
   gsk_stroke_set_line_join (stroke, GSK_LINE_JOIN_ROUND);
   gsk_stroke_set_line_cap (stroke, GSK_LINE_CAP_ROUND);
-  gtk_snapshot_push_stroke (snapshot, self->path, stroke);
+  sit_snapshot_push_stroke (snapshot, self->path, stroke);
   gsk_stroke_free (stroke);
 
   if (self->background)
@@ -83,7 +83,7 @@ gtk_maze_snapshot (GtkWidget   *widget,
     }
   else
     {
-      gtk_snapshot_append_linear_gradient (snapshot,
+      sit_snapshot_append_linear_gradient (snapshot,
                                            &GRAPHENE_RECT_INIT (0, 0, width, height),
                                            &GRAPHENE_POINT_INIT (0, 0),
                                            &GRAPHENE_POINT_INIT (width, height),
@@ -100,14 +100,14 @@ gtk_maze_snapshot (GtkWidget   *widget,
                                            8);
     }
 
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 
 }
 
 static void
-gtk_maze_dispose (GObject *object)
+sit_maze_dispose (GObject *object)
 {
-  GtkMaze *self = GTK_MAZE (object);
+  SitMaze *self = SIT_MAZE (object);
 
   g_clear_pointer (&self->path, gsk_path_unref);
   g_clear_pointer (&self->measure, gsk_path_measure_unref);
@@ -117,44 +117,44 @@ gtk_maze_dispose (GObject *object)
       g_clear_object (&self->background);
     }
 
-  G_OBJECT_CLASS (gtk_maze_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_maze_parent_class)->dispose (object);
 }
 
 static void
-gtk_maze_class_init (GtkMazeClass *klass)
+sit_maze_class_init (SitMazeClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->dispose = gtk_maze_dispose;
+  object_class->dispose = sit_maze_dispose;
 
-  widget_class->measure = gtk_maze_measure;
-  widget_class->snapshot = gtk_maze_snapshot;
+  widget_class->measure = sit_maze_measure;
+  widget_class->snapshot = sit_maze_snapshot;
 }
 
 static void
 celebrate (gboolean win)
 {
   char *path;
-  GtkMediaStream *stream;
+  SitMediaStream *stream;
 
   if (win)
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
   else
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
-  stream = gtk_media_file_new_for_filename (path);
-  gtk_media_stream_set_volume (stream, 1.0);
-  gtk_media_stream_play (stream);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
+  stream = sit_media_file_new_for_filename (path);
+  sit_media_stream_set_volume (stream, 1.0);
+  sit_media_stream_play (stream);
 
   g_signal_connect (stream, "notify::ended", G_CALLBACK (g_object_unref), NULL);
   g_free (path);
 }
 
 static void
-pointer_motion (GtkEventControllerMotion *controller,
+pointer_motion (SitEventControllerMotion *controller,
                 double                    x,
                 double                    y,
-                GtkMaze                  *self)
+                SitMaze                  *self)
 {
   GskPathPoint point;
   float distance;
@@ -175,35 +175,35 @@ pointer_motion (GtkEventControllerMotion *controller,
   celebrate (FALSE);
 
   self->active = FALSE;
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-pointer_leave (GtkEventControllerMotion *controller,
-               GtkMaze                  *self)
+pointer_leave (SitEventControllerMotion *controller,
+               SitMaze                  *self)
 {
   if (!self->active)
     {
       self->active = TRUE;
-      gtk_widget_queue_draw (GTK_WIDGET (self));
+      sit_widget_queue_draw (SIT_WIDGET (self));
     }
 }
 
 static void
-gtk_maze_init (GtkMaze *self)
+sit_maze_init (SitMaze *self)
 {
-  GtkEventController *controller;
+  SitEventController *controller;
 
-  controller = GTK_EVENT_CONTROLLER (gtk_event_controller_motion_new ());
+  controller = SIT_EVENT_CONTROLLER (sit_event_controller_motion_new ());
   g_signal_connect (controller, "motion", G_CALLBACK (pointer_motion), self);
   g_signal_connect (controller, "leave", G_CALLBACK (pointer_leave), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 
   self->active = TRUE;
 }
 
 static void
-gtk_maze_set_path (GtkMaze *self,
+sit_maze_set_path (SitMaze *self,
                    GskPath *path)
 {
   g_clear_pointer (&self->path, gsk_path_unref);
@@ -211,35 +211,35 @@ gtk_maze_set_path (GtkMaze *self,
   self->path = gsk_path_ref (path);
   self->measure = gsk_path_measure_new (path);
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
-GtkWidget *
-gtk_maze_new (GskPath      *path,
+SitWidget *
+sit_maze_new (GskPath      *path,
               GdkPaintable *background,
               int           width,
               int           height)
 {
-  GtkMaze *self;
+  SitMaze *self;
 
-  self = g_object_new (GTK_TYPE_MAZE, NULL);
+  self = g_object_new (SIT_TYPE_MAZE, NULL);
 
-  gtk_maze_set_path (self, path);
+  sit_maze_set_path (self, path);
   gsk_path_unref (path);
   self->background = background;
   if (self->background)
     {
-      g_signal_connect_swapped (self->background, "invalidate-contents", G_CALLBACK (gtk_widget_queue_draw), self);
-      g_signal_connect_swapped (self->background, "invalidate-size", G_CALLBACK (gtk_widget_queue_resize), self);
+      g_signal_connect_swapped (self->background, "invalidate-contents", G_CALLBACK (sit_widget_queue_draw), self);
+      g_signal_connect_swapped (self->background, "invalidate-size", G_CALLBACK (sit_widget_queue_resize), self);
     }
   self->width = width;
   self->height = height;
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }
 
 static void
-add_point_to_maze (GtkBitset      *maze,
+add_point_to_maze (SitBitset      *maze,
                    GskPathBuilder *builder,
                    guint           x,
                    guint           y)
@@ -247,14 +247,14 @@ add_point_to_maze (GtkBitset      *maze,
   gboolean set[4] = { FALSE, FALSE, FALSE, FALSE };
   guint dir;
 
-  gtk_bitset_add (maze, y * MAZE_WIDTH + x);
+  sit_bitset_add (maze, y * MAZE_WIDTH + x);
 
   while (TRUE)
     {
-      set[0] = set[0] || x == 0 || gtk_bitset_contains (maze, y * MAZE_WIDTH + x - 1);
-      set[1] = set[1] || y == 0 || gtk_bitset_contains (maze, (y - 1) * MAZE_WIDTH + x);
-      set[2] = set[2] || x + 1 == MAZE_WIDTH || gtk_bitset_contains (maze, y * MAZE_WIDTH + x + 1);
-      set[3] = set[3] || y + 1 == MAZE_HEIGHT || gtk_bitset_contains (maze, (y + 1) * MAZE_WIDTH + x);
+      set[0] = set[0] || x == 0 || sit_bitset_contains (maze, y * MAZE_WIDTH + x - 1);
+      set[1] = set[1] || y == 0 || sit_bitset_contains (maze, (y - 1) * MAZE_WIDTH + x);
+      set[2] = set[2] || x + 1 == MAZE_WIDTH || sit_bitset_contains (maze, y * MAZE_WIDTH + x + 1);
+      set[3] = set[3] || y + 1 == MAZE_HEIGHT || sit_bitset_contains (maze, (y + 1) * MAZE_WIDTH + x);
 
       if (set[0] && set[1] && set[2] && set[3])
         return;
@@ -299,17 +299,17 @@ add_point_to_maze (GtkBitset      *maze,
 }
 
 static GskPath *
-create_path_for_maze (GtkWidget *widget)
+create_path_for_maze (SitWidget *widget)
 {
   GskPathBuilder *builder;
-  GtkBitset *maze;
+  SitBitset *maze;
 
   builder = gsk_path_builder_new ();
-  maze = gtk_bitset_new_empty ();
+  maze = sit_bitset_new_empty ();
   /* make sure the outer lines are unreachable:
    * Set the full range, then remove the center again. */
-  gtk_bitset_add_range (maze, 0, MAZE_WIDTH * MAZE_HEIGHT);
-  gtk_bitset_remove_rectangle (maze, MAZE_WIDTH + 1, MAZE_WIDTH - 2, MAZE_HEIGHT - 2, MAZE_WIDTH);
+  sit_bitset_add_range (maze, 0, MAZE_WIDTH * MAZE_HEIGHT);
+  sit_bitset_remove_rectangle (maze, MAZE_WIDTH + 1, MAZE_WIDTH - 2, MAZE_HEIGHT - 2, MAZE_WIDTH);
 
   /* Fill the maze */
   add_point_to_maze (maze, builder, MAZE_WIDTH / 2, MAZE_HEIGHT / 2);
@@ -321,49 +321,49 @@ create_path_for_maze (GtkWidget *widget)
   gsk_path_builder_line_to (builder, (MAZE_WIDTH - 1.5) * MAZE_GRID_SIZE, (MAZE_HEIGHT + 0.5) * MAZE_GRID_SIZE);
 
 
-  gtk_bitset_unref (maze);
+  sit_bitset_unref (maze);
 
   return gsk_path_builder_free_to_path (builder);
 }
 
-GtkWidget *
-do_path_maze (GtkWidget *do_widget)
+SitWidget *
+do_path_maze (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *maze;
-      GtkMediaStream *stream;
+      SitWidget *maze;
+      SitMediaStream *stream;
       GskPath *path;
 
-      window = gtk_window_new ();
-      gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
-      gtk_window_set_title (GTK_WINDOW (window), "Follow the maze with the mouse");
+      window = sit_window_new ();
+      sit_window_set_resizable (SIT_WINDOW (window), FALSE);
+      sit_window_set_title (SIT_WINDOW (window), "Follow the maze with the mouse");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
 #if 0
-      stream = gtk_media_file_new_for_resource ("/images/gtk-logo.webm");
+      stream = sit_media_file_new_for_resource ("/images/gtk-logo.webm");
 #else
-      stream = gtk_nuclear_media_stream_new ();
+      stream = sit_nuclear_media_stream_new ();
 #endif
-      gtk_media_stream_play (stream);
-      gtk_media_stream_set_loop (stream, TRUE);
+      sit_media_stream_play (stream);
+      sit_media_stream_set_loop (stream, TRUE);
 
       path = create_path_for_maze (window);
 
-      maze = gtk_maze_new (path,
+      maze = sit_maze_new (path,
                            GDK_PAINTABLE (stream),
                            MAZE_WIDTH * MAZE_GRID_SIZE,
                            MAZE_HEIGHT * MAZE_GRID_SIZE);
 
-      gtk_window_set_child (GTK_WINDOW (window), maze);
+      sit_window_set_child (SIT_WINDOW (window), maze);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

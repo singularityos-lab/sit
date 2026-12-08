@@ -17,40 +17,40 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
-#include "gtk/gtklistitemmanagerprivate.h"
-#include "gtk/gtklistbaseprivate.h"
+#include <sit/sit.h>
+#include "sit/sitlistitemmanagerprivate.h"
+#include "sit/sitlistbaseprivate.h"
 
 static GListModel *
 create_source_model (guint min_size, guint max_size)
 {
-  GtkStringList *list;
+  SitStringList *list;
   guint i, size;
 
   size = g_test_rand_int_range (min_size, max_size + 1);
-  list = gtk_string_list_new (NULL);
+  list = sit_string_list_new (NULL);
 
   for (i = 0; i < size; i++)
-    gtk_string_list_append (list, g_test_rand_bit () ? "A" : "B");
+    sit_string_list_append (list, g_test_rand_bit () ? "A" : "B");
 
   return G_LIST_MODEL (list);
 }
 
 void
-print_list_item_manager_tiles (GtkListItemManager *items)
+print_list_item_manager_tiles (SitListItemManager *items)
 {
   GString *string;
-  GtkListTile *tile;
+  SitListTile *tile;
 
   string = g_string_new ("");
 
-  for (tile = gtk_list_item_manager_get_first (items);
+  for (tile = sit_list_item_manager_get_first (items);
        tile != NULL;
-       tile = gtk_rb_tree_node_get_next (tile))
+       tile = sit_rb_tree_node_get_next (tile))
     {
       switch (tile->type)
         {
-          case GTK_LIST_TILE_ITEM:
+          case SIT_LIST_TILE_ITEM:
             if (tile->widget)
               g_string_append_c (string, 'W');
             else if (tile->n_items == 1)
@@ -58,20 +58,20 @@ print_list_item_manager_tiles (GtkListItemManager *items)
             else
               g_string_append_printf (string, "%u,", tile->n_items);
             break;
-          case GTK_LIST_TILE_HEADER:
+          case SIT_LIST_TILE_HEADER:
             g_string_append_c (string, '[');
             break;
-          case GTK_LIST_TILE_UNMATCHED_HEADER:
+          case SIT_LIST_TILE_UNMATCHED_HEADER:
             g_string_append_c (string, '(');
             break;
-          case GTK_LIST_TILE_FOOTER:
+          case SIT_LIST_TILE_FOOTER:
             g_string_append_c (string, ']');
             break;
-          case GTK_LIST_TILE_UNMATCHED_FOOTER:
+          case SIT_LIST_TILE_UNMATCHED_FOOTER:
             g_string_append_c (string, ')');
             break;
 
-          case GTK_LIST_TILE_REMOVED:
+          case SIT_LIST_TILE_REMOVED:
             g_string_append_c (string, '.');
             break;
           default:
@@ -86,27 +86,27 @@ print_list_item_manager_tiles (GtkListItemManager *items)
 }
 
 static gsize
-widget_count_children (GtkWidget *widget)
+widget_count_children (SitWidget *widget)
 {
-  GtkWidget *child;
+  SitWidget *child;
   gsize n_children = 0;
 
-  for (child = gtk_widget_get_first_child (widget);
+  for (child = sit_widget_get_first_child (widget);
        child;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     n_children++;
 
   return n_children;
 }
 
 static void
-check_list_item_manager (GtkListItemManager  *items,
-                         GtkWidget           *widget,
-                         GtkListItemTracker **trackers,
+check_list_item_manager (SitListItemManager  *items,
+                         SitWidget           *widget,
+                         SitListItemTracker **trackers,
                          gsize                n_trackers)
 {
-  GListModel *model = G_LIST_MODEL (gtk_list_item_manager_get_model (items));
-  GtkListTile *tile;
+  GListModel *model = G_LIST_MODEL (sit_list_item_manager_get_model (items));
+  SitListTile *tile;
   guint n_items, n_tile_widgets;
   guint i;
   gboolean has_sections;
@@ -117,18 +117,18 @@ check_list_item_manager (GtkListItemManager  *items,
   } section_state = NO_SECTION;
   gboolean after_items = FALSE;
 
-  has_sections = gtk_list_item_manager_get_has_sections (items);
+  has_sections = sit_list_item_manager_get_has_sections (items);
 
   n_items = 0;
   n_tile_widgets = 0;
 
-  for (tile = gtk_list_item_manager_get_first (items);
+  for (tile = sit_list_item_manager_get_first (items);
        tile != NULL;
-       tile = gtk_rb_tree_node_get_next (tile))
+       tile = sit_rb_tree_node_get_next (tile))
     {
       switch (tile->type)
         {
-          case GTK_LIST_TILE_HEADER:
+          case SIT_LIST_TILE_HEADER:
             g_assert_cmpint (section_state, ==, NO_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_true (has_sections);
@@ -137,7 +137,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_UNMATCHED_HEADER:
+          case SIT_LIST_TILE_UNMATCHED_HEADER:
             g_assert_cmpint (section_state, ==, NO_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_null (tile->widget);
@@ -145,7 +145,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_FOOTER:
+          case SIT_LIST_TILE_FOOTER:
             g_assert_cmpint (section_state, ==, MATCHED_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_true (has_sections);
@@ -154,7 +154,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_UNMATCHED_FOOTER:
+          case SIT_LIST_TILE_UNMATCHED_FOOTER:
             g_assert_cmpint (section_state, ==, UNMATCHED_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_null (tile->widget);
@@ -162,7 +162,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_ITEM:
+          case SIT_LIST_TILE_ITEM:
             g_assert_cmpint (section_state, !=, NO_SECTION);
             if (tile->widget)
               {
@@ -171,9 +171,9 @@ check_list_item_manager (GtkListItemManager  *items,
                   g_assert_cmpint (section_state, ==, MATCHED_SECTION);
                 else
                   g_assert_cmpint (section_state, ==, UNMATCHED_SECTION);
-                g_assert_cmphex (GPOINTER_TO_SIZE (item), ==, GPOINTER_TO_SIZE (gtk_list_item_base_get_item (GTK_LIST_ITEM_BASE (tile->widget))));
+                g_assert_cmphex (GPOINTER_TO_SIZE (item), ==, GPOINTER_TO_SIZE (sit_list_item_base_get_item (SIT_LIST_ITEM_BASE (tile->widget))));
                 g_object_unref (item);
-                g_assert_cmpint (n_items, ==, gtk_list_item_base_get_position (GTK_LIST_ITEM_BASE (tile->widget)));
+                g_assert_cmpint (n_items, ==, sit_list_item_base_get_position (SIT_LIST_ITEM_BASE (tile->widget)));
                 g_assert_cmpint (tile->n_items, ==, 1);
                 after_items = FALSE;
               }
@@ -185,7 +185,7 @@ check_list_item_manager (GtkListItemManager  *items,
               n_items += tile->n_items;
             break;
 
-          case GTK_LIST_TILE_REMOVED:
+          case SIT_LIST_TILE_REMOVED:
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_null (tile->widget);
             break;
@@ -207,27 +207,27 @@ check_list_item_manager (GtkListItemManager  *items,
     {
       guint pos, offset;
 
-      pos = gtk_list_item_tracker_get_position (items, trackers[i]);
-      if (pos == GTK_INVALID_LIST_POSITION)
+      pos = sit_list_item_tracker_get_position (items, trackers[i]);
+      if (pos == SIT_INVALID_LIST_POSITION)
         continue;
-      tile = gtk_list_item_manager_get_nth (items, pos, &offset);
+      tile = sit_list_item_manager_get_nth (items, pos, &offset);
       g_assert_cmpint (tile->n_items, ==, 1);
       g_assert_cmpint (offset, ==, 0);
       g_assert_true (tile->widget);
     }
 
-  gtk_list_item_manager_gc_tiles (items);
+  sit_list_item_manager_gc_tiles (items);
 
   n_items = 0;
   n_tile_widgets = 0;
 
-  for (tile = gtk_list_item_manager_get_first (items);
+  for (tile = sit_list_item_manager_get_first (items);
        tile != NULL;
-       tile = gtk_rb_tree_node_get_next (tile))
+       tile = sit_rb_tree_node_get_next (tile))
     {
       switch (tile->type)
         {
-          case GTK_LIST_TILE_HEADER:
+          case SIT_LIST_TILE_HEADER:
             g_assert_cmpint (section_state, ==, NO_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_true (has_sections);
@@ -236,7 +236,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_UNMATCHED_HEADER:
+          case SIT_LIST_TILE_UNMATCHED_HEADER:
             g_assert_cmpint (section_state, ==, NO_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_false (tile->widget);
@@ -244,7 +244,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_FOOTER:
+          case SIT_LIST_TILE_FOOTER:
             g_assert_cmpint (section_state, ==, MATCHED_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_true (has_sections);
@@ -253,7 +253,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_UNMATCHED_FOOTER:
+          case SIT_LIST_TILE_UNMATCHED_FOOTER:
             g_assert_cmpint (section_state, ==, UNMATCHED_SECTION);
             g_assert_cmpint (tile->n_items, ==, 0);
             g_assert_false (tile->widget);
@@ -261,7 +261,7 @@ check_list_item_manager (GtkListItemManager  *items,
             after_items = FALSE;
             break;
 
-          case GTK_LIST_TILE_ITEM:
+          case SIT_LIST_TILE_ITEM:
             g_assert_cmpint (section_state, !=, NO_SECTION);
             if (tile->widget)
               {
@@ -277,7 +277,7 @@ check_list_item_manager (GtkListItemManager  *items,
               n_items += tile->n_items;
             break;
 
-          case GTK_LIST_TILE_REMOVED:
+          case SIT_LIST_TILE_REMOVED:
           default:
             g_assert_not_reached ();
             break;
@@ -295,72 +295,72 @@ check_list_item_manager (GtkListItemManager  *items,
     {
       guint pos, offset;
 
-      pos = gtk_list_item_tracker_get_position (items, trackers[i]);
-      if (pos == GTK_INVALID_LIST_POSITION)
+      pos = sit_list_item_tracker_get_position (items, trackers[i]);
+      if (pos == SIT_INVALID_LIST_POSITION)
         continue;
-      tile = gtk_list_item_manager_get_nth (items, pos, &offset);
+      tile = sit_list_item_manager_get_nth (items, pos, &offset);
       g_assert_cmpint (tile->n_items, ==, 1);
       g_assert_cmpint (offset, ==, 0);
       g_assert_true (tile->widget);
     }
 }
 
-static GtkListTile *
-split_simple (GtkWidget   *widget,
-              GtkListTile *tile,
+static SitListTile *
+split_simple (SitWidget   *widget,
+              SitListTile *tile,
               guint        n_items)
 {
-  GtkListItemManager *items = g_object_get_data (G_OBJECT (widget), "the-items");
+  SitListItemManager *items = g_object_get_data (G_OBJECT (widget), "the-items");
 
-  return gtk_list_tile_split (items, tile, n_items);
+  return sit_list_tile_split (items, tile, n_items);
 }
 
 static void
-prepare_simple (GtkWidget   *widget,
-                GtkListTile *tile,
+prepare_simple (SitWidget   *widget,
+                SitListTile *tile,
                 guint        n_items)
 {
 }
 
-static GtkListItemBase *
-create_simple_item (GtkWidget *widget)
+static SitListItemBase *
+create_simple_item (SitWidget *widget)
 {
-  return g_object_new (GTK_TYPE_LIST_ITEM_BASE, NULL);
+  return g_object_new (SIT_TYPE_LIST_ITEM_BASE, NULL);
 }
 
-static GtkListHeaderBase *
-create_simple_header (GtkWidget *widget)
+static SitListHeaderBase *
+create_simple_header (SitWidget *widget)
 {
-  return g_object_new (GTK_TYPE_LIST_HEADER_BASE, NULL);
+  return g_object_new (SIT_TYPE_LIST_HEADER_BASE, NULL);
 }
 
 static void
 test_create (void)
 {
-  GtkListItemManager *items;
-  GtkWidget *widget;
+  SitListItemManager *items;
+  SitWidget *widget;
 
-  widget = gtk_window_new ();
-  items = gtk_list_item_manager_new (widget,
+  widget = sit_window_new ();
+  items = sit_list_item_manager_new (widget,
                                      split_simple,
                                      create_simple_item,
                                      prepare_simple,
                                      create_simple_header);
   g_object_set_data_full (G_OBJECT (widget), "the-items", items, g_object_unref);
 
-  gtk_window_destroy (GTK_WINDOW (widget));
+  sit_window_destroy (SIT_WINDOW (widget));
 }
 
 static void
 test_create_with_items (void)
 {
   GListModel *source;
-  GtkNoSelection *selection;
-  GtkListItemManager *items;
-  GtkWidget *widget;
+  SitNoSelection *selection;
+  SitListItemManager *items;
+  SitWidget *widget;
 
-  widget = gtk_window_new ();
-  items = gtk_list_item_manager_new (widget,
+  widget = sit_window_new ();
+  items = sit_list_item_manager_new (widget,
                                      split_simple,
                                      create_simple_item,
                                      prepare_simple,
@@ -368,14 +368,14 @@ test_create_with_items (void)
   g_object_set_data_full (G_OBJECT (widget), "the-items", items, g_object_unref);
 
   source = create_source_model (1, 50);
-  selection = gtk_no_selection_new (G_LIST_MODEL (source));
-  gtk_list_item_manager_set_model (items, GTK_SELECTION_MODEL (selection));
+  selection = sit_no_selection_new (G_LIST_MODEL (source));
+  sit_list_item_manager_set_model (items, SIT_SELECTION_MODEL (selection));
   check_list_item_manager (items, widget, NULL, 0);
-  gtk_list_item_manager_set_model (items, GTK_SELECTION_MODEL (selection));
+  sit_list_item_manager_set_model (items, SIT_SELECTION_MODEL (selection));
   check_list_item_manager (items, widget, NULL, 0);
 
   g_object_unref (selection);
-  gtk_window_destroy (GTK_WINDOW (widget));
+  sit_window_destroy (SIT_WINDOW (widget));
 }
 
 #define N_TRACKERS 3
@@ -403,30 +403,30 @@ print_changes_cb (GListModel *model,
 static void
 test_exhaustive (void)
 {
-  GtkListItemTracker *trackers[N_TRACKERS];
+  SitListItemTracker *trackers[N_TRACKERS];
   GListStore *store;
-  GtkFlattenListModel *flatten;
-  GtkNoSelection *selection;
-  GtkListItemManager *items;
-  GtkWidget *widget;
+  SitFlattenListModel *flatten;
+  SitNoSelection *selection;
+  SitListItemManager *items;
+  SitWidget *widget;
   gsize i;
 
-  widget = gtk_window_new ();
-  items = gtk_list_item_manager_new (widget,
+  widget = sit_window_new ();
+  items = sit_list_item_manager_new (widget,
                                      split_simple,
                                      create_simple_item,
                                      prepare_simple,
                                      create_simple_header);
   for (i = 0; i < N_TRACKERS; i++)
-    trackers[i] = gtk_list_item_tracker_new (items);
+    trackers[i] = sit_list_item_tracker_new (items);
 
   g_object_set_data_full (G_OBJECT (widget), "the-items", items, g_object_unref);
 
   store = g_list_store_new (G_TYPE_OBJECT);
-  flatten = gtk_flatten_list_model_new (G_LIST_MODEL (store));
-  selection = gtk_no_selection_new (G_LIST_MODEL (flatten));
+  flatten = sit_flatten_list_model_new (G_LIST_MODEL (store));
+  selection = sit_no_selection_new (G_LIST_MODEL (flatten));
   g_signal_connect (selection, "items-changed", G_CALLBACK (print_changes_cb), NULL);
-  gtk_list_item_manager_set_model (items, GTK_SELECTION_MODEL (selection));
+  sit_list_item_manager_set_model (items, SIT_SELECTION_MODEL (selection));
 
   for (i = 0; i < N_RUNS; i++)
     {
@@ -467,7 +467,7 @@ test_exhaustive (void)
               guint n_after = g_test_rand_int_range (0, N_WIDGETS_PER_TRACKER / 2);
               if (g_test_verbose ())
                 g_test_message ("setting tracker %u to %u -%u + %u", tracker_id, pos, n_before, n_after);
-              gtk_list_item_tracker_set_position (items,
+              sit_list_item_tracker_set_position (items,
                                                   trackers [tracker_id],
                                                   pos,
                                                   n_before, n_after);
@@ -479,7 +479,7 @@ test_exhaustive (void)
             gboolean has_sections = g_test_rand_bit ();
             if (g_test_verbose ())
               g_test_message ("Setting has_sections to %s", has_sections ? "true" : "false");
-            gtk_list_item_manager_set_has_sections (items, has_sections);
+            sit_list_item_manager_set_has_sections (items, has_sections);
           }
           break;
 
@@ -501,7 +501,7 @@ test_exhaustive (void)
                 g_strv_builder_unref (builder);
 
                 j = g_test_rand_int_range (0, source_size + 1);
-                gtk_string_list_splice (GTK_STRING_LIST (source), j, 0, (const char * const *) inclusion);
+                sit_string_list_splice (SIT_STRING_LIST (source), j, 0, (const char * const *) inclusion);
                 g_strfreev (inclusion);
 
                 if (g_test_verbose ())
@@ -544,19 +544,19 @@ test_exhaustive (void)
   if (g_test_verbose ())
     g_test_message ("removing trackers");
   for (i = 0; i < N_TRACKERS; i++)
-    gtk_list_item_tracker_free (items, trackers[i]);
+    sit_list_item_tracker_free (items, trackers[i]);
   g_object_unref (selection);
   if (g_test_verbose ())
     print_list_item_manager_tiles (items);
   check_list_item_manager (items, widget, NULL, 0);
 
-  gtk_window_destroy (GTK_WINDOW (widget));
+  sit_window_destroy (SIT_WINDOW (widget));
 }
 
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/listitemmanager/create", test_create);
   g_test_add_func ("/listitemmanager/create_with_items", test_create_with_items);

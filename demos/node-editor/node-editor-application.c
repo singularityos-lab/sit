@@ -39,15 +39,15 @@ static const char *css =
 
 struct _NodeEditorApplication
 {
-  GtkApplication parent;
+  SitApplication parent;
 };
 
 struct _NodeEditorApplicationClass
 {
-  GtkApplicationClass parent_class;
+  SitApplicationClass parent_class;
 };
 
-G_DEFINE_TYPE(NodeEditorApplication, node_editor_application, GTK_TYPE_APPLICATION);
+G_DEFINE_TYPE(NodeEditorApplication, node_editor_application, SIT_TYPE_APPLICATION);
 
 static void
 node_editor_application_init (NodeEditorApplication *app)
@@ -59,16 +59,16 @@ activate_about (GSimpleAction *action,
                 GVariant      *parameter,
                 gpointer       user_data)
 {
-  GtkApplication *app = user_data;
+  SitApplication *app = user_data;
   char *version;
   GString *s;
   GskRenderer *gsk_renderer;
   const char *renderer;
   char *os_name;
   char *os_version;
-  GtkWidget *dialog;
+  SitWidget *dialog;
   GFile *logo_file;
-  GtkIconPaintable *logo;
+  SitIconPaintable *logo;
 
   os_name = g_get_os_info (G_OS_INFO_KEY_NAME);
   os_version = g_get_os_info (G_OS_INFO_KEY_VERSION_ID);
@@ -84,11 +84,11 @@ activate_about (GSimpleAction *action,
   g_string_append_printf (s, "\tPango\t%s\n",
                           pango_version_string ());
   g_string_append_printf (s, "\tGTK \t%d.%d.%d\n",
-                          gtk_get_major_version (),
-                          gtk_get_minor_version (),
-                          gtk_get_micro_version ());
+                          sit_get_major_version (),
+                          sit_get_minor_version (),
+                          sit_get_micro_version ());
 
-  gsk_renderer = gtk_native_get_renderer (GTK_NATIVE (gtk_application_get_active_window (app)));
+  gsk_renderer = sit_native_get_renderer (SIT_NATIVE (sit_application_get_active_window (app)));
   if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskVulkanRenderer") == 0)
     renderer = "Vulkan";
   else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskGLRenderer") == 0)
@@ -104,20 +104,20 @@ activate_about (GSimpleAction *action,
                              PACKAGE_VERSION,
                              g_strcmp0 (PROFILE, "devel") == 0 ? "-" : "",
                              g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "",
-                             gtk_get_major_version (),
-                             gtk_get_minor_version (),
-                             gtk_get_micro_version ());
+                             sit_get_major_version (),
+                             sit_get_minor_version (),
+                             sit_get_micro_version ());
 
-  logo_file = g_file_new_for_uri ("resource:///org/gtk/gtk4/node-editor/icons/apps/org.gtk.gtk4.NodeEditor.svg");
-  logo = gtk_icon_paintable_new_for_file (logo_file, 64, 1);
-  dialog = g_object_new (GTK_TYPE_ABOUT_DIALOG,
-                         "transient-for", gtk_application_get_active_window (app),
+  logo_file = g_file_new_for_uri ("resource:///org/sinty/sit/node-editor/icons/apps/org.sinty.sit.NodeEditor.svg");
+  logo = sit_icon_paintable_new_for_file (logo_file, 64, 1);
+  dialog = g_object_new (SIT_TYPE_ABOUT_DIALOG,
+                         "transient-for", sit_application_get_active_window (app),
                          "program-name", g_strcmp0 (PROFILE, "devel") == 0
                                          ? "GTK Node Editor (Development)"
                                          : "GTK Node Editor",
                          "version", version,
                          "copyright", "© 2019—2024 The GTK Team",
-                         "license-type", GTK_LICENSE_LGPL_2_1,
+                         "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
                          "comments", "Program to test GTK rendering",
                          "authors", (const char *[]){ "Benjamin Otte", "Timm Bäder", NULL},
@@ -128,13 +128,13 @@ activate_about (GSimpleAction *action,
   g_object_unref (logo);
   g_object_unref (logo_file);
 
-  gtk_about_dialog_add_credit_section (GTK_ABOUT_DIALOG (dialog),
+  sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
                                        "Artwork by", (const char *[]) { "Jakub Steiner", NULL });
-  gtk_about_dialog_add_credit_section (GTK_ABOUT_DIALOG (dialog),
+  sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
                                        "Maintained by", (const char *[]) { "The GTK Team", NULL });
 
 
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 
   g_string_free (s, TRUE);
   g_free (version);
@@ -155,7 +155,7 @@ activate_inspector (GSimpleAction *action,
                     GVariant      *parameter,
                     gpointer       user_data)
 {
-  gtk_window_set_interactive_debugging (TRUE);
+  sit_window_set_interactive_debugging (TRUE);
 }
 
 static void
@@ -163,26 +163,26 @@ activate_help (GSimpleAction *action,
                GVariant      *parameter,
                gpointer       user_data)
 {
-  GtkBuilder *builder;
-  GtkWidget *window;
-  GtkTextBuffer *buffer;
+  SitBuilder *builder;
+  SitWidget *window;
+  SitTextBuffer *buffer;
   GBytes *bytes;
   const char *text;
   gsize len;
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_resource (builder, "/org/gtk/gtk4/node-editor/help-window.ui", NULL);
-  window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-  buffer = GTK_TEXT_BUFFER (gtk_builder_get_object (builder, "buffer"));
+  builder = sit_builder_new ();
+  sit_builder_add_from_resource (builder, "/org/sinty/sit/node-editor/help-window.ui", NULL);
+  window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+  buffer = SIT_TEXT_BUFFER (sit_builder_get_object (builder, "buffer"));
 
-  bytes = g_resources_lookup_data ("/org/gtk/gtk4/node-editor/node-format.md",
+  bytes = g_resources_lookup_data ("/org/sinty/sit/node-editor/node-format.md",
                                    G_RESOURCE_LOOKUP_FLAGS_NONE,
                                    NULL);
   text = g_bytes_get_data (bytes, &len);
-  gtk_text_buffer_set_text (buffer, text, len);
+  sit_text_buffer_set_text (buffer, text, len);
   g_bytes_unref (bytes);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 
@@ -200,34 +200,34 @@ node_editor_application_startup (GApplication *app)
   const char *help_accels[2] = { "F1", NULL };
   const char *quit_accels[2] = { "<Ctrl>Q", NULL };
   const char *open_accels[2] = { "<Ctrl>O", NULL };
-  GtkCssProvider *provider;
+  SitCssProvider *provider;
 
   G_APPLICATION_CLASS (node_editor_application_parent_class)->startup (app);
 
   g_action_map_add_action_entries (G_ACTION_MAP (app),
                                    app_entries, G_N_ELEMENTS (app_entries),
                                    app);
-  gtk_application_set_accels_for_action (GTK_APPLICATION (app), "app.help", help_accels);
-  gtk_application_set_accels_for_action (GTK_APPLICATION (app), "app.quit", quit_accels);
-  gtk_application_set_accels_for_action (GTK_APPLICATION (app), "win.open", open_accels);
+  sit_application_set_accels_for_action (SIT_APPLICATION (app), "app.help", help_accels);
+  sit_application_set_accels_for_action (SIT_APPLICATION (app), "app.quit", quit_accels);
+  sit_application_set_accels_for_action (SIT_APPLICATION (app), "win.open", open_accels);
 
 
-  provider = gtk_css_provider_new ();
-  gtk_css_provider_load_from_string (provider, css);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+  provider = sit_css_provider_new ();
+  sit_css_provider_load_from_string (provider, css);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
 
 static NodeEditorWindow *
-create_window (GtkApplication *app)
+create_window (SitApplication *app)
 {
   NodeEditorWindow *win;
 
   win = node_editor_window_new (NODE_EDITOR_APPLICATION (app));
 
   if (g_strcmp0 (PROFILE, "devel") == 0)
-    gtk_widget_add_css_class (GTK_WIDGET (win), "devel");
+    sit_widget_add_css_class (SIT_WIDGET (win), "devel");
 
   return win;
 }
@@ -238,13 +238,13 @@ node_editor_application_activate (GApplication *app)
   GList *list;
   NodeEditorWindow *win;
 
-  list = gtk_application_get_windows (GTK_APPLICATION (app));
+  list = sit_application_get_windows (SIT_APPLICATION (app));
   if (list)
     win = list->data;
   else
-    win = create_window (GTK_APPLICATION (app));
+    win = create_window (SIT_APPLICATION (app));
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 static void
@@ -258,9 +258,9 @@ node_editor_application_open (GApplication  *app,
 
   for (i = 0; i < n_files; i++)
     {
-      win = create_window (GTK_APPLICATION (app));
+      win = create_window (SIT_APPLICATION (app));
       node_editor_window_load (win, files[i]);
-      gtk_window_present (GTK_WINDOW (win));
+      sit_window_present (SIT_WINDOW (win));
     }
 }
 
@@ -311,7 +311,7 @@ node_editor_application_new (void)
               g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "");
 
   app = g_object_new (NODE_EDITOR_APPLICATION_TYPE,
-                      "application-id", "org.gtk.gtk4.NodeEditor",
+                      "application-id", "org.sinty.sit.NodeEditor",
                       "flags", G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE,
                       "version", version,
                       NULL);

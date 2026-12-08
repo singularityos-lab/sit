@@ -5,10 +5,10 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-draw_text (GtkDrawingArea *da,
+draw_text (SitDrawingArea *da,
            cairo_t        *cr,
            int             width,
            int             height,
@@ -20,7 +20,7 @@ draw_text (GtkDrawingArea *da,
 
   cairo_save (cr);
 
-  layout = gtk_widget_create_pango_layout (GTK_WIDGET (da), "Pango power!\nPango power!\nPango power!");
+  layout = sit_widget_create_pango_layout (SIT_WIDGET (da), "Pango power!\nPango power!\nPango power!");
   desc = pango_font_description_from_string ("sans bold 34");
   pango_layout_set_font_description (layout, desc);
   pango_font_description_free (desc);
@@ -51,30 +51,30 @@ draw_text (GtkDrawingArea *da,
   cairo_restore (cr);
 }
 
-GtkWidget *
-do_textmask (GtkWidget *do_widget)
+SitWidget *
+do_textmask (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
-  static GtkWidget *da;
+  static SitWidget *window = NULL;
+  static SitWidget *da;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_resizable (GTK_WINDOW (window), TRUE);
-      gtk_widget_set_size_request (window, 400, 240);
-      gtk_window_set_title (GTK_WINDOW (window), "Text Mask");
+      window = sit_window_new ();
+      sit_window_set_resizable (SIT_WINDOW (window), TRUE);
+      sit_widget_set_size_request (window, 400, 240);
+      sit_window_set_title (SIT_WINDOW (window), "Text Mask");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      da = gtk_drawing_area_new ();
+      da = sit_drawing_area_new ();
 
-      gtk_window_set_child (GTK_WINDOW (window), da);
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (da), draw_text, NULL, NULL);
+      sit_window_set_child (SIT_WINDOW (window), da);
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (da), draw_text, NULL, NULL);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

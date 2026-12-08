@@ -1,15 +1,15 @@
 <interface>
-  <template class="ShapeEditor" parent="GtkWidget">
+  <template class="ShapeEditor" parent="SitWidget">
     <child>
-      <object class="GtkGrid" id="grid">
+      <object class="SitGrid" id="grid">
         <child>
-          <object class="GtkExpander" id="expander">
+          <object class="SitExpander" id="expander">
             <property name="hexpand">1</property>
             <property name="valign">center</property>
             <property name="label-widget">
-              <object class="GtkBox">
+              <object class="SitBox">
                 <child>
-                  <object class="GtkImage">
+                  <object class="SitImage">
                     <property name="pixel-size">20</property>
                     <property name="paintable" bind-source="ShapeEditor" bind-property="path-image"/>
                     <accessibility>
@@ -18,17 +18,17 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkEditableLabel" id="id_label">
+                  <object class="SitEditableLabel" id="id_label">
                     <property name="hexpand">1</property>
                     <property name="xalign">0</property>
                     <signal name="notify::text" handler="id_changed" swapped="yes"/>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <style><class name="tight"/></style>
                     <child>
-                      <object class="GtkButton">
+                      <object class="SitButton">
                         <style>
                           <class name="circular"/>
                           <class name="small"/>
@@ -37,9 +37,9 @@
                         <property name="has-frame">0</property>
                         <property name="tooltip-text" translatable="yes">Duplicate path</property>
                         <property name="child">
-                          <object class="GtkImage">
+                          <object class="SitImage">
                             <property name="paintable">
-                              <object class="GtkIconPaintable">
+                              <object class="SitIconPaintable">
                                 <property name="file">resource:///org/gtk/Shaper/plus-symbolic.svg</property>
                               </object>
                             </property>
@@ -49,7 +49,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton" id="move_down">
+                      <object class="SitButton" id="move_down">
                         <style>
                           <class name="circular"/>
                           <class name="small"/>
@@ -58,9 +58,9 @@
                         <property name="has-frame">0</property>
                         <property name="tooltip-text" translatable="yes">Move path down</property>
                         <property name="child">
-                          <object class="GtkImage">
+                          <object class="SitImage">
                             <property name="paintable">
-                              <object class="GtkIconPaintable">
+                              <object class="SitIconPaintable">
                                 <property name="file">resource:///org/gtk/libgtk/icons/go-down-symbolic.svg</property>
                               </object>
                             </property>
@@ -70,7 +70,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="SitButton">
                         <style>
                           <class name="circular"/>
                           <class name="small"/>
@@ -79,9 +79,9 @@
                         <property name="has-frame">0</property>
                         <property name="tooltip-text" translatable="yes">Delete path</property>
                         <property name="child">
-                          <object class="GtkImage">
+                          <object class="SitImage">
                             <property name="paintable">
-                              <object class="GtkIconPaintable">
+                              <object class="SitIconPaintable">
                                 <property name="file">resource:///org/gtk/libgtk/icons/user-trash-symbolic.svg</property>
                               </object>
                             </property>
@@ -103,13 +103,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="shape_expander">
+          <object class="SitExpander" id="shape_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel" id="shape_label">
+              <object class="SitLabel" id="shape_label">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Shape</property>
@@ -125,11 +125,11 @@
         </child>
 
         <child>
-          <object class="GtkDropDown" id="shape_dropdown">
+          <object class="SitDropDown" id="shape_dropdown">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="notify::selected" handler="shape_changed" swapped="yes"/>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>Line</item>
                   <item>Rectangle</item>
@@ -150,7 +150,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="line_start_label">
+          <object class="SitLabel" id="line_start_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -170,7 +170,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -184,13 +184,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="line_x1">
+              <object class="SitEntry" id="line_x1">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="line_y1">
+              <object class="SitEntry" id="line_y1">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -199,7 +199,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="line_end_label">
+          <object class="SitLabel" id="line_end_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -219,7 +219,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -233,13 +233,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="line_x2">
+              <object class="SitEntry" id="line_x2">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="line_y2">
+              <object class="SitEntry" id="line_y2">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -248,7 +248,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="rect_origin_label">
+          <object class="SitLabel" id="rect_origin_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -268,7 +268,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -282,13 +282,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="rect_x">
+              <object class="SitEntry" id="rect_x">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="rect_y">
+              <object class="SitEntry" id="rect_y">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -297,7 +297,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="rect_size_label">
+          <object class="SitLabel" id="rect_size_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -317,7 +317,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -331,13 +331,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="rect_width">
+              <object class="SitEntry" id="rect_width">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="rect_height">
+              <object class="SitEntry" id="rect_height">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -346,7 +346,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="rect_radius_label">
+          <object class="SitLabel" id="rect_radius_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -366,7 +366,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -380,13 +380,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="rect_rx">
+              <object class="SitEntry" id="rect_rx">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="rect_ry">
+              <object class="SitEntry" id="rect_ry">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -395,7 +395,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="circle_center_label">
+          <object class="SitLabel" id="circle_center_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -415,7 +415,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -429,13 +429,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="circle_cx">
+              <object class="SitEntry" id="circle_cx">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="circle_cy">
+              <object class="SitEntry" id="circle_cy">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -444,7 +444,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="circle_radius_label">
+          <object class="SitLabel" id="circle_radius_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -464,7 +464,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkEntry" id="circle_r">
+          <object class="SitEntry" id="circle_r">
             <property name="text">0</property>
             <signal name="activate" handler="shape_changed" swapped="yes"/>
             <binding name="visible">
@@ -483,7 +483,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="ellipse_center_label">
+          <object class="SitLabel" id="ellipse_center_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -503,7 +503,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -517,13 +517,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="ellipse_cx">
+              <object class="SitEntry" id="ellipse_cx">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="ellipse_cy">
+              <object class="SitEntry" id="ellipse_cy">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -532,7 +532,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="ellipse_radius_label">
+          <object class="SitLabel" id="ellipse_radius_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -552,7 +552,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -566,13 +566,13 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkEntry" id="ellipse_rx">
+              <object class="SitEntry" id="ellipse_rx">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkEntry" id="ellipse_ry">
+              <object class="SitEntry" id="ellipse_ry">
                 <property name="text">0</property>
                 <signal name="activate" handler="shape_changed" swapped="yes"/>
               </object>
@@ -581,7 +581,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="poly_label">
+          <object class="SitLabel" id="poly_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_one_of_two">
                 <lookup name="expanded">expander</lookup>
@@ -602,7 +602,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_one_of_two">
                 <lookup name="expanded">expander</lookup>
@@ -617,25 +617,25 @@
               <property name="column">1</property>
             </layout>
             <child>
-              <object class="GtkBox" id="polyline_box">
+              <object class="SitBox" id="polyline_box">
                 <property name="orientation">vertical</property>
                 <child>
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <style><class name="linked"/></style>
                     <child>
-                      <object class="GtkEntry">
+                      <object class="SitEntry">
                         <property name="text">0</property>
                         <signal name="activate" handler="shape_changed" swapped="yes"/>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkEntry">
+                      <object class="SitEntry">
                         <property name="text">0</property>
                         <signal name="activate" handler="shape_changed" swapped="yes"/>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkButton">
+                      <object class="SitButton">
                         <property name="icon-name">user-trash-symbolic</property>
                         <signal name="clicked" handler="delete_row" swapped="no"/>
                       </object>
@@ -645,7 +645,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="valign">start</property>
                 <property name="icon-name">list-add-symbolic</property>
                 <signal name="clicked" handler="add_row" swapped="yes"/>
@@ -654,7 +654,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="path_label">
+          <object class="SitLabel" id="path_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -692,7 +692,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="origin_label">
+          <object class="SitLabel" id="origin_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_unequal">
                 <lookup name="expanded">expander</lookup>
@@ -712,7 +712,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkScale" id="origin">
+          <object class="SitScale" id="origin">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_unequal">
                 <lookup name="expanded">expander</lookup>
@@ -723,7 +723,7 @@
             </binding>
             <signal name="value-changed" handler="origin_changed" swapped="yes"/>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">1</property>
                 <property name="step-increment">0.1</property>
@@ -742,7 +742,7 @@
         </child>
 
         <child>
-          <object class="GtkBox" id="children">
+          <object class="SitBox" id="children">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool_and_uint_equal">
                 <lookup name="expanded">expander</lookup>
@@ -762,13 +762,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="transition_expander">
+          <object class="SitExpander" id="transition_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Transition</property>
@@ -783,11 +783,11 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="transition_type">
+          <object class="SitDropDown" id="transition_type">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="notify::selected" handler="transition_changed" swapped="yes"/>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>None</item>
                   <item>Animate</item>
@@ -804,7 +804,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="transition_duration_label">
+          <object class="SitLabel" id="transition_duration_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -822,7 +822,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="transition_duration">
+          <object class="SitSpinButton" id="transition_duration">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -831,7 +831,7 @@
             </binding>
             <signal name="value-changed" handler="transition_changed" swapped="yes"/>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">3000</property>
                 <property name="step-increment">1</property>
@@ -847,7 +847,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="transition_delay_label">
+          <object class="SitLabel" id="transition_delay_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -865,7 +865,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="transition_delay">
+          <object class="SitSpinButton" id="transition_delay">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -874,7 +874,7 @@
             </binding>
             <signal name="value-changed" handler="transition_changed" swapped="yes"/>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">-3000</property>
                 <property name="upper">3000</property>
                 <property name="step-increment">1</property>
@@ -890,7 +890,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="transition_easing_label">
+          <object class="SitLabel" id="transition_easing_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -908,7 +908,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -917,12 +917,12 @@
             </binding>
             <property name="hexpand">0</property>
             <child>
-              <object class="GtkDropDown" id="transition_easing">
+              <object class="SitDropDown" id="transition_easing">
                 <property name="valign">center</property>
                 <property name="hexpand">1</property>
                 <signal name="notify::selected" handler="transition_changed" swapped="yes"/>
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Linear</item>
                       <item>Ease-in-out</item>
@@ -935,7 +935,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton">
+              <object class="SitMenuButton">
                 <property name="sensitive">0</property>
                 <property name="valign">center</property>
                 <property name="child">
@@ -955,13 +955,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="animation_expander">
+          <object class="SitExpander" id="animation_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel" id="animation_label">
+              <object class="SitLabel" id="animation_label">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Animation</property>
@@ -976,11 +976,11 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="animation_direction">
+          <object class="SitDropDown" id="animation_direction">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="notify::selected" handler="animation_changed" swapped="yes"/>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>None</item>
                   <item>Normal</item>
@@ -1003,7 +1003,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="animation_duration_label">
+          <object class="SitLabel" id="animation_duration_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1021,7 +1021,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="animation_duration">
+          <object class="SitSpinButton" id="animation_duration">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1030,7 +1030,7 @@
             </binding>
             <signal name="value-changed" handler="animation_changed" swapped="yes"/>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">3000</property>
                 <property name="step-increment">1</property>
@@ -1046,7 +1046,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="animation_repeat_label">
+          <object class="SitLabel" id="animation_repeat_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1064,7 +1064,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1072,7 +1072,7 @@
               </closure>
             </binding>
             <child>
-              <object class="GtkCheckButton" id="infty_check">
+              <object class="SitCheckButton" id="infty_check">
                 <property name="label">∞</property>
                 <accessibility>
                   <property name="label" translatable="yes">Repeat forever</property>
@@ -1081,11 +1081,11 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="animation_repeat">
+              <object class="SitSpinButton" id="animation_repeat">
                 <property name="sensitive" bind-source="infty_check" bind-property="active" bind-flags="sync-create | invert-boolean"/>
                 <signal name="value-changed" handler="animation_changed" swapped="yes"/>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">0</property>
                     <property name="upper">3.402823e+38</property>
                     <property name="step-increment">0.5</property>
@@ -1102,7 +1102,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="animation_easing_label">
+          <object class="SitLabel" id="animation_easing_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1120,7 +1120,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1129,12 +1129,12 @@
             </binding>
             <property name="hexpand">0</property>
             <child>
-              <object class="GtkDropDown" id="animation_easing">
+              <object class="SitDropDown" id="animation_easing">
                 <property name="valign">center</property>
                 <property name="hexpand">1</property>
                 <signal name="notify::selected" handler="animation_changed" swapped="yes"/>
                 <property name="model">
-                  <object class="GtkStringList">
+                  <object class="SitStringList">
                     <items>
                       <item>Linear</item>
                       <item>Ease-in-out</item>
@@ -1147,7 +1147,7 @@
               </object>
             </child>
             <child>
-              <object class="GtkMenuButton">
+              <object class="SitMenuButton">
                 <property name="valign">center</property>
                 <property name="child">
                   <object class="MiniGraph" id="mini_graph">
@@ -1166,7 +1166,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="animation_segment_label">
+          <object class="SitLabel" id="animation_segment_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1184,7 +1184,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="animation_segment">
+          <object class="SitSpinButton" id="animation_segment">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1193,7 +1193,7 @@
             </binding>
             <signal name="value-changed" handler="animation_changed" swapped="yes"/>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">1</property>
                 <property name="step-increment">0.1</property>
@@ -1209,13 +1209,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="attach_expander">
+          <object class="SitExpander" id="attach_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel" id="attach_to_label">
+              <object class="SitLabel" id="attach_to_label">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Attach</property>
@@ -1230,7 +1230,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="attach_to">
+          <object class="SitDropDown" id="attach_to">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="notify::selected" handler="attach_changed" swapped="yes"/>
             <layout>
@@ -1241,7 +1241,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="attach_at_label">
+          <object class="SitLabel" id="attach_at_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1259,7 +1259,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkScale" id="attach_at">
+          <object class="SitScale" id="attach_at">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1267,7 +1267,7 @@
               </closure>
             </binding>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">1</property>
                 <property name="step-increment">0.1</property>
@@ -1287,7 +1287,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="clip_path_label">
+          <object class="SitLabel" id="clip_path_label">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="label" translatable="yes">_Clip Path</property>
             <property name="use-underline">1</property>
@@ -1311,13 +1311,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="transform_expander">
+          <object class="SitExpander" id="transform_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel" id="transform_label">
+              <object class="SitLabel" id="transform_label">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Transform</property>
@@ -1332,16 +1332,16 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <child>
-              <object class="GtkEntry" id="transform">
+              <object class="SitEntry" id="transform">
                 <property name="hexpand">1</property>
                 <signal name="activate" handler="transform_changed" swapped="yes"/>
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <binding name="visible">
                   <closure type="gboolean" function="bool_and_bool">
                     <lookup name="expanded">expander</lookup>
@@ -1365,7 +1365,7 @@
         </child>
 
         <child>
-          <object class="GtkBox" id="transform_box">
+          <object class="SitBox" id="transform_box">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1381,7 +1381,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="filter_label">
+          <object class="SitLabel" id="filter_label">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">1</property>
             <property name="xalign">1</property>
@@ -1395,7 +1395,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkEntry" id="filter">
+          <object class="SitEntry" id="filter">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="activate" handler="filter_changed" swapped="yes"/>
             <layout>
@@ -1406,7 +1406,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="opacity_label">
+          <object class="SitLabel" id="opacity_label">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">1</property>
             <property name="xalign">1</property>
@@ -1432,7 +1432,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="paint_order_label">
+          <object class="SitLabel" id="paint_order_label">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">1</property>
             <property name="xalign">1</property>
@@ -1447,11 +1447,11 @@
         </child>
 
         <child>
-          <object class="GtkDropDown" id="paint_order">
+          <object class="SitDropDown" id="paint_order">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <signal name="notify::selected" handler="paint_order_changed" swapped="yes"/>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>Fill, Stroke, Markers</item>
                   <item>Fill, Markers, Stroke</item>
@@ -1470,13 +1470,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="fill_expander">
+          <object class="SitExpander" id="fill_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel" id="fill_label">
+              <object class="SitLabel" id="fill_label">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Fill</property>
@@ -1504,7 +1504,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="fill_rule_label">
+          <object class="SitLabel" id="fill_rule_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1522,7 +1522,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="fill_rule">
+          <object class="SitDropDown" id="fill_rule">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1530,7 +1530,7 @@
               </closure>
             </binding>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>Winding</item>
                   <item>Even-Odd</item>
@@ -1546,13 +1546,13 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="stroke_expander">
+          <object class="SitExpander" id="stroke_expander">
             <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
             <property name="hexpand">0</property>
             <property name="valign">center</property>
             <property name="margin-start">10</property>
             <property name="label-widget">
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Stroke</property>
@@ -1580,7 +1580,7 @@
         </child>
 
         <child>
-          <object class="GtkExpander" id="width_expander">
+          <object class="SitExpander" id="width_expander">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1591,7 +1591,7 @@
             <property name="valign">center</property>
             <property name="margin-start">20</property>
             <property name="label-widget">
-              <object class="GtkLabel">
+              <object class="SitLabel">
                 <property name="hexpand">1</property>
                 <property name="xalign">1</property>
                 <property name="label" translatable="yes">_Width</property>
@@ -1607,7 +1607,7 @@
         </child>
 
         <child>
-          <object class="GtkSpinButton" id="line_width">
+          <object class="SitSpinButton" id="line_width">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_and">
                 <lookup name="expanded">expander</lookup>
@@ -1617,7 +1617,7 @@
             <property name="numeric">1</property>
             <property name="digits">2</property>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">25</property>
                 <property name="value">2</property>
@@ -1635,7 +1635,7 @@
 
 
         <child>
-          <object class="GtkLabel" id="line_min_label">
+          <object class="SitLabel" id="line_min_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_and">
                 <lookup name="expanded">expander</lookup>
@@ -1655,7 +1655,7 @@
         </child>
 
         <child>
-          <object class="GtkSpinButton" id="min_width">
+          <object class="SitSpinButton" id="min_width">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_and">
                 <lookup name="expanded">expander</lookup>
@@ -1666,7 +1666,7 @@
             <property name="numeric">1</property>
             <property name="digits">2</property>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">25</property>
                 <property name="value">2</property>
@@ -1683,7 +1683,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="line_max_label">
+          <object class="SitLabel" id="line_max_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_and">
                 <lookup name="expanded">expander</lookup>
@@ -1703,7 +1703,7 @@
         </child>
 
         <child>
-          <object class="GtkSpinButton" id="max_width">
+          <object class="SitSpinButton" id="max_width">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_and">
                 <lookup name="expanded">expander</lookup>
@@ -1714,7 +1714,7 @@
             <property name="numeric">1</property>
             <property name="digits">2</property>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">25</property>
                 <property name="value">2</property>
@@ -1731,7 +1731,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="line_join_label">
+          <object class="SitLabel" id="line_join_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1749,7 +1749,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="line_join">
+          <object class="SitDropDown" id="line_join">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1757,7 +1757,7 @@
               </closure>
             </binding>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>Miter</item>
                   <item>Round</item>
@@ -1774,7 +1774,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="line_cap_label">
+          <object class="SitLabel" id="line_cap_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1792,7 +1792,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkDropDown" id="line_cap">
+          <object class="SitDropDown" id="line_cap">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1800,7 +1800,7 @@
               </closure>
             </binding>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>Butt</item>
                   <item>Round</item>
@@ -1817,7 +1817,7 @@
         </child>
 
         <child>
-          <object class="GtkLabel" id="miter_limit_label">
+          <object class="SitLabel" id="miter_limit_label">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1835,7 +1835,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkScale" id="miter_limit">
+          <object class="SitScale" id="miter_limit">
             <binding name="visible">
               <closure type="gboolean" function="bool_and_bool">
                 <lookup name="expanded">expander</lookup>
@@ -1843,7 +1843,7 @@
               </closure>
             </binding>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">0</property>
                 <property name="upper">25</property>
                 <property name="value">4</property>
@@ -1862,7 +1862,7 @@
       </object>
     </child>
   </template>
-  <object class="GtkSizeGroup" id="sg">
+  <object class="SitSizeGroup" id="sg">
     <widgets>
       <widget name="shape_expander"/>
       <widget name="line_start_label"/>

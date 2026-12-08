@@ -1,4 +1,4 @@
-/* GtkSorter tests.
+/* SitSorter tests.
  *
  * Copyright (C) 2019, Red Hat, Inc.
  * Authors: Benjamin Otte <otte@gnome.org>
@@ -20,7 +20,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 
@@ -38,13 +38,13 @@ get_with_parents (GObject *object)
   if (object == NULL)
     return 0;
 
-  if (GTK_IS_TREE_LIST_ROW (object))
+  if (SIT_IS_TREE_LIST_ROW (object))
     {
-      GtkTreeListRow *r;
+      SitTreeListRow *r;
 
-      r = GTK_TREE_LIST_ROW (object);
-      object = gtk_tree_list_row_get_item (r);
-      number = 10 * get_with_parents (G_OBJECT (gtk_tree_list_row_get_parent (r)));
+      r = SIT_TREE_LIST_ROW (object);
+      object = sit_tree_list_row_get_item (r);
+      number = 10 * get_with_parents (G_OBJECT (sit_tree_list_row_get_parent (r)));
       g_object_unref (r);
     }
   else
@@ -158,7 +158,7 @@ new_child_model (gpointer item,
 static GListModel *
 new_model (guint size)
 {
-  return G_LIST_MODEL (gtk_tree_list_model_new (G_LIST_MODEL (new_store (1, size, 1)),
+  return G_LIST_MODEL (sit_tree_list_model_new (G_LIST_MODEL (new_store (1, size, 1)),
                                                 FALSE,
                                                 TRUE,
                                                 new_child_model,
@@ -169,36 +169,36 @@ static void
 test_simple (void)
 {
   GListModel *model;
-  GtkSortListModel *sort;
-  GtkSorter *sorter;
+  SitSortListModel *sort;
+  SitSorter *sorter;
 
   model = new_model (3);
   assert_model (model, "1 2 21 3 31 32 321");
 
-  sorter = GTK_SORTER (gtk_tree_list_row_sorter_new (NULL));
-  sort = gtk_sort_list_model_new (model, sorter);
+  sorter = SIT_SORTER (sit_tree_list_row_sorter_new (NULL));
+  sort = sit_sort_list_model_new (model, sorter);
   assert_model (sort, "1 2 21 3 31 32 321");
 
   g_object_unref (sort);
 }
 
-static GtkSorter *
+static SitSorter *
 new_numeric_sorter (void)
 {
-  return GTK_SORTER (gtk_numeric_sorter_new (gtk_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL, (GCallback)get_number, NULL, NULL)));
+  return SIT_SORTER (sit_numeric_sorter_new (sit_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL, (GCallback)get_number, NULL, NULL)));
 }
 
 static void
 test_compare_total_order (void)
 {
   GListModel *model;
-  GtkSorter *sorter;
+  SitSorter *sorter;
   guint i, j, n;
 
   model = new_model (3);
   assert_model (model, "1 2 21 3 31 32 321");
 
-  sorter = GTK_SORTER (gtk_tree_list_row_sorter_new (new_numeric_sorter ()));
+  sorter = SIT_SORTER (sit_tree_list_row_sorter_new (new_numeric_sorter ()));
 
   n = g_list_model_get_n_items (model);
   for (i = 0; i < n; i++)
@@ -208,7 +208,7 @@ test_compare_total_order (void)
         {
           gpointer item2 = g_list_model_get_item (model, j);
 
-          g_assert_cmpint (gtk_sorter_compare (sorter, item1, item2), ==, gtk_ordering_from_cmpfunc ((int) i - j));
+          g_assert_cmpint (sit_sorter_compare (sorter, item1, item2), ==, sit_ordering_from_cmpfunc ((int) i - j));
           g_object_unref (item2);
         }
       g_object_unref (item1);
@@ -222,13 +222,13 @@ static void
 test_compare_no_order (void)
 {
   GListModel *model;
-  GtkSorter *sorter;
+  SitSorter *sorter;
   guint i, j, n;
 
   model = new_model (3);
   assert_model (model, "1 2 21 3 31 32 321");
 
-  sorter = GTK_SORTER (gtk_tree_list_row_sorter_new (NULL));
+  sorter = SIT_SORTER (sit_tree_list_row_sorter_new (NULL));
 
   n = g_list_model_get_n_items (model);
   for (i = 0; i < n; i++)
@@ -238,7 +238,7 @@ test_compare_no_order (void)
         {
           gpointer item2 = g_list_model_get_item (model, j);
 
-          g_assert_cmpint (gtk_sorter_compare (sorter, item1, item2), ==, gtk_ordering_from_cmpfunc ((int) i - j));
+          g_assert_cmpint (sit_sorter_compare (sorter, item1, item2), ==, sit_ordering_from_cmpfunc ((int) i - j));
           g_object_unref (item2);
         }
       g_object_unref (item1);

@@ -60,9 +60,9 @@ value `window-submenu`:
 By default, GTK applications use common window decorators (close/minimize/maximize) on all platforms.
 They show as grey rounded buttons on the top-right corner of the window.
 
-Since GTK 4.18, [`GtkHeaderBar`](class.HeaderBar.html) has the option to use native window controls.
+Since GTK 4.18, [`SitHeaderBar`](class.HeaderBar.html) has the option to use native window controls.
 The controls are positioned in their normal place: the top-left corner.
-This feature can be enabled by setting the property [`use-native-controls`](property.HeaderBar.use-native-controls.html) to `TRUE` on a `GtkHeaderBar`.
+This feature can be enabled by setting the property [`use-native-controls`](property.HeaderBar.use-native-controls.html) to `TRUE` on a `SitHeaderBar`.
 The property [`decoration-layout`](property.HeaderBar.decoration-layout.html) can be used to
 enable/disable buttons.
 

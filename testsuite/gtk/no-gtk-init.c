@@ -15,10 +15,10 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <locale.h>
 
-/* This test tests functions that are supposed to work without calling gtk_init()
+/* This test tests functions that are supposed to work without calling sit_init()
  * or gdk_init().
  */
 
@@ -47,7 +47,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  /* Keep in sync with gtk_test_init() */
+  /* Keep in sync with sit_test_init() */
   (g_test_init) (&argc, &argv, NULL);
   setlocale (LC_ALL, "C");
 

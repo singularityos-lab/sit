@@ -1,12 +1,12 @@
 /* Drawing Area
- * #Keywords: GtkDrawingArea
+ * #Keywords: SitDrawingArea
  *
- * GtkDrawingArea is a blank area where you can draw custom displays
+ * SitDrawingArea is a blank area where you can draw custom displays
  * of various kinds.
  *
  * This demo has two drawing areas. The checkerboard area shows
  * how you can just draw something; all you have to do is set a function
- * via gtk_drawing_area_set_draw_func(), as shown here.
+ * via sit_drawing_area_set_draw_func(), as shown here.
  *
  * The "scribble" area is a bit more advanced, and shows how to handle
  * events such as button presses and mouse motion. Click the mouse
@@ -14,15 +14,15 @@
  * to clear the area.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 /* Pixmap for scribble area, to store current scribbles */
 static cairo_surface_t *surface = NULL;
 
 /* Create a new surface of the appropriate size to store our scribbles */
 static void
-create_surface (GtkWidget *widget)
+create_surface (SitWidget *widget)
 {
   cairo_t *cr;
 
@@ -30,8 +30,8 @@ create_surface (GtkWidget *widget)
     cairo_surface_destroy (surface);
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
-                                        gtk_widget_get_width (widget),
-                                        gtk_widget_get_height (widget));
+                                        sit_widget_get_width (widget),
+                                        sit_widget_get_height (widget));
 
   /* Initialize the surface to white */
   cr = cairo_create (surface);
@@ -43,7 +43,7 @@ create_surface (GtkWidget *widget)
 }
 
 static void
-scribble_resize (GtkWidget *widget,
+scribble_resize (SitWidget *widget,
                  int        width,
                  int        height)
 {
@@ -52,7 +52,7 @@ scribble_resize (GtkWidget *widget,
 
 /* Redraw the screen from the surface */
 static void
-scribble_draw (GtkDrawingArea *da,
+scribble_draw (SitDrawingArea *da,
                cairo_t        *cr,
                int             width,
                int             height,
@@ -64,15 +64,15 @@ scribble_draw (GtkDrawingArea *da,
 
 /* Draw a rectangle on the screen */
 static void
-draw_brush (GtkWidget *widget,
+draw_brush (SitWidget *widget,
             double     x,
             double     y)
 {
   cairo_t *cr;
 
   if (surface == NULL ||
-      cairo_image_surface_get_width (surface) != gtk_widget_get_width (widget) ||
-      cairo_image_surface_get_height (surface) != gtk_widget_get_height (widget))
+      cairo_image_surface_get_width (surface) != sit_widget_get_width (widget) ||
+      cairo_image_surface_get_height (surface) != sit_widget_get_height (widget))
     create_surface (widget);
 
   /* Paint to the surface, where we store our state */
@@ -87,17 +87,17 @@ draw_brush (GtkWidget *widget,
 
   cairo_destroy (cr);
 
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 }
 
 static double start_x;
 static double start_y;
 
 static void
-drag_begin (GtkGestureDrag *gesture,
+drag_begin (SitGestureDrag *gesture,
             double          x,
             double          y,
-            GtkWidget      *area)
+            SitWidget      *area)
 {
   start_x = x;
   start_y = y;
@@ -107,19 +107,19 @@ drag_begin (GtkGestureDrag *gesture,
 }
 
 static void
-drag_update (GtkGestureDrag *gesture,
+drag_update (SitGestureDrag *gesture,
              double          x,
              double          y,
-             GtkWidget      *area)
+             SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
 
 static void
-drag_end (GtkGestureDrag *gesture,
+drag_end (SitGestureDrag *gesture,
           double          x,
           double          y,
-          GtkWidget      *area)
+          SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
@@ -215,7 +215,7 @@ draw_3circles (cairo_t *cr,
 }
 
 static void
-groups_draw (GtkDrawingArea *darea,
+groups_draw (SitDrawingArea *darea,
              cairo_t        *cr,
              int             width,
              int             height,
@@ -295,86 +295,86 @@ close_window (void)
   surface = NULL;
 }
 
-GtkWidget *
-do_drawingarea (GtkWidget *do_widget)
+SitWidget *
+do_drawingarea (SitWidget *do_widget)
 {
-  GtkWidget *frame;
-  GtkWidget *vbox;
-  GtkWidget *da;
-  GtkWidget *label;
-  GtkGesture *drag;
+  SitWidget *frame;
+  SitWidget *vbox;
+  SitWidget *da;
+  SitWidget *label;
+  SitGesture *drag;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Drawing Area");
-      gtk_window_set_default_size (GTK_WINDOW (window), 250, -1);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Drawing Area");
+      sit_window_set_default_size (SIT_WINDOW (window), 250, -1);
 
       g_signal_connect (window, "destroy",
                         G_CALLBACK (close_window), NULL);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 8);
-      gtk_widget_set_margin_start (vbox, 16);
-      gtk_widget_set_margin_end (vbox, 16);
-      gtk_widget_set_margin_top (vbox, 16);
-      gtk_widget_set_margin_bottom (vbox, 16);
-      gtk_window_set_child (GTK_WINDOW (window), vbox);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 8);
+      sit_widget_set_margin_start (vbox, 16);
+      sit_widget_set_margin_end (vbox, 16);
+      sit_widget_set_margin_top (vbox, 16);
+      sit_widget_set_margin_bottom (vbox, 16);
+      sit_window_set_child (SIT_WINDOW (window), vbox);
 
       /*
        * Create the groups area
        */
-      label = gtk_label_new ("Knockout groups");
-      gtk_widget_add_css_class (label, "heading");
-      gtk_box_append (GTK_BOX (vbox), label);
+      label = sit_label_new ("Knockout groups");
+      sit_widget_add_css_class (label, "heading");
+      sit_box_append (SIT_BOX (vbox), label);
 
-      frame = gtk_frame_new (NULL);
-      gtk_widget_set_vexpand (frame, TRUE);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new (NULL);
+      sit_widget_set_vexpand (frame, TRUE);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      da = g_object_new (GTK_TYPE_DRAWING_AREA,
-                         "accessible-role", GTK_ACCESSIBLE_ROLE_IMG,
+      da = g_object_new (SIT_TYPE_DRAWING_AREA,
+                         "accessible-role", SIT_ACCESSIBLE_ROLE_IMG,
                          NULL);
-      gtk_frame_set_child (GTK_FRAME (frame), da);
-      gtk_accessible_update_relation (GTK_ACCESSIBLE (da),
-                                      GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+      sit_frame_set_child (SIT_FRAME (frame), da);
+      sit_accessible_update_relation (SIT_ACCESSIBLE (da),
+                                      SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                       -1);
 
-      gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (da), 100);
-      gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (da), 100);
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (da), groups_draw, NULL, NULL);
+      sit_drawing_area_set_content_width (SIT_DRAWING_AREA (da), 100);
+      sit_drawing_area_set_content_height (SIT_DRAWING_AREA (da), 100);
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (da), groups_draw, NULL, NULL);
 
       /*
        * Create the scribble area
        */
 
-      label = gtk_label_new ("Scribble area");
-      gtk_widget_add_css_class (label, "heading");
-      gtk_box_append (GTK_BOX (vbox), label);
+      label = sit_label_new ("Scribble area");
+      sit_widget_add_css_class (label, "heading");
+      sit_box_append (SIT_BOX (vbox), label);
 
-      frame = gtk_frame_new (NULL);
-      gtk_widget_set_vexpand (frame, TRUE);
-      gtk_box_append (GTK_BOX (vbox), frame);
+      frame = sit_frame_new (NULL);
+      sit_widget_set_vexpand (frame, TRUE);
+      sit_box_append (SIT_BOX (vbox), frame);
 
-      da = g_object_new (GTK_TYPE_DRAWING_AREA,
-                         "accessible-role", GTK_ACCESSIBLE_ROLE_IMG,
+      da = g_object_new (SIT_TYPE_DRAWING_AREA,
+                         "accessible-role", SIT_ACCESSIBLE_ROLE_IMG,
                          NULL);
-      gtk_frame_set_child (GTK_FRAME (frame), da);
-      gtk_accessible_update_relation (GTK_ACCESSIBLE (da),
-                                      GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+      sit_frame_set_child (SIT_FRAME (frame), da);
+      sit_accessible_update_relation (SIT_ACCESSIBLE (da),
+                                      SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                       -1);
 
-      gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (da), 100);
-      gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (da), 100);
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (da), scribble_draw, NULL, NULL);
+      sit_drawing_area_set_content_width (SIT_DRAWING_AREA (da), 100);
+      sit_drawing_area_set_content_height (SIT_DRAWING_AREA (da), 100);
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (da), scribble_draw, NULL, NULL);
 
       g_signal_connect (da, "resize",
                         G_CALLBACK (scribble_resize), NULL);
 
-      drag = gtk_gesture_drag_new ();
-      gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (drag), 0);
-      gtk_widget_add_controller (da, GTK_EVENT_CONTROLLER (drag));
+      drag = sit_gesture_drag_new ();
+      sit_gesture_single_set_button (SIT_GESTURE_SINGLE (drag), 0);
+      sit_widget_add_controller (da, SIT_EVENT_CONTROLLER (drag));
 
       g_signal_connect (drag, "drag-begin", G_CALLBACK (drag_begin), da);
       g_signal_connect (drag, "drag-update", G_CALLBACK (drag_update), da);
@@ -382,10 +382,10 @@ do_drawingarea (GtkWidget *do_widget)
 
     }
 
-  if (!gtk_widget_get_visible (window))
-      gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+      sit_window_present (SIT_WINDOW (window));
   else
-      gtk_window_destroy (GTK_WINDOW (window));
+      sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

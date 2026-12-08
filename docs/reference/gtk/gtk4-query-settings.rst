@@ -21,5 +21,5 @@ DESCRIPTION
 -----------
 
 ``gtk4-query-settings`` prints both name and value of all properties available
-in the ``GtkSettings`` class. Optionally, you can filter which properties to
+in the ``SitSettings`` class. Optionally, you can filter which properties to
 list by specifying a ``PATTERN``.

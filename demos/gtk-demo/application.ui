@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="DemoApplicationWindow" parent="GtkApplicationWindow">
+  <template class="DemoApplicationWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Application Class</property>
     <property name="default-width">200</property>
     <property name="default-height">200</property>
     <property name="icon-name">document-open</property>
     <property name="session-id">application-main</property>
     <property name="child">
-      <object class="GtkGrid">
+      <object class="SitGrid">
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="hexpand">1</property>
             <child>
-              <object class="GtkMenuButton" id="menubutton">
+              <object class="SitMenuButton" id="menubutton">
                 <property name="icon-name">document-open</property>
               </object>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="icon-name">application-exit</property>
                 <property name="action-name">app.quit</property>
               </object>
             </child>
             <child>
-              <object class="GtkSeparator"/>
+              <object class="SitSeparator"/>
             </child>
             <child>
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="icon-name">applications-other</property>
                 <property name="action-name">win.logo</property>
               </object>
@@ -38,16 +38,16 @@
           </object>
         </child>
         <child>
-          <object class="GtkInfoBar" id="infobar">
+          <object class="SitInfoBar" id="infobar">
             <property name="visible">0</property>
             <property name="hexpand">1</property>
             <child>
-              <object class="GtkLabel" id="message">
+              <object class="SitLabel" id="message">
                 <property name="hexpand">1</property>
               </object>
             </child>
             <child type="action">
-              <object class="GtkButton">
+              <object class="SitButton">
                 <property name="valign">center</property>
                 <property name="label" translatable="yes">_OK</property>
                 <property name="use-underline">1</property>
@@ -61,10 +61,10 @@
           </object>
         </child>
         <child>
-          <object class="GtkScrolledWindow">
+          <object class="SitScrolledWindow">
             <property name="has-frame">1</property>
             <property name="child">
-              <object class="GtkTextView">
+              <object class="SitTextView">
                 <property name="hexpand">1</property>
                 <property name="vexpand">1</property>
                 <property name="buffer">buffer</property>
@@ -77,7 +77,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="status">
+          <object class="SitLabel" id="status">
             <property name="hexpand">1</property>
             <property name="xalign">0</property>
             <property name="margin-start">2</property>
@@ -99,7 +99,7 @@
       <attribute name="action">win.file1</attribute>
     </item>
   </menu>
-  <object class="GtkTextBuffer" id="buffer">
+  <object class="SitTextBuffer" id="buffer">
     <signal name="changed" handler="update_statusbar"/>
     <signal name="mark-set" handler="mark_set_callback"/>
   </object>

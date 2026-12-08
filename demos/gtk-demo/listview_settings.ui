@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">Settings</property>
     <property name="default-width">640</property>
     <property name="default-height">480</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="end">
-          <object class="GtkToggleButton" id="search_button">
+          <object class="SitToggleButton" id="search_button">
             <property name="icon-name">system-search-symbolic</property>
           </object>
         </child>
       </object>
     </property>
     <property name="child">
-      <object class="GtkPaned">
+      <object class="SitPaned">
         <property name="position">300</property>
         <property name="start-child">
-          <object class="GtkScrolledWindow">
+          <object class="SitScrolledWindow">
             <property name="child">
-              <object class="GtkListView" id="listview">
+              <object class="SitListView" id="listview">
                 <property name="tab-behavior">item</property>
                 <style>
                   <class name="navigation-sidebar"/>
                 </style>
                 <property name="factory">
-                  <object class="GtkBuilderListItemFactory">
+                  <object class="SitBuilderListItemFactory">
                     <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkListItem">
+  <template class="SitListItem">
     <property name="child">
-      <object class="GtkTreeExpander" id="expander">
+      <object class="SitTreeExpander" id="expander">
         <binding name="list-row">
-          <lookup name="item">GtkListItem</lookup>
+          <lookup name="item">SitListItem</lookup>
         </binding>
         <property name="child">
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="xalign">0</property>
             <binding name="label">
               <lookup name="schema" type="GSettings">
@@ -57,14 +57,14 @@
           </object>
         </property>
         <property name="end-child">
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="orientation">vertical</property>
             <child>
-              <object class="GtkSearchBar">
+              <object class="SitSearchBar">
                 <property name="search-mode-enabled" bind-source="search_button" bind-property="active" bind-flags="bidirectional"/>
                 <signal name="notify::search-mode-enabled" handler="search_enabled" object="entry"/>
                 <property name="child">
-                  <object class="GtkSearchEntry" id="entry">
+                  <object class="SitSearchEntry" id="entry">
                     <signal name="search-changed" handler="search_changed"/>
                     <signal name="stop-search" handler="stop_search"/>
                   </object>
@@ -72,31 +72,31 @@
               </object>
             </child>
             <child>
-              <object class="GtkScrolledWindow">
+              <object class="SitScrolledWindow">
                 <property name="hexpand">1</property>
                 <property name="vexpand">1</property>
                 <property name="child">
-                  <object class="GtkColumnView" id="columnview">
+                  <object class="SitColumnView" id="columnview">
                     <property name="tab-behavior">cell</property>
                     <style>
                       <class name="data-table"/>
                     </style>
                     <child>
-                      <object class="GtkColumnViewColumn" id="name_column">
+                      <object class="SitColumnViewColumn" id="name_column">
                         <property name="title">Name</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">0</property>
         <binding name="label">
           <lookup name="name" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
       </object>
@@ -109,21 +109,21 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkColumnViewColumn">
+                      <object class="SitColumnViewColumn">
                         <property name="title">Value</property>
                         <property name="resizable">1</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkEditableLabel">
+      <object class="SitEditableLabel">
         <binding name="text">
           <lookup name="value" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
         <signal name="notify::editing" handler="item_value_changed"/>
@@ -137,22 +137,22 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkColumnViewColumn" id="type_column">
+                      <object class="SitColumnViewColumn" id="type_column">
                         <property name="title">Type</property>
                         <property name="resizable">1</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">0</property>
         <binding name="label">
           <lookup name="type" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
       </object>
@@ -165,23 +165,23 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkColumnViewColumn" id="default_column">
+                      <object class="SitColumnViewColumn" id="default_column">
                         <property name="title">Default</property>
                         <property name="resizable">1</property>
                         <property name="expand">1</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">0</property>
         <binding name="label">
           <lookup name="default-value" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
       </object>
@@ -194,25 +194,25 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkColumnViewColumn" id="summary_column">
+                      <object class="SitColumnViewColumn" id="summary_column">
                         <property name="title">Summary</property>
                         <property name="resizable">1</property>
                         <property name="visible">0</property>
                         <property name="expand">1</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">0</property>
         <property name="wrap">1</property>
         <binding name="label">
           <lookup name="summary" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
       </object>
@@ -225,25 +225,25 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkColumnViewColumn" id="description_column">
+                      <object class="SitColumnViewColumn" id="description_column">
                         <property name="title">Description</property>
                         <property name="resizable">1</property>
                         <property name="visible">0</property>
                         <property name="expand">1</property>
                         <property name="header-menu">header_menu</property>
                         <property name="factory">
-                          <object class="GtkBuilderListItemFactory">
+                          <object class="SitBuilderListItemFactory">
                             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkColumnViewCell">
+  <template class="SitColumnViewCell">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">0</property>
         <property name="wrap">1</property>
         <binding name="label">
           <lookup name="description" type="SettingsKey">
-            <lookup name="item">GtkColumnViewCell</lookup>
+            <lookup name="item">SitColumnViewCell</lookup>
           </lookup>
         </binding>
       </object>

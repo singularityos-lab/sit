@@ -1,201 +1,201 @@
 /* Video Player
- * #Keywords: GtkVideo, GtkMediaStream, GtkMediaFile, GdkPaintable
- * #Keywords: GtkMediaControls
+ * #Keywords: SitVideo, SitMediaStream, SitMediaFile, GdkPaintable
+ * #Keywords: SitMediaControls
  *
  * This is a simple video player using just GTK widgets.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 static void
 open_dialog_response_cb (GObject *source,
                          GAsyncResult *result,
                          void *user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
-  GtkWidget *video = user_data;
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
+  SitWidget *video = user_data;
   GFile *file;
 
-  file = gtk_file_dialog_open_finish (dialog, result, NULL);
+  file = sit_file_dialog_open_finish (dialog, result, NULL);
   if (file)
     {
-      gtk_video_set_file (GTK_VIDEO (video), file);
+      sit_video_set_file (SIT_VIDEO (video), file);
       g_object_unref (file);
     }
 }
 
 static void
-open_clicked_cb (GtkWidget *button,
-                 GtkWidget *video)
+open_clicked_cb (SitWidget *button,
+                 SitWidget *video)
 {
-  GtkFileDialog *dialog;
-  GtkFileFilter *filter;
+  SitFileDialog *dialog;
+  SitFileFilter *filter;
   GListStore *filters;
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_set_title (dialog, "Select a video");
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_set_title (dialog, "Select a video");
 
-  filters = g_list_store_new (GTK_TYPE_FILE_FILTER);
+  filters = g_list_store_new (SIT_TYPE_FILE_FILTER);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_pattern (filter, "*");
-  gtk_file_filter_set_name (filter, "All Files");
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_pattern (filter, "*");
+  sit_file_filter_set_name (filter, "All Files");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "image/*");
-  gtk_file_filter_set_name (filter, "Images");
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "image/*");
+  sit_file_filter_set_name (filter, "Images");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_add_mime_type (filter, "video/*");
-  gtk_file_filter_set_name (filter, "Video");
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_mime_type (filter, "video/*");
+  sit_file_filter_set_name (filter, "Video");
   g_list_store_append (filters, filter);
 
-  gtk_file_dialog_set_default_filter (dialog, filter);
+  sit_file_dialog_set_default_filter (dialog, filter);
   g_object_unref (filter);
 
-  gtk_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
+  sit_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
   g_object_unref (filters);
 
-  gtk_file_dialog_open (dialog,
-                        GTK_WINDOW (gtk_widget_get_root (button)),
+  sit_file_dialog_open (dialog,
+                        SIT_WINDOW (sit_widget_get_root (button)),
                         NULL,
                         open_dialog_response_cb, video);
 }
 
 static void
-logo_clicked_cb (GtkWidget *button,
+logo_clicked_cb (SitWidget *button,
                  gpointer   video)
 {
   GFile *file;
 
   file = g_file_new_for_uri ("resource:///images/gtk-logo.webm");
-  gtk_video_set_file (GTK_VIDEO (video), file);
+  sit_video_set_file (SIT_VIDEO (video), file);
   g_object_unref (file);
 }
 
 static void
-bbb_clicked_cb (GtkWidget *button,
+bbb_clicked_cb (SitWidget *button,
                 gpointer   video)
 {
   GFile *file;
 
   file = g_file_new_for_uri ("https://download.blender.org/peach/trailer/trailer_400p.ogg");
-  gtk_video_set_file (GTK_VIDEO (video), file);
+  sit_video_set_file (SIT_VIDEO (video), file);
   g_object_unref (file);
 }
 
 static void
-fullscreen_clicked_cb (GtkWidget *button,
+fullscreen_clicked_cb (SitWidget *button,
                        gpointer   unused)
 {
-  GtkWidget *widget_window = GTK_WIDGET (gtk_widget_get_root (button));
+  SitWidget *widget_window = SIT_WIDGET (sit_widget_get_root (button));
 
-  gtk_window_fullscreen (GTK_WINDOW (widget_window));
+  sit_window_fullscreen (SIT_WINDOW (widget_window));
 }
 
 static gboolean
-toggle_fullscreen (GtkWidget *widget,
+toggle_fullscreen (SitWidget *widget,
                    GVariant  *args,
                    gpointer   data)
 {
   GdkSurface *surface;
   GdkToplevelState state;
 
-  surface = gtk_native_get_surface (GTK_NATIVE (widget));
+  surface = sit_native_get_surface (SIT_NATIVE (widget));
   state = gdk_toplevel_get_state (GDK_TOPLEVEL (surface));
 
   if (state & GDK_TOPLEVEL_STATE_FULLSCREEN)
-    gtk_window_unfullscreen (GTK_WINDOW (widget));
+    sit_window_unfullscreen (SIT_WINDOW (widget));
   else
-    gtk_window_fullscreen (GTK_WINDOW (widget));
+    sit_window_fullscreen (SIT_WINDOW (widget));
 
   return TRUE;
 }
 
-GtkWidget *
-do_video_player (GtkWidget *do_widget)
+SitWidget *
+do_video_player (SitWidget *do_widget)
 {
-  GtkWidget *title;
-  GtkWidget *video;
-  GtkWidget *button;
-  GtkWidget *image;
-  GtkWidget *fullscreen_button;
-  GtkEventController *controller;
+  SitWidget *title;
+  SitWidget *video;
+  SitWidget *button;
+  SitWidget *image;
+  SitWidget *fullscreen_button;
+  SitEventController *controller;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Video Player");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Video Player");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      video = gtk_video_new ();
-      gtk_video_set_autoplay (GTK_VIDEO (video), TRUE);
-      gtk_video_set_graphics_offload (GTK_VIDEO (video), GTK_GRAPHICS_OFFLOAD_ENABLED);
-      gtk_window_set_child (GTK_WINDOW (window), video);
+      video = sit_video_new ();
+      sit_video_set_autoplay (SIT_VIDEO (video), TRUE);
+      sit_video_set_graphics_offload (SIT_VIDEO (video), SIT_GRAPHICS_OFFLOAD_ENABLED);
+      sit_window_set_child (SIT_WINDOW (window), video);
 
-      title = gtk_header_bar_new ();
-      gtk_window_set_titlebar (GTK_WINDOW (window), title);
+      title = sit_header_bar_new ();
+      sit_window_set_titlebar (SIT_WINDOW (window), title);
 
-      button = gtk_button_new_with_mnemonic ("_Open");
+      button = sit_button_new_with_mnemonic ("_Open");
       g_signal_connect (button, "clicked", G_CALLBACK (open_clicked_cb), video);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (title), button);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (title), button);
 
-      button = gtk_button_new ();
-      image = gtk_image_new_from_resource ("/cursors/images/gtk_logo_cursor.png");
-      gtk_accessible_update_relation (GTK_ACCESSIBLE (image),
-                                      GTK_ACCESSIBLE_RELATION_LABELLED_BY, button, NULL,
+      button = sit_button_new ();
+      image = sit_image_new_from_resource ("/cursors/images/sit_logo_cursor.png");
+      sit_accessible_update_relation (SIT_ACCESSIBLE (image),
+                                      SIT_ACCESSIBLE_RELATION_LABELLED_BY, button, NULL,
                                       -1);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 24);
-      gtk_button_set_child (GTK_BUTTON (button), image);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 24);
+      sit_button_set_child (SIT_BUTTON (button), image);
       g_signal_connect (button, "clicked", G_CALLBACK (logo_clicked_cb), video);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (button),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "GTK Logo",
+      sit_accessible_update_property (SIT_ACCESSIBLE (button),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "GTK Logo",
                                       -1);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (title), button);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (title), button);
 
-      button = gtk_button_new ();
-      image = gtk_image_new_from_resource ("/video-player/bbb.png");
-      gtk_accessible_update_relation (GTK_ACCESSIBLE (image),
-                                      GTK_ACCESSIBLE_RELATION_LABELLED_BY, button, NULL,
+      button = sit_button_new ();
+      image = sit_image_new_from_resource ("/video-player/bbb.png");
+      sit_accessible_update_relation (SIT_ACCESSIBLE (image),
+                                      SIT_ACCESSIBLE_RELATION_LABELLED_BY, button, NULL,
                                       -1);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 24);
-      gtk_button_set_child (GTK_BUTTON (button), image);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 24);
+      sit_button_set_child (SIT_BUTTON (button), image);
       g_signal_connect (button, "clicked", G_CALLBACK (bbb_clicked_cb), video);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (button),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Big Buck Bunny",
+      sit_accessible_update_property (SIT_ACCESSIBLE (button),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Big Buck Bunny",
                                       -1);
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (title), button);
+      sit_header_bar_pack_start (SIT_HEADER_BAR (title), button);
 
-      fullscreen_button = gtk_button_new_from_icon_name ("view-fullscreen-symbolic");
+      fullscreen_button = sit_button_new_from_icon_name ("view-fullscreen-symbolic");
       g_signal_connect (fullscreen_button, "clicked", G_CALLBACK (fullscreen_clicked_cb), NULL);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (fullscreen_button),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Fullscreen",
+      sit_accessible_update_property (SIT_ACCESSIBLE (fullscreen_button),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Fullscreen",
                                       -1);
 
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (title), fullscreen_button);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (title), fullscreen_button);
 
-      controller = gtk_shortcut_controller_new ();
-      gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller),
-                                         GTK_SHORTCUT_SCOPE_GLOBAL);
-      gtk_widget_add_controller (window, controller);
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_F11, 0),
-                             gtk_callback_action_new (toggle_fullscreen, NULL, NULL)));
+      controller = sit_shortcut_controller_new ();
+      sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (controller),
+                                         SIT_SHORTCUT_SCOPE_GLOBAL);
+      sit_widget_add_controller (window, controller);
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_F11, 0),
+                             sit_callback_action_new (toggle_fullscreen, NULL, NULL)));
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

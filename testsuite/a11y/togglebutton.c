@@ -1,15 +1,15 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 toggle_button_role (void)
 {
-  GtkWidget *button = gtk_toggle_button_new ();
+  SitWidget *button = sit_toggle_button_new ();
   g_object_ref_sink (button);
 
-  gtk_test_accessible_assert_role (button, GTK_ACCESSIBLE_ROLE_TOGGLE_BUTTON);
+  sit_test_accessible_assert_role (button, SIT_ACCESSIBLE_ROLE_TOGGLE_BUTTON);
 
   /* Simple command buttons have a "pressed" state set to "undefined" */
-  gtk_test_accessible_assert_state (button, GTK_ACCESSIBLE_STATE_PRESSED, GTK_ACCESSIBLE_VALUE_UNDEFINED);
+  sit_test_accessible_assert_state (button, SIT_ACCESSIBLE_STATE_PRESSED, SIT_ACCESSIBLE_VALUE_UNDEFINED);
 
   g_object_unref (button);
 }
@@ -17,11 +17,11 @@ toggle_button_role (void)
 static void
 toggle_button_label (void)
 {
-  GtkWidget *button = gtk_toggle_button_new_with_label ("Hello");
+  SitWidget *button = sit_toggle_button_new_with_label ("Hello");
   g_object_ref_sink (button);
 
-  gtk_test_accessible_assert_relation (GTK_ACCESSIBLE (button),
-                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY, gtk_widget_get_first_child (button), NULL);
+  sit_test_accessible_assert_relation (SIT_ACCESSIBLE (button),
+                                       SIT_ACCESSIBLE_RELATION_LABELLED_BY, sit_widget_get_first_child (button), NULL);
 
   g_object_unref (button);
 }
@@ -32,12 +32,12 @@ toggle_button_label (void)
 static void
 toggle_button_relation (void)
 {
-  GtkWidget *button = gtk_toggle_button_new_with_mnemonic ("_Hello");
+  SitWidget *button = sit_toggle_button_new_with_mnemonic ("_Hello");
 
   g_object_ref_sink (button);
 
-  gtk_test_accessible_assert_relation (GTK_ACCESSIBLE (button),
-                                       GTK_ACCESSIBLE_RELATION_LABELLED_BY, gtk_widget_get_first_child (button), NULL);
+  sit_test_accessible_assert_relation (SIT_ACCESSIBLE (button),
+                                       SIT_ACCESSIBLE_RELATION_LABELLED_BY, sit_widget_get_first_child (button), NULL);
 
   g_object_unref (button);
 }
@@ -45,34 +45,34 @@ toggle_button_relation (void)
 static void
 toggle_button_generic (void)
 {
-  GtkBuilder *builder;
-  GtkWidget *button;
+  SitBuilder *builder;
+  SitWidget *button;
   GError *error = NULL;
 
-  button = g_object_new (GTK_TYPE_TOGGLE_BUTTON,
-                         "accessible-role", GTK_ACCESSIBLE_ROLE_GENERIC,
+  button = g_object_new (SIT_TYPE_TOGGLE_BUTTON,
+                         "accessible-role", SIT_ACCESSIBLE_ROLE_GENERIC,
                          NULL);
 
   g_object_ref_sink (button);
 
-  gtk_test_accessible_assert_role (button, GTK_ACCESSIBLE_ROLE_GENERIC);
+  sit_test_accessible_assert_role (button, SIT_ACCESSIBLE_ROLE_GENERIC);
 
   g_object_unref (button);
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
 
-  gtk_builder_add_from_string (builder,
+  sit_builder_add_from_string (builder,
     "<interface>"
-    "  <object class='GtkToggleButton' id='togglebutton'>"
+    "  <object class='SitToggleButton' id='togglebutton'>"
     "    <property name='accessible-role'>generic</property>"
     "  </object>"
     "</interface>",
     -1, &error);
   g_assert_no_error (error);
 
-  button = GTK_WIDGET (gtk_builder_get_object (builder, "togglebutton"));
+  button = SIT_WIDGET (sit_builder_get_object (builder, "togglebutton"));
 
-  gtk_test_accessible_assert_role (button, GTK_ACCESSIBLE_ROLE_GENERIC);
+  sit_test_accessible_assert_role (button, SIT_ACCESSIBLE_ROLE_GENERIC);
 
   g_object_unref (builder);
 }
@@ -80,7 +80,7 @@ toggle_button_generic (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/togglebutton/role", toggle_button_role);
   g_test_add_func ("/a11y/togglebutton/label", toggle_button_label);

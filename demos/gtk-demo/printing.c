@@ -1,11 +1,11 @@
 /* Printing/Printing
  *
- * GtkPrintOperation offers a simple API to support printing
+ * SitPrintOperation offers a simple API to support printing
  * in a cross-platform way.
  */
 
 #include <math.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /* In points */
 #define HEADER_HEIGHT (10*72/25.4)
@@ -23,8 +23,8 @@ typedef struct
 } PrintData;
 
 static void
-begin_print (GtkPrintOperation *operation,
-             GtkPrintContext   *context,
+begin_print (SitPrintOperation *operation,
+             SitPrintContext   *context,
              gpointer           user_data)
 {
   PrintData *data = (PrintData *)user_data;
@@ -32,7 +32,7 @@ begin_print (GtkPrintOperation *operation,
   int i;
   double height;
 
-  height = gtk_print_context_get_height (context) - HEADER_HEIGHT - HEADER_GAP;
+  height = sit_print_context_get_height (context) - HEADER_HEIGHT - HEADER_GAP;
 
   data->lines_per_page = floor (height / data->font_size);
 
@@ -48,12 +48,12 @@ begin_print (GtkPrintOperation *operation,
   data->num_lines = i;
   data->num_pages = (data->num_lines - 1) / data->lines_per_page + 1;
 
-  gtk_print_operation_set_n_pages (operation, data->num_pages);
+  sit_print_operation_set_n_pages (operation, data->num_pages);
 }
 
 static void
-draw_page (GtkPrintOperation *operation,
-           GtkPrintContext   *context,
+draw_page (SitPrintOperation *operation,
+           SitPrintContext   *context,
            int                page_nr,
            gpointer           user_data)
 {
@@ -66,8 +66,8 @@ draw_page (GtkPrintOperation *operation,
   PangoFontDescription *desc;
   char *page_str;
 
-  cr = gtk_print_context_get_cairo_context (context);
-  width = gtk_print_context_get_width (context);
+  cr = sit_print_context_get_cairo_context (context);
+  width = sit_print_context_get_width (context);
 
   cairo_rectangle (cr, 0, 0, width, HEADER_HEIGHT);
 
@@ -78,7 +78,7 @@ draw_page (GtkPrintOperation *operation,
   cairo_set_line_width (cr, 1);
   cairo_stroke (cr);
 
-  layout = gtk_print_context_create_pango_layout (context);
+  layout = sit_print_context_create_pango_layout (context);
 
   desc = pango_font_description_from_string ("sans 14");
   pango_layout_set_font_description (layout, desc);
@@ -108,7 +108,7 @@ draw_page (GtkPrintOperation *operation,
 
   g_object_unref (layout);
 
-  layout = gtk_print_context_create_pango_layout (context);
+  layout = sit_print_context_create_pango_layout (context);
 
   desc = pango_font_description_from_string ("monospace");
   pango_font_description_set_size (desc, data->font_size * PANGO_SCALE);
@@ -129,8 +129,8 @@ draw_page (GtkPrintOperation *operation,
 }
 
 static void
-end_print (GtkPrintOperation *operation,
-           GtkPrintContext   *context,
+end_print (SitPrintOperation *operation,
+           SitPrintContext   *context,
            gpointer           user_data)
 {
   PrintData *data = (PrintData *)user_data;
@@ -141,15 +141,15 @@ end_print (GtkPrintOperation *operation,
 }
 
 
-GtkWidget *
-do_printing (GtkWidget *do_widget)
+SitWidget *
+do_printing (SitWidget *do_widget)
 {
-  GtkPrintOperation *operation;
-  GtkPrintSettings *settings;
+  SitPrintOperation *operation;
+  SitPrintSettings *settings;
   PrintData *data;
   GError *error = NULL;
 
-  operation = gtk_print_operation_new ();
+  operation = sit_print_operation_new ();
   data = g_new0 (PrintData, 1);
   data->resourcename = g_strdup ("/sources/printing.c");
   data->font_size = 12.0;
@@ -161,26 +161,26 @@ do_printing (GtkWidget *do_widget)
   g_signal_connect (G_OBJECT (operation), "end-print",
                     G_CALLBACK (end_print), data);
 
-  gtk_print_operation_set_use_full_page (operation, FALSE);
-  gtk_print_operation_set_unit (operation, GTK_UNIT_POINTS);
-  gtk_print_operation_set_embed_page_setup (operation, TRUE);
+  sit_print_operation_set_use_full_page (operation, FALSE);
+  sit_print_operation_set_unit (operation, SIT_UNIT_POINTS);
+  sit_print_operation_set_embed_page_setup (operation, TRUE);
 
-  settings = gtk_print_settings_new ();
+  settings = sit_print_settings_new ();
 
-  gtk_print_settings_set (settings, GTK_PRINT_SETTINGS_OUTPUT_BASENAME, "gtk-demo");
-  gtk_print_operation_set_print_settings (operation, settings);
+  sit_print_settings_set (settings, SIT_PRINT_SETTINGS_OUTPUT_BASENAME, "gtk-demo");
+  sit_print_operation_set_print_settings (operation, settings);
 
-  gtk_print_operation_run (operation, GTK_PRINT_OPERATION_ACTION_PRINT_DIALOG, GTK_WINDOW (do_widget), &error);
+  sit_print_operation_run (operation, SIT_PRINT_OPERATION_ACTION_PRINT_DIALOG, SIT_WINDOW (do_widget), &error);
 
   g_object_unref (operation);
   g_object_unref (settings);
 
   if (error)
     {
-      GtkAlertDialog *dialog;
+      SitAlertDialog *dialog;
 
-      dialog = gtk_alert_dialog_new ("%s", error->message);
-      gtk_alert_dialog_show (dialog, GTK_WINDOW (do_widget));
+      dialog = sit_alert_dialog_new ("%s", error->message);
+      sit_alert_dialog_show (dialog, SIT_WINDOW (do_widget));
       g_object_unref (dialog);
       g_error_free (error);
     }

@@ -1,20 +1,20 @@
 /* Builder
- * #Keywords: GMenu, GtkPopoverMenuBar, GtkBuilder, GtkShortcutController, toolbar
+ * #Keywords: GMenu, SitPopoverMenuBar, SitBuilder, SitShortcutController, toolbar
  *
  * Demonstrates a traditional interface, loaded from a XML description,
  * and shows how to connect actions to the menu items and toolbar buttons.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 quit_activate (GSimpleAction *action,
                GVariant      *parameter,
                gpointer       user_data)
 {
-  GtkWidget *window = user_data;
+  SitWidget *window = user_data;
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
@@ -22,11 +22,11 @@ about_activate (GSimpleAction *action,
                 GVariant      *parameter,
                 gpointer       user_data)
 {
-  GtkWidget *window = user_data;
-  GtkWidget *about_dlg;
+  SitWidget *window = user_data;
+  SitWidget *about_dlg;
 
-  about_dlg = GTK_WIDGET (g_object_get_data (G_OBJECT (window), "about"));
-  gtk_window_present (GTK_WINDOW (about_dlg));
+  about_dlg = SIT_WIDGET (g_object_get_data (G_OBJECT (window), "about"));
+  sit_window_present (SIT_WINDOW (about_dlg));
 }
 
 static void
@@ -40,16 +40,16 @@ remove_timeout (gpointer data)
 static int
 pop_message (gpointer data)
 {
-  GtkWidget *status = data;
+  SitWidget *status = data;
 
-  gtk_label_set_label (GTK_LABEL (status), "");
+  sit_label_set_label (SIT_LABEL (status), "");
   g_object_set_data (G_OBJECT (status), "timeout", GUINT_TO_POINTER (0));
 
   return G_SOURCE_REMOVE;
 }
 
 static void
-status_message (GtkWidget  *status,
+status_message (SitWidget  *status,
                 const char *text)
 {
   guint id;
@@ -58,7 +58,7 @@ status_message (GtkWidget  *status,
   if (id)
     g_source_remove (id);
 
-  gtk_label_set_text (GTK_LABEL (status), text);
+  sit_label_set_text (SIT_LABEL (status), text);
 
   id = g_timeout_add (5000, pop_message, status);
 
@@ -70,9 +70,9 @@ help_activate (GSimpleAction *action,
                GVariant      *parameter,
                gpointer       user_data)
 {
-  GtkWidget *status;
+  SitWidget *status;
 
-  status = GTK_WIDGET (g_object_get_data (G_OBJECT (user_data), "status"));
+  status = SIT_WIDGET (g_object_get_data (G_OBJECT (user_data), "status"));
   status_message (status, "Help not available");
 }
 
@@ -81,11 +81,11 @@ not_implemented (GSimpleAction *action,
                  GVariant      *parameter,
                  gpointer       user_data)
 {
-  GtkWidget *status;
+  SitWidget *status;
   char *text;
 
   text = g_strdup_printf ("Action “%s” not implemented", g_action_get_name (G_ACTION (action)));
-  status = GTK_WIDGET (g_object_get_data (G_OBJECT (user_data), "status"));
+  status = SIT_WIDGET (g_object_get_data (G_OBJECT (user_data), "status"));
   status_message (status, text);
   g_free (text);
 }
@@ -103,82 +103,82 @@ static GActionEntry win_entries[] = {
   { "help", help_activate, NULL, NULL, NULL }
 };
 
-GtkWidget *
-do_builder (GtkWidget *do_widget)
+SitWidget *
+do_builder (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
   GActionGroup *actions;
 
   if (!window)
     {
-      GtkBuilder *builder;
-      GtkWidget *about;
-      GtkWidget *status;
-      GtkEventController *controller;
+      SitBuilder *builder;
+      SitWidget *about;
+      SitWidget *status;
+      SitEventController *controller;
 
-      builder = gtk_builder_new_from_resource ("/builder/demo.ui");
+      builder = sit_builder_new_from_resource ("/builder/demo.ui");
 
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window1"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window1"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
       actions = (GActionGroup*)g_simple_action_group_new ();
       g_action_map_add_action_entries (G_ACTION_MAP (actions),
                                        win_entries, G_N_ELEMENTS (win_entries),
                                        window);
-      gtk_widget_insert_action_group (window, "win", actions);
+      sit_widget_insert_action_group (window, "win", actions);
 
-      controller = gtk_shortcut_controller_new ();
-      gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller),
-                                         GTK_SHORTCUT_SCOPE_GLOBAL);
-      gtk_widget_add_controller (window, controller);
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_n, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.new")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_o, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.open")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_s, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.save")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_s, GDK_CONTROL_MASK|GDK_SHIFT_MASK),
-                             gtk_named_action_new ("win.save-as")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_q, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.quit")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_c, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.copy")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_x, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.cut")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_v, GDK_CONTROL_MASK),
-                             gtk_named_action_new ("win.paste")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_F1, 0),
-                             gtk_named_action_new ("win.help")));
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-           gtk_shortcut_new (gtk_keyval_trigger_new (GDK_KEY_F7, 0),
-                             gtk_named_action_new ("win.about")));
+      controller = sit_shortcut_controller_new ();
+      sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (controller),
+                                         SIT_SHORTCUT_SCOPE_GLOBAL);
+      sit_widget_add_controller (window, controller);
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_n, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.new")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_o, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.open")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_s, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.save")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_s, GDK_CONTROL_MASK|GDK_SHIFT_MASK),
+                             sit_named_action_new ("win.save-as")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_q, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.quit")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_c, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.copy")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_x, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.cut")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_v, GDK_CONTROL_MASK),
+                             sit_named_action_new ("win.paste")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_F1, 0),
+                             sit_named_action_new ("win.help")));
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+           sit_shortcut_new (sit_keyval_trigger_new (GDK_KEY_F7, 0),
+                             sit_named_action_new ("win.about")));
 
-      about = GTK_WIDGET (gtk_builder_get_object (builder, "aboutdialog1"));
-      gtk_window_set_transient_for (GTK_WINDOW (about), GTK_WINDOW (window));
-      gtk_window_set_hide_on_close (GTK_WINDOW (about), TRUE);
+      about = SIT_WIDGET (sit_builder_get_object (builder, "aboutdialog1"));
+      sit_window_set_transient_for (SIT_WINDOW (about), SIT_WINDOW (window));
+      sit_window_set_hide_on_close (SIT_WINDOW (about), TRUE);
       g_object_set_data_full (G_OBJECT (window), "about",
-                              about, (GDestroyNotify)gtk_window_destroy);
+                              about, (GDestroyNotify)sit_window_destroy);
 
-      status = GTK_WIDGET (gtk_builder_get_object (builder, "statusbar1"));
+      status = SIT_WIDGET (sit_builder_get_object (builder, "statusbar1"));
       g_object_set_data (G_OBJECT (window), "status", status);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

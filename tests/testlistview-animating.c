@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #ifdef SMALL
 #define AVERAGE 15
@@ -9,45 +9,45 @@
 #endif
 
 static void
-setup_list_item (GtkSignalListItemFactory *factory,
-                 GtkListItem              *list_item)
+setup_list_item (SitSignalListItemFactory *factory,
+                 SitListItem              *list_item)
 {
-  GtkWidget *label = gtk_label_new ("");
+  SitWidget *label = sit_label_new ("");
 
-  gtk_list_item_set_child (list_item, label);
+  sit_list_item_set_child (list_item, label);
 }
 
 static void
-bind_list_item (GtkSignalListItemFactory *factory,
-                GtkListItem              *list_item)
+bind_list_item (SitSignalListItemFactory *factory,
+                SitListItem              *list_item)
 {
-  GtkWidget *label;
+  SitWidget *label;
   gpointer item;
   char *s;
 
-  item = gtk_list_item_get_item (list_item);
+  item = sit_list_item_get_item (list_item);
 
   if (item)
     s = g_strdup_printf ("%u: %s",
-                         gtk_list_item_get_position (list_item),
+                         sit_list_item_get_position (list_item),
                          (const char *) g_object_get_data (item, "message"));
   else
     s = NULL;
 
-  label = gtk_list_item_get_child (list_item);
-  gtk_label_set_text (GTK_LABEL (label), s);
+  label = sit_list_item_get_child (list_item);
+  sit_label_set_text (SIT_LABEL (label), s);
 
   g_free (s);
 }
 
-static GtkWidget *
+static SitWidget *
 create_widget_for_listbox (gpointer item,
                            gpointer unused)
 {
   const char *message = g_object_get_data (item, "message");
-  GtkWidget *widget;
+  SitWidget *widget;
 
-  widget = gtk_label_new (message);
+  widget = sit_label_new (message);
 
   return widget;
 }
@@ -100,10 +100,10 @@ do_stuff (gpointer store)
 static gboolean
 revert_sort (gpointer sorter)
 {
-  if (gtk_numeric_sorter_get_sort_order (sorter) == GTK_SORT_ASCENDING)
-    gtk_numeric_sorter_set_sort_order (sorter, GTK_SORT_DESCENDING);
+  if (sit_numeric_sorter_get_sort_order (sorter) == SIT_SORT_ASCENDING)
+    sit_numeric_sorter_set_sort_order (sorter, SIT_SORT_DESCENDING);
   else
-    gtk_numeric_sorter_set_sort_order (sorter, GTK_SORT_ASCENDING);
+    sit_numeric_sorter_set_sort_order (sorter, SIT_SORT_ASCENDING);
 
   return G_SOURCE_CONTINUE;
 }
@@ -112,65 +112,65 @@ int
 main (int   argc,
       char *argv[])
 {
-  GtkWidget *win, *hbox, *vbox, *sw, *listview, *listbox, *label;
+  SitWidget *win, *hbox, *vbox, *sw, *listview, *listbox, *label;
   GListStore *store;
   GListModel *toplevels;
-  GtkSortListModel *sort;
-  GtkSorter *sorter;
+  SitSortListModel *sort;
+  SitSorter *sorter;
   guint i;
-  GtkListItemFactory *factory;
-  GtkSelectionModel *selection;
+  SitListItemFactory *factory;
+  SitSelectionModel *selection;
 
-  gtk_init ();
+  sit_init ();
 
   store = g_list_store_new (G_TYPE_OBJECT);
   for (i = 0; i < AVERAGE; i++)
     add (store);
-  sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL, (GCallback)get_number, NULL, NULL)));
-  sort = gtk_sort_list_model_new (G_LIST_MODEL (store), sorter);
+  sorter = SIT_SORTER (sit_numeric_sorter_new (sit_cclosure_expression_new (G_TYPE_UINT, NULL, 0, NULL, (GCallback)get_number, NULL, NULL)));
+  sort = sit_sort_list_model_new (G_LIST_MODEL (store), sorter);
 
-  win = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (win), 400, 600);
+  win = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (win), 400, 600);
 
-  hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
-  gtk_window_set_child (GTK_WINDOW (win), hbox);
+  hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 4);
+  sit_window_set_child (SIT_WINDOW (win), hbox);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
-  gtk_box_append (GTK_BOX (hbox), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 4);
+  sit_box_append (SIT_BOX (hbox), vbox);
 
-  label = gtk_label_new ("GtkListView");
-  gtk_box_append (GTK_BOX (vbox), label);
+  label = sit_label_new ("SitListView");
+  sit_box_append (SIT_BOX (vbox), label);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (sw, TRUE);
-  gtk_widget_set_vexpand (sw, TRUE);
-  gtk_box_append (GTK_BOX (vbox), sw);
+  sw = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (sw, TRUE);
+  sit_widget_set_vexpand (sw, TRUE);
+  sit_box_append (SIT_BOX (vbox), sw);
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
   g_signal_connect (factory, "setup", G_CALLBACK (setup_list_item), NULL);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_list_item), NULL);
-  listview = gtk_list_view_new (NULL, factory);
+  listview = sit_list_view_new (NULL, factory);
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), listview);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), listview);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 4);
-  gtk_box_append (GTK_BOX (hbox), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 4);
+  sit_box_append (SIT_BOX (hbox), vbox);
 
-  label = gtk_label_new ("GtkListBox");
-  gtk_box_append (GTK_BOX (vbox), label);
+  label = sit_label_new ("SitListBox");
+  sit_box_append (SIT_BOX (vbox), label);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (sw, TRUE);
-  gtk_widget_set_vexpand (sw, TRUE);
-  gtk_box_append (GTK_BOX (vbox), sw);
+  sw = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (sw, TRUE);
+  sit_widget_set_vexpand (sw, TRUE);
+  sit_box_append (SIT_BOX (vbox), sw);
 
-  listbox = gtk_list_box_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), listbox);
+  listbox = sit_list_box_new ();
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), listbox);
 
-  selection = GTK_SELECTION_MODEL (gtk_single_selection_new (G_LIST_MODEL (sort)));
-  gtk_list_view_set_model (GTK_LIST_VIEW (listview), selection);
+  selection = SIT_SELECTION_MODEL (sit_single_selection_new (G_LIST_MODEL (sort)));
+  sit_list_view_set_model (SIT_LIST_VIEW (listview), selection);
   g_object_unref (selection);
-  gtk_list_box_bind_model (GTK_LIST_BOX (listbox),
+  sit_list_box_bind_model (SIT_LIST_BOX (listbox),
                            G_LIST_MODEL (sort),
                            create_widget_for_listbox,
                            NULL, NULL);
@@ -178,9 +178,9 @@ main (int   argc,
   g_timeout_add (100, do_stuff, store);
   g_timeout_add_seconds (3, revert_sort, sorter);
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 
-  toplevels = gtk_window_get_toplevels ();
+  toplevels = sit_window_get_toplevels ();
   while (g_list_model_get_n_items (toplevels))
     g_main_context_iteration (NULL, TRUE);
 

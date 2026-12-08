@@ -1,0 +1,11183 @@
+/* -*- Mode: C; c-file-style: "gnu"; tab-width: 8 -*- */
+/* GTK - The GIMP Toolkit
+ * sittextview.c Copyright (C) 2000 Red Hat, Inc.
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
+ * file for a list of people on the GTK+ Team.  See the ChangeLog
+ * files for a list of changes.  These files are distributed with
+ * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ */
+
+#include "config.h"
+
+#include "sittextviewprivate.h"
+
+#include <string.h>
+
+#include <glib/gi18n-lib.h>
+
+#include "sitaccessibletextprivate.h"
+#include "sitadjustmentprivate.h"
+#include "sitcsscolorvalueprivate.h"
+#include "sitcssenumvalueprivate.h"
+#include "sitcsslineheightvalueprivate.h"
+#include "sitdebug.h"
+#include "sitdragsourceprivate.h"
+#include "sitdropcontrollermotion.h"
+#include "sitemojichooser.h"
+#include "sitimmulticontext.h"
+#include "sitjoinedmenuprivate.h"
+#include "sitmagnifierprivate.h"
+#include "sitmain.h"
+#include "sitmarshalers.h"
+#include "sitnative.h"
+#include "sitpangoprivate.h"
+#include "sitrenderbackgroundprivate.h"
+#include "sitrenderborderprivate.h"
+#include "sitscrollable.h"
+#include "sitsettings.h"
+#include "sitsnapshot.h"
+#include "sittextiterprivate.h"
+#include "sittexthandleprivate.h"
+#include "sittextviewchildprivate.h"
+#include "sitpopover.h"
+#include "sitprivate.h"
+#include "sittextbufferprivate.h"
+#include "sittextutilprivate.h"
+#include "sittypebuiltins.h"
+#include "sitwidgetprivate.h"
+#include "sitotpprivate.h"
+#include "sitwindow.h"
+
+/**
+ * SitTextView:
+ *
+ * Displays the contents of a [class@Sit.TextBuffer].
+ *
+ * <picture>
+ *   <source srcset="multiline-text-dark.png" media="(prefers-color-scheme: dark)">
+ *   <img alt="An example SitTextView" src="multiline-text.png">
+ * </picture>
+ *
+ * You may wish to begin by reading the [conceptual overview](section-text-widget.html),
+ * which gives an overview of all the objects and data types related to the
+ * text widget and how they work together.
+ *
+ * ## Shortcuts and Gestures
+ *
+ * `SitTextView` supports the following keyboard shortcuts:
+ *
+ * - <kbd>Shift</kbd>+<kbd>F10</kbd> or <kbd>Menu</kbd> opens the context menu.
+ * - <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last modification.
+ * - <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>
+ *    redoes the last undone modification.
+ * - <kbd>Clear</kbd> clears the content.
+ *
+ * Additionally, the following signals have default keybindings:
+ *
+ * - [signal@Sit.TextView::backspace]
+ * - [signal@Sit.TextView::copy-clipboard]
+ * - [signal@Sit.TextView::cut-clipboard]
+ * - [signal@Sit.TextView::delete-from-cursor]
+ * - [signal@Sit.TextView::insert-emoji]
+ * - [signal@Sit.TextView::move-cursor]
+ * - [signal@Sit.TextView::paste-clipboard]
+ * - [signal@Sit.TextView::select-all]
+ * - [signal@Sit.TextView::toggle-cursor-visible]
+ * - [signal@Sit.TextView::toggle-overwrite]
+ *
+ * ## Actions
+ *
+ * `SitTextView` defines a set of built-in actions:
+ *
+ * - `clipboard.copy` copies the contents to the clipboard.
+ * - `clipboard.cut` copies the contents to the clipboard and deletes it from
+ *   the widget.
+ * - `clipboard.paste` inserts the contents of the clipboard into the widget.
+ * - `menu.popup` opens the context menu.
+ * - `misc.insert-emoji` opens the Emoji chooser.
+ * - `selection.delete` deletes the current selection.
+ * - `selection.select-all` selects all of the widgets content.
+ * - `text.redo` redoes the last change to the contents.
+ * - `text.undo` undoes the last change to the contents.
+ * - `text.clear` clears the content.
+ *
+ * ## CSS nodes
+ *
+ * ```
+ * textview.view
+ * ├── border.top
+ * ├── border.left
+ * ├── text
+ * │   ╰── [selection]
+ * ├── border.right
+ * ├── border.bottom
+ * ╰── [window.popup]
+ * ```
+ *
+ * `SitTextView` has a main css node with name textview and style class .view,
+ * and subnodes for each of the border windows, and the main text area,
+ * with names border and text, respectively. The border nodes each get
+ * one of the style classes .left, .right, .top or .bottom.
+ *
+ * A node representing the selection will appear below the text node.
+ *
+ * If a context menu is opened, the window node will appear as a subnode
+ * of the main node.
+ *
+ * ## Accessibility
+ *
+ * `SitTextView` uses the [enum@Sit.AccessibleRole.text_box] role.
+ */
+
+/* How scrolling, validation, exposes, etc. work.
+ *
+ * The expose_event handler has the invariant that the onscreen lines
+ * have been validated.
+ *
+ * There are two ways that onscreen lines can become invalid. The first
+ * is to change which lines are onscreen. This happens when the value
+ * of a scroll adjustment changes. So the code path begins in
+ * sit_text_view_value_changed() and goes like this:
+ *   - gdk_surface_scroll() to reflect the new adjustment value
+ *   - validate the lines that were moved onscreen
+ *   - gdk_surface_process_updates() to handle the exposes immediately
+ *
+ * The second way is that you get the “invalidated” signal from the layout,
+ * indicating that lines have become invalid. This code path begins in
+ * invalidated_handler() and goes like this:
+ *   - install high-priority idle which does the rest of the steps
+ *   - if a scroll is pending from scroll_to_mark(), do the scroll,
+ *     jumping to the sit_text_view_value_changed() code path
+ *   - otherwise, validate the onscreen lines
+ *   - DO NOT process updates
+ *
+ * In both cases, validating the onscreen lines can trigger a scroll
+ * due to maintaining the first_para on the top of the screen.
+ * If validation triggers a scroll, we jump to the top of the code path
+ * for value_changed, and bail out of the current code path.
+ *
+ * Also, in size_allocate, if we invalidate some lines from changing
+ * the layout width, we need to go ahead and run the high-priority idle,
+ * because GTK sends exposes right after doing the size allocates without
+ * returning to the main loop. This is also why the high-priority idle
+ * is at a higher priority than resizing.
+ *
+ */
+
+#if 0
+#define DEBUG_VALIDATION_AND_SCROLLING
+#endif
+
+#ifdef DEBUG_VALIDATION_AND_SCROLLING
+#define DV(x) (x)
+#else
+#define DV(x)
+#endif
+
+#define SCREEN_WIDTH(widget) text_window_get_width (SIT_TEXT_VIEW (widget)->priv->text_window)
+#define SCREEN_HEIGHT(widget) text_window_get_height (SIT_TEXT_VIEW (widget)->priv->text_window)
+
+#define SPACE_FOR_CURSOR 1
+
+typedef struct _SitTextWindow SitTextWindow;
+typedef struct _SitTextPendingScroll SitTextPendingScroll;
+
+enum
+{
+  TEXT_HANDLE_CURSOR,
+  TEXT_HANDLE_SELECTION_BOUND,
+  TEXT_HANDLE_N_HANDLES
+};
+
+struct _SitTextViewPrivate
+{
+  SitTextLayout *layout;
+  SitTextBuffer *buffer;
+
+  guint blink_time;  /* time in msec the cursor has blinked since last user event */
+  guint im_spot_idle;
+  char *im_module;
+
+  int dnd_x;
+  int dnd_y;
+
+  SitTextHandle *text_handles[TEXT_HANDLE_N_HANDLES];
+  SitWidget *selection_bubble;
+  guint selection_bubble_timeout_id;
+
+  SitWidget *magnifier_popover;
+  SitWidget *magnifier;
+
+  SitBorder border_window_size;
+  SitTextWindow *text_window;
+
+  GQueue anchored_children;
+
+  SitTextViewChild *left_child;
+  SitTextViewChild *right_child;
+  SitTextViewChild *top_child;
+  SitTextViewChild *bottom_child;
+  SitTextViewChild *center_child;
+
+  SitAdjustment *hadjustment;
+  SitAdjustment *vadjustment;
+
+  /* X offset between widget coordinates and buffer coordinates
+   */
+  double xoffset;
+
+  /* Y offset between widget coordinates and buffer coordinates
+   * taking top_margin in account
+   */
+  double yoffset;
+
+  /* Width and height of the buffer */
+  int width;
+  int height;
+
+  /* The virtual cursor position is normally the same as the
+   * actual (strong) cursor position, except in two circumstances:
+   *
+   * a) When the cursor is moved vertically with the keyboard
+   * b) When the text view is scrolled with the keyboard
+   *
+   * In case a), virtual_cursor_x is preserved, but not virtual_cursor_y
+   * In case b), both virtual_cursor_x and virtual_cursor_y are preserved.
+   */
+  int virtual_cursor_x;   /* -1 means use actual cursor position */
+  int virtual_cursor_y;   /* -1 means use actual cursor position */
+
+  SitTextMark *first_para_mark; /* Mark at the beginning of the first onscreen paragraph */
+  int first_para_pixels;       /* Offset of top of screen in the first onscreen paragraph */
+
+  guint64 blink_start_time;
+  guint blink_tick;
+  float cursor_alpha;
+
+  guint scroll_timeout;
+
+  guint first_validate_idle;        /* Idle to revalidate onscreen portion, runs before resize */
+  guint incremental_validate_idle;  /* Idle to revalidate offscreen portions, runs after redraw */
+
+  /* Mark for drop target */
+  SitTextMark *dnd_mark;
+
+  /* Mark for selection of drag source */
+  SitTextMark *dnd_drag_begin_mark;
+  SitTextMark *dnd_drag_end_mark;
+
+  SitIMContext *im_context;
+  SitWidget *popup_menu;
+  GMenuModel *extra_menu;
+  GMenu *otp_section;
+
+  SitTextPendingScroll *pending_scroll;
+
+  SitGesture *drag_gesture;
+  SitEventController *key_controller;
+
+  SitCssNode *selection_node;
+
+  GdkDrag *drag;
+
+  /* Default style settings */
+  int pixels_above_lines;
+  int pixels_below_lines;
+  int pixels_inside_wrap;
+  SitWrapMode wrap_mode;
+  SitJustification justify;
+
+  int left_margin;
+  int right_margin;
+  int top_margin;
+  int bottom_margin;
+
+  int indent;
+
+  guint32 obscured_cursor_timestamp;
+
+  gint64 handle_place_time;
+  PangoTabArray *tabs;
+
+  guint editable : 1;
+
+  guint overwrite_mode : 1;
+  guint cursor_visible : 1;
+
+  /* if we have reset the IM since the last character entered */
+  guint need_im_reset : 1;
+
+  guint accepts_tab : 1;
+
+  /* debug flag - means that we've validated onscreen since the
+   * last "invalidate" signal from the layout
+   */
+  guint onscreen_validated : 1;
+
+  guint mouse_cursor_obscured : 1;
+
+  guint scroll_after_paste : 1;
+
+  guint text_handles_enabled : 1;
+
+  /* SitScrollablePolicy needs to be checked when
+   * driving the scrollable adjustment values */
+  guint hscroll_policy : 1;
+  guint vscroll_policy : 1;
+  guint cursor_handle_dragged : 1;
+  guint selection_handle_dragged : 1;
+
+  guint selection_style_changed : 1;
+};
+
+struct _SitTextPendingScroll
+{
+  SitTextMark   *mark;
+  double         within_margin;
+  gboolean       use_align;
+  double         xalign;
+  double         yalign;
+};
+
+typedef enum
+{
+  SELECT_CHARACTERS,
+  SELECT_WORDS,
+  SELECT_LINES
+} SelectionGranularity;
+
+enum
+{
+  MOVE_CURSOR,
+  PAGE_HORIZONTALLY,
+  SET_ANCHOR,
+  INSERT_AT_CURSOR,
+  DELETE_FROM_CURSOR,
+  BACKSPACE,
+  CUT_CLIPBOARD,
+  COPY_CLIPBOARD,
+  PASTE_CLIPBOARD,
+  TOGGLE_OVERWRITE,
+  MOVE_VIEWPORT,
+  SELECT_ALL,
+  TOGGLE_CURSOR_VISIBLE,
+  PREEDIT_CHANGED,
+  EXTEND_SELECTION,
+  INSERT_EMOJI,
+  LAST_SIGNAL
+};
+
+enum
+{
+  PROP_0,
+  PROP_PIXELS_ABOVE_LINES,
+  PROP_PIXELS_BELOW_LINES,
+  PROP_PIXELS_INSIDE_WRAP,
+  PROP_EDITABLE,
+  PROP_WRAP_MODE,
+  PROP_JUSTIFICATION,
+  PROP_LEFT_MARGIN,
+  PROP_RIGHT_MARGIN,
+  PROP_TOP_MARGIN,
+  PROP_BOTTOM_MARGIN,
+  PROP_INDENT,
+  PROP_TABS,
+  PROP_CURSOR_VISIBLE,
+  PROP_BUFFER,
+  PROP_OVERWRITE,
+  PROP_ACCEPTS_TAB,
+  PROP_IM_MODULE,
+  PROP_HADJUSTMENT,
+  PROP_VADJUSTMENT,
+  PROP_HSCROLL_POLICY,
+  PROP_VSCROLL_POLICY,
+  PROP_INPUT_PURPOSE,
+  PROP_INPUT_HINTS,
+  PROP_MONOSPACE,
+  PROP_EXTRA_MENU
+};
+
+static GQuark quark_text_selection_data = 0;
+static GQuark quark_gtk_signal = 0;
+static GQuark quark_text_view_child = 0;
+
+static void sit_text_view_finalize             (GObject         *object);
+static void sit_text_view_set_property         (GObject         *object,
+						guint            prop_id,
+						const GValue    *value,
+						GParamSpec      *pspec);
+static void sit_text_view_get_property         (GObject         *object,
+						guint            prop_id,
+						GValue          *value,
+						GParamSpec      *pspec);
+static void sit_text_view_dispose              (GObject         *object);
+static void sit_text_view_measure (SitWidget      *widget,
+                                   SitOrientation  orientation,
+                                   int             for_size,
+                                   int            *minimum,
+                                   int            *natural,
+                                   int            *minimum_baseline,
+                                   int            *natural_baseline);
+static void sit_text_view_size_allocate        (SitWidget           *widget,
+                                                int                  width,
+                                                int                  height,
+                                                int                  baseline);
+static void sit_text_view_realize              (SitWidget           *widget);
+static void sit_text_view_unrealize            (SitWidget           *widget);
+static void sit_text_view_map                  (SitWidget           *widget);
+static void sit_text_view_css_changed          (SitWidget           *widget,
+                                                SitCssStyleChange   *change);
+static void sit_text_view_direction_changed    (SitWidget        *widget,
+                                                SitTextDirection  previous_direction);
+static void sit_text_view_system_setting_changed (SitWidget           *widget,
+                                                  SitSystemSetting     setting);
+static void sit_text_view_state_flags_changed  (SitWidget        *widget,
+					        SitStateFlags     previous_state);
+
+static void sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
+                                                 int                   n_press,
+                                                 double                x,
+                                                 double                y,
+                                                 SitTextView          *text_view);
+static void sit_text_view_click_gesture_released (SitGestureClick *gesture,
+                                                  int                   n_press,
+                                                  double                x,
+                                                  double                y,
+                                                  SitTextView          *text_view);
+static void sit_text_view_drag_gesture_update        (SitGestureDrag *gesture,
+                                                      double          offset_x,
+                                                      double          offset_y,
+                                                      SitTextView    *text_view);
+static void sit_text_view_drag_gesture_end           (SitGestureDrag *gesture,
+                                                      double          offset_x,
+                                                      double          offset_y,
+                                                      SitTextView    *text_view);
+
+static gboolean sit_text_view_key_controller_key_pressed  (SitEventControllerKey *controller,
+                                                           guint                  keyval,
+                                                           guint                  keycode,
+                                                           GdkModifierType        state,
+                                                           SitTextView           *text_view);
+static void     sit_text_view_key_controller_im_update    (SitEventControllerKey *controller,
+                                                           SitTextView           *text_view);
+
+static void sit_text_view_focus_in             (SitWidget            *widget);
+static void sit_text_view_focus_out            (SitWidget            *widget);
+static void sit_text_view_motion               (SitEventController *controller,
+                                                double              x,
+                                                double              y,
+                                                gpointer            user_data);
+static void sit_text_view_snapshot             (SitWidget        *widget,
+                                                SitSnapshot      *snapshot);
+static void sit_text_view_select_all           (SitWidget        *widget,
+                                                gboolean          select);
+static gboolean get_middle_click_paste         (SitTextView      *text_view);
+
+static SitTextBuffer* sit_text_view_create_buffer (SitTextView   *text_view);
+
+/* Target side drag signals */
+static void     sit_text_view_drag_leave         (SitDropTarget    *dest,
+                                                  SitTextView      *text_view);
+static GdkDragAction
+                sit_text_view_drag_motion        (SitDropTarget    *dest,
+                                                  double            x,
+                                                  double            y,
+                                                  SitTextView      *text_view);
+static gboolean sit_text_view_drag_drop          (SitDropTarget    *dest,
+                                                  const GValue     *value,
+                                                  double            x,
+                                                  double            y,
+                                                  SitTextView      *text_view);
+
+static void sit_text_view_activate_misc_paste_code (SitWidget *widget, const char *action_name, GVariant *parameter);
+static void sit_text_view_popup_menu        (SitWidget  *widget,
+                                             const char *action_name,
+                                             GVariant   *parameters);
+static void sit_text_view_move_cursor       (SitTextView           *text_view,
+                                             SitMovementStep        step,
+                                             int                    count,
+                                             gboolean               extend_selection);
+static void sit_text_view_move_viewport     (SitTextView           *text_view,
+                                             SitScrollStep          step,
+                                             int                    count);
+static void sit_text_view_set_anchor       (SitTextView           *text_view);
+static gboolean sit_text_view_scroll_pages (SitTextView           *text_view,
+                                            int                    count,
+                                            gboolean               extend_selection);
+static gboolean sit_text_view_scroll_hpages(SitTextView           *text_view,
+                                            int                    count,
+                                            gboolean               extend_selection);
+static void sit_text_view_insert_at_cursor (SitTextView           *text_view,
+                                            const char            *str);
+static void sit_text_view_delete_from_cursor (SitTextView           *text_view,
+                                              SitDeleteType          type,
+                                              int                    count);
+static void sit_text_view_backspace        (SitTextView           *text_view);
+static void sit_text_view_cut_clipboard    (SitTextView           *text_view);
+static void sit_text_view_copy_clipboard   (SitTextView           *text_view);
+static void sit_text_view_paste_clipboard  (SitTextView           *text_view);
+static void sit_text_view_toggle_overwrite (SitTextView           *text_view);
+static void sit_text_view_toggle_cursor_visible (SitTextView      *text_view);
+
+static void sit_text_view_unselect         (SitTextView           *text_view);
+
+static void     sit_text_view_validate_onscreen     (SitTextView        *text_view);
+static void     sit_text_view_get_first_para_iter   (SitTextView        *text_view,
+                                                     SitTextIter        *iter);
+static void     sit_text_view_update_layout_width       (SitTextView        *text_view);
+static void     sit_text_view_set_attributes_from_style (SitTextView        *text_view,
+                                                         SitTextAttributes  *values);
+static void     sit_text_view_ensure_layout          (SitTextView        *text_view);
+static void     sit_text_view_destroy_layout         (SitTextView        *text_view);
+static void     sit_text_view_check_keymap_direction (SitTextView        *text_view);
+static void     sit_text_view_start_selection_drag   (SitTextView          *text_view,
+                                                      const SitTextIter    *iter,
+                                                      SelectionGranularity  granularity,
+                                                      gboolean              extends);
+static gboolean sit_text_view_end_selection_drag     (SitTextView        *text_view);
+static void     sit_text_view_start_selection_dnd    (SitTextView        *text_view,
+                                                      const SitTextIter  *iter,
+                                                      GdkEvent           *event,
+                                                      int                 x,
+                                                      int                 y);
+static void     sit_text_view_check_cursor_blink     (SitTextView        *text_view);
+static void     sit_text_view_pend_cursor_blink      (SitTextView        *text_view);
+static void     sit_text_view_stop_cursor_blink      (SitTextView        *text_view);
+static void     sit_text_view_reset_blink_time       (SitTextView        *text_view);
+
+static void     sit_text_view_value_changed                (SitAdjustment *adjustment,
+							    SitTextView   *view);
+static void     sit_text_view_commit_handler               (SitIMContext  *context,
+							    const char    *str,
+							    SitTextView   *text_view);
+static void     sit_text_view_commit_text                  (SitTextView   *text_view,
+                                                            const char    *text,
+                                                            guint32        timestamp);
+static void     sit_text_view_preedit_start_handler        (SitIMContext  *context,
+                                                            SitTextView   *text_view);
+static void     sit_text_view_preedit_changed_handler      (SitIMContext  *context,
+                                                            SitTextView   *text_view);
+static gboolean sit_text_view_retrieve_surrounding_handler (SitIMContext  *context,
+							    SitTextView   *text_view);
+static gboolean sit_text_view_delete_surrounding_handler   (SitIMContext  *context,
+							    int            offset,
+							    int            n_chars,
+							    SitTextView   *text_view);
+
+static void sit_text_view_mark_set_handler       (SitTextBuffer     *buffer,
+                                                  const SitTextIter *location,
+                                                  SitTextMark       *mark,
+                                                  gpointer           data);
+static void sit_text_view_paste_done_handler     (SitTextBuffer     *buffer,
+                                                  GdkClipboard      *clipboard,
+                                                  gpointer           data);
+static void sit_text_view_buffer_changed_handler (SitTextBuffer     *buffer,
+                                                  gpointer           data);
+static void sit_text_view_insert_text_handler    (SitTextBuffer     *buffer,
+                                                  SitTextIter       *iter,
+                                                  char              *text,
+                                                  int                len,
+                                                  gpointer           data);
+static void sit_text_view_delete_range_handler   (SitTextBuffer     *buffer,
+                                                  SitTextIter       *start,
+                                                  SitTextIter       *end,
+                                                  gpointer           data);
+static void sit_text_view_update_redo_action     (SitTextView       *view);
+static void sit_text_view_update_undo_action     (SitTextView       *view);
+static void sit_text_view_get_virtual_cursor_pos (SitTextView       *text_view,
+                                                  SitTextIter       *cursor,
+                                                  int               *x,
+                                                  int               *y);
+static void sit_text_view_set_virtual_cursor_pos (SitTextView       *text_view,
+                                                  int                x,
+                                                  int                y);
+
+static void sit_text_view_do_popup               (SitTextView       *text_view,
+						  GdkEvent          *event);
+
+static void cancel_pending_scroll                (SitTextView   *text_view);
+static void sit_text_view_queue_scroll           (SitTextView   *text_view,
+                                                  SitTextMark   *mark,
+                                                  double         within_margin,
+                                                  gboolean       use_align,
+                                                  double         xalign,
+                                                  double         yalign);
+
+static gboolean sit_text_view_flush_scroll         (SitTextView *text_view);
+static void     sit_text_view_update_adjustments   (SitTextView *text_view);
+static void     sit_text_view_invalidate           (SitTextView *text_view);
+static void     sit_text_view_flush_first_validate (SitTextView *text_view);
+
+static void     sit_text_view_set_hadjustment        (SitTextView   *text_view,
+                                                      SitAdjustment *adjustment);
+static void     sit_text_view_set_vadjustment        (SitTextView   *text_view,
+                                                      SitAdjustment *adjustment);
+static void     sit_text_view_set_hadjustment_values (SitTextView   *text_view);
+static void     sit_text_view_set_vadjustment_values (SitTextView   *text_view);
+
+static void sit_text_view_update_im_spot_location (SitTextView *text_view);
+static void sit_text_view_insert_emoji (SitTextView *text_view);
+
+static void update_node_ordering (SitWidget    *widget);
+static void sit_text_view_update_pango_contexts (SitTextView *text_view);
+
+/* SitTextHandle handlers */
+static void sit_text_view_handle_drag_started  (SitTextHandle         *handle,
+                                                SitTextView           *text_view);
+static void sit_text_view_handle_dragged       (SitTextHandle         *handle,
+                                                int                    x,
+                                                int                    y,
+                                                SitTextView           *text_view);
+static void sit_text_view_handle_drag_finished (SitTextHandle         *handle,
+                                                SitTextView           *text_view);
+static void sit_text_view_update_handles       (SitTextView           *text_view);
+
+static void sit_text_view_selection_bubble_popup_unset (SitTextView *text_view);
+static void sit_text_view_selection_bubble_popup_set   (SitTextView *text_view);
+
+static gboolean sit_text_view_extend_selection (SitTextView            *text_view,
+                                                SitTextExtendSelection  granularity,
+                                                const SitTextIter      *location,
+                                                SitTextIter            *start,
+                                                SitTextIter            *end);
+static void extend_selection (SitTextView          *text_view,
+                              SelectionGranularity  granularity,
+                              const SitTextIter    *location,
+                              SitTextIter          *start,
+                              SitTextIter          *end);
+
+
+static void sit_text_view_update_clipboard_actions (SitTextView *text_view);
+static void sit_text_view_update_emoji_action      (SitTextView *text_view);
+static void sit_text_view_update_clear_action      (SitTextView *text_view);
+
+static void sit_text_view_activate_clipboard_cut        (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+static void sit_text_view_activate_clipboard_copy       (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+static void sit_text_view_activate_clipboard_paste      (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+static void sit_text_view_activate_selection_delete     (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+static void sit_text_view_activate_selection_select_all (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+static void sit_text_view_activate_misc_insert_emoji    (SitWidget  *widget,
+                                                         const char *action_name,
+                                                         GVariant   *parameter);
+
+static void sit_text_view_clear (SitWidget  *widget,
+                                 const char *action_name,
+                                 GVariant   *parameter);
+
+static void sit_text_view_real_undo (SitWidget   *widget,
+                                     const char *action_name,
+                                     GVariant    *parameter);
+static void sit_text_view_real_redo (SitWidget   *widget,
+                                     const char *action_name,
+                                     GVariant    *parameter);
+
+static double quantize_value (SitAdjustment *adjustment,
+                              SitWidget     *widget);
+
+
+/* FIXME probably need the focus methods. */
+
+typedef struct
+{
+  GList               link;
+  SitWidget          *widget;
+  SitTextChildAnchor *anchor;
+  int                 from_top_of_line;
+  int                 from_left_of_buffer;
+} AnchoredChild;
+
+static AnchoredChild *anchored_child_new  (SitWidget          *child,
+                                           SitTextChildAnchor *anchor,
+                                           SitTextLayout      *layout);
+static void           anchored_child_free (AnchoredChild      *child);
+
+struct _SitTextWindow
+{
+  SitTextWindowType type;
+  SitWidget *widget;
+  SitCssNode *css_node;
+  GdkRectangle allocation;
+};
+
+static SitTextWindow *text_window_new             (SitWidget         *widget);
+static void           text_window_free            (SitTextWindow     *win);
+static void           text_window_size_allocate   (SitTextWindow     *win,
+                                                   GdkRectangle      *rect);
+static int            text_window_get_width       (SitTextWindow     *win);
+static int            text_window_get_height      (SitTextWindow     *win);
+
+
+static guint signals[LAST_SIGNAL] = { 0 };
+
+static void     sit_text_view_accessible_text_init (SitAccessibleTextInterface *iface);
+
+G_DEFINE_TYPE_WITH_CODE (SitTextView, sit_text_view, SIT_TYPE_WIDGET,
+                         G_ADD_PRIVATE (SitTextView)
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_SCROLLABLE, NULL)
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_ACCESSIBLE_TEXT,
+                                                sit_text_view_accessible_text_init))
+
+static SitTextBuffer*
+get_buffer (SitTextView *text_view)
+{
+  if (text_view->priv->buffer == NULL)
+    {
+      SitTextBuffer *b;
+      b = SIT_TEXT_VIEW_GET_CLASS (text_view)->create_buffer (text_view);
+      sit_text_view_set_buffer (text_view, b);
+      g_object_unref (b);
+    }
+
+  return text_view->priv->buffer;
+}
+
+#define UPPER_OFFSET_ANCHOR 0.8
+#define LOWER_OFFSET_ANCHOR 0.2
+
+static gboolean
+check_scroll (double offset, SitAdjustment *adjustment)
+{
+  if ((offset > UPPER_OFFSET_ANCHOR &&
+       sit_adjustment_get_value (adjustment) + sit_adjustment_get_page_size (adjustment) < sit_adjustment_get_upper (adjustment)) ||
+      (offset < LOWER_OFFSET_ANCHOR &&
+       sit_adjustment_get_value (adjustment) > sit_adjustment_get_lower (adjustment)))
+    return TRUE;
+
+  return FALSE;
+}
+
+static int
+sit_text_view_drop_motion_scroll_timeout (gpointer data)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+  SitTextIter newplace;
+  double pointer_xoffset, pointer_yoffset;
+
+  text_view = SIT_TEXT_VIEW (data);
+  priv = text_view->priv;
+
+  sit_text_layout_get_iter_at_pixel (priv->layout,
+                                     &newplace,
+                                     priv->dnd_x + priv->xoffset,
+                                     priv->dnd_y + priv->yoffset);
+
+  sit_text_buffer_move_mark (get_buffer (text_view), priv->dnd_mark, &newplace);
+
+  pointer_xoffset = (double) priv->dnd_x / text_window_get_width (priv->text_window);
+  pointer_yoffset = (double) priv->dnd_y / text_window_get_height (priv->text_window);
+
+  if (check_scroll (pointer_xoffset, priv->hadjustment) ||
+      check_scroll (pointer_yoffset, priv->vadjustment))
+    {
+      /* do not make offsets surpass lower nor upper anchors, this makes
+       * scrolling speed relative to the distance of the pointer to the
+       * anchors when it moves beyond them.
+       */
+      pointer_xoffset = CLAMP (pointer_xoffset, LOWER_OFFSET_ANCHOR, UPPER_OFFSET_ANCHOR);
+      pointer_yoffset = CLAMP (pointer_yoffset, LOWER_OFFSET_ANCHOR, UPPER_OFFSET_ANCHOR);
+
+      sit_text_view_scroll_to_mark (text_view,
+                                    priv->dnd_mark,
+                                    0., TRUE, pointer_xoffset, pointer_yoffset);
+    }
+
+  return G_SOURCE_CONTINUE;
+}
+
+static void
+sit_text_view_drop_scroll_motion (SitDropControllerMotion *motion,
+                                  double                   x,
+                                  double                   y,
+                                  SitTextView             *self)
+{
+  SitTextViewPrivate *priv = self->priv;
+  GdkRectangle target_rect;
+
+  target_rect = priv->text_window->allocation;
+
+  if (x < target_rect.x ||
+      y < target_rect.y ||
+      x > (target_rect.x + target_rect.width) ||
+      y > (target_rect.y + target_rect.height))
+    {
+      priv->dnd_x = priv->dnd_y = -1;
+      g_clear_handle_id (&priv->scroll_timeout, g_source_remove);
+      return;
+    }
+
+  /* DnD uses text window coords, so subtract extra widget
+   * coords that happen e.g. when displaying line numbers.
+   */
+  priv->dnd_x = x - target_rect.x;
+  priv->dnd_y = y - target_rect.y;
+
+  if (!priv->scroll_timeout)
+  {
+    priv->scroll_timeout = g_timeout_add (100, sit_text_view_drop_motion_scroll_timeout, self);
+    gdk_source_set_static_name_by_id (priv->scroll_timeout, "[gtk] sit_text_view_drop_motion_scroll_timeout");
+  }
+}
+
+static void
+sit_text_view_drop_scroll_leave (SitDropControllerMotion *motion,
+                                 SitTextView             *self)
+{
+  SitTextViewPrivate *priv = self->priv;
+
+  priv->dnd_x = priv->dnd_y = -1;
+  g_clear_handle_id (&priv->scroll_timeout, g_source_remove);
+}
+
+static void
+add_move_binding (SitWidgetClass *widget_class,
+                  guint           keyval,
+                  guint           modmask,
+                  SitMovementStep step,
+                  int             count)
+{
+  g_assert ((modmask & GDK_SHIFT_MASK) == 0);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       keyval, modmask,
+                                       "move-cursor",
+                                       "(iib)", step, count, FALSE);
+
+  /* Selection-extending version */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       keyval, modmask | GDK_SHIFT_MASK,
+                                       "move-cursor",
+                                       "(iib)", step, count, TRUE);
+}
+
+static void
+sit_text_view_notify (GObject    *object,
+                      GParamSpec *pspec)
+{
+  if (pspec->name == I_("has-focus"))
+    sit_text_view_check_cursor_blink (SIT_TEXT_VIEW (object));
+
+  if (G_OBJECT_CLASS (sit_text_view_parent_class)->notify)
+    G_OBJECT_CLASS (sit_text_view_parent_class)->notify (object, pspec);
+}
+
+static void
+selection_style_changed_cb (SitCssNode        *node,
+                            SitCssStyleChange *change,
+                            SitTextView       *self)
+{
+  if (sit_css_style_change_affects (change, SIT_CSS_AFFECTS_REDRAW))
+    {
+      SitTextViewPrivate *priv = self->priv;
+      priv->selection_style_changed = TRUE;
+      sit_widget_queue_draw (SIT_WIDGET (self));
+    }
+}
+
+static void
+sit_text_view_class_init (SitTextViewClass *klass)
+{
+  GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
+
+  /* Default handlers and virtual methods
+   */
+  gobject_class->set_property = sit_text_view_set_property;
+  gobject_class->get_property = sit_text_view_get_property;
+  gobject_class->finalize = sit_text_view_finalize;
+  gobject_class->dispose = sit_text_view_dispose;
+  gobject_class->notify = sit_text_view_notify;
+
+  widget_class->realize = sit_text_view_realize;
+  widget_class->unrealize = sit_text_view_unrealize;
+  widget_class->map = sit_text_view_map;
+  widget_class->css_changed = sit_text_view_css_changed;
+  widget_class->direction_changed = sit_text_view_direction_changed;
+  widget_class->system_setting_changed = sit_text_view_system_setting_changed;
+  widget_class->state_flags_changed = sit_text_view_state_flags_changed;
+  widget_class->measure = sit_text_view_measure;
+  widget_class->size_allocate = sit_text_view_size_allocate;
+  widget_class->snapshot = sit_text_view_snapshot;
+
+  klass->move_cursor = sit_text_view_move_cursor;
+  klass->set_anchor = sit_text_view_set_anchor;
+  klass->insert_at_cursor = sit_text_view_insert_at_cursor;
+  klass->delete_from_cursor = sit_text_view_delete_from_cursor;
+  klass->backspace = sit_text_view_backspace;
+  klass->cut_clipboard = sit_text_view_cut_clipboard;
+  klass->copy_clipboard = sit_text_view_copy_clipboard;
+  klass->paste_clipboard = sit_text_view_paste_clipboard;
+  klass->toggle_overwrite = sit_text_view_toggle_overwrite;
+  klass->create_buffer = sit_text_view_create_buffer;
+  klass->extend_selection = sit_text_view_extend_selection;
+  klass->insert_emoji = sit_text_view_insert_emoji;
+
+  /*
+   * Properties
+   */
+
+  /**
+   * SitTextView:pixels-above-lines:
+   *
+   * Pixels of blank space above paragraphs.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_PIXELS_ABOVE_LINES,
+                                   g_param_spec_int ("pixels-above-lines", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:pixels-below-lines:
+   *
+   * Pixels of blank space below paragraphs.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_PIXELS_BELOW_LINES,
+                                   g_param_spec_int ("pixels-below-lines", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:pixels-inside-wrap:
+   *
+   * Pixels of blank space between wrapped lines in a paragraph.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_PIXELS_INSIDE_WRAP,
+                                   g_param_spec_int ("pixels-inside-wrap", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:editable:
+   *
+   * Whether the text can be modified by the user.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_EDITABLE,
+                                   g_param_spec_boolean ("editable", NULL, NULL,
+                                                         TRUE,
+                                                         SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:wrap-mode:
+   *
+   * Whether to wrap lines never, at word boundaries, or at character boundaries.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_WRAP_MODE,
+                                   g_param_spec_enum ("wrap-mode", NULL, NULL,
+                                                      SIT_TYPE_WRAP_MODE,
+                                                      SIT_WRAP_NONE,
+                                                      SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:justification:
+   *
+   * Left, right, or center justification.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_JUSTIFICATION,
+                                   g_param_spec_enum ("justification", NULL, NULL,
+                                                      SIT_TYPE_JUSTIFICATION,
+                                                      SIT_JUSTIFY_LEFT,
+                                                      SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:left-margin:
+   *
+   * The default left margin for text in the text view.
+   *
+   * Tags in the buffer may override the default.
+   *
+   * Note that this property is confusingly named. In CSS terms,
+   * the value set here is padding, and it is applied in addition
+   * to the padding from the theme.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_LEFT_MARGIN,
+                                   g_param_spec_int ("left-margin", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:right-margin:
+   *
+   * The default right margin for text in the text view.
+   *
+   * Tags in the buffer may override the default.
+   *
+   * Note that this property is confusingly named. In CSS terms,
+   * the value set here is padding, and it is applied in addition
+   * to the padding from the theme.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_RIGHT_MARGIN,
+                                   g_param_spec_int ("right-margin", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:top-margin:
+   *
+   * The top margin for text in the text view.
+   *
+   * Note that this property is confusingly named. In CSS terms,
+   * the value set here is padding, and it is applied in addition
+   * to the padding from the theme.
+   *
+   * Don't confuse this property with [property@Sit.Widget:margin-top].
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_TOP_MARGIN,
+                                   g_param_spec_int ("top-margin", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:bottom-margin:
+   *
+   * The bottom margin for text in the text view.
+   *
+   * Note that this property is confusingly named. In CSS terms,
+   * the value set here is padding, and it is applied in addition
+   * to the padding from the theme.
+   *
+   * Don't confuse this property with [property@Sit.Widget:margin-bottom].
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_BOTTOM_MARGIN,
+                                   g_param_spec_int ("bottom-margin", NULL, NULL,
+                                                     0, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:indent:
+   *
+   * Amount to indent the paragraph, in pixels.
+   *
+   * A negative value of indent will produce a hanging indentation.
+   * That is, the first line will have the full width, and subsequent
+   * lines will be indented by the absolute value of indent.
+   *
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_INDENT,
+                                   g_param_spec_int ("indent", NULL, NULL,
+                                                     G_MININT, G_MAXINT, 0,
+                                                     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:tabs:
+   *
+   * Custom tabs for this text.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_TABS,
+                                   g_param_spec_boxed ("tabs", NULL, NULL,
+                                                       PANGO_TYPE_TAB_ARRAY,
+						       SIT_PARAM_READWRITE));
+
+  /**
+   * SitTextView:cursor-visible:
+   *
+   * If the insertion cursor is shown.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_CURSOR_VISIBLE,
+                                   g_param_spec_boolean ("cursor-visible", NULL, NULL,
+                                                         TRUE,
+                                                         SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:buffer:
+   *
+   * The buffer which is displayed.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_BUFFER,
+                                   g_param_spec_object ("buffer", NULL, NULL,
+							SIT_TYPE_TEXT_BUFFER,
+							SIT_PARAM_READWRITE));
+
+  /**
+   * SitTextView:overwrite:
+   *
+   * Whether entered text overwrites existing contents.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_OVERWRITE,
+                                   g_param_spec_boolean ("overwrite", NULL, NULL,
+                                                         FALSE,
+                                                         SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:accepts-tab:
+   *
+   * Whether Tab will result in a tab character being entered.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_ACCEPTS_TAB,
+                                   g_param_spec_boolean ("accepts-tab", NULL, NULL,
+                                                         TRUE,
+                                                         SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+   /**
+    * SitTextView:im-module:
+    *
+    * Which IM (input method) module should be used for this text_view.
+    *
+    * See [class@Sit.IMMulticontext].
+    *
+    * Setting this to a non-%NULL value overrides the system-wide IM module
+    * setting. See the SitSettings [property@Sit.Settings:gtk-im-module] property.
+    */
+   g_object_class_install_property (gobject_class,
+                                    PROP_IM_MODULE,
+                                    g_param_spec_string ("im-module", NULL, NULL,
+                                                         NULL,
+                                                         SIT_PARAM_READWRITE));
+
+  /**
+   * SitTextView:input-purpose:
+   *
+   * The purpose of this text field.
+   *
+   * This property can be used by on-screen keyboards and other input
+   * methods to adjust their behaviour.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_INPUT_PURPOSE,
+                                   g_param_spec_enum ("input-purpose", NULL, NULL,
+                                                      SIT_TYPE_INPUT_PURPOSE,
+                                                      SIT_INPUT_PURPOSE_FREE_FORM,
+                                                      SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+
+  /**
+   * SitTextView:input-hints:
+   *
+   * Additional hints (beyond [property@Sit.TextView:input-purpose])
+   * that allow input methods to fine-tune their behaviour.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_INPUT_HINTS,
+                                   g_param_spec_flags ("input-hints", NULL, NULL,
+                                                       SIT_TYPE_INPUT_HINTS,
+                                                       SIT_INPUT_HINT_NONE,
+                                                       SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+
+  /**
+   * SitTextView:monospace:
+   *
+   * Whether text should be displayed in a monospace font.
+   *
+   * If %TRUE, set the .monospace style class on the
+   * text view to indicate that a monospace font is desired.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_MONOSPACE,
+                                   g_param_spec_boolean ("monospace", NULL, NULL,
+                                                         FALSE,
+                                                         SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+  /**
+   * SitTextView:extra-menu:
+   *
+   * A menu model whose contents will be appended to the context menu.
+   */
+  g_object_class_install_property (gobject_class,
+                                   PROP_EXTRA_MENU,
+                                   g_param_spec_object ("extra-menu", NULL, NULL,
+                                                        G_TYPE_MENU_MODEL,
+                                                        SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
+
+   /* SitScrollable interface */
+   g_object_class_override_property (gobject_class, PROP_HADJUSTMENT,    "hadjustment");
+   g_object_class_override_property (gobject_class, PROP_VADJUSTMENT,    "vadjustment");
+   g_object_class_override_property (gobject_class, PROP_HSCROLL_POLICY, "hscroll-policy");
+   g_object_class_override_property (gobject_class, PROP_VSCROLL_POLICY, "vscroll-policy");
+
+  /*
+   * Signals
+   */
+
+  /**
+   * SitTextView::move-cursor:
+   * @text_view: the object which received the signal
+   * @step: the granularity of the move, as a `SitMovementStep`
+   * @count: the number of @step units to move
+   * @extend_selection: %TRUE if the move should extend the selection
+   *
+   * Gets emitted when the user initiates a cursor movement.
+   *
+   * The ::move-cursor signal is a [keybinding signal](class.SignalAction.html).
+   * If the cursor is not visible in @text_view, this signal causes
+   * the viewport to be moved instead.
+   *
+   * Applications should not connect to it, but may emit it with
+   * g_signal_emit_by_name() if they need to control the cursor
+   * programmatically.
+   *
+   *
+   * The default bindings for this signal come in two variants,
+   * the variant with the <kbd>Shift</kbd> modifier extends the
+   * selection, the variant without it does not.
+   * There are too many key combinations to list them all here.
+   *
+   * - <kbd>←</kbd>, <kbd>→</kbd>, <kbd>↑</kbd>, <kbd>↓</kbd>
+   *   move by individual characters/lines
+   * - <kbd>Ctrl</kbd>+<kbd>←</kbd>, etc. move by words/paragraphs
+   * - <kbd>Home</kbd> and <kbd>End</kbd> move to the ends of the buffer
+   * - <kbd>PgUp</kbd> and <kbd>PgDn</kbd> move vertically by pages
+   * - <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> and <kbd>Ctrl</kbd>+<kbd>PgDn</kbd>
+   *   move horizontally by pages
+   */
+  signals[MOVE_CURSOR] =
+    g_signal_new (I_("move-cursor"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, move_cursor),
+		  NULL, NULL,
+		  _sit_marshal_VOID__ENUM_INT_BOOLEAN,
+		  G_TYPE_NONE, 3,
+		  SIT_TYPE_MOVEMENT_STEP,
+		  G_TYPE_INT,
+		  G_TYPE_BOOLEAN);
+  g_signal_set_va_marshaller (signals[MOVE_CURSOR],
+                              G_OBJECT_CLASS_TYPE (gobject_class),
+                              _sit_marshal_VOID__ENUM_INT_BOOLEANv);
+
+  /**
+   * SitTextView::move-viewport:
+   * @text_view: the object which received the signal
+   * @step: the granularity of the movement, as a `SitScrollStep`
+   * @count: the number of @step units to move
+   *
+   * Gets emitted to move the viewport.
+   *
+   * The ::move-viewport signal is a [keybinding signal](class.SignalAction.html),
+   * which can be bound to key combinations to allow the user to move the viewport,
+   * i.e. change what part of the text view is visible in a containing scrolled
+   * window.
+   *
+   * There are no default bindings for this signal.
+   */
+  signals[MOVE_VIEWPORT] =
+    g_signal_new_class_handler (I_("move-viewport"),
+                                G_OBJECT_CLASS_TYPE (gobject_class),
+                                G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+                                G_CALLBACK (sit_text_view_move_viewport),
+                                NULL, NULL,
+                                _sit_marshal_VOID__ENUM_INT,
+                                G_TYPE_NONE, 2,
+                                SIT_TYPE_SCROLL_STEP,
+                                G_TYPE_INT);
+  g_signal_set_va_marshaller (signals[MOVE_VIEWPORT],
+                              G_OBJECT_CLASS_TYPE (gobject_class),
+                              _sit_marshal_VOID__ENUM_INTv);
+
+  /**
+   * SitTextView::set-anchor:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted when the user initiates settings the "anchor" mark.
+   *
+   * The ::set-anchor signal is a [keybinding signal](class.SignalAction.html)
+   * which gets emitted when the user initiates setting the "anchor"
+   * mark. The "anchor" mark gets placed at the same position as the
+   * "insert" mark.
+   *
+   * This signal has no default bindings.
+   */
+  signals[SET_ANCHOR] =
+    g_signal_new (I_("set-anchor"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, set_anchor),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::insert-at-cursor:
+   * @text_view: the object which received the signal
+   * @string: the string to insert
+   *
+   * Gets emitted when the user initiates the insertion of a
+   * fixed string at the cursor.
+   *
+   * The ::insert-at-cursor signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * This signal has no default bindings.
+   */
+  signals[INSERT_AT_CURSOR] =
+    g_signal_new (I_("insert-at-cursor"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, insert_at_cursor),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 1,
+		  G_TYPE_STRING);
+
+  /**
+   * SitTextView::delete-from-cursor:
+   * @text_view: the object which received the signal
+   * @type: the granularity of the deletion, as a `SitDeleteType`
+   * @count: the number of @type units to delete
+   *
+   * Gets emitted when the user initiates a text deletion.
+   *
+   * The ::delete-from-cursor signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * If the @type is %SIT_DELETE_CHARS, GTK deletes the selection
+   * if there is one, otherwise it deletes the requested number
+   * of characters.
+   *
+   * The default bindings for this signal are <kbd>Delete</kbd> for
+   * deleting a character, <kbd>Ctrl</kbd>+<kbd>Delete</kbd> for
+   * deleting a word and <kbd>Ctrl</kbd>+<kbd>Backspace</kbd> for
+   * deleting a word backwards.
+   */
+  signals[DELETE_FROM_CURSOR] =
+    g_signal_new (I_("delete-from-cursor"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, delete_from_cursor),
+		  NULL, NULL,
+		  _sit_marshal_VOID__ENUM_INT,
+		  G_TYPE_NONE, 2,
+		  SIT_TYPE_DELETE_TYPE,
+		  G_TYPE_INT);
+  g_signal_set_va_marshaller (signals[DELETE_FROM_CURSOR],
+                              G_OBJECT_CLASS_TYPE (gobject_class),
+                              _sit_marshal_VOID__ENUM_INTv);
+
+  /**
+   * SitTextView::backspace:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted when the user asks for it.
+   *
+   * The ::backspace signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Backspace</kbd> and <kbd>Shift</kbd>+<kbd>Backspace</kbd>.
+   */
+  signals[BACKSPACE] =
+    g_signal_new (I_("backspace"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, backspace),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::cut-clipboard:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to cut the selection to the clipboard.
+   *
+   * The ::cut-clipboard signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Ctrl</kbd>+<kbd>x</kbd> and
+   * <kbd>Shift</kbd>+<kbd>Delete</kbd>.
+   */
+  signals[CUT_CLIPBOARD] =
+    g_signal_new (I_("cut-clipboard"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, cut_clipboard),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::copy-clipboard:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to copy the selection to the clipboard.
+   *
+   * The ::copy-clipboard signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Ctrl</kbd>+<kbd>c</kbd> and
+   * <kbd>Ctrl</kbd>+<kbd>Insert</kbd>.
+   */
+  signals[COPY_CLIPBOARD] =
+    g_signal_new (I_("copy-clipboard"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, copy_clipboard),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::paste-clipboard:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to paste the contents of the clipboard
+   * into the text view.
+   *
+   * The ::paste-clipboard signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Ctrl</kbd>+<kbd>v</kbd> and
+   * <kbd>Shift</kbd>+<kbd>Insert</kbd>.
+   */
+  signals[PASTE_CLIPBOARD] =
+    g_signal_new (I_("paste-clipboard"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, paste_clipboard),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::toggle-overwrite:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to toggle the overwrite mode of the text view.
+   *
+   * The ::toggle-overwrite signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default binding for this signal is <kbd>Insert</kbd>.
+   */
+  signals[TOGGLE_OVERWRITE] =
+    g_signal_new (I_("toggle-overwrite"),
+		  G_OBJECT_CLASS_TYPE (gobject_class),
+		  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+		  G_STRUCT_OFFSET (SitTextViewClass, toggle_overwrite),
+		  NULL, NULL,
+		  NULL,
+		  G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::select-all:
+   * @text_view: the object which received the signal
+   * @select: %TRUE to select, %FALSE to unselect
+   *
+   * Gets emitted to select or unselect the complete contents of the text view.
+   *
+   * The ::select-all signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Ctrl</kbd>+<kbd>a</kbd> and
+   * <kbd>Ctrl</kbd>+<kbd>/</kbd> for selecting and
+   * <kbd>Shift</kbd>+<kbd>Ctrl</kbd>+<kbd>a</kbd> and
+   * <kbd>Ctrl</kbd>+<kbd>\</kbd> for unselecting.
+   */
+  signals[SELECT_ALL] =
+    g_signal_new_class_handler (I_("select-all"),
+                                G_OBJECT_CLASS_TYPE (gobject_class),
+                                G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+                                G_CALLBACK (sit_text_view_select_all),
+                                NULL, NULL,
+                                NULL,
+                                G_TYPE_NONE, 1, G_TYPE_BOOLEAN);
+
+  /**
+   * SitTextView::toggle-cursor-visible:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to toggle the `cursor-visible` property.
+   *
+   * The ::toggle-cursor-visible signal is a
+   * [keybinding signal](class.SignalAction.html).
+   *
+   * The default binding for this signal is <kbd>F7</kbd>.
+   */
+  signals[TOGGLE_CURSOR_VISIBLE] =
+    g_signal_new_class_handler (I_("toggle-cursor-visible"),
+                                G_OBJECT_CLASS_TYPE (gobject_class),
+                                G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+                                G_CALLBACK (sit_text_view_toggle_cursor_visible),
+                                NULL, NULL,
+                                NULL,
+                                G_TYPE_NONE, 0);
+
+  /**
+   * SitTextView::preedit-changed:
+   * @text_view: the object which received the signal
+   * @preedit: the current preedit string
+   *
+   * Emitted when preedit text of the active IM changes.
+   *
+   * If an input method is used, the typed text will not immediately
+   * be committed to the buffer. So if you are interested in the text,
+   * connect to this signal.
+   *
+   * This signal is only emitted if the text at the given position
+   * is actually editable.
+   */
+  signals[PREEDIT_CHANGED] =
+    g_signal_new_class_handler (I_("preedit-changed"),
+                                G_OBJECT_CLASS_TYPE (gobject_class),
+                                G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+                                NULL,
+                                NULL, NULL,
+                                NULL,
+                                G_TYPE_NONE, 1,
+                                G_TYPE_STRING);
+
+  /**
+   * SitTextView::extend-selection:
+   * @text_view: the object which received the signal
+   * @granularity: the granularity type
+   * @location: the location where to extend the selection
+   * @start: where the selection should start
+   * @end: where the selection should end
+   *
+   * Emitted when the selection needs to be extended at @location.
+   *
+   * Returns: %GDK_EVENT_STOP to stop other handlers from being invoked for the
+   *   event. %GDK_EVENT_PROPAGATE to propagate the event further.
+   */
+  signals[EXTEND_SELECTION] =
+    g_signal_new (I_("extend-selection"),
+                  G_OBJECT_CLASS_TYPE (gobject_class),
+                  G_SIGNAL_RUN_LAST,
+                  G_STRUCT_OFFSET (SitTextViewClass, extend_selection),
+                  _sit_boolean_handled_accumulator, NULL,
+                  _sit_marshal_BOOLEAN__ENUM_BOXED_BOXED_BOXED,
+                  G_TYPE_BOOLEAN, 4,
+                  SIT_TYPE_TEXT_EXTEND_SELECTION,
+                  SIT_TYPE_TEXT_ITER | G_SIGNAL_TYPE_STATIC_SCOPE,
+                  SIT_TYPE_TEXT_ITER | G_SIGNAL_TYPE_STATIC_SCOPE,
+                  SIT_TYPE_TEXT_ITER | G_SIGNAL_TYPE_STATIC_SCOPE);
+  g_signal_set_va_marshaller (signals[EXTEND_SELECTION],
+                              G_TYPE_FROM_CLASS (klass),
+                              _sit_marshal_BOOLEAN__ENUM_BOXED_BOXED_BOXEDv);
+
+  /**
+   * SitTextView::insert-emoji:
+   * @text_view: the object which received the signal
+   *
+   * Gets emitted to present the Emoji chooser for the @text_view.
+   *
+   * The ::insert-emoji signal is a [keybinding signal](class.SignalAction.html).
+   *
+   * The default bindings for this signal are
+   * <kbd>Ctrl</kbd>+<kbd>.</kbd> and
+   * <kbd>Ctrl</kbd>+<kbd>;</kbd>
+   */
+  signals[INSERT_EMOJI] =
+    g_signal_new (I_("insert-emoji"),
+                  G_OBJECT_CLASS_TYPE (gobject_class),
+                  G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+                  G_STRUCT_OFFSET (SitTextViewClass, insert_emoji),
+                  NULL, NULL,
+                  NULL,
+                  G_TYPE_NONE, 0);
+
+  /*
+   * Actions
+   */
+
+  /**
+   * SitTextView|clipboard.cut:
+   *
+   * Copies the contents to the clipboard and deletes it from the widget.
+   */
+  sit_widget_class_install_action (widget_class, "clipboard.cut", NULL,
+                                   sit_text_view_activate_clipboard_cut);
+
+  /**
+   * SitTextView|clipboard.copy:
+   *
+   * Copies the contents to the clipboard.
+   */
+  sit_widget_class_install_action (widget_class, "clipboard.copy", NULL,
+                                   sit_text_view_activate_clipboard_copy);
+
+  /**
+   * SitTextView|clipboard.paste:
+   *
+   * Inserts the contents of the clipboard into the widget.
+   */
+  sit_widget_class_install_action (widget_class, "clipboard.paste", NULL,
+                                   sit_text_view_activate_clipboard_paste);
+
+  /**
+   * SitTextView|selection.delete:
+   *
+   * Deletes the current selection.
+   */
+  sit_widget_class_install_action (widget_class, "selection.delete", NULL,
+                                   sit_text_view_activate_selection_delete);
+
+  /**
+   * SitTextView|selection.select-all:
+   *
+   * Selects all of the widgets content.
+   */
+  sit_widget_class_install_action (widget_class, "selection.select-all", NULL,
+                                   sit_text_view_activate_selection_select_all);
+
+  /**
+   * SitTextView|misc.insert-emoji:
+   *
+   * Opens the Emoji chooser.
+   */
+  sit_widget_class_install_action (widget_class, "misc.insert-emoji", NULL,
+                                   sit_text_view_activate_misc_insert_emoji);
+
+  sit_widget_class_install_action (widget_class, "text.clear", NULL,
+                                   sit_text_view_clear);
+
+  sit_widget_class_install_action (widget_class, "misc.paste-code", NULL,
+                                   sit_text_view_activate_misc_paste_code);
+
+  /**
+   * SitTextView|text.undo:
+   *
+   * Undoes the last change to the contents.
+   */
+  sit_widget_class_install_action (widget_class, "text.undo", NULL, sit_text_view_real_undo);
+
+  /**
+   * SitTextView|text.redo:
+   *
+   * Redoes the last change to the contents.
+   */
+  sit_widget_class_install_action (widget_class, "text.redo", NULL, sit_text_view_real_redo);
+
+  /**
+   * SitTextView|menu.popup:
+   *
+   * Opens the context menu.
+   */
+  sit_widget_class_install_action (widget_class, "menu.popup", NULL, sit_text_view_popup_menu);
+
+  /*
+   * Key bindings
+   */
+
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       "menu.popup",
+                                       NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_Menu, 0,
+                                       "menu.popup",
+                                       NULL);
+
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_Clear, GDK_NO_MODIFIER_MASK,
+                                       "text.clear",
+                                       NULL);
+
+  /* Moving the insertion point */
+  add_move_binding (widget_class, GDK_KEY_Right, 0,
+                    SIT_MOVEMENT_VISUAL_POSITIONS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Right, 0,
+                    SIT_MOVEMENT_VISUAL_POSITIONS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Left, 0,
+                    SIT_MOVEMENT_VISUAL_POSITIONS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Left, 0,
+                    SIT_MOVEMENT_VISUAL_POSITIONS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Right, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_WORDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_WORDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Left, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_WORDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_WORDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Up, 0,
+                    SIT_MOVEMENT_DISPLAY_LINES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Up, 0,
+                    SIT_MOVEMENT_DISPLAY_LINES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Down, 0,
+                    SIT_MOVEMENT_DISPLAY_LINES, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Down, 0,
+                    SIT_MOVEMENT_DISPLAY_LINES, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Up, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_PARAGRAPHS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_PARAGRAPHS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Down, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_PARAGRAPHS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_PARAGRAPHS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Home, 0,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Home, 0,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_End, 0,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_End, 0,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Home, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Home, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_End, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_End, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Page_Up, 0,
+                    SIT_MOVEMENT_PAGES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0,
+                    SIT_MOVEMENT_PAGES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Page_Down, 0,
+                    SIT_MOVEMENT_PAGES, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0,
+                    SIT_MOVEMENT_PAGES, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Page_Up, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_HORIZONTAL_PAGES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Page_Up, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_HORIZONTAL_PAGES, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Page_Down, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_HORIZONTAL_PAGES, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Page_Down, GDK_CONTROL_MASK,
+                    SIT_MOVEMENT_HORIZONTAL_PAGES, 1);
+
+#ifdef __APPLE__
+  add_move_binding (widget_class, GDK_KEY_Right, GDK_ALT_MASK,
+                    SIT_MOVEMENT_WORDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Left, GDK_ALT_MASK,
+                    SIT_MOVEMENT_WORDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_ALT_MASK,
+                    SIT_MOVEMENT_WORDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_ALT_MASK,
+                    SIT_MOVEMENT_WORDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Right, GDK_META_MASK,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_Left, GDK_META_MASK,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_META_MASK,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_META_MASK,
+                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Up, GDK_META_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_Down, GDK_META_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, 1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_META_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, -1);
+
+  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_META_MASK,
+                    SIT_MOVEMENT_BUFFER_ENDS, 1);
+#endif
+
+  /* Select all */
+#ifdef __APPLE__
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_a, GDK_META_MASK,
+                                       "select-all",
+                                       "(b)", TRUE);
+#else
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_a, GDK_CONTROL_MASK,
+                                       "select-all",
+                                       "(b)", TRUE);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_slash, GDK_CONTROL_MASK,
+                                       "select-all",
+                                       "(b)", TRUE);
+#endif
+
+  /* Unselect all */
+#ifdef __APPLE__
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_a, GDK_SHIFT_MASK | GDK_META_MASK,
+                                       "select-all",
+                                       "(b)", FALSE);
+#else
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_backslash, GDK_CONTROL_MASK,
+                                       "select-all",
+                                       "(b)", FALSE);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_a, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "select-all",
+                                       "(b)", FALSE);
+#endif
+
+  /* Deleting text */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Delete, 0,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_CHARS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Delete, 0,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_CHARS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_BackSpace, 0,
+                                       "backspace",
+                                       NULL);
+
+  /* Make this do the same as Backspace, to help with mis-typing */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_BackSpace, GDK_SHIFT_MASK,
+                                       "backspace",
+                                       NULL);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Delete, GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_WORD_ENDS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Delete, GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_WORD_ENDS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_BackSpace, GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_WORD_ENDS, -1);
+
+#ifdef __APPLE__
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Delete, GDK_ALT_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_WORD_ENDS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_BackSpace, GDK_ALT_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_WORD_ENDS, -1);
+#else
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Delete, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_PARAGRAPH_ENDS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Delete, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_PARAGRAPH_ENDS, 1);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_BackSpace, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "delete-from-cursor",
+                                       "(ii)", SIT_DELETE_PARAGRAPH_ENDS, -1);
+#endif
+
+  /* Cut/copy/paste */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Cut, GDK_NO_MODIFIER_MASK,
+                                       "cut-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Copy, GDK_NO_MODIFIER_MASK,
+                                       "copy-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Paste, GDK_NO_MODIFIER_MASK,
+                                       "paste-clipboard",
+                                       NULL);
+#ifdef __APPLE__
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_x, GDK_META_MASK,
+                                       "cut-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_c, GDK_META_MASK,
+                                       "copy-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_v, GDK_META_MASK,
+                                       "paste-clipboard",
+                                       NULL);
+#else
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_x, GDK_CONTROL_MASK,
+                                       "cut-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_c, GDK_CONTROL_MASK,
+                                       "copy-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_v, GDK_CONTROL_MASK,
+                                       "paste-clipboard",
+                                       NULL);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Delete, GDK_SHIFT_MASK,
+                                       "cut-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Insert, GDK_CONTROL_MASK,
+                                       "copy-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Insert, GDK_SHIFT_MASK,
+                                       "paste-clipboard",
+                                       NULL);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Delete, GDK_SHIFT_MASK,
+                                       "cut-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Insert, GDK_CONTROL_MASK,
+                                       "copy-clipboard",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Insert, GDK_SHIFT_MASK,
+                                       "paste-clipboard",
+                                       NULL);
+#endif
+
+  /* Undo/Redo */
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_Undo, GDK_NO_MODIFIER_MASK,
+                                       "text.undo", NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_Redo, GDK_NO_MODIFIER_MASK,
+                                       "text.redo", NULL);
+#ifdef __APPLE__
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_z, GDK_META_MASK,
+                                       "text.undo", NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_z, GDK_META_MASK | GDK_SHIFT_MASK,
+                                       "text.redo", NULL);
+#else
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_z, GDK_CONTROL_MASK,
+                                       "text.undo", NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_y, GDK_CONTROL_MASK,
+                                       "text.redo", NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_z, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       "text.redo", NULL);
+#endif
+
+  /* Overwrite */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Insert, 0,
+                                       "toggle-overwrite",
+                                       NULL);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Insert, 0,
+                                       "toggle-overwrite",
+                                       NULL);
+
+  /* Emoji */
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_period, GDK_CONTROL_MASK,
+                                       "misc.insert-emoji",
+                                       NULL);
+  sit_widget_class_add_binding_action (widget_class,
+                                       GDK_KEY_semicolon, GDK_CONTROL_MASK,
+                                       "misc.insert-emoji",
+                                       NULL);
+
+  /* Caret mode */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_F7, 0,
+                                       "toggle-cursor-visible",
+                                       NULL);
+
+  /* Control-tab focus motion */
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Tab, GDK_CONTROL_MASK,
+                                       "move-focus",
+                                       "(i)", SIT_DIR_TAB_FORWARD);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Tab, GDK_CONTROL_MASK,
+                                       "move-focus",
+                                       "(i)", SIT_DIR_TAB_FORWARD);
+
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_Tab, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "move-focus",
+                                       "(i)", SIT_DIR_TAB_BACKWARD);
+  sit_widget_class_add_binding_signal (widget_class,
+                                       GDK_KEY_KP_Tab, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       "move-focus",
+                                       "(i)", SIT_DIR_TAB_BACKWARD);
+
+  sit_widget_class_set_css_name (widget_class, I_("textview"));
+  sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_TEXT_BOX);
+
+  quark_text_selection_data = g_quark_from_static_string ("gtk-text-view-text-selection-data");
+  quark_gtk_signal = g_quark_from_static_string ("gtk-signal");
+  quark_text_view_child = g_quark_from_static_string ("gtk-text-view-child");
+}
+
+static void
+_sit_text_view_ensure_text_handles (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  int i;
+
+  for (i = 0; i < TEXT_HANDLE_N_HANDLES; i++)
+    {
+      if (priv->text_handles[i])
+	continue;
+      priv->text_handles[i] = sit_text_handle_new (SIT_WIDGET (text_view));
+      g_signal_connect (priv->text_handles[i], "drag-started",
+                        G_CALLBACK (sit_text_view_handle_drag_started), text_view);
+      g_signal_connect (priv->text_handles[i], "handle-dragged",
+                        G_CALLBACK (sit_text_view_handle_dragged), text_view);
+      g_signal_connect (priv->text_handles[i], "drag-finished",
+                        G_CALLBACK (sit_text_view_handle_drag_finished), text_view);
+    }
+}
+
+static void
+sit_text_view_init (SitTextView *text_view)
+{
+  SitWidget *widget = SIT_WIDGET (text_view);
+  SitDropTarget *dest;
+  SitTextViewPrivate *priv;
+  SitEventController *controller;
+  SitGesture *gesture;
+
+  text_view->priv = sit_text_view_get_instance_private (text_view);
+  priv = text_view->priv;
+
+  sit_widget_set_focusable (widget, TRUE);
+  sit_widget_set_overflow (widget, SIT_OVERFLOW_HIDDEN);
+
+  sit_widget_add_css_class (widget, "view");
+
+  sit_widget_set_cursor_from_name (widget, "text");
+
+  /* Set up default style */
+  priv->wrap_mode = SIT_WRAP_NONE;
+  priv->pixels_above_lines = 0;
+  priv->pixels_below_lines = 0;
+  priv->pixels_inside_wrap = 0;
+  priv->justify = SIT_JUSTIFY_LEFT;
+  priv->indent = 0;
+  priv->tabs = NULL;
+  priv->editable = TRUE;
+  priv->cursor_alpha = 1.0;
+
+  priv->scroll_after_paste = FALSE;
+
+  dest = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY | GDK_ACTION_MOVE);
+  g_signal_connect (dest, "enter", G_CALLBACK (sit_text_view_drag_motion), text_view);
+  g_signal_connect (dest, "motion", G_CALLBACK (sit_text_view_drag_motion), text_view);
+  g_signal_connect (dest, "leave", G_CALLBACK (sit_text_view_drag_leave), text_view);
+  g_signal_connect (dest, "drop", G_CALLBACK (sit_text_view_drag_drop), text_view);
+  sit_widget_add_controller (SIT_WIDGET (text_view), SIT_EVENT_CONTROLLER (dest));
+
+  controller = sit_drop_controller_motion_new ();
+  g_signal_connect (controller, "enter", G_CALLBACK (sit_text_view_drop_scroll_motion), text_view);
+  g_signal_connect (controller, "motion", G_CALLBACK (sit_text_view_drop_scroll_motion), text_view);
+  g_signal_connect (controller, "leave", G_CALLBACK (sit_text_view_drop_scroll_leave), text_view);
+  sit_widget_add_controller (SIT_WIDGET (text_view), controller);
+
+  priv->virtual_cursor_x = -1;
+  priv->virtual_cursor_y = -1;
+
+  /* This object is completely private. No external entity can gain a reference
+   * to it; so we create it here and destroy it in finalize ().
+   */
+  priv->im_context = sit_im_multicontext_new ();
+
+  g_signal_connect (priv->im_context, "commit",
+                    G_CALLBACK (sit_text_view_commit_handler), text_view);
+  g_signal_connect (priv->im_context, "preedit-start",
+                    G_CALLBACK (sit_text_view_preedit_start_handler), text_view);
+  g_signal_connect (priv->im_context, "preedit-changed",
+ 		    G_CALLBACK (sit_text_view_preedit_changed_handler), text_view);
+  g_signal_connect (priv->im_context, "retrieve-surrounding",
+ 		    G_CALLBACK (sit_text_view_retrieve_surrounding_handler), text_view);
+  g_signal_connect (priv->im_context, "delete-surrounding",
+ 		    G_CALLBACK (sit_text_view_delete_surrounding_handler), text_view);
+
+  priv->cursor_visible = TRUE;
+
+  priv->accepts_tab = TRUE;
+
+  priv->text_window = text_window_new (widget);
+
+  gesture = sit_gesture_click_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), 0);
+  g_signal_connect (gesture, "pressed",
+                    G_CALLBACK (sit_text_view_click_gesture_pressed),
+                    widget);
+  g_signal_connect (gesture, "released",
+                    G_CALLBACK (sit_text_view_click_gesture_released),
+                    widget);
+  sit_widget_add_controller (widget, SIT_EVENT_CONTROLLER (gesture));
+
+  priv->drag_gesture = sit_gesture_drag_new ();
+  g_signal_connect (priv->drag_gesture, "drag-update",
+                    G_CALLBACK (sit_text_view_drag_gesture_update),
+                    widget);
+  g_signal_connect (priv->drag_gesture, "drag-end",
+                    G_CALLBACK (sit_text_view_drag_gesture_end),
+                    widget);
+  sit_widget_add_controller (widget, SIT_EVENT_CONTROLLER (priv->drag_gesture));
+
+  controller = sit_event_controller_motion_new ();
+  g_signal_connect (controller, "motion", G_CALLBACK (sit_text_view_motion), widget);
+  sit_widget_add_controller (widget, controller);
+
+  priv->key_controller = sit_event_controller_key_new ();
+  g_signal_connect (priv->key_controller, "key-pressed",
+                    G_CALLBACK (sit_text_view_key_controller_key_pressed),
+                    widget);
+  g_signal_connect (priv->key_controller, "im-update",
+                    G_CALLBACK (sit_text_view_key_controller_im_update),
+                    widget);
+  sit_event_controller_key_set_im_context (SIT_EVENT_CONTROLLER_KEY (priv->key_controller),
+                                           priv->im_context);
+  sit_widget_add_controller (widget, priv->key_controller);
+  controller = sit_event_controller_focus_new ();
+  g_signal_connect_swapped (controller, "enter",
+                            G_CALLBACK (sit_text_view_focus_in), widget);
+  g_signal_connect_swapped (controller, "leave",
+                            G_CALLBACK (sit_text_view_focus_out), widget);
+  sit_widget_add_controller (widget, controller);
+
+  priv->selection_node = sit_css_node_new ();
+  sit_css_node_set_name (priv->selection_node, g_quark_from_static_string ("selection"));
+  sit_css_node_set_parent (priv->selection_node, priv->text_window->css_node);
+  sit_css_node_set_state (priv->selection_node,
+                          sit_css_node_get_state (priv->text_window->css_node) & ~SIT_STATE_FLAG_DROP_ACTIVE);
+  sit_css_node_set_visible (priv->selection_node, FALSE);
+  g_signal_connect (priv->selection_node, "style-changed",
+                    G_CALLBACK (selection_style_changed_cb), text_view);
+  g_object_unref (priv->selection_node);
+
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "text.can-redo", FALSE);
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "text.can-undo", FALSE);
+
+  sit_accessible_update_property (SIT_ACCESSIBLE (widget),
+                                  SIT_ACCESSIBLE_PROPERTY_MULTI_LINE, TRUE,
+                                  -1);
+}
+
+SitCssNode *
+sit_text_view_get_text_node (SitTextView *text_view)
+{
+  return text_view->priv->text_window->css_node;
+}
+
+SitCssNode *
+sit_text_view_get_selection_node (SitTextView *text_view)
+{
+  return text_view->priv->selection_node;
+}
+
+static void
+_sit_text_view_ensure_magnifier (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (priv->magnifier_popover)
+    return;
+
+  priv->magnifier = _sit_magnifier_new (SIT_WIDGET (text_view));
+  _sit_magnifier_set_magnification (SIT_MAGNIFIER (priv->magnifier), 2.0);
+  priv->magnifier_popover = sit_popover_new ();
+  sit_popover_set_position (SIT_POPOVER (priv->magnifier_popover), SIT_POS_TOP);
+  sit_widget_set_parent (priv->magnifier_popover, SIT_WIDGET (text_view));
+  sit_widget_add_css_class (priv->magnifier_popover, "magnifier");
+  sit_popover_set_autohide (SIT_POPOVER (priv->magnifier_popover), FALSE);
+  sit_popover_set_child (SIT_POPOVER (priv->magnifier_popover), priv->magnifier);
+  sit_widget_set_visible (priv->magnifier, TRUE);
+}
+
+/**
+ * sit_text_view_new:
+ *
+ * Creates a new `SitTextView`.
+ *
+ * If you don’t call [method@Sit.TextView.set_buffer] before using the
+ * text view, an empty default buffer will be created for you. Get the
+ * buffer with [method@Sit.TextView.get_buffer]. If you want to specify
+ * your own buffer, consider [ctor@Sit.TextView.new_with_buffer].
+ *
+ * Returns: a new `SitTextView`
+ */
+SitWidget*
+sit_text_view_new (void)
+{
+  return g_object_new (SIT_TYPE_TEXT_VIEW, NULL);
+}
+
+/**
+ * sit_text_view_new_with_buffer:
+ * @buffer: a `SitTextBuffer`
+ *
+ * Creates a new `SitTextView` widget displaying the buffer @buffer.
+ *
+ * One buffer can be shared among many widgets. @buffer may be %NULL
+ * to create a default buffer, in which case this function is equivalent
+ * to [ctor@Sit.TextView.new]. The text view adds its own reference count
+ * to the buffer; it does not take over an existing reference.
+ *
+ * Returns: a new `SitTextView`.
+ */
+SitWidget*
+sit_text_view_new_with_buffer (SitTextBuffer *buffer)
+{
+  SitTextView *text_view;
+
+  text_view = (SitTextView*)sit_text_view_new ();
+
+  sit_text_view_set_buffer (text_view, buffer);
+
+  return SIT_WIDGET (text_view);
+}
+
+/**
+ * sit_text_view_set_buffer:
+ * @text_view: a `SitTextView`
+ * @buffer: (nullable): a `SitTextBuffer`
+ *
+ * Sets @buffer as the buffer being displayed by @text_view.
+ *
+ * The previous buffer displayed by the text view is unreferenced, and
+ * a reference is added to @buffer. If you owned a reference to @buffer
+ * before passing it to this function, you must remove that reference
+ * yourself; `SitTextView` will not “adopt” it.
+ */
+void
+sit_text_view_set_buffer (SitTextView   *text_view,
+                          SitTextBuffer *buffer)
+{
+  SitTextViewPrivate *priv;
+  SitTextBuffer *old_buffer;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (buffer == NULL || SIT_IS_TEXT_BUFFER (buffer));
+
+  priv = text_view->priv;
+
+  if (priv->buffer == buffer)
+    return;
+
+  old_buffer = priv->buffer;
+
+  if (old_buffer != NULL)
+    {
+      sit_accessible_text_update_contents (SIT_ACCESSIBLE_TEXT (text_view),
+                                           SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_REMOVE,
+                                           0, sit_text_buffer_get_char_count (old_buffer));
+
+      while (priv->anchored_children.length)
+        {
+          AnchoredChild *ac = g_queue_peek_head (&priv->anchored_children);
+          sit_text_view_remove (text_view, ac->widget);
+          /* ac is now invalid! */
+        }
+
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+					    sit_text_view_mark_set_handler,
+					    text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_paste_done_handler,
+                                            text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_buffer_changed_handler,
+                                            text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_update_redo_action,
+                                            text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_update_undo_action,
+                                            text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_insert_text_handler,
+                                            text_view);
+      g_signal_handlers_disconnect_by_func (priv->buffer,
+                                            sit_text_view_delete_range_handler,
+                                            text_view);
+
+      if (sit_widget_get_realized (SIT_WIDGET (text_view)))
+	{
+	  GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+	  sit_text_buffer_remove_selection_clipboard (priv->buffer, clipboard);
+        }
+
+      if (priv->layout)
+        sit_text_layout_set_buffer (priv->layout, NULL);
+
+      priv->dnd_mark = NULL;
+      priv->first_para_mark = NULL;
+      cancel_pending_scroll (text_view);
+    }
+
+  priv->buffer = buffer;
+
+  if (priv->layout)
+    sit_text_layout_set_buffer (priv->layout, buffer);
+
+  if (buffer != NULL)
+    {
+      SitTextIter start;
+
+      g_object_ref (buffer);
+
+      sit_text_buffer_get_iter_at_offset (priv->buffer, &start, 0);
+
+      priv->dnd_mark = sit_text_buffer_create_mark (priv->buffer,
+                                                    "sit_drag_target",
+                                                    &start, FALSE);
+
+      priv->first_para_mark = sit_text_buffer_create_mark (priv->buffer,
+                                                           NULL,
+                                                           &start, TRUE);
+
+      priv->first_para_pixels = 0;
+
+
+      g_signal_connect (priv->buffer, "mark-set",
+			G_CALLBACK (sit_text_view_mark_set_handler),
+                        text_view);
+      g_signal_connect (priv->buffer, "paste-done",
+			G_CALLBACK (sit_text_view_paste_done_handler),
+                        text_view);
+      g_signal_connect (priv->buffer, "changed",
+			G_CALLBACK (sit_text_view_buffer_changed_handler),
+                        text_view);
+      g_signal_connect_swapped (priv->buffer, "notify::can-undo",
+                                G_CALLBACK (sit_text_view_update_undo_action),
+                                text_view);
+      g_signal_connect_swapped (priv->buffer, "notify::can-redo",
+                                G_CALLBACK (sit_text_view_update_redo_action),
+                                text_view);
+      g_signal_connect_after (priv->buffer, "insert-text",
+                              G_CALLBACK (sit_text_view_insert_text_handler),
+                              text_view);
+      g_signal_connect (priv->buffer, "delete-range",
+                        G_CALLBACK (sit_text_view_delete_range_handler),
+                        text_view);
+
+
+      if (sit_widget_get_realized (SIT_WIDGET (text_view)))
+	{
+	  GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+	  sit_text_buffer_add_selection_clipboard (priv->buffer, clipboard);
+	}
+
+      sit_text_view_update_handles (text_view);
+
+      sit_text_view_update_redo_action (text_view);
+      sit_text_view_update_undo_action (text_view);
+
+      sit_accessible_text_update_contents (SIT_ACCESSIBLE_TEXT (text_view),
+                                           SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_INSERT,
+                                           0, sit_text_buffer_get_char_count (buffer));
+    }
+
+  if (old_buffer)
+    g_object_unref (old_buffer);
+
+  g_object_notify (G_OBJECT (text_view), "buffer");
+
+  if (sit_widget_get_visible (SIT_WIDGET (text_view)))
+    sit_widget_queue_draw (SIT_WIDGET (text_view));
+
+  DV(g_print ("Invalidating due to set_buffer\n"));
+  sit_text_view_invalidate (text_view);
+}
+
+static SitTextBuffer*
+sit_text_view_create_buffer (SitTextView *text_view)
+{
+  return sit_text_buffer_new (NULL);
+}
+
+/**
+ * sit_text_view_get_buffer:
+ * @text_view: a `SitTextView`
+ *
+ * Returns the `SitTextBuffer` being displayed by this text view.
+ *
+ * The reference count on the buffer is not incremented; the caller
+ * of this function won’t own a new reference.
+ *
+ * Returns: (transfer none): a `SitTextBuffer`
+ */
+SitTextBuffer*
+sit_text_view_get_buffer (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+
+  return get_buffer (text_view);
+}
+
+/**
+ * sit_text_view_get_cursor_locations:
+ * @text_view: a `SitTextView`
+ * @iter: (nullable): a `SitTextIter`
+ * @strong: (out) (optional): location to store the strong cursor position
+ * @weak: (out) (optional): location to store the weak cursor position
+ *
+ * Determine the positions of the strong and weak cursors if the
+ * insertion point is at @iter.
+ *
+ * The position of each cursor is stored as a zero-width rectangle.
+ * The strong cursor location is the location where characters of
+ * the directionality equal to the base direction of the paragraph
+ * are inserted. The weak cursor location is the location where
+ * characters of the directionality opposite to the base direction
+ * of the paragraph are inserted.
+ *
+ * If @iter is %NULL, the actual cursor position is used.
+ *
+ * Note that if @iter happens to be the actual cursor position, and
+ * there is currently an IM preedit sequence being entered, the
+ * returned locations will be adjusted to account for the preedit
+ * cursor’s offset within the preedit sequence.
+ *
+ * The rectangle position is in buffer coordinates; use
+ * [method@Sit.TextView.buffer_to_window_coords] to convert these
+ * coordinates to coordinates for one of the windows in the text view.
+ */
+void
+sit_text_view_get_cursor_locations (SitTextView       *text_view,
+                                    const SitTextIter *iter,
+                                    GdkRectangle      *strong,
+                                    GdkRectangle      *weak)
+{
+  SitTextIter insert;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (iter == NULL ||
+                    sit_text_iter_get_buffer (iter) == get_buffer (text_view));
+
+  sit_text_view_ensure_layout (text_view);
+
+  if (iter)
+    insert = *iter;
+  else
+    sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                      sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  sit_text_layout_get_cursor_locations (text_view->priv->layout, &insert,
+                                        strong, weak);
+}
+
+/**
+ * sit_text_view_get_iter_at_location:
+ * @text_view: a `SitTextView`
+ * @iter: (out): a `SitTextIter`
+ * @x: x position, in buffer coordinates
+ * @y: y position, in buffer coordinates
+ *
+ * Retrieves the iterator at buffer coordinates @x and @y.
+ *
+ * Buffer coordinates are coordinates for the entire buffer, not just
+ * the currently-displayed portion. If you have coordinates from an
+ * event, you have to convert those to buffer coordinates with
+ * [method@Sit.TextView.window_to_buffer_coords].
+ *
+ * Returns: %TRUE if the position is over text
+ */
+gboolean
+sit_text_view_get_iter_at_location (SitTextView *text_view,
+                                    SitTextIter *iter,
+                                    int          x,
+                                    int          y)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_get_iter_at_pixel (text_view->priv->layout, iter, x, y);
+}
+
+/**
+ * sit_text_view_get_iter_at_position:
+ * @text_view: a `SitTextView`
+ * @iter: (out): a `SitTextIter`
+ * @trailing: (out) (optional): if non-%NULL, location to store
+ *    an integer indicating where in the grapheme the user clicked.
+ *    It will either be zero, or the number of characters in the grapheme.
+ *    0 represents the trailing edge of the grapheme.
+ * @x: x position, in buffer coordinates
+ * @y: y position, in buffer coordinates
+ *
+ * Retrieves the iterator pointing to the character at buffer
+ * coordinates @x and @y.
+ *
+ * Buffer coordinates are coordinates for the entire buffer, not just
+ * the currently-displayed portion. If you have coordinates from an event,
+ * you have to convert those to buffer coordinates with
+ * [method@Sit.TextView.window_to_buffer_coords].
+ *
+ * Note that this is different from [method@Sit.TextView.get_iter_at_location],
+ * which returns cursor locations, i.e. positions between characters.
+ *
+ * Returns: %TRUE if the position is over text
+ */
+gboolean
+sit_text_view_get_iter_at_position (SitTextView *text_view,
+                                    SitTextIter *iter,
+                                    int         *trailing,
+                                    int          x,
+                                    int          y)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_get_iter_at_position (text_view->priv->layout, iter, trailing, x, y);
+}
+
+/**
+ * sit_text_view_get_iter_location:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ * @location: (out): bounds of the character at @iter
+ *
+ * Gets a rectangle which roughly contains the character at @iter.
+ *
+ * The rectangle position is in buffer coordinates; use
+ * [method@Sit.TextView.buffer_to_window_coords] to convert these
+ * coordinates to coordinates for one of the windows in the text view.
+ */
+void
+sit_text_view_get_iter_location (SitTextView       *text_view,
+                                 const SitTextIter *iter,
+                                 GdkRectangle      *location)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (sit_text_iter_get_buffer (iter) == get_buffer (text_view));
+
+  sit_text_view_ensure_layout (text_view);
+
+  sit_text_layout_get_iter_location (text_view->priv->layout, iter, location);
+}
+
+/**
+ * sit_text_view_get_line_yrange:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ * @y: (out): return location for a y coordinate
+ * @height: (out): return location for a height
+ *
+ * Gets the y coordinate of the top of the line containing @iter,
+ * and the height of the line.
+ *
+ * The coordinate is a buffer coordinate; convert to window
+ * coordinates with [method@Sit.TextView.buffer_to_window_coords].
+ */
+void
+sit_text_view_get_line_yrange (SitTextView       *text_view,
+                               const SitTextIter *iter,
+                               int               *y,
+                               int               *height)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (sit_text_iter_get_buffer (iter) == get_buffer (text_view));
+
+  sit_text_view_ensure_layout (text_view);
+
+  sit_text_layout_get_line_yrange (text_view->priv->layout,
+                                   iter,
+                                   y,
+                                   height);
+}
+
+/**
+ * sit_text_view_get_line_at_y:
+ * @text_view: a `SitTextView`
+ * @target_iter: (out): a `SitTextIter`
+ * @y: a y coordinate
+ * @line_top: (out): return location for top coordinate of the line
+ *
+ * Gets the `SitTextIter` at the start of the line containing
+ * the coordinate @y.
+ *
+ * @y is in buffer coordinates, convert from window coordinates with
+ * [method@Sit.TextView.window_to_buffer_coords]. If non-%NULL,
+ * @line_top will be filled with the coordinate of the top edge
+ * of the line.
+ */
+void
+sit_text_view_get_line_at_y (SitTextView *text_view,
+                             SitTextIter *target_iter,
+                             int          y,
+                             int         *line_top)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  sit_text_view_ensure_layout (text_view);
+
+  sit_text_layout_get_line_at_y (text_view->priv->layout,
+                                 target_iter,
+                                 y,
+                                 line_top);
+}
+
+/* Same as sit_text_view_scroll_to_iter but deal with
+ * top_margin and bottom_margin.
+ * When with_border == TRUE and you scroll on the edges,
+ * all borders are shown for the corresponding edge.
+ * When with_border == FALSE, only left margin and right_margin
+ * can be seen because they can be can be overwritten by tags.
+ */
+static gboolean
+_sit_text_view_scroll_to_iter (SitTextView   *text_view,
+                               SitTextIter   *iter,
+                               double         within_margin,
+                               gboolean       use_align,
+                               double         xalign,
+                               double         yalign,
+                               gboolean       with_border)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitWidget *widget;
+
+  GdkRectangle cursor;
+  int cursor_bottom;
+  int cursor_right;
+
+  GdkRectangle screen;
+  GdkRectangle screen_dest;
+
+  int screen_inner_left;
+  int screen_inner_right;
+  int screen_inner_top;
+  int screen_inner_bottom;
+
+  int border_xoffset = 0;
+  int border_yoffset = 0;
+  int within_margin_xoffset;
+  int within_margin_yoffset;
+
+  int buffer_bottom;
+  int buffer_right;
+
+  gboolean retval = FALSE;
+
+  /* FIXME why don't we do the validate-at-scroll-destination thing
+   * from flush_scroll in this function? I think it wasn't done before
+   * because changed_handler was screwed up, but I could be wrong.
+   */
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+  g_return_val_if_fail (within_margin >= 0.0 && within_margin < 0.5, FALSE);
+  g_return_val_if_fail (xalign >= 0.0 && xalign <= 1.0, FALSE);
+  g_return_val_if_fail (yalign >= 0.0 && yalign <= 1.0, FALSE);
+
+  widget = SIT_WIDGET (text_view);
+
+  DV(g_print(G_STRLOC"\n"));
+
+  sit_text_layout_get_iter_location (priv->layout,
+                                     iter,
+                                     &cursor);
+
+  DV (g_print (" target cursor %d,%d  %d x %d\n", cursor.x, cursor.y, cursor.width, cursor.height));
+
+  /* In each direction, *_border are the addition of *_padding and *_margin
+   *
+   * Vadjustment value:
+   * (-priv->top_margin) [top padding][top margin] (0) [text][bottom margin][bottom padding]
+   *
+   * Hadjustment value:
+   * [left padding] (0) [left margin][text][right margin][right padding]
+   *
+   * Buffer coordinates:
+   * on x: (0) [left margin][text][right margin]
+   * on y: (0) [text]
+   *
+   * left margin and right margin are part of the x buffer coordinate
+   * because they are part of the pango layout so that they can be
+   * overwritten by tags.
+   *
+   * Canvas coordinates:
+   * (the canvas is the virtual window where the content of the buffer is drawn )
+   *
+   * on x: [left padding] (0) [left margin][text][right margin][right padding]
+   * on y: (-priv->top_margin) [top margin][top padding] (0) [text][bottom margin][bottom padding]
+   *
+   * (priv->xoffset, priv->yoffset) is the origin of the view (visible part of the canvas)
+   *  in canvas coordinates.
+   * As you can see, canvas coordinates and buffer coordinates are compatible but the canvas
+   * can be larger than the buffer depending of the border size.
+   */
+
+  cursor_bottom = cursor.y + cursor.height;
+  cursor_right = cursor.x + cursor.width;
+
+  /* Current position of the view in canvas coordinates */
+  screen.x = priv->xoffset;
+  screen.y = priv->yoffset;
+  screen.width = SCREEN_WIDTH (widget);
+  screen.height = SCREEN_HEIGHT (widget);
+
+  within_margin_xoffset = screen.width * within_margin;
+  within_margin_yoffset = screen.height * within_margin;
+
+  screen_inner_left = screen.x + within_margin_xoffset;
+  screen_inner_top = screen.y + within_margin_yoffset;
+  screen_inner_right = screen.x + screen.width - within_margin_xoffset;
+  screen_inner_bottom = screen.y + screen.height - within_margin_yoffset;
+
+  buffer_bottom = priv->height - priv->bottom_margin;
+  buffer_right = priv->width - priv->right_margin - 1;
+
+  screen_dest.x = screen.x;
+  screen_dest.y = screen.y;
+  screen_dest.width = screen.width - within_margin_xoffset * 2;
+  screen_dest.height = screen.height - within_margin_yoffset * 2;
+
+  /* Minimum authorised size check */
+  if (screen_dest.width < 1)
+    screen_dest.width = 1;
+  if (screen_dest.height < 1)
+    screen_dest.height = 1;
+
+  /* The alignment affects the point in the target character that we
+   * choose to align. If we're doing right/bottom alignment, we align
+   * the right/bottom edge of the character the mark is at; if we're
+   * doing left/top we align the left/top edge of the character; if
+   * we're doing center alignment we align the center of the
+   * character.
+   *
+   * The different cases handle on each direction:
+   *   1. cursor outside of the inner area define by within_margin
+   *   2. if use_align == TRUE, alignment with xalign and yalign
+   *   3. scrolling on the edges dependent of with_border
+   */
+
+  /* Vertical scroll */
+  if (use_align)
+    {
+      int cursor_y_alignment_offset;
+
+      cursor_y_alignment_offset = (cursor.height * yalign) - (screen_dest.height * yalign);
+      screen_dest.y = cursor.y + cursor_y_alignment_offset - within_margin_yoffset;
+    }
+  else
+    {
+      /* move minimum to get onscreen, showing the
+       * top_margin or bottom_margin when necessary
+       */
+      if (cursor.y < screen_inner_top)
+        {
+          if (cursor.y == 0)
+            border_yoffset = 0;
+
+          screen_dest.y = cursor.y - MAX (within_margin_yoffset, border_yoffset);
+        }
+      else if (cursor_bottom > screen_inner_bottom)
+        {
+          if (cursor_bottom == buffer_bottom - priv->top_margin)
+            border_yoffset = 0;
+
+          screen_dest.y = cursor_bottom - screen_dest.height -
+                          MAX (within_margin_yoffset, border_yoffset);
+        }
+    }
+
+  if (screen_dest.y != screen.y)
+    {
+      sit_adjustment_animate_to_value (priv->vadjustment, screen_dest.y  + priv->top_margin);
+
+      DV (g_print (" vert increment %d\n", screen_dest.y - screen.y));
+    }
+
+  /* Horizontal scroll */
+
+  if (use_align)
+    {
+      int cursor_x_alignment_offset;
+
+      cursor_x_alignment_offset = (cursor.width * xalign) - (screen_dest.width * xalign);
+      screen_dest.x = cursor.x + cursor_x_alignment_offset - within_margin_xoffset;
+    }
+  else
+    {
+      /* move minimum to get onscreen, showing the
+       * left_margin or right_margin when necessary
+       */
+      if (cursor.x < screen_inner_left)
+        {
+          if (cursor.x == priv->left_margin)
+            border_xoffset = 0;
+
+          screen_dest.x = cursor.x - MAX (within_margin_xoffset, border_xoffset);
+        }
+      else if (cursor_right >= screen_inner_right - 1)
+        {
+          if (cursor.x >= buffer_right)
+            border_xoffset = 0;
+
+          screen_dest.x = cursor_right - screen_dest.width -
+                          MAX (within_margin_xoffset, border_xoffset) + 1;
+        }
+    }
+
+  if (screen_dest.x != screen.x)
+    {
+      sit_adjustment_animate_to_value (priv->hadjustment, screen_dest.x);
+
+      DV (g_print (" horiz increment %d\n", screen_dest.x - screen.x));
+    }
+
+  retval = (screen.y != screen_dest.y) || (screen.x != screen_dest.x);
+
+  DV(g_print (">%s ("G_STRLOC")\n", retval ? "Actually scrolled" : "Didn't end up scrolling"));
+
+  return retval;
+}
+
+/**
+ * sit_text_view_scroll_to_iter:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ * @within_margin: margin as a [0.0,0.5) fraction of screen size
+ * @use_align: whether to use alignment arguments (if %FALSE,
+ *    just get the mark onscreen)
+ * @xalign: horizontal alignment of mark within visible area
+ * @yalign: vertical alignment of mark within visible area
+ *
+ * Scrolls @text_view so that @iter is on the screen in the position
+ * indicated by @xalign and @yalign.
+ *
+ * An alignment of 0.0 indicates left or top, 1.0 indicates right or
+ * bottom, 0.5 means center. If @use_align is %FALSE, the text scrolls
+ * the minimal distance to get the mark onscreen, possibly not scrolling
+ * at all. The effective screen for purposes of this function is reduced
+ * by a margin of size @within_margin.
+ *
+ * Note that this function uses the currently-computed height of the
+ * lines in the text buffer. Line heights are computed in an idle
+ * handler; so this function may not have the desired effect if it’s
+ * called before the height computations. To avoid oddness, consider
+ * using [method@Sit.TextView.scroll_to_mark] which saves a point to be
+ * scrolled to after line validation.
+ *
+ * Returns: %TRUE if scrolling occurred
+ */
+gboolean
+sit_text_view_scroll_to_iter (SitTextView   *text_view,
+                              SitTextIter   *iter,
+                              double         within_margin,
+                              gboolean       use_align,
+                              double         xalign,
+                              double         yalign)
+{
+  return _sit_text_view_scroll_to_iter (text_view,
+                                        iter,
+                                        within_margin,
+                                        use_align,
+                                        xalign,
+                                        yalign,
+                                        FALSE);
+}
+
+static void
+free_pending_scroll (SitTextPendingScroll *scroll)
+{
+  if (!sit_text_mark_get_deleted (scroll->mark))
+    sit_text_buffer_delete_mark (sit_text_mark_get_buffer (scroll->mark),
+                                 scroll->mark);
+  g_object_unref (scroll->mark);
+  g_free (scroll);
+}
+
+static void
+cancel_pending_scroll (SitTextView *text_view)
+{
+  if (text_view->priv->pending_scroll)
+    {
+      free_pending_scroll (text_view->priv->pending_scroll);
+      text_view->priv->pending_scroll = NULL;
+    }
+}
+
+static void
+sit_text_view_queue_scroll (SitTextView   *text_view,
+                            SitTextMark   *mark,
+                            double         within_margin,
+                            gboolean       use_align,
+                            double         xalign,
+                            double         yalign)
+{
+  SitTextIter iter;
+  SitTextPendingScroll *scroll;
+
+  DV(g_print(G_STRLOC"\n"));
+
+  scroll = g_new (SitTextPendingScroll, 1);
+
+  scroll->within_margin = within_margin;
+  scroll->use_align = use_align;
+  scroll->xalign = xalign;
+  scroll->yalign = yalign;
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &iter, mark);
+
+  scroll->mark = sit_text_buffer_create_mark (get_buffer (text_view),
+                                              NULL,
+                                              &iter,
+                                              sit_text_mark_get_left_gravity (mark));
+
+  g_object_ref (scroll->mark);
+
+  cancel_pending_scroll (text_view);
+
+  text_view->priv->pending_scroll = scroll;
+}
+
+static gboolean
+sit_text_view_flush_scroll (SitTextView *text_view)
+{
+  int height;
+  SitTextIter iter;
+  SitTextPendingScroll *scroll;
+  gboolean retval;
+  SitWidget *widget;
+
+  widget = SIT_WIDGET (text_view);
+
+  DV(g_print(G_STRLOC"\n"));
+
+  if (text_view->priv->pending_scroll == NULL)
+    {
+      DV (g_print ("in flush scroll, no pending scroll\n"));
+      return FALSE;
+    }
+
+  scroll = text_view->priv->pending_scroll;
+
+  /* avoid recursion */
+  text_view->priv->pending_scroll = NULL;
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &iter, scroll->mark);
+
+  /* Validate area around the scroll destination, so the adjustment
+   * can meaningfully point into that area. We must validate
+   * enough area to be sure that after we scroll, everything onscreen
+   * is valid; otherwise, validation will maintain the first para
+   * in one place, but may push the target iter off the bottom of
+   * the screen.
+   */
+  DV(g_print (">Validating scroll destination ("G_STRLOC")\n"));
+  height = sit_widget_get_height (widget);
+  sit_text_layout_validate_yrange (text_view->priv->layout, &iter,
+                                   - (height * 2),
+                                   height * 2);
+
+  DV(g_print (">Done validating scroll destination ("G_STRLOC")\n"));
+
+  /* Ensure we have updated width/height */
+  sit_text_view_update_adjustments (text_view);
+
+  retval = _sit_text_view_scroll_to_iter (text_view,
+                                          &iter,
+                                          scroll->within_margin,
+                                          scroll->use_align,
+                                          scroll->xalign,
+                                          scroll->yalign,
+                                          TRUE);
+
+  sit_text_view_update_handles (text_view);
+
+  free_pending_scroll (scroll);
+
+  return retval;
+}
+
+static void
+sit_text_view_update_adjustments (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+  int width = 0, height = 0;
+
+  DV(g_print(">Updating adjustments ("G_STRLOC")\n"));
+
+  priv = text_view->priv;
+
+  if (priv->layout)
+    sit_text_layout_get_size (priv->layout, &width, &height);
+
+  /* Make room for the cursor after the last character in the widest line */
+  width += SPACE_FOR_CURSOR;
+  height += priv->top_margin + priv->bottom_margin;
+
+  if (priv->width != width || priv->height != height)
+    {
+      priv->width = width;
+      priv->height = height;
+
+      sit_text_view_set_hadjustment_values (text_view);
+      sit_text_view_set_vadjustment_values (text_view);
+    }
+}
+
+static void
+sit_text_view_update_layout_width (SitTextView *text_view)
+{
+  DV(g_print(">Updating layout width ("G_STRLOC")\n"));
+
+  sit_text_view_ensure_layout (text_view);
+
+  sit_text_layout_set_screen_width (text_view->priv->layout,
+                                    MAX (1, SCREEN_WIDTH (text_view) - SPACE_FOR_CURSOR));
+}
+
+static void
+calculate_gutter_offsets (SitTextView *text_view,
+                          int         *width,
+                          int         *height)
+{
+  SitWidget *x_gutter;
+  SitWidget *y_gutter;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (width != NULL && height != NULL);
+
+  x_gutter = sit_text_view_get_gutter (text_view, SIT_TEXT_WINDOW_LEFT);
+
+  if (x_gutter != NULL)
+    {
+      SitRequisition x_req = {0};
+      sit_widget_get_preferred_size (x_gutter, &x_req, NULL);
+      *width = x_req.width;
+    }
+  else
+    {
+      *width = 0;
+    }
+
+  y_gutter = sit_text_view_get_gutter (text_view, SIT_TEXT_WINDOW_TOP);
+
+  if (y_gutter != NULL)
+    {
+      SitRequisition y_req = {0};
+      sit_widget_get_preferred_size (y_gutter, &y_req, NULL);
+      *height = y_req.height;
+    }
+  else
+    {
+      *height = 0;
+    }
+}
+
+static void
+sit_text_view_update_im_spot_location (SitTextView *text_view)
+{
+  GdkRectangle area;
+
+  if (text_view->priv->layout == NULL)
+    return;
+
+  int x_offset = 0;
+  int y_offset = 0;
+
+  calculate_gutter_offsets (text_view, &x_offset, &y_offset);
+
+  sit_text_view_get_cursor_locations (text_view, NULL, &area, NULL);
+
+  area.x -= text_view->priv->xoffset - x_offset;
+  area.y -= text_view->priv->yoffset - y_offset;
+
+  /* Width returned by Pango indicates direction of cursor,
+   * by its sign more than the size of cursor.
+   */
+  area.width = 0;
+
+  sit_im_context_set_cursor_location (text_view->priv->im_context, &area);
+}
+
+static gboolean
+do_update_im_spot_location (gpointer text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = SIT_TEXT_VIEW (text_view)->priv;
+  priv->im_spot_idle = 0;
+
+  sit_text_view_update_im_spot_location (text_view);
+  return FALSE;
+}
+
+static void
+queue_update_im_spot_location (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  /* Use priority a little higher than SIT_TEXT_VIEW_PRIORITY_VALIDATE,
+   * so we don't wait until the entire buffer has been validated. */
+  if (!priv->im_spot_idle)
+    {
+      priv->im_spot_idle = g_idle_add_full (SIT_TEXT_VIEW_PRIORITY_VALIDATE - 1,
+                                            do_update_im_spot_location,
+                                            text_view,
+                                            NULL);
+      gdk_source_set_static_name_by_id (priv->im_spot_idle, "[gtk] do_update_im_spot_location");
+    }
+}
+
+static void
+flush_update_im_spot_location (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  if (priv->im_spot_idle)
+    {
+      g_source_remove (priv->im_spot_idle);
+      priv->im_spot_idle = 0;
+      sit_text_view_update_im_spot_location (text_view);
+    }
+}
+
+/**
+ * sit_text_view_scroll_to_mark:
+ * @text_view: a `SitTextView`
+ * @mark: a `SitTextMark`
+ * @within_margin: margin as a [0.0,0.5) fraction of screen size
+ * @use_align: whether to use alignment arguments (if %FALSE, just
+ *    get the mark onscreen)
+ * @xalign: horizontal alignment of mark within visible area
+ * @yalign: vertical alignment of mark within visible area
+ *
+ * Scrolls @text_view so that @mark is on the screen in the position
+ * indicated by @xalign and @yalign.
+ *
+ * An alignment of 0.0 indicates left or top, 1.0 indicates right or
+ * bottom, 0.5 means center. If @use_align is %FALSE, the text scrolls
+ * the minimal distance to get the mark onscreen, possibly not scrolling
+ * at all. The effective screen for purposes of this function is reduced
+ * by a margin of size @within_margin.
+ */
+void
+sit_text_view_scroll_to_mark (SitTextView *text_view,
+                              SitTextMark *mark,
+                              double       within_margin,
+                              gboolean     use_align,
+                              double       xalign,
+                              double       yalign)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (SIT_IS_TEXT_MARK (mark));
+  g_return_if_fail (within_margin >= 0.0 && within_margin < 0.5);
+  g_return_if_fail (xalign >= 0.0 && xalign <= 1.0);
+  g_return_if_fail (yalign >= 0.0 && yalign <= 1.0);
+
+  /* We need to verify that the buffer contains the mark, otherwise this
+   * can lead to data structure corruption later on.
+   */
+  g_return_if_fail (get_buffer (text_view) == sit_text_mark_get_buffer (mark));
+
+  sit_text_view_queue_scroll (text_view, mark,
+                              within_margin,
+                              use_align,
+                              xalign,
+                              yalign);
+
+  /* If no validation is pending, we need to go ahead and force an
+   * immediate scroll.
+   */
+  if (text_view->priv->layout &&
+      sit_text_layout_is_valid (text_view->priv->layout))
+    sit_text_view_flush_scroll (text_view);
+}
+
+/**
+ * sit_text_view_scroll_mark_onscreen:
+ * @text_view: a `SitTextView`
+ * @mark: a mark in the buffer for @text_view
+ *
+ * Scrolls @text_view the minimum distance such that @mark is contained
+ * within the visible area of the widget.
+ */
+void
+sit_text_view_scroll_mark_onscreen (SitTextView *text_view,
+                                    SitTextMark *mark)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (SIT_IS_TEXT_MARK (mark));
+
+  /* We need to verify that the buffer contains the mark, otherwise this
+   * can lead to data structure corruption later on.
+   */
+  g_return_if_fail (get_buffer (text_view) == sit_text_mark_get_buffer (mark));
+
+  sit_text_view_scroll_to_mark (text_view, mark, 0.0, FALSE, 0.0, 0.0);
+}
+
+static gboolean
+clamp_iter_onscreen (SitTextView *text_view, SitTextIter *iter)
+{
+  GdkRectangle visible_rect;
+  sit_text_view_get_visible_rect (text_view, &visible_rect);
+
+  return sit_text_layout_clamp_iter_to_vrange (text_view->priv->layout, iter,
+                                               visible_rect.y,
+                                               visible_rect.y + visible_rect.height);
+}
+
+/**
+ * sit_text_view_move_mark_onscreen:
+ * @text_view: a `SitTextView`
+ * @mark: a `SitTextMark`
+ *
+ * Moves a mark within the buffer so that it's
+ * located within the currently-visible text area.
+ *
+ * Returns: %TRUE if the mark moved (wasn’t already onscreen)
+ */
+gboolean
+sit_text_view_move_mark_onscreen (SitTextView *text_view,
+                                  SitTextMark *mark)
+{
+  SitTextIter iter;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (mark != NULL, FALSE);
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &iter, mark);
+
+  if (clamp_iter_onscreen (text_view, &iter))
+    {
+      sit_text_buffer_move_mark (get_buffer (text_view), mark, &iter);
+      return TRUE;
+    }
+  else
+    return FALSE;
+}
+
+/**
+ * sit_text_view_get_visible_rect:
+ * @text_view: a `SitTextView`
+ * @visible_rect: (out): rectangle to fill
+ *
+ * Fills @visible_rect with the currently-visible
+ * region of the buffer, in buffer coordinates.
+ *
+ * Convert to window coordinates with
+ * [method@Sit.TextView.buffer_to_window_coords].
+ */
+void
+sit_text_view_get_visible_rect (SitTextView  *text_view,
+                                GdkRectangle *visible_rect)
+{
+  SitWidget *widget;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  widget = SIT_WIDGET (text_view);
+
+  if (visible_rect)
+    {
+      visible_rect->x = text_view->priv->xoffset;
+      visible_rect->y = text_view->priv->yoffset;
+      visible_rect->width = SCREEN_WIDTH (widget);
+      visible_rect->height = SCREEN_HEIGHT (widget);
+
+      DV(g_print(" visible rect: %d,%d %d x %d\n",
+                 visible_rect->x,
+                 visible_rect->y,
+                 visible_rect->width,
+                 visible_rect->height));
+    }
+}
+
+/**
+ * sit_text_view_get_visible_offset:
+ * @text_view: a `SitTextView`
+ * @x_offset: (out) (nullable): a location for the X offset
+ * @y_offset: (out) (nullable): a location for the Y offset
+ *
+ * Gets the X,Y offset in buffer coordinates of the top-left corner of
+ * the textview's text contents.
+ *
+ * This allows for more-precise positioning than what is provided by
+ * [method@Sit.TextView.get_visible_rect] as you can discover what
+ * device pixel is being quantized for text positioning.
+ *
+ * You might want this when making ulterior widgets align with quantized
+ * device pixels of the textview contents such as line numbers.
+ *
+ * Since: 4.18
+ */
+void
+sit_text_view_get_visible_offset (SitTextView *text_view,
+                                  double      *x_offset,
+                                  double      *y_offset)
+{
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (x_offset)
+    *x_offset = text_view->priv->xoffset;
+
+  if (y_offset)
+    *y_offset = text_view->priv->yoffset;
+}
+
+/**
+ * sit_text_view_set_wrap_mode:
+ * @text_view: a `SitTextView`
+ * @wrap_mode: a `SitWrapMode`
+ *
+ * Sets the line wrapping for the view.
+ */
+void
+sit_text_view_set_wrap_mode (SitTextView *text_view,
+                             SitWrapMode  wrap_mode)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->wrap_mode != wrap_mode)
+    {
+      priv->wrap_mode = wrap_mode;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->wrap_mode = wrap_mode;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+      g_object_notify (G_OBJECT (text_view), "wrap-mode");
+    }
+}
+
+/**
+ * sit_text_view_get_wrap_mode:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the line wrapping for the view.
+ *
+ * Returns: the line wrap setting
+ */
+SitWrapMode
+sit_text_view_get_wrap_mode (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), SIT_WRAP_NONE);
+
+  return text_view->priv->wrap_mode;
+}
+
+/**
+ * sit_text_view_set_editable:
+ * @text_view: a `SitTextView`
+ * @setting: whether it’s editable
+ *
+ * Sets the default editability of the `SitTextView`.
+ *
+ * You can override this default setting with tags in the buffer,
+ * using the “editable” attribute of tags.
+ */
+void
+sit_text_view_set_editable (SitTextView *text_view,
+                            gboolean     setting)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+  setting = setting != FALSE;
+
+  if (priv->editable != setting)
+    {
+      if (!setting)
+        {
+          sit_text_view_reset_im_context (text_view);
+          if (sit_widget_has_focus (SIT_WIDGET (text_view)))
+            sit_im_context_focus_out (priv->im_context);
+        }
+
+      priv->editable = setting;
+
+      if (setting && sit_widget_has_focus (SIT_WIDGET (text_view)))
+        sit_im_context_focus_in (priv->im_context);
+
+      sit_event_controller_key_set_im_context (SIT_EVENT_CONTROLLER_KEY (priv->key_controller),
+                                               setting ? priv->im_context : NULL);
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          sit_text_layout_set_overwrite_mode (priv->layout,
+                                              priv->overwrite_mode && priv->editable);
+          priv->layout->default_style->editable = priv->editable;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      sit_accessible_update_property (SIT_ACCESSIBLE (text_view),
+                                      SIT_ACCESSIBLE_PROPERTY_READ_ONLY, !setting,
+                                      -1);
+      sit_text_view_update_emoji_action (text_view);
+      sit_text_view_update_clear_action (text_view);
+      sit_text_view_update_redo_action (text_view);
+      sit_text_view_update_undo_action (text_view);
+
+      g_object_notify (G_OBJECT (text_view), "editable");
+    }
+}
+
+/**
+ * sit_text_view_get_editable:
+ * @text_view: a `SitTextView`
+ *
+ * Returns the default editability of the `SitTextView`.
+ *
+ * Tags in the buffer may override this setting for some ranges of text.
+ *
+ * Returns: whether text is editable by default
+ */
+gboolean
+sit_text_view_get_editable (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return text_view->priv->editable;
+}
+
+/**
+ * sit_text_view_set_pixels_above_lines:
+ * @text_view: a `SitTextView`
+ * @pixels_above_lines: pixels above paragraphs
+ *
+ * Sets the default number of blank pixels above paragraphs in @text_view.
+ *
+ * Tags in the buffer for @text_view may override the defaults.
+ */
+void
+sit_text_view_set_pixels_above_lines (SitTextView *text_view,
+                                      int          pixels_above_lines)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->pixels_above_lines != pixels_above_lines)
+    {
+      priv->pixels_above_lines = pixels_above_lines;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->pixels_above_lines = pixels_above_lines;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "pixels-above-lines");
+    }
+}
+
+/**
+ * sit_text_view_get_pixels_above_lines:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default number of pixels to put above paragraphs.
+ *
+ * Adding this function with [method@Sit.TextView.get_pixels_below_lines]
+ * is equal to the line space between each paragraph.
+ *
+ * Returns: default number of pixels above paragraphs
+ */
+int
+sit_text_view_get_pixels_above_lines (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->pixels_above_lines;
+}
+
+/**
+ * sit_text_view_set_pixels_below_lines:
+ * @text_view: a `SitTextView`
+ * @pixels_below_lines: pixels below paragraphs
+ *
+ * Sets the default number of pixels of blank space
+ * to put below paragraphs in @text_view.
+ *
+ * May be overridden by tags applied to @text_view’s buffer.
+ */
+void
+sit_text_view_set_pixels_below_lines (SitTextView *text_view,
+                                      int          pixels_below_lines)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->pixels_below_lines != pixels_below_lines)
+    {
+      priv->pixels_below_lines = pixels_below_lines;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->pixels_below_lines = pixels_below_lines;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "pixels-below-lines");
+    }
+}
+
+/**
+ * sit_text_view_get_pixels_below_lines:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default number of pixels to put below paragraphs.
+ *
+ * The line space is the sum of the value returned by this function and
+ * the value returned by [method@Sit.TextView.get_pixels_above_lines].
+ *
+ * Returns: default number of blank pixels below paragraphs
+ */
+int
+sit_text_view_get_pixels_below_lines (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->pixels_below_lines;
+}
+
+/**
+ * sit_text_view_set_pixels_inside_wrap:
+ * @text_view: a `SitTextView`
+ * @pixels_inside_wrap: default number of pixels between wrapped lines
+ *
+ * Sets the default number of pixels of blank space to leave between
+ * display/wrapped lines within a paragraph.
+ *
+ * May be overridden by tags in @text_view’s buffer.
+ */
+void
+sit_text_view_set_pixels_inside_wrap (SitTextView *text_view,
+                                      int          pixels_inside_wrap)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->pixels_inside_wrap != pixels_inside_wrap)
+    {
+      priv->pixels_inside_wrap = pixels_inside_wrap;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->pixels_inside_wrap = pixels_inside_wrap;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "pixels-inside-wrap");
+    }
+}
+
+/**
+ * sit_text_view_get_pixels_inside_wrap:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default number of pixels to put between wrapped lines
+ * inside a paragraph.
+ *
+ * Returns: default number of pixels of blank space between wrapped lines
+ */
+int
+sit_text_view_get_pixels_inside_wrap (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->pixels_inside_wrap;
+}
+
+/**
+ * sit_text_view_set_justification:
+ * @text_view: a `SitTextView`
+ * @justification: justification
+ *
+ * Sets the default justification of text in @text_view.
+ *
+ * Tags in the view’s buffer may override the default.
+ */
+void
+sit_text_view_set_justification (SitTextView     *text_view,
+                                 SitJustification justification)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->justify != justification)
+    {
+      priv->justify = justification;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->justification = justification;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "justification");
+    }
+}
+
+/**
+ * sit_text_view_get_justification:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default justification of paragraphs in @text_view.
+ *
+ * Tags in the buffer may override the default.
+ *
+ * Returns: default justification
+ */
+SitJustification
+sit_text_view_get_justification (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), SIT_JUSTIFY_LEFT);
+
+  return text_view->priv->justify;
+}
+
+/**
+ * sit_text_view_set_left_margin:
+ * @text_view: a `SitTextView`
+ * @left_margin: left margin in pixels
+ *
+ * Sets the default left margin for text in @text_view.
+ *
+ * Tags in the buffer may override the default.
+ *
+ * Note that this function is confusingly named.
+ * In CSS terms, the value set here is padding.
+ */
+void
+sit_text_view_set_left_margin (SitTextView *text_view,
+                               int          left_margin)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (priv->left_margin != left_margin)
+    {
+      priv->left_margin = left_margin;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->left_margin = left_margin;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "left-margin");
+    }
+}
+
+/**
+ * sit_text_view_get_left_margin:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default left margin size of paragraphs in the @text_view.
+ *
+ * Tags in the buffer may override the default.
+ *
+ * Returns: left margin in pixels
+ */
+int
+sit_text_view_get_left_margin (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->left_margin;
+}
+
+/**
+ * sit_text_view_set_right_margin:
+ * @text_view: a `SitTextView`
+ * @right_margin: right margin in pixels
+ *
+ * Sets the default right margin for text in the text view.
+ *
+ * Tags in the buffer may override the default.
+ *
+ * Note that this function is confusingly named.
+ * In CSS terms, the value set here is padding.
+ */
+void
+sit_text_view_set_right_margin (SitTextView *text_view,
+                                int          right_margin)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (priv->right_margin != right_margin)
+    {
+      priv->right_margin = right_margin;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->right_margin = right_margin;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "right-margin");
+    }
+}
+
+/**
+ * sit_text_view_get_right_margin:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default right margin for text in @text_view.
+ *
+ * Tags in the buffer may override the default.
+ *
+ * Returns: right margin in pixels
+ */
+int
+sit_text_view_get_right_margin (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->right_margin;
+}
+
+/**
+ * sit_text_view_set_top_margin:
+ * @text_view: a `SitTextView`
+ * @top_margin: top margin in pixels
+ *
+ * Sets the top margin for text in @text_view.
+ *
+ * Note that this function is confusingly named.
+ * In CSS terms, the value set here is padding.
+ */
+void
+sit_text_view_set_top_margin (SitTextView *text_view,
+                              int          top_margin)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (priv->top_margin != top_margin)
+    {
+      priv->yoffset += priv->top_margin - top_margin;
+
+      priv->top_margin = top_margin;
+
+      if (priv->layout && priv->layout->default_style)
+        sit_text_layout_default_style_changed (priv->layout);
+
+      sit_text_view_invalidate (text_view);
+
+      g_object_notify (G_OBJECT (text_view), "top-margin");
+    }
+}
+
+/**
+ * sit_text_view_get_top_margin:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the top margin for text in the @text_view.
+ *
+ * Returns: top margin in pixels
+ */
+int
+sit_text_view_get_top_margin (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->top_margin;
+}
+
+/**
+ * sit_text_view_set_bottom_margin:
+ * @text_view: a `SitTextView`
+ * @bottom_margin: bottom margin in pixels
+ *
+ * Sets the bottom margin for text in @text_view.
+ *
+ * Note that this function is confusingly named.
+ * In CSS terms, the value set here is padding.
+ */
+void
+sit_text_view_set_bottom_margin (SitTextView *text_view,
+                                 int          bottom_margin)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (priv->bottom_margin != bottom_margin)
+    {
+      priv->bottom_margin = bottom_margin;
+
+      if (priv->layout && priv->layout->default_style)
+        sit_text_layout_default_style_changed (priv->layout);
+
+      g_object_notify (G_OBJECT (text_view), "bottom-margin");
+    }
+}
+
+/**
+ * sit_text_view_get_bottom_margin:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the bottom margin for text in the @text_view.
+ *
+ * Returns: bottom margin in pixels
+ */
+int
+sit_text_view_get_bottom_margin (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->bottom_margin;
+}
+
+/**
+ * sit_text_view_set_indent:
+ * @text_view: a `SitTextView`
+ * @indent: indentation in pixels
+ *
+ * Sets the default indentation for paragraphs in @text_view.
+ *
+ * Tags in the buffer may override the default.
+ */
+void
+sit_text_view_set_indent (SitTextView *text_view,
+                          int          indent)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->indent != indent)
+    {
+      priv->indent = indent;
+
+      if (priv->layout && priv->layout->default_style)
+        {
+          priv->layout->default_style->indent = indent;
+          sit_text_layout_default_style_changed (priv->layout);
+        }
+
+      g_object_notify (G_OBJECT (text_view), "indent");
+    }
+}
+
+/**
+ * sit_text_view_get_indent:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default indentation of paragraphs in @text_view.
+ *
+ * Tags in the view’s buffer may override the default.
+ * The indentation may be negative.
+ *
+ * Returns: number of pixels of indentation
+ */
+int
+sit_text_view_get_indent (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), 0);
+
+  return text_view->priv->indent;
+}
+
+/**
+ * sit_text_view_set_tabs:
+ * @text_view: a `SitTextView`
+ * @tabs: tabs as a `PangoTabArray`
+ *
+ * Sets the default tab stops for paragraphs in @text_view.
+ *
+ * Tags in the buffer may override the default.
+ */
+void
+sit_text_view_set_tabs (SitTextView   *text_view,
+                        PangoTabArray *tabs)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+
+  if (priv->tabs)
+    pango_tab_array_free (priv->tabs);
+
+  priv->tabs = tabs ? pango_tab_array_copy (tabs) : NULL;
+
+  if (priv->layout && priv->layout->default_style)
+    {
+      /* some unkosher futzing in internal struct details... */
+      if (priv->layout->default_style->tabs)
+        pango_tab_array_free (priv->layout->default_style->tabs);
+
+      priv->layout->default_style->tabs =
+        priv->tabs ? pango_tab_array_copy (priv->tabs) : NULL;
+
+      sit_text_layout_default_style_changed (priv->layout);
+    }
+
+  g_object_notify (G_OBJECT (text_view), "tabs");
+}
+
+/**
+ * sit_text_view_get_tabs:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the default tabs for @text_view.
+ *
+ * Tags in the buffer may override the defaults. The returned array
+ * will be %NULL if “standard” (8-space) tabs are used. Free the
+ * return value with [method@Pango.TabArray.free].
+ *
+ * Returns: (nullable) (transfer full): copy of default tab array,
+ *   or %NULL if standard tabs are used; must be freed with
+ *   [method@Pango.TabArray.free].
+ */
+PangoTabArray*
+sit_text_view_get_tabs (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+
+  return text_view->priv->tabs ? pango_tab_array_copy (text_view->priv->tabs) : NULL;
+}
+
+static void
+sit_text_view_toggle_cursor_visible (SitTextView *text_view)
+{
+  sit_text_view_set_cursor_visible (text_view, !text_view->priv->cursor_visible);
+}
+
+/**
+ * sit_text_view_set_cursor_visible:
+ * @text_view: a `SitTextView`
+ * @setting: whether to show the insertion cursor
+ *
+ * Toggles whether the insertion point should be displayed.
+ *
+ * A buffer with no editable text probably shouldn’t have a visible
+ * cursor, so you may want to turn the cursor off.
+ *
+ * Note that this property may be overridden by the
+ * [property@Sit.Settings:gtk-keynav-use-caret] setting.
+ */
+void
+sit_text_view_set_cursor_visible (SitTextView *text_view,
+				  gboolean     setting)
+{
+  SitTextViewPrivate *priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  priv = text_view->priv;
+  setting = (setting != FALSE);
+
+  if (priv->cursor_visible != setting)
+    {
+      priv->cursor_visible = setting;
+
+      if (sit_widget_has_focus (SIT_WIDGET (text_view)))
+        {
+          if (priv->layout)
+            {
+              sit_text_layout_set_cursor_visible (priv->layout, setting);
+	      sit_text_view_check_cursor_blink (text_view);
+            }
+        }
+
+      g_object_notify (G_OBJECT (text_view), "cursor-visible");
+    }
+}
+
+/**
+ * sit_text_view_get_cursor_visible:
+ * @text_view: a `SitTextView`
+ *
+ * Find out whether the cursor should be displayed.
+ *
+ * Returns: whether the insertion mark is visible
+ */
+gboolean
+sit_text_view_get_cursor_visible (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return text_view->priv->cursor_visible;
+}
+
+/**
+ * sit_text_view_reset_cursor_blink:
+ * @text_view: a `SitTextView`
+ *
+ * Ensures that the cursor is shown.
+ *
+ * This also resets the time that it will stay blinking (or
+ * visible, in case blinking is disabled).
+ *
+ * This function should be called in response to user input
+ * (e.g. from derived classes that override the textview's
+ * event handlers).
+ */
+void
+sit_text_view_reset_cursor_blink (SitTextView *text_view)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  sit_text_view_reset_blink_time (text_view);
+  sit_text_view_pend_cursor_blink (text_view);
+}
+
+/**
+ * sit_text_view_place_cursor_onscreen:
+ * @text_view: a `SitTextView`
+ *
+ * Moves the cursor to the currently visible region of the
+ * buffer.
+ *
+ * Returns: %TRUE if the cursor had to be moved.
+ */
+gboolean
+sit_text_view_place_cursor_onscreen (SitTextView *text_view)
+{
+  SitTextIter insert;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  if (clamp_iter_onscreen (text_view, &insert))
+    {
+      sit_text_buffer_place_cursor (get_buffer (text_view), &insert);
+      return TRUE;
+    }
+  else
+    return FALSE;
+}
+
+static void
+sit_text_view_remove_validate_idles (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (priv->first_validate_idle != 0)
+    {
+      DV (g_print ("Removing first validate idle: %s\n", G_STRLOC));
+      g_source_remove (priv->first_validate_idle);
+      priv->first_validate_idle = 0;
+    }
+
+  if (priv->incremental_validate_idle != 0)
+    {
+      g_source_remove (priv->incremental_validate_idle);
+      priv->incremental_validate_idle = 0;
+    }
+}
+
+static void
+sit_text_view_dispose (GObject *object)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (object);
+  SitTextViewPrivate *priv = text_view->priv;
+  SitWidget *child;
+
+  child = g_object_get_data (object, "gtk-emoji-chooser");
+  if (child)
+    {
+      sit_widget_unparent (child);
+      g_object_set_data (object, "gtk-emoji-chooser", NULL);
+    }
+
+  sit_text_view_remove_validate_idles (text_view);
+  sit_text_view_set_buffer (text_view, NULL);
+  sit_text_view_destroy_layout (text_view);
+
+  if (text_view->priv->scroll_timeout)
+    {
+      g_source_remove (text_view->priv->scroll_timeout);
+      text_view->priv->scroll_timeout = 0;
+    }
+
+  if (priv->im_spot_idle)
+    {
+      g_source_remove (priv->im_spot_idle);
+      priv->im_spot_idle = 0;
+    }
+
+  if (priv->magnifier)
+    _sit_magnifier_set_inspected (SIT_MAGNIFIER (priv->magnifier), NULL);
+
+  g_clear_pointer ((SitWidget **) &priv->text_handles[TEXT_HANDLE_CURSOR], sit_widget_unparent);
+  g_clear_pointer ((SitWidget **) &priv->text_handles[TEXT_HANDLE_SELECTION_BOUND], sit_widget_unparent);
+
+  g_clear_pointer (&priv->selection_bubble, sit_widget_unparent);
+  g_clear_pointer (&priv->magnifier_popover, sit_widget_unparent);
+
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (text_view))))
+    sit_text_view_remove (text_view, child);
+
+  G_OBJECT_CLASS (sit_text_view_parent_class)->dispose (object);
+}
+
+static void
+sit_text_view_finalize (GObject *object)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (object);
+  priv = text_view->priv;
+
+  sit_text_view_destroy_layout (text_view);
+  sit_text_view_set_buffer (text_view, NULL);
+
+  /* at this point, no "notify::buffer" handler should recreate the buffer. */
+  g_assert (priv->buffer == NULL);
+
+  /* Ensure all children were removed */
+  g_assert (priv->anchored_children.length == 0);
+  g_assert (priv->left_child == NULL);
+  g_assert (priv->right_child == NULL);
+  g_assert (priv->top_child == NULL);
+  g_assert (priv->bottom_child == NULL);
+  g_assert (priv->center_child == NULL);
+
+  cancel_pending_scroll (text_view);
+
+  if (priv->tabs)
+    pango_tab_array_free (priv->tabs);
+
+  if (priv->hadjustment)
+    g_object_unref (priv->hadjustment);
+  if (priv->vadjustment)
+    g_object_unref (priv->vadjustment);
+
+  text_window_free (priv->text_window);
+
+  g_object_unref (priv->im_context);
+
+  g_free (priv->im_module);
+
+  g_clear_pointer (&priv->popup_menu, sit_widget_unparent);
+  g_clear_object (&priv->extra_menu);
+  g_clear_object (&priv->otp_section);
+
+  G_OBJECT_CLASS (sit_text_view_parent_class)->finalize (object);
+}
+
+static void
+sit_text_view_set_property (GObject         *object,
+			    guint            prop_id,
+			    const GValue    *value,
+			    GParamSpec      *pspec)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (object);
+  priv = text_view->priv;
+
+  switch (prop_id)
+    {
+    case PROP_PIXELS_ABOVE_LINES:
+      sit_text_view_set_pixels_above_lines (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_PIXELS_BELOW_LINES:
+      sit_text_view_set_pixels_below_lines (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_PIXELS_INSIDE_WRAP:
+      sit_text_view_set_pixels_inside_wrap (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_EDITABLE:
+      sit_text_view_set_editable (text_view, g_value_get_boolean (value));
+      break;
+
+    case PROP_WRAP_MODE:
+      sit_text_view_set_wrap_mode (text_view, g_value_get_enum (value));
+      break;
+
+    case PROP_JUSTIFICATION:
+      sit_text_view_set_justification (text_view, g_value_get_enum (value));
+      break;
+
+    case PROP_LEFT_MARGIN:
+      sit_text_view_set_left_margin (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_RIGHT_MARGIN:
+      sit_text_view_set_right_margin (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_TOP_MARGIN:
+      sit_text_view_set_top_margin (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_BOTTOM_MARGIN:
+      sit_text_view_set_bottom_margin (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_INDENT:
+      sit_text_view_set_indent (text_view, g_value_get_int (value));
+      break;
+
+    case PROP_TABS:
+      sit_text_view_set_tabs (text_view, g_value_get_boxed (value));
+      break;
+
+    case PROP_CURSOR_VISIBLE:
+      sit_text_view_set_cursor_visible (text_view, g_value_get_boolean (value));
+      break;
+
+    case PROP_OVERWRITE:
+      sit_text_view_set_overwrite (text_view, g_value_get_boolean (value));
+      break;
+
+    case PROP_BUFFER:
+      sit_text_view_set_buffer (text_view, SIT_TEXT_BUFFER (g_value_get_object (value)));
+      break;
+
+    case PROP_ACCEPTS_TAB:
+      sit_text_view_set_accepts_tab (text_view, g_value_get_boolean (value));
+      break;
+
+    case PROP_IM_MODULE:
+      g_free (priv->im_module);
+      priv->im_module = g_value_dup_string (value);
+      if (SIT_IS_IM_MULTICONTEXT (priv->im_context))
+        sit_im_multicontext_set_context_id (SIT_IM_MULTICONTEXT (priv->im_context), priv->im_module);
+      break;
+
+    case PROP_HADJUSTMENT:
+      sit_text_view_set_hadjustment (text_view, g_value_get_object (value));
+      break;
+
+    case PROP_VADJUSTMENT:
+      sit_text_view_set_vadjustment (text_view, g_value_get_object (value));
+      break;
+
+    case PROP_HSCROLL_POLICY:
+      if (priv->hscroll_policy != g_value_get_enum (value))
+        {
+          priv->hscroll_policy = g_value_get_enum (value);
+          sit_widget_queue_resize (SIT_WIDGET (text_view));
+          g_object_notify_by_pspec (object, pspec);
+        }
+      break;
+
+    case PROP_VSCROLL_POLICY:
+      if (priv->vscroll_policy != g_value_get_enum (value))
+        {
+          priv->vscroll_policy = g_value_get_enum (value);
+          sit_widget_queue_resize (SIT_WIDGET (text_view));
+          g_object_notify_by_pspec (object, pspec);
+        }
+      break;
+
+    case PROP_INPUT_PURPOSE:
+      sit_text_view_set_input_purpose (text_view, g_value_get_enum (value));
+      break;
+
+    case PROP_INPUT_HINTS:
+      sit_text_view_set_input_hints (text_view, g_value_get_flags (value));
+      break;
+
+    case PROP_MONOSPACE:
+      sit_text_view_set_monospace (text_view, g_value_get_boolean (value));
+      break;
+
+    case PROP_EXTRA_MENU:
+      sit_text_view_set_extra_menu (text_view, g_value_get_object (value));
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+      break;
+    }
+}
+
+static void
+sit_text_view_get_property (GObject         *object,
+			    guint            prop_id,
+			    GValue          *value,
+			    GParamSpec      *pspec)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (object);
+  priv = text_view->priv;
+
+  switch (prop_id)
+    {
+    case PROP_PIXELS_ABOVE_LINES:
+      g_value_set_int (value, priv->pixels_above_lines);
+      break;
+
+    case PROP_PIXELS_BELOW_LINES:
+      g_value_set_int (value, priv->pixels_below_lines);
+      break;
+
+    case PROP_PIXELS_INSIDE_WRAP:
+      g_value_set_int (value, priv->pixels_inside_wrap);
+      break;
+
+    case PROP_EDITABLE:
+      g_value_set_boolean (value, priv->editable);
+      break;
+
+    case PROP_WRAP_MODE:
+      g_value_set_enum (value, priv->wrap_mode);
+      break;
+
+    case PROP_JUSTIFICATION:
+      g_value_set_enum (value, priv->justify);
+      break;
+
+    case PROP_LEFT_MARGIN:
+      g_value_set_int (value, priv->left_margin);
+      break;
+
+    case PROP_RIGHT_MARGIN:
+      g_value_set_int (value, priv->right_margin);
+      break;
+
+    case PROP_TOP_MARGIN:
+      g_value_set_int (value, priv->top_margin);
+      break;
+
+    case PROP_BOTTOM_MARGIN:
+      g_value_set_int (value, priv->bottom_margin);
+      break;
+
+    case PROP_INDENT:
+      g_value_set_int (value, priv->indent);
+      break;
+
+    case PROP_TABS:
+      g_value_set_boxed (value, priv->tabs);
+      break;
+
+    case PROP_CURSOR_VISIBLE:
+      g_value_set_boolean (value, priv->cursor_visible);
+      break;
+
+    case PROP_BUFFER:
+      g_value_set_object (value, get_buffer (text_view));
+      break;
+
+    case PROP_OVERWRITE:
+      g_value_set_boolean (value, priv->overwrite_mode);
+      break;
+
+    case PROP_ACCEPTS_TAB:
+      g_value_set_boolean (value, priv->accepts_tab);
+      break;
+
+    case PROP_IM_MODULE:
+      g_value_set_string (value, priv->im_module);
+      break;
+
+    case PROP_HADJUSTMENT:
+      g_value_set_object (value, priv->hadjustment);
+      break;
+
+    case PROP_VADJUSTMENT:
+      g_value_set_object (value, priv->vadjustment);
+      break;
+
+    case PROP_HSCROLL_POLICY:
+      g_value_set_enum (value, priv->hscroll_policy);
+      break;
+
+    case PROP_VSCROLL_POLICY:
+      g_value_set_enum (value, priv->vscroll_policy);
+      break;
+
+    case PROP_INPUT_PURPOSE:
+      g_value_set_enum (value, sit_text_view_get_input_purpose (text_view));
+      break;
+
+    case PROP_INPUT_HINTS:
+      g_value_set_flags (value, sit_text_view_get_input_hints (text_view));
+      break;
+
+    case PROP_MONOSPACE:
+      g_value_set_boolean (value, sit_text_view_get_monospace (text_view));
+      break;
+
+    case PROP_EXTRA_MENU:
+      g_value_set_object (value, sit_text_view_get_extra_menu (text_view));
+      break;
+
+    default:
+      G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);
+      break;
+    }
+}
+
+static void
+sit_text_view_measure_borders (SitTextView *text_view,
+                               SitBorder   *border)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  int left = 0;
+  int right = 0;
+  int top = 0;
+  int bottom = 0;
+
+  if (priv->left_child)
+    sit_widget_measure (SIT_WIDGET (priv->left_child),
+                        SIT_ORIENTATION_HORIZONTAL, -1,
+                        &left, NULL, NULL, NULL);
+
+  if (priv->right_child)
+    sit_widget_measure (SIT_WIDGET (priv->right_child),
+                        SIT_ORIENTATION_HORIZONTAL, -1,
+                        &right, NULL, NULL, NULL);
+
+  if (priv->top_child)
+    sit_widget_measure (SIT_WIDGET (priv->top_child),
+                        SIT_ORIENTATION_VERTICAL, -1,
+                        &top, NULL, NULL, NULL);
+
+  if (priv->bottom_child)
+    sit_widget_measure (SIT_WIDGET (priv->bottom_child),
+                        SIT_ORIENTATION_VERTICAL, -1,
+                        &bottom, NULL, NULL, NULL);
+
+  border->left = left;
+  border->right = right;
+  border->top = top;
+  border->bottom = bottom;
+}
+
+static void
+sit_text_view_measure (SitWidget      *widget,
+                       SitOrientation  orientation,
+                       int             for_size,
+                       int            *minimum,
+                       int            *natural,
+                       int            *minimum_baseline,
+                       int            *natural_baseline)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  const GList *list;
+  SitBorder borders;
+  int min = 0;
+  int nat = 0;
+  int extra;
+
+  sit_text_view_measure_borders (text_view, &borders);
+
+  if (priv->center_child)
+    sit_widget_measure (SIT_WIDGET (priv->center_child),
+                        orientation, for_size,
+                        &min, &nat, NULL, NULL);
+
+  for (list = priv->anchored_children.head; list; list = list->next)
+    {
+      const AnchoredChild *child = list->data;
+      int child_min = 0;
+      int child_nat = 0;
+
+      sit_widget_measure (child->widget, orientation, for_size,
+                          &child_min, &child_nat,
+                          NULL, NULL);
+
+      /* Invalidate layout lines if required */
+      if (child->anchor && priv->layout)
+        sit_text_child_anchor_queue_resize (child->anchor, priv->layout);
+
+      min = MAX (min, child_min);
+      nat = MAX (nat, child_nat);
+    }
+
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
+    extra = borders.left + priv->left_margin + priv->right_margin + borders.right;
+  else
+    {
+      min = MAX (min, priv->height);
+      nat = MAX (nat, priv->height);
+      extra = borders.top + borders.bottom;
+    }
+
+  *minimum = min + extra;
+  *natural = nat + extra;
+}
+
+static void
+sit_text_view_compute_child_allocation (SitTextView         *text_view,
+                                        const AnchoredChild *vc,
+                                        graphene_rect_t     *allocation,
+                                        int                  gutter_width,
+                                        int                  gutter_height)
+{
+  int buffer_y;
+  SitTextIter iter;
+  SitRequisition req;
+
+  sit_text_buffer_get_iter_at_child_anchor (get_buffer (text_view),
+                                            &iter,
+                                            vc->anchor);
+
+  sit_text_layout_get_line_yrange (text_view->priv->layout, &iter,
+                                   &buffer_y, NULL);
+
+  buffer_y += vc->from_top_of_line;
+
+  allocation->origin.x = vc->from_left_of_buffer - text_view->priv->xoffset + gutter_width;
+  allocation->origin.y = buffer_y - text_view->priv->yoffset + gutter_height;
+
+  sit_widget_get_preferred_size (vc->widget, &req, NULL);
+  allocation->size.width = req.width;
+  allocation->size.height = req.height;
+}
+
+static void
+sit_text_view_update_child_allocation (SitTextView         *text_view,
+                                       const AnchoredChild *vc,
+                                       int                  gutter_width,
+                                       int                  gutter_height)
+{
+  graphene_rect_t allocation;
+
+  sit_text_view_compute_child_allocation (text_view, vc, &allocation, gutter_width, gutter_height);
+
+  sit_widget_allocate (vc->widget,
+                       allocation.size.width,
+                       allocation.size.height,
+                       -1,
+                       gsk_transform_translate (NULL, &allocation.origin));
+
+#if 0
+  g_print ("allocation for %p allocated to %lf,%lf yoffset = %lf\n",
+           vc->widget,
+           allocation.origin.x,
+           allocation.origin.y,
+           text_view->priv->yoffset);
+#endif
+}
+
+static void
+sit_anchored_child_allocated (SitTextLayout *layout,
+                              SitWidget     *child,
+                              int            x,
+                              int            y,
+                              gpointer       data)
+{
+  AnchoredChild *vc = NULL;
+  SitTextView *text_view = data;
+  int x_offset = 0;
+  int y_offset = 0;
+
+  calculate_gutter_offsets (text_view, &x_offset, &y_offset);
+
+  /* x,y is the position of the child from the top of the line, and
+   * from the left of the buffer. We have to translate that into text
+   * window coordinates, then size_allocate the child.
+   */
+
+  vc = g_object_get_qdata (G_OBJECT (child), quark_text_view_child);
+
+  g_assert (vc != NULL);
+
+  DV (g_print ("child allocated at %d,%d\n", x, y));
+
+  vc->from_left_of_buffer = x;
+  vc->from_top_of_line = y;
+
+  sit_text_view_update_child_allocation (text_view, vc, x_offset, y_offset);
+}
+
+static void
+sit_text_view_allocate_children (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  const GList *iter;
+
+  DV(g_print(G_STRLOC"\n"));
+
+  for (iter = priv->anchored_children.head; iter; iter = iter->next)
+    {
+      const AnchoredChild *child = iter->data;
+      SitTextIter child_loc;
+      SitRequisition child_req;
+      SitAllocation allocation;
+
+      /* We need to force-validate the regions containing children. */
+      sit_text_buffer_get_iter_at_child_anchor (get_buffer (text_view),
+                                                &child_loc,
+                                                child->anchor);
+
+      /* Since anchored children are only ever allocated from
+       * sit_text_layout_get_line_display() we have to make sure
+       * that the display line caching in the layout doesn't
+       * get in the way. Invalidating the layout around the anchor
+       * achieves this.
+       */
+      if (_sit_widget_get_alloc_needed (child->widget))
+        {
+          SitTextIter end = child_loc;
+          sit_text_iter_forward_char (&end);
+          sit_text_layout_invalidate (priv->layout, &child_loc, &end);
+        }
+
+      sit_text_layout_validate_yrange (priv->layout, &child_loc, 0, 1);
+
+      sit_widget_get_preferred_size (child->widget, &child_req, NULL);
+
+      allocation.x = - 1000 - child_req.width;
+      allocation.y = - 1000 - child_req.height;
+      allocation.width = child_req.width;
+      allocation.height = child_req.height;
+
+      sit_widget_size_allocate (child->widget, &allocation, -1);
+    }
+}
+
+static SitTextViewChild **
+find_child_for_window_type (SitTextView       *text_view,
+                            SitTextWindowType  window_type)
+{
+  switch (window_type)
+    {
+    case SIT_TEXT_WINDOW_LEFT:
+      return &text_view->priv->left_child;
+    case SIT_TEXT_WINDOW_RIGHT:
+      return &text_view->priv->right_child;
+    case SIT_TEXT_WINDOW_TOP:
+      return &text_view->priv->top_child;
+    case SIT_TEXT_WINDOW_BOTTOM:
+      return &text_view->priv->bottom_child;
+    case SIT_TEXT_WINDOW_TEXT:
+      return &text_view->priv->center_child;
+    case SIT_TEXT_WINDOW_WIDGET:
+    default:
+      return NULL;
+    }
+}
+
+/**
+ * sit_text_view_get_gutter:
+ * @text_view: a `SitTextView`
+ * @win: a `SitTextWindowType`
+ *
+ * Gets a `SitWidget` that has previously been set as gutter.
+ *
+ * See [method@Sit.TextView.set_gutter].
+ *
+ * @win must be one of %SIT_TEXT_WINDOW_LEFT, %SIT_TEXT_WINDOW_RIGHT,
+ * %SIT_TEXT_WINDOW_TOP, or %SIT_TEXT_WINDOW_BOTTOM.
+ *
+ * Returns: (transfer none) (nullable): a `SitWidget`
+ */
+SitWidget *
+sit_text_view_get_gutter (SitTextView       *text_view,
+                          SitTextWindowType  win)
+{
+  SitTextViewChild **childp;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+  g_return_val_if_fail (win == SIT_TEXT_WINDOW_LEFT ||
+                        win == SIT_TEXT_WINDOW_RIGHT ||
+                        win == SIT_TEXT_WINDOW_TOP ||
+                        win == SIT_TEXT_WINDOW_BOTTOM, NULL);
+
+  childp = find_child_for_window_type (text_view, win);
+
+  if (childp != NULL && *childp != NULL)
+    return SIT_WIDGET (*childp);
+
+  return NULL;
+}
+
+/**
+ * sit_text_view_set_gutter:
+ * @text_view: a `SitTextView`
+ * @win: a `SitTextWindowType`
+ * @widget: (nullable): a `SitWidget`
+ *
+ * Places @widget into the gutter specified by @win.
+ *
+ * @win must be one of %SIT_TEXT_WINDOW_LEFT, %SIT_TEXT_WINDOW_RIGHT,
+ * %SIT_TEXT_WINDOW_TOP, or %SIT_TEXT_WINDOW_BOTTOM.
+ */
+void
+sit_text_view_set_gutter (SitTextView       *text_view,
+                          SitTextWindowType  win,
+                          SitWidget         *widget)
+{
+  SitTextViewChild **childp;
+  SitTextViewChild *old_child;
+  SitTextViewChild *new_child;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (widget == NULL || SIT_IS_WIDGET (widget));
+  g_return_if_fail (win == SIT_TEXT_WINDOW_LEFT ||
+                    win == SIT_TEXT_WINDOW_RIGHT ||
+                    win == SIT_TEXT_WINDOW_TOP ||
+                    win == SIT_TEXT_WINDOW_BOTTOM);
+
+  childp = find_child_for_window_type (text_view, win);
+  if (childp == NULL)
+    return;
+
+  old_child = *childp;
+
+  if ((SitWidget *)old_child == widget)
+    return;
+
+  if (old_child != NULL)
+    {
+      *childp = NULL;
+      sit_widget_unparent (SIT_WIDGET (old_child));
+      g_object_unref (old_child);
+    }
+
+  if (widget == NULL)
+    return;
+
+  new_child = SIT_TEXT_VIEW_CHILD (sit_text_view_child_new (win));
+  sit_text_view_child_add (new_child, widget);
+
+  *childp = g_object_ref (new_child);
+  sit_widget_set_parent (SIT_WIDGET (new_child), SIT_WIDGET (text_view));
+  update_node_ordering (SIT_WIDGET (text_view));
+}
+
+static void
+sit_text_view_size_allocate (SitWidget *widget,
+                             int        widget_width,
+                             int        widget_height,
+                             int        baseline)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+  int width, height;
+  GdkRectangle text_rect;
+  GdkRectangle left_rect;
+  GdkRectangle right_rect;
+  GdkRectangle top_rect;
+  GdkRectangle bottom_rect;
+  SitWidget *chooser;
+  PangoLayout *layout;
+  guint mru_size;
+
+  text_view = SIT_TEXT_VIEW (widget);
+  priv = text_view->priv;
+
+  DV(g_print(G_STRLOC"\n"));
+
+  sit_text_view_measure_borders (text_view, &priv->border_window_size);
+
+  /* distribute width/height among child windows. Ensure all
+   * windows get at least a 1x1 allocation.
+   */
+  left_rect.width = priv->border_window_size.left;
+  right_rect.width = priv->border_window_size.right;
+  width = widget_width - left_rect.width - right_rect.width;
+  text_rect.width = MAX (1, width);
+  top_rect.width = text_rect.width;
+  bottom_rect.width = text_rect.width;
+
+  top_rect.height = priv->border_window_size.top;
+  bottom_rect.height = priv->border_window_size.bottom;
+  height = widget_height - top_rect.height - bottom_rect.height;
+  text_rect.height = MAX (1, height);
+  left_rect.height = text_rect.height;
+  right_rect.height = text_rect.height;
+
+  /* Origins */
+  left_rect.x = 0;
+  top_rect.y = 0;
+
+  text_rect.x = left_rect.x + left_rect.width;
+  text_rect.y = top_rect.y + top_rect.height;
+
+  left_rect.y = text_rect.y;
+  right_rect.y = text_rect.y;
+
+  top_rect.x = text_rect.x;
+  bottom_rect.x = text_rect.x;
+
+  right_rect.x = text_rect.x + text_rect.width;
+  bottom_rect.y = text_rect.y + text_rect.height;
+
+  text_window_size_allocate (priv->text_window, &text_rect);
+
+  /* Update adjustments */
+  if (!sit_adjustment_is_animating (priv->hadjustment))
+    sit_text_view_set_hadjustment_values (text_view);
+  if (!sit_adjustment_is_animating (priv->vadjustment))
+    sit_text_view_set_vadjustment_values (text_view);
+
+  if (priv->center_child)
+    {
+      sit_text_view_child_set_offset (priv->center_child, priv->xoffset, priv->yoffset);
+      sit_widget_size_allocate (SIT_WIDGET (priv->center_child), &text_rect, -1);
+    }
+
+  if (priv->left_child)
+    {
+      sit_text_view_child_set_offset (priv->left_child, priv->xoffset, priv->yoffset);
+      sit_widget_size_allocate (SIT_WIDGET (priv->left_child), &left_rect, -1);
+    }
+
+  if (priv->right_child)
+    {
+      sit_text_view_child_set_offset (priv->right_child, priv->xoffset, priv->yoffset);
+      sit_widget_size_allocate (SIT_WIDGET (priv->right_child), &right_rect, -1);
+    }
+
+  if (priv->top_child)
+    {
+      sit_text_view_child_set_offset (priv->top_child, priv->xoffset, priv->yoffset);
+      sit_widget_size_allocate (SIT_WIDGET (priv->top_child), &top_rect, -1);
+    }
+
+  if (priv->bottom_child)
+    {
+      sit_text_view_child_set_offset (priv->bottom_child, priv->xoffset, priv->yoffset);
+      sit_widget_size_allocate (SIT_WIDGET (priv->bottom_child), &bottom_rect, -1);
+    }
+
+  sit_text_view_update_layout_width (text_view);
+
+  /* Note that this will do some layout validation */
+  sit_text_view_allocate_children (text_view);
+
+  /* Optimize display cache size */
+  layout = sit_widget_create_pango_layout (widget, "X");
+  pango_layout_get_pixel_size (layout, &width, &height);
+  if (height > 0)
+    {
+      mru_size = SCREEN_HEIGHT (widget) / height * 3;
+      sit_text_layout_set_mru_size (priv->layout, mru_size);
+    }
+  g_object_unref (layout);
+
+  /* The GTK resize loop processes all the pending exposes right
+   * after doing the resize stuff, so the idle sizer won't have a
+   * chance to run. So we do the work here.
+   */
+  sit_text_view_flush_first_validate (text_view);
+
+  chooser = g_object_get_data (G_OBJECT (text_view), "gtk-emoji-chooser");
+  if (chooser)
+    sit_popover_present (SIT_POPOVER (chooser));
+
+  if (priv->magnifier_popover)
+    sit_popover_present (SIT_POPOVER (priv->magnifier_popover));
+
+  if (priv->popup_menu)
+    sit_popover_present (SIT_POPOVER (priv->popup_menu));
+
+  if (priv->text_handles[TEXT_HANDLE_CURSOR])
+    sit_text_handle_present (priv->text_handles[TEXT_HANDLE_CURSOR]);
+
+  if (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND])
+    sit_text_handle_present (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND]);
+
+  if (priv->selection_bubble)
+    sit_popover_present (SIT_POPOVER (priv->selection_bubble));
+}
+
+static void
+sit_text_view_get_first_para_iter (SitTextView *text_view,
+                                   SitTextIter *iter)
+{
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), iter,
+                                    text_view->priv->first_para_mark);
+}
+
+static void
+sit_text_view_validate_onscreen (SitTextView *text_view)
+{
+  SitWidget *widget;
+  SitTextViewPrivate *priv;
+
+  widget = SIT_WIDGET (text_view);
+  priv = text_view->priv;
+
+  DV(g_print(">Validating onscreen ("G_STRLOC")\n"));
+
+  if (SCREEN_HEIGHT (widget) > 0)
+    {
+      SitTextIter first_para;
+
+      /* Be sure we've validated the stuff onscreen; if we
+       * scrolled, these calls won't have any effect, because
+       * they were called in the recursive validate_onscreen
+       */
+      sit_text_view_get_first_para_iter (text_view, &first_para);
+
+      sit_text_layout_validate_yrange (priv->layout,
+                                       &first_para,
+                                       0,
+                                       priv->first_para_pixels +
+                                       SCREEN_HEIGHT (widget));
+    }
+
+  priv->onscreen_validated = TRUE;
+
+  DV(g_print(">Done validating onscreen, onscreen_validated = TRUE ("G_STRLOC")\n"));
+
+  /* This can have the odd side effect of triggering a scroll, which should
+   * flip "onscreen_validated" back to FALSE, but should also get us
+   * back into this function to turn it on again.
+   */
+  sit_text_view_update_adjustments (text_view);
+
+  g_assert (priv->onscreen_validated);
+}
+
+static void
+sit_text_view_flush_first_validate (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (priv->first_validate_idle == 0)
+    return;
+
+  /* Do this first, which means that if an "invalidate"
+   * occurs during any of this process, a new first_validate_callback
+   * will be installed, and we'll start again.
+   */
+  DV (g_print ("removing first validate in %s\n", G_STRLOC));
+  g_source_remove (priv->first_validate_idle);
+  priv->first_validate_idle = 0;
+
+  /* be sure we have up-to-date screen size set on the
+   * layout.
+   */
+  sit_text_view_update_layout_width (text_view);
+
+  /* Bail out if we invalidated stuff; scrolling right away will just
+   * confuse the issue.
+   */
+  if (priv->first_validate_idle != 0)
+    {
+      DV(g_print(">Width change forced requeue ("G_STRLOC")\n"));
+    }
+  else
+    {
+      /* scroll to any marks, if that's pending. This can jump us to
+       * the validation codepath used for scrolling onscreen, if so we
+       * bail out.  It won't jump if already in that codepath since
+       * value_changed is not recursive, so also validate if
+       * necessary.
+       */
+      if (!sit_text_view_flush_scroll (text_view) ||
+          !priv->onscreen_validated)
+	sit_text_view_validate_onscreen (text_view);
+
+      DV(g_print(">Leaving first validate idle ("G_STRLOC")\n"));
+
+      g_assert (priv->onscreen_validated);
+    }
+}
+
+static gboolean
+first_validate_callback (gpointer data)
+{
+  SitTextView *text_view = data;
+
+  /* Note that some of this code is duplicated at the end of size_allocate,
+   * keep in sync with that.
+   */
+
+  DV(g_print(G_STRLOC"\n"));
+
+  sit_text_view_flush_first_validate (text_view);
+
+  return FALSE;
+}
+
+static gboolean
+incremental_validate_callback (gpointer data)
+{
+  SitTextView *text_view = data;
+  gboolean result = TRUE;
+
+  DV(g_print(G_STRLOC"\n"));
+
+  sit_text_layout_validate (text_view->priv->layout, 2000);
+
+  sit_text_view_update_adjustments (text_view);
+
+  if (sit_text_layout_is_valid (text_view->priv->layout))
+    {
+      text_view->priv->incremental_validate_idle = 0;
+      result = FALSE;
+    }
+
+  return result;
+}
+
+static void
+sit_text_view_invalidate (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  DV (g_print (">Invalidate, onscreen_validated = %d now FALSE ("G_STRLOC")\n",
+               priv->onscreen_validated));
+
+  priv->onscreen_validated = FALSE;
+
+  /* We'll invalidate when the layout is created */
+  if (priv->layout == NULL)
+    return;
+
+  if (!priv->first_validate_idle)
+    {
+      priv->first_validate_idle = g_idle_add_full (SIT_PRIORITY_RESIZE - 2, first_validate_callback, text_view, NULL);
+      gdk_source_set_static_name_by_id (priv->first_validate_idle, "[gtk] first_validate_callback");
+      DV (g_print (G_STRLOC": adding first validate idle %d\n",
+                   priv->first_validate_idle));
+    }
+
+  if (!priv->incremental_validate_idle)
+    {
+      priv->incremental_validate_idle = g_idle_add_full (SIT_TEXT_VIEW_PRIORITY_VALIDATE, incremental_validate_callback, text_view, NULL);
+      gdk_source_set_static_name_by_id (priv->incremental_validate_idle, "[gtk] incremental_validate_callback");
+      DV (g_print (G_STRLOC": adding incremental validate idle %d\n",
+                   priv->incremental_validate_idle));
+    }
+}
+
+static void
+invalidated_handler (SitTextLayout *layout,
+                     gpointer       data)
+{
+  SitTextView *text_view;
+
+  text_view = SIT_TEXT_VIEW (data);
+
+  DV (g_print ("Invalidating due to layout invalidate signal\n"));
+  sit_text_view_invalidate (text_view);
+}
+
+static void
+changed_handler (SitTextLayout     *layout,
+                 int                start_y,
+                 int                old_height,
+                 int                new_height,
+                 gpointer           data)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+  SitWidget *widget;
+
+  text_view = SIT_TEXT_VIEW (data);
+  priv = text_view->priv;
+  widget = SIT_WIDGET (data);
+
+  DV(g_print(">Lines Validated ("G_STRLOC")\n"));
+
+  if (sit_widget_get_realized (widget))
+    {
+      sit_widget_queue_draw (widget);
+
+      queue_update_im_spot_location (text_view);
+    }
+
+  if (old_height != new_height)
+    {
+      const GList *iter;
+      SitTextIter first;
+      int new_first_para_top;
+      int old_first_para_top;
+      int x_offset = 0;
+      int y_offset = 0;
+
+      calculate_gutter_offsets (text_view, &x_offset, &y_offset);
+
+      /* If the bottom of the old area was above the top of the
+       * screen, we need to scroll to keep the current top of the
+       * screen in place.  Remember that first_para_pixels is the
+       * position of the top of the screen in coordinates relative to
+       * the first paragraph onscreen.
+       *
+       * In short we are adding the height delta of the portion of the
+       * changed region above first_para_mark to priv->yoffset.
+       */
+      sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &first,
+                                        priv->first_para_mark);
+
+      sit_text_layout_get_line_yrange (layout, &first, &new_first_para_top, NULL);
+
+      old_first_para_top = priv->yoffset - priv->first_para_pixels + priv->top_margin;
+
+      if (new_first_para_top != old_first_para_top)
+        {
+          priv->yoffset += new_first_para_top - old_first_para_top + priv->top_margin;
+
+          sit_adjustment_set_value (text_view->priv->vadjustment, priv->yoffset);
+        }
+
+      /* FIXME be smarter about which anchored widgets we update */
+
+      for (iter = priv->anchored_children.head; iter; iter = iter->next)
+        {
+          const AnchoredChild *ac = iter->data;
+          sit_text_view_update_child_allocation (text_view, ac, x_offset, y_offset);
+        }
+
+      sit_widget_queue_resize (widget);
+    }
+}
+
+static void
+sit_text_view_realize (SitWidget *widget)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (widget);
+  priv = text_view->priv;
+
+  SIT_WIDGET_CLASS (sit_text_view_parent_class)->realize (widget);
+
+  if (sit_widget_is_sensitive (widget))
+    {
+      sit_im_context_set_client_widget (SIT_TEXT_VIEW (widget)->priv->im_context,
+                                        widget);
+    }
+
+  sit_text_view_ensure_layout (text_view);
+  sit_text_view_invalidate (text_view);
+
+  if (priv->buffer)
+    {
+      GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+      sit_text_buffer_add_selection_clipboard (priv->buffer, clipboard);
+    }
+
+  /* Ensure updating the spot location. */
+  sit_text_view_update_im_spot_location (text_view);
+}
+
+static void
+sit_text_view_unrealize (SitWidget *widget)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (widget);
+  priv = text_view->priv;
+
+  if (priv->buffer)
+    {
+      GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+      sit_text_buffer_remove_selection_clipboard (priv->buffer, clipboard);
+    }
+
+  sit_text_view_remove_validate_idles (text_view);
+
+  g_clear_pointer (&priv->popup_menu, sit_widget_unparent);
+
+  sit_im_context_set_client_widget (priv->im_context, NULL);
+
+  SIT_WIDGET_CLASS (sit_text_view_parent_class)->unrealize (widget);
+}
+
+static void
+sit_text_view_map (SitWidget *widget)
+{
+  sit_widget_set_cursor_from_name (widget, "text");
+
+  SIT_WIDGET_CLASS (sit_text_view_parent_class)->map (widget);
+}
+
+static void
+sit_text_view_css_changed (SitWidget         *widget,
+                           SitCssStyleChange *change)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (widget);
+  priv = text_view->priv;
+
+  SIT_WIDGET_CLASS (sit_text_view_parent_class)->css_changed (widget, change);
+
+  if ((change == NULL ||
+       sit_css_style_change_affects (change, SIT_CSS_AFFECTS_TEXT |
+                                             SIT_CSS_AFFECTS_TEXT_ATTRS |
+                                             SIT_CSS_AFFECTS_BACKGROUND |
+                                             SIT_CSS_AFFECTS_CONTENT)) &&
+      priv->layout && priv->layout->default_style)
+    {
+      sit_text_view_set_attributes_from_style (text_view,
+                                               priv->layout->default_style);
+      sit_text_layout_default_style_changed (priv->layout);
+    }
+
+  if ((change == NULL ||
+       sit_css_style_change_affects (change, SIT_CSS_AFFECTS_TEXT)) &&
+      priv->layout)
+    {
+      sit_text_view_update_pango_contexts (text_view);
+    }
+}
+
+static void
+sit_text_view_direction_changed (SitWidget        *widget,
+                                 SitTextDirection  previous_direction)
+{
+  SitTextViewPrivate *priv = SIT_TEXT_VIEW (widget)->priv;
+
+  if (priv->layout && priv->layout->default_style)
+    {
+      priv->layout->default_style->direction = sit_widget_get_direction (widget);
+
+      sit_text_layout_default_style_changed (priv->layout);
+    }
+}
+
+static void
+sit_text_view_update_pango_contexts (SitTextView *text_view)
+{
+  SitWidget *widget = SIT_WIDGET (text_view);
+  SitTextViewPrivate *priv = text_view->priv;
+  gboolean update_ltr, update_rtl;
+
+  if (!priv->layout)
+    return;
+
+ update_ltr = sit_widget_update_pango_context (widget, priv->layout->ltr_context, SIT_TEXT_DIR_LTR);
+
+ update_rtl = sit_widget_update_pango_context (widget, priv->layout->rtl_context, SIT_TEXT_DIR_RTL);
+
+  if (update_ltr || update_rtl)
+    {
+      SitTextIter start, end;
+
+      sit_text_buffer_get_bounds (get_buffer (text_view), &start, &end);
+      sit_text_layout_invalidate (priv->layout, &start, &end);
+      sit_widget_queue_draw (widget);
+    }
+}
+
+static void
+sit_text_view_system_setting_changed (SitWidget        *widget,
+                                      SitSystemSetting  setting)
+{
+  if (setting == SIT_SYSTEM_SETTING_DPI ||
+      setting == SIT_SYSTEM_SETTING_FONT_NAME ||
+      setting == SIT_SYSTEM_SETTING_FONT_CONFIG)
+    {
+      sit_text_view_update_pango_contexts (SIT_TEXT_VIEW (widget));
+    }
+}
+
+static void
+sit_text_view_state_flags_changed (SitWidget     *widget,
+                                   SitStateFlags  previous_state)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  SitStateFlags state;
+
+  if (!sit_widget_is_sensitive (widget))
+    {
+      /* Clear any selection */
+      sit_text_view_unselect (text_view);
+    }
+
+  state = sit_widget_get_state_flags (widget);
+  sit_css_node_set_state (priv->text_window->css_node, state);
+
+  state &= ~SIT_STATE_FLAG_DROP_ACTIVE;
+
+  sit_css_node_set_state (priv->selection_node, state);
+
+  if (priv->layout)
+    sit_text_layout_invalidate_selection (priv->layout);
+
+  sit_widget_queue_draw (widget);
+}
+
+static void
+sit_text_view_obscure_mouse_cursor (SitTextView *text_view,
+                                    guint32      timestamp)
+{
+  if (text_view->priv->mouse_cursor_obscured)
+    return;
+
+  sit_widget_set_cursor_from_name (SIT_WIDGET (text_view), "none");
+
+  text_view->priv->obscured_cursor_timestamp = timestamp;
+  text_view->priv->mouse_cursor_obscured = TRUE;
+}
+
+static void
+sit_text_view_unobscure_mouse_cursor (SitTextView *text_view, guint32 timestamp)
+{
+  if (text_view->priv->mouse_cursor_obscured &&
+      timestamp > text_view->priv->obscured_cursor_timestamp)
+    {
+      sit_widget_set_cursor_from_name (SIT_WIDGET (text_view), "text");
+      text_view->priv->mouse_cursor_obscured = FALSE;
+    }
+}
+
+/*
+ * Events
+ */
+
+static void
+_text_window_to_widget_coords (SitTextView *text_view,
+                               int         *x,
+                               int         *y)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  (*x) += priv->border_window_size.left;
+  (*y) += priv->border_window_size.top;
+}
+
+static void
+_widget_to_text_surface_coords (SitTextView *text_view,
+                               int         *x,
+                               int         *y)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  (*x) -= priv->border_window_size.left;
+  (*y) -= priv->border_window_size.top;
+}
+
+static void
+sit_text_view_set_handle_position (SitTextView   *text_view,
+                                   SitTextHandle *handle,
+                                   SitTextIter   *iter)
+{
+  SitTextViewPrivate *priv;
+  GdkRectangle rect;
+  int x, y;
+
+  priv = text_view->priv;
+  sit_text_view_get_cursor_locations (text_view, iter, &rect, NULL);
+
+  x = rect.x - priv->xoffset;
+  y = rect.y - priv->yoffset;
+
+  if (!sit_text_handle_get_is_dragged (handle) &&
+      (x < 0 || x > SCREEN_WIDTH (text_view) ||
+       y < 0 || y > SCREEN_HEIGHT (text_view)))
+    {
+      /* Hide the handle if it's not being manipulated
+       * and fell outside of the visible text area.
+       */
+      sit_widget_set_visible (SIT_WIDGET (handle), FALSE);
+    }
+  else
+    {
+      SitTextDirection dir = SIT_TEXT_DIR_LTR;
+      SitTextAttributes attributes = { 0 };
+
+      sit_widget_set_visible (SIT_WIDGET (handle), TRUE);
+
+      rect.x = CLAMP (x, 0, SCREEN_WIDTH (text_view));
+      rect.y = CLAMP (y, 0, SCREEN_HEIGHT (text_view));
+      _text_window_to_widget_coords (text_view, &rect.x, &rect.y);
+
+      sit_text_handle_set_position (handle, &rect);
+
+      if (sit_text_iter_get_attributes (iter, &attributes))
+        dir = attributes.direction;
+
+      sit_widget_set_direction (SIT_WIDGET (handle), dir);
+    }
+}
+
+static void
+sit_text_view_show_magnifier (SitTextView *text_view,
+                              SitTextIter *iter,
+                              int          x,
+                              int          y)
+{
+  cairo_rectangle_int_t rect;
+  SitTextViewPrivate *priv;
+  SitRequisition req;
+
+#define N_LINES 1
+
+  priv = text_view->priv;
+  _sit_text_view_ensure_magnifier (text_view);
+
+  /* Set size/content depending on iter rect */
+  sit_text_view_get_iter_location (text_view, iter,
+                                   (GdkRectangle *) &rect);
+  rect.x = x + priv->xoffset;
+  sit_text_view_buffer_to_window_coords (text_view, SIT_TEXT_WINDOW_TEXT,
+                                         rect.x, rect.y, &rect.x, &rect.y);
+  _text_window_to_widget_coords (text_view, &rect.x, &rect.y);
+  req.height = rect.height * N_LINES *
+    _sit_magnifier_get_magnification (SIT_MAGNIFIER (priv->magnifier));
+  req.width = MAX ((req.height * 4) / 3, 80);
+  sit_widget_set_size_request (priv->magnifier, req.width, req.height);
+
+  _sit_magnifier_set_coords (SIT_MAGNIFIER (priv->magnifier),
+                             rect.x, rect.y + rect.height / 2);
+
+  rect.x = CLAMP (rect.x, 0, sit_widget_get_width (SIT_WIDGET (text_view)));
+  rect.y += rect.height / 4;
+  rect.height -= rect.height / 4;
+  sit_popover_set_pointing_to (SIT_POPOVER (priv->magnifier_popover), &rect);
+
+  sit_popover_popup (SIT_POPOVER (priv->magnifier_popover));
+
+#undef N_LINES
+}
+
+static void
+sit_text_view_handle_dragged (SitTextHandle *handle,
+                              int            x,
+                              int            y,
+                              SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter cursor, bound, iter, *old_iter;
+  SitTextBuffer *buffer;
+
+  priv = text_view->priv;
+  buffer = get_buffer (text_view);
+
+  _widget_to_text_surface_coords (text_view, &x, &y);
+
+  sit_text_view_selection_bubble_popup_unset (text_view);
+  sit_text_layout_get_iter_at_pixel (priv->layout, &iter,
+                                     x + priv->xoffset,
+                                     y + priv->yoffset);
+
+  sit_text_buffer_get_iter_at_mark (buffer, &cursor,
+                                    sit_text_buffer_get_insert (buffer));
+  sit_text_buffer_get_iter_at_mark (buffer, &bound,
+                                    sit_text_buffer_get_selection_bound (buffer));
+
+
+  if (handle == priv->text_handles[TEXT_HANDLE_CURSOR])
+    {
+      /* Avoid running past the other handle in selection mode */
+      if (sit_text_iter_compare (&iter, &bound) >= 0 &&
+          sit_widget_is_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND])))
+        {
+          iter = bound;
+          sit_text_iter_backward_char (&iter);
+        }
+
+      old_iter = &cursor;
+      sit_text_view_set_handle_position (text_view, handle, &iter);
+    }
+  else if (handle == priv->text_handles[TEXT_HANDLE_SELECTION_BOUND])
+    {
+      /* Avoid running past the other handle */
+      if (sit_text_iter_compare (&iter, &cursor) <= 0)
+        {
+          iter = cursor;
+          sit_text_iter_forward_char (&iter);
+        }
+
+      old_iter = &bound;
+      sit_text_view_set_handle_position (text_view, handle, &iter);
+    }
+  else
+    g_assert_not_reached ();
+
+  if (sit_text_iter_compare (&iter, old_iter) != 0)
+    {
+      *old_iter = iter;
+
+      if (handle == priv->text_handles[TEXT_HANDLE_CURSOR] &&
+          sit_text_handle_get_role (priv->text_handles[TEXT_HANDLE_CURSOR]) == SIT_TEXT_HANDLE_ROLE_CURSOR)
+        sit_text_buffer_place_cursor (buffer, &cursor);
+      else
+        sit_text_buffer_select_range (buffer, &cursor, &bound);
+
+      if (handle == priv->text_handles[TEXT_HANDLE_CURSOR])
+        {
+          text_view->priv->cursor_handle_dragged = TRUE;
+          sit_text_view_scroll_mark_onscreen (text_view,
+                                              sit_text_buffer_get_insert (buffer));
+        }
+      else if (handle == priv->text_handles[TEXT_HANDLE_SELECTION_BOUND])
+        {
+          text_view->priv->selection_handle_dragged = TRUE;
+          sit_text_view_scroll_mark_onscreen (text_view,
+                                              sit_text_buffer_get_selection_bound (buffer));
+        }
+
+      sit_text_view_update_handles (text_view);
+    }
+
+  sit_text_view_show_magnifier (text_view, &iter, x, y);
+}
+
+static void
+sit_text_view_handle_drag_started (SitTextHandle *handle,
+                                   SitTextView   *text_view)
+{
+  text_view->priv->cursor_handle_dragged = FALSE;
+  text_view->priv->selection_handle_dragged = FALSE;
+}
+
+static void
+sit_text_view_handle_drag_finished (SitTextHandle *handle,
+                                    SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (!priv->cursor_handle_dragged && !priv->selection_handle_dragged)
+    {
+      SitTextBuffer *buffer;
+      SitTextIter cursor, start, end;
+      SitSettings *settings;
+      guint double_click_time;
+
+      settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+      g_object_get (settings, "gtk-double-click-time", &double_click_time, NULL);
+      if (g_get_monotonic_time() - priv->handle_place_time < double_click_time * 1000)
+        {
+          buffer = get_buffer (text_view);
+          sit_text_buffer_get_iter_at_mark (buffer, &cursor,
+                                            sit_text_buffer_get_insert (buffer));
+          extend_selection (text_view, SELECT_WORDS, &cursor, &start, &end);
+          sit_text_buffer_select_range (buffer, &start, &end);
+
+          sit_text_view_update_handles (text_view);
+        }
+      else
+        sit_text_view_selection_bubble_popup_set (text_view);
+    }
+
+  if (priv->magnifier_popover)
+    sit_popover_popdown (SIT_POPOVER (priv->magnifier_popover));
+}
+
+static gboolean cursor_visible (SitTextView *text_view);
+
+static void
+sit_text_view_update_handles (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitTextIter cursor, bound;
+  SitTextBuffer *buffer;
+
+  if (!priv->text_handles_enabled)
+    {
+      if (priv->text_handles[TEXT_HANDLE_CURSOR])
+	sit_widget_set_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_CURSOR]), FALSE);
+      if (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND])
+	sit_widget_set_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND]), FALSE);
+    }
+  else
+    {
+      _sit_text_view_ensure_text_handles (text_view);
+	buffer = get_buffer (text_view);
+
+      sit_text_buffer_get_iter_at_mark (buffer, &cursor,
+                                        sit_text_buffer_get_insert (buffer));
+      sit_text_buffer_get_iter_at_mark (buffer, &bound,
+                                        sit_text_buffer_get_selection_bound (buffer));
+
+      if (sit_text_iter_compare (&cursor, &bound) == 0 && priv->editable)
+        {
+          /* Cursor mode */
+          sit_widget_set_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND]), FALSE);
+
+          sit_text_view_set_handle_position (text_view,
+                                             priv->text_handles[TEXT_HANDLE_CURSOR],
+                                             &cursor);
+          sit_text_handle_set_role (priv->text_handles[TEXT_HANDLE_CURSOR],
+                                    SIT_TEXT_HANDLE_ROLE_CURSOR);
+        }
+      else if (sit_text_iter_compare (&cursor, &bound) != 0)
+        {
+          /* Selection mode */
+          sit_text_view_set_handle_position (text_view,
+                                             priv->text_handles[TEXT_HANDLE_CURSOR],
+                                             &cursor);
+          sit_text_handle_set_role (priv->text_handles[TEXT_HANDLE_CURSOR],
+                                    SIT_TEXT_HANDLE_ROLE_SELECTION_START);
+
+          sit_text_view_set_handle_position (text_view,
+                                             priv->text_handles[TEXT_HANDLE_SELECTION_BOUND],
+                                             &bound);
+          sit_text_handle_set_role (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND],
+                                    SIT_TEXT_HANDLE_ROLE_SELECTION_END);
+        }
+      else
+        {
+          sit_widget_set_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_CURSOR]), FALSE);
+          sit_widget_set_visible (SIT_WIDGET (priv->text_handles[TEXT_HANDLE_SELECTION_BOUND]), FALSE);
+        }
+    }
+}
+
+static gboolean
+sit_text_view_key_controller_key_pressed (SitEventControllerKey *controller,
+                                          guint                  keyval,
+                                          guint                  keycode,
+                                          GdkModifierType        state,
+                                          SitTextView           *text_view)
+{
+  SitTextViewPrivate *priv;
+  gboolean retval = FALSE;
+  guint32 timestamp;
+
+  priv = text_view->priv;
+
+  if (priv->layout == NULL || get_buffer (text_view) == NULL)
+    return FALSE;
+
+  /* Make sure input method knows where it is */
+  flush_update_im_spot_location (text_view);
+
+  timestamp = sit_event_controller_get_current_event_time (SIT_EVENT_CONTROLLER (controller));
+
+  /* use overall editability not can_insert, more predictable for users */
+
+  if (priv->editable &&
+      (keyval == GDK_KEY_Return ||
+       keyval == GDK_KEY_ISO_Enter ||
+       keyval == GDK_KEY_KP_Enter))
+    {
+      /* this won't actually insert the newline if the cursor isn't
+       * editable
+       */
+      sit_text_view_reset_im_context (text_view);
+      sit_text_view_commit_text (text_view, "\n", timestamp);
+      retval = TRUE;
+    }
+  /* Pass through Tab as literal tab, unless Control is held down */
+  else if ((keyval == GDK_KEY_Tab ||
+            keyval == GDK_KEY_KP_Tab ||
+            keyval == GDK_KEY_ISO_Left_Tab) &&
+           !(state & GDK_CONTROL_MASK))
+    {
+      /* If the text widget isn't editable overall, or if the application
+       * has turned off "accepts_tab", move the focus instead
+       */
+      if (priv->accepts_tab && priv->editable)
+	{
+	  sit_text_view_reset_im_context (text_view);
+	  sit_text_view_commit_text (text_view, "\t", timestamp);
+	}
+      else
+	g_signal_emit_by_name (text_view, "move-focus",
+                               (state & GDK_SHIFT_MASK) ?
+                               SIT_DIR_TAB_BACKWARD : SIT_DIR_TAB_FORWARD);
+
+      retval = TRUE;
+    }
+  else
+    retval = FALSE;
+
+  sit_text_view_reset_blink_time (text_view);
+  sit_text_view_pend_cursor_blink (text_view);
+
+  text_view->priv->text_handles_enabled = FALSE;
+  sit_text_view_update_handles (text_view);
+
+  sit_text_view_selection_bubble_popup_unset (text_view);
+
+  return retval;
+}
+
+static void
+sit_text_view_key_controller_im_update (SitEventControllerKey *controller,
+                                        SitTextView           *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  priv->need_im_reset = TRUE;
+}
+
+static gboolean
+get_iter_from_gesture (SitTextView *text_view,
+                       SitGesture  *gesture,
+                       SitTextIter *iter,
+                       int         *x,
+                       int         *y)
+{
+  GdkEventSequence *sequence;
+  SitTextViewPrivate *priv;
+  int xcoord, ycoord;
+  double px, py;
+
+  priv = text_view->priv;
+  sequence =
+    sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+
+  if (!sit_gesture_get_point (gesture, sequence, &px, &py))
+    return FALSE;
+
+  xcoord = px + priv->xoffset;
+  ycoord = py + priv->yoffset;
+  _widget_to_text_surface_coords (text_view, &xcoord, &ycoord);
+  sit_text_layout_get_iter_at_pixel (priv->layout, iter, xcoord, ycoord);
+
+  if (x)
+    *x = xcoord;
+  if (y)
+    *y = ycoord;
+
+  return TRUE;
+}
+
+static void
+sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
+                                     int              n_press,
+                                     double           x,
+                                     double           y,
+                                     SitTextView     *text_view)
+{
+  GdkDisplay *display;
+  GdkEventSequence *sequence;
+  SitTextViewPrivate *priv;
+  GdkEvent *event;
+  GdkDevice *device;
+  gboolean is_touchscreen;
+  SitTextIter iter;
+  guint button;
+
+  priv = text_view->priv;
+  display = sit_widget_get_display (SIT_WIDGET (text_view));
+  sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
+  event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+
+  sit_widget_grab_focus (SIT_WIDGET (text_view));
+
+  sit_text_view_reset_blink_time (text_view);
+
+  device = gdk_event_get_device ((GdkEvent *) event);
+  is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
+                   gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+
+  if (n_press == 1)
+    {
+      /* Always emit reset when preedit is shown */
+      priv->need_im_reset = TRUE;
+      sit_text_view_reset_im_context (text_view);
+    }
+
+  if (n_press == 1 &&
+      gdk_event_triggers_context_menu (event))
+    {
+      sit_gesture_set_state (SIT_GESTURE (gesture),
+                             SIT_EVENT_SEQUENCE_CLAIMED);
+      sit_text_view_do_popup (text_view, event);
+    }
+  else if (button == GDK_BUTTON_MIDDLE &&
+           get_middle_click_paste (text_view))
+    {
+      sit_gesture_set_state (SIT_GESTURE (gesture),
+                             SIT_EVENT_SEQUENCE_CLAIMED);
+      get_iter_from_gesture (text_view, SIT_GESTURE (gesture),
+                             &iter, NULL, NULL);
+      sit_text_buffer_paste_clipboard (get_buffer (text_view),
+                                       sit_widget_get_primary_clipboard (SIT_WIDGET (text_view)),
+                                       &iter,
+                                       priv->editable);
+    }
+  else if (button == GDK_BUTTON_PRIMARY)
+    {
+      gboolean extends = FALSE;
+      GdkModifierType state;
+
+      state = gdk_event_get_modifier_state (event);
+
+      if (state & GDK_SHIFT_MASK)
+        extends = TRUE;
+
+      if (n_press > 1)
+	{
+          SitTextBuffer *buffer;
+          SitTextIter cur, ins;
+
+          buffer = get_buffer (text_view);
+          get_iter_from_gesture (text_view, SIT_GESTURE (gesture),
+                                 &cur, NULL, NULL);
+          sit_text_buffer_get_iter_at_mark (buffer, &ins,
+                                            sit_text_buffer_get_insert (buffer));
+
+          /* Reset count if double/triple clicking on a different line */
+          if (sit_text_iter_get_line (&cur) !=
+              sit_text_iter_get_line (&ins))
+            {
+              sit_event_controller_reset (SIT_EVENT_CONTROLLER (gesture));
+              return;
+            }
+        }
+
+      switch (n_press)
+        {
+        case 1:
+          {
+            /* If we're in the selection, start a drag copy/move of the
+             * selection; otherwise, start creating a new selection.
+             */
+            SitTextIter start, end;
+
+            priv->text_handles_enabled = is_touchscreen;
+
+            get_iter_from_gesture (text_view, SIT_GESTURE (gesture),
+                                   &iter, NULL, NULL);
+
+            if (sit_text_buffer_get_selection_bounds (get_buffer (text_view),
+                                                      &start, &end) &&
+                sit_text_iter_in_range (&iter, &start, &end) && !extends)
+              {
+                if (is_touchscreen)
+                  {
+                    sit_gesture_set_state (SIT_GESTURE (gesture),
+                                           SIT_EVENT_SEQUENCE_CLAIMED);
+                    if (!priv->selection_bubble ||
+                        !sit_widget_get_visible (priv->selection_bubble))
+                      {
+                        sit_text_view_selection_bubble_popup_set (text_view);
+                        priv->text_handles_enabled = FALSE;
+                      }
+                    else
+                      {
+                        sit_text_view_selection_bubble_popup_unset (text_view);
+                      }
+                  }
+                else
+                  {
+                    /* Claim the sequence on the drag gesture, but attach no
+                     * selection data, this is a special case to start DnD.
+                     */
+                    sit_gesture_set_state (priv->drag_gesture,
+                                           SIT_EVENT_SEQUENCE_CLAIMED);
+                  }
+                break;
+              }
+            else
+              {
+                sit_text_view_selection_bubble_popup_unset (text_view);
+
+                if (is_touchscreen)
+                  priv->handle_place_time = g_get_monotonic_time ();
+                else
+                  sit_text_view_start_selection_drag (text_view, &iter,
+                                                      SELECT_CHARACTERS, extends);
+              }
+            break;
+          }
+        case 2:
+        case 3:
+          sit_text_view_end_selection_drag (text_view);
+
+          get_iter_from_gesture (text_view, SIT_GESTURE (gesture),
+                                 &iter, NULL, NULL);
+          sit_text_view_start_selection_drag (text_view, &iter,
+                                              n_press == 2 ? SELECT_WORDS : SELECT_LINES,
+                                              extends);
+          break;
+        default:
+          break;
+        }
+
+      sit_text_view_update_handles (text_view);
+    }
+
+  if (n_press >= 3)
+    sit_event_controller_reset (SIT_EVENT_CONTROLLER (gesture));
+}
+
+static void
+sit_text_view_click_gesture_released (SitGestureClick *gesture,
+                                      int              n_press,
+                                      double           x,
+                                      double           y,
+                                      SitTextView     *text_view)
+{
+  GdkEvent *event =
+    sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
+  SitTextViewPrivate *priv = text_view->priv;
+  SitTextBuffer *buffer;
+  SitTextIter start, end;
+
+  buffer = get_buffer (text_view);
+  sit_text_buffer_get_selection_bounds (buffer, &start, &end);
+
+  if (sit_text_iter_compare (&start, &end) == 0 &&
+      sit_text_iter_can_insert (&start, priv->editable))
+    sit_im_context_activate_osk (priv->im_context, event);
+}
+
+static void
+direction_changed (GdkDevice  *device,
+                   GParamSpec *pspec,
+                   SitTextView *text_view)
+{
+  sit_text_view_check_keymap_direction (text_view);
+}
+
+static void
+sit_text_view_focus_in (SitWidget *widget)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  GdkSeat *seat;
+  GdkDevice *keyboard;
+
+  sit_widget_queue_draw (widget);
+
+  DV(g_print (G_STRLOC": focus_in\n"));
+
+  sit_text_view_reset_blink_time (text_view);
+
+  if (cursor_visible (text_view) && priv->layout)
+    {
+      sit_text_layout_set_cursor_visible (priv->layout, TRUE);
+      sit_text_view_check_cursor_blink (text_view);
+    }
+
+  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  if (seat)
+    keyboard = gdk_seat_get_keyboard (seat);
+  else
+    keyboard = NULL;
+
+  if (keyboard)
+    g_signal_connect (keyboard, "notify::direction",
+                      G_CALLBACK (direction_changed), text_view);
+  sit_text_view_check_keymap_direction (text_view);
+
+  if (priv->editable)
+    {
+      priv->need_im_reset = TRUE;
+      sit_im_context_focus_in (priv->im_context);
+    }
+}
+
+static void
+sit_text_view_focus_out (SitWidget *widget)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  GdkSeat *seat;
+  GdkDevice *keyboard;
+
+  sit_text_view_end_selection_drag (text_view);
+
+  sit_widget_queue_draw (widget);
+
+  DV(g_print (G_STRLOC": focus_out\n"));
+
+  if (cursor_visible (text_view) && priv->layout)
+    {
+      sit_text_view_check_cursor_blink (text_view);
+      sit_text_layout_set_cursor_visible (priv->layout, FALSE);
+    }
+
+  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  if (seat)
+    keyboard = gdk_seat_get_keyboard (seat);
+  else
+    keyboard = NULL;
+  if (keyboard)
+    g_signal_handlers_disconnect_by_func (keyboard, direction_changed, text_view);
+  sit_text_view_selection_bubble_popup_unset (text_view);
+
+  text_view->priv->text_handles_enabled = FALSE;
+  sit_text_view_update_handles (text_view);
+
+  if (priv->editable)
+    {
+      priv->need_im_reset = TRUE;
+      sit_im_context_focus_out (priv->im_context);
+    }
+}
+
+static void
+sit_text_view_motion (SitEventController *controller,
+                      double              x,
+                      double              y,
+                      gpointer            user_data)
+{
+  guint32 timestamp = sit_event_controller_get_current_event_time (controller);
+
+  sit_text_view_unobscure_mouse_cursor (SIT_TEXT_VIEW (user_data), timestamp);
+}
+
+static void
+sit_text_view_paint (SitWidget   *widget,
+                     SitSnapshot *snapshot)
+{
+  SitTextView *text_view;
+  SitTextViewPrivate *priv;
+
+  text_view = SIT_TEXT_VIEW (widget);
+  priv = text_view->priv;
+
+  g_return_if_fail (priv->layout != NULL);
+  g_return_if_fail (priv->xoffset >= 0);
+  g_return_if_fail (priv->yoffset >= - priv->top_margin);
+
+  while (priv->first_validate_idle != 0)
+    {
+      DV (g_print (G_STRLOC": first_validate_idle: %d\n",
+                   priv->first_validate_idle));
+      sit_text_view_flush_first_validate (text_view);
+    }
+
+  if (!priv->onscreen_validated)
+    {
+      g_warning (G_STRLOC ": somehow some text lines were modified or scrolling occurred since the last validation of lines on the screen - may be a text widget bug.");
+      g_assert_not_reached ();
+    }
+
+  sit_snapshot_save (snapshot);
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (-priv->xoffset, -priv->yoffset));
+
+  sit_text_layout_snapshot (priv->layout,
+                            widget,
+                            snapshot,
+                            &GRAPHENE_RECT_INIT (priv->xoffset,
+                                                 priv->yoffset,
+                                                 sit_widget_get_width (widget),
+                                                 sit_widget_get_height (widget)),
+                            priv->selection_style_changed,
+                            priv->cursor_alpha);
+
+  sit_snapshot_restore (snapshot);
+
+  priv->selection_style_changed = FALSE;
+}
+
+static void
+draw_text (SitWidget   *widget,
+           SitSnapshot *snapshot)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  SitCssStyle *style;
+  gboolean did_save = FALSE;
+  SitCssBoxes boxes;
+
+  if (priv->border_window_size.left || priv->border_window_size.top)
+    {
+      did_save = TRUE;
+      sit_snapshot_save (snapshot);
+      sit_snapshot_translate (snapshot,
+                              &GRAPHENE_POINT_INIT (priv->border_window_size.left,
+                                                    priv->border_window_size.top));
+    }
+
+  sit_snapshot_push_clip (snapshot,
+                          &GRAPHENE_RECT_INIT (0,
+                                               0,
+                                               SCREEN_WIDTH (widget),
+                                               SCREEN_HEIGHT (widget)));
+
+  style = sit_css_node_get_style (text_view->priv->text_window->css_node);
+  sit_css_boxes_init_border_box (&boxes, style,
+                                 -priv->xoffset, -priv->yoffset - priv->top_margin,
+                                 MAX (SCREEN_WIDTH (text_view), priv->width),
+                                 MAX (SCREEN_HEIGHT (text_view), priv->height));
+  sit_css_style_snapshot_background (&boxes, snapshot);
+  sit_css_style_snapshot_border (&boxes, snapshot);
+
+  if (SIT_TEXT_VIEW_GET_CLASS (text_view)->snapshot_layer != NULL)
+    {
+      sit_snapshot_save (snapshot);
+      sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (-priv->xoffset, -priv->yoffset));
+      SIT_TEXT_VIEW_GET_CLASS (text_view)->snapshot_layer (text_view, SIT_TEXT_VIEW_LAYER_BELOW_TEXT, snapshot);
+      sit_snapshot_restore (snapshot);
+    }
+
+  sit_text_view_paint (widget, snapshot);
+
+  if (SIT_TEXT_VIEW_GET_CLASS (text_view)->snapshot_layer != NULL)
+    {
+      sit_snapshot_save (snapshot);
+      sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (-priv->xoffset, -priv->yoffset));
+      SIT_TEXT_VIEW_GET_CLASS (text_view)->snapshot_layer (text_view, SIT_TEXT_VIEW_LAYER_ABOVE_TEXT, snapshot);
+      sit_snapshot_restore (snapshot);
+    }
+
+  sit_snapshot_pop (snapshot);
+
+  if (did_save)
+    sit_snapshot_restore (snapshot);
+}
+
+static inline void
+snapshot_text_view_child (SitWidget        *widget,
+                          SitTextViewChild *child,
+                          SitSnapshot      *snapshot)
+{
+  if (child != NULL)
+    sit_widget_snapshot_child (widget, SIT_WIDGET (child), snapshot);
+}
+
+static void
+sit_text_view_snapshot (SitWidget   *widget,
+                        SitSnapshot *snapshot)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  const GList *iter;
+
+  DV(g_print (">Exposed ("G_STRLOC")\n"));
+
+  draw_text (widget, snapshot);
+
+  snapshot_text_view_child (widget, priv->left_child, snapshot);
+  snapshot_text_view_child (widget, priv->right_child, snapshot);
+  snapshot_text_view_child (widget, priv->top_child, snapshot);
+  snapshot_text_view_child (widget, priv->bottom_child, snapshot);
+  snapshot_text_view_child (widget, priv->center_child, snapshot);
+
+  for (iter = priv->anchored_children.head; iter; iter = iter->next)
+    {
+      const AnchoredChild *vc = iter->data;
+      sit_widget_snapshot_child (widget, vc->widget, snapshot);
+    }
+}
+
+/**
+ * sit_text_view_remove:
+ * @text_view: a `SitTextView`
+ * @child: the child to remove
+ *
+ * Removes a child widget from @text_view.
+ */
+void
+sit_text_view_remove (SitTextView *text_view,
+                      SitWidget   *child)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  AnchoredChild *ac;
+
+  if (SIT_IS_TEXT_VIEW_CHILD (child))
+    {
+      SitTextViewChild *vc = SIT_TEXT_VIEW_CHILD (child);
+      SitTextViewChild **vcp;
+
+      if (vc == priv->left_child)
+        vcp = &priv->left_child;
+      else if (vc == priv->right_child)
+        vcp = &priv->right_child;
+      else if (vc == priv->top_child)
+        vcp = &priv->top_child;
+      else if (vc == priv->bottom_child)
+        vcp = &priv->bottom_child;
+      else if (vc == priv->center_child)
+        vcp = &priv->center_child;
+      else
+        vcp = NULL;
+
+      if (vcp)
+        {
+          *vcp = NULL;
+          sit_widget_unparent (child);
+          g_object_unref (child);
+          return;
+        }
+    }
+
+  ac = g_object_get_qdata (G_OBJECT (child), quark_text_view_child);
+
+  if (ac == NULL)
+    {
+      g_warning ("%s is not a child of %s",
+                 G_OBJECT_TYPE_NAME (child),
+                 G_OBJECT_TYPE_NAME (text_view));
+      return;
+    }
+
+  g_queue_unlink (&priv->anchored_children, &ac->link);
+  sit_widget_unparent (ac->widget);
+  anchored_child_free (ac);
+}
+
+#define CURSOR_ON_MULTIPLIER 2
+#define CURSOR_OFF_MULTIPLIER 1
+#define CURSOR_PEND_MULTIPLIER 3
+#define CURSOR_DIVIDER 3
+
+static gboolean
+cursor_blinks (SitTextView *text_view)
+{
+  SitRoot *root = sit_widget_get_root (SIT_WIDGET (text_view));
+  if (!SIT_IS_WINDOW (root))
+    return FALSE;
+
+#ifdef DEBUG_VALIDATION_AND_SCROLLING
+  return FALSE;
+#endif
+
+  if (sit_widget_get_mapped (SIT_WIDGET (text_view)) &&
+      sit_window_is_active (SIT_WINDOW (root)) &&
+      sit_widget_has_focus (SIT_WIDGET (text_view)))
+    {
+      SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+      gboolean blink;
+
+      g_object_get (settings, "gtk-cursor-blink", &blink, NULL);
+
+      if (!blink)
+        return FALSE;
+
+      if (text_view->priv->editable)
+        {
+          SitTextMark *insert;
+          SitTextIter iter;
+
+          insert = sit_text_buffer_get_insert (get_buffer (text_view));
+          sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &iter, insert);
+
+          if (sit_text_iter_editable (&iter, text_view->priv->editable))
+            return blink;
+        }
+    }
+
+  return FALSE;
+}
+
+static gboolean
+cursor_visible (SitTextView *text_view)
+{
+  SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+  gboolean use_caret;
+
+  g_object_get (settings, "gtk-keynav-use-caret", &use_caret, NULL);
+
+   return use_caret || text_view->priv->cursor_visible;
+}
+
+static gboolean
+get_middle_click_paste (SitTextView *text_view)
+{
+  SitSettings *settings;
+  gboolean paste;
+
+  settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+  g_object_get (settings, "gtk-enable-primary-paste", &paste, NULL);
+
+  return paste;
+}
+
+static int
+get_cursor_time (SitTextView *text_view)
+{
+  SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+  int time;
+
+  g_object_get (settings, "gtk-cursor-blink-time", &time, NULL);
+
+  return time;
+}
+
+static int
+get_cursor_blink_timeout (SitTextView *text_view)
+{
+  SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+  int time;
+
+  g_object_get (settings, "gtk-cursor-blink-timeout", &time, NULL);
+
+  return time;
+}
+
+
+/*
+ * Blink!
+ */
+
+typedef struct {
+  guint64 start;
+  guint64 end;
+} BlinkData;
+
+static gboolean blink_cb (SitWidget     *widget,
+                          GdkFrameClock *clock,
+                          gpointer       user_data);
+
+
+static void
+add_blink_timeout (SitTextView *self,
+                   gboolean     delay)
+{
+  SitTextViewPrivate *priv = self->priv;
+  BlinkData *data;
+  int blink_time;
+
+  priv->blink_start_time = g_get_monotonic_time ();
+  priv->cursor_alpha = 1.0;
+
+  blink_time = get_cursor_time (self);
+
+  data = g_new (BlinkData, 1);
+  data->start = priv->blink_start_time;
+  if (delay)
+    data->start += blink_time * 1000 / 2;
+  data->end = data->start + blink_time * 1000;
+
+  priv->blink_tick = sit_widget_add_tick_callback (SIT_WIDGET (self),
+                                                   blink_cb,
+                                                   data,
+                                                   g_free);
+}
+
+static void
+remove_blink_timeout (SitTextView *self)
+{
+  SitTextViewPrivate *priv = self->priv;
+
+  if (priv->blink_tick)
+    {
+      sit_widget_remove_tick_callback (SIT_WIDGET (self), priv->blink_tick);
+      priv->blink_tick = 0;
+    }
+}
+
+static float
+blink_alpha (float phase)
+{
+  /* keep it simple, and split the blink cycle evenly
+   * into visible, fading out, invisible, fading in
+   */
+  if (phase < 0.25)
+    return 1;
+  else if (phase < 0.5)
+    return 1 - 4 * (phase - 0.25);
+  else if (phase < 0.75)
+    return 0;
+  else
+    return 4 * (phase - 0.75);
+}
+
+static gboolean
+blink_cb (SitWidget     *widget,
+          GdkFrameClock *clock,
+          gpointer       user_data)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextViewPrivate *priv = text_view->priv;
+  BlinkData *data = user_data;
+  int blink_timeout;
+  int blink_time;
+  guint64 now;
+  float phase;
+  float  alpha;
+
+  g_assert (priv->layout);
+  g_assert (cursor_visible (text_view));
+
+  blink_timeout = get_cursor_blink_timeout (text_view);
+  blink_time = get_cursor_time (text_view);
+
+  now = g_get_monotonic_time ();
+
+  if (now > priv->blink_start_time + blink_timeout * 1000000)
+    {
+      /* we've blinked enough without the user doing anything, stop blinking */
+      priv->cursor_alpha = 1.0;
+      remove_blink_timeout (text_view);
+      sit_widget_queue_draw (widget);
+
+      return G_SOURCE_REMOVE;
+    }
+
+  phase = (now - data->start) / (float) (data->end - data->start);
+
+  if (now >= data->end)
+    {
+      data->start = data->end;
+      data->end = data->start + blink_time * 1000;
+    }
+
+  alpha = blink_alpha (phase);
+
+  if (priv->cursor_alpha != alpha)
+    {
+      priv->cursor_alpha = alpha;
+      sit_widget_queue_draw (widget);
+    }
+
+  return G_SOURCE_CONTINUE;
+}
+
+
+static void
+sit_text_view_stop_cursor_blink (SitTextView *text_view)
+{
+  remove_blink_timeout (text_view);
+}
+
+static void
+sit_text_view_check_cursor_blink (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (cursor_blinks (text_view) && cursor_visible (text_view))
+    {
+      if (!priv->blink_tick)
+        add_blink_timeout (text_view, FALSE);
+    }
+  else
+    {
+      if (priv->blink_tick)
+        remove_blink_timeout (text_view);
+    }
+}
+
+static void
+sit_text_view_pend_cursor_blink (SitTextView *text_view)
+{
+  if (cursor_blinks (text_view) && cursor_visible (text_view))
+    {
+      remove_blink_timeout (text_view);
+      add_blink_timeout (text_view, TRUE);
+    }
+}
+
+static void
+sit_text_view_reset_blink_time (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  priv->blink_start_time = g_get_monotonic_time ();
+}
+
+
+/*
+ * Key binding handlers
+ */
+
+static gboolean
+sit_text_view_move_iter_by_lines (SitTextView *text_view,
+                                  SitTextIter *newplace,
+                                  int          count)
+{
+  gboolean ret = TRUE;
+
+  while (count < 0)
+    {
+      ret = sit_text_layout_move_iter_to_previous_line (text_view->priv->layout, newplace);
+      count++;
+    }
+
+  while (count > 0)
+    {
+      ret = sit_text_layout_move_iter_to_next_line (text_view->priv->layout, newplace);
+      count--;
+    }
+
+  return ret;
+}
+
+static void
+move_cursor (SitTextView       *text_view,
+             const SitTextIter *new_location,
+             gboolean           extend_selection)
+{
+  if (extend_selection)
+    sit_text_buffer_move_mark_by_name (get_buffer (text_view),
+                                       "insert",
+                                       new_location);
+  else
+      sit_text_buffer_place_cursor (get_buffer (text_view),
+				    new_location);
+  sit_text_view_check_cursor_blink (text_view);
+}
+
+static gboolean
+iter_line_is_rtl (const SitTextIter *iter)
+{
+  SitTextIter start, end;
+  char *text;
+  PangoDirection direction;
+
+  start = end = *iter;
+  sit_text_iter_set_line_offset (&start, 0);
+  sit_text_iter_forward_line (&end);
+  text = sit_text_iter_get_visible_text (&start, &end);
+  direction = gdk_find_base_dir (text, -1);
+
+  g_free (text);
+
+  return direction == PANGO_DIRECTION_RTL;
+}
+
+static void
+sit_text_view_move_cursor (SitTextView     *text_view,
+                           SitMovementStep  step,
+                           int              count,
+                           gboolean         extend_selection)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter insert;
+  SitTextIter newplace;
+  gboolean cancel_selection = FALSE;
+  int cursor_x_pos = 0;
+  SitDirectionType leave_direction = -1;
+
+  priv = text_view->priv;
+
+  if (!cursor_visible (text_view))
+    {
+      SitScrollStep scroll_step;
+      double old_xpos, old_ypos;
+
+      switch (step)
+	{
+        case SIT_MOVEMENT_VISUAL_POSITIONS:
+          leave_direction = count > 0 ? SIT_DIR_RIGHT : SIT_DIR_LEFT;
+          G_GNUC_FALLTHROUGH;
+        case SIT_MOVEMENT_LOGICAL_POSITIONS:
+        case SIT_MOVEMENT_WORDS:
+	  scroll_step = SIT_SCROLL_HORIZONTAL_STEPS;
+	  break;
+        case SIT_MOVEMENT_DISPLAY_LINE_ENDS:
+	  scroll_step = SIT_SCROLL_HORIZONTAL_ENDS;
+	  break;
+        case SIT_MOVEMENT_DISPLAY_LINES:
+          leave_direction = count > 0 ? SIT_DIR_DOWN : SIT_DIR_UP;
+          G_GNUC_FALLTHROUGH;
+        case SIT_MOVEMENT_PARAGRAPHS:
+        case SIT_MOVEMENT_PARAGRAPH_ENDS:
+	  scroll_step = SIT_SCROLL_STEPS;
+	  break;
+	case SIT_MOVEMENT_PAGES:
+	  scroll_step = SIT_SCROLL_PAGES;
+	  break;
+	case SIT_MOVEMENT_HORIZONTAL_PAGES:
+	  scroll_step = SIT_SCROLL_HORIZONTAL_PAGES;
+	  break;
+	case SIT_MOVEMENT_BUFFER_ENDS:
+	  scroll_step = SIT_SCROLL_ENDS;
+	  break;
+	default:
+          scroll_step = SIT_SCROLL_PAGES;
+          break;
+	}
+
+      old_xpos = quantize_value (priv->hadjustment, SIT_WIDGET (text_view));
+      old_ypos = quantize_value (priv->vadjustment, SIT_WIDGET (text_view));
+      sit_text_view_move_viewport (text_view, scroll_step, count);
+      if ((old_xpos == sit_adjustment_get_target_value (priv->hadjustment) &&
+           old_ypos == sit_adjustment_get_target_value (priv->vadjustment)) &&
+          leave_direction != (SitDirectionType)-1 &&
+          !sit_widget_keynav_failed (SIT_WIDGET (text_view),
+                                     leave_direction))
+        {
+          g_signal_emit_by_name (text_view, "move-focus", leave_direction);
+        }
+
+      return;
+    }
+
+  if (step == SIT_MOVEMENT_PAGES)
+    {
+      if (!sit_text_view_scroll_pages (text_view, count, extend_selection))
+        sit_widget_error_bell (SIT_WIDGET (text_view));
+
+      sit_text_view_check_cursor_blink (text_view);
+      sit_text_view_pend_cursor_blink (text_view);
+      return;
+    }
+  else if (step == SIT_MOVEMENT_HORIZONTAL_PAGES)
+    {
+      if (!sit_text_view_scroll_hpages (text_view, count, extend_selection))
+        sit_widget_error_bell (SIT_WIDGET (text_view));
+
+      sit_text_view_check_cursor_blink (text_view);
+      sit_text_view_pend_cursor_blink (text_view);
+      return;
+    }
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  if (! extend_selection)
+    {
+      gboolean move_forward = count > 0;
+      SitTextIter sel_bound;
+
+      sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &sel_bound,
+                                        sit_text_buffer_get_selection_bound (get_buffer (text_view)));
+
+      if (iter_line_is_rtl (&insert))
+        move_forward = !move_forward;
+
+      /* if we move forward, assume the cursor is at the end of the selection;
+       * if we move backward, assume the cursor is at the start
+       */
+      if (move_forward)
+        sit_text_iter_order (&sel_bound, &insert);
+      else
+        sit_text_iter_order (&insert, &sel_bound);
+
+      /* if we actually have a selection, just move *to* the beginning/end
+       * of the selection and not *from* there on LOGICAL_POSITIONS
+       * and VISUAL_POSITIONS movement
+       */
+      if (! sit_text_iter_equal (&sel_bound, &insert))
+        cancel_selection = TRUE;
+    }
+
+  newplace = insert;
+
+  if (step == SIT_MOVEMENT_DISPLAY_LINES)
+    sit_text_view_get_virtual_cursor_pos (text_view, &insert, &cursor_x_pos, NULL);
+
+  switch (step)
+    {
+    case SIT_MOVEMENT_LOGICAL_POSITIONS:
+      if (! cancel_selection)
+        sit_text_iter_forward_visible_cursor_positions (&newplace, count);
+      break;
+
+    case SIT_MOVEMENT_VISUAL_POSITIONS:
+      if (! cancel_selection)
+        sit_text_layout_move_iter_visually (priv->layout,
+                                            &newplace, count);
+      break;
+
+    case SIT_MOVEMENT_WORDS:
+      if (iter_line_is_rtl (&newplace))
+        count *= -1;
+
+      if (count < 0)
+        {
+          if (!sit_text_iter_backward_visible_word_starts (&newplace, -count))
+            sit_text_iter_set_line_offset (&newplace, 0);
+        }
+      else if (count > 0)
+	{
+	  if (!sit_text_iter_forward_visible_word_ends (&newplace, count))
+	    sit_text_iter_forward_to_line_end (&newplace);
+	}
+      break;
+
+    case SIT_MOVEMENT_DISPLAY_LINES:
+      if (count < 0)
+        {
+          leave_direction = SIT_DIR_UP;
+
+          if (sit_text_view_move_iter_by_lines (text_view, &newplace, count))
+            sit_text_layout_move_iter_to_x (priv->layout, &newplace, cursor_x_pos);
+          else
+            sit_text_iter_set_line_offset (&newplace, 0);
+        }
+      if (count > 0)
+        {
+          leave_direction = SIT_DIR_DOWN;
+
+          if (sit_text_view_move_iter_by_lines (text_view, &newplace, count))
+            sit_text_layout_move_iter_to_x (priv->layout, &newplace, cursor_x_pos);
+          else
+            sit_text_iter_forward_to_line_end (&newplace);
+        }
+      break;
+
+    case SIT_MOVEMENT_DISPLAY_LINE_ENDS:
+      if (count > 1)
+        sit_text_view_move_iter_by_lines (text_view, &newplace, --count);
+      else if (count < -1)
+        sit_text_view_move_iter_by_lines (text_view, &newplace, ++count);
+
+      if (count != 0)
+        sit_text_layout_move_iter_to_line_end (priv->layout, &newplace, count);
+      break;
+
+    case SIT_MOVEMENT_PARAGRAPHS:
+      if (count > 0)
+        {
+          if (!sit_text_iter_ends_line (&newplace))
+            {
+              sit_text_iter_forward_to_line_end (&newplace);
+              --count;
+            }
+          sit_text_iter_forward_visible_lines (&newplace, count);
+          sit_text_iter_forward_to_line_end (&newplace);
+        }
+      else if (count < 0)
+        {
+          if (sit_text_iter_get_line_offset (&newplace) > 0)
+	    sit_text_iter_set_line_offset (&newplace, 0);
+          sit_text_iter_forward_visible_lines (&newplace, count);
+          sit_text_iter_set_line_offset (&newplace, 0);
+        }
+      break;
+
+    case SIT_MOVEMENT_PARAGRAPH_ENDS:
+      if (count > 0)
+        {
+          if (!sit_text_iter_ends_line (&newplace))
+            sit_text_iter_forward_to_line_end (&newplace);
+        }
+      else if (count < 0)
+        {
+          sit_text_iter_set_line_offset (&newplace, 0);
+        }
+      break;
+
+    case SIT_MOVEMENT_BUFFER_ENDS:
+      if (count > 0)
+        sit_text_buffer_get_end_iter (get_buffer (text_view), &newplace);
+      else if (count < 0)
+        sit_text_buffer_get_iter_at_offset (get_buffer (text_view), &newplace, 0);
+     break;
+
+    case SIT_MOVEMENT_PAGES:
+    case SIT_MOVEMENT_HORIZONTAL_PAGES:
+      /* We handle these cases above and return early from them. */
+    default:
+      g_assert_not_reached ();
+      break;
+    }
+
+  /* call move_cursor() even if the cursor hasn't moved, since it
+     cancels the selection
+  */
+  move_cursor (text_view, &newplace, extend_selection);
+
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+  sit_text_view_scroll_mark_onscreen (text_view,
+                                      sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  if (step == SIT_MOVEMENT_DISPLAY_LINES)
+    sit_text_view_set_virtual_cursor_pos (text_view, cursor_x_pos, -1);
+
+  if (sit_text_iter_equal (&insert, &newplace))
+    {
+      if (leave_direction != (SitDirectionType)-1)
+        {
+          if (!sit_widget_keynav_failed (SIT_WIDGET (text_view), leave_direction))
+            g_signal_emit_by_name (text_view, "move-focus", leave_direction);
+        }
+      else if (!cancel_selection)
+        sit_widget_error_bell (SIT_WIDGET (text_view));
+    }
+
+  sit_text_view_check_cursor_blink (text_view);
+  sit_text_view_pend_cursor_blink (text_view);
+
+  priv->need_im_reset = TRUE;
+  sit_text_view_reset_im_context (text_view);
+}
+
+static void
+sit_text_view_move_viewport (SitTextView     *text_view,
+                             SitScrollStep    step,
+                             int              count)
+{
+  SitAdjustment *adjustment;
+  double increment;
+  double value;
+
+  switch (step)
+    {
+    case SIT_SCROLL_STEPS:
+    case SIT_SCROLL_PAGES:
+    case SIT_SCROLL_ENDS:
+      adjustment = text_view->priv->vadjustment;
+      break;
+    case SIT_SCROLL_HORIZONTAL_STEPS:
+    case SIT_SCROLL_HORIZONTAL_PAGES:
+    case SIT_SCROLL_HORIZONTAL_ENDS:
+      adjustment = text_view->priv->hadjustment;
+      break;
+    default:
+      adjustment = text_view->priv->vadjustment;
+      break;
+    }
+
+  switch (step)
+    {
+    case SIT_SCROLL_STEPS:
+    case SIT_SCROLL_HORIZONTAL_STEPS:
+      increment = sit_adjustment_get_step_increment (adjustment);
+      break;
+    case SIT_SCROLL_PAGES:
+    case SIT_SCROLL_HORIZONTAL_PAGES:
+      increment = sit_adjustment_get_page_increment (adjustment);
+      break;
+    case SIT_SCROLL_ENDS:
+    case SIT_SCROLL_HORIZONTAL_ENDS:
+      increment = sit_adjustment_get_upper (adjustment) - sit_adjustment_get_lower (adjustment);
+      break;
+    default:
+      increment = 0.0;
+      break;
+    }
+
+  value = quantize_value (adjustment, SIT_WIDGET (text_view));
+  sit_adjustment_animate_to_value (adjustment, value + count * increment);
+}
+
+static void
+sit_text_view_set_anchor (SitTextView *text_view)
+{
+  SitTextIter insert;
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  sit_text_buffer_create_mark (get_buffer (text_view), "anchor", &insert, TRUE);
+}
+
+static gboolean
+sit_text_view_scroll_pages (SitTextView *text_view,
+                            int          count,
+                            gboolean     extend_selection)
+{
+  SitTextViewPrivate *priv;
+  SitAdjustment *adjustment;
+  int cursor_x_pos, cursor_y_pos;
+  SitTextMark *insert_mark;
+  SitTextIter old_insert;
+  SitTextIter new_insert;
+  SitTextIter anchor;
+  double newval;
+  double oldval;
+  int y0, y1;
+
+  priv = text_view->priv;
+
+  g_return_val_if_fail (priv->vadjustment != NULL, FALSE);
+
+  adjustment = priv->vadjustment;
+
+  insert_mark = sit_text_buffer_get_insert (get_buffer (text_view));
+
+  /* Make sure we start from the current cursor position, even
+   * if it was offscreen, but don't queue more scrolls if we're
+   * already behind.
+   */
+  if (priv->pending_scroll)
+    cancel_pending_scroll (text_view);
+  else
+    sit_text_view_scroll_mark_onscreen (text_view, insert_mark);
+
+  /* Validate the region that will be brought into view by the cursor motion
+   */
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view),
+                                    &old_insert, insert_mark);
+
+  if (count < 0)
+    {
+      sit_text_view_get_first_para_iter (text_view, &anchor);
+      y0 = sit_adjustment_get_page_size (adjustment);
+      y1 = sit_adjustment_get_page_size (adjustment) + count * sit_adjustment_get_page_increment (adjustment);
+    }
+  else
+    {
+      sit_text_view_get_first_para_iter (text_view, &anchor);
+      y0 = count * sit_adjustment_get_page_increment (adjustment) + sit_adjustment_get_page_size (adjustment);
+      y1 = 0;
+    }
+
+  sit_text_layout_validate_yrange (priv->layout, &anchor, y0, y1);
+  /* FIXME do we need to update the adjustment ranges here? */
+
+  new_insert = old_insert;
+
+  if (count < 0 && sit_adjustment_get_value (adjustment) <= (sit_adjustment_get_lower (adjustment) + 1e-12))
+    {
+      /* already at top, just be sure we are at offset 0 */
+      sit_text_buffer_get_start_iter (get_buffer (text_view), &new_insert);
+      move_cursor (text_view, &new_insert, extend_selection);
+    }
+  else if (count > 0 && sit_adjustment_get_value (adjustment) >= (sit_adjustment_get_upper (adjustment) - sit_adjustment_get_page_size (adjustment) - 1e-12))
+    {
+      /* already at bottom, just be sure we are at the end */
+      sit_text_buffer_get_end_iter (get_buffer (text_view), &new_insert);
+      move_cursor (text_view, &new_insert, extend_selection);
+    }
+  else
+    {
+      sit_text_view_get_virtual_cursor_pos (text_view, NULL, &cursor_x_pos, &cursor_y_pos);
+
+      oldval = newval = sit_adjustment_get_target_value (adjustment);
+      newval += count * sit_adjustment_get_page_increment (adjustment);
+
+      sit_adjustment_animate_to_value (adjustment, newval);
+      cursor_y_pos += newval - oldval;
+
+      sit_text_layout_get_iter_at_pixel (priv->layout, &new_insert, cursor_x_pos, cursor_y_pos);
+
+      move_cursor (text_view, &new_insert, extend_selection);
+
+      sit_text_view_set_virtual_cursor_pos (text_view, cursor_x_pos, cursor_y_pos);
+    }
+
+  /* Adjust to have the cursor _entirely_ onscreen, move_mark_onscreen
+   * only guarantees 1 pixel onscreen.
+   */
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+
+  return !sit_text_iter_equal (&old_insert, &new_insert);
+}
+
+static gboolean
+sit_text_view_scroll_hpages (SitTextView *text_view,
+                             int          count,
+                             gboolean     extend_selection)
+{
+  SitTextViewPrivate *priv;
+  SitAdjustment *adjustment;
+  int cursor_x_pos, cursor_y_pos;
+  SitTextMark *insert_mark;
+  SitTextIter old_insert;
+  SitTextIter new_insert;
+  double newval;
+  double oldval;
+  int y, height;
+
+  priv = text_view->priv;
+
+  g_return_val_if_fail (priv->hadjustment != NULL, FALSE);
+
+  adjustment = priv->hadjustment;
+
+  insert_mark = sit_text_buffer_get_insert (get_buffer (text_view));
+
+  /* Make sure we start from the current cursor position, even
+   * if it was offscreen, but don't queue more scrolls if we're
+   * already behind.
+   */
+  if (priv->pending_scroll)
+    cancel_pending_scroll (text_view);
+  else
+    sit_text_view_scroll_mark_onscreen (text_view, insert_mark);
+
+  /* Validate the line that we're moving within.
+   */
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view),
+                                    &old_insert, insert_mark);
+
+  sit_text_layout_get_line_yrange (priv->layout, &old_insert, &y, &height);
+  sit_text_layout_validate_yrange (priv->layout, &old_insert, y, y + height);
+  /* FIXME do we need to update the adjustment ranges here? */
+
+  new_insert = old_insert;
+
+  if (count < 0 && sit_adjustment_get_value (adjustment) <= (sit_adjustment_get_lower (adjustment) + 1e-12))
+    {
+      /* already at far left, just be sure we are at offset 0 */
+      sit_text_iter_set_line_offset (&new_insert, 0);
+      move_cursor (text_view, &new_insert, extend_selection);
+    }
+  else if (count > 0 && sit_adjustment_get_value (adjustment) >= (sit_adjustment_get_upper (adjustment) - sit_adjustment_get_page_size (adjustment) - 1e-12))
+    {
+      /* already at far right, just be sure we are at the end */
+      if (!sit_text_iter_ends_line (&new_insert))
+	  sit_text_iter_forward_to_line_end (&new_insert);
+      move_cursor (text_view, &new_insert, extend_selection);
+    }
+  else
+    {
+      sit_text_view_get_virtual_cursor_pos (text_view, NULL, &cursor_x_pos, &cursor_y_pos);
+
+      oldval = newval = sit_adjustment_get_target_value (adjustment);
+      newval += count * sit_adjustment_get_page_increment (adjustment);
+
+      sit_adjustment_animate_to_value (adjustment, newval);
+      cursor_x_pos += newval - oldval;
+
+      sit_text_layout_get_iter_at_pixel (priv->layout, &new_insert, cursor_x_pos, cursor_y_pos);
+      move_cursor (text_view, &new_insert, extend_selection);
+
+      sit_text_view_set_virtual_cursor_pos (text_view, cursor_x_pos, cursor_y_pos);
+    }
+
+  /*  FIXME for lines shorter than the overall widget width, this results in a
+   *  "bounce" effect as we scroll to the right of the widget, then scroll
+   *  back to get the end of the line onscreen.
+   *      http://bugzilla.gnome.org/show_bug.cgi?id=68963
+   */
+
+  /* Adjust to have the cursor _entirely_ onscreen, move_mark_onscreen
+   * only guarantees 1 pixel onscreen.
+   */
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+
+  return !sit_text_iter_equal (&old_insert, &new_insert);
+}
+
+static gboolean
+whitespace (gunichar ch, gpointer user_data)
+{
+  return (ch == ' ' || ch == '\t');
+}
+
+static gboolean
+not_whitespace (gunichar ch, gpointer user_data)
+{
+  return !whitespace (ch, user_data);
+}
+
+static gboolean
+find_whitepace_region (const SitTextIter *center,
+                       SitTextIter *start, SitTextIter *end)
+{
+  *start = *center;
+  *end = *center;
+
+  if (sit_text_iter_backward_find_char (start, not_whitespace, NULL, NULL))
+    sit_text_iter_forward_char (start); /* we want the first whitespace... */
+  if (whitespace (sit_text_iter_get_char (end), NULL))
+    sit_text_iter_forward_find_char (end, not_whitespace, NULL, NULL);
+
+  return !sit_text_iter_equal (start, end);
+}
+
+static void
+sit_text_view_insert_at_cursor (SitTextView *text_view,
+                                const char *str)
+{
+  if (!sit_text_buffer_insert_interactive_at_cursor (get_buffer (text_view), str, -1,
+                                                     text_view->priv->editable))
+    {
+      sit_widget_error_bell (SIT_WIDGET (text_view));
+    }
+}
+
+static void
+sit_text_view_delete_from_cursor (SitTextView   *text_view,
+                                  SitDeleteType  type,
+                                  int            count)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter insert;
+  SitTextIter start;
+  SitTextIter end;
+  gboolean leave_one = FALSE;
+
+  priv = text_view->priv;
+
+  /* If a selection exists, we operate on it first */
+  if (sit_text_buffer_delete_selection (get_buffer (text_view), TRUE,
+                                        priv->editable))
+    {
+      priv->need_im_reset = TRUE;
+      sit_text_view_reset_im_context (text_view);
+      return;
+    }
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  start = insert;
+  end = insert;
+
+  switch (type)
+    {
+    case SIT_DELETE_CHARS:
+      sit_text_iter_forward_cursor_positions (&end, count);
+      break;
+
+    case SIT_DELETE_WORD_ENDS:
+      if (count > 0)
+        sit_text_iter_forward_word_ends (&end, count);
+      else if (count < 0)
+        {
+          if (!sit_text_iter_backward_word_starts (&start, 0 - count))
+            sit_text_iter_set_line_offset (&start, 0);
+        }
+      break;
+
+    case SIT_DELETE_WORDS:
+      break;
+
+    case SIT_DELETE_DISPLAY_LINE_ENDS:
+      break;
+
+    case SIT_DELETE_DISPLAY_LINES:
+      break;
+
+    case SIT_DELETE_PARAGRAPH_ENDS:
+      if (count > 0)
+        {
+          /* If we're already at a newline, we need to
+           * simply delete that newline, instead of
+           * moving to the next one.
+           */
+          if (sit_text_iter_ends_line (&end))
+            {
+              sit_text_iter_forward_line (&end);
+              --count;
+            }
+
+          while (count > 0)
+            {
+              if (!sit_text_iter_forward_to_line_end (&end))
+                break;
+
+              --count;
+            }
+        }
+      else if (count < 0)
+        {
+          if (sit_text_iter_starts_line (&start))
+            {
+              sit_text_iter_backward_line (&start);
+              if (!sit_text_iter_ends_line (&end))
+                sit_text_iter_forward_to_line_end (&start);
+            }
+          else
+            {
+              sit_text_iter_set_line_offset (&start, 0);
+            }
+          ++count;
+
+          sit_text_iter_backward_lines (&start, -count);
+        }
+      break;
+
+    case SIT_DELETE_PARAGRAPHS:
+      if (count > 0)
+        {
+          sit_text_iter_set_line_offset (&start, 0);
+          sit_text_iter_forward_to_line_end (&end);
+
+          /* Do the lines beyond the first. */
+          while (count > 1)
+            {
+              sit_text_iter_forward_to_line_end (&end);
+
+              --count;
+            }
+        }
+
+      /* FIXME negative count? */
+
+      break;
+
+    case SIT_DELETE_WHITESPACE:
+      {
+        find_whitepace_region (&insert, &start, &end);
+      }
+      break;
+
+    default:
+      break;
+    }
+
+  if (!sit_text_iter_equal (&start, &end))
+    {
+      sit_text_buffer_begin_user_action (get_buffer (text_view));
+
+      if (sit_text_buffer_delete_interactive (get_buffer (text_view), &start, &end,
+                                              priv->editable))
+        {
+          if (leave_one)
+            sit_text_buffer_insert_interactive_at_cursor (get_buffer (text_view),
+                                                          " ", 1,
+                                                          priv->editable);
+        }
+      else
+        {
+          sit_widget_error_bell (SIT_WIDGET (text_view));
+        }
+
+      sit_text_buffer_end_user_action (get_buffer (text_view));
+      sit_text_view_set_virtual_cursor_pos (text_view, -1, -1);
+
+      DV(g_print (G_STRLOC": scrolling onscreen\n"));
+      sit_text_view_scroll_mark_onscreen (text_view,
+                                          sit_text_buffer_get_insert (get_buffer (text_view)));
+    }
+  else
+    {
+      sit_widget_error_bell (SIT_WIDGET (text_view));
+    }
+
+  priv->need_im_reset = TRUE;
+  sit_text_view_reset_im_context (text_view);
+}
+
+static void
+sit_text_view_backspace (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter insert;
+
+  priv = text_view->priv;
+
+  /* Backspace deletes the selection, if one exists */
+  if (sit_text_buffer_delete_selection (get_buffer (text_view), TRUE,
+                                        priv->editable))
+    {
+      priv->need_im_reset = TRUE;
+      sit_text_view_reset_im_context (text_view);
+      return;
+    }
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view),
+                                    &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  if (sit_text_buffer_backspace (get_buffer (text_view), &insert,
+				 TRUE, priv->editable))
+    {
+      sit_text_view_set_virtual_cursor_pos (text_view, -1, -1);
+      DV(g_print (G_STRLOC": scrolling onscreen\n"));
+      sit_text_view_scroll_mark_onscreen (text_view,
+                                          sit_text_buffer_get_insert (get_buffer (text_view)));
+
+      priv->need_im_reset = TRUE;
+      sit_text_view_reset_im_context (text_view);
+    }
+  else
+    {
+      sit_widget_error_bell (SIT_WIDGET (text_view));
+    }
+}
+
+static void
+sit_text_view_cut_clipboard (SitTextView *text_view)
+{
+  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+
+  sit_text_buffer_cut_clipboard (get_buffer (text_view),
+				 clipboard,
+				 text_view->priv->editable);
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+  sit_text_view_scroll_mark_onscreen (text_view,
+                                      sit_text_buffer_get_insert (get_buffer (text_view)));
+  sit_text_view_selection_bubble_popup_unset (text_view);
+}
+
+static void
+sit_text_view_copy_clipboard (SitTextView *text_view)
+{
+  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+
+  sit_text_buffer_copy_clipboard (get_buffer (text_view), clipboard);
+
+  /* on copy do not scroll, we are already onscreen */
+}
+
+static void
+sit_text_view_paste_clipboard (SitTextView *text_view)
+{
+  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+
+  text_view->priv->scroll_after_paste = TRUE;
+
+  sit_text_buffer_paste_clipboard (get_buffer (text_view),
+				   clipboard,
+				   NULL,
+				   text_view->priv->editable);
+}
+
+static void
+sit_text_view_paste_done_handler (SitTextBuffer *buffer,
+                                  GdkClipboard  *clipboard,
+                                  gpointer       data)
+{
+  SitTextView *text_view = data;
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  if (priv->scroll_after_paste)
+    {
+      DV(g_print (G_STRLOC": scrolling onscreen\n"));
+      sit_text_view_scroll_mark_onscreen (text_view, sit_text_buffer_get_insert (buffer));
+    }
+
+  priv->scroll_after_paste = FALSE;
+}
+
+static void
+sit_text_view_buffer_changed_handler (SitTextBuffer *buffer,
+                                      gpointer       data)
+{
+  SitTextView *text_view = data;
+
+  sit_text_view_update_handles (text_view);
+}
+
+static void
+sit_text_view_insert_text_handler (SitTextBuffer *buffer,
+                                   SitTextIter   *iter,
+                                   char          *text,
+                                   int            len,
+                                   gpointer       data)
+{
+  SitTextView *text_view = data;
+  int position;
+  int length;
+
+  position = sit_text_iter_get_offset (iter);
+  length = g_utf8_strlen (text, len);
+
+  sit_accessible_text_update_contents (SIT_ACCESSIBLE_TEXT (text_view),
+                                       SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_INSERT,
+                                       position - length,
+                                       position);
+}
+
+static void
+sit_text_view_delete_range_handler (SitTextBuffer *buffer,
+                                    SitTextIter   *start,
+                                    SitTextIter   *end,
+                                    gpointer       data)
+{
+  SitTextView *text_view = data;
+
+  sit_accessible_text_update_contents (SIT_ACCESSIBLE_TEXT (text_view),
+                                       SIT_ACCESSIBLE_TEXT_CONTENT_CHANGE_REMOVE,
+                                       sit_text_iter_get_offset (start),
+                                       sit_text_iter_get_offset (end));
+}
+
+static void
+sit_text_view_toggle_overwrite (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  priv->overwrite_mode = !priv->overwrite_mode;
+
+  if (priv->layout)
+    sit_text_layout_set_overwrite_mode (priv->layout,
+					priv->overwrite_mode && priv->editable);
+
+  sit_widget_queue_draw (SIT_WIDGET (text_view));
+
+  sit_text_view_pend_cursor_blink (text_view);
+
+  g_object_notify (G_OBJECT (text_view), "overwrite");
+}
+
+/**
+ * sit_text_view_get_overwrite:
+ * @text_view: a `SitTextView`
+ *
+ * Returns whether the `SitTextView` is in overwrite mode or not.
+ *
+ * Returns: whether @text_view is in overwrite mode or not.
+ */
+gboolean
+sit_text_view_get_overwrite (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return text_view->priv->overwrite_mode;
+}
+
+/**
+ * sit_text_view_set_overwrite:
+ * @text_view: a `SitTextView`
+ * @overwrite: %TRUE to turn on overwrite mode, %FALSE to turn it off
+ *
+ * Changes the `SitTextView` overwrite mode.
+ */
+void
+sit_text_view_set_overwrite (SitTextView *text_view,
+			     gboolean     overwrite)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  overwrite = overwrite != FALSE;
+
+  if (text_view->priv->overwrite_mode != overwrite)
+    sit_text_view_toggle_overwrite (text_view);
+}
+
+/**
+ * sit_text_view_set_accepts_tab:
+ * @text_view: A `SitTextView`
+ * @accepts_tab: %TRUE if pressing the Tab key should insert a tab
+ *    character, %FALSE, if pressing the Tab key should move the
+ *    keyboard focus.
+ *
+ * Sets the behavior of the text widget when the <kbd>Tab</kbd> key is pressed.
+ *
+ * If @accepts_tab is %TRUE, a tab character is inserted. If @accepts_tab
+ * is %FALSE the keyboard focus is moved to the next widget in the focus
+ * chain.
+ *
+ * Focus can always be moved using <kbd>Ctrl</kbd>+<kbd>Tab</kbd>.
+ */
+void
+sit_text_view_set_accepts_tab (SitTextView *text_view,
+			       gboolean     accepts_tab)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  accepts_tab = accepts_tab != FALSE;
+
+  if (text_view->priv->accepts_tab != accepts_tab)
+    {
+      text_view->priv->accepts_tab = accepts_tab;
+
+      g_object_notify (G_OBJECT (text_view), "accepts-tab");
+    }
+}
+
+/**
+ * sit_text_view_get_accepts_tab:
+ * @text_view: A `SitTextView`
+ *
+ * Returns whether pressing the <kbd>Tab</kbd> key inserts a tab characters.
+ *
+ * See [method@Sit.TextView.set_accepts_tab].
+ *
+ * Returns: %TRUE if pressing the Tab key inserts a tab character,
+ *   %FALSE if pressing the Tab key moves the keyboard focus.
+ */
+gboolean
+sit_text_view_get_accepts_tab (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return text_view->priv->accepts_tab;
+}
+
+/*
+ * Selections
+ */
+
+static void
+sit_text_view_unselect (SitTextView *text_view)
+{
+  SitTextIter insert;
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  sit_text_buffer_move_mark (get_buffer (text_view),
+                             sit_text_buffer_get_selection_bound (get_buffer (text_view)),
+                             &insert);
+}
+
+static void
+move_mark_to_pointer_and_scroll (SitTextView    *text_view,
+                                 const char     *mark_name)
+{
+  SitTextIter newplace;
+  SitTextBuffer *buffer;
+  SitTextMark *mark;
+
+  buffer = get_buffer (text_view);
+  get_iter_from_gesture (text_view, text_view->priv->drag_gesture,
+                         &newplace, NULL, NULL);
+
+  mark = sit_text_buffer_get_mark (buffer, mark_name);
+
+  /* This may invalidate the layout */
+  DV(g_print (G_STRLOC": move mark\n"));
+
+  sit_text_buffer_move_mark (buffer, mark, &newplace);
+
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+  sit_text_view_scroll_mark_onscreen (text_view, mark);
+
+  DV (g_print ("first validate idle leaving %s is %d\n",
+               G_STRLOC, text_view->priv->first_validate_idle));
+}
+
+static gboolean
+selection_scan_timeout (gpointer data)
+{
+  SitTextView *text_view;
+
+  text_view = SIT_TEXT_VIEW (data);
+
+  sit_text_view_scroll_mark_onscreen (text_view,
+				      sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  return TRUE; /* remain installed. */
+}
+
+static void
+extend_selection (SitTextView          *text_view,
+                  SelectionGranularity  granularity,
+                  const SitTextIter    *location,
+                  SitTextIter          *start,
+                  SitTextIter          *end)
+{
+  SitTextExtendSelection extend_selection_granularity;
+  gboolean handled = FALSE;
+
+  switch (granularity)
+    {
+    case SELECT_CHARACTERS:
+      *start = *location;
+      *end = *location;
+      return;
+
+    case SELECT_WORDS:
+      extend_selection_granularity = SIT_TEXT_EXTEND_SELECTION_WORD;
+      break;
+
+    case SELECT_LINES:
+      extend_selection_granularity = SIT_TEXT_EXTEND_SELECTION_LINE;
+      break;
+
+    default:
+      g_assert_not_reached ();
+    }
+
+  g_signal_emit (text_view,
+                 signals[EXTEND_SELECTION], 0,
+                 extend_selection_granularity,
+                 location,
+                 start,
+                 end,
+                 &handled);
+
+  if (!handled)
+    {
+      *start = *location;
+      *end = *location;
+    }
+}
+
+static gboolean
+sit_text_view_extend_selection (SitTextView            *text_view,
+                                SitTextExtendSelection  granularity,
+                                const SitTextIter      *location,
+                                SitTextIter            *start,
+                                SitTextIter            *end)
+{
+  *start = *location;
+  *end = *location;
+
+  switch (granularity)
+    {
+    case SIT_TEXT_EXTEND_SELECTION_WORD:
+      if (sit_text_iter_inside_word (start))
+	{
+	  if (!sit_text_iter_starts_word (start))
+	    sit_text_iter_backward_visible_word_start (start);
+
+	  if (!sit_text_iter_ends_word (end))
+	    {
+	      if (!sit_text_iter_forward_visible_word_end (end))
+		sit_text_iter_forward_to_end (end);
+	    }
+	}
+      else
+	{
+	  SitTextIter tmp;
+
+          /* @start is not contained in a word: the selection is extended to all
+           * the white spaces between the end of the word preceding @start and
+           * the start of the one following.
+           */
+
+	  tmp = *start;
+	  if (sit_text_iter_backward_visible_word_start (&tmp))
+	    sit_text_iter_forward_visible_word_end (&tmp);
+
+	  if (sit_text_iter_get_line (&tmp) == sit_text_iter_get_line (start))
+	    *start = tmp;
+	  else
+	    sit_text_iter_set_line_offset (start, 0);
+
+	  tmp = *end;
+	  if (!sit_text_iter_forward_visible_word_end (&tmp))
+	    sit_text_iter_forward_to_end (&tmp);
+
+	  if (sit_text_iter_ends_word (&tmp))
+	    sit_text_iter_backward_visible_word_start (&tmp);
+
+	  if (sit_text_iter_get_line (&tmp) == sit_text_iter_get_line (end))
+	    *end = tmp;
+	}
+      break;
+
+    case SIT_TEXT_EXTEND_SELECTION_LINE:
+      if (sit_text_view_starts_display_line (text_view, start))
+	{
+	  /* If on a display line boundary, we assume the user
+	   * clicked off the end of a line and we therefore select
+	   * the line before the boundary.
+	   */
+	  sit_text_view_backward_display_line_start (text_view, start);
+	}
+      else
+	{
+	  /* start isn't on the start of a line, so we move it to the
+	   * start, and move end to the end unless it's already there.
+	   */
+	  sit_text_view_backward_display_line_start (text_view, start);
+
+	  if (!sit_text_view_starts_display_line (text_view, end))
+	    sit_text_view_forward_display_line_end (text_view, end);
+	}
+      break;
+
+    default:
+      g_return_val_if_reached (GDK_EVENT_STOP);
+    }
+
+  return GDK_EVENT_STOP;
+}
+
+typedef struct
+{
+  SelectionGranularity granularity;
+  SitTextMark *orig_start;
+  SitTextMark *orig_end;
+  SitTextBuffer *buffer;
+} SelectionData;
+
+static void
+selection_data_free (SelectionData *data)
+{
+  if (data->orig_start != NULL)
+    sit_text_buffer_delete_mark (data->buffer, data->orig_start);
+
+  if (data->orig_end != NULL)
+    sit_text_buffer_delete_mark (data->buffer, data->orig_end);
+
+  g_object_unref (data->buffer);
+
+  g_free (data);
+}
+
+static gboolean
+drag_gesture_get_text_surface_coords (SitGestureDrag *gesture,
+                                      SitTextView    *text_view,
+                                      int            *start_x,
+                                      int            *start_y,
+                                      int            *x,
+                                      int            *y)
+{
+  double sx, sy, ox, oy;
+
+  if (!sit_gesture_drag_get_start_point (gesture, &sx, &sy) ||
+      !sit_gesture_drag_get_offset (gesture, &ox, &oy))
+    return FALSE;
+
+  *start_x = sx;
+  *start_y = sy;
+  _widget_to_text_surface_coords (text_view, start_x, start_y);
+
+  *x = sx + ox;
+  *y = sy + oy;
+  _widget_to_text_surface_coords (text_view, x, y);
+
+  return TRUE;
+}
+
+static void
+sit_text_view_drag_gesture_update (SitGestureDrag *gesture,
+                                   double          offset_x,
+                                   double          offset_y,
+                                   SitTextView    *text_view)
+{
+  int start_x, start_y, x, y;
+  GdkDisplay *display;
+  GdkEventSequence *sequence;
+  GdkEvent *event;
+  SelectionData *data;
+  GdkDevice *device;
+  gboolean is_touchscreen;
+  SitTextIter cursor;
+  SitTextIter orig_start, orig_end;
+  SitTextIter start, end;
+  SitTextBuffer *buffer;
+
+  display = sit_widget_get_display (SIT_WIDGET (text_view));
+
+  data = g_object_get_qdata (G_OBJECT (gesture), quark_text_selection_data);
+  sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+
+  if (!drag_gesture_get_text_surface_coords (gesture, text_view,
+                                             &start_x, &start_y, &x, &y))
+    return;
+
+  device = gdk_event_get_device (event);
+
+  is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
+                   gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+
+  get_iter_from_gesture (text_view, text_view->priv->drag_gesture,
+                         &cursor, NULL, NULL);
+
+  if (!data)
+    {
+      /* If no data is attached, the initial press happened within the current
+       * text selection, check for drag and drop to be initiated.
+       */
+      if (sit_drag_check_threshold_double (SIT_WIDGET (text_view), 0, 0, offset_x, offset_y))
+        {
+          if (!is_touchscreen)
+            {
+              SitTextIter iter;
+              int buffer_x, buffer_y;
+
+              sit_text_view_window_to_buffer_coords (text_view,
+                                                     SIT_TEXT_WINDOW_TEXT,
+                                                     start_x, start_y,
+                                                     &buffer_x,
+                                                     &buffer_y);
+
+              sit_text_layout_get_iter_at_pixel (text_view->priv->layout,
+                                                 &iter, buffer_x, buffer_y);
+
+              sit_text_view_start_selection_dnd (text_view, &iter, event,
+                                                 start_x, start_y);
+
+              /* Deny the gesture so we don't get further updates */
+              sit_gesture_set_state (text_view->priv->drag_gesture,
+                                     SIT_EVENT_SEQUENCE_DENIED);
+              return;
+            }
+          else
+            {
+              sit_text_view_start_selection_drag (text_view, &cursor,
+                                                  SELECT_WORDS, TRUE);
+              data = g_object_get_qdata (G_OBJECT (gesture), quark_text_selection_data);
+            }
+        }
+      else
+        return;
+    }
+
+  g_assert (data != NULL);
+
+  buffer = get_buffer (text_view);
+
+  sit_text_buffer_get_iter_at_mark (buffer, &orig_start, data->orig_start);
+  sit_text_buffer_get_iter_at_mark (buffer, &orig_end, data->orig_end);
+
+  /* Text selection */
+  if (data->granularity == SELECT_CHARACTERS)
+    {
+      move_mark_to_pointer_and_scroll (text_view, "insert");
+      sit_text_buffer_get_selection_bounds (buffer, &start, &end);
+    }
+  else
+    {
+      get_iter_from_gesture (text_view, text_view->priv->drag_gesture,
+                             &cursor, NULL, NULL);
+
+      extend_selection (text_view, data->granularity, &cursor, &start, &end);
+
+      /* either the selection extends to the front, or end (or not) */
+      if (sit_text_iter_compare (&orig_start, &start) < 0)
+        start = orig_start;
+      if (sit_text_iter_compare (&orig_end, &end) > 0)
+        end = orig_end;
+      sit_text_buffer_select_range (buffer, &start, &end);
+
+      sit_text_view_scroll_mark_onscreen (text_view,
+					  sit_text_buffer_get_insert (buffer));
+    }
+
+  if (sit_text_iter_compare (&orig_start, &start) != 0 ||
+      sit_text_iter_compare (&orig_end, &end) != 0)
+    sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
+
+  /* If we had to scroll offscreen, insert a timeout to do so
+   * again. Note that in the timeout, even if the mouse doesn't
+   * move, due to this scroll xoffset/yoffset will have changed
+   * and we'll need to scroll again.
+   */
+  if (text_view->priv->scroll_timeout != 0) /* reset on every motion event */
+    g_source_remove (text_view->priv->scroll_timeout);
+
+  text_view->priv->scroll_timeout = g_timeout_add (50, selection_scan_timeout, text_view);
+  gdk_source_set_static_name_by_id (text_view->priv->scroll_timeout, "[gtk] selection_scan_timeout");
+
+  sit_text_view_selection_bubble_popup_unset (text_view);
+
+  if (is_touchscreen)
+    {
+      text_view->priv->text_handles_enabled = TRUE;
+      sit_text_view_update_handles (text_view);
+      sit_text_view_show_magnifier (text_view, &cursor, x, y);
+    }
+}
+
+static void
+sit_text_view_drag_gesture_end (SitGestureDrag *gesture,
+                                double          offset_x,
+                                double          offset_y,
+                                SitTextView    *text_view)
+{
+  gboolean is_touchscreen, clicked_in_selection;
+  int start_x, start_y, x, y;
+  GdkEventSequence *sequence;
+  SitTextViewPrivate *priv;
+  GdkDisplay *display;
+  GdkEvent *event;
+  GdkDevice *device;
+  guint32 timestamp = GDK_CURRENT_TIME;
+
+  priv = text_view->priv;
+  sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
+  timestamp = sit_event_controller_get_current_event_time (SIT_EVENT_CONTROLLER (gesture));
+
+  clicked_in_selection =
+    g_object_get_qdata (G_OBJECT (gesture), quark_text_selection_data) == NULL;
+  g_object_set_qdata (G_OBJECT (gesture), quark_text_selection_data, NULL);
+  sit_text_view_unobscure_mouse_cursor (text_view, timestamp);
+
+  if (priv->scroll_timeout != 0)
+    {
+      g_source_remove (priv->scroll_timeout);
+      priv->scroll_timeout = 0;
+    }
+
+  if (priv->magnifier_popover)
+    sit_widget_set_visible (priv->magnifier_popover, FALSE);
+
+  if (!drag_gesture_get_text_surface_coords (gesture, text_view,
+                                             &start_x, &start_y, &x, &y))
+    return;
+
+  /* Check whether the drag was cancelled rather than finished */
+  if (!sit_gesture_handles_sequence (SIT_GESTURE (gesture), sequence))
+    return;
+
+  display = sit_widget_get_display (SIT_WIDGET (text_view));
+  event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
+  device = gdk_event_get_device (event);
+  is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
+    gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+
+  if ((is_touchscreen || clicked_in_selection) &&
+      !sit_drag_check_threshold_double (SIT_WIDGET (text_view), 0, 0, offset_x, offset_y))
+    {
+      SitTextIter iter;
+
+      /* Unselect everything; we clicked inside selection, but
+       * didn't move by the drag threshold, so just clear selection
+       * and place cursor.
+       */
+      sit_text_layout_get_iter_at_pixel (priv->layout, &iter,
+                                         x + priv->xoffset, y + priv->yoffset);
+
+      sit_text_buffer_place_cursor (get_buffer (text_view), &iter);
+      sit_text_view_check_cursor_blink (text_view);
+
+      sit_text_view_update_handles (text_view);
+    }
+}
+
+static void
+sit_text_view_start_selection_drag (SitTextView          *text_view,
+                                    const SitTextIter    *iter,
+                                    SelectionGranularity  granularity,
+                                    gboolean              extend)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter cursor, ins, bound;
+  SitTextIter orig_start, orig_end;
+  SitTextBuffer *buffer;
+  SelectionData *data;
+
+  priv = text_view->priv;
+  data = g_new0 (SelectionData, 1);
+  data->granularity = granularity;
+
+  buffer = get_buffer (text_view);
+
+  cursor = *iter;
+  extend_selection (text_view, data->granularity, &cursor, &ins, &bound);
+
+  orig_start = ins;
+  orig_end = bound;
+
+  if (extend)
+    {
+      /* Extend selection */
+      SitTextIter old_ins, old_bound;
+      SitTextIter old_start, old_end;
+
+      sit_text_buffer_get_iter_at_mark (buffer, &old_ins, sit_text_buffer_get_insert (buffer));
+      sit_text_buffer_get_iter_at_mark (buffer, &old_bound, sit_text_buffer_get_selection_bound (buffer));
+      old_start = old_ins;
+      old_end = old_bound;
+      sit_text_iter_order (&old_start, &old_end);
+
+      /* move the front cursor, if the mouse is in front of the selection. Should the
+       * cursor however be inside the selection (this happens on triple click) then we
+       * move the side which was last moved (current insert mark) */
+      if (sit_text_iter_compare (&cursor, &old_start) <= 0 ||
+          (sit_text_iter_compare (&cursor, &old_end) < 0 &&
+           sit_text_iter_compare (&old_ins, &old_bound) <= 0))
+        {
+          bound = old_end;
+        }
+      else
+        {
+          ins = bound;
+          bound = old_start;
+        }
+
+      /* Store any previous selection */
+      if (sit_text_iter_compare (&old_start, &old_end) != 0)
+        {
+          orig_start = old_ins;
+          orig_end = old_bound;
+        }
+    }
+
+  sit_text_buffer_select_range (buffer, &ins, &bound);
+
+  sit_text_iter_order (&orig_start, &orig_end);
+  data->orig_start = sit_text_buffer_create_mark (buffer, NULL,
+                                                  &orig_start, TRUE);
+  data->orig_end = sit_text_buffer_create_mark (buffer, NULL,
+                                                &orig_end, TRUE);
+  data->buffer = g_object_ref (buffer);
+  sit_text_view_check_cursor_blink (text_view);
+
+  g_object_set_qdata_full (G_OBJECT (priv->drag_gesture),
+                           quark_text_selection_data,
+                           data, (GDestroyNotify) selection_data_free);
+//  sit_gesture_set_state (priv->drag_gesture,
+//                         SIT_EVENT_SEQUENCE_CLAIMED);
+}
+
+/* returns whether we were really dragging */
+static gboolean
+sit_text_view_end_selection_drag (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  if (!sit_gesture_is_active (priv->drag_gesture))
+    return FALSE;
+
+  if (priv->scroll_timeout != 0)
+    {
+      g_source_remove (priv->scroll_timeout);
+      priv->scroll_timeout = 0;
+    }
+
+  if (priv->magnifier_popover)
+    sit_widget_set_visible (priv->magnifier_popover, FALSE);
+
+  return TRUE;
+}
+
+/*
+ * Layout utils
+ */
+
+static void
+sit_text_view_set_attributes_from_style (SitTextView        *text_view,
+                                         SitTextAttributes  *values)
+{
+  SitCssStyle *style;
+  const GdkRGBA black = { 0, };
+  const GdkRGBA *decoration_color;
+  SitTextDecorationLine decoration_line;
+  SitTextDecorationStyle decoration_style;
+
+  if (!values->appearance.bg_rgba)
+    values->appearance.bg_rgba = gdk_rgba_copy (&black);
+  if (!values->appearance.fg_rgba)
+    values->appearance.fg_rgba = gdk_rgba_copy (&black);
+
+  style = sit_css_node_get_style (sit_widget_get_css_node (SIT_WIDGET (text_view)));;
+
+  *values->appearance.bg_rgba = *sit_css_color_value_get_rgba (style->used->background_color);
+  *values->appearance.fg_rgba = *sit_css_color_value_get_rgba (style->used->color);
+
+  if (values->font)
+    pango_font_description_free (values->font);
+
+  values->font = sit_css_style_get_pango_font (style);
+
+  /* text-decoration */
+
+  decoration_line = _sit_css_text_decoration_line_value_get (style->text_decoration->text_decoration_line);
+  decoration_style = _sit_css_text_decoration_style_value_get (style->text_decoration->text_decoration_style);
+  decoration_color = sit_css_color_value_get_rgba (style->used->text_decoration_color);
+
+  if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_UNDERLINE)
+    {
+      switch (decoration_style)
+        {
+        case SIT_CSS_TEXT_DECORATION_STYLE_DOUBLE:
+          values->appearance.underline = PANGO_UNDERLINE_DOUBLE;
+          break;
+        case SIT_CSS_TEXT_DECORATION_STYLE_WAVY:
+          values->appearance.underline = PANGO_UNDERLINE_ERROR;
+          break;
+        case SIT_CSS_TEXT_DECORATION_STYLE_SOLID:
+        default:
+          values->appearance.underline = PANGO_UNDERLINE_SINGLE;
+          break;
+        }
+
+      if (values->appearance.underline_rgba)
+        *values->appearance.underline_rgba = *decoration_color;
+      else
+        values->appearance.underline_rgba = gdk_rgba_copy (decoration_color);
+    }
+  else
+    {
+      values->appearance.underline = PANGO_UNDERLINE_NONE;
+      g_clear_pointer (&values->appearance.underline_rgba, gdk_rgba_free);
+    }
+
+  if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_OVERLINE)
+    {
+      values->appearance.overline = PANGO_OVERLINE_SINGLE;
+      if (values->appearance.overline_rgba)
+        *values->appearance.overline_rgba = *decoration_color;
+      else
+        values->appearance.overline_rgba = gdk_rgba_copy (decoration_color);
+    }
+  else
+    {
+      values->appearance.overline = PANGO_OVERLINE_NONE;
+      g_clear_pointer (&values->appearance.overline_rgba, gdk_rgba_free);
+    }
+
+  if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_LINE_THROUGH)
+    {
+      values->appearance.strikethrough = TRUE;
+      if (values->appearance.strikethrough_rgba)
+        *values->appearance.strikethrough_rgba = *decoration_color;
+      else
+        values->appearance.strikethrough_rgba = gdk_rgba_copy (decoration_color);
+    }
+  else
+    {
+      values->appearance.strikethrough = FALSE;
+      g_clear_pointer (&values->appearance.strikethrough_rgba, gdk_rgba_free);
+    }
+
+  /* letter-spacing */
+  values->letter_spacing = sit_css_number_value_get (style->font->letter_spacing, 100) * PANGO_SCALE;
+
+  /* line-height */
+  values->line_height = sit_css_line_height_value_get (style->font->line_height);
+  values->line_height_is_absolute = FALSE;
+  if (values->line_height != 0.0)
+    {
+      if (sit_css_number_value_get_dimension (style->font->line_height) == SIT_CSS_DIMENSION_LENGTH)
+        values->line_height_is_absolute = TRUE;
+    }
+
+  /* OpenType features */
+  g_free (values->font_features);
+  values->font_features = sit_css_style_compute_font_features (style);
+
+  /* text-transform */
+  values->text_transform = sit_css_style_get_pango_text_transform (style);
+}
+
+static void
+sit_text_view_check_keymap_direction (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
+  GdkSeat *seat;
+  GdkDevice *keyboard;
+  PangoDirection direction;
+  SitTextDirection new_cursor_dir;
+  SitTextDirection new_keyboard_dir;
+  gboolean split_cursor;
+
+  if (!priv->layout)
+    return;
+
+  seat = gdk_display_get_default_seat (sit_widget_get_display (SIT_WIDGET (text_view)));
+  if (seat)
+    keyboard = gdk_seat_get_keyboard (seat);
+  else
+    keyboard = NULL;
+
+  if (keyboard)
+    direction = gdk_device_get_direction (keyboard);
+  else
+    direction = PANGO_DIRECTION_LTR;
+
+  g_object_get (settings,
+                "gtk-split-cursor", &split_cursor,
+                NULL);
+
+  if (direction == PANGO_DIRECTION_RTL)
+    new_keyboard_dir = SIT_TEXT_DIR_RTL;
+  else
+    new_keyboard_dir  = SIT_TEXT_DIR_LTR;
+
+  if (split_cursor)
+    new_cursor_dir = SIT_TEXT_DIR_NONE;
+  else
+    new_cursor_dir = new_keyboard_dir;
+
+  sit_text_layout_set_cursor_direction (priv->layout, new_cursor_dir);
+  sit_text_layout_set_default_direction(priv->layout,
+    sit_widget_get_direction (SIT_WIDGET (text_view)));
+}
+
+static void
+sit_text_view_ensure_layout (SitTextView *text_view)
+{
+  SitWidget *widget;
+  SitTextViewPrivate *priv;
+
+  widget = SIT_WIDGET (text_view);
+  priv = text_view->priv;
+
+  if (priv->layout == NULL)
+    {
+      SitTextAttributes *style;
+      const GList *iter;
+      PangoContext *ltr_context, *rtl_context;
+
+      DV(g_print(G_STRLOC"\n"));
+
+      priv->layout = sit_text_layout_new ();
+
+      g_signal_connect (priv->layout,
+			"invalidated",
+			G_CALLBACK (invalidated_handler),
+			text_view);
+
+      g_signal_connect (priv->layout,
+			"changed",
+			G_CALLBACK (changed_handler),
+			text_view);
+
+      g_signal_connect (priv->layout,
+			"allocate-child",
+			G_CALLBACK (sit_anchored_child_allocated),
+			text_view);
+
+      if (get_buffer (text_view))
+        sit_text_layout_set_buffer (priv->layout, get_buffer (text_view));
+
+      if ((sit_widget_has_focus (widget) && cursor_visible (text_view)))
+        sit_text_view_pend_cursor_blink (text_view);
+      else
+        sit_text_layout_set_cursor_visible (priv->layout, FALSE);
+
+      sit_text_layout_set_overwrite_mode (priv->layout,
+					  priv->overwrite_mode && priv->editable);
+
+      ltr_context = sit_widget_create_pango_context (SIT_WIDGET (text_view));
+      rtl_context = sit_widget_create_pango_context (SIT_WIDGET (text_view));
+      pango_context_set_base_dir (ltr_context, PANGO_DIRECTION_LTR);
+      pango_context_set_base_dir (rtl_context, PANGO_DIRECTION_RTL);
+      sit_text_layout_set_contexts (priv->layout, ltr_context, rtl_context);
+      g_object_unref (ltr_context);
+      g_object_unref (rtl_context);
+
+      sit_text_view_update_pango_contexts (text_view);
+
+      sit_text_view_check_keymap_direction (text_view);
+
+      style = sit_text_attributes_new ();
+
+      sit_text_view_set_attributes_from_style (text_view, style);
+
+      style->pixels_above_lines = priv->pixels_above_lines;
+      style->pixels_below_lines = priv->pixels_below_lines;
+      style->pixels_inside_wrap = priv->pixels_inside_wrap;
+
+      style->left_margin = priv->left_margin;
+      style->right_margin = priv->right_margin;
+
+      style->indent = priv->indent;
+      style->tabs = priv->tabs ? pango_tab_array_copy (priv->tabs) : NULL;
+
+      style->wrap_mode = priv->wrap_mode;
+      style->justification = priv->justify;
+      style->direction = sit_widget_get_direction (SIT_WIDGET (text_view));
+
+      sit_text_layout_set_default_style (priv->layout, style);
+
+      sit_text_attributes_unref (style);
+
+      /* Set layout for all anchored children */
+
+      iter = priv->anchored_children.head;
+      while (iter != NULL)
+        {
+          const AnchoredChild *ac = iter->data;
+          iter = iter->next;
+          sit_text_anchored_child_set_layout (ac->widget, priv->layout);
+          /* ac may now be invalid! */
+        }
+    }
+}
+
+SitTextLayout *
+sit_text_view_get_layout (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  sit_text_view_ensure_layout (text_view);
+  return priv->layout;
+}
+
+SitTextAttributes*
+sit_text_view_get_default_attributes (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), sit_text_attributes_new());
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_attributes_copy (text_view->priv->layout->default_style);
+}
+
+static void
+sit_text_view_destroy_layout (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (priv->layout)
+    {
+      const GList *iter;
+
+      sit_text_view_remove_validate_idles (text_view);
+
+      g_signal_handlers_disconnect_by_func (priv->layout,
+					    invalidated_handler,
+					    text_view);
+      g_signal_handlers_disconnect_by_func (priv->layout,
+					    changed_handler,
+					    text_view);
+
+      iter = priv->anchored_children.head;
+      while (iter != NULL)
+        {
+          const AnchoredChild *ac = iter->data;
+          iter = iter->next;
+          sit_text_anchored_child_set_layout (ac->widget, NULL);
+          /* vc may now be invalid! */
+        }
+
+      sit_text_view_stop_cursor_blink (text_view);
+      sit_text_view_end_selection_drag (text_view);
+
+      g_object_unref (priv->layout);
+      priv->layout = NULL;
+    }
+}
+
+/**
+ * sit_text_view_reset_im_context:
+ * @text_view: a `SitTextView`
+ *
+ * Reset the input method context of the text view if needed.
+ *
+ * This can be necessary in the case where modifying the buffer
+ * would confuse on-going input method behavior.
+ */
+void
+sit_text_view_reset_im_context (SitTextView *text_view)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (text_view->priv->need_im_reset)
+    {
+      text_view->priv->need_im_reset = FALSE;
+      sit_im_context_reset (text_view->priv->im_context);
+    }
+}
+
+/**
+ * sit_text_view_im_context_filter_keypress:
+ * @text_view: a `SitTextView`
+ * @event: the key event
+ *
+ * Allow the `SitTextView` input method to internally handle key press
+ * and release events.
+ *
+ * If this function returns %TRUE, then no further processing should be
+ * done for this key event. See [method@Sit.IMContext.filter_keypress].
+ *
+ * Note that you are expected to call this function from your handler
+ * when overriding key event handling. This is needed in the case when
+ * you need to insert your own key handling between the input method
+ * and the default key event handling of the `SitTextView`.
+ *
+ * ```c
+ * static gboolean
+ * sit_foo_bar_key_press_event (SitWidget *widget,
+ *                              GdkEvent  *event)
+ * {
+ *   guint keyval;
+ *
+ *   gdk_event_get_keyval ((GdkEvent*)event, &keyval);
+ *
+ *   if (keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter)
+ *     {
+ *       if (sit_text_view_im_context_filter_keypress (SIT_TEXT_VIEW (widget), event))
+ *         return TRUE;
+ *     }
+ *
+ *   // Do some stuff
+ *
+ *   return SIT_WIDGET_CLASS (sit_foo_bar_parent_class)->key_press_event (widget, event);
+ * }
+ * ```
+ *
+ * Returns: %TRUE if the input method handled the key event.
+ */
+gboolean
+sit_text_view_im_context_filter_keypress (SitTextView *text_view,
+                                          GdkEvent    *event)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return sit_im_context_filter_keypress (text_view->priv->im_context, event);
+}
+
+/*
+ * DND feature
+ */
+
+static void
+dnd_finished_cb (GdkDrag     *drag,
+                 SitTextView *self)
+{
+  SitTextBuffer *buffer = self->priv->buffer;
+
+  if (self->priv->dnd_drag_begin_mark)
+    {
+      if (gdk_drag_get_selected_action (drag) == GDK_ACTION_MOVE)
+        {
+            {
+              SitTextIter begin, end;
+
+              sit_text_buffer_get_iter_at_mark (buffer, &begin, self->priv->dnd_drag_begin_mark);
+              sit_text_buffer_get_iter_at_mark (buffer, &end, self->priv->dnd_drag_end_mark);
+              sit_text_buffer_delete (buffer, &begin, &end);
+            }
+        }
+
+      sit_text_buffer_delete_mark (buffer, self->priv->dnd_drag_begin_mark);
+      sit_text_buffer_delete_mark (buffer, self->priv->dnd_drag_end_mark);
+      self->priv->dnd_drag_begin_mark = NULL;
+      self->priv->dnd_drag_end_mark = NULL;
+    }
+
+  self->priv->drag = NULL;
+}
+
+static void
+dnd_cancel_cb (GdkDrag *drag,
+               GdkDragCancelReason reason,
+               SitTextView *self)
+{
+  SitTextBuffer *buffer = self->priv->buffer;
+
+  if (self->priv->dnd_drag_begin_mark)
+    {
+      sit_text_buffer_delete_mark (buffer, self->priv->dnd_drag_begin_mark);
+      sit_text_buffer_delete_mark (buffer, self->priv->dnd_drag_end_mark);
+      self->priv->dnd_drag_begin_mark = NULL;
+      self->priv->dnd_drag_end_mark = NULL;
+    }
+
+  self->priv->drag = NULL;
+}
+
+static void
+sit_text_view_start_selection_dnd (SitTextView       *text_view,
+                                   const SitTextIter *iter,
+                                   GdkEvent          *event,
+                                   int                x,
+                                   int                y)
+{
+  SitWidget *widget = SIT_WIDGET (text_view);
+  SitTextBuffer *buffer = sit_text_view_get_buffer (text_view);
+  GdkContentProvider *content;
+  SitTextIter start, end;
+  GdkDragAction actions;
+  GdkSurface *surface;
+  GdkDevice *device;
+  GdkDrag *drag;
+
+  if (text_view->priv->editable)
+    actions = GDK_ACTION_COPY | GDK_ACTION_MOVE;
+  else
+    actions = GDK_ACTION_COPY;
+
+  content = sit_text_buffer_get_selection_content (buffer);
+
+  surface = gdk_event_get_surface (event);
+  device = gdk_event_get_device (event);
+  drag = gdk_drag_begin (surface, device, content, actions, x, y);
+
+  g_object_unref (content);
+
+  g_signal_connect (drag, "dnd-finished", G_CALLBACK (dnd_finished_cb), text_view);
+  g_signal_connect (drag, "cancel", G_CALLBACK (dnd_cancel_cb), text_view);
+
+  if (sit_text_buffer_get_selection_bounds (buffer, &start, &end))
+    {
+      GdkPaintable *paintable;
+      paintable = sit_text_util_create_rich_drag_icon (widget, buffer, &start, &end);
+      sit_drag_icon_set_from_paintable (drag, paintable, 0, 0);
+      g_object_unref (paintable);
+
+      text_view->priv->dnd_drag_begin_mark = sit_text_buffer_create_mark (buffer, NULL, &start, TRUE);
+      text_view->priv->dnd_drag_end_mark = sit_text_buffer_create_mark (buffer, NULL, &end, TRUE);
+    }
+
+  text_view->priv->drag = drag;
+
+  g_object_unref (drag);
+}
+
+static void
+sit_text_view_drag_leave (SitDropTarget *dest,
+                          SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  sit_text_mark_set_visible (priv->dnd_mark, FALSE);
+}
+
+static GdkDragAction
+sit_text_view_drag_motion (SitDropTarget *dest,
+                           double         x,
+                           double         y,
+                           SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitTextIter newplace;
+  SitTextIter start;
+  SitTextIter end;
+  int bx, by;
+  gboolean can_accept = FALSE;
+
+  sit_text_view_window_to_buffer_coords (text_view,
+                                         SIT_TEXT_WINDOW_WIDGET,
+                                         x, y,
+                                         &bx, &by);
+
+  sit_text_layout_get_iter_at_pixel (priv->layout,
+                                     &newplace,
+                                     bx, by);
+
+  if (sit_text_buffer_get_selection_bounds (get_buffer (text_view),
+                                            &start, &end) &&
+      sit_text_iter_compare (&newplace, &start) >= 0 &&
+      sit_text_iter_compare (&newplace, &end) <= 0)
+    {
+      /* We're inside the selection. */
+    }
+  else
+    {
+      can_accept = sit_text_iter_can_insert (&newplace, priv->editable);
+    }
+
+  if (can_accept)
+    {
+      sit_text_mark_set_visible (priv->dnd_mark, cursor_visible (text_view));
+      if (text_view->priv->drag)
+        return GDK_ACTION_MOVE;
+      else
+        return GDK_ACTION_COPY;
+    }
+  else
+    {
+      sit_text_mark_set_visible (priv->dnd_mark, FALSE);
+      return 0;
+    }
+}
+
+static gboolean
+sit_text_view_drag_drop (SitDropTarget *dest,
+                         const GValue  *value,
+                         double         x,
+                         double         y,
+                         SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitTextBuffer *buffer;
+  SitTextIter drop_point;
+
+  buffer = get_buffer (text_view);
+  sit_text_buffer_get_iter_at_mark (buffer, &drop_point, priv->dnd_mark);
+
+  if (!sit_text_iter_can_insert (&drop_point, priv->editable))
+    return FALSE;
+
+  sit_text_buffer_begin_user_action (buffer);
+
+  if (!sit_text_buffer_insert_interactive (buffer,
+                                           &drop_point, (char *) g_value_get_string (value), -1,
+                                           text_view->priv->editable))
+    sit_widget_error_bell (SIT_WIDGET (text_view));
+
+  sit_text_buffer_get_iter_at_mark (buffer, &drop_point, priv->dnd_mark);
+  sit_text_buffer_place_cursor (buffer, &drop_point);
+
+  sit_text_buffer_end_user_action (buffer);
+
+  return TRUE;
+}
+
+static void
+sit_text_view_set_hadjustment (SitTextView   *text_view,
+                               SitAdjustment *adjustment)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (adjustment && priv->hadjustment == adjustment)
+    return;
+
+  if (priv->hadjustment != NULL)
+    {
+      g_signal_handlers_disconnect_by_func (priv->hadjustment,
+                                            sit_text_view_value_changed,
+                                            text_view);
+      g_object_unref (priv->hadjustment);
+    }
+
+  if (adjustment == NULL)
+    adjustment = sit_adjustment_new (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+
+  g_signal_connect (adjustment, "value-changed",
+                    G_CALLBACK (sit_text_view_value_changed), text_view);
+  priv->hadjustment = g_object_ref_sink (adjustment);
+  sit_text_view_set_hadjustment_values (text_view);
+
+  g_object_notify (G_OBJECT (text_view), "hadjustment");
+}
+
+static void
+sit_text_view_set_vadjustment (SitTextView   *text_view,
+                               SitAdjustment *adjustment)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (adjustment && priv->vadjustment == adjustment)
+    return;
+
+  if (priv->vadjustment != NULL)
+    {
+      g_signal_handlers_disconnect_by_func (priv->vadjustment,
+                                            sit_text_view_value_changed,
+                                            text_view);
+      g_object_unref (priv->vadjustment);
+    }
+
+  if (adjustment == NULL)
+    adjustment = sit_adjustment_new (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+
+  g_signal_connect (adjustment, "value-changed",
+                    G_CALLBACK (sit_text_view_value_changed), text_view);
+  priv->vadjustment = g_object_ref_sink (adjustment);
+  sit_text_view_set_vadjustment_values (text_view);
+
+  g_object_notify (G_OBJECT (text_view), "vadjustment");
+}
+
+static void
+sit_text_view_set_hadjustment_values (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+  int screen_width;
+  double old_value;
+  double new_value;
+  double new_upper;
+
+  priv = text_view->priv;
+
+  screen_width = SCREEN_WIDTH (text_view);
+  old_value = quantize_value (priv->hadjustment, SIT_WIDGET (text_view));
+  new_upper = MAX (screen_width, priv->width);
+
+  g_object_set (priv->hadjustment,
+                "lower", 0.0,
+                "upper", new_upper,
+                "page-size", (double)screen_width,
+                "step-increment", screen_width * 0.1,
+                "page-increment", screen_width * 0.9,
+                NULL);
+
+  new_value = CLAMP (old_value, 0, new_upper - screen_width);
+  if (new_value != old_value)
+    sit_adjustment_set_value (priv->hadjustment, new_value);
+}
+
+static void
+sit_text_view_set_vadjustment_values (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter first_para;
+  int screen_height;
+  int y;
+  double old_value;
+  double new_value;
+  double new_upper;
+
+  priv = text_view->priv;
+
+  screen_height = SCREEN_HEIGHT (text_view);
+  old_value = quantize_value (priv->vadjustment, SIT_WIDGET (text_view));
+  new_upper = MAX (screen_height, priv->height);
+
+  g_object_set (priv->vadjustment,
+                "lower", 0.0,
+                "upper", new_upper,
+                "page-size", (double)screen_height,
+                "step-increment", screen_height * 0.1,
+                "page-increment", screen_height * 0.9,
+                NULL);
+
+  /* Now adjust the value of the adjustment to keep the cursor at the
+   * same place in the buffer */
+  sit_text_view_ensure_layout (text_view);
+  sit_text_view_get_first_para_iter (text_view, &first_para);
+  sit_text_layout_get_line_yrange (priv->layout, &first_para, &y, NULL);
+
+  y += priv->first_para_pixels;
+
+  new_value = CLAMP (y, 0, new_upper - screen_height);
+  if (new_value != old_value)
+    sit_adjustment_set_value (priv->vadjustment, new_value);
+}
+
+static void
+sit_text_view_value_changed (SitAdjustment *adjustment,
+                             SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter iter;
+  int line_top;
+  double dx = 0;
+  double dy = 0;
+  double value;
+
+  priv = text_view->priv;
+
+  /* Note that we oddly call this function with adjustment == NULL
+   * sometimes
+   */
+
+  priv->onscreen_validated = FALSE;
+
+  DV(g_print(">Scroll offset changed %s/%g, onscreen_validated = FALSE ("G_STRLOC")\n",
+             adjustment == priv->hadjustment ? "hadjustment" : adjustment == priv->vadjustment ? "vadjustment" : "none",
+             adjustment ? sit_adjustment_get_value (adjustment) : 0.0));
+
+  value = quantize_value (adjustment, SIT_WIDGET (text_view));
+
+  if (adjustment == priv->hadjustment)
+    {
+      dx = priv->xoffset - value;
+      priv->xoffset = value;
+    }
+  else if (adjustment == priv->vadjustment)
+    {
+      dy = priv->yoffset - value + priv->top_margin;
+      priv->yoffset -= dy;
+
+      if (priv->layout)
+        {
+          sit_text_layout_get_line_at_y (priv->layout, &iter, value, &line_top);
+
+          sit_text_buffer_move_mark (get_buffer (text_view), priv->first_para_mark, &iter);
+
+          priv->first_para_pixels = value - line_top;
+        }
+    }
+
+  if (dx != 0 || dy != 0)
+    {
+      if (sit_widget_get_realized (SIT_WIDGET (text_view)))
+        {
+          if (priv->selection_bubble)
+            sit_widget_set_visible (priv->selection_bubble, FALSE);
+        }
+    }
+
+  /* This could result in invalidation, which would install the
+   * first_validate_idle, which would validate onscreen;
+   * but we're going to go ahead and validate here, so
+   * first_validate_idle shouldn't have anything to do.
+   */
+  sit_text_view_update_layout_width (text_view);
+
+  /* We also update the IM spot location here, since the IM context
+   * might do something that leads to validation.
+   */
+  sit_text_view_update_im_spot_location (text_view);
+
+  /* note that validation of onscreen could invoke this function
+   * recursively, by scrolling to maintain first_para, or in response
+   * to updating the layout width, however there is no problem with
+   * that, or shouldn't be.
+   */
+  sit_text_view_validate_onscreen (text_view);
+
+  /* If this got installed, get rid of it, it's just a waste of time. */
+  if (priv->first_validate_idle != 0)
+    {
+      g_source_remove (priv->first_validate_idle);
+      priv->first_validate_idle = 0;
+    }
+
+  /* Allow to extend selection with mouse scrollwheel. Bug 710612 */
+  if (sit_gesture_is_active (priv->drag_gesture))
+    {
+      GdkEvent *current_event;
+      current_event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (priv->drag_gesture));
+      if (current_event != NULL)
+        {
+          if (gdk_event_get_event_type (current_event) == GDK_SCROLL)
+            move_mark_to_pointer_and_scroll (text_view, "insert");
+        }
+    }
+
+  /* Finally we update the IM cursor location again, to ensure any
+   * changes made by the validation are pushed through.
+   */
+  sit_text_view_update_im_spot_location (text_view);
+
+  sit_text_view_update_handles (text_view);
+
+  if (priv->anchored_children.length > 0 ||
+      priv->left_child != NULL ||
+      priv->right_child != NULL ||
+      priv->top_child != NULL ||
+      priv->bottom_child != NULL ||
+      priv->center_child != NULL)
+    sit_widget_queue_allocate (SIT_WIDGET (text_view));
+  else
+    sit_widget_queue_draw (SIT_WIDGET (text_view));
+
+  DV(g_print(">End scroll offset changed handler ("G_STRLOC")\n"));
+}
+
+static void
+sit_text_view_commit_handler (SitIMContext  *context,
+                              const char    *str,
+                              SitTextView   *text_view)
+{
+  GdkDisplay *display;
+  GdkSeat *seat;
+  GdkDevice *device;
+  guint32 timestamp;
+
+  display = sit_widget_get_display (SIT_WIDGET (text_view));
+  seat = gdk_display_get_default_seat (display);
+  device = gdk_seat_get_pointer (seat);
+  timestamp = gdk_device_get_timestamp (device);
+
+  sit_text_view_commit_text (text_view, str, timestamp);
+  sit_text_view_reset_blink_time (text_view);
+  sit_text_view_pend_cursor_blink (text_view);
+}
+
+static void
+sit_text_view_commit_text (SitTextView   *text_view,
+                           const char    *str,
+                           guint32        timestamp)
+{
+  SitTextViewPrivate *priv;
+  gboolean had_selection;
+  SitTextIter begin, end;
+  guint length;
+
+  priv = text_view->priv;
+
+  sit_text_view_obscure_mouse_cursor (text_view, timestamp);
+  sit_text_buffer_begin_user_action (get_buffer (text_view));
+
+  had_selection = sit_text_buffer_get_selection_bounds (get_buffer (text_view), &begin, &end);
+  sit_text_iter_order (&begin, &end);
+  length = sit_text_iter_get_offset (&end) - sit_text_iter_get_offset (&begin);
+
+  if (sit_text_buffer_delete_selection (get_buffer (text_view), TRUE, priv->editable))
+    {
+      /* If something was deleted, create a second group for the insert. This
+       * ensures that there are two undo operations. One for the deletion, and
+       * one for the insertion of new text. However, if there is only a single
+       * character overwritten, that isn't very useful, just keep the single
+       * undo group.
+       */
+      if (length > 1)
+        {
+          sit_text_buffer_end_user_action (get_buffer (text_view));
+          sit_text_buffer_begin_user_action (get_buffer (text_view));
+        }
+    }
+
+  if (!strcmp (str, "\n"))
+    {
+      if (!sit_text_buffer_insert_interactive_at_cursor (get_buffer (text_view), "\n", 1,
+                                                         priv->editable))
+        {
+          sit_widget_error_bell (SIT_WIDGET (text_view));
+        }
+    }
+  else
+    {
+      if (!had_selection && priv->overwrite_mode)
+	{
+	  SitTextIter insert;
+
+	  sit_text_buffer_get_iter_at_mark (get_buffer (text_view),
+					    &insert,
+					    sit_text_buffer_get_insert (get_buffer (text_view)));
+	  if (!sit_text_iter_ends_line (&insert))
+	    sit_text_view_delete_from_cursor (text_view, SIT_DELETE_CHARS, 1);
+	}
+
+      if (!sit_text_buffer_insert_interactive_at_cursor (get_buffer (text_view), str, -1,
+                                                         priv->editable))
+        {
+          sit_widget_error_bell (SIT_WIDGET (text_view));
+        }
+    }
+
+  sit_text_buffer_end_user_action (get_buffer (text_view));
+
+  sit_text_view_set_virtual_cursor_pos (text_view, -1, -1);
+  DV(g_print (G_STRLOC": scrolling onscreen\n"));
+  sit_text_view_scroll_mark_onscreen (text_view,
+                                      sit_text_buffer_get_insert (get_buffer (text_view)));
+}
+
+static void
+sit_text_view_preedit_start_handler (SitIMContext *context,
+                                     SitTextView  *self)
+{
+  sit_text_buffer_delete_selection (self->priv->buffer, TRUE, self->priv->editable);
+}
+
+static void
+sit_text_view_preedit_changed_handler (SitIMContext *context,
+				       SitTextView  *text_view)
+{
+  SitTextViewPrivate *priv;
+  char *str;
+  PangoAttrList *attrs;
+  int cursor_pos;
+  SitTextIter iter;
+  GdkDisplay *display;
+  GdkSeat *seat;
+  GdkDevice *device;
+  guint32 timestamp;
+
+  display = sit_widget_get_display (SIT_WIDGET (text_view));
+  seat = gdk_display_get_default_seat (display);
+  device = gdk_seat_get_pointer (seat);
+  timestamp = gdk_device_get_timestamp (device);
+
+  priv = text_view->priv;
+
+  sit_text_view_obscure_mouse_cursor (text_view, timestamp);
+  sit_text_buffer_get_iter_at_mark (priv->buffer, &iter,
+				    sit_text_buffer_get_insert (priv->buffer));
+
+  /* Keypress events are passed to input method even if cursor position is
+   * not editable; so beep here if it's multi-key input sequence, input
+   * method will be reset in when the event is handled by GTK.
+   */
+  sit_im_context_get_preedit_string (context, &str, &attrs, &cursor_pos);
+
+  if (str && str[0] && !sit_text_iter_can_insert (&iter, priv->editable))
+    {
+      sit_widget_error_bell (SIT_WIDGET (text_view));
+      goto out;
+    }
+
+  g_signal_emit (text_view, signals[PREEDIT_CHANGED], 0, str);
+
+  if (priv->layout)
+    sit_text_layout_set_preedit_string (priv->layout, str, attrs, cursor_pos);
+  if (sit_widget_has_focus (SIT_WIDGET (text_view)))
+    sit_text_view_scroll_mark_onscreen (text_view,
+					sit_text_buffer_get_insert (get_buffer (text_view)));
+
+out:
+  pango_attr_list_unref (attrs);
+  g_free (str);
+}
+
+static gboolean
+sit_text_view_retrieve_surrounding_handler (SitIMContext  *context,
+					    SitTextView   *text_view)
+{
+  SitTextIter start;
+  SitTextIter end;
+  SitTextIter start1;
+  SitTextIter end1;
+  SitTextIter start2;
+  SitTextIter end2;
+  int cursor_pos;
+  int anchor_pos;
+  char *text;
+  char *pre;
+  char *sel;
+  char *post;
+  gboolean flip;
+
+  sit_text_buffer_get_iter_at_mark (text_view->priv->buffer, &start,
+                                    sit_text_buffer_get_selection_bound (text_view->priv->buffer));
+  sit_text_buffer_get_iter_at_mark (text_view->priv->buffer, &end,
+                                    sit_text_buffer_get_insert (text_view->priv->buffer));
+
+  flip = sit_text_iter_compare (&start, &end) > 0;
+
+  sit_text_iter_order (&start, &end);
+
+  start1 = start;
+  end1 = end;
+
+  sit_text_iter_set_line_offset (&start1, 0);
+  sit_text_iter_forward_to_line_end (&end1);
+
+  start2 = start;
+  sit_text_iter_backward_word_starts (&start2, 3);
+  if (sit_text_iter_compare (&start2, &start1) < 0)
+    start1 = start2;
+
+  end2 = end;
+  sit_text_iter_forward_word_ends (&end2, 3);
+  if (sit_text_iter_compare (&end2, &end1) > 0)
+    end1 = end2;
+
+  pre = sit_text_iter_get_slice (&start1, &start);
+  sel = sit_text_iter_get_slice (&start, &end);
+  post = sit_text_iter_get_slice (&end, &end1);
+
+  if (flip)
+    {
+      cursor_pos = strlen (pre);
+      anchor_pos = cursor_pos + strlen (sel);
+    }
+  else
+    {
+      anchor_pos = strlen (pre);
+      cursor_pos = anchor_pos + strlen (sel);
+    }
+
+  text = g_strconcat (pre, sel, post, NULL);
+
+  g_free (pre);
+  g_free (sel);
+  g_free (post);
+
+  sit_im_context_set_surrounding_with_selection (context, text, -1, cursor_pos, anchor_pos);
+
+  g_free (text);
+
+  return TRUE;
+}
+
+static gboolean
+sit_text_view_delete_surrounding_handler (SitIMContext  *context,
+					  int            offset,
+					  int            n_chars,
+					  SitTextView   *text_view)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter start;
+  SitTextIter end;
+
+  priv = text_view->priv;
+
+  sit_text_buffer_get_iter_at_mark (priv->buffer, &start,
+				    sit_text_buffer_get_insert (priv->buffer));
+  end = start;
+
+  sit_text_iter_forward_chars (&start, offset);
+  sit_text_iter_forward_chars (&end, offset + n_chars);
+
+  sit_text_buffer_delete_interactive (priv->buffer, &start, &end,
+                                      priv->editable);
+
+  return TRUE;
+}
+
+static void
+sit_text_view_mark_set_handler (SitTextBuffer     *buffer,
+                                const SitTextIter *location,
+                                SitTextMark       *mark,
+                                gpointer           data)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (data);
+  gboolean need_reset = FALSE;
+  gboolean has_selection;
+
+  if (mark == sit_text_buffer_get_insert (buffer))
+    {
+      text_view->priv->virtual_cursor_x = -1;
+      text_view->priv->virtual_cursor_y = -1;
+      sit_text_view_update_im_spot_location (text_view);
+      sit_accessible_text_update_caret_position (SIT_ACCESSIBLE_TEXT (text_view));
+      need_reset = TRUE;
+    }
+  else if (mark == sit_text_buffer_get_selection_bound (buffer))
+    {
+      sit_accessible_text_update_selection_bound (SIT_ACCESSIBLE_TEXT (text_view));
+      need_reset = TRUE;
+    }
+
+  if (need_reset)
+    {
+      sit_text_view_reset_im_context (text_view);
+      sit_text_view_update_handles (text_view);
+
+      has_selection = sit_text_buffer_get_selection_bounds (get_buffer (text_view), NULL, NULL);
+      sit_css_node_set_visible (text_view->priv->selection_node, has_selection);
+    }
+}
+
+static void
+sit_text_view_get_virtual_cursor_pos (SitTextView *text_view,
+                                      SitTextIter *cursor,
+                                      int         *x,
+                                      int         *y)
+{
+  SitTextViewPrivate *priv;
+  SitTextIter insert;
+  GdkRectangle pos;
+
+  priv = text_view->priv;
+
+  if ((x && priv->virtual_cursor_x == -1) ||
+      (y && priv->virtual_cursor_y == -1))
+    {
+      if (cursor)
+        insert = *cursor;
+      else
+        sit_text_buffer_get_iter_at_mark (get_buffer (text_view), &insert,
+                                          sit_text_buffer_get_insert (get_buffer (text_view)));
+
+      sit_text_layout_get_cursor_locations (priv->layout, &insert, &pos, NULL);
+
+      if (x)
+        {
+          if (priv->virtual_cursor_x != -1)
+            *x = priv->virtual_cursor_x;
+          else
+            *x = pos.x;
+        }
+
+      if (y)
+        {
+          if (priv->virtual_cursor_y != -1)
+            *y = priv->virtual_cursor_y;
+          else
+            *y = pos.y + pos.height / 2;
+        }
+    }
+  else
+    {
+      if (x)
+        *x = priv->virtual_cursor_x;
+      if (y)
+        *y = priv->virtual_cursor_y;
+    }
+}
+
+static void
+sit_text_view_set_virtual_cursor_pos (SitTextView *text_view,
+                                      int          x,
+                                      int          y)
+{
+  GdkRectangle pos;
+
+  if (!text_view->priv->layout)
+    return;
+
+  if (x == -1 || y == -1)
+    {
+      sit_text_view_get_cursor_locations (text_view, NULL, &pos, NULL);
+      if (x == -1)
+        x = pos.x;
+      if (y == -1)
+        y = pos.y + pos.height / 2;
+    }
+
+  text_view->priv->virtual_cursor_x = x;
+  text_view->priv->virtual_cursor_y = y;
+}
+
+static void
+hide_selection_bubble (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (priv->selection_bubble && sit_widget_get_visible (priv->selection_bubble))
+    sit_widget_set_visible (priv->selection_bubble, FALSE);
+}
+
+static void
+sit_text_view_select_all (SitWidget *widget,
+			  gboolean select)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextBuffer *buffer;
+  SitTextIter start_iter, end_iter, insert;
+
+  buffer = text_view->priv->buffer;
+  if (select)
+    {
+      sit_text_buffer_get_bounds (buffer, &start_iter, &end_iter);
+      sit_text_buffer_select_range (buffer, &start_iter, &end_iter);
+    }
+  else
+    {
+      sit_text_buffer_get_iter_at_mark (buffer, &insert,
+					sit_text_buffer_get_insert (buffer));
+      sit_text_buffer_move_mark_by_name (buffer, "selection_bound", &insert);
+    }
+}
+
+
+static gboolean
+range_contains_editable_text (const SitTextIter *start,
+                              const SitTextIter *end,
+                              gboolean default_editability)
+{
+  SitTextIter iter = *start;
+
+  while (sit_text_iter_compare (&iter, end) < 0)
+    {
+      if (sit_text_iter_editable (&iter, default_editability))
+        return TRUE;
+
+      sit_text_iter_forward_to_tag_toggle (&iter, NULL);
+    }
+
+  return FALSE;
+}
+
+static void
+sit_text_view_activate_clipboard_cut (SitWidget  *widget,
+                                      const char *action_name,
+                                      GVariant   *parameter)
+{
+  SitTextView *self = SIT_TEXT_VIEW (widget);
+  g_signal_emit_by_name (self, "cut-clipboard");
+  hide_selection_bubble (self);
+}
+
+static void
+sit_text_view_activate_clipboard_copy (SitWidget  *widget,
+                                       const char *action_name,
+                                       GVariant   *parameter)
+{
+  SitTextView *self = SIT_TEXT_VIEW (widget);
+  g_signal_emit_by_name (self, "copy-clipboard");
+  hide_selection_bubble (self);
+}
+
+static void
+sit_text_view_activate_clipboard_paste (SitWidget  *widget,
+                                        const char *action_name,
+                                        GVariant   *parameter)
+{
+  SitTextView *self = SIT_TEXT_VIEW (widget);
+  g_signal_emit_by_name (self, "paste-clipboard");
+  hide_selection_bubble (self);
+}
+
+static void
+sit_text_view_activate_selection_select_all (SitWidget  *widget,
+                                             const char *action_name,
+                                             GVariant   *parameter)
+{
+  sit_text_view_select_all (widget, TRUE);
+}
+
+static void
+sit_text_view_activate_selection_delete (SitWidget  *widget,
+                                         const char *action_name,
+                                         GVariant   *parameter)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+
+  sit_text_buffer_delete_selection (get_buffer (text_view), TRUE,
+				    text_view->priv->editable);
+}
+
+static void
+sit_text_view_clear (SitWidget  *widget,
+                     const char *action_name,
+                     GVariant   *parameter)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextIter start, end;
+
+  sit_text_buffer_get_bounds (get_buffer (text_view), &start, &end);
+  sit_text_buffer_delete (get_buffer (text_view), &start, &end);
+
+}
+
+static void
+sit_text_view_activate_misc_insert_emoji (SitWidget  *widget,
+                                          const char *action_name,
+                                          GVariant   *parameter)
+{
+  sit_text_view_insert_emoji (SIT_TEXT_VIEW (widget));
+}
+
+static void
+sit_text_view_update_clipboard_actions (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  GdkClipboard *clipboard;
+  gboolean have_selection;
+  gboolean can_paste, can_insert;
+  SitTextIter iter, sel_start, sel_end;
+
+  clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+  can_paste = gdk_content_formats_contain_gtype (gdk_clipboard_get_formats (clipboard), G_TYPE_STRING);
+
+  have_selection = sit_text_buffer_get_selection_bounds (get_buffer (text_view),
+                                                         &sel_start, &sel_end);
+
+  sit_text_buffer_get_iter_at_mark (get_buffer (text_view),
+                                    &iter,
+                                    sit_text_buffer_get_insert (get_buffer (text_view)));
+
+  can_insert = sit_text_iter_can_insert (&iter, priv->editable);
+
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "clipboard.cut",
+                                 have_selection &&
+                                 range_contains_editable_text (&sel_start, &sel_end, priv->editable));
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "clipboard.copy",
+                                 have_selection);
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "clipboard.paste",
+                                 can_insert && can_paste);
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "selection.delete",
+                                 have_selection &&
+                                 range_contains_editable_text (&sel_start, &sel_end, priv->editable));
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "selection.select-all",
+                                 sit_text_buffer_get_char_count (priv->buffer) > 0);
+}
+
+static void
+sit_text_view_update_emoji_action (SitTextView *text_view)
+{
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "misc.insert-emoji",
+                                 (sit_text_view_get_input_hints (text_view) & SIT_INPUT_HINT_NO_EMOJI) == 0 &&
+                                 text_view->priv->editable);
+}
+
+static void
+sit_text_view_update_clear_action (SitTextView *text_view)
+{
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "text.clear", text_view->priv->editable);
+}
+
+static void
+sit_text_view_update_otp_section (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitOtpCode code = { 0 };
+  gboolean have;
+
+  have = priv->editable && sit_otp_current (&code);
+  sit_widget_action_set_enabled (SIT_WIDGET (text_view), "misc.paste-code", have);
+  if (!priv->otp_section)
+    priv->otp_section = g_menu_new ();
+  g_menu_remove_all (priv->otp_section);
+  if (have)
+    {
+      char *label = sit_otp_menu_label (&code);
+      GMenuItem *item = g_menu_item_new (label, "misc.paste-code");
+      g_menu_item_set_attribute (item, "touch-icon", "s", "dialog-password-symbolic");
+      g_menu_append_item (priv->otp_section, item);
+      g_object_unref (item);
+      g_free (label);
+    }
+  sit_otp_code_clear (&code);
+}
+
+static void
+sit_text_view_activate_misc_paste_code (SitWidget  *widget,
+                                        const char *action_name,
+                                        GVariant   *parameter)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+  SitTextBuffer *buffer = get_buffer (text_view);
+  SitOtpCode code = { 0 };
+
+  if (!text_view->priv->editable || !sit_otp_current (&code))
+    return;
+  sit_text_buffer_begin_user_action (buffer);
+  sit_text_buffer_delete_selection (buffer, TRUE, text_view->priv->editable);
+  sit_text_buffer_insert_interactive_at_cursor (buffer, code.code, -1, text_view->priv->editable);
+  sit_text_buffer_end_user_action (buffer);
+  sit_text_view_scroll_mark_onscreen (text_view, sit_text_buffer_get_insert (buffer));
+  sit_otp_mark_used (code.id);
+  sit_otp_code_clear (&code);
+}
+
+static GMenuModel *
+sit_text_view_get_menu_model (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+  SitJoinedMenu *joined;
+  GMenu *menu, *section;
+  GMenuItem *item;
+
+  joined = sit_joined_menu_new ();
+
+  if (!priv->otp_section)
+    priv->otp_section = g_menu_new ();
+  menu = g_menu_new ();
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (priv->otp_section));
+  sit_joined_menu_append_menu (joined, G_MENU_MODEL (menu));
+  g_object_unref (menu);
+
+  menu = g_menu_new ();
+
+  section = g_menu_new ();
+  item = g_menu_item_new (_("Cu_t"), "clipboard.cut");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-cut-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  item = g_menu_item_new (_("_Copy"), "clipboard.copy");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-copy-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  item = g_menu_item_new (_("_Paste"), "clipboard.paste");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-paste-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  item = g_menu_item_new (_("_Delete"), "selection.delete");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-delete-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (section));
+  g_object_unref (section);
+
+  section = g_menu_new ();
+  item = g_menu_item_new (_("_Undo"), "text.undo");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-undo-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  item = g_menu_item_new (_("_Redo"), "text.redo");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-redo-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (section));
+  g_object_unref (section);
+
+  section = g_menu_new ();
+
+  item = g_menu_item_new (_("Select _All"), "selection.select-all");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "edit-select-all-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+
+  item = g_menu_item_new ( _("Insert _Emoji"), "misc.insert-emoji");
+  g_menu_item_set_attribute (item, "hidden-when", "s", "action-disabled");
+  g_menu_item_set_attribute (item, "touch-icon", "s", "face-smile-symbolic");
+  g_menu_append_item (section, item);
+  g_object_unref (item);
+  g_menu_append_section (menu, NULL, G_MENU_MODEL (section));
+  g_object_unref (section);
+
+  sit_joined_menu_append_menu (joined, G_MENU_MODEL (menu));
+  g_object_unref (menu);
+
+  if (priv->extra_menu)
+    sit_joined_menu_append_menu (joined, priv->extra_menu);
+
+  return G_MENU_MODEL (joined);
+}
+
+static void
+sit_text_view_do_popup (SitTextView *text_view,
+                        GdkEvent    *trigger_event)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  if (!sit_widget_get_realized (SIT_WIDGET (text_view)))
+    return;
+
+  sit_text_view_update_clipboard_actions (text_view);
+  sit_text_view_update_otp_section (text_view);
+
+  if (!priv->popup_menu)
+    {
+      GMenuModel *model;
+
+      model = sit_text_view_get_menu_model (text_view);
+      priv->popup_menu = sit_popover_menu_new_from_model (model);
+      sit_css_node_insert_after (sit_widget_get_css_node (SIT_WIDGET (text_view)),
+                                 sit_widget_get_css_node (priv->popup_menu),
+                                 priv->text_window->css_node);
+      sit_widget_set_parent (priv->popup_menu, SIT_WIDGET (text_view));
+      sit_popover_set_position (SIT_POPOVER (priv->popup_menu), SIT_POS_BOTTOM);
+
+      sit_popover_set_has_arrow (SIT_POPOVER (priv->popup_menu), FALSE);
+      sit_widget_set_halign (priv->popup_menu, SIT_ALIGN_START);
+
+      sit_accessible_update_property (SIT_ACCESSIBLE (priv->popup_menu),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, _("Context menu"),
+                                      -1);
+
+      g_object_unref (model);
+    }
+
+  if (trigger_event && gdk_event_triggers_context_menu (trigger_event))
+    {
+      GdkDevice *device;
+      GdkSeat *seat;
+      GdkRectangle rect = { 0, 0, 1, 1 };
+
+      device = gdk_event_get_device (trigger_event);
+      seat = gdk_event_get_seat (trigger_event);
+
+      if (device == gdk_seat_get_keyboard (seat))
+        device = gdk_seat_get_pointer (seat);
+
+      if (device)
+        {
+          SitNative *native;
+          GdkSurface *surface;
+          double px, py;
+          double nx, ny;
+          graphene_point_t p;
+
+          native = sit_widget_get_native (SIT_WIDGET (text_view));
+          surface = sit_native_get_surface (native);
+          gdk_surface_get_device_position (surface, device, &px, &py, NULL);
+          sit_native_get_surface_transform (native, &nx, &ny);
+
+          if (!sit_widget_compute_point (SIT_WIDGET (sit_widget_get_native (SIT_WIDGET (text_view))),
+                                         SIT_WIDGET (text_view),
+                                         &GRAPHENE_POINT_INIT (px - nx, py - ny),
+                                         &p))
+            graphene_point_init (&p, px - nx, px - nx);
+          rect.x = p.x;
+          rect.y = p.y;
+        }
+
+      sit_popover_set_pointing_to (SIT_POPOVER (priv->popup_menu), &rect);
+    }
+  else
+    {
+      SitTextBuffer *buffer;
+      SitTextIter iter;
+      GdkRectangle iter_location;
+      GdkRectangle visible_rect;
+      gboolean is_visible;
+
+      buffer = get_buffer (text_view);
+      sit_text_buffer_get_iter_at_mark (buffer, &iter,
+                                        sit_text_buffer_get_insert (buffer));
+      sit_text_view_get_iter_location (text_view, &iter, &iter_location);
+      sit_text_view_get_visible_rect (text_view, &visible_rect);
+
+      is_visible = (iter_location.x + iter_location.width > visible_rect.x &&
+                    iter_location.x < visible_rect.x + visible_rect.width &&
+                    iter_location.y + iter_location.height > visible_rect.y &&
+                    iter_location.y < visible_rect.y + visible_rect.height);
+
+      if (is_visible)
+        {
+          sit_text_view_buffer_to_window_coords (text_view,
+                                                 SIT_TEXT_WINDOW_WIDGET,
+                                                 iter_location.x,
+                                                 iter_location.y,
+                                                 &iter_location.x,
+                                                 &iter_location.y);
+
+          sit_popover_set_pointing_to (SIT_POPOVER (priv->popup_menu), &iter_location);
+        }
+    }
+
+  sit_popover_popup (SIT_POPOVER (priv->popup_menu));
+}
+
+static void
+sit_text_view_popup_menu (SitWidget  *widget,
+                          const char *action_name,
+                          GVariant   *parameters)
+{
+  sit_text_view_do_popup (SIT_TEXT_VIEW (widget), NULL);
+}
+
+static void
+sit_text_view_get_selection_rect (SitTextView           *text_view,
+				  cairo_rectangle_int_t *rect)
+{
+  cairo_rectangle_int_t rect_cursor, rect_bound;
+  SitTextIter cursor, bound;
+  SitTextBuffer *buffer;
+  int x1, y1, x2, y2;
+
+  buffer = get_buffer (text_view);
+  sit_text_buffer_get_iter_at_mark (buffer, &cursor,
+                                    sit_text_buffer_get_insert (buffer));
+  sit_text_buffer_get_iter_at_mark (buffer, &bound,
+                                    sit_text_buffer_get_selection_bound (buffer));
+
+  sit_text_view_get_cursor_locations (text_view, &cursor, &rect_cursor, NULL);
+  sit_text_view_get_cursor_locations (text_view, &bound, &rect_bound, NULL);
+
+  x1 = MIN (rect_cursor.x, rect_bound.x);
+  x2 = MAX (rect_cursor.x, rect_bound.x);
+  y1 = MIN (rect_cursor.y, rect_bound.y);
+  y2 = MAX (rect_cursor.y + rect_cursor.height, rect_bound.y + rect_bound.height);
+
+  rect->x = x1;
+  rect->y = y1;
+  rect->width = x2 - x1;
+  rect->height = y2 - y1;
+}
+
+static void
+show_or_hide_handles (SitWidget   *popover,
+                      GParamSpec  *pspec,
+                      SitTextView *text_view)
+{
+  gboolean visible;
+
+  visible = sit_widget_get_visible (popover);
+  text_view->priv->text_handles_enabled = !visible;
+  sit_text_view_update_handles (text_view);
+}
+
+static void
+append_bubble_item (SitTextView *text_view,
+                    SitWidget   *toolbar,
+                    GMenuModel  *model,
+                    int          index)
+{
+  SitWidget *item, *image;
+  GVariant *att;
+  const char *icon_name;
+  const char *action_name;
+  GMenuModel *link;
+  gboolean is_toggle_action = FALSE;
+  SitActionMuxer *muxer;
+  gboolean enabled;
+  const GVariantType *param_type;
+  const GVariantType *state_type;
+
+  link = g_menu_model_get_item_link (model, index, "section");
+  if (link)
+    {
+      int i;
+      for (i = 0; i < g_menu_model_get_n_items (link); i++)
+        append_bubble_item (text_view, toolbar, link, i);
+      g_object_unref (link);
+      return;
+    }
+
+  att = g_menu_model_get_item_attribute_value (model, index, "touch-icon", G_VARIANT_TYPE_STRING);
+  if (att == NULL)
+    return;
+
+  icon_name = g_variant_get_string (att, NULL);
+  g_variant_unref (att);
+
+  att = g_menu_model_get_item_attribute_value (model, index, "action", G_VARIANT_TYPE_STRING);
+  if (att == NULL)
+    return;
+  action_name = g_variant_get_string (att, NULL);
+  g_variant_unref (att);
+
+  muxer = _sit_widget_get_action_muxer (SIT_WIDGET (text_view), FALSE);
+  if (muxer)
+    {
+      if (!sit_action_muxer_query_action (muxer, action_name, &enabled, &param_type, &state_type, NULL, NULL))
+        return;
+
+      if (!enabled)
+        return;
+
+      if (param_type == NULL &&
+          state_type != NULL &&
+          g_variant_type_equal (state_type, G_VARIANT_TYPE_BOOLEAN))
+        is_toggle_action = TRUE;
+    }
+
+  if (is_toggle_action)
+    item = sit_toggle_button_new ();
+  else
+    item = sit_button_new ();
+  sit_widget_set_focus_on_click (item, FALSE);
+  image = sit_image_new_from_icon_name (icon_name);
+  sit_button_set_child (SIT_BUTTON (item), image);
+  sit_widget_add_css_class (item, "image-button");
+  sit_actionable_set_action_name (SIT_ACTIONABLE (item), action_name);
+
+  sit_box_append (SIT_BOX (toolbar), item);
+}
+
+static gboolean
+sit_text_view_selection_bubble_popup_show (gpointer user_data)
+{
+  SitTextView *text_view = user_data;
+  SitTextViewPrivate *priv = text_view->priv;
+  cairo_rectangle_int_t rect;
+  SitWidget *box;
+  SitWidget *toolbar;
+  GMenuModel *model;
+  int i;
+
+  sit_text_view_update_clipboard_actions (text_view);
+
+  priv->selection_bubble_timeout_id = 0;
+
+  g_clear_pointer (&priv->selection_bubble, sit_widget_unparent);
+
+  priv->selection_bubble = sit_popover_new ();
+  sit_widget_set_parent (priv->selection_bubble, SIT_WIDGET (text_view));
+  sit_widget_add_css_class (priv->selection_bubble, "touch-selection");
+  sit_popover_set_position (SIT_POPOVER (priv->selection_bubble), SIT_POS_BOTTOM);
+  sit_popover_set_autohide (SIT_POPOVER (priv->selection_bubble), FALSE);
+  g_signal_connect (priv->selection_bubble, "notify::visible",
+                    G_CALLBACK (show_or_hide_handles), text_view);
+
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 5);
+  sit_widget_set_margin_start (box, 10);
+  sit_widget_set_margin_end (box, 10);
+  sit_widget_set_margin_top (box, 10);
+  sit_widget_set_margin_bottom (box, 10);
+  toolbar = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_widget_add_css_class (toolbar, "linked");
+  sit_popover_set_child (SIT_POPOVER (priv->selection_bubble), box);
+  sit_box_append (SIT_BOX (box), toolbar);
+
+  model = sit_text_view_get_menu_model (text_view);
+
+  for (i = 0; i < g_menu_model_get_n_items (model); i++)
+    append_bubble_item (text_view, toolbar, model, i);
+
+  g_object_unref (model);
+
+  sit_text_view_get_selection_rect (text_view, &rect);
+  rect.x -= priv->xoffset;
+  rect.y -= priv->yoffset;
+
+  _text_window_to_widget_coords (text_view, &rect.x, &rect.y);
+
+  rect.x -= 5;
+  rect.y -= 5;
+  rect.width += 10;
+  rect.height += 10;
+
+  sit_popover_set_pointing_to (SIT_POPOVER (priv->selection_bubble), &rect);
+  sit_widget_set_visible (priv->selection_bubble, TRUE);
+
+  return G_SOURCE_REMOVE;
+}
+
+static void
+sit_text_view_selection_bubble_popup_unset (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  if (priv->selection_bubble)
+    sit_widget_set_visible (priv->selection_bubble, FALSE);
+
+  if (priv->selection_bubble_timeout_id)
+    {
+      g_source_remove (priv->selection_bubble_timeout_id);
+      priv->selection_bubble_timeout_id = 0;
+    }
+}
+
+static void
+sit_text_view_selection_bubble_popup_set (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv;
+
+  priv = text_view->priv;
+
+  if (priv->selection_bubble_timeout_id)
+    g_source_remove (priv->selection_bubble_timeout_id);
+
+  priv->selection_bubble_timeout_id = g_timeout_add (50, sit_text_view_selection_bubble_popup_show, text_view);
+  gdk_source_set_static_name_by_id (priv->selection_bubble_timeout_id, "[gtk] sit_text_view_selection_bubble_popup_cb");
+}
+
+/* Child GdkSurfaces */
+
+static void
+node_style_changed_cb (SitCssNode        *node,
+                       SitCssStyleChange *change,
+                       SitWidget         *widget)
+{
+  if (sit_css_style_change_affects (change, SIT_CSS_AFFECTS_SIZE))
+    sit_widget_queue_resize (widget);
+  else
+    sit_widget_queue_draw (widget);
+}
+
+static void
+update_node_ordering (SitWidget *widget)
+{
+  SitTextViewPrivate *priv = SIT_TEXT_VIEW (widget)->priv;
+  SitCssNode *widget_node, *sibling, *child_node;
+
+  if (priv->text_window == NULL)
+    return;
+
+  widget_node = sit_widget_get_css_node (widget);
+  sibling = priv->text_window->css_node;
+
+  if (priv->left_child)
+    {
+      child_node = sit_widget_get_css_node (SIT_WIDGET (priv->left_child));
+      sit_css_node_insert_before (widget_node, child_node, sibling);
+      sibling = child_node;
+    }
+
+  if (priv->top_child)
+    {
+      child_node = sit_widget_get_css_node (SIT_WIDGET (priv->top_child));
+      sit_css_node_insert_before (widget_node, child_node, sibling);
+    }
+
+  sibling = priv->text_window->css_node;
+
+  if (priv->right_child)
+    {
+      child_node = sit_widget_get_css_node (SIT_WIDGET (priv->right_child));
+      sit_css_node_insert_after (widget_node, child_node, sibling);
+      sibling = child_node;
+    }
+
+  if (priv->bottom_child)
+    {
+      child_node = sit_widget_get_css_node (SIT_WIDGET (priv->bottom_child));
+      sit_css_node_insert_after (widget_node, child_node, sibling);
+    }
+}
+
+static SitTextWindow*
+text_window_new (SitWidget *widget)
+{
+  SitTextWindow *win;
+  SitCssNode *widget_node;
+
+  win = g_new (SitTextWindow, 1);
+
+  win->type = SIT_TEXT_WINDOW_TEXT;
+  win->widget = widget;
+  win->allocation.width = 0;
+  win->allocation.height = 0;
+  win->allocation.x = 0;
+  win->allocation.y = 0;
+
+  widget_node = sit_widget_get_css_node (widget);
+  win->css_node = sit_css_node_new ();
+  sit_css_node_set_parent (win->css_node, widget_node);
+  sit_css_node_set_state (win->css_node, sit_css_node_get_state (widget_node));
+  g_signal_connect_object (win->css_node, "style-changed", G_CALLBACK (node_style_changed_cb), widget, 0);
+  sit_css_node_set_name (win->css_node, g_quark_from_static_string ("text"));
+
+  g_object_unref (win->css_node);
+
+  return win;
+}
+
+static void
+text_window_free (SitTextWindow *win)
+{
+  sit_css_node_set_parent (win->css_node, NULL);
+
+  g_free (win);
+}
+
+static void
+text_window_size_allocate (SitTextWindow *win,
+                           GdkRectangle  *rect)
+{
+  win->allocation = *rect;
+}
+
+static int
+text_window_get_width (SitTextWindow *win)
+{
+  return win->allocation.width;
+}
+
+static int
+text_window_get_height (SitTextWindow *win)
+{
+  return win->allocation.height;
+}
+
+/* Windows */
+
+/**
+ * sit_text_view_buffer_to_window_coords:
+ * @text_view: a `SitTextView`
+ * @win: a `SitTextWindowType`
+ * @buffer_x: buffer x coordinate
+ * @buffer_y: buffer y coordinate
+ * @window_x: (out) (optional): window x coordinate return location
+ * @window_y: (out) (optional): window y coordinate return location
+ *
+ * Converts buffer coordinates to window coordinates.
+ */
+void
+sit_text_view_buffer_to_window_coords (SitTextView      *text_view,
+                                       SitTextWindowType win,
+                                       int               buffer_x,
+                                       int               buffer_y,
+                                       int              *window_x,
+                                       int              *window_y)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  buffer_x -= priv->xoffset;
+  buffer_y -= priv->yoffset;
+
+  switch (win)
+    {
+    case SIT_TEXT_WINDOW_WIDGET:
+      buffer_x += priv->border_window_size.left;
+      buffer_y += priv->border_window_size.top;
+      break;
+
+    case SIT_TEXT_WINDOW_TEXT:
+      break;
+
+    case SIT_TEXT_WINDOW_LEFT:
+      buffer_x += priv->border_window_size.left;
+      break;
+
+    case SIT_TEXT_WINDOW_RIGHT:
+      buffer_x -= text_window_get_width (priv->text_window);
+      break;
+
+    case SIT_TEXT_WINDOW_TOP:
+      buffer_y += priv->border_window_size.top;
+      break;
+
+    case SIT_TEXT_WINDOW_BOTTOM:
+      buffer_y -= text_window_get_height (priv->text_window);
+      break;
+
+    default:
+      g_warning ("%s: Unknown SitTextWindowType", G_STRFUNC);
+      break;
+    }
+
+  if (window_x)
+    *window_x = buffer_x;
+  if (window_y)
+    *window_y = buffer_y;
+}
+
+/**
+ * sit_text_view_window_to_buffer_coords:
+ * @text_view: a `SitTextView`
+ * @win: a `SitTextWindowType`
+ * @window_x: window x coordinate
+ * @window_y: window y coordinate
+ * @buffer_x: (out) (optional): buffer x coordinate return location
+ * @buffer_y: (out) (optional): buffer y coordinate return location
+ *
+ * Converts coordinates on the window identified by @win to buffer
+ * coordinates.
+ */
+void
+sit_text_view_window_to_buffer_coords (SitTextView      *text_view,
+                                       SitTextWindowType win,
+                                       int               window_x,
+                                       int               window_y,
+                                       int              *buffer_x,
+                                       int              *buffer_y)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  switch (win)
+    {
+    case SIT_TEXT_WINDOW_WIDGET:
+      window_x -= priv->border_window_size.left;
+      window_y -= priv->border_window_size.top;
+      break;
+
+    case SIT_TEXT_WINDOW_TEXT:
+      break;
+
+    case SIT_TEXT_WINDOW_LEFT:
+      window_x -= priv->border_window_size.left;
+      break;
+
+    case SIT_TEXT_WINDOW_RIGHT:
+      window_x += text_window_get_width (priv->text_window);
+      break;
+
+    case SIT_TEXT_WINDOW_TOP:
+      window_y -= priv->border_window_size.top;
+      break;
+
+    case SIT_TEXT_WINDOW_BOTTOM:
+      window_y += text_window_get_height (priv->text_window);
+      break;
+
+    default:
+      g_warning ("%s: Unknown SitTextWindowType", G_STRFUNC);
+      break;
+    }
+
+  if (buffer_x)
+    *buffer_x = window_x + priv->xoffset;
+  if (buffer_y)
+    *buffer_y = window_y + priv->yoffset;
+}
+
+/*
+ * Child widgets
+ */
+
+static AnchoredChild *
+anchored_child_new (SitWidget          *child,
+                    SitTextChildAnchor *anchor,
+                    SitTextLayout      *layout)
+{
+  AnchoredChild *vc;
+
+  vc = g_new0 (AnchoredChild, 1);
+  vc->link.data = vc;
+  vc->widget = g_object_ref (child);
+  vc->anchor = g_object_ref (anchor);
+  vc->from_top_of_line = 0;
+  vc->from_left_of_buffer = 0;
+
+  g_object_set_qdata (G_OBJECT (child), quark_text_view_child, vc);
+
+  sit_text_child_anchor_register_child (anchor, child, layout);
+
+  return vc;
+}
+
+static void
+anchored_child_free (AnchoredChild *child)
+{
+  g_assert (child->link.prev == NULL);
+  g_assert (child->link.next == NULL);
+
+  g_object_set_qdata (G_OBJECT (child->widget), quark_text_view_child, NULL);
+
+  sit_text_child_anchor_unregister_child (child->anchor, child->widget);
+
+  g_object_unref (child->anchor);
+  g_object_unref (child->widget);
+
+  g_free (child);
+}
+
+static void
+add_child (SitTextView   *text_view,
+           AnchoredChild *vc)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_queue_push_head_link (&priv->anchored_children, &vc->link);
+  sit_css_node_set_parent (sit_widget_get_css_node (vc->widget),
+                           priv->text_window->css_node);
+  sit_widget_set_parent (vc->widget, SIT_WIDGET (text_view));
+}
+
+/**
+ * sit_text_view_add_child_at_anchor:
+ * @text_view: a `SitTextView`
+ * @child: a `SitWidget`
+ * @anchor: a `SitTextChildAnchor` in the `SitTextBuffer` for @text_view
+ *
+ * Adds a child widget in the text buffer, at the given @anchor.
+ */
+void
+sit_text_view_add_child_at_anchor (SitTextView          *text_view,
+                                   SitWidget            *child,
+                                   SitTextChildAnchor   *anchor)
+{
+  AnchoredChild *vc;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (SIT_IS_WIDGET (child));
+  g_return_if_fail (SIT_IS_TEXT_CHILD_ANCHOR (anchor));
+  g_return_if_fail (sit_widget_get_parent (child) == NULL);
+
+  sit_text_view_ensure_layout (text_view);
+
+  vc = anchored_child_new (child, anchor, text_view->priv->layout);
+
+  add_child (text_view, vc);
+
+  g_assert (vc->widget == child);
+  g_assert (sit_widget_get_parent (child) == SIT_WIDGET (text_view));
+}
+
+static void
+ensure_child (SitTextView        *text_view,
+              SitTextViewChild  **child,
+              SitTextWindowType   window_type)
+{
+  SitCssNode *css_node;
+  SitWidget *new_child;
+
+  if (*child != NULL)
+    return;
+
+  new_child = sit_text_view_child_new (window_type);
+  css_node = sit_widget_get_css_node (new_child);
+  sit_css_node_set_parent (css_node,
+                           sit_widget_get_css_node (SIT_WIDGET (text_view)));
+  *child = g_object_ref (SIT_TEXT_VIEW_CHILD (new_child));
+  sit_widget_set_parent (SIT_WIDGET (new_child), SIT_WIDGET (text_view));
+}
+
+/**
+ * sit_text_view_add_overlay:
+ * @text_view: a `SitTextView`
+ * @child: a `SitWidget`
+ * @xpos: X position of child in window coordinates
+ * @ypos: Y position of child in window coordinates
+ *
+ * Adds @child at a fixed coordinate in the `SitTextView`'s text window.
+ *
+ * The @xpos and @ypos must be in buffer coordinates (see
+ * [method@Sit.TextView.get_iter_location] to convert to
+ * buffer coordinates).
+ *
+ * @child will scroll with the text view.
+ *
+ * If instead you want a widget that will not move with the
+ * `SitTextView` contents see `SitOverlay`.
+ */
+void
+sit_text_view_add_overlay (SitTextView *text_view,
+                           SitWidget   *child,
+                           int          xpos,
+                           int          ypos)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (SIT_IS_WIDGET (child));
+  g_return_if_fail (sit_widget_get_parent (child) == NULL);
+
+  ensure_child (text_view,
+                &text_view->priv->center_child,
+                SIT_TEXT_WINDOW_TEXT);
+
+  sit_text_view_child_add_overlay (text_view->priv->center_child,
+                                   child, xpos, ypos);
+}
+
+/**
+ * sit_text_view_move_overlay:
+ * @text_view: a `SitTextView`
+ * @child: a widget already added with [method@Sit.TextView.add_overlay]
+ * @xpos: new X position in buffer coordinates
+ * @ypos: new Y position in buffer coordinates
+ *
+ * Updates the position of a child.
+ *
+ * See [method@Sit.TextView.add_overlay].
+ */
+void
+sit_text_view_move_overlay (SitTextView *text_view,
+                            SitWidget   *child,
+                            int          xpos,
+                            int          ypos)
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+  g_return_if_fail (SIT_IS_WIDGET (child));
+  g_return_if_fail (text_view->priv->center_child != NULL);
+  g_return_if_fail (sit_widget_get_parent (child) == (SitWidget *)text_view->priv->center_child);
+
+  sit_text_view_child_move_overlay (text_view->priv->center_child,
+                                    child, xpos, ypos);
+}
+
+
+/* Iterator operations */
+
+/**
+ * sit_text_view_forward_display_line:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ *
+ * Moves the given @iter forward by one display (wrapped) line.
+ *
+ * A display line is different from a paragraph. Paragraphs are
+ * separated by newlines or other paragraph separator characters.
+ * Display lines are created by line-wrapping a paragraph. If
+ * wrapping is turned off, display lines and paragraphs will be the
+ * same. Display lines are divided differently for each view, since
+ * they depend on the view’s width; paragraphs are the same in all
+ * views, since they depend on the contents of the `SitTextBuffer`.
+ *
+ * Returns: %TRUE if @iter was moved and is not on the end iterator
+ */
+gboolean
+sit_text_view_forward_display_line (SitTextView *text_view,
+                                    SitTextIter *iter)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_move_iter_to_next_line (text_view->priv->layout, iter);
+}
+
+/**
+ * sit_text_view_backward_display_line:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ *
+ * Moves the given @iter backward by one display (wrapped) line.
+ *
+ * A display line is different from a paragraph. Paragraphs are
+ * separated by newlines or other paragraph separator characters.
+ * Display lines are created by line-wrapping a paragraph. If
+ * wrapping is turned off, display lines and paragraphs will be the
+ * same. Display lines are divided differently for each view, since
+ * they depend on the view’s width; paragraphs are the same in all
+ * views, since they depend on the contents of the `SitTextBuffer`.
+ *
+ * Returns: %TRUE if @iter was moved and is not on the end iterator
+ */
+gboolean
+sit_text_view_backward_display_line (SitTextView *text_view,
+                                     SitTextIter *iter)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_move_iter_to_previous_line (text_view->priv->layout, iter);
+}
+
+/**
+ * sit_text_view_forward_display_line_end:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ *
+ * Moves the given @iter forward to the next display line end.
+ *
+ * A display line is different from a paragraph. Paragraphs are
+ * separated by newlines or other paragraph separator characters.
+ * Display lines are created by line-wrapping a paragraph. If
+ * wrapping is turned off, display lines and paragraphs will be the
+ * same. Display lines are divided differently for each view, since
+ * they depend on the view’s width; paragraphs are the same in all
+ * views, since they depend on the contents of the `SitTextBuffer`.
+ *
+ * Returns: %TRUE if @iter was moved and is not on the end iterator
+ */
+gboolean
+sit_text_view_forward_display_line_end (SitTextView *text_view,
+                                        SitTextIter *iter)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_move_iter_to_line_end (text_view->priv->layout, iter, 1);
+}
+
+/**
+ * sit_text_view_backward_display_line_start:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ *
+ * Moves the given @iter backward to the next display line start.
+ *
+ * A display line is different from a paragraph. Paragraphs are
+ * separated by newlines or other paragraph separator characters.
+ * Display lines are created by line-wrapping a paragraph. If
+ * wrapping is turned off, display lines and paragraphs will be the
+ * same. Display lines are divided differently for each view, since
+ * they depend on the view’s width; paragraphs are the same in all
+ * views, since they depend on the contents of the `SitTextBuffer`.
+ *
+ * Returns: %TRUE if @iter was moved and is not on the end iterator
+ */
+gboolean
+sit_text_view_backward_display_line_start (SitTextView *text_view,
+                                           SitTextIter *iter)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_move_iter_to_line_end (text_view->priv->layout, iter, -1);
+}
+
+/**
+ * sit_text_view_starts_display_line:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ *
+ * Determines whether @iter is at the start of a display line.
+ *
+ * See [method@Sit.TextView.forward_display_line] for an
+ * explanation of display lines vs. paragraphs.
+ *
+ * Returns: %TRUE if @iter begins a wrapped line
+ */
+gboolean
+sit_text_view_starts_display_line (SitTextView       *text_view,
+                                   const SitTextIter *iter)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_iter_starts_line (text_view->priv->layout, iter);
+}
+
+/**
+ * sit_text_view_move_visually:
+ * @text_view: a `SitTextView`
+ * @iter: a `SitTextIter`
+ * @count: number of characters to move (negative moves left,
+ *    positive moves right)
+ *
+ * Move the iterator a given number of characters visually, treating
+ * it as the strong cursor position.
+ *
+ * If @count is positive, then the new strong cursor position will
+ * be @count positions to the right of the old cursor position.
+ * If @count is negative then the new strong cursor position will
+ * be @count positions to the left of the old cursor position.
+ *
+ * In the presence of bi-directional text, the correspondence
+ * between logical and visual order will depend on the direction
+ * of the current run, and there may be jumps when the cursor
+ * is moved off of the end of a run.
+ *
+ * Returns: %TRUE if @iter moved and is not on the end iterator
+ */
+gboolean
+sit_text_view_move_visually (SitTextView *text_view,
+                             SitTextIter *iter,
+                             int          count)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+  g_return_val_if_fail (iter != NULL, FALSE);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return sit_text_layout_move_iter_visually (text_view->priv->layout, iter, count);
+}
+
+/**
+ * sit_text_view_set_input_purpose:
+ * @text_view: a `SitTextView`
+ * @purpose: the purpose
+ *
+ * Sets the `input-purpose` of the `SitTextView`.
+ *
+ * The `input-purpose` can be used by on-screen keyboards
+ * and other input methods to adjust their behaviour.
+ */
+void
+sit_text_view_set_input_purpose (SitTextView     *text_view,
+                                 SitInputPurpose  purpose)
+
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (sit_text_view_get_input_purpose (text_view) != purpose)
+    {
+      g_object_set (G_OBJECT (text_view->priv->im_context),
+                    "input-purpose", purpose,
+                    NULL);
+
+      g_object_notify (G_OBJECT (text_view), "input-purpose");
+    }
+}
+
+/**
+ * sit_text_view_get_input_purpose:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the `input-purpose` of the `SitTextView`.
+ *
+ * Returns: the input purpose
+ */
+SitInputPurpose
+sit_text_view_get_input_purpose (SitTextView *text_view)
+{
+  SitInputPurpose purpose;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), SIT_INPUT_PURPOSE_FREE_FORM);
+
+  g_object_get (G_OBJECT (text_view->priv->im_context),
+                "input-purpose", &purpose,
+                NULL);
+
+  return purpose;
+}
+
+/**
+ * sit_text_view_set_input_hints:
+ * @text_view: a `SitTextView`
+ * @hints: the hints
+ *
+ * Sets the `input-hints` of the `SitTextView`.
+ *
+ * The `input-hints` allow input methods to fine-tune
+ * their behaviour.
+ */
+void
+sit_text_view_set_input_hints (SitTextView   *text_view,
+                               SitInputHints  hints)
+
+{
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (sit_text_view_get_input_hints (text_view) != hints)
+    {
+      g_object_set (G_OBJECT (text_view->priv->im_context),
+                    "input-hints", hints,
+                    NULL);
+
+      g_object_notify (G_OBJECT (text_view), "input-hints");
+      sit_text_view_update_emoji_action (text_view);
+    }
+}
+
+/**
+ * sit_text_view_get_input_hints:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the `input-hints` of the `SitTextView`.
+ *
+ * Returns: the input hints
+ */
+SitInputHints
+sit_text_view_get_input_hints (SitTextView *text_view)
+{
+  SitInputHints hints;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), SIT_INPUT_HINT_NONE);
+
+  g_object_get (G_OBJECT (text_view->priv->im_context),
+                "input-hints", &hints,
+                NULL);
+
+  return hints;
+}
+
+/**
+ * sit_text_view_set_monospace:
+ * @text_view: a `SitTextView`
+ * @monospace: %TRUE to request monospace styling
+ *
+ * Sets whether the `SitTextView` should display text in
+ * monospace styling.
+ */
+void
+sit_text_view_set_monospace (SitTextView *text_view,
+                             gboolean     monospace)
+{
+  gboolean has_monospace;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  has_monospace = sit_text_view_get_monospace (text_view);
+
+  if (has_monospace != monospace)
+    {
+      if (monospace)
+        sit_widget_add_css_class (SIT_WIDGET (text_view), "monospace");
+      else
+        sit_widget_remove_css_class (SIT_WIDGET (text_view), "monospace");
+
+      g_object_notify (G_OBJECT (text_view), "monospace");
+    }
+}
+
+/**
+ * sit_text_view_get_monospace:
+ * @text_view: a `SitTextView`
+ *
+ * Gets whether the `SitTextView` uses monospace styling.
+ *
+ * Return: %TRUE if monospace fonts are desired
+ */
+gboolean
+sit_text_view_get_monospace (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
+
+  return sit_widget_has_css_class (SIT_WIDGET (text_view), "monospace");
+}
+
+static void
+emoji_picked (SitEmojiChooser *chooser,
+              const char      *text,
+              SitTextView     *self)
+{
+  SitTextBuffer *buffer;
+
+  buffer = get_buffer (self);
+
+  sit_text_buffer_begin_user_action (buffer);
+  sit_text_buffer_delete_selection (buffer, TRUE, TRUE);
+  sit_text_buffer_insert_at_cursor (buffer, text, -1);
+  sit_text_buffer_end_user_action (buffer);
+}
+
+static void
+sit_text_view_insert_emoji (SitTextView *text_view)
+{
+  SitWidget *chooser;
+  SitTextIter iter;
+  GdkRectangle rect;
+  GdkRectangle rect2;
+  SitTextBuffer *buffer;
+
+  if (sit_widget_get_ancestor (SIT_WIDGET (text_view), SIT_TYPE_EMOJI_CHOOSER) != NULL)
+    return;
+
+  chooser = SIT_WIDGET (g_object_get_data (G_OBJECT (text_view), "gtk-emoji-chooser"));
+  if (!chooser)
+    {
+      chooser = sit_emoji_chooser_new ();
+      g_object_set_data (G_OBJECT (text_view), "gtk-emoji-chooser", chooser);
+
+      sit_widget_set_parent (chooser, SIT_WIDGET (text_view));
+      g_signal_connect (chooser, "emoji-picked", G_CALLBACK (emoji_picked), text_view);
+    }
+
+  buffer = get_buffer (text_view);
+
+  sit_text_buffer_get_iter_at_mark (buffer, &iter,
+                                    sit_text_buffer_get_insert (buffer));
+
+  sit_text_view_get_iter_location (text_view, &iter, (GdkRectangle *) &rect);
+
+  rect.width = MAX (rect.width, 1);
+  rect.height = MAX (rect.height, 1);
+
+  sit_text_view_buffer_to_window_coords (text_view, SIT_TEXT_WINDOW_TEXT,
+                                         rect.x, rect.y, &rect.x, &rect.y);
+  _text_window_to_widget_coords (text_view, &rect.x, &rect.y);
+  sit_text_view_get_visible_rect (text_view, &rect2);
+  sit_text_view_buffer_to_window_coords (text_view, SIT_TEXT_WINDOW_TEXT,
+                                         rect2.x, rect2.y, &rect2.x, &rect2.y);
+  _text_window_to_widget_coords (text_view, &rect2.x, &rect2.y);
+
+  if (!gdk_rectangle_intersect (&rect2, &rect, &rect))
+    {
+      rect.x = rect2.width / 2;
+      rect.y = rect2.height / 2;
+      rect.width = 0;
+      rect.height = 0;
+    }
+
+  sit_popover_set_pointing_to (SIT_POPOVER (chooser), &rect);
+
+  sit_popover_popup (SIT_POPOVER (chooser));
+}
+
+/**
+ * sit_text_view_set_extra_menu:
+ * @text_view: a `SitTextView`
+ * @model: (nullable): a `GMenuModel`
+ *
+ * Sets a menu model to add when constructing the context
+ * menu for @text_view.
+ *
+ * You can pass %NULL to remove a previously set extra menu.
+ */
+void
+sit_text_view_set_extra_menu (SitTextView *text_view,
+                              GMenuModel  *model)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
+
+  if (g_set_object (&priv->extra_menu, model))
+    {
+      g_clear_pointer (&priv->popup_menu, sit_widget_unparent);
+      g_object_notify (G_OBJECT (text_view), "extra-menu");
+    }
+}
+
+/**
+ * sit_text_view_get_extra_menu:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the menu model that gets added to the context menu
+ * or %NULL if none has been set.
+ *
+ * Returns: (transfer none) (nullable): the menu model
+ */
+GMenuModel *
+sit_text_view_get_extra_menu (SitTextView *text_view)
+{
+  SitTextViewPrivate *priv = text_view->priv;
+
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+
+  return priv->extra_menu;
+}
+
+static void
+sit_text_view_real_undo (SitWidget   *widget,
+                         const char *action_name,
+                         GVariant    *parameters)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+
+  if (sit_text_view_get_editable (text_view))
+    {
+      sit_text_buffer_undo (text_view->priv->buffer);
+      sit_text_view_scroll_mark_onscreen (text_view,
+                                          sit_text_buffer_get_insert (text_view->priv->buffer));
+    }
+}
+
+static void
+sit_text_view_real_redo (SitWidget   *widget,
+                         const char *action_name,
+                         GVariant    *parameters)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (widget);
+
+  if (sit_text_view_get_editable (text_view))
+    {
+      sit_text_buffer_redo (text_view->priv->buffer);
+      sit_text_view_scroll_mark_onscreen (text_view,
+                                          sit_text_buffer_get_insert (text_view->priv->buffer));
+    }
+}
+
+static void
+sit_text_view_update_redo_action (SitTextView *view)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (view);
+
+  sit_widget_action_set_enabled (SIT_WIDGET (view),
+                                 "text.redo",
+                                 (sit_text_view_get_editable (view) &&
+                                  sit_text_buffer_get_can_redo (buffer)));
+}
+
+static void
+sit_text_view_update_undo_action (SitTextView *view)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (view);
+
+  sit_widget_action_set_enabled (SIT_WIDGET (view),
+                                 "text.undo",
+                                 (sit_text_view_get_editable (view) &&
+                                  sit_text_buffer_get_can_undo (buffer)));
+}
+
+/**
+ * sit_text_view_get_ltr_context:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the `PangoContext` that is used for rendering LTR directed
+ * text layouts.
+ *
+ * The context may be replaced when CSS changes occur.
+ *
+ * Returns: (transfer none): a `PangoContext`
+ *
+ * Since: 4.4
+ */
+PangoContext *
+sit_text_view_get_ltr_context (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return text_view->priv->layout->ltr_context;
+}
+
+/**
+ * sit_text_view_get_rtl_context:
+ * @text_view: a `SitTextView`
+ *
+ * Gets the `PangoContext` that is used for rendering RTL directed
+ * text layouts.
+ *
+ * The context may be replaced when CSS changes occur.
+ *
+ * Returns: (transfer none): a `PangoContext`
+ *
+ * Since: 4.4
+ */
+PangoContext *
+sit_text_view_get_rtl_context (SitTextView *text_view)
+{
+  g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), NULL);
+
+  sit_text_view_ensure_layout (text_view);
+
+  return text_view->priv->layout->rtl_context;
+}
+
+SitEventController *
+sit_text_view_get_key_controller (SitTextView *text_view)
+{
+  return text_view->priv->key_controller;
+}
+
+static double
+quantize_value (SitAdjustment *adjustment,
+                SitWidget     *widget)
+{
+  SitNative *native;
+  GdkSurface *surface;
+  double inv_scale;
+
+  g_assert (SIT_IS_ADJUSTMENT (adjustment));
+  g_assert (SIT_IS_WIDGET (widget));
+
+  if (!(native = sit_widget_get_native (widget)) ||
+      !(surface = sit_native_get_surface (native)))
+    return (int)sit_adjustment_get_value (adjustment);
+
+  inv_scale = 1. / gdk_surface_get_scale (surface);
+
+  return round (sit_adjustment_get_value (adjustment) / inv_scale) * inv_scale;
+}
+
+/* {{{ SitAccessibleText implementation */
+
+static GBytes *
+sit_text_view_accessible_text_get_contents (SitAccessibleText *self,
+                                            unsigned int       start,
+                                            unsigned int       end)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (self));
+  SitTextIter start_iter, end_iter;
+  char *string;
+
+  sit_text_buffer_get_iter_at_offset (buffer, &start_iter, start);
+  sit_text_buffer_get_iter_at_offset (buffer, &end_iter, end == G_MAXUINT ? -1 : end);
+
+  string = sit_text_buffer_get_text (buffer, &start_iter, &end_iter, FALSE);
+
+  return g_bytes_new_take (string, strlen (string) + 1);
+}
+
+static GBytes *
+sit_text_view_accessible_text_get_contents_at (SitAccessibleText            *self,
+                                               unsigned int                  offset,
+                                               SitAccessibleTextGranularity  granularity,
+                                               unsigned int                 *start,
+                                               unsigned int                 *end)
+{
+  SitTextViewPrivate *priv = SIT_TEXT_VIEW (self)->priv;
+  SitTextLayout *text_layout = priv->layout;
+  SitTextBuffer *text_buffer;
+  SitTextIter iter;
+  SitTextLine *line;
+  PangoLayout *line_layout;
+  char *string;
+  unsigned int line_start, line_end, line_offset;
+
+  text_buffer = sit_text_layout_get_buffer (text_layout);
+
+  sit_text_buffer_get_iter_at_offset (text_buffer, &iter, offset);
+  line = _sit_text_iter_get_text_line (&iter);
+  line_offset = sit_text_iter_get_offset (&iter) - sit_text_iter_get_line_offset (&iter);
+
+  line_layout = sit_text_layout_get_line_display (text_layout, line, FALSE)->layout;
+  string = sit_pango_get_string_at (line_layout, offset - line_offset, granularity, &line_start, &line_end);
+
+  if (start != NULL)
+    *start = line_offset + line_start;
+  if (end != NULL)
+    *end = line_offset + line_end;
+
+  return g_bytes_new_take (string, strlen (string));
+}
+
+static unsigned int
+sit_text_view_accessible_text_get_caret_position (SitAccessibleText *self)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (self));
+  SitTextMark *insert;
+  SitTextIter iter;
+
+  insert = sit_text_buffer_get_insert (buffer);
+  sit_text_buffer_get_iter_at_mark (buffer, &iter, insert);
+
+  return sit_text_iter_get_offset (&iter);
+}
+
+static gboolean
+sit_text_view_accessible_text_get_selection (SitAccessibleText       *self,
+                                             gsize                   *n_ranges,
+                                             SitAccessibleTextRange **ranges)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (self));
+  SitTextIter start_iter, end_iter;
+  int start, end;
+
+   if (!sit_text_buffer_get_selection_bounds (buffer, &start_iter, &end_iter))
+     {
+       *n_ranges = 0;
+       return FALSE;
+     }
+
+  start = sit_text_iter_get_offset (&start_iter);
+  end = sit_text_iter_get_offset (&end_iter);
+
+  *n_ranges = 1;
+
+  *ranges = g_new (SitAccessibleTextRange, 1);
+  (*ranges)[0].start = start;
+  (*ranges)[0].length = end - start;
+
+  return TRUE;
+}
+
+static gboolean
+sit_text_view_accessible_text_get_attributes (SitAccessibleText        *self,
+                                              unsigned int              offset,
+                                              gsize                    *n_ranges,
+                                              SitAccessibleTextRange  **ranges,
+                                              char                   ***attribute_names,
+                                              char                   ***attribute_values)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (self));
+  GHashTable *attrs = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  GHashTableIter iter;
+  gpointer key, value;
+  guint n_attrs, i;
+  int start, end;
+
+  sit_text_buffer_add_run_attributes (buffer, offset, attrs, &start, &end);
+
+  n_attrs = g_hash_table_size (attrs);
+  if (n_attrs == 0)
+    {
+      g_hash_table_unref (attrs);
+      *n_ranges = 0;
+      *ranges = NULL;
+      *attribute_names = NULL;
+      *attribute_values = NULL;
+      return FALSE;
+    }
+
+  *n_ranges = n_attrs;
+  *ranges = g_new (SitAccessibleTextRange, n_attrs);
+  *attribute_names = g_new (char *, n_attrs + 1);
+  *attribute_values = g_new (char *, n_attrs + 1);
+
+  i = 0;
+  g_hash_table_iter_init (&iter, attrs);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    {
+      ((*ranges)[i]).start = start;
+      ((*ranges)[i]).length = end - start;
+
+      (*attribute_names)[i] = g_strdup (key);
+      (*attribute_values)[i] = g_strdup (value);
+
+      i += 1;
+    }
+
+  (*attribute_names)[n_attrs] = NULL;
+  (*attribute_values)[n_attrs] = NULL;
+
+  return TRUE;
+}
+
+void
+sit_text_view_add_default_attributes (SitTextView *view,
+                                      GHashTable  *attributes)
+{
+  SitTextAttributes *text_attrs;
+  PangoFontDescription *font;
+
+  text_attrs = sit_text_view_get_default_attributes (view);
+
+  font = text_attrs->font;
+
+  if (font)
+    {
+      char **names, **values;
+
+      sit_pango_get_font_attributes (font, &names, &values);
+
+      for (unsigned i = 0; names[i] != NULL; i++)
+        g_hash_table_insert (attributes,
+                             g_steal_pointer (&names[i]),
+                             g_steal_pointer (&values[i]));
+
+      g_free (names);
+      g_free (values);
+    }
+
+#define ADD_STR_ATTR(ht,name,value) \
+  g_hash_table_insert ((ht), g_strdup ((name)), g_strdup ((value)))
+
+#define ADD_BOOL_ATTR(ht,name,value) \
+  g_hash_table_insert ((ht), g_strdup ((name)), (value) ? g_strdup ("true") : g_strdup ("false"))
+
+#define ADD_COLOR_ATTR(ht,name,color) G_STMT_START { \
+  char *__value = g_strdup_printf ("%u,%u,%u", \
+                                   (guint) ((color)->red * 65535), \
+                                   (guint) ((color)->green * 65535), \
+                                   (guint) ((color)->blue * 65535)); \
+  g_hash_table_insert (ht, g_strdup (name), __value); \
+} G_STMT_END
+
+#define ADD_FLOAT_ATTR(ht,name,value) G_STMT_START { \
+  char *__value = g_strdup_printf ("%g", (value)); \
+  g_hash_table_insert (ht, g_strdup (name), __value); \
+} G_STMT_END
+
+#define ADD_INT_ATTR(ht,name,value) G_STMT_START { \
+  char *__value = g_strdup_printf ("%i", (value)); \
+  g_hash_table_insert (ht, g_strdup (name), __value); \
+} G_STMT_END
+
+  ADD_STR_ATTR (attributes, "justification", sit_justification_to_string (text_attrs->justification));
+  ADD_STR_ATTR (attributes, "direction", sit_text_direction_to_string (text_attrs->direction));
+  ADD_STR_ATTR (attributes, "wrap-mode", sit_wrap_mode_to_string (text_attrs->wrap_mode));
+  ADD_STR_ATTR (attributes, "underline", pango_underline_to_string (text_attrs->appearance.underline));
+
+  ADD_BOOL_ATTR (attributes, "editable", text_attrs->editable);
+  ADD_BOOL_ATTR (attributes, "invisible", text_attrs->invisible);
+  ADD_BOOL_ATTR (attributes, "bg-full-height", text_attrs->bg_full_height);
+  ADD_BOOL_ATTR (attributes, "strikethrough", text_attrs->appearance.strikethrough);
+
+  ADD_COLOR_ATTR (attributes, "bg-color", text_attrs->appearance.bg_rgba);
+  ADD_COLOR_ATTR (attributes, "fg-color", text_attrs->appearance.fg_rgba);
+
+  ADD_FLOAT_ATTR (attributes, "scale", text_attrs->font_scale);
+
+  ADD_STR_ATTR (attributes, "language", (const char *) text_attrs->language);
+
+  ADD_INT_ATTR (attributes, "rise", text_attrs->appearance.rise);
+  ADD_INT_ATTR (attributes, "pixels-inside-wrap", text_attrs->pixels_inside_wrap);
+  ADD_INT_ATTR (attributes, "pixels-below-lines", text_attrs->pixels_below_lines);
+  ADD_INT_ATTR (attributes, "pixels-above-lines", text_attrs->pixels_above_lines);
+  ADD_INT_ATTR (attributes, "indent", text_attrs->indent);
+  ADD_INT_ATTR (attributes, "left-margin", text_attrs->left_margin);
+  ADD_INT_ATTR (attributes, "right-margin", text_attrs->right_margin);
+
+#undef ADD_STR_ATTR
+#undef ADD_BOOL_ATTR
+#undef ADD_COLOR_ATTR
+#undef ADD_FLOAT_ATTR
+#undef ADD_INT_ATTR
+
+  sit_text_attributes_unref (text_attrs);
+}
+
+/*< private >
+ * sit_text_view_get_attributes_run:
+ * @self: a text view
+ * @offset: the offset, in characters
+ * @include_defaults: whether the default attributes should be included
+ * @start: (out): the beginning of the run, in characters
+ * @end: (out): the end of the run, in characters
+ *
+ * Retrieves the text attributes at the given offset.
+ *
+ * The serialization format is private to GTK, but conforms to the AT-SPI
+ * text attributes for default attribute names.
+ *
+ * Returns: (transfer full) (element-type utf8,utf8): a dictionary of
+ *   text attributes
+ */
+GHashTable *
+sit_text_view_get_attributes_run (SitTextView *self,
+                                  int          offset,
+                                  gboolean     include_defaults,
+                                  int         *start,
+                                  int         *end)
+{
+  SitTextBuffer *buffer = sit_text_view_get_buffer (self);
+  GHashTable *attrs = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+
+  if (include_defaults)
+    sit_text_view_add_default_attributes (self, attrs);
+
+  sit_text_buffer_add_run_attributes (buffer, offset, attrs, start, end);
+
+  return attrs;
+}
+
+static void
+sit_text_view_accessible_text_get_default_attributes (SitAccessibleText   *self,
+                                                      char              ***attribute_names,
+                                                      char              ***attribute_values)
+{
+  GHashTable *attrs = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
+  GHashTableIter iter;
+  gpointer key, value;
+  guint n_attrs, i;
+
+  sit_text_view_add_default_attributes (SIT_TEXT_VIEW (self), attrs);
+
+  n_attrs = g_hash_table_size (attrs);
+  if (n_attrs == 0)
+    {
+      g_hash_table_unref (attrs);
+      *attribute_names = NULL;
+      *attribute_values = NULL;
+      return;
+    }
+
+  *attribute_names = g_new (char *, n_attrs + 1);
+  *attribute_values = g_new (char *, n_attrs + 1);
+
+  i = 0;
+  g_hash_table_iter_init (&iter, attrs);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    {
+      (*attribute_names)[i] = g_strdup (key);
+      (*attribute_values)[i] = g_strdup (value);
+
+      i += 1;
+    }
+
+  (*attribute_names)[n_attrs] = NULL;
+  (*attribute_values)[n_attrs] = NULL;
+
+  g_hash_table_unref (attrs);
+}
+
+static gboolean
+sit_text_view_accessible_text_get_extents (SitAccessibleText *self,
+                                           unsigned int       start,
+                                           unsigned int       end,
+                                           graphene_rect_t   *extents)
+{
+  SitTextBuffer *buffer;
+  SitTextIter start_iter, end_iter;
+  cairo_region_t *region;
+  GdkRectangle rect;
+
+  buffer = get_buffer (SIT_TEXT_VIEW (self));
+  sit_text_buffer_get_iter_at_offset (buffer, &start_iter, start);
+  sit_text_buffer_get_iter_at_offset (buffer, &end_iter, end);
+
+  region = cairo_region_create ();
+  do
+    {
+      sit_text_view_get_iter_location (SIT_TEXT_VIEW (self), &start_iter, &rect);
+      cairo_region_union_rectangle (region, &rect);
+
+      sit_text_iter_forward_to_line_end (&start_iter);
+      sit_text_iter_order (&start_iter, &end_iter);
+
+      sit_text_view_get_iter_location (SIT_TEXT_VIEW (self), &end_iter, &rect);
+      cairo_region_union_rectangle (region, &rect);
+
+      sit_text_iter_forward_line (&start_iter);
+    }
+  while (sit_text_iter_compare (&start_iter, &end_iter) < 0);
+
+  cairo_region_get_extents (region, &rect);
+  cairo_region_destroy (region);
+
+  sit_text_view_buffer_to_window_coords (SIT_TEXT_VIEW (self),
+                                         SIT_TEXT_WINDOW_TEXT,
+                                         rect.x, rect.y,
+                                         &rect.x, &rect.y);
+  _text_window_to_widget_coords (SIT_TEXT_VIEW (self), &rect.x, &rect.y);
+
+  extents->origin.x = rect.x;
+  extents->origin.y = rect.y;
+  extents->size.width = rect.width;
+  extents->size.height = rect.height;
+
+  return TRUE;
+}
+
+static gboolean
+sit_text_view_accessible_text_get_offset (SitAccessibleText      *self,
+                                          const graphene_point_t *point,
+                                          unsigned int           *offset)
+{
+  SitTextView *text_view = SIT_TEXT_VIEW (self);
+  int x, y;
+  SitTextIter iter;
+
+  x = point->x;
+  y = point->y;
+
+  _widget_to_text_surface_coords (text_view, &x, &y);
+  sit_text_view_window_to_buffer_coords (text_view, SIT_TEXT_WINDOW_TEXT, x, y, &x, &y);
+
+  if (!sit_text_view_get_iter_at_location (text_view, &iter, x, y))
+    return FALSE;
+
+  *offset = sit_text_iter_get_offset (&iter);
+
+  return TRUE;
+}
+
+static gboolean
+sit_text_view_accessible_text_set_caret_position (SitAccessibleText *self,
+                                                  unsigned int       offset)
+{
+  SitTextBuffer *buffer;
+  SitTextIter iter;
+
+  buffer = get_buffer (SIT_TEXT_VIEW (self));
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, offset);
+
+  sit_text_buffer_place_cursor (buffer, &iter);
+  return TRUE;
+}
+
+static gboolean
+sit_text_view_accessible_text_set_selection (SitAccessibleText      *self,
+                                             gsize                   i,
+                                             SitAccessibleTextRange *range)
+{
+  SitTextBuffer *buffer;
+  SitTextIter start, end;
+
+  buffer = get_buffer (SIT_TEXT_VIEW (self));
+
+  if (i != 0)
+    return FALSE;
+
+  sit_text_buffer_get_iter_at_offset (buffer, &start, range->start);
+  sit_text_buffer_get_iter_at_offset (buffer, &end, range->start + range->length);
+
+  sit_text_buffer_select_range (buffer, &start, &end);
+  return TRUE;
+}
+
+static void
+sit_text_view_accessible_text_init (SitAccessibleTextInterface *iface)
+{
+  iface->get_contents = sit_text_view_accessible_text_get_contents;
+  iface->get_contents_at = sit_text_view_accessible_text_get_contents_at;
+  iface->get_caret_position = sit_text_view_accessible_text_get_caret_position;
+  iface->get_selection = sit_text_view_accessible_text_get_selection;
+  iface->get_attributes = sit_text_view_accessible_text_get_attributes;
+  iface->get_default_attributes = sit_text_view_accessible_text_get_default_attributes;
+  iface->get_extents = sit_text_view_accessible_text_get_extents;
+  iface->get_offset = sit_text_view_accessible_text_get_offset;
+  iface->set_caret_position = sit_text_view_accessible_text_set_caret_position;
+  iface->set_selection = sit_text_view_accessible_text_set_selection;
+}
+
+/* }}} */
+
+/* vim:set foldmethod=marker: */

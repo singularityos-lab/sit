@@ -8,10 +8,10 @@ from pathlib import PurePath
 
 
 stylesheets = [
-    'gtk/theme/Default/Default-light.css',
-    'gtk/theme/Default/Default-dark.css',
-    'gtk/theme/Default/Default-hc.css',
-    'gtk/theme/Default/Default-hc-dark.css',
+    'sit/theme/Default/Default-light.css',
+    'sit/theme/Default/Default-dark.css',
+    'sit/theme/Default/Default-hc.css',
+    'sit/theme/Default/Default-hc-dark.css',
 ]
 
 references = [

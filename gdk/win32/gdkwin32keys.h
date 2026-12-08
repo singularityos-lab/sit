@@ -17,7 +17,7 @@
 
 #pragma once
 
-#if !defined (__GDKWIN32_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKWIN32_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/gdkwin32.h> can be included directly."
 #endif
 
@@ -44,7 +44,7 @@ typedef enum
   GDK_WIN32_KEYMAP_MATCH_EXACT
 } GdkWin32KeymapMatch;
 
-#ifdef GTK_COMPILATION
+#ifdef SIT_COMPILATION
 typedef struct _GdkWin32Keymap GdkWin32Keymap;
 #else
 typedef GdkKeymap GdkWin32Keymap;

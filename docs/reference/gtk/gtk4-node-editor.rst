@@ -45,7 +45,7 @@ OPTIONS
 ENVIRONMENT
 -----------
 
-``GTK_SOURCE_DIR``
+``SIT_SOURCE_DIR``
 
   can be set to point to the location where the GTK sources reside, so that
   testcases can be saved to the right location. If unsed, `gtk4-node-editor``

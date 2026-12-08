@@ -1,6 +1,6 @@
 /* -*- mode: C; c-basic-offset: 2; indent-tabs-mode: nil; -*- */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "frame-stats.h"
 
@@ -41,38 +41,38 @@ data_table_item_new (int data)
 
 
 static void
-set_adjustment_to_fraction (GtkAdjustment *adjustment,
+set_adjustment_to_fraction (SitAdjustment *adjustment,
                             double         fraction)
 {
-  double upper = gtk_adjustment_get_upper (adjustment);
-  double lower = gtk_adjustment_get_lower (adjustment);
-  double page_size = gtk_adjustment_get_page_size (adjustment);
+  double upper = sit_adjustment_get_upper (adjustment);
+  double lower = sit_adjustment_get_lower (adjustment);
+  double page_size = sit_adjustment_get_page_size (adjustment);
 
-  gtk_adjustment_set_value (adjustment,
+  sit_adjustment_set_value (adjustment,
                             (1 - fraction) * lower +
                             fraction * (upper - page_size));
 }
 
 static void
-move_adjustment_by_pages (GtkAdjustment *adjustment,
+move_adjustment_by_pages (SitAdjustment *adjustment,
                           double         n_pages)
 {
-  double page_size = gtk_adjustment_get_page_size (adjustment);
-  double value = gtk_adjustment_get_value (adjustment);
+  double page_size = sit_adjustment_get_page_size (adjustment);
+  double value = sit_adjustment_get_value (adjustment);
 
   value += page_size * n_pages;
   /* the adjustment will clamp properly */
-  gtk_adjustment_set_value (adjustment, value);
+  sit_adjustment_set_value (adjustment, value);
 }
 
 static gboolean
-scroll_column_view (GtkWidget     *column_view,
+scroll_column_view (SitWidget     *column_view,
                     GdkFrameClock *frame_clock,
                     gpointer       user_data)
 {
-  GtkAdjustment *vadjustment;
+  SitAdjustment *vadjustment;
 
-  vadjustment = gtk_scrollable_get_vadjustment (GTK_SCROLLABLE (column_view));
+  vadjustment = sit_scrollable_get_vadjustment (SIT_SCROLLABLE (column_view));
 
   if (scroll_pages == 0.0)
     set_adjustment_to_fraction (vadjustment, g_random_double ());
@@ -93,45 +93,45 @@ enum WidgetType
 static enum WidgetType widget_type = WIDGET_TYPE_INSCRIPTION;
 
 static void
-setup (GtkSignalListItemFactory *factory,
+setup (SitSignalListItemFactory *factory,
        GObject                  *listitem)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
 
   switch (widget_type)
     {
     case WIDGET_TYPE_NONE:
       /* It's actually a box, just to request size similar to labels. */
-      widget = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_widget_set_size_request (widget, 50, 18);
+      widget = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_widget_set_size_request (widget, 50, 18);
       break;
     case WIDGET_TYPE_LABEL:
-      widget = gtk_label_new ("");
+      widget = sit_label_new ("");
       break;
     case WIDGET_TYPE_TEXT:
-      widget = gtk_text_new ();
+      widget = sit_text_new ();
       break;
     case WIDGET_TYPE_INSCRIPTION:
-      widget = gtk_inscription_new ("");
-      gtk_inscription_set_min_chars (GTK_INSCRIPTION (widget), 6);
+      widget = sit_inscription_new ("");
+      sit_inscription_set_min_chars (SIT_INSCRIPTION (widget), 6);
       break;
     default:
       g_assert_not_reached ();
     }
 
-  gtk_list_item_set_child (GTK_LIST_ITEM (listitem), widget);
+  sit_list_item_set_child (SIT_LIST_ITEM (listitem), widget);
 }
 
 static void
-bind (GtkSignalListItemFactory *factory,
+bind (SitSignalListItemFactory *factory,
       GObject                  *listitem,
       gpointer                  name)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
   GObject *item;
 
-  widget = gtk_list_item_get_child (GTK_LIST_ITEM (listitem));
-  item = gtk_list_item_get_item (GTK_LIST_ITEM (listitem));
+  widget = sit_list_item_get_child (SIT_LIST_ITEM (listitem));
+  item = sit_list_item_get_item (SIT_LIST_ITEM (listitem));
 
   char buffer[16] = { 0, };
   g_snprintf (buffer,
@@ -145,13 +145,13 @@ bind (GtkSignalListItemFactory *factory,
     case WIDGET_TYPE_NONE:
       break;
     case WIDGET_TYPE_LABEL:
-      gtk_label_set_label (GTK_LABEL (widget), buffer);
+      sit_label_set_label (SIT_LABEL (widget), buffer);
       break;
     case WIDGET_TYPE_TEXT:
-      gtk_editable_set_text (GTK_EDITABLE (widget), buffer);
+      sit_editable_set_text (SIT_EDITABLE (widget), buffer);
       break;
     case WIDGET_TYPE_INSCRIPTION:
-      gtk_inscription_set_text (GTK_INSCRIPTION (widget), buffer);
+      sit_inscription_set_text (SIT_INSCRIPTION (widget), buffer);
       break;
     default:
       g_assert_not_reached ();
@@ -233,7 +233,7 @@ static GOptionEntry options[] = {
 };
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -246,12 +246,12 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *scrolled_window;
+  SitWidget *window;
+  SitWidget *scrolled_window;
   GListStore *store;
   int i;
-  GtkMultiSelection *multi_selection;
-  GtkWidget *column_view;
+  SitMultiSelection *multi_selection;
+  SitWidget *column_view;
   GError *error = NULL;
   gboolean done = FALSE;
 
@@ -265,14 +265,14 @@ main (int argc, char **argv)
       return 1;
     }
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  frame_stats_ensure (GTK_WINDOW (window));
-  gtk_window_set_default_size (GTK_WINDOW (window), 1700, 900);
+  window = sit_window_new ();
+  frame_stats_ensure (SIT_WINDOW (window));
+  sit_window_set_default_size (SIT_WINDOW (window), 1700, 900);
 
-  scrolled_window = gtk_scrolled_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), scrolled_window);
+  scrolled_window = sit_scrolled_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), scrolled_window);
 
   store = g_list_store_new (DATA_TABLE_TYPE_ITEM);
   for (i = 0; i < 10000; ++i)
@@ -282,37 +282,37 @@ main (int argc, char **argv)
       g_object_unref (item);
     }
 
-  multi_selection = gtk_multi_selection_new (G_LIST_MODEL (store));
-  column_view = gtk_column_view_new (GTK_SELECTION_MODEL (multi_selection));
+  multi_selection = sit_multi_selection_new (G_LIST_MODEL (store));
+  column_view = sit_column_view_new (SIT_SELECTION_MODEL (multi_selection));
 
-  gtk_column_view_set_show_column_separators (GTK_COLUMN_VIEW (column_view), TRUE);
-  gtk_column_view_set_show_row_separators (GTK_COLUMN_VIEW (column_view), TRUE);
-  gtk_widget_add_css_class (column_view, "data-table");
+  sit_column_view_set_show_column_separators (SIT_COLUMN_VIEW (column_view), TRUE);
+  sit_column_view_set_show_row_separators (SIT_COLUMN_VIEW (column_view), TRUE);
+  sit_widget_add_css_class (column_view, "data-table");
 
   for (i = 0; i < MIN (n_columns, 127 - 65); ++i)
     {
       const char name[] = { 'A' + i, '\0' };
 
-      GtkListItemFactory *factory = gtk_signal_list_item_factory_new ();
+      SitListItemFactory *factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup), NULL);
       g_signal_connect (factory, "bind", G_CALLBACK (bind), GINT_TO_POINTER (name[0]));
 
-      gtk_column_view_append_column (GTK_COLUMN_VIEW (column_view),
-                                     gtk_column_view_column_new (name, factory));
+      sit_column_view_append_column (SIT_COLUMN_VIEW (column_view),
+                                     sit_column_view_column_new (name, factory));
     }
 
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled_window),
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled_window),
                                  column_view);
 
   if (!no_auto_scroll)
     {
-      gtk_widget_add_tick_callback (column_view,
+      sit_widget_add_tick_callback (column_view,
                                     scroll_column_view,
                                     NULL,
                                     NULL);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_signal_connect (window, "destroy",
                     G_CALLBACK (quit_cb), &done);
 

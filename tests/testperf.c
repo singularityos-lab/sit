@@ -82,8 +82,8 @@ main (int argc, char *argv[])
       launcher = g_subprocess_launcher_new (0);
       g_subprocess_launcher_take_fd (launcher, fd, fd);
       g_snprintf (fd_str, sizeof (fd_str), "%d", fd);
-      g_subprocess_launcher_setenv (launcher, "GTK_TRACE_FD", fd_str, TRUE);
-      g_subprocess_launcher_setenv (launcher, "GTK_DEBUG_AUTO_QUIT", "1", TRUE);
+      g_subprocess_launcher_setenv (launcher, "SIT_TRACE_FD", fd_str, TRUE);
+      g_subprocess_launcher_setenv (launcher, "SIT_DEBUG_AUTO_QUIT", "1", TRUE);
 
       subprocess = g_subprocess_launcher_spawnv (launcher, (const char *const *)argv + 1, &error);
       if (error)

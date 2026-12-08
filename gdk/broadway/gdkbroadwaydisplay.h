@@ -17,7 +17,7 @@
 
 #pragma once
 
-#if !defined (__GDKBROADWAY_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKBROADWAY_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/broadway/gdkbroadway.h> can be included directly."
 #endif
 
@@ -25,7 +25,7 @@
 
 G_BEGIN_DECLS
 
-#ifdef GTK_COMPILATION
+#ifdef SIT_COMPILATION
 typedef struct _GdkBroadwayDisplay GdkBroadwayDisplay;
 #else
 typedef GdkDisplay GdkBroadwayDisplay;

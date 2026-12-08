@@ -47,6 +47,7 @@
 #include <gdk/wayland/xdg-toplevel-icon-v1-client-protocol.h>
 #include <gdk/wayland/xx-session-management-v1-client-protocol.h>
 #include <gdk/wayland/singularity-blur-unstable-v1-client-protocol.h>
+#include <gdk/wayland/wlr-layer-shell-unstable-v1-client-protocol.h>
 
 #include <glib.h>
 #include <gdk/gdkkeys.h>
@@ -170,6 +171,9 @@ struct _GdkWaylandDisplay
 
   struct zsingularity_blur_manager_v1 *background_effect_manager;
   uint32_t background_effect_manager_id;
+
+  struct zwlr_layer_shell_v1 *layer_shell;
+  uint32_t layer_shell_id;
 };
 
 struct _GdkWaylandDisplayClass

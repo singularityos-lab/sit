@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppWindow" parent="GtkApplicationWindow">
+  <template class="ExampleAppWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Example Application</property>
     <property name="default-width">600</property>
     <property name="default-height">400</property>
     <child type="titlebar">
-      <object class="GtkHeaderBar" id="header">
+      <object class="SitHeaderBar" id="header">
         <child type="title">
-          <object class="GtkStackSwitcher" id="tabs">
+          <object class="SitStackSwitcher" id="tabs">
             <property name="stack">stack</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkMenuButton" id="gears">
+          <object class="SitMenuButton" id="gears">
             <property name="direction">none</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkToggleButton" id="search">
+          <object class="SitToggleButton" id="search">
             <property name="sensitive">0</property>
             <property name="icon-name">edit-find-symbolic</property>
           </object>
@@ -25,19 +25,19 @@
       </object>
     </child>
     <child>
-      <object class="GtkBox" id="content_box">
+      <object class="SitBox" id="content_box">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkSearchBar" id="searchbar">
+          <object class="SitSearchBar" id="searchbar">
             <child>
-              <object class="GtkSearchEntry" id="searchentry">
+              <object class="SitSearchEntry" id="searchentry">
                 <signal name="search-changed" handler="search_text_changed"/>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="SitStack" id="stack">
             <signal name="notify::visible-child" handler="visible_child_changed"/>
           </object>
         </child>

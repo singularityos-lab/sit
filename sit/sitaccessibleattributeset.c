@@ -1,0 +1,281 @@
+/* sitaccessibleattributeset.c: Accessible attribute content
+ *
+ * Copyright 2020  GNOME Foundation
+ *
+ * SPDX-License-Identifier: LGPL-2.1-or-later
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library; if not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "config.h"
+
+#include "sitaccessibleattributesetprivate.h"
+
+#include "sitbitmaskprivate.h"
+#include "sitenums.h"
+
+struct _SitAccessibleAttributeSet
+{
+  gsize n_attributes;
+
+  SitAccessibleAttributeNameFunc name_func;
+  SitAccessibleAttributeDefaultFunc default_func;
+
+  SitBitmask *attributes_set;
+
+  SitAccessibleValue **attribute_values;
+};
+
+static SitAccessibleAttributeSet *
+sit_accessible_attribute_set_init (SitAccessibleAttributeSet          *self,
+                                   gsize                               n_attributes,
+                                   SitAccessibleAttributeNameFunc      name_func,
+                                   SitAccessibleAttributeDefaultFunc   default_func)
+{
+  self->n_attributes = n_attributes;
+  self->name_func = name_func;
+  self->default_func = default_func;
+  self->attribute_values = g_new (SitAccessibleValue *, n_attributes);
+  self->attributes_set = _sit_bitmask_new ();
+
+  /* Initialize all attribute values, so we can always get the full attribute */
+  for (int i = 0; i < self->n_attributes; i++)
+    self->attribute_values[i] = (* self->default_func) (i);
+
+  return self;
+}
+
+SitAccessibleAttributeSet *
+sit_accessible_attribute_set_new (gsize                               n_attributes,
+                                  SitAccessibleAttributeNameFunc      name_func,
+                                  SitAccessibleAttributeDefaultFunc   default_func)
+{
+  SitAccessibleAttributeSet *set = g_rc_box_new0 (SitAccessibleAttributeSet);
+
+  return sit_accessible_attribute_set_init (set, n_attributes, name_func, default_func);
+}
+
+SitAccessibleAttributeSet *
+sit_accessible_attribute_set_ref (SitAccessibleAttributeSet *self)
+{
+  g_return_val_if_fail (self != NULL, NULL);
+
+  return g_rc_box_acquire (self);
+}
+
+static void
+sit_accessible_attribute_set_free (gpointer data)
+{
+  SitAccessibleAttributeSet *self = data;
+
+  for (int i = 0; i < self->n_attributes; i++)
+    {
+      if (self->attribute_values[i] != NULL)
+        sit_accessible_value_unref (self->attribute_values[i]);
+    }
+
+  g_free (self->attribute_values);
+
+  _sit_bitmask_free (self->attributes_set);
+}
+
+void
+sit_accessible_attribute_set_unref (SitAccessibleAttributeSet *self)
+{
+  g_rc_box_release_full (self, sit_accessible_attribute_set_free);
+}
+
+/*< private >
+ * sit_accessible_attribute_set_add:
+ * @self: a `SitAccessibleAttributeSet`
+ * @attribute: the attribute to set
+ * @value: (nullable): a `SitAccessibleValue`
+ *
+ * Adds @attribute to the attributes set, and sets its value.
+ *
+ * If @value is %NULL, the @attribute is reset to its default value.
+ *
+ * If you want to remove @attribute from the set, use sit_accessible_attribute_set_remove()
+ * instead.
+ *
+ * Returns: %TRUE if the set was modified, and %FALSE otherwise
+ */
+gboolean
+sit_accessible_attribute_set_add (SitAccessibleAttributeSet *self,
+                                  int                        attribute,
+                                  SitAccessibleValue        *value)
+{
+  g_return_val_if_fail (attribute >= 0 && attribute < self->n_attributes, FALSE);
+
+  if (value != NULL)
+    {
+      if (sit_accessible_value_equal (value, self->attribute_values[attribute]))
+        {
+          if (!_sit_bitmask_get (self->attributes_set, attribute))
+            {
+              self->attributes_set = _sit_bitmask_set (self->attributes_set, attribute, TRUE);
+              return TRUE;
+            }
+          else
+            return FALSE;
+        }
+    }
+  else
+    {
+      if (!_sit_bitmask_get (self->attributes_set, attribute))
+        return FALSE;
+    }
+
+  g_clear_pointer (&(self->attribute_values[attribute]), sit_accessible_value_unref);
+
+  if (value != NULL)
+    self->attribute_values[attribute] = sit_accessible_value_ref (value);
+  else
+    self->attribute_values[attribute] = (* self->default_func) (attribute);
+
+  self->attributes_set = _sit_bitmask_set (self->attributes_set, attribute, TRUE);
+
+  return TRUE;
+}
+
+/*< private >
+ * sit_accessible_attribute_set_remove:
+ * @self: a `SitAccessibleAttributeSet`
+ * @attribute: the attribute to be removed
+ *
+ * Resets the @attribute in the given `SitAccessibleAttributeSet`
+ * to its default value.
+ *
+ * Returns: %TRUE if the set was modified, and %FALSE otherwise
+ */
+gboolean
+sit_accessible_attribute_set_remove (SitAccessibleAttributeSet *self,
+                                     int                        attribute)
+{
+  g_return_val_if_fail (attribute >= 0 && attribute < self->n_attributes, FALSE);
+
+  if (!_sit_bitmask_get (self->attributes_set, attribute))
+    return FALSE;
+
+  g_clear_pointer (&(self->attribute_values[attribute]), sit_accessible_value_unref);
+
+  self->attribute_values[attribute] = (* self->default_func) (attribute);
+  self->attributes_set = _sit_bitmask_set (self->attributes_set, attribute, FALSE);
+
+  return TRUE;
+}
+
+gboolean
+sit_accessible_attribute_set_contains (SitAccessibleAttributeSet *self,
+                                       int                        attribute)
+ {
+  g_return_val_if_fail (attribute >= 0 && attribute < self->n_attributes, FALSE);
+
+  return _sit_bitmask_get (self->attributes_set, attribute);
+}
+
+/*< private >
+ * sit_accessible_attribute_set_get_value:
+ * @self: a `SitAccessibleAttributeSet`
+ * @attribute: the attribute to retrieve
+ *
+ * Retrieves the value of the given @attribute in the set.
+ *
+ * Returns: (transfer none): the value for the attribute
+ */
+SitAccessibleValue *
+sit_accessible_attribute_set_get_value (SitAccessibleAttributeSet *self,
+                                        int                        attribute)
+{
+  g_return_val_if_fail (attribute >= 0 && attribute < self->n_attributes, NULL);
+
+  return self->attribute_values[attribute];
+}
+
+gsize
+sit_accessible_attribute_set_get_length (SitAccessibleAttributeSet *self)
+{
+  return self->n_attributes;
+}
+
+guint
+sit_accessible_attribute_set_get_changed (SitAccessibleAttributeSet *self)
+{
+  guint changed = 0;
+
+  for (gsize i = 0; i < self->n_attributes; i++)
+    {
+      if (sit_accessible_attribute_set_contains (self, i))
+        changed |= (1 << i);
+    }
+
+  return changed;
+}
+
+/*< private >
+ * sit_accessible_attribute_set_print:
+ * @self: a `SitAccessibleAttributeSet`
+ * @only_set: %TRUE if only the set attributes should be printed
+ * @buffer: a `GString`
+ *
+ * Prints the contents of the `SitAccessibleAttributeSet` into @buffer.
+ */
+void
+sit_accessible_attribute_set_print (SitAccessibleAttributeSet *self,
+                                    gboolean                   only_set,
+                                    GString                   *buffer)
+{
+  if (only_set && _sit_bitmask_is_empty (self->attributes_set))
+    {
+      g_string_append (buffer, "{}");
+      return;
+    }
+
+  g_string_append (buffer, "{\n");
+
+  for (gsize i = 0; i < self->n_attributes; i++)
+    {
+      if (only_set && !_sit_bitmask_get (self->attributes_set, i))
+        continue;
+
+      g_string_append (buffer, "    ");
+      g_string_append (buffer, self->name_func (i));
+      g_string_append (buffer, ": ");
+
+      sit_accessible_value_print (self->attribute_values[i], buffer);
+
+      g_string_append (buffer, ",\n");
+    }
+
+  g_string_append (buffer, "}");
+}
+
+/*< private >
+ * sit_accessible_attribute_set_to_string:
+ * @self: a `SitAccessibleAttributeSet`
+ *
+ * Prints the contents of a `SitAccessibleAttributeSet` into a string.
+ *
+ * Returns: (transfer full): a newly allocated string with the contents
+ *   of the `SitAccessibleAttributeSet`
+ */
+char *
+sit_accessible_attribute_set_to_string (SitAccessibleAttributeSet *self)
+{
+  GString *buf = g_string_new (NULL);
+
+  sit_accessible_attribute_set_print (self, TRUE, buf);
+
+  return g_string_free (buf, FALSE);
+}

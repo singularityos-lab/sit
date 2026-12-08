@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static const char *icon_names[] = {
   /*** Icons used in code or templates, sorted alphabetically ***/
@@ -74,14 +74,14 @@ static const char *icon_names[] = {
 static void
 test_icon_existence (gconstpointer icon_name)
 {
-  GtkIconTheme *icon_theme = gtk_icon_theme_get_for_display (gdk_display_get_default ());
-  GtkIconPaintable *info;
+  SitIconTheme *icon_theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
+  SitIconPaintable *info;
 
   /* Not using generic fallback and builtins here, as we explicitly want to check the
    * icon theme.
    * The icon size is randomly chosen.
    */
-  info = gtk_icon_theme_lookup_icon (icon_theme, icon_name, NULL, 16, 1, GTK_TEXT_DIR_LTR, 0);
+  info = sit_icon_theme_lookup_icon (icon_theme, icon_name, NULL, 16, 1, SIT_TEXT_DIR_LTR, 0);
   if (info == NULL)
     {
       g_test_message ("Failed to look up icon for \"%s\"", (char *) icon_name);
@@ -99,9 +99,9 @@ main (int argc, char *argv[])
   char *test_name;
   char *theme;
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
-  g_object_get (gtk_settings_get_default (), "gtk-icon-theme-name", &theme, NULL);
+  g_object_get (sit_settings_get_default (), "gtk-icon-theme-name", &theme, NULL);
   g_test_message ("Testing icon theme: %s", theme);
   g_free (theme);
 

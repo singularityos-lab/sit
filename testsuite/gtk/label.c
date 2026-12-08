@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 void
 print_attribute (PangoAttribute *attr, GString *string)
@@ -85,28 +85,28 @@ print_attr_list (PangoAttrList *attrs, GString *string)
 static void
 test_label_markup (void)
 {
-  GtkWidget *window;
-  GtkWidget *label;
+  SitWidget *window;
+  SitWidget *label;
   PangoAttrList *attrs;
   GString *str;
   const char *text;
 
-  window = gtk_window_new ();
-  label = gtk_label_new ("");
+  window = sit_window_new ();
+  label = sit_label_new ("");
 
-  gtk_window_set_child (GTK_WINDOW (window), label);
-  gtk_window_set_mnemonics_visible (GTK_WINDOW (window), TRUE);
+  sit_window_set_child (SIT_WINDOW (window), label);
+  sit_window_set_mnemonics_visible (SIT_WINDOW (window), TRUE);
 
-  gtk_label_set_use_underline (GTK_LABEL (label), TRUE);
-  gtk_label_set_use_markup (GTK_LABEL (label), TRUE);
-  gtk_label_set_label (GTK_LABEL (label), "<a href=\"test\"><span font_style=\"italic\">abc</span> _def</a>");
+  sit_label_set_use_underline (SIT_LABEL (label), TRUE);
+  sit_label_set_use_markup (SIT_LABEL (label), TRUE);
+  sit_label_set_label (SIT_LABEL (label), "<a href=\"test\"><span font_style=\"italic\">abc</span> _def</a>");
 
-  g_assert_cmpuint (gtk_label_get_mnemonic_keyval (GTK_LABEL (label)), ==, 'd');
+  g_assert_cmpuint (sit_label_get_mnemonic_keyval (SIT_LABEL (label)), ==, 'd');
 
-  text = pango_layout_get_text (gtk_label_get_layout (GTK_LABEL (label)));
+  text = pango_layout_get_text (sit_label_get_layout (SIT_LABEL (label)));
   g_assert_cmpstr (text, ==, "abc def");
 
-  attrs = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+  attrs = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
   str = g_string_new ("");
   print_attr_list (attrs, str);
 
@@ -126,12 +126,12 @@ test_label_markup (void)
     "[5,8]underline=5\n"
     "range 8 2147483647\n");
 
-  gtk_window_set_mnemonics_visible (GTK_WINDOW (window), FALSE);
+  sit_window_set_mnemonics_visible (SIT_WINDOW (window), FALSE);
 
-  text = pango_layout_get_text (gtk_label_get_layout (GTK_LABEL (label)));
+  text = pango_layout_get_text (sit_label_get_layout (SIT_LABEL (label)));
   g_assert_cmpstr (text, ==, "abc def");
 
-  attrs = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+  attrs = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
   g_string_set_size (str, 0);
   print_attr_list (attrs, str);
 
@@ -145,13 +145,13 @@ test_label_markup (void)
     "[0,7]foreground=#1b1b6a6acbcb\n"
     "range 7 2147483647\n");
 
-  gtk_window_set_mnemonics_visible (GTK_WINDOW (window), TRUE);
-  gtk_label_set_use_underline (GTK_LABEL (label), FALSE);
+  sit_window_set_mnemonics_visible (SIT_WINDOW (window), TRUE);
+  sit_label_set_use_underline (SIT_LABEL (label), FALSE);
 
-  text = pango_layout_get_text (gtk_label_get_layout (GTK_LABEL (label)));
+  text = pango_layout_get_text (sit_label_get_layout (SIT_LABEL (label)));
   g_assert_cmpstr (text, ==, "abc _def");
 
-  attrs = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+  attrs = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
   g_string_set_size (str, 0);
   print_attr_list (attrs, str);
 
@@ -167,29 +167,29 @@ test_label_markup (void)
 
   g_string_free (str, TRUE);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
 test_label_underline (void)
 {
-  GtkWidget *window;
-  GtkWidget *label;
+  SitWidget *window;
+  SitWidget *label;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
 
-  label = gtk_label_new ("");
+  label = sit_label_new ("");
 
-  gtk_window_set_child (GTK_WINDOW (window), label);
-  gtk_window_set_mnemonics_visible (GTK_WINDOW (window), TRUE);
+  sit_window_set_child (SIT_WINDOW (window), label);
+  sit_window_set_mnemonics_visible (SIT_WINDOW (window), TRUE);
 
-  gtk_label_set_use_markup (GTK_LABEL (label), FALSE);
-  gtk_label_set_use_underline (GTK_LABEL (label), TRUE);
-  gtk_label_set_label (GTK_LABEL (label), "tes_t & no markup <<");
+  sit_label_set_use_markup (SIT_LABEL (label), FALSE);
+  sit_label_set_use_underline (SIT_LABEL (label), TRUE);
+  sit_label_set_label (SIT_LABEL (label), "tes_t & no markup <<");
 
-  g_assert_cmpint (gtk_label_get_mnemonic_keyval (GTK_LABEL (label)), ==, GDK_KEY_t);
+  g_assert_cmpint (sit_label_get_mnemonic_keyval (SIT_LABEL (label)), ==, GDK_KEY_t);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 static void
@@ -210,19 +210,19 @@ test_label_parse_more (void)
     { "<span font='test_font'>test <a href='bla'>w_ith</a> bla</span>", FALSE, TRUE, "test w_ith bla", GDK_KEY_VoidSymbol },
     { "<span font='test_font'>test <a href='bla'>with</a> bla</span>", TRUE, TRUE, "test with bla", GDK_KEY_VoidSymbol },
   };
-  GtkWidget *label;
+  SitWidget *label;
 
-  label = gtk_label_new ("");
+  label = sit_label_new ("");
 
   for (int i = 0; i < G_N_ELEMENTS (tests); i++)
     {
-      gtk_label_set_use_underline (GTK_LABEL (label), tests[i].use_underline);
-      gtk_label_set_use_markup (GTK_LABEL (label), tests[i].use_markup);
-      gtk_label_set_label (GTK_LABEL (label), tests[i].input);
+      sit_label_set_use_underline (SIT_LABEL (label), tests[i].use_underline);
+      sit_label_set_use_markup (SIT_LABEL (label), tests[i].use_markup);
+      sit_label_set_label (SIT_LABEL (label), tests[i].input);
 
-      g_assert_cmpstr (gtk_label_get_label (GTK_LABEL (label)), ==, tests[i].input);
-      g_assert_cmpstr (gtk_label_get_text (GTK_LABEL (label)), ==, tests[i].text);
-      g_assert_cmpuint (gtk_label_get_mnemonic_keyval (GTK_LABEL (label)), ==, tests[i].accel);
+      g_assert_cmpstr (sit_label_get_label (SIT_LABEL (label)), ==, tests[i].input);
+      g_assert_cmpstr (sit_label_get_text (SIT_LABEL (label)), ==, tests[i].text);
+      g_assert_cmpuint (sit_label_get_mnemonic_keyval (SIT_LABEL (label)), ==, tests[i].accel);
     }
 
   g_object_ref_sink (label);
@@ -234,7 +234,7 @@ test_label_clear_attributes (void)
 {
   for (guint i = 0; i < 4; i++)
     {
-      GtkWidget *label = gtk_label_new (NULL);
+      SitWidget *label = sit_label_new (NULL);
       PangoAttrList *original;
       PangoAttrList *attrs;
       PangoAttrList *current;
@@ -242,27 +242,27 @@ test_label_clear_attributes (void)
       g_object_ref_sink (label);
       g_test_message ("markup=%u clear-with-null=%u", i & 1, (i & 2) != 0);
       if (i & 1)
-        gtk_label_set_markup (GTK_LABEL (label), "Hello <b>there</b>");
+        sit_label_set_markup (SIT_LABEL (label), "Hello <b>there</b>");
       else
-        gtk_label_set_text (GTK_LABEL (label), "Hello there");
+        sit_label_set_text (SIT_LABEL (label), "Hello there");
 
-      current = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+      current = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
       original = current ? pango_attr_list_copy (current) : pango_attr_list_new ();
 
       attrs = pango_attr_list_new ();
       pango_attr_list_insert (attrs, pango_attr_background_new (65535, 0, 0));
-      gtk_label_set_attributes (GTK_LABEL (label), attrs);
+      sit_label_set_attributes (SIT_LABEL (label), attrs);
       pango_attr_list_unref (attrs);
-      current = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+      current = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
       g_assert_nonnull (current);
       g_assert_false (pango_attr_list_equal (original, current));
 
       attrs = i & 2 ? NULL : pango_attr_list_new ();
-      gtk_label_set_attributes (GTK_LABEL (label), attrs);
+      sit_label_set_attributes (SIT_LABEL (label), attrs);
       if (attrs)
         pango_attr_list_unref (attrs);
 
-      current = pango_layout_get_attributes (gtk_label_get_layout (GTK_LABEL (label)));
+      current = pango_layout_get_attributes (sit_label_get_layout (SIT_LABEL (label)));
       attrs = current ? pango_attr_list_ref (current) : pango_attr_list_new ();
       g_assert_true (pango_attr_list_equal (original, attrs));
 
@@ -275,7 +275,7 @@ test_label_clear_attributes (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/label/markup-parse", test_label_markup);
   g_test_add_func ("/label/underline-parse", test_label_underline);

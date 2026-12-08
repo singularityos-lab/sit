@@ -24,7 +24,7 @@
 
 #pragma once
 
-#if !defined (__GDKX_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKX_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/x11/gdkx.h> can be included directly."
 #endif
 
@@ -36,7 +36,7 @@
 
 G_BEGIN_DECLS
 
-#ifdef GTK_COMPILATION
+#ifdef SIT_COMPILATION
 typedef struct _GdkX11Display GdkX11Display;
 #else
 typedef GdkDisplay GdkX11Display;

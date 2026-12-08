@@ -13,8 +13,8 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
-#include <gtk/gtkcolorutilsprivate.h>
+#include <sit/sit.h>
+#include <sit/sitcolorutilsprivate.h>
 
 static void
 test_roundtrips_rgb_hsv (void)
@@ -39,12 +39,12 @@ test_roundtrips_rgb_hsv (void)
       float r, g, b;
       float h, s, v;
 
-      gtk_hsv_to_rgb (tests[i].h, tests[i].s, tests[i].v, &r, &g, &b);
+      sit_hsv_to_rgb (tests[i].h, tests[i].s, tests[i].v, &r, &g, &b);
       g_assert_cmpfloat_with_epsilon (r, tests[i].r, EPSILON);
       g_assert_cmpfloat_with_epsilon (g, tests[i].g, EPSILON);
       g_assert_cmpfloat_with_epsilon (b, tests[i].b, EPSILON);
 
-      gtk_rgb_to_hsv (tests[i].r, tests[i].g, tests[i].b, &h, &s, &v);
+      sit_rgb_to_hsv (tests[i].r, tests[i].g, tests[i].b, &h, &s, &v);
       g_assert_cmpfloat_with_epsilon (h, tests[i].h, EPSILON);
       g_assert_cmpfloat_with_epsilon (s, tests[i].s, EPSILON);
       g_assert_cmpfloat_with_epsilon (v, tests[i].v, EPSILON);
@@ -75,12 +75,12 @@ test_roundtrips_rgb_hwb (void)
       float r, g, b;
       float hue, white, black;
 
-      gtk_hwb_to_rgb (tests[i].hue, tests[i].white, tests[i].black, &r, &g, &b);
+      sit_hwb_to_rgb (tests[i].hue, tests[i].white, tests[i].black, &r, &g, &b);
       g_assert_cmpfloat_with_epsilon (r, tests[i].r, EPSILON);
       g_assert_cmpfloat_with_epsilon (g, tests[i].g, EPSILON);
       g_assert_cmpfloat_with_epsilon (b, tests[i].b, EPSILON);
 
-      gtk_rgb_to_hwb (tests[i].r, tests[i].g, tests[i].b, &hue, &white, &black);
+      sit_rgb_to_hwb (tests[i].r, tests[i].g, tests[i].b, &hue, &white, &black);
       g_assert_cmpfloat_with_epsilon (hue, tests[i].hue, EPSILON);
       g_assert_cmpfloat_with_epsilon (white, tests[i].white, EPSILON);
       g_assert_cmpfloat_with_epsilon (black, tests[i].black, EPSILON);
@@ -111,12 +111,12 @@ test_roundtrips_rgb_oklab (void)
       float red, green, blue;
       float L, a, b;
 
-      gtk_oklab_to_rgb (tests[i].L, tests[i].a, tests[i].b, &red, &green, &blue);
+      sit_oklab_to_rgb (tests[i].L, tests[i].a, tests[i].b, &red, &green, &blue);
       g_assert_cmpfloat_with_epsilon (red, tests[i].red, EPSILON);
       g_assert_cmpfloat_with_epsilon (green, tests[i].green, EPSILON);
       g_assert_cmpfloat_with_epsilon (blue, tests[i].blue, EPSILON);
 
-      gtk_rgb_to_oklab (tests[i].red, tests[i].green, tests[i].blue, &L, &a, &b);
+      sit_rgb_to_oklab (tests[i].red, tests[i].green, tests[i].blue, &L, &a, &b);
       g_assert_cmpfloat_with_epsilon (L, tests[i].L, EPSILON);
       g_assert_cmpfloat_with_epsilon (a, tests[i].a, EPSILON);
       g_assert_cmpfloat_with_epsilon (b, tests[i].b, EPSILON);
@@ -141,7 +141,7 @@ test_roundtrips_rgb_linear_srgb (void)
     {
       float red, green, blue;
 
-      gtk_linear_srgb_to_rgb (tests[i].linear_red,
+      sit_linear_srgb_to_rgb (tests[i].linear_red,
                               tests[i].linear_green,
                               tests[i].linear_blue,
                               &red, &green, &blue);
@@ -149,7 +149,7 @@ test_roundtrips_rgb_linear_srgb (void)
       g_assert_cmpfloat_with_epsilon (green, tests[i].green, EPSILON);
       g_assert_cmpfloat_with_epsilon (blue, tests[i].blue, EPSILON);
 
-      gtk_rgb_to_linear_srgb (tests[i].red, tests[i].green, tests[i].blue,
+      sit_rgb_to_linear_srgb (tests[i].red, tests[i].green, tests[i].blue,
                               &red, &green, &blue);
       g_assert_cmpfloat_with_epsilon (red, tests[i].linear_red, EPSILON);
       g_assert_cmpfloat_with_epsilon (green, tests[i].linear_green, EPSILON);
@@ -161,7 +161,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/color/roundtrips/rgb-hsv", test_roundtrips_rgb_hsv);
   g_test_add_func ("/color/roundtrips/rgb-hwb", test_roundtrips_rgb_hwb);

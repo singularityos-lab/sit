@@ -171,7 +171,7 @@ gdk_frame_clock_class_init (GdkFrameClockClass *klass)
    *
    * Animations should be updated using [method@Gdk.FrameClock.get_frame_time].
    * Applications can connect directly to this signal, or use
-   * [gtk_widget_add_tick_callback()](../gtk4/method.Widget.add_tick_callback.html)
+   * [sit_widget_add_tick_callback()](../gtk4/method.Widget.add_tick_callback.html)
    * as a more convenient interface.
    */
   signals[UPDATE] =
@@ -209,7 +209,7 @@ gdk_frame_clock_class_init (GdkFrameClockClass *klass)
    *
    * The frame is repainted. GDK normally handles this internally and
    * emits [signal@Gdk.Surface::render] signals which are turned into
-   * [GtkWidget::snapshot](../gtk4/signal.Widget.snapshot.html) signals
+   * [SitWidget::snapshot](../gtk4/signal.Widget.snapshot.html) signals
    * by GTK.
    */
   signals[PAINT] =

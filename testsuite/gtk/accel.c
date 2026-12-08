@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <locale.h>
 
 static void
@@ -32,7 +32,7 @@ test_one_accel (const char      *accel,
   gboolean ret;
 
   accel_key = 0;
-  ret = gtk_accelerator_parse_with_keycode (accel,
+  ret = sit_accelerator_parse_with_keycode (accel,
                                             gdk_display_get_default (),
                                             &accel_key,
                                             &keycodes,
@@ -44,7 +44,7 @@ test_one_accel (const char      *accel,
       guint accel_key_2;
       GdkModifierType mods_2;
 
-      ret = gtk_accelerator_parse (accel, &accel_key_2, &mods_2);
+      ret = sit_accelerator_parse (accel, &accel_key_2, &mods_2);
       g_assert_true (ret);
       g_assert_true (accel_key == accel_key_2);
       g_assert_true (mods == mods_2);
@@ -56,18 +56,18 @@ test_one_accel (const char      *accel,
   g_assert_nonnull (keycodes);
   g_assert_true (keycodes[0] != 0);
 
-  label = gtk_accelerator_get_label_with_keycode (NULL,
+  label = sit_accelerator_get_label_with_keycode (NULL,
 						  accel_key,
 						  *keycodes,
 						  mods);
 
   g_assert_cmpstr (label, ==, exp_label);
 
-  accessible_label = gtk_accelerator_get_accessible_label (accel_key, mods);
+  accessible_label = sit_accelerator_get_accessible_label (accel_key, mods);
 
   g_assert_cmpstr (accessible_label, ==, exp_accessible_label);
 
-  name = gtk_accelerator_name_with_keycode (NULL,
+  name = sit_accelerator_name_with_keycode (NULL,
 					    accel_key,
 					    *keycodes,
 					    mods);
@@ -139,7 +139,7 @@ main (int   argc,
 {
   setlocale (LC_ALL, "en_GB.UTF-8");
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/keysyms", keysyms);
 

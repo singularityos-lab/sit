@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkAdjustment" id="size_adjustment">
+  <object class="SitAdjustment" id="size_adjustment">
     <property name="lower">7</property>
     <property name="upper">100</property>
     <property name="value">14</property>
@@ -8,7 +8,7 @@
     <property name="page_increment">10</property>
     <signal name="value-changed" handler="basic_value_changed" object="size_entry" swapped="false"/>
   </object>
-  <object class="GtkAdjustment" id="letterspacing_adjustment">
+  <object class="SitAdjustment" id="letterspacing_adjustment">
     <property name="lower">-1024</property>
     <property name="upper">8192</property>
     <property name="value">0</property>
@@ -16,7 +16,7 @@
     <property name="page_increment">512</property>
     <signal name="value-changed" handler="basic_value_changed" object="letterspacing_entry" swapped="false"/>
   </object>
-  <object class="GtkAdjustment" id="line_height_adjustment">
+  <object class="SitAdjustment" id="line_height_adjustment">
     <property name="lower">0.75</property>
     <property name="upper">2.5</property>
     <property name="value">1.0</property>
@@ -24,14 +24,14 @@
     <property name="page_increment">1</property>
     <signal name="value-changed" handler="basic_value_changed" object="line_height_entry" swapped="false"/>
   </object>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="default-width">600</property>
     <property name="default-height">500</property>
     <property name="title">Font Explorer</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="start">
-          <object class="GtkButton" id="reset">
+          <object class="SitButton" id="reset">
             <property name="receives-default">1</property>
             <property name="tooltip-text">Reset</property>
             <property name="icon-name">view-refresh-symbolic</property>
@@ -43,14 +43,14 @@
       </object>
     </property>
     <property name="child">
-      <object class="GtkBox">
+      <object class="SitBox">
         <child>
-          <object class="GtkScrolledWindow">
+          <object class="SitScrolledWindow">
             <property name="hscrollbar-policy">never</property>
             <property name="child">
-              <object class="GtkViewport">
+              <object class="SitViewport">
                 <property name="child">
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <property name="margin-start">10</property>
                     <property name="margin-end">10</property>
                     <property name="margin-top">10</property>
@@ -58,12 +58,12 @@
                     <property name="orientation">vertical</property>
                     <property name="spacing">6</property>
                     <child>
-                      <object class="GtkFontDialogButton" id="font">
+                      <object class="SitFontDialogButton" id="font">
                         <accessibility>
                           <property name="label">Font</property>
                         </accessibility>
                         <property name="dialog">
-                          <object class="GtkFontDialog">
+                          <object class="SitFontDialog">
                           </object>
                         </property>
                         <property name="receives-default">1</property>
@@ -72,11 +72,11 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkGrid">
+                      <object class="SitGrid">
                         <property name="column-spacing">10</property>
                         <property name="row-spacing">10</property>
                         <child>
-                          <object class="GtkLabel" id="size_label">
+                          <object class="SitLabel" id="size_label">
                             <property name="label">Size</property>
                             <property name="xalign">0</property>
                             <property name="valign">baseline</property>
@@ -87,7 +87,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkScale" id="size_scale">
+                          <object class="SitScale" id="size_scale">
                             <property name="hexpand">1</property>
                             <property name="width-request">100</property>
                             <property name="valign">baseline</property>
@@ -102,7 +102,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkEntry" id="size_entry">
+                          <object class="SitEntry" id="size_entry">
                             <property name="width-chars">4</property>
                             <property name="max-width-chars">4</property>
                             <property name="hexpand">0</property>
@@ -119,7 +119,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="letterspacing_label">
+                          <object class="SitLabel" id="letterspacing_label">
                             <property name="label">Letterspacing</property>
                             <property name="xalign">0</property>
                             <property name="valign">baseline</property>
@@ -130,7 +130,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkScale">
+                          <object class="SitScale">
                             <property name="hexpand">1</property>
                             <property name="width-request">100</property>
                             <property name="valign">baseline</property>
@@ -145,7 +145,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkEntry" id="letterspacing_entry">
+                          <object class="SitEntry" id="letterspacing_entry">
                             <property name="width-chars">4</property>
                             <property name="max-width-chars">4</property>
                             <property name="hexpand">0</property>
@@ -162,7 +162,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="line_height_label">
+                          <object class="SitLabel" id="line_height_label">
                             <property name="label">Line Height</property>
                             <property name="xalign">0</property>
                             <property name="valign">baseline</property>
@@ -173,7 +173,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkScale">
+                          <object class="SitScale">
                             <property name="hexpand">1</property>
                             <property name="width-request">100</property>
                             <property name="valign">baseline</property>
@@ -188,7 +188,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkEntry" id="line_height_entry">
+                          <object class="SitEntry" id="line_height_entry">
                             <property name="width-chars">4</property>
                             <property name="max-width-chars">4</property>
                             <property name="hexpand">0</property>
@@ -205,7 +205,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="foreground_label">
+                          <object class="SitLabel" id="foreground_label">
                             <property name="label">Foreground</property>
                             <property name="xalign">0</property>
                             <property name="valign">baseline</property>
@@ -216,9 +216,9 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkColorDialogButton" id="foreground">
+                          <object class="SitColorDialogButton" id="foreground">
                             <property name="dialog">
-                              <object class="GtkColorDialog">
+                              <object class="SitColorDialog">
                               </object>
                             </property>
                             <property name="valign">baseline</property>
@@ -234,7 +234,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="background_label">
+                          <object class="SitLabel" id="background_label">
                             <property name="label">Background</property>
                             <property name="xalign">0</property>
                             <property name="valign">baseline</property>
@@ -245,9 +245,9 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkColorDialogButton" id="background">
+                          <object class="SitColorDialogButton" id="background">
                             <property name="dialog">
-                              <object class="GtkColorDialog">
+                              <object class="SitColorDialog">
                               </object>
                             </property>
                             <property name="valign">baseline</property>
@@ -263,7 +263,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
+                          <object class="SitButton">
                             <property name="icon-name">object-flip-vertical-symbolic</property>
                             <property name="halign">start</property>
                             <property name="valign">center</property>
@@ -284,9 +284,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkExpander">
+                      <object class="SitExpander">
                         <property name="label-widget">
-                          <object class="GtkLabel">
+                          <object class="SitLabel">
                             <property name="xalign">0</property>
                             <property name="label" translatable="yes">OpenType Features</property>
                             <property name="margin-top">10</property>
@@ -297,10 +297,10 @@
                           </object>
                         </property>
                         <property name="child">
-                          <object class="GtkBox" id="feature_list">
+                          <object class="SitBox" id="feature_list">
                             <property name="orientation">vertical</property>
                             <child>
-                              <object class="GtkDropDown" id="script_lang">
+                              <object class="SitDropDown" id="script_lang">
                                 <property name="tooltip-text" translatable="yes">Language System</property>
                                 <property name="margin-top">10</property>
                                 <signal name="notify::selected" handler="font_features_script_changed" swapped="no"/>
@@ -311,9 +311,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkExpander">
+                      <object class="SitExpander">
                         <property name="label-widget">
-                          <object class="GtkLabel" id="variations_heading">
+                          <object class="SitLabel" id="variations_heading">
                             <property name="label" translatable="yes">Variation Axes</property>
                             <property name="xalign">0</property>
                             <property name="margin-top">10</property>
@@ -324,7 +324,7 @@
                           </object>
                         </property>
                         <property name="child">
-                          <object class="GtkGrid" id="variations_grid">
+                          <object class="SitGrid" id="variations_grid">
                             <property name="column-spacing">10</property>
                             <property name="row-spacing">10</property>
                           </object>
@@ -341,7 +341,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="orientation">vertical</property>
             <property name="hexpand">1</property>
             <property name="vexpand">1</property>
@@ -351,7 +351,7 @@
             <property name="margin-bottom">20</property>
             <property name="spacing">20</property>
             <child>
-              <object class="GtkScrolledWindow" id="swin">
+              <object class="SitScrolledWindow" id="swin">
                 <property name="hscrollbar-policy">automatic</property>
                 <property name="vscrollbar-policy">automatic</property>
                 <property name="propagate-natural-height">1</property>
@@ -360,12 +360,12 @@
                   <class name="font_features_background"/>
                 </style>
                 <property name="child">
-                  <object class="GtkStack" id="stack">
+                  <object class="SitStack" id="stack">
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="SitStackPage">
                         <property name="name">label</property>
                         <property name="child">
-                          <object class="GtkLabel" id="label">
+                          <object class="SitLabel" id="label">
                             <property name="wrap">1</property>
                             <property name="xalign">0</property>
                             <property name="yalign">0</property>
@@ -379,15 +379,15 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkStackPage">
+                      <object class="SitStackPage">
                         <property name="name">entry</property>
                         <property name="child">
-                          <object class="GtkTextView" id="entry">
+                          <object class="SitTextView" id="entry">
                             <accessibility>
                               <property name="label">Example text</property>
                             </accessibility>
                             <property name="buffer">
-                              <object class="GtkTextBuffer">
+                              <object class="SitTextBuffer">
                                 <property name="text">Grumpy wizards make toxic brew for the evil Queen and Jack. A quick movement of the enemy will jeopardize six gunboats. The job of waxing linoleum frequently peeves chintzy kids. My girl wove six dozen plaid jackets before she quit. Twelve ziggurats quickly jumped a finch box.
 
     Разъяренный чтец эгоистично бьёт пятью жердями шустрого фехтовальщика. Наш банк вчера же выплатил Ф.Я. Эйхгольду комиссию за ценные вещи. Эх, чужак, общий съём цен шляп (юфть) – вдрызг! В чащах юга жил бы цитрус? Да, но фальшивый экземпляр!
@@ -405,10 +405,10 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="spacing">10</property>
                 <child>
-                  <object class="GtkLabel" id="settings">
+                  <object class="SitLabel" id="settings">
                     <property name="wrap">1</property>
                     <property name="xalign">0</property>
                     <property name="valign">end</property>
@@ -421,13 +421,13 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton">
+                  <object class="SitButton">
                     <property name="label" translatable="yes">Alphabet</property>
                     <signal name="clicked" handler="set_text_alphabet"/>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton">
+                  <object class="SitButton">
                     <property name="label" translatable="yes">Paragraph</property>
                     <signal name="clicked" handler="set_text_paragraph"/>
                   </object>
@@ -435,10 +435,10 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="spacing">10</property>
                 <child>
-                  <object class="GtkLabel" id="description">
+                  <object class="SitLabel" id="description">
                     <property name="wrap">1</property>
                     <property name="wrap-mode">char</property>
                     <property name="xalign">0</property>
@@ -452,13 +452,13 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <style>
                       <class name="linked"/>
                     </style>
                     <property name="valign">end</property>
                     <child>
-                      <object class="GtkToggleButton" id="plain_toggle">
+                      <object class="SitToggleButton" id="plain_toggle">
                         <property name="label" translatable="yes">Plain</property>
                         <property name="active">1</property>
                         <property name="valign">baseline</property>
@@ -466,7 +466,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkToggleButton" id="waterfall_toggle">
+                      <object class="SitToggleButton" id="waterfall_toggle">
                         <property name="label" translatable="yes">Waterfall</property>
                         <property name="valign">baseline</property>
                         <property name="group">plain_toggle</property>
@@ -477,7 +477,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkToggleButton" id="edit_toggle">
+                  <object class="SitToggleButton" id="edit_toggle">
                     <property name="group">waterfall_toggle</property>
                     <property name="icon-name">document-edit-symbolic</property>
                     <property name="halign">end</property>

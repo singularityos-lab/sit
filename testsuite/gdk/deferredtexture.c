@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "gdk/gdkdeferredtextureprivate.h"
 #include "gdk/gdktextureprivate.h"

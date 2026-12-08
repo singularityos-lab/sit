@@ -15,12 +15,12 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 static void
-value_changed (GtkWidget *button,
+value_changed (SitWidget *button,
                double volume,
                gpointer user_data)
 {
@@ -28,30 +28,30 @@ value_changed (GtkWidget *button,
 }
 
 static void
-response_cb (GtkDialog *dialog,
+response_cb (SitDialog *dialog,
              int        arg1,
              gpointer   user_data)
 {
-  gtk_window_destroy (GTK_WINDOW (dialog));
+  sit_window_destroy (SIT_WINDOW (dialog));
 }
 
 static gboolean
 show_error (gpointer data)
 {
-  GtkWindow *window = (GtkWindow *) data;
-  GtkWidget *dialog;
+  SitWindow *window = (SitWindow *) data;
+  SitWidget *dialog;
 
   g_message ("showing error");
 
-  dialog = gtk_message_dialog_new (window,
-                                   GTK_DIALOG_MODAL,
-                                   GTK_MESSAGE_INFO,
-                                   GTK_BUTTONS_CLOSE,
+  dialog = sit_message_dialog_new (window,
+                                   SIT_DIALOG_MODAL,
+                                   SIT_MESSAGE_INFO,
+                                   SIT_BUTTONS_CLOSE,
                                    "This should have unbroken the grab");
   g_signal_connect_object (G_OBJECT (dialog),
                            "response",
                            G_CALLBACK (response_cb), NULL, 0);
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 
   return G_SOURCE_REMOVE;
 }
@@ -60,31 +60,31 @@ int
 main (int    argc,
       char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *button;
-  GtkWidget *button2;
-  GtkWidget *box;
-  GtkWidget *vbox;
+  SitWidget *window;
+  SitWidget *button;
+  SitWidget *button2;
+  SitWidget *box;
+  SitWidget *vbox;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, 300);
-  button = gtk_volume_button_new ();
-  button2 = gtk_volume_button_new ();
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 400, 300);
+  button = sit_volume_button_new ();
+  button2 = sit_volume_button_new ();
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
   g_signal_connect (G_OBJECT (button), "value-changed",
                     G_CALLBACK (value_changed),
                     NULL);
 
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
-  gtk_box_append (GTK_BOX (vbox), box);
-  gtk_box_append (GTK_BOX (box), button);
-  gtk_box_append (GTK_BOX (box), button2);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
+  sit_box_append (SIT_BOX (vbox), box);
+  sit_box_append (SIT_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button2);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_timeout_add (4000, (GSourceFunc) show_error, window);
 
   while (TRUE)

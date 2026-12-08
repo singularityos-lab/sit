@@ -18,7 +18,7 @@
 
 
 #include <X11/Xlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "x11/gdkx.h"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -136,7 +136,7 @@ main (int argc, char *argv[])
   GdkDisplay *gdk_display;
   GdkDisplay *extra_display;
 
-  gtk_init ();
+  sit_init ();
 
   gdk_display = gdk_display_get_default ();
   test_error_trapping (gdk_display);

@@ -33,7 +33,7 @@ expand_content_md_files = [
   'tools.md',
 ]
 
-gtk_images = []
+sit_images = []
 
 subdir('images')
 
@@ -47,7 +47,7 @@ if get_option('documentation')
   )
 
   custom_target('gtk4-doc',
-    input: [ gtk4_toml, gtk_gir[0] ],
+    input: [ gtk4_toml, sit_gir[0] ],
     output: 'gtk4',
     command: [
       gidocgen,
@@ -60,7 +60,7 @@ if get_option('documentation')
       '--content-dir=@0@'.format(meson.current_source_dir()),
       '@INPUT1@',
     ],
-    depends: [ gdk_gir[0], gsk_gir[0] ] + gtk_images,
+    depends: [ gdk_gir[0], gsk_gir[0] ] + sit_images,
     depend_files: [ expand_content_md_files ],
     build_by_default: true,
     install: true,
@@ -74,9 +74,9 @@ if get_option('documentation')
       'check',
       '--config', gtk4_toml,
       '--add-include-path=@0@'.format(meson.current_build_dir() / '../../../gtk'),
-      gtk_gir[0],
+      sit_gir[0],
     ],
-    depends: gtk_gir[0],
+    depends: sit_gir[0],
     suite: ['docs', 'failing'],
   )
 endif

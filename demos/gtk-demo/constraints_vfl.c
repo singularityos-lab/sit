@@ -1,6 +1,6 @@
 /* Constraints/VFL
  *
- * GtkConstraintLayout allows defining constraints using a
+ * SitConstraintLayout allows defining constraints using a
  * compact syntax called Visual Format Language, or VFL.
  *
  * A typical example of a VFL specification looks like this:
@@ -9,28 +9,28 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-G_DECLARE_FINAL_TYPE (VflGrid, vfl_grid, VFL, GRID, GtkWidget)
+G_DECLARE_FINAL_TYPE (VflGrid, vfl_grid, VFL, GRID, SitWidget)
 
 struct _VflGrid
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
-  GtkWidget *button1, *button2;
-  GtkWidget *button3;
+  SitWidget *button1, *button2;
+  SitWidget *button3;
 };
 
-G_DEFINE_TYPE (VflGrid, vfl_grid, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (VflGrid, vfl_grid, SIT_TYPE_WIDGET)
 
 static void
 vfl_grid_dispose (GObject *object)
 {
   VflGrid *self = VFL_GRID (object);
 
-  g_clear_pointer (&self->button1, gtk_widget_unparent);
-  g_clear_pointer (&self->button2, gtk_widget_unparent);
-  g_clear_pointer (&self->button3, gtk_widget_unparent);
+  g_clear_pointer (&self->button1, sit_widget_unparent);
+  g_clear_pointer (&self->button2, sit_widget_unparent);
+  g_clear_pointer (&self->button3, sit_widget_unparent);
 
   G_OBJECT_CLASS (vfl_grid_parent_class)->dispose (object);
 }
@@ -39,11 +39,11 @@ static void
 vfl_grid_class_init (VflGridClass *klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
   object_class->dispose = vfl_grid_dispose;
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_CONSTRAINT_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_CONSTRAINT_LAYOUT);
 }
 
 /* Layout:
@@ -82,7 +82,7 @@ vfl_grid_class_init (VflGridClass *klass)
  */
 static void
 build_constraints (VflGrid          *self,
-                   GtkConstraintLayout *manager)
+                   SitConstraintLayout *manager)
 {
   const char * const vfl[] = {
     "H:|-[button1(==button2)]-12-[button2]-|",
@@ -92,7 +92,7 @@ build_constraints (VflGrid          *self,
   };
   GError *error = NULL;
 
-  gtk_constraint_layout_add_constraints_from_description (manager, vfl, G_N_ELEMENTS (vfl),
+  sit_constraint_layout_add_constraints_from_description (manager, vfl, G_N_ELEMENTS (vfl),
                                                           8, 8,
                                                           &error,
                                                           "button1", self->button1,
@@ -109,52 +109,52 @@ build_constraints (VflGrid          *self,
 static void
 vfl_grid_init (VflGrid *self)
 {
-  GtkWidget *widget = GTK_WIDGET (self);
+  SitWidget *widget = SIT_WIDGET (self);
 
-  self->button1 = gtk_button_new_with_label ("Child 1");
-  gtk_widget_set_parent (self->button1, widget);
-  gtk_widget_set_name (self->button1, "button1");
+  self->button1 = sit_button_new_with_label ("Child 1");
+  sit_widget_set_parent (self->button1, widget);
+  sit_widget_set_name (self->button1, "button1");
 
-  self->button2 = gtk_button_new_with_label ("Child 2");
-  gtk_widget_set_parent (self->button2, widget);
-  gtk_widget_set_name (self->button2, "button2");
+  self->button2 = sit_button_new_with_label ("Child 2");
+  sit_widget_set_parent (self->button2, widget);
+  sit_widget_set_name (self->button2, "button2");
 
-  self->button3 = gtk_button_new_with_label ("Child 3");
-  gtk_widget_set_parent (self->button3, widget);
-  gtk_widget_set_name (self->button3, "button3");
+  self->button3 = sit_button_new_with_label ("Child 3");
+  sit_widget_set_parent (self->button3, widget);
+  sit_widget_set_name (self->button3, "button3");
 
-  GtkLayoutManager *manager = gtk_widget_get_layout_manager (GTK_WIDGET (self));
-  build_constraints (self, GTK_CONSTRAINT_LAYOUT (manager));
+  SitLayoutManager *manager = sit_widget_get_layout_manager (SIT_WIDGET (self));
+  build_constraints (self, SIT_CONSTRAINT_LAYOUT (manager));
 }
 
-GtkWidget *
-do_constraints_vfl (GtkWidget *do_widget)
+SitWidget *
+do_constraints_vfl (SitWidget *do_widget)
 {
- static GtkWidget *window;
+ static SitWidget *window;
 
  if (!window)
    {
-     GtkWidget *box, *grid;
+     SitWidget *box, *grid;
 
-     window = gtk_window_new ();
-     gtk_window_set_display (GTK_WINDOW (window), gtk_widget_get_display (do_widget));
-     gtk_window_set_title (GTK_WINDOW (window), "Constraints — VFL");
-     gtk_window_set_default_size (GTK_WINDOW (window), 260, -1);
+     window = sit_window_new ();
+     sit_window_set_display (SIT_WINDOW (window), sit_widget_get_display (do_widget));
+     sit_window_set_title (SIT_WINDOW (window), "Constraints — VFL");
+     sit_window_set_default_size (SIT_WINDOW (window), 260, -1);
      g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-     box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
-     gtk_window_set_child (GTK_WINDOW (window), box);
+     box = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
+     sit_window_set_child (SIT_WINDOW (window), box);
 
      grid = g_object_new (vfl_grid_get_type (), NULL);
-     gtk_widget_set_hexpand (grid, TRUE);
-     gtk_widget_set_vexpand (grid, TRUE);
-     gtk_box_append (GTK_BOX (box), grid);
+     sit_widget_set_hexpand (grid, TRUE);
+     sit_widget_set_vexpand (grid, TRUE);
+     sit_box_append (SIT_BOX (box), grid);
    }
 
- if (!gtk_widget_get_visible (window))
-   gtk_widget_set_visible (window, TRUE);
+ if (!sit_widget_get_visible (window))
+   sit_widget_set_visible (window, TRUE);
  else
-   gtk_window_destroy (GTK_WINDOW (window));
+   sit_window_destroy (SIT_WINDOW (window));
 
  return window;
 }

@@ -10,7 +10,7 @@ enum
 
 struct _Demo4Widget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
   PangoLayout *layout;
   GskColorStop stops[8];
   gsize n_stops;
@@ -21,10 +21,10 @@ struct _Demo4Widget
 
 struct _Demo4WidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (Demo4Widget, demo4_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (Demo4Widget, demo4_widget, SIT_TYPE_WIDGET)
 
 static void
 rotate_color (GdkRGBA *rgba)
@@ -37,7 +37,7 @@ rotate_color (GdkRGBA *rgba)
 }
 
 static gboolean
-rotate_colors (GtkWidget     *widget,
+rotate_colors (SitWidget     *widget,
                GdkFrameClock *clock,
                gpointer       user_data)
 {
@@ -46,7 +46,7 @@ rotate_colors (GtkWidget     *widget,
   for (unsigned int i = 0; i < self->n_stops; i++)
     rotate_color (&self->stops[i].color);
 
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 
   return G_SOURCE_CONTINUE;
 }
@@ -73,7 +73,7 @@ demo4_widget_init (Demo4Widget *self)
       _gdk_rgba_init_from_hsla (&self->stops[i].color, &hsla);
     }
 
-  self->layout = gtk_widget_create_pango_layout (GTK_WIDGET (self), "123");
+  self->layout = sit_widget_create_pango_layout (SIT_WIDGET (self), "123");
   context = pango_layout_get_context (self->layout);
   desc = pango_font_description_copy (pango_context_get_font_description (context));
   pango_font_description_set_weight (desc, PANGO_WEIGHT_BOLD);
@@ -81,7 +81,7 @@ demo4_widget_init (Demo4Widget *self)
   pango_layout_set_font_description (self->layout, desc);
   pango_font_description_free (desc);
 
-  self->tick = gtk_widget_add_tick_callback (GTK_WIDGET (self), rotate_colors, NULL, NULL);
+  self->tick = sit_widget_add_tick_callback (SIT_WIDGET (self), rotate_colors, NULL, NULL);
 }
 
 static void
@@ -90,54 +90,54 @@ demo4_widget_dispose (GObject *object)
   Demo4Widget *self = DEMO4_WIDGET (object);
 
   g_clear_object (&self->layout);
-  gtk_widget_remove_tick_callback (GTK_WIDGET (self), self->tick);
+  sit_widget_remove_tick_callback (SIT_WIDGET (self), self->tick);
 
   G_OBJECT_CLASS (demo4_widget_parent_class)->dispose (object);
 }
 
 static void
-demo4_widget_snapshot_content (GtkWidget   *widget,
-                               GtkSnapshot *snapshot,
+demo4_widget_snapshot_content (SitWidget   *widget,
+                               SitSnapshot *snapshot,
                                GskMaskMode  mode)
 {
   Demo4Widget *self = DEMO4_WIDGET (widget);
   int width, height, layout_width, layout_height;
   double scale;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_height (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_height (widget);
 
-  gtk_snapshot_push_mask (snapshot, mode);
+  sit_snapshot_push_mask (snapshot, mode);
   pango_layout_get_pixel_size (self->layout, &layout_width, &layout_height);
   scale = MIN ((double) width / layout_width, (double) height / layout_height);
-  gtk_snapshot_translate (snapshot,
+  sit_snapshot_translate (snapshot,
                           &GRAPHENE_POINT_INIT ((width - scale * layout_width) / 2,
                                                 (height - scale * layout_height) / 2));
-  gtk_snapshot_scale (snapshot, scale, scale);
-  gtk_snapshot_append_layout (snapshot, self->layout, &(GdkRGBA) { 0, 0, 0, 1 });
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_scale (snapshot, scale, scale);
+  sit_snapshot_append_layout (snapshot, self->layout, &(GdkRGBA) { 0, 0, 0, 1 });
+  sit_snapshot_pop (snapshot);
 
-  gtk_snapshot_append_linear_gradient (snapshot,
+  sit_snapshot_append_linear_gradient (snapshot,
                                        &GRAPHENE_RECT_INIT (0, 0, width, height),
                                        &GRAPHENE_POINT_INIT (0, 0),
                                        &GRAPHENE_POINT_INIT (width, height),
                                        self->stops,
                                        self->n_stops);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 }
 
 static void
-demo4_widget_snapshot (GtkWidget   *widget,
-                       GtkSnapshot *snapshot)
+demo4_widget_snapshot (SitWidget   *widget,
+                       SitSnapshot *snapshot)
 {
   Demo4Widget *self = DEMO4_WIDGET (widget);
   int width, height;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_height (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_height (widget);
 
-  gtk_snapshot_push_mask (snapshot, GSK_MASK_MODE_INVERTED_LUMINANCE);
-  gtk_snapshot_append_linear_gradient (snapshot,
+  sit_snapshot_push_mask (snapshot, GSK_MASK_MODE_INVERTED_LUMINANCE);
+  sit_snapshot_append_linear_gradient (snapshot,
                                        &GRAPHENE_RECT_INIT (0, 0, width, height),
                                        &GRAPHENE_POINT_INIT (0, 0),
                                        &GRAPHENE_POINT_INIT (width, 0),
@@ -145,12 +145,12 @@ demo4_widget_snapshot (GtkWidget   *widget,
                                          { MAX (0.0, self->progress - 5.0 / width), { 1, 1, 1, 1 } },
                                          { MIN (1.0, self->progress + 5.0 / width), { 0, 0, 0, 1 } }
                                        }, 2);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
   demo4_widget_snapshot_content (widget, snapshot, GSK_MASK_MODE_INVERTED_ALPHA);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 
-  gtk_snapshot_push_mask (snapshot, GSK_MASK_MODE_LUMINANCE);
-  gtk_snapshot_append_linear_gradient (snapshot,
+  sit_snapshot_push_mask (snapshot, GSK_MASK_MODE_LUMINANCE);
+  sit_snapshot_append_linear_gradient (snapshot,
                                        &GRAPHENE_RECT_INIT (0, 0, width, height),
                                        &GRAPHENE_POINT_INIT (0, 0),
                                        &GRAPHENE_POINT_INIT (width, 0),
@@ -158,9 +158,9 @@ demo4_widget_snapshot (GtkWidget   *widget,
                                          { MAX (0.0, self->progress - 5.0 / width), { 1, 1, 1, 1 } },
                                          { MIN (1.0, self->progress + 5.0 / width), { 0, 0, 0, 1 } }
                                        }, 2);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
   demo4_widget_snapshot_content (widget, snapshot, GSK_MASK_MODE_ALPHA);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 }
 
 static void
@@ -175,7 +175,7 @@ demo4_widget_set_property (GObject      *object,
     {
     case PROP_PROGRESS:
       self->progress = g_value_get_double (value);
-      gtk_widget_queue_draw (GTK_WIDGET (object));
+      sit_widget_queue_draw (SIT_WIDGET (object));
       break;
 
     default:
@@ -208,7 +208,7 @@ static void
 demo4_widget_class_init (Demo4WidgetClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = demo4_widget_dispose;
   object_class->get_property = demo4_widget_get_property;
@@ -222,7 +222,7 @@ demo4_widget_class_init (Demo4WidgetClass *class)
                            G_PARAM_READWRITE));
 }
 
-GtkWidget *
+SitWidget *
 demo4_widget_new (void)
 {
   return g_object_new (DEMO4_TYPE_WIDGET, NULL);

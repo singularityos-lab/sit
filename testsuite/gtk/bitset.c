@@ -19,66 +19,66 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define LARGE_VALUE (1000 * 1000)
 
-static GtkBitset *
+static SitBitset *
 create_powers_of_10 (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
   guint i;
 
-  set = gtk_bitset_new_empty ();
+  set = sit_bitset_new_empty ();
   for (i = 1; i <= LARGE_VALUE; i *= 10)
-    gtk_bitset_add (set, i);
+    sit_bitset_add (set, i);
 
   return set;
 }
 
-static GtkBitset *
+static SitBitset *
 create_powers_of_10_ranges (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
   guint i, j;
 
-  set = gtk_bitset_new_empty ();
+  set = sit_bitset_new_empty ();
   for (i = 1, j = 0; i <= LARGE_VALUE; i *= 10, j++)
-    gtk_bitset_add_range (set, i - j, 2 * j);
+    sit_bitset_add_range (set, i - j, 2 * j);
 
   return set;
 }
 
-static GtkBitset *
+static SitBitset *
 create_large_range (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
 
-  set = gtk_bitset_new_empty ();
-  gtk_bitset_add_range (set, 0, LARGE_VALUE);
+  set = sit_bitset_new_empty ();
+  sit_bitset_add_range (set, 0, LARGE_VALUE);
 
   return set;
 }
 
-static GtkBitset *
+static SitBitset *
 create_large_rectangle (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
 
-  set = gtk_bitset_new_empty ();
-  gtk_bitset_add_rectangle (set, 0, 900, 900, 1000);
+  set = sit_bitset_new_empty ();
+  sit_bitset_add_rectangle (set, 0, 900, 900, 1000);
 
   return set;
 }
 
 static struct {
-  GtkBitset * (* create) (void);
+  SitBitset * (* create) (void);
   guint n_elements;
   guint minimum;
   guint maximum;
 } bitsets[] = 
 {
-  { gtk_bitset_new_empty, 0, G_MAXUINT, 0 },
+  { sit_bitset_new_empty, 0, G_MAXUINT, 0 },
   { create_powers_of_10, 7, 1, LARGE_VALUE },
   { create_powers_of_10_ranges, 42, 9, LARGE_VALUE + 5, },
   { create_large_range, LARGE_VALUE, 0, LARGE_VALUE - 1 },
@@ -93,18 +93,18 @@ static void
 test_is_empty (void)
 {
   guint i;
-  GtkBitset *set;
+  SitBitset *set;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       set = bitsets[i].create();
 
       if (bitsets[i].n_elements == 0)
-        g_assert_true (gtk_bitset_is_empty (set));
+        g_assert_true (sit_bitset_is_empty (set));
       else
-        g_assert_false (gtk_bitset_is_empty (set));
+        g_assert_false (sit_bitset_is_empty (set));
       
-      gtk_bitset_unref (set);
+      sit_bitset_unref (set);
     }
 }
 
@@ -112,8 +112,8 @@ static void
 test_minimum (void)
 {
   guint i;
-  GtkBitset *set;
-  GtkBitsetIter iter;
+  SitBitset *set;
+  SitBitsetIter iter;
   gboolean success;
   guint value;
 
@@ -121,9 +121,9 @@ test_minimum (void)
     {
       set = bitsets[i].create();
 
-      g_assert_cmpint (gtk_bitset_get_minimum (set), ==, bitsets[i].minimum);
+      g_assert_cmpint (sit_bitset_get_minimum (set), ==, bitsets[i].minimum);
       
-      success = gtk_bitset_iter_init_first (&iter, set, &value);
+      success = sit_bitset_iter_init_first (&iter, set, &value);
       if (success)
         {
           g_assert_false (bitsets[i].n_elements == 0);
@@ -134,10 +134,10 @@ test_minimum (void)
           g_assert_true (bitsets[i].n_elements == 0);
           g_assert_cmpint (value, ==, 0);
         }
-      g_assert_cmpint (gtk_bitset_iter_is_valid (&iter), ==, success);
-      g_assert_cmpint (gtk_bitset_iter_get_value (&iter), ==, value);
+      g_assert_cmpint (sit_bitset_iter_is_valid (&iter), ==, success);
+      g_assert_cmpint (sit_bitset_iter_get_value (&iter), ==, value);
 
-      gtk_bitset_unref (set);
+      sit_bitset_unref (set);
     }
 }
 
@@ -145,8 +145,8 @@ static void
 test_maximum (void)
 {
   guint i;
-  GtkBitset *set;
-  GtkBitsetIter iter;
+  SitBitset *set;
+  SitBitsetIter iter;
   gboolean success;
   guint value;
 
@@ -154,9 +154,9 @@ test_maximum (void)
     {
       set = bitsets[i].create();
 
-      g_assert_cmpint (gtk_bitset_get_maximum (set), ==, bitsets[i].maximum);
+      g_assert_cmpint (sit_bitset_get_maximum (set), ==, bitsets[i].maximum);
       
-      success = gtk_bitset_iter_init_last (&iter, set, &value);
+      success = sit_bitset_iter_init_last (&iter, set, &value);
       if (success)
         {
           g_assert_false (bitsets[i].n_elements == 0);
@@ -167,10 +167,10 @@ test_maximum (void)
           g_assert_true (bitsets[i].n_elements == 0);
           g_assert_cmpint (value, ==, 0);
         }
-      g_assert_cmpint (gtk_bitset_iter_is_valid (&iter), ==, success);
-      g_assert_cmpint (gtk_bitset_iter_get_value (&iter), ==, value);
+      g_assert_cmpint (sit_bitset_iter_is_valid (&iter), ==, success);
+      g_assert_cmpint (sit_bitset_iter_get_value (&iter), ==, value);
 
-      gtk_bitset_unref (set);
+      sit_bitset_unref (set);
     }
 }
 
@@ -178,27 +178,27 @@ static void
 test_equals (void)
 {
   guint i, j;
-  GtkBitset *iset, *jset;
+  SitBitset *iset, *jset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       iset = bitsets[i].create();
 
-      g_assert_true (gtk_bitset_equals (iset, iset));
+      g_assert_true (sit_bitset_equals (iset, iset));
 
       for (j = 0; j < G_N_ELEMENTS (bitsets); j++)
         {
           jset = bitsets[j].create();
 
           if (i == j)
-            g_assert_true (gtk_bitset_equals (iset, jset));
+            g_assert_true (sit_bitset_equals (iset, jset));
           else
-            g_assert_false (gtk_bitset_equals (iset, jset));
+            g_assert_false (sit_bitset_equals (iset, jset));
 
-          gtk_bitset_unref (jset);
+          sit_bitset_unref (jset);
         }
       
-      gtk_bitset_unref (iset);
+      sit_bitset_unref (iset);
     }
 }
 
@@ -206,36 +206,36 @@ static void
 test_union (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *jset, *testset;
+  SitBitset *iset, *jset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       iset = bitsets[i].create();
 
-      g_assert_true (gtk_bitset_equals (iset, iset));
+      g_assert_true (sit_bitset_equals (iset, iset));
 
       for (j = 0; j < G_N_ELEMENTS (bitsets); j++)
         {
           jset = bitsets[j].create();
 
-          testset = gtk_bitset_copy (iset);
-          gtk_bitset_union (testset, jset);
+          testset = sit_bitset_copy (iset);
+          sit_bitset_union (testset, jset);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (jset));
-          g_assert_cmpint (min, <=, gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (jset));
-          g_assert_cmpint (max, >=, gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (jset));
+          g_assert_cmpint (min, <=, sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (jset));
+          g_assert_cmpint (max, >=, sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
-              g_assert_cmpint (gtk_bitset_contains (iset, k) || gtk_bitset_contains (jset, k), ==, gtk_bitset_contains (testset, k));
+              g_assert_cmpint (sit_bitset_contains (iset, k) || sit_bitset_contains (jset, k), ==, sit_bitset_contains (testset, k));
             }
 
-          gtk_bitset_unref (testset);
-          gtk_bitset_unref (jset);
+          sit_bitset_unref (testset);
+          sit_bitset_unref (jset);
         }
       
-      gtk_bitset_unref (iset);
+      sit_bitset_unref (iset);
     }
 }
 
@@ -243,36 +243,36 @@ static void
 test_intersect (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *jset, *testset;
+  SitBitset *iset, *jset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       iset = bitsets[i].create();
 
-      g_assert_true (gtk_bitset_equals (iset, iset));
+      g_assert_true (sit_bitset_equals (iset, iset));
 
       for (j = 0; j < G_N_ELEMENTS (bitsets); j++)
         {
           jset = bitsets[j].create();
 
-          testset = gtk_bitset_copy (iset);
-          gtk_bitset_intersect (testset, jset);
+          testset = sit_bitset_copy (iset);
+          sit_bitset_intersect (testset, jset);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (jset));
-          g_assert_cmpint (min, <=, gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (jset));
-          g_assert_cmpint (max, >=, gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (jset));
+          g_assert_cmpint (min, <=, sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (jset));
+          g_assert_cmpint (max, >=, sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
-              g_assert_cmpint (gtk_bitset_contains (iset, k) && gtk_bitset_contains (jset, k), ==, gtk_bitset_contains (testset, k));
+              g_assert_cmpint (sit_bitset_contains (iset, k) && sit_bitset_contains (jset, k), ==, sit_bitset_contains (testset, k));
             }
 
-          gtk_bitset_unref (testset);
-          gtk_bitset_unref (jset);
+          sit_bitset_unref (testset);
+          sit_bitset_unref (jset);
         }
       
-      gtk_bitset_unref (iset);
+      sit_bitset_unref (iset);
     }
 }
 
@@ -280,36 +280,36 @@ static void
 test_difference (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *jset, *testset;
+  SitBitset *iset, *jset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       iset = bitsets[i].create();
 
-      g_assert_true (gtk_bitset_equals (iset, iset));
+      g_assert_true (sit_bitset_equals (iset, iset));
 
       for (j = 0; j < G_N_ELEMENTS (bitsets); j++)
         {
           jset = bitsets[j].create();
 
-          testset = gtk_bitset_copy (iset);
-          gtk_bitset_difference (testset, jset);
+          testset = sit_bitset_copy (iset);
+          sit_bitset_difference (testset, jset);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (jset));
-          g_assert_cmpint (min, <=, gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (jset));
-          g_assert_cmpint (max, >=, gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (jset));
+          g_assert_cmpint (min, <=, sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (jset));
+          g_assert_cmpint (max, >=, sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
-              g_assert_cmpint (gtk_bitset_contains (iset, k) ^ gtk_bitset_contains (jset, k), ==, gtk_bitset_contains (testset, k));
+              g_assert_cmpint (sit_bitset_contains (iset, k) ^ sit_bitset_contains (jset, k), ==, sit_bitset_contains (testset, k));
             }
 
-          gtk_bitset_unref (testset);
-          gtk_bitset_unref (jset);
+          sit_bitset_unref (testset);
+          sit_bitset_unref (jset);
         }
       
-      gtk_bitset_unref (iset);
+      sit_bitset_unref (iset);
     }
 }
 
@@ -317,36 +317,36 @@ static void
 test_subtract (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *jset, *testset;
+  SitBitset *iset, *jset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
       iset = bitsets[i].create();
 
-      g_assert_true (gtk_bitset_equals (iset, iset));
+      g_assert_true (sit_bitset_equals (iset, iset));
 
       for (j = 0; j < G_N_ELEMENTS (bitsets); j++)
         {
           jset = bitsets[j].create();
 
-          testset = gtk_bitset_copy (iset);
-          gtk_bitset_subtract (testset, jset);
+          testset = sit_bitset_copy (iset);
+          sit_bitset_subtract (testset, jset);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (jset));
-          g_assert_cmpint (min, <=, gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (jset));
-          g_assert_cmpint (max, >=, gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (jset));
+          g_assert_cmpint (min, <=, sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (jset));
+          g_assert_cmpint (max, >=, sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
-              g_assert_cmpint (gtk_bitset_contains (iset, k) && !gtk_bitset_contains (jset, k), ==, gtk_bitset_contains (testset, k));
+              g_assert_cmpint (sit_bitset_contains (iset, k) && !sit_bitset_contains (jset, k), ==, sit_bitset_contains (testset, k));
             }
 
-          gtk_bitset_unref (testset);
-          gtk_bitset_unref (jset);
+          sit_bitset_unref (testset);
+          sit_bitset_unref (jset);
         }
 
-      gtk_bitset_unref (iset);
+      sit_bitset_unref (iset);
     }
 }
 
@@ -354,7 +354,7 @@ static void
 test_shift_left (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *testset;
+  SitBitset *iset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
@@ -362,23 +362,23 @@ test_shift_left (void)
 
       for (j = 1; j < 10000000; j *= 10)
         {
-          testset = gtk_bitset_copy (iset);
+          testset = sit_bitset_copy (iset);
 
-          gtk_bitset_shift_left (testset, j);
+          sit_bitset_shift_left (testset, j);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
               if (k >= j)
-                g_assert_cmpint (gtk_bitset_contains (iset, k), ==, gtk_bitset_contains (testset, k - j));
+                g_assert_cmpint (sit_bitset_contains (iset, k), ==, sit_bitset_contains (testset, k - j));
             }
 
-          gtk_bitset_unref (testset);
+          sit_bitset_unref (testset);
         }
 
-       gtk_bitset_unref (iset);
+       sit_bitset_unref (iset);
     }
 }
 
@@ -386,7 +386,7 @@ static void
 test_shift_right (void)
 {
   guint i, j, k, min, max;
-  GtkBitset *iset, *testset;
+  SitBitset *iset, *testset;
 
   for (i = 0; i < G_N_ELEMENTS (bitsets); i++)
     {
@@ -394,70 +394,70 @@ test_shift_right (void)
 
       for (j = 1; j < 10000000; j *= 10)
         {
-          testset = gtk_bitset_copy (iset);
+          testset = sit_bitset_copy (iset);
 
-          gtk_bitset_shift_right (testset, j);
+          sit_bitset_shift_right (testset, j);
 
-          min = MIN (gtk_bitset_get_minimum (iset), gtk_bitset_get_minimum (testset));
-          max = MAX (gtk_bitset_get_maximum (iset), gtk_bitset_get_maximum (testset));
+          min = MIN (sit_bitset_get_minimum (iset), sit_bitset_get_minimum (testset));
+          max = MAX (sit_bitset_get_maximum (iset), sit_bitset_get_maximum (testset));
 
           for (k = min; k <= max; k++)
             {
               if (k <= G_MAXUINT - j)
-                g_assert_cmpint (gtk_bitset_contains (iset, k), ==, gtk_bitset_contains (testset, k + j));
+                g_assert_cmpint (sit_bitset_contains (iset, k), ==, sit_bitset_contains (testset, k + j));
             }
 
-          gtk_bitset_unref (testset);
+          sit_bitset_unref (testset);
         }
 
-       gtk_bitset_unref (iset);
+       sit_bitset_unref (iset);
     }
 }
 
 static void
 test_slice (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
   guint i;
 
-  set = gtk_bitset_new_empty ();
+  set = sit_bitset_new_empty ();
 
-  gtk_bitset_add_range (set, 10, 30);
+  sit_bitset_add_range (set, 10, 30);
 
-  gtk_bitset_splice (set, 20, 10, 20);
+  sit_bitset_splice (set, 20, 10, 20);
 
   for (i = 0; i < 60; i++)
-    g_assert_cmpint (gtk_bitset_contains (set, i), ==, (i >= 10 && i < 20) ||
+    g_assert_cmpint (sit_bitset_contains (set, i), ==, (i >= 10 && i < 20) ||
                                                        (i >= 40 && i < 50));
 
-  gtk_bitset_splice (set, 25, 10, 0);
+  sit_bitset_splice (set, 25, 10, 0);
 
   for (i = 0; i < 60; i++)
-    g_assert_cmpint (gtk_bitset_contains (set, i), ==, (i >= 10 && i < 20) ||
+    g_assert_cmpint (sit_bitset_contains (set, i), ==, (i >= 10 && i < 20) ||
                                                        (i >= 30 && i < 40));
 
-  gtk_bitset_unref (set);
+  sit_bitset_unref (set);
 }
 
 static void
 test_rectangle (void)
 {
-  GtkBitset *set;
+  SitBitset *set;
   GString *s;
   guint i, j;
 
-  set = gtk_bitset_new_empty ();
+  set = sit_bitset_new_empty ();
 
-  gtk_bitset_add_rectangle    (set,  8, 5, 5, 7);
-  gtk_bitset_remove_rectangle (set, 16, 3, 3, 7);
-  gtk_bitset_add_rectangle    (set, 24, 1, 1, 7);
+  sit_bitset_add_rectangle    (set,  8, 5, 5, 7);
+  sit_bitset_remove_rectangle (set, 16, 3, 3, 7);
+  sit_bitset_add_rectangle    (set, 24, 1, 1, 7);
 
   s = g_string_new ("");
   for (i = 0; i < 7; i++)
     {
       for (j = 0; j < 7; j++)
         g_string_append_printf (s, "%c ",
-                                gtk_bitset_contains (set, i * 7 + j) ? '*' : ' ');
+                                sit_bitset_contains (set, i * 7 + j) ? '*' : ' ');
       g_string_append (s, "\n");
     }
   g_assert_cmpstr (s->str, ==,
@@ -470,123 +470,123 @@ test_rectangle (void)
       "              \n");
 
   g_string_free (s, TRUE);
-  gtk_bitset_unref (set);
+  sit_bitset_unref (set);
 }
 
 static void
 test_iter (void)
 {
-  GtkBitset *set;
-  GtkBitsetIter iter;
+  SitBitset *set;
+  SitBitsetIter iter;
   gboolean ret;
   guint value;
 
-  set = gtk_bitset_new_empty ();
+  set = sit_bitset_new_empty ();
 
-  ret = gtk_bitset_iter_init_first (&iter, set, &value);
+  ret = sit_bitset_iter_init_first (&iter, set, &value);
   g_assert_false (ret);
 
-  g_assert_false (gtk_bitset_iter_is_valid (&iter));
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 0);
+  g_assert_false (sit_bitset_iter_is_valid (&iter));
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 0);
 
-  ret = gtk_bitset_iter_init_last (&iter, set, &value);
+  ret = sit_bitset_iter_init_last (&iter, set, &value);
   g_assert_false (ret);
 
-  g_assert_false (gtk_bitset_iter_is_valid (&iter));
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 0);
+  g_assert_false (sit_bitset_iter_is_valid (&iter));
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 0);
 
-  ret = gtk_bitset_iter_init_at (&iter, set, 0, &value);
+  ret = sit_bitset_iter_init_at (&iter, set, 0, &value);
   g_assert_false (ret);
 
-  g_assert_false (gtk_bitset_iter_is_valid (&iter));
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 0);
+  g_assert_false (sit_bitset_iter_is_valid (&iter));
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 0);
 
-  gtk_bitset_add_range_closed (set, 10, 20);
+  sit_bitset_add_range_closed (set, 10, 20);
 
-  ret = gtk_bitset_iter_init_first (&iter, set, &value);
+  ret = sit_bitset_iter_init_first (&iter, set, &value);
   g_assert_true (ret);
-  g_assert_true (gtk_bitset_iter_is_valid (&iter));
+  g_assert_true (sit_bitset_iter_is_valid (&iter));
   g_assert_cmpuint (value, ==, 10);
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 10);
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 10);
 
-  ret = gtk_bitset_iter_next (&iter, &value);
+  ret = sit_bitset_iter_next (&iter, &value);
   g_assert_true (ret);
   g_assert_cmpuint (value, ==, 11);
 
-  ret = gtk_bitset_iter_next (&iter, NULL);
+  ret = sit_bitset_iter_next (&iter, NULL);
   g_assert_true (ret);
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 12);
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 12);
 
-  ret = gtk_bitset_iter_init_last (&iter, set, &value);
+  ret = sit_bitset_iter_init_last (&iter, set, &value);
   g_assert_true (ret);
-  g_assert_true (gtk_bitset_iter_is_valid (&iter));
+  g_assert_true (sit_bitset_iter_is_valid (&iter));
   g_assert_cmpuint (value, ==, 20);
 
-  ret = gtk_bitset_iter_init_at (&iter, set, 5, NULL);
+  ret = sit_bitset_iter_init_at (&iter, set, 5, NULL);
   g_assert_true (ret);
-  g_assert_true (gtk_bitset_iter_is_valid (&iter));
-  g_assert_cmpuint (gtk_bitset_iter_get_value (&iter), ==, 10);
+  g_assert_true (sit_bitset_iter_is_valid (&iter));
+  g_assert_cmpuint (sit_bitset_iter_get_value (&iter), ==, 10);
 
-  ret = gtk_bitset_iter_previous (&iter, NULL);
+  ret = sit_bitset_iter_previous (&iter, NULL);
   g_assert_false (ret);
 
-  g_assert_false (gtk_bitset_iter_is_valid (&iter));
+  g_assert_false (sit_bitset_iter_is_valid (&iter));
 
-  ret = gtk_bitset_iter_init_at (&iter, set, 100, NULL);
+  ret = sit_bitset_iter_init_at (&iter, set, 100, NULL);
   g_assert_false (ret);
 
-  gtk_bitset_unref (set);
+  sit_bitset_unref (set);
 }
 
 static void
 test_splice_overflow (void)
 {
-  GtkBitset *set, *compare;
+  SitBitset *set, *compare;
 
-  set = gtk_bitset_new_range (3, 1);
-  gtk_bitset_splice (set, 0, 0, 13);
+  set = sit_bitset_new_range (3, 1);
+  sit_bitset_splice (set, 0, 0, 13);
 
-  compare = gtk_bitset_new_range (16, 1);
-  g_assert_true (gtk_bitset_equals (set, compare));
+  compare = sit_bitset_new_range (16, 1);
+  g_assert_true (sit_bitset_equals (set, compare));
 
-  gtk_bitset_unref (compare);
-  gtk_bitset_unref (set);
+  sit_bitset_unref (compare);
+  sit_bitset_unref (set);
 }
 
 static void
 test_bitset_iter_forward_reverse (void)
 {
-  GtkBitset *set = gtk_bitset_new_range (10, 3);
-  GtkBitsetIter iter;
+  SitBitset *set = sit_bitset_new_range (10, 3);
+  SitBitsetIter iter;
   guint value;
 
   /* Forward iteration test */
-  gboolean ok = gtk_bitset_iter_init_first (&iter, set, &value);
+  gboolean ok = sit_bitset_iter_init_first (&iter, set, &value);
   g_assert_true (ok);
   g_assert_cmpuint (value, ==, 10);
 
-  g_assert_true (gtk_bitset_iter_next (&iter, &value));
+  g_assert_true (sit_bitset_iter_next (&iter, &value));
   g_assert_cmpuint (value, ==, 11);
 
-  g_assert_true (gtk_bitset_iter_previous (&iter, &value));
+  g_assert_true (sit_bitset_iter_previous (&iter, &value));
   g_assert_cmpuint (value, ==, 10);
 
   /* Reverse iteration test */
-  ok = gtk_bitset_iter_init_last (&iter, set, &value);
+  ok = sit_bitset_iter_init_last (&iter, set, &value);
   g_assert_true (ok);
   g_assert_cmpuint (value, ==, 12);
 
-  g_assert_true (gtk_bitset_iter_previous (&iter, &value));
+  g_assert_true (sit_bitset_iter_previous (&iter, &value));
   g_assert_cmpuint (value, ==, 11);
 
-  g_assert_true (gtk_bitset_iter_previous (&iter, &value));
+  g_assert_true (sit_bitset_iter_previous (&iter, &value));
   g_assert_cmpuint (value, ==, 10);
 
-  g_assert_false (gtk_bitset_iter_previous (&iter, &value));
-  g_assert_false (gtk_bitset_iter_is_valid (&iter));
+  g_assert_false (sit_bitset_iter_previous (&iter, &value));
+  g_assert_false (sit_bitset_iter_is_valid (&iter));
   g_assert_cmpuint (value, ==, 0);
 
-  gtk_bitset_unref (set);
+  sit_bitset_unref (set);
 }
 
 int

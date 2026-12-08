@@ -26,8 +26,8 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 #include "fake-scope.h"
 
@@ -62,40 +62,40 @@ static gboolean
 is_deprecated (const char *name)
 {
   const char *names[] = {
-    "GtkAppChooser",
-    "GtkAppChooserButton",
-    "GtkAppChooserDialog",
-    "GtkAppChooserWidget",
-    "GtkCellAreaBox",
-    "GtkCellAreaBoxContext",
-    "GtkCellArea",
-    "GtkCellEditable",
-    "GtkCellLayout",
-    "GtkCellRendererAccel",
-    "GtkCellRenderer",
-    "GtkCellRendererCombo",
-    "GtkCellRendererPixbuf",
-    "GtkCellRendererProgress",
-    "GtkCellRendererSpin",
-    "GtkCellRendererSpinner",
-    "GtkCellRendererText",
-    "GtkCellRendererToggle",
-    "GtkCellView",
-    "GtkComboBox",
-    "GtkComboBoxText",
-    "GtkEntryCompletion",
-    "GtkIconView",
-    "GtkListStore",
-    "GtkStyleContext",
-    "GtkTreeModel",
-    "GtkTreeModelFilter",
-    "GtkTreeModelSort",
-    "GtkTreePopover",
-    "GtkTreeSelection",
-    "GtkTreeSortable",
-    "GtkTreeStore",
-    "GtkTreeView",
-    "GtkTreeViewColumn",
+    "SitAppChooser",
+    "SitAppChooserButton",
+    "SitAppChooserDialog",
+    "SitAppChooserWidget",
+    "SitCellAreaBox",
+    "SitCellAreaBoxContext",
+    "SitCellArea",
+    "SitCellEditable",
+    "SitCellLayout",
+    "SitCellRendererAccel",
+    "SitCellRenderer",
+    "SitCellRendererCombo",
+    "SitCellRendererPixbuf",
+    "SitCellRendererProgress",
+    "SitCellRendererSpin",
+    "SitCellRendererSpinner",
+    "SitCellRendererText",
+    "SitCellRendererToggle",
+    "SitCellView",
+    "SitComboBox",
+    "SitComboBoxText",
+    "SitEntryCompletion",
+    "SitIconView",
+    "SitListStore",
+    "SitStyleContext",
+    "SitTreeModel",
+    "SitTreeModelFilter",
+    "SitTreeModelSort",
+    "SitTreePopover",
+    "SitTreeSelection",
+    "SitTreeSortable",
+    "SitTreeStore",
+    "SitTreeView",
+    "SitTreeViewColumn",
     NULL
   };
 
@@ -145,22 +145,22 @@ validate_template (const char *filename,
   GType template_type;
   GObject *object;
   FakeScope *scope;
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   gboolean ret;
 
   if (deprecations)
-    gtk_set_debug_flags (gtk_get_debug_flags () | GTK_DEBUG_BUILDER);
+    sit_set_debug_flags (sit_get_debug_flags () | SIT_DEBUG_BUILDER);
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
   scope = fake_scope_new ();
-  gtk_builder_set_scope (builder, GTK_BUILDER_SCOPE (scope));
+  sit_builder_set_scope (builder, SIT_BUILDER_SCOPE (scope));
   g_object_unref (scope);
 
   /* Only make a fake type if it doesn't exist yet.
-   * This lets us e.g. validate the GtkFileChooserWidget template.
+   * This lets us e.g. validate the SitFileChooserWidget template.
    */
-  template_type = gtk_builder_get_type_from_name (builder, type_name);
+  template_type = sit_builder_get_type_from_name (builder, type_name);
   if (template_type == G_TYPE_INVALID)
     template_type = make_fake_type (type_name, parent_name);
 
@@ -171,9 +171,9 @@ validate_template (const char *filename,
       return FALSE;
     }
 
-  ret = gtk_builder_extend_with_template (builder, object, template_type, " ", 1, &error);
+  ret = sit_builder_extend_with_template (builder, object, template_type, " ", 1, &error);
   if (ret)
-    ret = gtk_builder_add_from_file (builder, filename, &error);
+    ret = sit_builder_add_from_file (builder, filename, &error);
   if (ret && deprecations)
     ret = fake_scope_check_deprecations (scope, &error);
   g_object_unref (builder);
@@ -220,19 +220,19 @@ validate_file (const char *filename,
                gboolean    deprecations)
 {
   FakeScope *scope;
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   gboolean ret;
   char *class_name = NULL;
   char *parent_name = NULL;
 
   if (deprecations)
-    gtk_set_debug_flags (gtk_get_debug_flags () | GTK_DEBUG_BUILDER);
+    sit_set_debug_flags (sit_get_debug_flags () | SIT_DEBUG_BUILDER);
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
   scope = fake_scope_new ();
-  gtk_builder_set_scope (builder, GTK_BUILDER_SCOPE (scope));
-  ret = gtk_builder_add_from_file (builder, filename, &error);
+  sit_builder_set_scope (builder, SIT_BUILDER_SCOPE (scope));
+  ret = sit_builder_add_from_file (builder, filename, &error);
   if (ret && deprecations)
     ret = fake_scope_check_deprecations (scope, &error);
   g_object_unref (scope);
@@ -240,7 +240,7 @@ validate_file (const char *filename,
 
   if (!ret)
     {
-      if (g_error_matches (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_UNHANDLED_TAG) &&
+      if (g_error_matches (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_UNHANDLED_TAG) &&
           parse_template_error (error->message, &class_name, &parent_name))
         {
           ret = validate_template (filename, class_name, parent_name, deprecations);

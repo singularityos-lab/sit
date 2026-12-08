@@ -268,10 +268,10 @@ gdk_x11_cursor_create_for_name (GdkDisplay  *display,
  * change. Custom cursors constructed with [ctor@Gdk.Cursor.new_from_texture]
  * will have to be handled by the application (GTK applications can learn
  * about cursor theme changes by listening for change notification
- * for the corresponding `GtkSetting`).
+ * for the corresponding `SitSetting`).
  *
  * Deprecated: 4.16: Use the cursor-related properties of
- *   [GtkSettings](../gtk4/class.Settings.html) to set the cursor theme
+ *   [SitSettings](../gtk4/class.Settings.html) to set the cursor theme
  */
 void
 gdk_x11_display_set_cursor_theme (GdkDisplay  *display,

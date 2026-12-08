@@ -25,7 +25,7 @@
       <property name="label">Image view</property>
     </accessibility>
     <child>
-      <object class="GtkPopoverMenu" id="menu">
+      <object class="SitPopoverMenu" id="menu">
         <accessibility>
           <property name="label">Context menu</property>
         </accessibility>
@@ -35,26 +35,26 @@
       </object>
     </child>
     <child>
-      <object class="GtkGestureClick">
+      <object class="SitGestureClick">
 	<property name="exclusive">true</property>
 	<property name="button">3</property>
         <signal name="pressed" handler="pressed_cb"/>
       </object>
     </child>
     <child>
-      <object class="GtkGestureClick">
+      <object class="SitGestureClick">
 	<property name="touch-only">true</property>
         <signal name="released" handler="pressed_cb"/>
       </object>
     </child>
     <child>
-      <object class="GtkGestureZoom">
+      <object class="SitGestureZoom">
         <signal name="begin" handler="scale_begin_cb"/>
         <signal name="scale-changed" handler="scale_changed_cb"/>
       </object>
     </child>
     <child>
-      <object class="GtkGestureRotate">
+      <object class="SitGestureRotate">
         <signal name="begin" handler="rotate_begin_cb"/>
         <signal name="angle-changed" handler="angle_changed_cb"/>
       </object>

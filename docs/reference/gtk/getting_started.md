@@ -7,7 +7,7 @@ in C using [class@GObject.Object], an object-oriented framework for C. Widgets
 are organized in a hierarchy. The window widget is the main container.
 The user interface is then built by adding buttons, drop-down menus, input
 fields, and other widgets to the window. If you are creating complex user
-interfaces it is recommended to use GtkBuilder and its GTK-specific markup
+interfaces it is recommended to use SitBuilder and its GTK-specific markup
 description language, instead of assembling the interface manually.
 
 GTK is event-driven. The toolkit listens for events such as a click
@@ -30,28 +30,28 @@ window.
 Create a new file with the following content named `example-0.c`.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  GtkWidget *window;
+  SitWidget *window;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Window");
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 200);
-  gtk_window_present (GTK_WINDOW (window));
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Window");
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 200);
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);
@@ -70,22 +70,22 @@ For more information on how to compile a GTK application, please
 refer to the [Compiling GTK Applications](compiling.html)
 section in this reference.
 
-All GTK applications will, of course, include `gtk/gtk.h`, which declares
+All GTK applications will, of course, include `sit/gtk.h`, which declares
 functions, types and macros required by GTK applications.
 
-Even if GTK installs multiple header files, only the top-level `gtk/gtk.h`
+Even if GTK installs multiple header files, only the top-level `sit/gtk.h`
 header can be directly included by third-party code. The compiler will abort
 with an error if any other GTK header is directly included.
 
 In a GTK application, the purpose of the `main()` function is to create a
-[class@Gtk.Application] object and run it. In this example a [class@Gtk.Application]
-pointer named `app` is declared and then initialized using `gtk_application_new()`.
+[class@Sit.Application] object and run it. In this example a [class@Sit.Application]
+pointer named `app` is declared and then initialized using `sit_application_new()`.
 
-When creating a [class@Gtk.Application], you need to pick an application
-identifier (a name) and pass it to [ctor@Gtk.Application.new] as parameter. For
+When creating a [class@Sit.Application], you need to pick an application
+identifier (a name) and pass it to [ctor@Sit.Application.new] as parameter. For
 this example `org.gtk.example` is used. For choosing an identifier for your
 application, see [this guide](https://developer.gnome.org/documentation/tutorials/application-id.html).
-Lastly, [ctor@Gtk.Application.new] takes `GApplicationFlags` as input
+Lastly, [ctor@Sit.Application.new] takes `GApplicationFlags` as input
 for your application, if your application would have special needs.
 
 Next the [activate signal](https://developer.gnome.org/documentation/tutorials/application.html) is
@@ -99,26 +99,26 @@ files passed on the commandline.
 Within `g_application_run()` the activate signal is sent and we then proceed
 into the activate() function of the application. This is where we construct
 our GTK window, so that a window is shown when the application is launched.
-The call to [ctor@Gtk.ApplicationWindow.new] will create a new
-[class@Gtk.ApplicationWindow] and store a pointer to it in the `window` variable.
+The call to [ctor@Sit.ApplicationWindow.new] will create a new
+[class@Sit.ApplicationWindow] and store a pointer to it in the `window` variable.
 The window will have a frame, a title bar, and window controls depending on the
 platform.
 
-A window title is set using [`method@Gtk.Window.set_title`]. This function
-takes a `GtkWindow` pointer and a string as input. As our `window` pointer
-is a `GtkWidget` pointer, we need to cast it to `GtkWindow`; instead of
-casting `window` via a typical C cast like `(GtkWindow*)`, `window` can be
-cast using the macro `GTK_WINDOW()`. `GTK_WINDOW()` will check if the
-pointer is an instance of the `GtkWindow` class, before casting, and emit a
+A window title is set using [`method@Sit.Window.set_title`]. This function
+takes a `SitWindow` pointer and a string as input. As our `window` pointer
+is a `SitWidget` pointer, we need to cast it to `SitWindow`; instead of
+casting `window` via a typical C cast like `(SitWindow*)`, `window` can be
+cast using the macro `SIT_WINDOW()`. `SIT_WINDOW()` will check if the
+pointer is an instance of the `SitWindow` class, before casting, and emit a
 warning if the check fails. More information about this convention can be
 found [in the GObject documentation](https://docs.gtk.org/gobject/concepts.html#conventions).
 
-Finally the window size is set using [`method@Gtk.Window.set_default_size`]
-and the window is then shown by GTK via [method@Gtk.Window.present].
+Finally the window size is set using [`method@Sit.Window.set_default_size`]
+and the window is then shown by GTK via [method@Sit.Window.present].
 
 When you close the window, by (for example) pressing the X button, the
 `g_application_run()` call returns with a number which is saved inside an
-integer variable named `status`. Afterwards, the `GtkApplication` object is
+integer variable named `status`. Afterwards, the `SitApplication` object is
 freed from memory with `g_object_unref()`. Finally the status integer is
 returned and the application exits.
 
@@ -144,51 +144,51 @@ this example is called *Hello, World*.
 Create a new file with the following content named `example-1.c`.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-print_hello (GtkWidget *widget,
+print_hello (SitWidget *widget,
              gpointer   data)
 {
   g_print ("Hello World\n");
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  GtkWidget *window;
-  GtkWidget *button;
-  GtkWidget *box;
+  SitWidget *window;
+  SitWidget *button;
+  SitWidget *box;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Window");
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 200);
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Window");
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 200);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_halign (box, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (box, GTK_ALIGN_CENTER);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_halign (box, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (box, SIT_ALIGN_CENTER);
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  button = gtk_button_new_with_label ("Hello World");
+  button = sit_button_new_with_label ("Hello World");
 
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
-  g_signal_connect_swapped (button, "clicked", G_CALLBACK (gtk_window_destroy), window);
+  g_signal_connect_swapped (button, "clicked", G_CALLBACK (sit_window_destroy), window);
 
-  gtk_box_append (GTK_BOX (box), button);
+  sit_box_append (SIT_BOX (box), button);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);
@@ -205,21 +205,21 @@ gcc $( pkg-config --cflags gtk4 ) -o example-1 example-1.c $( pkg-config --libs 
 ```
 
 As seen above, `example-1.c` builds further upon `example-0.c` by adding a
-button to our window, with the label "Hello World". Two new `GtkWidget`
+button to our window, with the label "Hello World". Two new `SitWidget`
 pointers are declared to accomplish this, `button` and `box`. The box
-variable is created to store a [class@Gtk.Box], which is one of GTK's ways
+variable is created to store a [class@Sit.Box], which is one of GTK's ways
 of controlling the size and layout of widgets.
 
-The `GtkBox` widget is created with [ctor@Gtk.Box.new], which takes a
-[enum@Gtk.Orientation] enumeration value as parameter. The buttons which
+The `SitBox` widget is created with [ctor@Sit.Box.new], which takes a
+[enum@Sit.Orientation] enumeration value as parameter. The buttons which
 this box will contain can either be laid out horizontally or vertically.
 This does not matter in this particular case, as we are dealing with only
-one button. After initializing box with the newly created `GtkBox`, the code
-adds the box widget to the window widget using [`method@Gtk.Window.set_child`].
+one button. After initializing box with the newly created `SitBox`, the code
+adds the box widget to the window widget using [`method@Sit.Window.set_child`].
 
 Next the `button` variable is initialized in similar manner.
-[`ctor@Gtk.Button.new_with_label`] is called which returns a
-[class@Gtk.Button] to be stored in `button`. Afterwards `button` is added to
+[`ctor@Sit.Button.new_with_label`] is called which returns a
+[class@Sit.Button] to be stored in `button`. Afterwards `button` is added to
 our `box`.
 
 Using `g_signal_connect()`, the button is connected to a function in our app called
@@ -233,15 +233,15 @@ state of the button using `g_signal_connect_swapped()`. This functions is simila
 to a `g_signal_connect()`, with the difference lying in how the callback function
 is treated; `g_signal_connect_swapped()` allows you to specify what the callback
 function should take as parameter by letting you pass it as data. In this case
-the function being called back is [method@Gtk.Window.destroy] and the `window` pointer
+the function being called back is [method@Sit.Window.destroy] and the `window` pointer
 is passed to it. This has the effect that when the button is clicked, the whole
 GTK window is destroyed. In contrast if a normal `g_signal_connect()` were used
-to connect the "clicked" signal with [method@Gtk.Window.destroy], then the function
+to connect the "clicked" signal with [method@Sit.Window.destroy], then the function
 would be called on `button` (which would not go well, since the function expects
-a `GtkWindow` as argument).
+a `SitWindow` as argument).
 
 The rest of the code in `example-1.c` is identical to `example-0.c`. The next
-section will elaborate further on how to add several [class@Gtk.Widget]s to your
+section will elaborate further on how to add several [class@Sit.Widget]s to your
 GTK application.
 
 ## Packing
@@ -253,16 +253,16 @@ positioned and sized. This is where packing comes in.
 GTK comes with a large variety of _layout containers_ whose purpose it
 is to control the layout of the child widgets that are added to them, like:
 
-- [class@Gtk.Box]
-- [class@Gtk.Grid]
-- [class@Gtk.Revealer]
-- [class@Gtk.Stack]
-- [class@Gtk.Overlay]
-- [class@Gtk.Paned]
-- [class@Gtk.Expander]
-- [class@Gtk.Fixed]
+- [class@Sit.Box]
+- [class@Sit.Grid]
+- [class@Sit.Revealer]
+- [class@Sit.Stack]
+- [class@Sit.Overlay]
+- [class@Sit.Paned]
+- [class@Sit.Expander]
+- [class@Sit.Fixed]
 
-The following example shows how the [class@Gtk.Grid] container lets you
+The following example shows how the [class@Sit.Grid] container lets you
 arrange several buttons:
 
 ![Grid packing](grid-packing.png)
@@ -272,68 +272,68 @@ arrange several buttons:
 Create a new file with the following content named `example-2.c`.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-print_hello (GtkWidget *widget,
+print_hello (SitWidget *widget,
              gpointer   data)
 {
   g_print ("Hello World\n");
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  GtkWidget *window;
-  GtkWidget *grid;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *grid;
+  SitWidget *button;
 
   /* create a new window, and set its title */
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Window");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Window");
 
   /* Here we construct the container that is going pack our buttons */
-  grid = gtk_grid_new ();
+  grid = sit_grid_new ();
 
   /* Pack the container in the window */
-  gtk_window_set_child (GTK_WINDOW (window), grid);
+  sit_window_set_child (SIT_WINDOW (window), grid);
 
-  button = gtk_button_new_with_label ("Button 1");
+  button = sit_button_new_with_label ("Button 1");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
   /* Place the first button in the grid cell (0, 0), and make it fill
    * just 1 cell horizontally and vertically (ie no spanning)
    */
-  gtk_grid_attach (GTK_GRID (grid), button, 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), button, 0, 0, 1, 1);
 
-  button = gtk_button_new_with_label ("Button 2");
+  button = sit_button_new_with_label ("Button 2");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
   /* Place the second button in the grid cell (1, 0), and make it fill
    * just 1 cell horizontally and vertically (ie no spanning)
    */
-  gtk_grid_attach (GTK_GRID (grid), button, 1, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), button, 1, 0, 1, 1);
 
-  button = gtk_button_new_with_label ("Quit");
-  g_signal_connect_swapped (button, "clicked", G_CALLBACK (gtk_window_destroy), window);
+  button = sit_button_new_with_label ("Quit");
+  g_signal_connect_swapped (button, "clicked", G_CALLBACK (sit_window_destroy), window);
 
   /* Place the Quit button in the grid cell (0, 1), and make it
    * span 2 columns.
    */
-  gtk_grid_attach (GTK_GRID (grid), button, 0, 1, 2, 1);
+  sit_grid_attach (SIT_GRID (grid), button, 0, 1, 2, 1);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);
@@ -353,18 +353,18 @@ gcc $( pkg-config --cflags gtk4 ) -o example-2 example-2.c $( pkg-config --libs 
 Many widgets, like buttons, do all their drawing themselves. You just tell
 them the label you want to see, and they figure out what font to use, draw
 the button outline and focus rectangle, etc. Sometimes, it is necessary to
-do some custom drawing. In that case, a [class@Gtk.DrawingArea] might be the right
+do some custom drawing. In that case, a [class@Sit.DrawingArea] might be the right
 widget to use. It offers a canvas on which you can draw by setting its
 draw function.
 
 The contents of a widget often need to be partially or fully redrawn, e.g.
 when another window is moved and uncovers part of the widget, or when the
 window containing it is resized. It is also possible to explicitly cause a
-widget to be redrawn, by calling [`method@Gtk.Widget.queue_draw`]. GTK takes
+widget to be redrawn, by calling [`method@Sit.Widget.queue_draw`]. GTK takes
 care of most of the details by providing a ready-to-use cairo context to the
 draw function.
 
-The following example shows how to use a draw function with [class@Gtk.DrawingArea].
+The following example shows how to use a draw function with [class@Sit.DrawingArea].
 It is a bit more complicated than the previous examples, since it also
 demonstrates input event handling with event controllers.
 
@@ -375,7 +375,7 @@ demonstrates input event handling with event controllers.
 Create a new file with the following content named `example-3.c`.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /* Surface to store current scribbles */
 static cairo_surface_t *surface = NULL;
@@ -395,7 +395,7 @@ clear_surface (void)
 
 /* Create a new surface of the appropriate size to store our scribbles */
 static void
-resize_cb (GtkWidget *widget,
+resize_cb (SitWidget *widget,
            int        width,
            int        height,
            gpointer   data)
@@ -406,11 +406,11 @@ resize_cb (GtkWidget *widget,
       surface = NULL;
     }
 
-  if (gtk_native_get_surface (gtk_widget_get_native (widget)))
+  if (sit_native_get_surface (sit_widget_get_native (widget)))
     {
       surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
-                                            gtk_widget_get_width (widget),
-                                            gtk_widget_get_height (widget));
+                                            sit_widget_get_width (widget),
+                                            sit_widget_get_height (widget));
 
       /* Initialize the surface to white */
       clear_surface ();
@@ -422,7 +422,7 @@ resize_cb (GtkWidget *widget,
  * clipped to only draw the exposed areas of the widget
  */
 static void
-draw_cb (GtkDrawingArea *drawing_area,
+draw_cb (SitDrawingArea *drawing_area,
          cairo_t        *cr,
          int             width,
          int             height,
@@ -434,7 +434,7 @@ draw_cb (GtkDrawingArea *drawing_area,
 
 /* Draw a rectangle on the surface at the given position */
 static void
-draw_brush (GtkWidget *widget,
+draw_brush (SitWidget *widget,
             double     x,
             double     y)
 {
@@ -449,17 +449,17 @@ draw_brush (GtkWidget *widget,
   cairo_destroy (cr);
 
   /* Now invalidate the drawing area. */
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 }
 
 static double start_x;
 static double start_y;
 
 static void
-drag_begin (GtkGestureDrag *gesture,
+drag_begin (SitGestureDrag *gesture,
             double          x,
             double          y,
-            GtkWidget      *area)
+            SitWidget      *area)
 {
   start_x = x;
   start_y = y;
@@ -468,32 +468,32 @@ drag_begin (GtkGestureDrag *gesture,
 }
 
 static void
-drag_update (GtkGestureDrag *gesture,
+drag_update (SitGestureDrag *gesture,
              double          x,
              double          y,
-             GtkWidget      *area)
+             SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
 
 static void
-drag_end (GtkGestureDrag *gesture,
+drag_end (SitGestureDrag *gesture,
           double          x,
           double          y,
-          GtkWidget      *area)
+          SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
 
 static void
-pressed (GtkGestureClick *gesture,
+pressed (SitGestureClick *gesture,
          int              n_press,
          double           x,
          double           y,
-         GtkWidget       *area)
+         SitWidget       *area)
 {
   clear_surface ();
-  gtk_widget_queue_draw (area);
+  sit_widget_queue_draw (area);
 }
 
 static void
@@ -504,57 +504,57 @@ close_window (void)
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  GtkWidget *window;
-  GtkWidget *frame;
-  GtkWidget *drawing_area;
-  GtkGesture *drag;
-  GtkGesture *press;
+  SitWidget *window;
+  SitWidget *frame;
+  SitWidget *drawing_area;
+  SitGesture *drag;
+  SitGesture *press;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Drawing Area");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Drawing Area");
 
   g_signal_connect (window, "destroy", G_CALLBACK (close_window), NULL);
 
-  frame = gtk_frame_new (NULL);
-  gtk_window_set_child (GTK_WINDOW (window), frame);
+  frame = sit_frame_new (NULL);
+  sit_window_set_child (SIT_WINDOW (window), frame);
 
-  drawing_area = gtk_drawing_area_new ();
+  drawing_area = sit_drawing_area_new ();
   /* set a minimum size */
-  gtk_widget_set_size_request (drawing_area, 100, 100);
+  sit_widget_set_size_request (drawing_area, 100, 100);
 
-  gtk_frame_set_child (GTK_FRAME (frame), drawing_area);
+  sit_frame_set_child (SIT_FRAME (frame), drawing_area);
 
-  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (drawing_area), draw_cb, NULL, NULL);
+  sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (drawing_area), draw_cb, NULL, NULL);
 
   g_signal_connect_after (drawing_area, "resize", G_CALLBACK (resize_cb), NULL);
 
-  drag = gtk_gesture_drag_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (drag), GDK_BUTTON_PRIMARY);
-  gtk_widget_add_controller (drawing_area, GTK_EVENT_CONTROLLER (drag));
+  drag = sit_gesture_drag_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (drag), GDK_BUTTON_PRIMARY);
+  sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (drag));
   g_signal_connect (drag, "drag-begin", G_CALLBACK (drag_begin), drawing_area);
   g_signal_connect (drag, "drag-update", G_CALLBACK (drag_update), drawing_area);
   g_signal_connect (drag, "drag-end", G_CALLBACK (drag_end), drawing_area);
 
-  press = gtk_gesture_click_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (press), GDK_BUTTON_SECONDARY);
-  gtk_widget_add_controller (drawing_area, GTK_EVENT_CONTROLLER (press));
+  press = sit_gesture_click_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (press), GDK_BUTTON_SECONDARY);
+  sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (press));
 
   g_signal_connect (press, "pressed", G_CALLBACK (pressed), drawing_area);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);
@@ -577,51 +577,51 @@ cumbersome, and making changes becomes next to impossible.
 
 Thankfully, GTK supports the separation of user interface
 layout from your business logic, by using UI descriptions in an
-XML format that can be parsed by the [class@Gtk.Builder] class.
+XML format that can be parsed by the [class@Sit.Builder] class.
 
-### Packing buttons with GtkBuilder
+### Packing buttons with SitBuilder
 
 Create a new file with the following content named `example-4.c`.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gstdio.h>
 
 static void
-print_hello (GtkWidget *widget,
+print_hello (SitWidget *widget,
              gpointer   data)
 {
   g_print ("Hello World\n");
 }
 
 static void
-quit_cb (GtkWindow *window)
+quit_cb (SitWindow *window)
 {
-  gtk_window_close (window);
+  sit_window_close (window);
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  /* Construct a GtkBuilder instance and load our UI description */
-  GtkBuilder *builder = gtk_builder_new ();
-  gtk_builder_add_from_file (builder, "builder.ui", NULL);
+  /* Construct a SitBuilder instance and load our UI description */
+  SitBuilder *builder = sit_builder_new ();
+  sit_builder_add_from_file (builder, "builder.ui", NULL);
 
   /* Connect signal handlers to the constructed widgets. */
-  GObject *window = gtk_builder_get_object (builder, "window");
-  gtk_window_set_application (GTK_WINDOW (window), app);
+  GObject *window = sit_builder_get_object (builder, "window");
+  sit_window_set_application (SIT_WINDOW (window), app);
 
-  GObject *button = gtk_builder_get_object (builder, "button1");
+  GObject *button = sit_builder_get_object (builder, "button1");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
-  button = gtk_builder_get_object (builder, "button2");
+  button = sit_builder_get_object (builder, "button2");
   g_signal_connect (button, "clicked", G_CALLBACK (print_hello), NULL);
 
-  button = gtk_builder_get_object (builder, "quit");
+  button = sit_builder_get_object (builder, "quit");
   g_signal_connect_swapped (button, "clicked", G_CALLBACK (quit_cb), window);
 
-  gtk_widget_set_visible (GTK_WIDGET (window), TRUE);
+  sit_widget_set_visible (SIT_WIDGET (window), TRUE);
 
   /* We do not need the builder any more */
   g_object_unref (builder);
@@ -631,11 +631,11 @@ int
 main (int   argc,
       char *argv[])
 {
-#ifdef GTK_SRCDIR
-  g_chdir (GTK_SRCDIR);
+#ifdef SIT_SRCDIR
+  g_chdir (SIT_SRCDIR);
 #endif
 
-  GtkApplication *app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  SitApplication *app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
 
   int status = g_application_run (G_APPLICATION (app), argc, argv);
@@ -650,12 +650,12 @@ Create a new file with the following content named `builder.ui`.
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object id="window" class="GtkWindow">
+  <object id="window" class="SitWindow">
     <property name="title">Grid</property>
     <child>
-      <object id="grid" class="GtkGrid">
+      <object id="grid" class="SitGrid">
         <child>
-          <object id="button1" class="GtkButton">
+          <object id="button1" class="SitButton">
             <property name="label">Button 1</property>
             <layout>
               <property name="column">0</property>
@@ -664,7 +664,7 @@ Create a new file with the following content named `builder.ui`.
           </object>
         </child>
         <child>
-          <object id="button2" class="GtkButton">
+          <object id="button2" class="SitButton">
             <property name="label">Button 2</property>
             <layout>
               <property name="column">1</property>
@@ -673,7 +673,7 @@ Create a new file with the following content named `builder.ui`.
           </object>
         </child>
         <child>
-          <object id="quit" class="GtkButton">
+          <object id="quit" class="SitButton">
             <property name="label">Quit</property>
             <layout>
               <property name="column">0</property>
@@ -694,18 +694,18 @@ You can compile the program above with GCC using:
 gcc $( pkg-config --cflags gtk4 ) -o example-4 example-4.c $( pkg-config --libs gtk4 )
 ```
 
-Note that `GtkBuilder` can also be used to construct objects that are
+Note that `SitBuilder` can also be used to construct objects that are
 not widgets, such as tree models, adjustments, etc. That is the reason
-the method we use here is called [`method@Gtk.Builder.get_object`] and
-returns a `GObject` instead of a `GtkWidget`.
+the method we use here is called [`method@Sit.Builder.get_object`] and
+returns a `GObject` instead of a `SitWidget`.
 
-Normally, you would pass a full path to [`method@Gtk.Builder.add_from_file`] to
+Normally, you would pass a full path to [`method@Sit.Builder.add_from_file`] to
 make the execution of your program independent of the current directory.
 A common location to install UI descriptions and similar data is
 `/usr/share/appname`.
 
 It is also possible to embed the UI description in the source code as a
-string and use [`method@Gtk.Builder.add_from_string`] to load it. But keeping
+string and use [`method@Sit.Builder.add_from_string`] to load it. But keeping
 the UI description in a separate file has several advantages:
 
 - it is possible to make minor adjustments to the UI without recompiling your
@@ -741,16 +741,16 @@ A settings schema
    `/usr/share/glib-2.0/schemas`, so that tools like dconf-editor can find it.
 
 Other resources
- : Other files, such as GtkBuilder ui files, are best loaded from
+ : Other files, such as SitBuilder ui files, are best loaded from
    resources stored in the application binary itself. This eliminates the
    need for most of the files that would traditionally be installed in
    an application-specific location in `/usr/share`.
 
 GTK includes application support that is built on top of `GApplication`. In this
 tutorial we'll build a simple application by starting from scratch, adding more
-and more pieces over time. Along the way, we'll learn about [class@Gtk.Application],
-templates, resources, application menus, settings, [class@Gtk.HeaderBar], [class@Gtk.Stack],
-[class@Gtk.SearchBar], [class@Gtk.ListBox], and more.
+and more pieces over time. Along the way, we'll learn about [class@Sit.Application],
+templates, resources, application menus, settings, [class@Sit.HeaderBar], [class@Sit.Stack],
+[class@Sit.SearchBar], [class@Sit.ListBox], and more.
 
 The full, buildable sources for these examples can be found in the
 `examples` directory of the GTK source distribution, or
@@ -761,11 +761,11 @@ included in the examples directory.
 
 ### A trivial application
 
-When using `GtkApplication`, the `main()` function can be very simple. We just call
+When using `SitApplication`, the `main()` function can be very simple. We just call
 `g_application_run()` and give it an instance of our application class.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 
@@ -777,7 +777,7 @@ main (int argc, char *argv[])
 ```
 
 All the application logic is in the application class, which is a subclass of
-`GtkApplication`. Our example does not yet have any interesting functionality.
+`SitApplication`. Our example does not yet have any interesting functionality.
 All it does is open a window when it is activated without arguments, and open
 the files it is given, if it is started with arguments.
 
@@ -790,17 +790,17 @@ To learn more about `GApplication` entry points, consult the GIO
 [documentation](https://docs.gtk.org/gio/class.Application.html).
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 #include "exampleappwin.h"
 
 struct _ExampleApp
 {
-  GtkApplication parent;
+  SitApplication parent;
 };
 
-G_DEFINE_TYPE(ExampleApp, example_app, GTK_TYPE_APPLICATION);
+G_DEFINE_TYPE(ExampleApp, example_app, SIT_TYPE_APPLICATION);
 
 static void
 example_app_init (ExampleApp *app)
@@ -813,7 +813,7 @@ example_app_activate (GApplication *app)
   ExampleAppWindow *win;
 
   win = example_app_window_new (EXAMPLE_APP (app));
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 static void
@@ -826,7 +826,7 @@ example_app_open (GApplication  *app,
   ExampleAppWindow *win;
   int i;
 
-  windows = gtk_application_get_windows (GTK_APPLICATION (app));
+  windows = sit_application_get_windows (SIT_APPLICATION (app));
   if (windows)
     win = EXAMPLE_APP_WINDOW (windows->data);
   else
@@ -835,7 +835,7 @@ example_app_open (GApplication  *app,
   for (i = 0; i < n_files; i++)
     example_app_window_open (win, files[i]);
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 }
 
 static void
@@ -856,21 +856,21 @@ example_app_new (void)
 ```
 
 Another important class that is part of the application support in GTK is
-[class@Gtk.ApplicationWindow]. It is typically subclassed as well. Our
+[class@Sit.ApplicationWindow]. It is typically subclassed as well. Our
 subclass does not do anything yet, so we will just get an empty window.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 #include "exampleappwin.h"
 
 struct _ExampleAppWindow
 {
-  GtkApplicationWindow parent;
+  SitApplicationWindow parent;
 };
 
-G_DEFINE_TYPE(ExampleAppWindow, example_app_window, GTK_TYPE_APPLICATION_WINDOW);
+G_DEFINE_TYPE(ExampleAppWindow, example_app_window, SIT_TYPE_APPLICATION_WINDOW);
 
 static void
 example_app_window_init (ExampleAppWindow *app)
@@ -922,24 +922,24 @@ and it accepts files as commandline arguments.
 
 ### Populating the window
 
-In this step, we use a `GtkBuilder` template to associate a
-`GtkBuilder` ui file with our application window class.
+In this step, we use a `SitBuilder` template to associate a
+`SitBuilder` ui file with our application window class.
 
-Our simple ui file gives the window a title, and puts a `GtkStack`
+Our simple ui file gives the window a title, and puts a `SitStack`
 widget as the main content.
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppWindow" parent="GtkApplicationWindow">
+  <template class="ExampleAppWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Example Application</property>
     <property name="default-width">600</property>
     <property name="default-height">400</property>
     <child>
-      <object class="GtkBox" id="content_box">
+      <object class="SitBox" id="content_box">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkStack" id="stack"/>
+          <object class="SitStack" id="stack"/>
         </child>
       </object>
     </child>
@@ -948,10 +948,10 @@ widget as the main content.
 ```
 
 To make use of this file in our application, we revisit our
-`GtkApplicationWindow` subclass, and call
-[`method@Gtk.WidgetClass.set_template_from_resource`] from the class init
+`SitApplicationWindow` subclass, and call
+[`method@Sit.WidgetClass.set_template_from_resource`] from the class init
 function to set the ui file as template for this class. We also
-add a call to [`method@Gtk.Widget.init_template`] in the instance init
+add a call to [`method@Sit.Widget.init_template`] in the instance init
 function to instantiate the template for each instance of our
 class.
 
@@ -961,13 +961,13 @@ class.
 static void
 example_app_window_init (ExampleAppWindow *win)
 {
-  gtk_widget_init_template (GTK_WIDGET (win));
+  sit_widget_init_template (SIT_WIDGET (win));
 }
 
 static void
 example_app_window_class_init (ExampleAppWindowClass *class)
 {
-  gtk_widget_class_set_template_from_resource (GTK_WIDGET_CLASS (class),
+  sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
                                                "/org/gtk/exampleapp/window.ui");
 }
 
@@ -1017,10 +1017,10 @@ the command line is a requirement for example apps 3-9 to display as shown in
 the screenshots below.**
 
 To this end, we add a member to the struct of our application window subclass
-and keep a reference to the `GtkStack` there. The first member of the struct
+and keep a reference to the `SitStack` there. The first member of the struct
 should be the parent type from which the class is derived. Here,
-`ExampleAppWindow` is derived from `GtkApplicationWindow`. The
-[`func@Gtk.widget_class_bind_template_child`] function arranges things so that after
+`ExampleAppWindow` is derived from `SitApplicationWindow`. The
+[`func@Sit.widget_class_bind_template_child`] function arranges things so that after
 instantiating the template, the `stack` member of the struct will point to the
 widget of the same name from the template.
 
@@ -1029,21 +1029,21 @@ widget of the same name from the template.
 
 struct _ExampleAppWindow
 {
-  GtkApplicationWindow parent;
+  SitApplicationWindow parent;
 
-  GtkWidget *stack;
+  SitWidget *stack;
 };
 
-G_DEFINE_TYPE (ExampleAppWindow, example_app_window, GTK_TYPE_APPLICATION_WINDOW)
+G_DEFINE_TYPE (ExampleAppWindow, example_app_window, SIT_TYPE_APPLICATION_WINDOW)
 
 ...
 
 static void
 example_app_window_class_init (ExampleAppWindowClass *class)
 {
-  gtk_widget_class_set_template_from_resource (GTK_WIDGET_CLASS (class),
+  sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
                                                "/org/gtk/exampleapp/window.ui");
-  gtk_widget_class_bind_template_child (GTK_WIDGET_CLASS (class), ExampleAppWindow, stack);
+  sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppWindow, stack);
 }
 
 ...
@@ -1052,7 +1052,7 @@ example_app_window_class_init (ExampleAppWindowClass *class)
 ([full source](https://gitlab.gnome.org/GNOME/gtk/blob/main/examples/application3/exampleappwin.c))
 
 Now we revisit the `example_app_window_open()` function that is called for each
-commandline argument, and construct a GtkTextView that we then add as a page
+commandline argument, and construct a SitTextView that we then add as a page
 to the stack:
 
 ```c
@@ -1063,27 +1063,27 @@ example_app_window_open (ExampleAppWindow *win,
                          GFile            *file)
 {
   char *basename;
-  GtkWidget *scrolled, *view;
+  SitWidget *scrolled, *view;
   char *contents;
   gsize length;
 
   basename = g_file_get_basename (file);
 
-  scrolled = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (scrolled, TRUE);
-  gtk_widget_set_vexpand (scrolled, TRUE);
-  view = gtk_text_view_new ();
-  gtk_text_view_set_editable (GTK_TEXT_VIEW (view), FALSE);
-  gtk_text_view_set_cursor_visible (GTK_TEXT_VIEW (view), FALSE);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), view);
-  gtk_stack_add_titled (GTK_STACK (win->stack), scrolled, basename, basename);
+  scrolled = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (scrolled, TRUE);
+  sit_widget_set_vexpand (scrolled, TRUE);
+  view = sit_text_view_new ();
+  sit_text_view_set_editable (SIT_TEXT_VIEW (view), FALSE);
+  sit_text_view_set_cursor_visible (SIT_TEXT_VIEW (view), FALSE);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), view);
+  sit_stack_add_titled (SIT_STACK (win->stack), scrolled, basename, basename);
 
   if (g_file_load_contents (file, NULL, &contents, &length, NULL, NULL))
     {
-      GtkTextBuffer *buffer;
+      SitTextBuffer *buffer;
 
-      buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (view));
-      gtk_text_buffer_set_text (buffer, contents, length);
+      buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (view));
+      sit_text_buffer_set_text (buffer, contents, length);
       g_free (contents);
     }
 
@@ -1095,12 +1095,12 @@ example_app_window_open (ExampleAppWindow *win,
 
 ([full source](https://gitlab.gnome.org/GNOME/gtk/blob/main/examples/application3/exampleappwin.c))
 
-Lastly, we add a [class@Gtk.StackSwitcher] to the titlebar area in the UI file, and we
+Lastly, we add a [class@Sit.StackSwitcher] to the titlebar area in the UI file, and we
 tell it to display information about our stack.
 
 The stack switcher gets all its information it needs to display tabs from
 the stack that it belongs to. Here, we are passing the label to show for
-each file as the last argument to the [`method@Gtk.Stack.add_titled`]
+each file as the last argument to the [`method@Sit.Stack.add_titled`]
 function.
 
 Our application is beginning to take shape:
@@ -1170,7 +1170,7 @@ static GActionEntry app_entries[] =
 static void
 example_app_startup (GApplication *app)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GMenuModel *app_menu;
   const char *quit_accels[2] = { "&lt;Ctrl&gt;Q", NULL };
 
@@ -1179,7 +1179,7 @@ example_app_startup (GApplication *app)
   g_action_map_add_action_entries (G_ACTION_MAP (app),
                                    app_entries, G_N_ELEMENTS (app_entries),
                                    app);
-  gtk_application_set_accels_for_action (GTK_APPLICATION (app),
+  sit_application_set_accels_for_action (SIT_APPLICATION (app),
                                          "app.quit",
                                          quit_accels);
 }
@@ -1198,7 +1198,7 @@ example_app_class_init (ExampleAppClass *class)
 
 Our preferences menu item does not do anything yet, but the Quit menu item
 is fully functional. Note that it can also be activated by the usual Ctrl-Q
-shortcut. The shortcut was added with [`method@Gtk.Application.set_accels_for_action`].
+shortcut. The shortcut was added with [`method@Sit.Application.set_accels_for_action`].
 
 The application menu looks like this:
 
@@ -1253,7 +1253,7 @@ for the transition setting.
 static void
 example_app_window_init (ExampleAppWindow *win)
 {
-  gtk_widget_init_template (GTK_WIDGET (win));
+  sit_widget_init_template (SIT_WIDGET (win));
   win->settings = g_settings_new ("org.gtk.exampleapp");
 
   g_settings_bind (win->settings, "transition",
@@ -1273,7 +1273,7 @@ go into that here.
 At this point, the application will already react if you change one of the
 settings, e.g. using the `gsettings` command line tool. Of course, we expect
 the application to provide a preference dialog for these. So lets do that
-now. Our preference dialog will be a subclass of [class@Gtk.Dialog], and
+now. Our preference dialog will be a subclass of [class@Sit.Dialog], and
 we'll use the same techniques that we've already seen: templates, private
 structs, settings bindings.
 
@@ -1282,14 +1282,14 @@ Lets start with the template.
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppPrefs" parent="GtkDialog">
+  <template class="ExampleAppPrefs" parent="SitDialog">
     <property name="title" translatable="yes">Preferences</property>
     <property name="resizable">0</property>
     <property name="modal">1</property>
     <child internal-child="content_area">
-      <object class="GtkBox" id="content_area">
+      <object class="SitBox" id="content_area">
         <child>
-          <object class="GtkGrid" id="grid">
+          <object class="SitGrid" id="grid">
             <property name="margin-start">12</property>
             <property name="margin-end">12</property>
             <property name="margin-top">12</property>
@@ -1297,7 +1297,7 @@ Lets start with the template.
             <property name="row-spacing">12</property>
             <property name="column-spacing">12</property>
             <child>
-              <object class="GtkLabel" id="fontlabel">
+              <object class="SitLabel" id="fontlabel">
                 <property name="label">_Font:</property>
                 <property name="use-underline">1</property>
                 <property name="mnemonic-widget">font</property>
@@ -1309,7 +1309,7 @@ Lets start with the template.
               </object>
             </child>
             <child>
-              <object class="GtkFontButton" id="font">
+              <object class="SitFontButton" id="font">
                 <layout>
                   <property name="column">1</property>
                   <property name="row">0</property>
@@ -1317,7 +1317,7 @@ Lets start with the template.
               </object>
             </child>
             <child>
-              <object class="GtkLabel" id="transitionlabel">
+              <object class="SitLabel" id="transitionlabel">
                 <property name="label">_Transition:</property>
                 <property name="use-underline">1</property>
                 <property name="mnemonic-widget">transition</property>
@@ -1329,7 +1329,7 @@ Lets start with the template.
               </object>
             </child>
             <child>
-              <object class="GtkComboBoxText" id="transition">
+              <object class="SitComboBoxText" id="transition">
                 <items>
                   <item translatable="yes" id="none">None</item>
                   <item translatable="yes" id="crossfade">Fade</item>
@@ -1352,7 +1352,7 @@ Lets start with the template.
 Next comes the dialog subclass.
 
 ```c
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 #include "exampleappwin.h"
@@ -1360,19 +1360,19 @@ Next comes the dialog subclass.
 
 struct _ExampleAppPrefs
 {
-  GtkDialog parent;
+  SitDialog parent;
 
   GSettings *settings;
-  GtkWidget *font;
-  GtkWidget *transition;
+  SitWidget *font;
+  SitWidget *transition;
 };
 
-G_DEFINE_TYPE (ExampleAppPrefs, example_app_prefs, GTK_TYPE_DIALOG)
+G_DEFINE_TYPE (ExampleAppPrefs, example_app_prefs, SIT_TYPE_DIALOG)
 
 static void
 example_app_prefs_init (ExampleAppPrefs *prefs)
 {
-  gtk_widget_init_template (GTK_WIDGET (prefs));
+  sit_widget_init_template (SIT_WIDGET (prefs));
   prefs->settings = g_settings_new ("org.gtk.exampleapp");
 
   g_settings_bind (prefs->settings, "font",
@@ -1400,10 +1400,10 @@ example_app_prefs_class_init (ExampleAppPrefsClass *class)
 {
   G_OBJECT_CLASS (class)->dispose = example_app_prefs_dispose;
 
-  gtk_widget_class_set_template_from_resource (GTK_WIDGET_CLASS (class),
+  sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
                                                "/org/gtk/exampleapp/prefs.ui");
-  gtk_widget_class_bind_template_child (GTK_WIDGET_CLASS (class), ExampleAppPrefs, font);
-  gtk_widget_class_bind_template_child (GTK_WIDGET_CLASS (class), ExampleAppPrefs, transition);
+  sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppPrefs, font);
+  sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppPrefs, transition);
 }
 
 ExampleAppPrefs *
@@ -1425,11 +1425,11 @@ preferences_activated (GSimpleAction *action,
                        gpointer       app)
 {
   ExampleAppPrefs *prefs;
-  GtkWindow *win;
+  SitWindow *win;
 
-  win = gtk_application_get_active_window (GTK_APPLICATION (app));
+  win = sit_application_get_active_window (SIT_APPLICATION (app));
   prefs = example_app_prefs_new (EXAMPLE_APP_WINDOW (win));
-  gtk_window_present (GTK_WINDOW (prefs));
+  sit_window_present (SIT_WINDOW (prefs));
 }
 
 ...
@@ -1445,8 +1445,8 @@ like this:
 ### Adding a search bar
 
 We continue to flesh out the functionality of our application. For now, we
-add search. GTK supports this with [class@Gtk.SearchEntry] and
-[class@Gtk.SearchBar]. The search bar is a widget that can slide in from the
+add search. GTK supports this with [class@Sit.SearchEntry] and
+[class@Sit.SearchBar]. The search bar is a widget that can slide in from the
 top to present a search entry.
 
 We add a toggle button to the header bar, which can be used to slide out
@@ -1455,24 +1455,24 @@ the search bar below the header bar.
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppWindow" parent="GtkApplicationWindow">
+  <template class="ExampleAppWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Example Application</property>
     <property name="default-width">600</property>
     <property name="default-height">400</property>
     <child type="titlebar">
-      <object class="GtkHeaderBar" id="header">
+      <object class="SitHeaderBar" id="header">
         <child type="title">
-          <object class="GtkStackSwitcher" id="tabs">
+          <object class="SitStackSwitcher" id="tabs">
             <property name="stack">stack</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkMenuButton" id="gears">
+          <object class="SitMenuButton" id="gears">
             <property name="direction">none</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkToggleButton" id="search">
+          <object class="SitToggleButton" id="search">
             <property name="sensitive">0</property>
             <property name="icon-name">edit-find-symbolic</property>
           </object>
@@ -1480,19 +1480,19 @@ the search bar below the header bar.
       </object>
     </child>
     <child>
-      <object class="GtkBox" id="content_box">
+      <object class="SitBox" id="content_box">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkSearchBar" id="searchbar">
+          <object class="SitSearchBar" id="searchbar">
             <child>
-              <object class="GtkSearchEntry" id="searchentry">
+              <object class="SitSearchEntry" id="searchentry">
                 <signal name="search-changed" handler="search_text_changed"/>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkStack" id="stack">
+          <object class="SitStack" id="stack">
             <signal name="notify::visible-child" handler="visible_child_changed"/>
           </object>
         </child>
@@ -1511,31 +1511,31 @@ the search entry.
 ...
 
 static void
-search_text_changed (GtkEntry         *entry,
+search_text_changed (SitEntry         *entry,
                      ExampleAppWindow *win)
 {
   const char *text;
-  GtkWidget *tab;
-  GtkWidget *view;
-  GtkTextBuffer *buffer;
-  GtkTextIter start, match_start, match_end;
+  SitWidget *tab;
+  SitWidget *view;
+  SitTextBuffer *buffer;
+  SitTextIter start, match_start, match_end;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (entry));
+  text = sit_editable_get_text (SIT_EDITABLE (entry));
 
   if (text[0] == '\0')
     return;
 
-  tab = gtk_stack_get_visible_child (GTK_STACK (win->stack));
-  view = gtk_scrolled_window_get_child (GTK_SCROLLED_WINDOW (tab));
-  buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (view));
+  tab = sit_stack_get_visible_child (SIT_STACK (win->stack));
+  view = sit_scrolled_window_get_child (SIT_SCROLLED_WINDOW (tab));
+  buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (view));
 
   /* Very simple-minded search implementation */
-  gtk_text_buffer_get_start_iter (buffer, &start);
-  if (gtk_text_iter_forward_search (&start, text, GTK_TEXT_SEARCH_CASE_INSENSITIVE,
+  sit_text_buffer_get_start_iter (buffer, &start);
+  if (sit_text_iter_forward_search (&start, text, SIT_TEXT_SEARCH_CASE_INSENSITIVE,
                                     &match_start, &match_end, NULL))
     {
-      gtk_text_buffer_select_range (buffer, &match_start, &match_end);
-      gtk_text_view_scroll_to_iter (GTK_TEXT_VIEW (view), &match_start,
+      sit_text_buffer_select_range (buffer, &match_start, &match_end);
+      sit_text_view_scroll_to_iter (SIT_TEXT_VIEW (view), &match_start,
                                     0.0, FALSE, 0.0, 0.0);
     }
 }
@@ -1546,7 +1546,7 @@ example_app_window_init (ExampleAppWindow *win)
 
 ...
 
-  gtk_widget_class_bind_template_callback (GTK_WIDGET_CLASS (class), search_text_changed);
+  sit_widget_class_bind_template_callback (SIT_WIDGET_CLASS (class), search_text_changed);
 
 ...
 
@@ -1564,57 +1564,57 @@ With the search bar, our application now looks like this:
 ### Adding a side bar
 
 As another piece of functionality, we are adding a sidebar, which demonstrates
-[class@Gtk.MenuButton], [class@Gtk.Revealer] and [class@Gtk.ListBox].
+[class@Sit.MenuButton], [class@Sit.Revealer] and [class@Sit.ListBox].
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="ExampleAppWindow" parent="GtkApplicationWindow">
+  <template class="ExampleAppWindow" parent="SitApplicationWindow">
     <property name="title" translatable="yes">Example Application</property>
     <property name="default-width">600</property>
     <property name="default-height">400</property>
     <child type="titlebar">
-      <object class="GtkHeaderBar" id="header">
+      <object class="SitHeaderBar" id="header">
         <child type="title">
-          <object class="GtkStackSwitcher" id="tabs">
+          <object class="SitStackSwitcher" id="tabs">
             <property name="stack">stack</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkToggleButton" id="search">
+          <object class="SitToggleButton" id="search">
             <property name="sensitive">0</property>
             <property name="icon-name">edit-find-symbolic</property>
           </object>
         </child>
         <child type="end">
-          <object class="GtkMenuButton" id="gears">
+          <object class="SitMenuButton" id="gears">
             <property name="direction">none</property>
           </object>
         </child>
       </object>
     </child>
     <child>
-      <object class="GtkBox" id="content_box">
+      <object class="SitBox" id="content_box">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkSearchBar" id="searchbar">
+          <object class="SitSearchBar" id="searchbar">
             <child>
-              <object class="GtkSearchEntry" id="searchentry">
+              <object class="SitSearchEntry" id="searchentry">
                 <signal name="search-changed" handler="search_text_changed"/>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkBox" id="hbox">
+          <object class="SitBox" id="hbox">
             <child>
-              <object class="GtkRevealer" id="sidebar">
+              <object class="SitRevealer" id="sidebar">
                 <property name="transition-type">slide-right</property>
                 <child>
-                  <object class="GtkScrolledWindow" id="sidebar-sw">
+                  <object class="SitScrolledWindow" id="sidebar-sw">
                     <property name="hscrollbar-policy">never</property>
                     <child>
-                      <object class="GtkListBox" id="words">
+                      <object class="SitListBox" id="words">
                         <property name="selection-mode">none</property>
                       </object>
                     </child>
@@ -1623,7 +1623,7 @@ As another piece of functionality, we are adding a sidebar, which demonstrates
               </object>
             </child>
             <child>
-              <object class="GtkStack" id="stack">
+              <object class="SitStack" id="stack">
                 <signal name="notify::visible-child" handler="visible_child_changed"/>
               </object>
             </child>
@@ -1675,9 +1675,9 @@ example_app_window_init (ExampleAppWindow *win)
 
 ...
 
-  builder = gtk_builder_new_from_resource ("/org/gtk/exampleapp/gears-menu.ui");
-  menu = G_MENU_MODEL (gtk_builder_get_object (builder, "menu"));
-  gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (priv->gears), menu);
+  builder = sit_builder_new_from_resource ("/org/gtk/exampleapp/gears-menu.ui");
+  menu = G_MENU_MODEL (sit_builder_get_object (builder, "menu"));
+  sit_menu_button_set_menu_model (SIT_MENU_BUTTON (priv->gears), menu);
   g_object_unref (builder);
 
   action = g_settings_create_action (priv->settings, "show-words");

@@ -18,7 +18,7 @@
 #include <string.h>
 
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gmodule.h>
 #include <glib/gstdio.h>
 #include <glib/gi18n.h>
@@ -28,20 +28,20 @@
 
 #include "profile_conf.h"
 
-static GtkWidget *info_view;
-static GtkWidget *source_view;
+static SitWidget *info_view;
+static SitWidget *source_view;
 
 static char *current_file = NULL;
 
-static GtkWidget *notebook;
-static GtkSingleSelection *selection;
-static GtkWidget *toplevel;
-static GtkWidget *search_bar;
-static GtkWidget *search_entry;
+static SitWidget *notebook;
+static SitSingleSelection *selection;
+static SitWidget *toplevel;
+static SitWidget *search_bar;
+static SitWidget *search_entry;
 static char **search_needle;
 
-typedef struct _GtkDemo GtkDemo;
-struct _GtkDemo
+typedef struct _SitDemo SitDemo;
+struct _SitDemo
 {
   GObject parent_instance;
 
@@ -63,19 +63,19 @@ enum {
   N_PROPS
 };
 
-# define GTK_TYPE_DEMO (gtk_demo_get_type ())
-G_DECLARE_FINAL_TYPE (GtkDemo, gtk_demo, GTK, DEMO, GObject);
+# define SIT_TYPE_DEMO (sit_demo_get_type ())
+G_DECLARE_FINAL_TYPE (SitDemo, sit_demo, SIT, DEMO, GObject);
 
-G_DEFINE_TYPE (GtkDemo, gtk_demo, G_TYPE_OBJECT);
+G_DEFINE_TYPE (SitDemo, sit_demo, G_TYPE_OBJECT);
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
 static void
-gtk_demo_get_property (GObject    *object,
+sit_demo_get_property (GObject    *object,
                        guint       property_id,
                        GValue     *value,
                        GParamSpec *pspec)
 {
-  GtkDemo *self = GTK_DEMO (object);
+  SitDemo *self = SIT_DEMO (object);
 
   switch (property_id)
     {
@@ -101,11 +101,11 @@ gtk_demo_get_property (GObject    *object,
     }
 }
 
-static void gtk_demo_class_init (GtkDemoClass *klass)
+static void sit_demo_class_init (SitDemoClass *klass)
 {
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  gobject_class->get_property = gtk_demo_get_property;
+  gobject_class->get_property = sit_demo_get_property;
 
   properties[PROP_FILENAME] =
     g_param_spec_string ("filename",
@@ -135,22 +135,22 @@ static void gtk_demo_class_init (GtkDemoClass *klass)
   g_object_class_install_properties (gobject_class, N_PROPS, properties);
 }
 
-static void gtk_demo_init (GtkDemo *self)
+static void sit_demo_init (SitDemo *self)
 {
 }
 
 typedef struct _CallbackData CallbackData;
 struct _CallbackData
 {
-  GtkTreeModel *model;
-  GtkTreePath *path;
+  SitTreeModel *model;
+  SitTreePath *path;
 };
 
 static gboolean
-gtk_demo_run (GtkDemo   *self,
-              GtkWidget *window)
+sit_demo_run (SitDemo   *self,
+              SitWidget *window)
 {
-  GtkWidget *result;
+  SitWidget *result;
 
   if (!self->func)
     return FALSE;
@@ -167,13 +167,13 @@ activate_about (GSimpleAction *action,
                 GVariant      *parameter,
                 gpointer       user_data)
 {
-  GtkApplication *app = user_data;
+  SitApplication *app = user_data;
   char *version;
   char *os_name;
   char *os_version;
   GString *s;
   GFile *logo_file;
-  GtkIconPaintable *logo;
+  SitIconPaintable *logo;
 
   s = g_string_new ("");
 
@@ -189,28 +189,28 @@ activate_about (GSimpleAction *action,
   g_string_append_printf (s, "\tPango\t%s\n",
                           pango_version_string ());
   g_string_append_printf (s, "\tGTK \t%d.%d.%d\n",
-                          gtk_get_major_version (),
-                          gtk_get_minor_version (),
-                          gtk_get_micro_version ());
+                          sit_get_major_version (),
+                          sit_get_minor_version (),
+                          sit_get_micro_version ());
   g_string_append_printf (s, "\nA link can appear here: <http://www.gtk.org>");
 
   version = g_strdup_printf ("%s%s%s\nRunning against GTK %d.%d.%d",
                              PACKAGE_VERSION,
                              g_strcmp0 (PROFILE, "devel") == 0 ? "-" : "",
                              g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "",
-                             gtk_get_major_version (),
-                             gtk_get_minor_version (),
-                             gtk_get_micro_version ());
+                             sit_get_major_version (),
+                             sit_get_minor_version (),
+                             sit_get_micro_version ());
 
   logo_file = g_file_new_for_uri ("resource:///org/gtk/Demo4/icons/scalable/apps/org.gtk.Demo4.svg");
-  logo = gtk_icon_paintable_new_for_file (logo_file, 64, 1);
-  gtk_show_about_dialog (GTK_WINDOW (gtk_application_get_active_window (app)),
+  logo = sit_icon_paintable_new_for_file (logo_file, 64, 1);
+  sit_show_about_dialog (SIT_WINDOW (sit_application_get_active_window (app)),
                          "program-name", g_strcmp0 (PROFILE, "devel") == 0
                                          ? "GTK Demo (Development)"
                                          : "GTK Demo",
                          "version", version,
                          "copyright", "© 1997—2024 The GTK Team",
-                         "license-type", GTK_LICENSE_LGPL_2_1,
+                         "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
                          "comments", "Program to demonstrate GTK widgets",
                          "authors", (const char *[]) { "The GTK Team", NULL },
@@ -232,17 +232,17 @@ activate_quit (GSimpleAction *action,
                GVariant      *parameter,
                gpointer       user_data)
 {
-  GtkApplication *app = user_data;
-  GtkWidget *win;
+  SitApplication *app = user_data;
+  SitWidget *win;
   GList *list, *next;
 
-  list = gtk_application_get_windows (app);
+  list = sit_application_get_windows (app);
   while (list)
     {
       win = list->data;
       next = list->next;
 
-      gtk_window_destroy (GTK_WINDOW (win));
+      sit_window_destroy (SIT_WINDOW (win));
 
       list = next;
     }
@@ -253,7 +253,7 @@ activate_inspector (GSimpleAction *action,
                     GVariant      *parameter,
                     gpointer       user_data)
 {
-  gtk_window_set_interactive_debugging (TRUE);
+  sit_window_set_interactive_debugging (TRUE);
 }
 
 static void
@@ -261,92 +261,92 @@ activate_run (GSimpleAction *action,
               GVariant      *parameter,
               gpointer       window)
 {
-  GtkTreeListRow *row = gtk_single_selection_get_selected_item (selection);
-  GtkDemo *demo = gtk_tree_list_row_get_item (row);
+  SitTreeListRow *row = sit_single_selection_get_selected_item (selection);
+  SitDemo *demo = sit_tree_list_row_get_item (row);
 
-  gtk_demo_run (demo, window);
+  sit_demo_run (demo, window);
 }
 
-static GtkWidget *
+static SitWidget *
 display_image (const char *format,
                const char *resource,
-               GtkWidget  *label)
+               SitWidget  *label)
 {
-  GtkWidget *sw, *image;
+  SitWidget *sw, *image;
 
-  image = gtk_picture_new_for_resource (resource);
-  gtk_widget_set_halign (image, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (image, GTK_ALIGN_CENTER);
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), image);
+  image = sit_picture_new_for_resource (resource);
+  sit_widget_set_halign (image, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (image, SIT_ALIGN_CENTER);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), image);
 
-  gtk_accessible_update_relation (GTK_ACCESSIBLE (image),
-                                  GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+  sit_accessible_update_relation (SIT_ACCESSIBLE (image),
+                                  SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                   -1);
 
   return sw;
 }
 
-static GtkWidget *
+static SitWidget *
 display_images (const char *format,
                 const char *resource_dir,
-                GtkWidget  *label)
+                SitWidget  *label)
 {
   char **resources;
-  GtkWidget *grid;
-  GtkWidget *sw;
-  GtkWidget *widget;
+  SitWidget *grid;
+  SitWidget *sw;
+  SitWidget *widget;
   guint i;
 
   resources = g_resources_enumerate_children (resource_dir, 0, NULL);
   if (resources == NULL)
     return NULL;
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  grid = gtk_flow_box_new ();
-  gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (grid), GTK_SELECTION_NONE);
-  gtk_widget_set_valign (grid, GTK_ALIGN_START);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), grid);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  grid = sit_flow_box_new ();
+  sit_flow_box_set_selection_mode (SIT_FLOW_BOX (grid), SIT_SELECTION_NONE);
+  sit_widget_set_valign (grid, SIT_ALIGN_START);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), grid);
 
   for (i = 0; resources[i]; i++)
     {
       char *resource_name;
-      GtkWidget *box;
-      GtkWidget *image_label;
+      SitWidget *box;
+      SitWidget *image_label;
 
       resource_name = g_strconcat (resource_dir, "/", resources[i], NULL);
 
-      image_label = gtk_label_new (resources[i]);
+      image_label = sit_label_new (resources[i]);
       widget = display_image (NULL, resource_name, image_label);
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_append (GTK_BOX (box), widget);
-      gtk_box_append (GTK_BOX (box), image_label);
-      gtk_flow_box_insert (GTK_FLOW_BOX (grid), box, -1);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_append (SIT_BOX (box), widget);
+      sit_box_append (SIT_BOX (box), image_label);
+      sit_flow_box_insert (SIT_FLOW_BOX (grid), box, -1);
 
       g_free (resource_name);
     }
 
   g_strfreev (resources);
 
-  gtk_label_set_label (GTK_LABEL (label), "Images");
+  sit_label_set_label (SIT_LABEL (label), "Images");
 
-  gtk_accessible_update_relation (GTK_ACCESSIBLE (grid),
-                                  GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+  sit_accessible_update_relation (SIT_ACCESSIBLE (grid),
+                                  SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                   -1);
 
   return sw;
 }
 
-static GtkWidget *
+static SitWidget *
 display_text (const char *format,
               const char *resource,
-              GtkWidget  *label)
+              SitWidget  *label)
 {
-  GtkTextBuffer *buffer;
-  GtkWidget *textview, *sw;
+  SitTextBuffer *buffer;
+  SitWidget *textview, *sw;
   GBytes *bytes;
   const char *text;
   gsize len;
@@ -356,67 +356,67 @@ display_text (const char *format,
   text = g_bytes_get_data (bytes, &len);
   g_assert (g_utf8_validate (text, len, NULL));
 
-  textview = gtk_text_view_new ();
-  gtk_text_view_set_left_margin (GTK_TEXT_VIEW (textview), 20);
-  gtk_text_view_set_right_margin (GTK_TEXT_VIEW (textview), 20);
-  gtk_text_view_set_top_margin (GTK_TEXT_VIEW (textview), 20);
-  gtk_text_view_set_bottom_margin (GTK_TEXT_VIEW (textview), 20);
-  gtk_text_view_set_editable (GTK_TEXT_VIEW (textview), FALSE);
-  gtk_text_view_set_cursor_visible (GTK_TEXT_VIEW (textview), FALSE);
+  textview = sit_text_view_new ();
+  sit_text_view_set_left_margin (SIT_TEXT_VIEW (textview), 20);
+  sit_text_view_set_right_margin (SIT_TEXT_VIEW (textview), 20);
+  sit_text_view_set_top_margin (SIT_TEXT_VIEW (textview), 20);
+  sit_text_view_set_bottom_margin (SIT_TEXT_VIEW (textview), 20);
+  sit_text_view_set_editable (SIT_TEXT_VIEW (textview), FALSE);
+  sit_text_view_set_cursor_visible (SIT_TEXT_VIEW (textview), FALSE);
   /* Make it a bit nicer for text. */
-  gtk_text_view_set_wrap_mode (GTK_TEXT_VIEW (textview), GTK_WRAP_WORD);
-  gtk_text_view_set_pixels_above_lines (GTK_TEXT_VIEW (textview), 2);
-  gtk_text_view_set_pixels_below_lines (GTK_TEXT_VIEW (textview), 2);
-  gtk_text_view_set_monospace (GTK_TEXT_VIEW (textview), TRUE);
+  sit_text_view_set_wrap_mode (SIT_TEXT_VIEW (textview), SIT_WRAP_WORD);
+  sit_text_view_set_pixels_above_lines (SIT_TEXT_VIEW (textview), 2);
+  sit_text_view_set_pixels_below_lines (SIT_TEXT_VIEW (textview), 2);
+  sit_text_view_set_monospace (SIT_TEXT_VIEW (textview), TRUE);
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, text, len);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, text, len);
   g_bytes_unref (bytes);
 
   if (format)
     fontify (format, buffer);
 
-  gtk_text_view_set_buffer (GTK_TEXT_VIEW (textview), buffer);
+  sit_text_view_set_buffer (SIT_TEXT_VIEW (textview), buffer);
 
-  gtk_accessible_update_relation (GTK_ACCESSIBLE (textview),
-                                  GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+  sit_accessible_update_relation (SIT_ACCESSIBLE (textview),
+                                  SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                   -1);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                  GTK_POLICY_AUTOMATIC,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), textview);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                  SIT_POLICY_AUTOMATIC,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), textview);
 
   return sw;
 }
 
-static GtkWidget *
+static SitWidget *
 display_video (const char *format,
                const char *resource,
-               GtkWidget  *label)
+               SitWidget  *label)
 {
-  GtkWidget *video;
+  SitWidget *video;
 
-  video = gtk_video_new_for_resource (resource);
-  gtk_video_set_loop (GTK_VIDEO (video), TRUE);
+  video = sit_video_new_for_resource (resource);
+  sit_video_set_loop (SIT_VIDEO (video), TRUE);
 
-  gtk_accessible_update_relation (GTK_ACCESSIBLE (video),
-                                  GTK_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
+  sit_accessible_update_relation (SIT_ACCESSIBLE (video),
+                                  SIT_ACCESSIBLE_RELATION_LABELLED_BY, label, NULL,
                                   -1);
 
   return video;
 }
 
-static GtkWidget *
+static SitWidget *
 display_nothing (const char *resource)
 {
-  GtkWidget *widget;
+  SitWidget *widget;
   char *str;
 
   str = g_strdup_printf ("The contents of the resource at '%s' cannot be displayed", resource);
-  widget = gtk_label_new (str);
-  gtk_label_set_wrap (GTK_LABEL (widget), TRUE);
+  widget = sit_label_new (str);
+  sit_label_set_wrap (SIT_LABEL (widget), TRUE);
 
   g_free (str);
 
@@ -426,9 +426,9 @@ display_nothing (const char *resource)
 static struct {
   const char *extension;
   const char *format;
-  GtkWidget * (* display_func) (const char *format,
+  SitWidget * (* display_func) (const char *format,
                                 const char *resource,
-                                GtkWidget  *label);
+                                SitWidget  *label);
 } display_funcs[] = {
   { ".gif", NULL, display_image },
   { ".jpg", NULL, display_image },
@@ -449,7 +449,7 @@ add_data_tab (const char *demoname)
 {
   char *resource_dir, *resource_name;
   char **resources;
-  GtkWidget *widget, *label;
+  SitWidget *widget, *label;
   guint i, j;
 
   resource_dir = g_strconcat ("/", demoname, NULL);
@@ -470,7 +470,7 @@ add_data_tab (const char *demoname)
             break;
         }
 
-      label = gtk_label_new (resources[i]);
+      label = sit_label_new (resources[i]);
 
       if (j < G_N_ELEMENTS (display_funcs))
         widget = display_funcs[j].display_func (display_funcs[j].format,
@@ -479,8 +479,8 @@ add_data_tab (const char *demoname)
       else
         widget = display_nothing (resource_name);
 
-      gtk_notebook_append_page (GTK_NOTEBOOK (notebook), widget, label);
-      g_object_set (gtk_notebook_get_page (GTK_NOTEBOOK (notebook), widget),
+      sit_notebook_append_page (SIT_NOTEBOOK (notebook), widget, label);
+      g_object_set (sit_notebook_get_page (SIT_NOTEBOOK (notebook), widget),
                     "tab-expand", FALSE,
                     NULL);
 
@@ -496,16 +496,16 @@ remove_data_tabs (void)
 {
   int i;
 
-  for (i = gtk_notebook_get_n_pages (GTK_NOTEBOOK (notebook)) - 1; i > 1; i--)
-    gtk_notebook_remove_page (GTK_NOTEBOOK (notebook), i);
+  for (i = sit_notebook_get_n_pages (SIT_NOTEBOOK (notebook)) - 1; i > 1; i--)
+    sit_notebook_remove_page (SIT_NOTEBOOK (notebook), i);
 }
 
 void
 load_file (const char *demoname,
            const char *filename)
 {
-  GtkTextBuffer *info_buffer, *source_buffer;
-  GtkTextIter start, end;
+  SitTextBuffer *info_buffer, *source_buffer;
+  SitTextIter start, end;
   char *resource_filename;
   GError *err = NULL;
   int state = 0;
@@ -524,16 +524,16 @@ load_file (const char *demoname,
   g_free (current_file);
   current_file = g_strdup (filename);
 
-  info_buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_create_tag (info_buffer, "title",
+  info_buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_create_tag (info_buffer, "title",
                               "size", 18 * 1024,
                               "pixels-below-lines", 10,
                               NULL);
 
-  source_buffer = gtk_text_buffer_new (NULL);
+  source_buffer = sit_text_buffer_new (NULL);
 
-  gtk_text_buffer_begin_irreversible_action (info_buffer);
-  gtk_text_buffer_begin_irreversible_action (source_buffer);
+  sit_text_buffer_begin_irreversible_action (info_buffer);
+  sit_text_buffer_begin_irreversible_action (source_buffer);
 
   resource_filename = g_strconcat ("/sources/", filename, NULL);
   bytes = g_resources_lookup_data (resource_filename, 0, &err);
@@ -549,7 +549,7 @@ load_file (const char *demoname,
   lines = g_strsplit (g_bytes_get_data (bytes, NULL), "\n", -1);
   g_bytes_unref (bytes);
 
-  gtk_text_buffer_get_iter_at_offset (info_buffer, &start, 0);
+  sit_text_buffer_get_iter_at_offset (info_buffer, &start, 0);
   for (i = 0; lines[i] != NULL; i++)
     {
       char *p;
@@ -591,11 +591,11 @@ load_file (const char *demoname,
               end = start;
 
               g_assert (strlen (p) >= q - p);
-              gtk_text_buffer_insert (info_buffer, &end, p, q - p);
+              sit_text_buffer_insert (info_buffer, &end, p, q - p);
               start = end;
 
-              gtk_text_iter_backward_chars (&start, len_chars);
-              gtk_text_buffer_apply_tag_by_name (info_buffer, "title", &start, &end);
+              sit_text_iter_backward_chars (&start, len_chars);
+              sit_text_buffer_apply_tag_by_name (info_buffer, "title", &start, &end);
 
               start = end;
 
@@ -611,7 +611,7 @@ load_file (const char *demoname,
             p++;
           if (*p == '*' && *(p + 1) == '/')
             {
-              gtk_text_buffer_get_iter_at_offset (source_buffer, &start, 0);
+              sit_text_buffer_get_iter_at_offset (source_buffer, &start, 0);
               state++;
             }
           else
@@ -631,15 +631,15 @@ load_file (const char *demoname,
               if (len > 0)
                 {
                   if (in_para)
-                    gtk_text_buffer_insert (info_buffer, &start, " ", 1);
+                    sit_text_buffer_insert (info_buffer, &start, " ", 1);
 
                   g_assert (strlen (p) >= len);
-                  gtk_text_buffer_insert (info_buffer, &start, p, len);
+                  sit_text_buffer_insert (info_buffer, &start, p, len);
                   in_para = 1;
                 }
               else
                 {
-                  gtk_text_buffer_insert (info_buffer, &start, "\n", 1);
+                  sit_text_buffer_insert (info_buffer, &start, "\n", 1);
                   in_para = 0;
                 }
             }
@@ -659,9 +659,9 @@ load_file (const char *demoname,
 
         case 3:
           /* Reading program body */
-          gtk_text_buffer_insert (source_buffer, &start, p, -1);
+          sit_text_buffer_insert (source_buffer, &start, p, -1);
           if (lines[i+1] != NULL)
-            gtk_text_buffer_insert (source_buffer, &start, "\n", 1);
+            sit_text_buffer_insert (source_buffer, &start, "\n", 1);
           break;
 
         default:
@@ -673,48 +673,48 @@ load_file (const char *demoname,
 
   fontify ("c", source_buffer);
 
-  gtk_text_buffer_end_irreversible_action (source_buffer);
-  gtk_text_view_set_buffer (GTK_TEXT_VIEW (source_view), source_buffer);
+  sit_text_buffer_end_irreversible_action (source_buffer);
+  sit_text_view_set_buffer (SIT_TEXT_VIEW (source_view), source_buffer);
   g_object_unref (source_buffer);
 
-  gtk_text_buffer_end_irreversible_action (info_buffer);
-  gtk_text_view_set_buffer (GTK_TEXT_VIEW (info_view), info_buffer);
+  sit_text_buffer_end_irreversible_action (info_buffer);
+  sit_text_view_set_buffer (SIT_TEXT_VIEW (info_view), info_buffer);
   g_object_unref (info_buffer);
 }
 
 static void
-activate_cb (GtkWidget *widget,
+activate_cb (SitWidget *widget,
              guint      position,
              gpointer   window)
 {
-  GListModel *model = G_LIST_MODEL (gtk_list_view_get_model (GTK_LIST_VIEW (widget)));
-  GtkTreeListRow *row = g_list_model_get_item (model, position);
-  GtkDemo *demo = gtk_tree_list_row_get_item (row);
+  GListModel *model = G_LIST_MODEL (sit_list_view_get_model (SIT_LIST_VIEW (widget)));
+  SitTreeListRow *row = g_list_model_get_item (model, position);
+  SitDemo *demo = sit_tree_list_row_get_item (row);
 
-  gtk_demo_run (demo, window);
+  sit_demo_run (demo, window);
 
   g_object_unref (row);
 }
 
 static void
-selection_cb (GtkSingleSelection *sel,
+selection_cb (SitSingleSelection *sel,
               GParamSpec         *pspec,
               gpointer            user_data)
 {
-  GtkTreeListRow *row = gtk_single_selection_get_selected_item (sel);
-  GtkDemo *demo;
+  SitTreeListRow *row = sit_single_selection_get_selected_item (sel);
+  SitDemo *demo;
   GAction *action;
 
-  gtk_widget_set_sensitive (GTK_WIDGET (notebook), !!row);
+  sit_widget_set_sensitive (SIT_WIDGET (notebook), !!row);
 
   if (!row)
     {
-      gtk_window_set_title (GTK_WINDOW (toplevel), "No match");
+      sit_window_set_title (SIT_WINDOW (toplevel), "No match");
 
       return;
     }
 
-  demo = gtk_tree_list_row_get_item (row);
+  demo = sit_tree_list_row_get_item (row);
 
   if (demo->filename)
     load_file (demo->name, demo->filename);
@@ -722,11 +722,11 @@ selection_cb (GtkSingleSelection *sel,
   action = g_action_map_lookup_action (G_ACTION_MAP (toplevel), "run");
   g_simple_action_set_enabled (G_SIMPLE_ACTION (action), demo->func != NULL);
 
-  gtk_window_set_title (GTK_WINDOW (toplevel), demo->title);
+  sit_window_set_title (SIT_WINDOW (toplevel), demo->title);
 }
 
 static gboolean
-filter_demo (GtkDemo *demo)
+filter_demo (SitDemo *demo)
 {
   int i;
 
@@ -764,38 +764,38 @@ static gboolean
 demo_filter_by_name (gpointer item,
                      gpointer user_data)
 {
-  GtkTreeListRow *row = item;
+  SitTreeListRow *row = item;
   GListModel *children;
-  GtkDemo *demo;
+  SitDemo *demo;
   guint i, n;
-  GtkTreeListRow *parent;
+  SitTreeListRow *parent;
 
   /* Show all items if search is empty */
   if (!search_needle || !search_needle[0] || !*search_needle[0])
     return TRUE;
 
-  g_assert (GTK_IS_TREE_LIST_ROW (row));
-  g_assert (GTK_IS_FILTER_LIST_MODEL (user_data));
+  g_assert (SIT_IS_TREE_LIST_ROW (row));
+  g_assert (SIT_IS_FILTER_LIST_MODEL (user_data));
 
   /* Show a row if itself of any parent matches */
-  for (parent = row; parent; parent = gtk_tree_list_row_get_parent (parent))
+  for (parent = row; parent; parent = sit_tree_list_row_get_parent (parent))
     {
-      demo = gtk_tree_list_row_get_item (parent);
-      g_assert (GTK_IS_DEMO (demo));
+      demo = sit_tree_list_row_get_item (parent);
+      g_assert (SIT_IS_DEMO (demo));
 
       if (filter_demo (demo))
         return TRUE;
     }
 
   /* Show a row if any child matches */
-  children = gtk_tree_list_row_get_children (row);
+  children = sit_tree_list_row_get_children (row);
   if (children)
     {
       n = g_list_model_get_n_items (children);
       for (i = 0; i < n; i++)
         {
           demo = g_list_model_get_item (children, i);
-          g_assert (GTK_IS_DEMO (demo));
+          g_assert (SIT_IS_DEMO (demo));
 
           if (filter_demo (demo))
             {
@@ -810,41 +810,41 @@ demo_filter_by_name (gpointer item,
 }
 
 static void
-demo_search_changed_cb (GtkSearchEntry *entry,
-                        GtkFilter      *filter)
+demo_search_changed_cb (SitSearchEntry *entry,
+                        SitFilter      *filter)
 {
   const char *text;
 
-  g_assert (GTK_IS_SEARCH_ENTRY (entry));
-  g_assert (GTK_IS_FILTER (filter));
+  g_assert (SIT_IS_SEARCH_ENTRY (entry));
+  g_assert (SIT_IS_FILTER (filter));
 
-  text = gtk_editable_get_text (GTK_EDITABLE (entry));
+  text = sit_editable_get_text (SIT_EDITABLE (entry));
 
   g_clear_pointer (&search_needle, g_strfreev);
 
   if (text && *text)
     search_needle = g_str_tokenize_and_fold (text, NULL, NULL);
 
-  gtk_filter_changed (filter, GTK_FILTER_CHANGE_DIFFERENT);
+  sit_filter_changed (filter, SIT_FILTER_CHANGE_DIFFERENT);
 }
 
 static gboolean
-demo_can_run (GtkWidget  *window,
+demo_can_run (SitWidget  *window,
               const char *name)
 {
   return TRUE;
 }
 
 static GListModel *
-create_demo_model (GtkWidget *window)
+create_demo_model (SitWidget *window)
 {
-  GListStore *store = g_list_store_new (GTK_TYPE_DEMO);
-  DemoData *demo = gtk_demos;
-  GtkDemo *d;
+  GListStore *store = g_list_store_new (SIT_TYPE_DEMO);
+  DemoData *demo = sit_demos;
+  SitDemo *d;
 
-  gtk_widget_realize (window);
+  sit_widget_realize (window);
 
-  d = GTK_DEMO (g_object_new (GTK_TYPE_DEMO, NULL));
+  d = SIT_DEMO (g_object_new (SIT_TYPE_DEMO, NULL));
   d->name = "main";
   d->title = "GTK Demo";
   d->keywords = NULL;
@@ -859,7 +859,7 @@ create_demo_model (GtkWidget *window)
 
       if (demo_can_run (window, demo->name))
         {
-          d = GTK_DEMO (g_object_new (GTK_TYPE_DEMO, NULL));
+          d = SIT_DEMO (g_object_new (SIT_TYPE_DEMO, NULL));
 
           d->name = demo->name;
           d->title = demo->title;
@@ -872,13 +872,13 @@ create_demo_model (GtkWidget *window)
 
       if (children)
         {
-          d->children_model = G_LIST_MODEL (g_list_store_new (GTK_TYPE_DEMO));
+          d->children_model = G_LIST_MODEL (g_list_store_new (SIT_TYPE_DEMO));
 
           while (children->title)
             {
               if (demo_can_run (window, children->name))
                 {
-                  GtkDemo *child = GTK_DEMO (g_object_new (GTK_TYPE_DEMO, NULL));
+                  SitDemo *child = SIT_DEMO (g_object_new (SIT_TYPE_DEMO, NULL));
 
                   child->name = children->name;
                   child->title = children->title;
@@ -903,7 +903,7 @@ static GListModel *
 get_child_model (gpointer item,
                  gpointer user_data)
 {
-  GtkDemo *demo = item;
+  SitDemo *demo = item;
 
   if (demo->children_model)
     return g_object_ref (G_LIST_MODEL (demo->children_model));
@@ -912,23 +912,23 @@ get_child_model (gpointer item,
 }
 
 static void
-clear_search (GtkSearchBar *bar)
+clear_search (SitSearchBar *bar)
 {
-  if (!gtk_search_bar_get_search_mode (bar))
+  if (!sit_search_bar_get_search_mode (bar))
     {
-      GtkWidget *entry = gtk_search_bar_get_child (GTK_SEARCH_BAR (bar));
-      gtk_editable_set_text (GTK_EDITABLE (entry), "");
+      SitWidget *entry = sit_search_bar_get_child (SIT_SEARCH_BAR (bar));
+      sit_editable_set_text (SIT_EDITABLE (entry), "");
     }
 }
 
 static void
 search_results_update (GObject    *filter_model,
                        GParamSpec *pspec,
-                       GtkEntry   *entry)
+                       SitEntry   *entry)
 {
   gsize n_items = g_list_model_get_n_items (G_LIST_MODEL (filter_model));
 
-  if (strlen (gtk_editable_get_text (GTK_EDITABLE (entry))) > 0)
+  if (strlen (sit_editable_get_text (SIT_EDITABLE (entry))) > 0)
     {
       char *text;
 
@@ -937,95 +937,95 @@ search_results_update (GObject    *filter_model,
       else
         text = g_strdup (_("No search results"));
 
-      gtk_accessible_update_property (GTK_ACCESSIBLE (entry),
-                                      GTK_ACCESSIBLE_PROPERTY_DESCRIPTION, text,
+      sit_accessible_update_property (SIT_ACCESSIBLE (entry),
+                                      SIT_ACCESSIBLE_PROPERTY_DESCRIPTION, text,
                                       -1);
 
       g_free (text);
     }
   else
     {
-      gtk_accessible_reset_property (GTK_ACCESSIBLE (entry), GTK_ACCESSIBLE_PROPERTY_DESCRIPTION);
+      sit_accessible_reset_property (SIT_ACCESSIBLE (entry), SIT_ACCESSIBLE_PROPERTY_DESCRIPTION);
     }
 }
 
-static GtkWindow *
-create_window (GtkApplication *app)
+static SitWindow *
+create_window (SitApplication *app)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GListModel *listmodel;
-  GtkTreeListModel *treemodel;
-  GtkWidget *window, *listview;
-  GtkFilterListModel *filter_model;
-  GtkFilter *filter;
+  SitTreeListModel *treemodel;
+  SitWidget *window, *listview;
+  SitFilterListModel *filter_model;
+  SitFilter *filter;
   GSimpleAction *action;
 
-  builder = gtk_builder_new_from_resource ("/ui/main.ui");
+  builder = sit_builder_new_from_resource ("/ui/main.ui");
 
-  window = (GtkWidget *) gtk_builder_get_object (builder, "window");
+  window = (SitWidget *) sit_builder_get_object (builder, "window");
 
-  gtk_application_add_window (app, GTK_WINDOW (window));
+  sit_application_add_window (app, SIT_WINDOW (window));
 
   if (g_strcmp0 (PROFILE, "devel") == 0)
-    gtk_widget_add_css_class (window, "devel");
+    sit_widget_add_css_class (window, "devel");
 
   action = g_simple_action_new ("run", NULL);
   g_signal_connect (action, "activate", G_CALLBACK (activate_run), window);
   g_action_map_add_action (G_ACTION_MAP (window), G_ACTION (action));
 
   g_clear_pointer (&current_file, g_free);
-  notebook = GTK_WIDGET (gtk_builder_get_object (builder, "notebook"));
+  notebook = SIT_WIDGET (sit_builder_get_object (builder, "notebook"));
 
-  info_view = GTK_WIDGET (gtk_builder_get_object (builder, "info-textview"));
-  source_view = GTK_WIDGET (gtk_builder_get_object (builder, "source-textview"));
-  toplevel = GTK_WIDGET (window);
-  listview = GTK_WIDGET (gtk_builder_get_object (builder, "listview"));
+  info_view = SIT_WIDGET (sit_builder_get_object (builder, "info-textview"));
+  source_view = SIT_WIDGET (sit_builder_get_object (builder, "source-textview"));
+  toplevel = SIT_WIDGET (window);
+  listview = SIT_WIDGET (sit_builder_get_object (builder, "listview"));
   g_signal_connect (listview, "activate", G_CALLBACK (activate_cb), window);
-  search_bar = GTK_WIDGET (gtk_builder_get_object (builder, "searchbar"));
+  search_bar = SIT_WIDGET (sit_builder_get_object (builder, "searchbar"));
   g_signal_connect (search_bar, "notify::search-mode-enabled", G_CALLBACK (clear_search), NULL);
 
   listmodel = create_demo_model (window);
-  treemodel = gtk_tree_list_model_new (G_LIST_MODEL (listmodel),
+  treemodel = sit_tree_list_model_new (G_LIST_MODEL (listmodel),
                                        FALSE,
                                        TRUE,
                                        get_child_model,
                                        NULL,
                                        NULL);
-  filter_model = gtk_filter_list_model_new (G_LIST_MODEL (treemodel), NULL);
-  filter = GTK_FILTER (gtk_custom_filter_new (demo_filter_by_name, filter_model, NULL));
-  gtk_filter_list_model_set_filter (filter_model, filter);
+  filter_model = sit_filter_list_model_new (G_LIST_MODEL (treemodel), NULL);
+  filter = SIT_FILTER (sit_custom_filter_new (demo_filter_by_name, filter_model, NULL));
+  sit_filter_list_model_set_filter (filter_model, filter);
   g_object_unref (filter);
 
-  search_entry = GTK_WIDGET (gtk_builder_get_object (builder, "search-entry"));
+  search_entry = SIT_WIDGET (sit_builder_get_object (builder, "search-entry"));
   g_signal_connect (search_entry, "search-changed", G_CALLBACK (demo_search_changed_cb), filter);
   g_signal_connect (filter_model, "notify::n-items", G_CALLBACK (search_results_update), search_entry);
 
-  selection = gtk_single_selection_new (G_LIST_MODEL (filter_model));
+  selection = sit_single_selection_new (G_LIST_MODEL (filter_model));
   g_signal_connect (selection, "notify::selected-item", G_CALLBACK (selection_cb), NULL);
-  gtk_list_view_set_model (GTK_LIST_VIEW (listview), GTK_SELECTION_MODEL (selection));
+  sit_list_view_set_model (SIT_LIST_VIEW (listview), SIT_SELECTION_MODEL (selection));
 
   selection_cb (selection, NULL, NULL);
   g_object_unref (selection);
 
   g_object_unref (builder);
 
-  return GTK_WINDOW (window);
+  return SIT_WINDOW (window);
 }
 
 static void
 activate (GApplication *gapp)
 {
-  GtkApplication *app = GTK_APPLICATION (gapp);
+  SitApplication *app = SIT_APPLICATION (gapp);
   GList *list;
-  GtkWindow *window;
+  SitWindow *window;
 
-  list = gtk_application_get_windows (app);
+  list = sit_application_get_windows (app);
   if (list)
     window = list->data;
   else
     window = create_window (app);
 
-  gtk_window_present (window);
+  sit_window_present (window);
 }
 
 static gboolean
@@ -1040,7 +1040,7 @@ list_demos (void)
 {
   DemoData *d, *c;
 
-  d = gtk_demos;
+  d = sit_demos;
 
   while (d->title)
     {
@@ -1067,7 +1067,7 @@ command_line (GApplication            *app,
   gboolean list = FALSE;
   DemoData *d, *c;
   GDoDemoFunc func = 0;
-  GtkWidget *window, *demo;
+  SitWidget *window, *demo;
 
   options = g_application_command_line_get_options_dict (cmdline);
   g_variant_dict_lookup (options, "run", "&s", &name);
@@ -1083,7 +1083,7 @@ command_line (GApplication            *app,
       return 0;
     }
 
-  create_window (GTK_APPLICATION (app));
+  create_window (SIT_APPLICATION (app));
 
   if (list)
     {
@@ -1092,12 +1092,12 @@ command_line (GApplication            *app,
       return 0;
     }
 
-  window = gtk_application_get_windows (GTK_APPLICATION (app))->data;
+  window = sit_application_get_windows (SIT_APPLICATION (app))->data;
 
   if (name == NULL)
     goto out;
 
-  d = gtk_demos;
+  d = sit_demos;
 
   while (d->title)
     {
@@ -1124,8 +1124,8 @@ out:
     {
       demo = (func) (window);
 
-      gtk_window_set_transient_for (GTK_WINDOW (demo), GTK_WINDOW (window));
-      gtk_widget_set_visible (window, FALSE);
+      sit_window_set_transient_for (SIT_WINDOW (demo), SIT_WINDOW (window));
+      sit_widget_set_visible (window, FALSE);
 
       g_signal_connect_swapped (G_OBJECT (demo), "destroy", G_CALLBACK (g_application_quit), app);
     }
@@ -1137,7 +1137,7 @@ G_MODULE_EXPORT
 int
 main (int argc, char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   static GActionEntry app_entries[] = {
     { "about", activate_about, NULL, NULL, NULL },
     { "quit", activate_quit, NULL, NULL, NULL },
@@ -1153,9 +1153,9 @@ main (int argc, char **argv)
   int i;
   char version[80];
 
-  gtk_init ();
+  sit_init ();
 
-  app = gtk_application_new ("org.gtk.Demo4", G_APPLICATION_NON_UNIQUE|G_APPLICATION_HANDLES_COMMAND_LINE);
+  app = sit_application_new ("org.gtk.Demo4", G_APPLICATION_NON_UNIQUE|G_APPLICATION_HANDLES_COMMAND_LINE);
 
   g_snprintf (version, sizeof (version), "%s%s%s\n",
               PACKAGE_VERSION,
@@ -1169,7 +1169,7 @@ main (int argc, char **argv)
                                    app);
 
   for (i = 0; i < G_N_ELEMENTS (accels); i++)
-    gtk_application_set_accels_for_action (app, accels[i].action_and_target, accels[i].accelerators);
+    sit_application_set_accels_for_action (app, accels[i].action_and_target, accels[i].accelerators);
 
   g_application_add_main_option (G_APPLICATION (app), "run", 0, 0, G_OPTION_ARG_STRING, "Run an example", "EXAMPLE");
   g_application_add_main_option (G_APPLICATION (app), "list", 0, 0, G_OPTION_ARG_NONE, "List examples", NULL);

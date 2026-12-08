@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static const char menu[] =
 "<interface>"
@@ -21,22 +21,22 @@ test_set_model (void)
 {
   GMenuModel *menu1;
   GMenuModel *menu2;
-  GtkWidget *popover;
-  GtkBuilder *builder;
+  SitWidget *popover;
+  SitBuilder *builder;
 
-  builder = gtk_builder_new_from_string (menu, -1);
-  menu1 = G_MENU_MODEL (gtk_builder_get_object (builder, "menu1"));
-  menu2 = G_MENU_MODEL (gtk_builder_get_object (builder, "menu2"));
+  builder = sit_builder_new_from_string (menu, -1);
+  menu1 = G_MENU_MODEL (sit_builder_get_object (builder, "menu1"));
+  menu2 = G_MENU_MODEL (sit_builder_get_object (builder, "menu2"));
 
-  popover = gtk_popover_menu_new_from_model (menu1);
+  popover = sit_popover_menu_new_from_model (menu1);
 
-  gtk_popover_menu_set_menu_model (GTK_POPOVER_MENU (popover), NULL);
+  sit_popover_menu_set_menu_model (SIT_POPOVER_MENU (popover), NULL);
 
-  gtk_popover_set_position (GTK_POPOVER (popover), GTK_POS_LEFT);
+  sit_popover_set_position (SIT_POPOVER (popover), SIT_POS_LEFT);
 
-  gtk_popover_menu_set_menu_model (GTK_POPOVER_MENU (popover), menu2);
+  sit_popover_menu_set_menu_model (SIT_POPOVER_MENU (popover), menu2);
 
-  gtk_popover_set_position (GTK_POPOVER (popover), GTK_POS_BOTTOM);
+  sit_popover_set_position (SIT_POPOVER (popover), SIT_POS_BOTTOM);
 
   g_object_ref_sink (popover);
   g_object_unref (popover);
@@ -47,7 +47,7 @@ test_set_model (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/popover/menu/set-model", test_set_model);
 

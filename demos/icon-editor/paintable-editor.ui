@@ -1,19 +1,19 @@
 <interface>
-  <template class="PaintableEditor" parent="GtkWidget">
+  <template class="PaintableEditor" parent="SitWidget">
     <child>
-      <object class="GtkScrolledWindow" id="swin">
+      <object class="SitScrolledWindow" id="swin">
         <property name="hscrollbar-policy">never</property>
         <child>
-          <object class="GtkBox">
+          <object class="SitBox">
             <property name="orientation">vertical</property>
             <child>
-              <object class="GtkGrid">
+              <object class="SitGrid">
                 <child>
-                  <object class="GtkExpander" id="expander">
+                  <object class="SitExpander" id="expander">
                     <property name="hexpand">0</property>
                     <property name="valign">center</property>
                     <property name="label-widget">
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label" translatable="yes">_Author</property>
                         <property name="hexpand">1</property>
                         <property name="halign">fill</property>
@@ -29,7 +29,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkEntry" id="author">
+                  <object class="SitEntry" id="author">
                     <signal name="activate" handler="author_changed" swapped="yes"/>
                     <layout>
                       <property name="row">0</property>
@@ -38,7 +38,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags='sync-create'/>
                     <property name="label" translatable="yes">_License</property>
                     <property name="use-underline">1</property>
@@ -51,7 +51,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkEntry" id="license">
+                  <object class="SitEntry" id="license">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags='sync-create'/>
                     <signal name="activate" handler="license_changed" swapped="yes"/>
                     <layout>
@@ -61,7 +61,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
                     <property name="label" translatable="yes">_Description</property>
                     <property name="use-underline">1</property>
@@ -74,7 +74,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkEntry" id="description">
+                  <object class="SitEntry" id="description">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
                     <signal name="activate" handler="description_changed" swapped="yes"/>
                     <layout>
@@ -84,7 +84,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
                     <property name="label" translatable="yes">_Keywords</property>
                     <property name="use-underline">1</property>
@@ -97,7 +97,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkEntry" id="keywords">
+                  <object class="SitEntry" id="keywords">
                     <property name="visible" bind-source="expander" bind-property="expanded" bind-flags="sync-create"/>
                     <signal name="activate" handler="keywords_changed" swapped="yes"/>
                     <layout>
@@ -107,7 +107,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="label" translatable="yes">_Size</property>
                     <property name="use-underline">1</property>
                     <property name="mnemonic-widget">width</property>
@@ -122,19 +122,19 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <child>
-                      <object class="GtkEntry" id="width">
+                      <object class="SitEntry" id="width">
                         <signal name="activate" handler="size_changed" swapped="yes"/>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <property name="label">✕</property>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkEntry" id="height">
+                      <object class="SitEntry" id="height">
                         <signal name="activate" handler="size_changed" swapped="yes"/>
                         <accessibility>
                           <property name="label" translatable="yes">Height</property>
@@ -148,7 +148,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="label" translatable="yes">_Initial state</property>
                     <property name="use-underline">1</property>
                     <property name="mnemonic-widget">initial_state</property>
@@ -160,11 +160,11 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkSpinButton" id="initial_state">
+                  <object class="SitSpinButton" id="initial_state">
                     <property name="numeric">1</property>
                     <property name="digits">0</property>
                     <property name="adjustment">
-                      <object class="GtkAdjustment">
+                      <object class="SitAdjustment">
                         <property name="lower">-1</property>
                         <property name="upper">63</property>
                         <property name="step-increment">1</property>
@@ -179,7 +179,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="label" translatable="yes">_Compatibility</property>
                     <property name="use-underline">1</property>
                     <property name="mnemonic-widget">compat</property>
@@ -191,7 +191,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel" id="compat">
+                  <object class="SitLabel" id="compat">
                     <property name="xalign">0</property>
                     <property name="selectable">1</property>
                     <layout>
@@ -201,7 +201,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel">
+                  <object class="SitLabel">
                     <property name="label" translatable="yes">Rendering</property>
                     <property name="xalign">1</property>
                     <layout>
@@ -211,20 +211,20 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkBox">
+                  <object class="SitBox">
                     <child>
-                      <object class="GtkImage">
-                        <property name="tooltip-text">GtkSvg</property>
+                      <object class="SitImage">
+                        <property name="tooltip-text">SitSvg</property>
                         <property name="pixel-size">24</property>
                         <property name="paintable" bind-source="PaintableEditor" bind-property="paintable"/>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage" id="icon_image">
+                      <object class="SitImage" id="icon_image">
                         <style>
                           <class name="icon-paintable-preview"/>
                         </style>
-                        <property name="tooltip-text">GtkIconPaintable</property>
+                        <property name="tooltip-text">SitIconPaintable</property>
                         <property name="pixel-size">24</property>
                       </object>
                     </child>
@@ -237,16 +237,16 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="orientation">vertical</property>
                 <child>
-                  <object class="GtkLabel" id="summary1">
+                  <object class="SitLabel" id="summary1">
                     <property name="selectable">1</property>
                     <property name="xalign">0</property>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkLabel" id="summary2">
+                  <object class="SitLabel" id="summary2">
                     <property name="selectable">1</property>
                     <property name="xalign">0</property>
                   </object>
@@ -254,22 +254,22 @@
               </object>
             </child>
             <child>
-              <object class="GtkBox" id="path_elts">
+              <object class="SitBox" id="path_elts">
                 <property name="orientation">vertical</property>
               </object>
             </child>
             <child>
-              <object class="GtkBox">
+              <object class="SitBox">
                 <property name="hexpand">0</property>
                 <child>
-                  <object class="GtkButton" id="add_path">
+                  <object class="SitButton" id="add_path">
                     <property name="label" translatable="yes">Add path</property>
                     <property name="hexpand">1</property>
                     <property name="action-name">win.add-path</property>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="edit_states">
+                  <object class="SitButton" id="edit_states">
                     <property name="label" translatable="yes">States</property>
                     <property name="action-name">win.edit-states</property>
                   </object>

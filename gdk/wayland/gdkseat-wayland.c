@@ -44,6 +44,7 @@
 #include "pointer-gestures-unstable-v1-client-protocol.h"
 #include "tablet-v2-client-protocol.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "gdktoplevel-wayland-private.h"
 
 #include <xkbcommon/xkbcommon.h>
 
@@ -1449,6 +1450,7 @@ keyboard_handle_enter (void               *data,
   seat->keyboard_focus = wl_surface_get_user_data (surface);
   g_object_ref (seat->keyboard_focus);
   seat->repeat_key = 0;
+  gdk_wayland_surface_set_layer_focus (seat->keyboard_focus, TRUE);
 
   event = gdk_focus_event_new (seat->keyboard_focus,
                                seat->logical_keyboard,
@@ -1478,6 +1480,8 @@ keyboard_handle_leave (void               *data,
    * surface before losing keyboard focus.
    */
   stop_key_repeat (seat);
+
+  gdk_wayland_surface_set_layer_focus (seat->keyboard_focus, FALSE);
 
   event = gdk_focus_event_new (seat->keyboard_focus,
                                seat->logical_keyboard,

@@ -1,27 +1,27 @@
 /* Links
  *
- * GtkLabel can show hyperlinks. The default action is to call
- * gtk_show_uri() on their URI, but it is possible to override
+ * SitLabel can show hyperlinks. The default action is to call
+ * sit_show_uri() on their URI, but it is possible to override
  * this with a custom handler.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gboolean
-activate_link (GtkWidget  *label,
+activate_link (SitWidget  *label,
                const char *uri,
                gpointer    data)
 {
   if (g_strcmp0 (uri, "keynav") == 0)
     {
-      GtkAlertDialog *dialog;
+      SitAlertDialog *dialog;
 
-      dialog = gtk_alert_dialog_new ("Keyboard navigation");
-      gtk_alert_dialog_set_detail (dialog,
+      dialog = sit_alert_dialog_new ("Keyboard navigation");
+      sit_alert_dialog_set_detail (dialog,
                                    "The term ‘keynav’ is a shorthand for "
                                    "keyboard navigation and refers to the process of using "
                                    "a program (exclusively) via keyboard input.");
-      gtk_alert_dialog_show (dialog, GTK_WINDOW (gtk_widget_get_root (label)));
+      sit_alert_dialog_show (dialog, SIT_WINDOW (sit_widget_get_root (label)));
       g_object_unref (dialog);
 
       return TRUE;
@@ -30,22 +30,22 @@ activate_link (GtkWidget  *label,
   return FALSE;
 }
 
-GtkWidget *
-do_links (GtkWidget *do_widget)
+SitWidget *
+do_links (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *label;
+  static SitWidget *window = NULL;
+  SitWidget *label;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Links");
-      gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Links");
+      sit_window_set_resizable (SIT_WINDOW (window), FALSE);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      label = gtk_label_new ("Some <a href=\"http://en.wikipedia.org/wiki/Text\""
+      label = sit_label_new ("Some <a href=\"http://en.wikipedia.org/wiki/Text\""
                              "title=\"plain text\">text</a> may be marked up "
                              "as hyperlinks, which can be clicked "
                              "or activated via <a href=\"keynav\">keynav</a> "
@@ -53,22 +53,22 @@ do_links (GtkWidget *do_widget)
                              "linking to <a href=\"http://www.flathub.org/\"><b>"
                              "<span letter_spacing=\"1024\" underline=\"none\" color=\"pink\" background=\"darkslategray\">Flathub</span>"
                              "</b></a>.");
-      gtk_label_set_use_markup (GTK_LABEL (label), TRUE);
-      gtk_label_set_max_width_chars (GTK_LABEL (label), 40);
-      gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-      gtk_label_set_wrap_mode (GTK_LABEL (label), PANGO_WRAP_WORD);
+      sit_label_set_use_markup (SIT_LABEL (label), TRUE);
+      sit_label_set_max_width_chars (SIT_LABEL (label), 40);
+      sit_label_set_wrap (SIT_LABEL (label), TRUE);
+      sit_label_set_wrap_mode (SIT_LABEL (label), PANGO_WRAP_WORD);
       g_signal_connect (label, "activate-link", G_CALLBACK (activate_link), NULL);
-      gtk_widget_set_margin_start (label, 20);
-      gtk_widget_set_margin_end (label, 20);
-      gtk_widget_set_margin_top (label, 20);
-      gtk_widget_set_margin_bottom (label, 20);
-      gtk_window_set_child (GTK_WINDOW (window), label);
+      sit_widget_set_margin_start (label, 20);
+      sit_widget_set_margin_end (label, 20);
+      sit_widget_set_margin_top (label, 20);
+      sit_widget_set_margin_bottom (label, 20);
+      sit_window_set_child (SIT_WINDOW (window), label);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

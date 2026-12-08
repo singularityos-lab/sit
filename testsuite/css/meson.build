@@ -1,5 +1,5 @@
 csstest_env = environment()
-csstest_env.set('GTK_A11Y', 'test')
+csstest_env.set('SIT_A11Y', 'test')
 csstest_env.set('GSK_RENDERER', 'cairo')
 csstest_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 csstest_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
@@ -24,7 +24,7 @@ test('api', test_api,
 
 test_data = executable('data',
   sources: ['data.c'],
-  c_args: common_cflags + ['-DGTK_COMPILATION'],
+  c_args: common_cflags + ['-DSIT_COMPILATION'],
   include_directories: [confinc, ],
   dependencies: libgtk_static_dep,
 )
@@ -38,7 +38,7 @@ test('data', test_data,
 
 transition = executable('transition',
   sources: ['transition.c'],
-  c_args: common_cflags + ['-DGTK_COMPILATION'],
+  c_args: common_cflags + ['-DSIT_COMPILATION'],
   dependencies: libgtk_static_dep,
 )
 
@@ -51,7 +51,7 @@ test('transition', transition,
 
 color = executable('color',
   sources: ['color.c'],
-  c_args: common_cflags + ['-DGTK_COMPILATION'],
+  c_args: common_cflags + ['-DSIT_COMPILATION'],
   dependencies: libgtk_static_dep,
 )
 
@@ -64,7 +64,7 @@ test('color', color,
 
 compute = executable('compute',
   sources: ['compute.c'],
-  c_args: common_cflags + ['-DGTK_COMPILATION'],
+  c_args: common_cflags + ['-DSIT_COMPILATION'],
   dependencies: libgtk_static_dep
 )
 

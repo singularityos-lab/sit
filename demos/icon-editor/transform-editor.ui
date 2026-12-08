@@ -1,15 +1,15 @@
 <interface>
-  <template class="TransformEditor" parent="GtkWidget">
+  <template class="TransformEditor" parent="SitWidget">
     <child>
-      <object class="GtkBox" id="box">
+      <object class="SitBox" id="box">
         <property name="hexpand">0</property>
         <child>
-          <object class="GtkDropDown" id="primitive_transform">
+          <object class="SitDropDown" id="primitive_transform">
             <signal name="notify::selected" handler="transform_type_changed" swapped="yes"/>
             <property name="halign">start</property>
             <property name="valign">center</property>
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item>None</item>
                   <item>Translate</item>
@@ -22,28 +22,28 @@
               </object>
             </property>
             <property name="list-factory">
-              <object class="GtkBuilderListItemFactory">
+              <object class="SitBuilderListItemFactory">
                 <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkListItem">
+  <template class="SitListItem">
     <property name="child">
-      <object class="GtkBox">
+      <object class="SitBox">
         <child>
-          <object class="GtkImage">
+          <object class="SitImage">
             <binding name="paintable">
               <closure type="GdkPaintable" function="transform_get_icon">
-                <lookup name="position">GtkListItem</lookup>
+                <lookup name="position">SitListItem</lookup>
               </closure>
             </binding>
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="halign">start</property>
             <binding name="label">
-              <lookup name="string" type="GtkStringObject">
-                <lookup name="item">GtkListItem</lookup>
+              <lookup name="string" type="SitStringObject">
+                <lookup name="item">SitListItem</lookup>
               </lookup>
             </binding>
           </object>
@@ -58,21 +58,21 @@
               </object>
             </property>
             <property name="factory">
-              <object class="GtkBuilderListItemFactory">
+              <object class="SitBuilderListItemFactory">
                 <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkListItem">
+  <template class="SitListItem">
     <property name="child">
-      <object class="GtkImage">
+      <object class="SitImage">
         <binding name="paintable">
           <closure type="GdkPaintable" function="transform_get_icon">
-            <lookup name="position">GtkListItem</lookup>
+            <lookup name="position">SitListItem</lookup>
           </closure>
         </binding>
         <binding name="tooltip-text">
-          <lookup name="string" type="GtkStringObject">
-            <lookup name="item">GtkListItem</lookup>
+          <lookup name="string" type="SitStringObject">
+            <lookup name="item">SitListItem</lookup>
           </lookup>
         </binding>
       </object>
@@ -87,14 +87,14 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="transform_angle">
+          <object class="SitSpinButton" id="transform_angle">
             <signal name="notify::value" handler="transform_changed" swapped="yes"/>
             <property name="hexpand">1</property>
             <property name="numeric">1</property>
             <property name="digits">1</property>
             <property name="width-chars">4</property>
             <property name="adjustment">
-              <object class="GtkAdjustment">
+              <object class="SitAdjustment">
                 <property name="lower">-300000</property>
                 <property name="upper">3000000</property>
                 <property name="step-increment">1</property>
@@ -104,19 +104,19 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox" id="center_row">
+          <object class="SitBox" id="center_row">
             <style>
               <class name="linked"/>
             </style>
             <child>
-              <object class="GtkSpinButton" id="transform_x">
+              <object class="SitSpinButton" id="transform_x">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="hexpand">1</property>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                    <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -126,14 +126,14 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_y">
+              <object class="SitSpinButton" id="transform_y">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="hexpand">1</property>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                    <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -145,18 +145,18 @@
           </object>
         </child>
         <child>
-          <object class="GtkGrid" id="transform_params">
+          <object class="SitGrid" id="transform_params">
             <style>
               <class name="tight"/>
             </style>
             <child>
-              <object class="GtkSpinButton" id="transform_param0">
+              <object class="SitSpinButton" id="transform_param0">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -170,13 +170,13 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_param1">
+              <object class="SitSpinButton" id="transform_param1">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -190,13 +190,13 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_param2">
+              <object class="SitSpinButton" id="transform_param2">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -210,13 +210,13 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_param3">
+              <object class="SitSpinButton" id="transform_param3">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -230,13 +230,13 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_param4">
+              <object class="SitSpinButton" id="transform_param4">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>
@@ -250,13 +250,13 @@
               </object>
             </child>
             <child>
-              <object class="GtkSpinButton" id="transform_param5">
+              <object class="SitSpinButton" id="transform_param5">
                 <signal name="notify::value" handler="transform_changed" swapped="yes"/>
                 <property name="numeric">1</property>
                 <property name="digits">1</property>
                 <property name="width-chars">4</property>
                 <property name="adjustment">
-                  <object class="GtkAdjustment">
+                  <object class="SitAdjustment">
                     <property name="lower">-300000</property>
                     <property name="upper">3000000</property>
                     <property name="step-increment">1</property>

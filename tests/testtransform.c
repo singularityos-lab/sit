@@ -13,16 +13,16 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-hello (GtkButton *button)
+hello (SitButton *button)
 {
   g_print ("Hello!\n");
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -35,28 +35,28 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *fixed, *button;
-  GtkWidget *fixed2, *frame;
+  SitWidget *window, *fixed, *button;
+  SitWidget *fixed2, *frame;
   gboolean done = FALSE;
   GskTransform *transform;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "hello world");
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "hello world");
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  fixed = gtk_fixed_new ();
-  gtk_widget_set_halign (fixed, GTK_ALIGN_FILL);
-  gtk_widget_set_valign (fixed, GTK_ALIGN_FILL);
-  gtk_widget_set_hexpand (fixed, TRUE);
-  gtk_widget_set_vexpand (fixed, TRUE);
+  fixed = sit_fixed_new ();
+  sit_widget_set_halign (fixed, SIT_ALIGN_FILL);
+  sit_widget_set_valign (fixed, SIT_ALIGN_FILL);
+  sit_widget_set_hexpand (fixed, TRUE);
+  sit_widget_set_vexpand (fixed, TRUE);
 
-  button = gtk_button_new ();
-  gtk_button_set_label (GTK_BUTTON (button), "Button");
+  button = sit_button_new ();
+  sit_button_set_label (SIT_BUTTON (button), "Button");
   g_signal_connect (button, "clicked", G_CALLBACK (hello), NULL);
 
-  gtk_fixed_put (GTK_FIXED (fixed), button, 0, 0);
+  sit_fixed_put (SIT_FIXED (fixed), button, 0, 0);
 
   transform = NULL;
   transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
@@ -64,15 +64,15 @@ main (int argc, char *argv[])
   transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
   transform = gsk_transform_rotate (transform, 20);
   transform = gsk_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
-  gtk_fixed_set_child_transform (GTK_FIXED (fixed), button, transform);
+  sit_fixed_set_child_transform (SIT_FIXED (fixed), button, transform);
 
-  frame = gtk_frame_new ("Frame");
-  gtk_widget_add_css_class (frame, "view");
-  gtk_frame_set_child (GTK_FRAME (frame), fixed);
+  frame = sit_frame_new ("Frame");
+  sit_widget_add_css_class (frame, "view");
+  sit_frame_set_child (SIT_FRAME (frame), fixed);
 
-  fixed2 = gtk_fixed_new ();
+  fixed2 = sit_fixed_new ();
 
-  gtk_fixed_put (GTK_FIXED (fixed2), frame, 0, 0);
+  sit_fixed_put (SIT_FIXED (fixed2), frame, 0, 0);
 
   transform = NULL;
   transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (0, 0, 50));
@@ -80,11 +80,11 @@ main (int argc, char *argv[])
   transform = gsk_transform_translate_3d (transform, &GRAPHENE_POINT3D_INIT (50, 0, 50));
   transform = gsk_transform_rotate (transform, 20);
   transform = gsk_transform_rotate_3d (transform, 20, graphene_vec3_y_axis ());
-  gtk_fixed_set_child_transform (GTK_FIXED (fixed2), frame, transform);
+  sit_fixed_set_child_transform (SIT_FIXED (fixed2), frame, transform);
 
-  gtk_window_set_child (GTK_WINDOW (window), fixed2);
+  sit_window_set_child (SIT_WINDOW (window), fixed2);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

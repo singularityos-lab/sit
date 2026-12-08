@@ -1,0 +1,105 @@
+/* GTK - The GIMP Toolkit
+ * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2 of the License, or (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public
+ * License along with this library. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+/*
+ * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
+ * file for a list of people on the GTK+ Team.  See the ChangeLog
+ * files for a list of changes.  These files are distributed with
+ * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ */
+
+#pragma once
+
+
+#if !defined (__SIT_H_INSIDE__) && !defined (SIT_COMPILATION)
+#error "Only <sit/sit.h> can be included directly."
+#endif
+
+#include <sit/sitwidget.h>
+
+
+G_BEGIN_DECLS
+
+
+#define SIT_TYPE_FRAME                  (sit_frame_get_type ())
+#define SIT_FRAME(obj)                  (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_FRAME, SitFrame))
+#define SIT_FRAME_CLASS(klass)          (G_TYPE_CHECK_CLASS_CAST ((klass), SIT_TYPE_FRAME, SitFrameClass))
+#define SIT_IS_FRAME(obj)               (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_FRAME))
+#define SIT_IS_FRAME_CLASS(klass)       (G_TYPE_CHECK_CLASS_TYPE ((klass), SIT_TYPE_FRAME))
+#define SIT_FRAME_GET_CLASS(obj)        (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_FRAME, SitFrameClass))
+
+typedef struct _SitFrame              SitFrame;
+typedef struct _SitFrameClass         SitFrameClass;
+
+struct _SitFrame
+{
+  SitWidget parent_instance;
+};
+
+/**
+ * SitFrameClass:
+ * @parent_class: The parent class.
+ * @compute_child_allocation:
+ */
+struct _SitFrameClass
+{
+  SitWidgetClass parent_class;
+
+  /*< public >*/
+
+  void (*compute_child_allocation) (SitFrame *frame,
+                                    SitAllocation *allocation);
+
+  /*< private >*/
+
+  gpointer padding[8];
+};
+
+
+GDK_AVAILABLE_IN_ALL
+GType      sit_frame_get_type         (void) G_GNUC_CONST;
+GDK_AVAILABLE_IN_ALL
+SitWidget* sit_frame_new              (const char    *label);
+
+GDK_AVAILABLE_IN_ALL
+void          sit_frame_set_label (SitFrame    *frame,
+                                   const char *label);
+GDK_AVAILABLE_IN_ALL
+const char * sit_frame_get_label (SitFrame    *frame);
+
+GDK_AVAILABLE_IN_ALL
+void       sit_frame_set_label_widget (SitFrame      *frame,
+                                       SitWidget     *label_widget);
+GDK_AVAILABLE_IN_ALL
+SitWidget *sit_frame_get_label_widget (SitFrame      *frame);
+GDK_AVAILABLE_IN_ALL
+void       sit_frame_set_label_align  (SitFrame      *frame,
+                                       float          xalign);
+GDK_AVAILABLE_IN_ALL
+float      sit_frame_get_label_align  (SitFrame      *frame);
+
+GDK_AVAILABLE_IN_ALL
+void       sit_frame_set_child        (SitFrame      *frame,
+                                       SitWidget     *child);
+GDK_AVAILABLE_IN_ALL
+SitWidget *sit_frame_get_child        (SitFrame      *frame);
+
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFrame, g_object_unref)
+
+G_END_DECLS
+
+

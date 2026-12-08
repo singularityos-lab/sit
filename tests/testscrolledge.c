@@ -16,50 +16,50 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static guint add_rows_id = 0;
 
 static void
-populate_list (GtkListBox *list)
+populate_list (SitListBox *list)
 {
   int i;
   char *text;
-  GtkWidget *row, *label;
+  SitWidget *row, *label;
   int n;
-  GtkWidget *child;
+  SitWidget *child;
 
-  for (child = gtk_widget_get_first_child (GTK_WIDGET (list)), n = 0;
+  for (child = sit_widget_get_first_child (SIT_WIDGET (list)), n = 0;
        child != NULL;
-       child = gtk_widget_get_next_sibling (child), n++) ;
+       child = sit_widget_get_next_sibling (child), n++) ;
 
   for (i = 1; i <= 50; i++)
     {
-      row = gtk_list_box_row_new ();
+      row = sit_list_box_row_new ();
       text = g_strdup_printf ("List row %d", i + n);
-      label = gtk_label_new (text);
+      label = sit_label_new (text);
       g_free (text);
 
-      gtk_widget_set_margin_start (label, 10);
-      gtk_widget_set_margin_end (label, 10);
-      gtk_widget_set_margin_top (label, 10);
-      gtk_widget_set_margin_bottom (label, 10);
-      gtk_widget_set_halign (label, GTK_ALIGN_START);
-      gtk_list_box_row_set_child (GTK_LIST_BOX_ROW (row), label);
-      gtk_list_box_insert (GTK_LIST_BOX (list), row, -1);
+      sit_widget_set_margin_start (label, 10);
+      sit_widget_set_margin_end (label, 10);
+      sit_widget_set_margin_top (label, 10);
+      sit_widget_set_margin_bottom (label, 10);
+      sit_widget_set_halign (label, SIT_ALIGN_START);
+      sit_list_box_row_set_child (SIT_LIST_BOX_ROW (row), label);
+      sit_list_box_insert (SIT_LIST_BOX (list), row, -1);
     }
 }
 
-static GtkWidget *popup;
-static GtkWidget *spinner;
+static SitWidget *popup;
+static SitWidget *spinner;
 
 static gboolean
 add_rows (gpointer data)
 {
-  GtkListBox *list = data;
+  SitListBox *list = data;
 
-  gtk_widget_set_visible (popup, FALSE);
-  gtk_spinner_stop (GTK_SPINNER (spinner));
+  sit_widget_set_visible (popup, FALSE);
+  sit_spinner_stop (SIT_SPINNER (spinner));
 
   populate_list (list);
   add_rows_id = 0;
@@ -68,14 +68,14 @@ add_rows (gpointer data)
 }
 
 static void
-edge_overshot (GtkScrolledWindow *sw,
-               GtkPositionType    pos,
-               GtkListBox        *list)
+edge_overshot (SitScrolledWindow *sw,
+               SitPositionType    pos,
+               SitListBox        *list)
 {
-  if (pos == GTK_POS_BOTTOM)
+  if (pos == SIT_POS_BOTTOM)
     {
-      gtk_spinner_start (GTK_SPINNER (spinner));
-      gtk_widget_set_visible (popup, TRUE);
+      sit_spinner_start (SIT_SPINNER (spinner));
+      sit_widget_set_visible (popup, TRUE);
 
       if (add_rows_id == 0)
         add_rows_id = g_timeout_add (2000, add_rows, list);
@@ -83,9 +83,9 @@ edge_overshot (GtkScrolledWindow *sw,
 }
 
 static void
-edge_reached (GtkScrolledWindow *sw,
-	      GtkPositionType    pos,
-	      GtkListBox        *list)
+edge_reached (SitScrolledWindow *sw,
+	      SitPositionType    pos,
+	      SitListBox        *list)
 {
   g_print ("Reached the edge at pos %d!\n", pos);
 }
@@ -93,47 +93,47 @@ edge_reached (GtkScrolledWindow *sw,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *win;
-  GtkWidget *sw;
-  GtkWidget *list;
-  GtkWidget *overlay;
-  GtkWidget *label;
+  SitWidget *win;
+  SitWidget *sw;
+  SitWidget *list;
+  SitWidget *overlay;
+  SitWidget *label;
 
-  gtk_init ();
+  sit_init ();
 
-  win = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (win), 600, 400);
+  win = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (win), 600, 400);
 
-  overlay = gtk_overlay_new ();
-  popup = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
-  gtk_widget_set_halign (popup, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (popup, GTK_ALIGN_END);
-  gtk_widget_set_margin_start (popup, 40);
-  gtk_widget_set_margin_end (popup, 40);
-  gtk_widget_set_margin_top (popup, 40);
-  gtk_widget_set_margin_bottom (popup, 40);
-  label = gtk_label_new ("Getting more rows...");
-  spinner = gtk_spinner_new ();
-  gtk_box_append (GTK_BOX (popup), label);
-  gtk_box_append (GTK_BOX (popup), spinner);
+  overlay = sit_overlay_new ();
+  popup = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
+  sit_widget_set_halign (popup, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (popup, SIT_ALIGN_END);
+  sit_widget_set_margin_start (popup, 40);
+  sit_widget_set_margin_end (popup, 40);
+  sit_widget_set_margin_top (popup, 40);
+  sit_widget_set_margin_bottom (popup, 40);
+  label = sit_label_new ("Getting more rows...");
+  spinner = sit_spinner_new ();
+  sit_box_append (SIT_BOX (popup), label);
+  sit_box_append (SIT_BOX (popup), spinner);
 
-  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), popup);
-  gtk_widget_set_visible (popup, FALSE);
+  sit_overlay_add_overlay (SIT_OVERLAY (overlay), popup);
+  sit_widget_set_visible (popup, FALSE);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-  list = gtk_list_box_new ();
-  gtk_list_box_set_selection_mode (GTK_LIST_BOX (list), GTK_SELECTION_NONE);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw), SIT_POLICY_NEVER, SIT_POLICY_AUTOMATIC);
+  list = sit_list_box_new ();
+  sit_list_box_set_selection_mode (SIT_LIST_BOX (list), SIT_SELECTION_NONE);
 
-  gtk_window_set_child (GTK_WINDOW (win), overlay);
-  gtk_overlay_set_child (GTK_OVERLAY (overlay), sw);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), list);
-  populate_list (GTK_LIST_BOX (list));
+  sit_window_set_child (SIT_WINDOW (win), overlay);
+  sit_overlay_set_child (SIT_OVERLAY (overlay), sw);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), list);
+  populate_list (SIT_LIST_BOX (list));
 
   g_signal_connect (sw, "edge-overshot", G_CALLBACK (edge_overshot), list);
   g_signal_connect (sw, "edge-reached", G_CALLBACK (edge_reached), list);
 
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_present (SIT_WINDOW (win));
 
   while (TRUE)
     g_main_context_iteration (NULL, TRUE);

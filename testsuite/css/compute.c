@@ -20,15 +20,15 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
-#include "gtk/gtkcssvalueprivate.h"
-#include "gtk/gtkcssnumbervalueprivate.h"
-#include "gtk/gtkcsscolorvalueprivate.h"
-#include "gtk/css/gtkcssparserprivate.h"
-#include "gtk/gtkwidgetprivate.h"
-#include "gtk/gtkcssnodeprivate.h"
+#include <sit/sit.h>
+#include "sit/sitcssvalueprivate.h"
+#include "sit/sitcssnumbervalueprivate.h"
+#include "sit/sitcsscolorvalueprivate.h"
+#include "sit/css/sitcssparserprivate.h"
+#include "sit/sitwidgetprivate.h"
+#include "sit/sitcssnodeprivate.h"
 
-static GtkWidget *dummy;
+static SitWidget *dummy;
 
 typedef struct {
   const char *input;
@@ -55,9 +55,9 @@ static CssNumberValueTest number_tests[] = {
 
 G_GNUC_NORETURN
 static void
-error_func (GtkCssParser         *parser,
-            const GtkCssLocation *start,
-            const GtkCssLocation *end,
+error_func (SitCssParser         *parser,
+            const SitCssLocation *start,
+            const SitCssLocation *end,
             const GError         *error,
             gpointer              user_data)
 {
@@ -68,61 +68,61 @@ static void
 test_number_value (gconstpointer data)
 {
   CssNumberValueTest *test = (CssNumberValueTest *) data;
-  GtkCssValue *value;
-  GtkCssComputeContext context;
-  GtkCssValue *res;
-  GtkCssParser *parser;
+  SitCssValue *value;
+  SitCssComputeContext context;
+  SitCssValue *res;
+  SitCssParser *parser;
   GBytes *bytes;
-  GtkCssNode *node;
+  SitCssNode *node;
 
   if (g_test_verbose ())
     g_test_message ("input: %s", test->input);
 
-  node = gtk_widget_get_css_node (dummy);
-  context.provider = gtk_css_node_get_style_provider (node);
-  context.style = gtk_css_node_get_style (node);
+  node = sit_widget_get_css_node (dummy);
+  context.provider = sit_css_node_get_style_provider (node);
+  context.style = sit_css_node_get_style (node);
   context.parent_style = NULL;
   context.variables = NULL;
   context.shorthands = NULL;
 
   bytes = g_bytes_new_static (test->input, strlen (test->input));
-  parser = gtk_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
+  parser = sit_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
 
-  value = gtk_css_number_value_parse (parser, GTK_CSS_PARSE_PERCENT |
-                                              GTK_CSS_PARSE_NUMBER |
-                                              GTK_CSS_PARSE_LENGTH |
-                                              GTK_CSS_PARSE_ANGLE |
-                                              GTK_CSS_PARSE_TIME);
+  value = sit_css_number_value_parse (parser, SIT_CSS_PARSE_PERCENT |
+                                              SIT_CSS_PARSE_NUMBER |
+                                              SIT_CSS_PARSE_LENGTH |
+                                              SIT_CSS_PARSE_ANGLE |
+                                              SIT_CSS_PARSE_TIME);
 
-  g_assert_true (gtk_css_value_is_computed (value) == test->is_computed);
+  g_assert_true (sit_css_value_is_computed (value) == test->is_computed);
 
   if (test->specified)
     {
-      char *str = gtk_css_value_to_string (value);
+      char *str = sit_css_value_to_string (value);
       g_assert_cmpstr (str, ==, test->specified);
       g_free (str);
     }
 
-  res = gtk_css_value_compute (value, GTK_CSS_PROPERTY_LETTER_SPACING, &context);
+  res = sit_css_value_compute (value, SIT_CSS_PROPERTY_LETTER_SPACING, &context);
 
   if (test->is_computed)
     g_assert_true (res == value);
 
-  g_assert_true (gtk_css_number_value_has_percent (res) || gtk_css_value_is_computed (res));
+  g_assert_true (sit_css_number_value_has_percent (res) || sit_css_value_is_computed (res));
 
   if (test->computed)
     {
-      char *str = gtk_css_value_to_string (res);
+      char *str = sit_css_value_to_string (res);
       g_assert_cmpstr (str, ==, test->computed);
       g_free (str);
     }
 
-  g_assert_cmpfloat_with_epsilon (gtk_css_number_value_get_canonical (res, 100), test->expected_value, FLT_EPSILON);
+  g_assert_cmpfloat_with_epsilon (sit_css_number_value_get_canonical (res, 100), test->expected_value, FLT_EPSILON);
 
-  gtk_css_value_unref (value);
-  gtk_css_value_unref (res);
+  sit_css_value_unref (value);
+  sit_css_value_unref (res);
 
-  gtk_css_parser_unref (parser);
+  sit_css_parser_unref (parser);
   g_bytes_unref (bytes);
 }
 
@@ -150,94 +150,94 @@ static void
 test_color_value (gconstpointer data)
 {
   CssColorValueTest *test = (CssColorValueTest *) data;
-  GtkCssValue *value;
-  GtkCssComputeContext context;
-  GtkCssValue *res;
-  GtkCssParser *parser;
+  SitCssValue *value;
+  SitCssComputeContext context;
+  SitCssValue *res;
+  SitCssParser *parser;
   GBytes *bytes;
-  GtkCssNode *node;
+  SitCssNode *node;
 
   if (g_test_verbose ())
     g_test_message ("input: %s", test->input);
 
-  node = gtk_widget_get_css_node (dummy);
-  context.provider = gtk_css_node_get_style_provider (node);
-  context.style = gtk_css_node_get_style (node);
+  node = sit_widget_get_css_node (dummy);
+  context.provider = sit_css_node_get_style_provider (node);
+  context.style = sit_css_node_get_style (node);
   context.parent_style = NULL;
   context.variables = NULL;
   context.shorthands = NULL;
 
   bytes = g_bytes_new_static (test->input, strlen (test->input));
-  parser = gtk_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
+  parser = sit_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
 
-  value = gtk_css_color_value_parse (parser);
+  value = sit_css_color_value_parse (parser);
 
-  g_assert_true (gtk_css_value_is_computed (value) == test->is_computed);
-  g_assert_true (gtk_css_value_contains_current_color (value) == test->contains_current_color);
+  g_assert_true (sit_css_value_is_computed (value) == test->is_computed);
+  g_assert_true (sit_css_value_contains_current_color (value) == test->contains_current_color);
 
   if (test->specified)
     {
-      char *str = gtk_css_value_to_string (value);
+      char *str = sit_css_value_to_string (value);
       g_assert_cmpstr (str, ==, test->specified);
       g_free (str);
     }
 
-  res = gtk_css_value_compute (value, GTK_CSS_PROPERTY_COLOR, &context);
+  res = sit_css_value_compute (value, SIT_CSS_PROPERTY_COLOR, &context);
 
   if (test->is_computed)
     g_assert_true (res == value);
 
-  g_assert_true (gtk_css_value_is_computed (res));
-  g_assert_true (gtk_css_value_contains_current_color (res) == test->contains_current_color);
+  g_assert_true (sit_css_value_is_computed (res));
+  g_assert_true (sit_css_value_contains_current_color (res) == test->contains_current_color);
 
   if (test->computed)
     {
-      char *str = gtk_css_value_to_string (res);
+      char *str = sit_css_value_to_string (res);
       g_assert_cmpstr (str, ==, test->computed);
       g_free (str);
     }
 
-  gtk_css_parser_unref (parser);
+  sit_css_parser_unref (parser);
   g_bytes_unref (bytes);
 
-  if (gtk_css_value_contains_current_color (res))
+  if (sit_css_value_contains_current_color (res))
     {
-      GtkCssValue *current;
-      GtkCssValue *used;
+      SitCssValue *current;
+      SitCssValue *used;
 
       bytes = g_bytes_new_static (test->current, strlen (test->current));
-      parser = gtk_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
+      parser = sit_css_parser_new_for_bytes (bytes, NULL, error_func, NULL, NULL);
 
-      current = gtk_css_color_value_parse (parser);
+      current = sit_css_color_value_parse (parser);
 
-      used = gtk_css_value_resolve (res, &context, current);
+      used = sit_css_value_resolve (res, &context, current);
 
-      g_assert_true (gtk_css_value_is_computed (used));
-      g_assert_false (gtk_css_value_contains_current_color (used));
+      g_assert_true (sit_css_value_is_computed (used));
+      g_assert_false (sit_css_value_contains_current_color (used));
 
       if (test->used)
         {
-          char *str = gtk_css_value_to_string (used);
+          char *str = sit_css_value_to_string (used);
           g_assert_cmpstr (str, ==, test->used);
           g_free (str);
         }
 
-      gtk_css_parser_unref (parser);
+      sit_css_parser_unref (parser);
       g_bytes_unref (bytes);
     }
 
-  gtk_css_value_unref (value);
-  gtk_css_value_unref (res);
+  sit_css_value_unref (value);
+  sit_css_value_unref (res);
 
 }
 
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
-  dummy = gtk_window_new ();
-  gtk_widget_realize (dummy);
+  dummy = sit_window_new ();
+  sit_widget_realize (dummy);
 
   for (int i = 0; i < G_N_ELEMENTS (number_tests); i++)
     {

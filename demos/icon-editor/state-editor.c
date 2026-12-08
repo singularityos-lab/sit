@@ -25,9 +25,9 @@
 
 struct _StateEditor
 {
-  GtkWindow parent_instance;
+  SitWindow parent_instance;
 
-  GtkGrid *grid;
+  SitGrid *grid;
   PathPaintable *paintable;
   unsigned int max_state;
 
@@ -36,7 +36,7 @@ struct _StateEditor
 
 struct _StateEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 enum
@@ -47,7 +47,7 @@ enum
 
 static GParamSpec *properties[NUM_PROPERTIES];
 
-G_DEFINE_TYPE (StateEditor, state_editor, GTK_TYPE_WINDOW)
+G_DEFINE_TYPE (StateEditor, state_editor, SIT_TYPE_WINDOW)
 
 /* {{{ Utilities, callbacks */
 
@@ -57,7 +57,7 @@ static GdkPaintable *
 get_paintable_for_shape (StateEditor *self,
                          Shape       *shape)
 {
-  GtkSvg *svg = gtk_svg_new ();
+  SitSvg *svg = sit_svg_new ();
   g_autoptr (GBytes) bytes = NULL;
   Shape *sh;
 
@@ -79,10 +79,10 @@ get_paintable_for_shape (StateEditor *self,
   svg_shape_attr_set (sh, SHAPE_ATTR_DISPLAY, NULL);
   g_ptr_array_add (svg->content->shapes, sh);
 
-  bytes = gtk_svg_serialize (svg);
+  bytes = sit_svg_serialize (svg);
   g_object_unref (svg);
-  svg = gtk_svg_new_from_bytes (bytes);
-  gtk_svg_play (svg);
+  svg = sit_svg_new_from_bytes (bytes);
+  sit_svg_play (svg);
   return GDK_PAINTABLE (svg);
 }
 
@@ -105,11 +105,11 @@ update_state_names (StateEditor *self)
 
   for (i = 0; i <= self->max_state; i++)
     {
-      GtkEditable *e;
+      SitEditable *e;
       const char *text;
 
-      e = GTK_EDITABLE (gtk_grid_get_child_at (self->grid, i, -1));
-      text = gtk_editable_get_text (e);
+      e = SIT_EDITABLE (sit_grid_get_child_at (self->grid, i, -1));
+      text = sit_editable_get_text (e);
       if (text && valid_state_name (text))
         {
           names[i] = text;
@@ -125,7 +125,7 @@ update_state_names (StateEditor *self)
             }
           else
             {
-              gtk_editable_set_text (e, num);
+              sit_editable_set_text (e, num);
               return;
             }
         }
@@ -138,26 +138,26 @@ update_state_names (StateEditor *self)
 static void
 update_states (StateEditor *self)
 {
-  GtkLayoutManager *mgr = gtk_widget_get_layout_manager (GTK_WIDGET (self->grid));
+  SitLayoutManager *mgr = sit_widget_get_layout_manager (SIT_WIDGET (self->grid));
   uint64_t *states;
 
   states = g_newa0 (uint64_t, path_paintable_get_n_paths (self->paintable));
 
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->grid));
+  for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (self->grid));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      if (!GTK_IS_CHECK_BUTTON (child))
+      if (!SIT_IS_CHECK_BUTTON (child))
         continue;
 
-      if (gtk_check_button_get_active (GTK_CHECK_BUTTON (child)))
+      if (sit_check_button_get_active (SIT_CHECK_BUTTON (child)))
         {
-          GtkLayoutChild *layout_child;
+          SitLayoutChild *layout_child;
           int row, col;
 
-          layout_child = gtk_layout_manager_get_layout_child (mgr, child);
-          row = gtk_grid_layout_child_get_row (GTK_GRID_LAYOUT_CHILD (layout_child));
-          col = gtk_grid_layout_child_get_column (GTK_GRID_LAYOUT_CHILD (layout_child));
+          layout_child = sit_layout_manager_get_layout_child (mgr, child);
+          row = sit_grid_layout_child_get_row (SIT_GRID_LAYOUT_CHILD (layout_child));
+          col = sit_grid_layout_child_get_column (SIT_GRID_LAYOUT_CHILD (layout_child));
 
           if (col <= self->max_state)
             states[row] |= (G_GUINT64_CONSTANT (1) << (unsigned int) col);
@@ -202,10 +202,10 @@ add_state (StateEditor *self)
 static void
 clear_paths (StateEditor *self)
 {
-  GtkWidget *child;
+  SitWidget *child;
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (self->grid))) != NULL)
-    gtk_widget_unparent (child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (self->grid))) != NULL)
+    sit_widget_unparent (child);
 }
 
 static void
@@ -226,31 +226,31 @@ create_paths_for_shape (StateEditor *self,
           uint64_t states = sh->gpa.states;
           GdkPaintable *paintable = get_paintable_for_shape (self, sh);
           const char *id = sh->id;
-          GtkWidget *child;
+          SitWidget *child;
 
-          child = gtk_image_new_from_paintable (paintable);
-          gtk_image_set_pixel_size (GTK_IMAGE (child), 20);
+          child = sit_image_new_from_paintable (paintable);
+          sit_image_set_pixel_size (SIT_IMAGE (child), 20);
           g_object_unref (paintable);
-          gtk_grid_attach (self->grid, child, -2, i, 1, 1);
+          sit_grid_attach (self->grid, child, -2, i, 1, 1);
 
-          child = gtk_label_new (id);
-          gtk_grid_attach (self->grid, child, -1, i, 1, 1);
+          child = sit_label_new (id);
+          sit_grid_attach (self->grid, child, -1, i, 1, 1);
 
           for (unsigned int j = 0; j <= self->max_state; j++)
             {
-              child = gtk_check_button_new ();
-              gtk_widget_set_halign (child, GTK_ALIGN_CENTER);
-              gtk_check_button_set_active (GTK_CHECK_BUTTON (child),
+              child = sit_check_button_new ();
+              sit_widget_set_halign (child, SIT_ALIGN_CENTER);
+              sit_check_button_set_active (SIT_CHECK_BUTTON (child),
                                            (states & ((G_GUINT64_CONSTANT (1) << j))) != 0);
               g_signal_connect_swapped (child, "notify::active", G_CALLBACK (update_states), self);
-              gtk_grid_attach (self->grid, child, j, i, 1, 1);
+              sit_grid_attach (self->grid, child, j, i, 1, 1);
             }
         }
     }
 }
 
 static void
-state_name_changed (GtkEditable *editable,
+state_name_changed (SitEditable *editable,
                     GParamSpec  *pspec,
                     gpointer     data)
 {
@@ -259,7 +259,7 @@ state_name_changed (GtkEditable *editable,
   if (self->updating)
     return;
 
-  if (gtk_editable_label_get_editing (GTK_EDITABLE_LABEL (editable)))
+  if (sit_editable_label_get_editing (SIT_EDITABLE_LABEL (editable)))
     return;
 
   update_state_names (self);
@@ -268,7 +268,7 @@ state_name_changed (GtkEditable *editable,
 static void
 create_paths (StateEditor *self)
 {
-  GtkWidget *child;
+  SitWidget *child;
   const char **names;
   unsigned int n_names;
 
@@ -277,15 +277,15 @@ create_paths (StateEditor *self)
   for (unsigned int i = 0; i <= self->max_state; i++)
     {
       if (i < n_names)
-        child = gtk_editable_label_new (names[i]);
+        child = sit_editable_label_new (names[i]);
       else
         {
           char *s = g_strdup_printf ("%u", i);
-          child = gtk_editable_label_new (s);
+          child = sit_editable_label_new (s);
           g_free (s);
         }
-      gtk_editable_set_width_chars (GTK_EDITABLE (child), 6);
-      gtk_grid_attach (self->grid, child, i, -1, 1, 1);
+      sit_editable_set_width_chars (SIT_EDITABLE (child), 6);
+      sit_grid_attach (self->grid, child, i, -1, 1, 1);
       g_signal_connect (child, "notify::editing", G_CALLBACK (state_name_changed), self);
     }
 
@@ -317,7 +317,7 @@ paths_changed (StateEditor *self)
 static void
 state_editor_init (StateEditor *self)
 {
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 }
 
 static void
@@ -370,7 +370,7 @@ state_editor_dispose (GObject *object)
 
   g_clear_object (&self->paintable);
 
-  gtk_widget_dispose_template (GTK_WIDGET (object), STATE_EDITOR_TYPE);
+  sit_widget_dispose_template (SIT_WIDGET (object), STATE_EDITOR_TYPE);
 
   G_OBJECT_CLASS (state_editor_parent_class)->dispose (object);
 }
@@ -385,7 +385,7 @@ static void
 state_editor_class_init (StateEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   g_type_ensure (SHAPE_EDITOR_TYPE);
 
@@ -401,12 +401,12 @@ state_editor_class_init (StateEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class,
+  sit_widget_class_set_template_from_resource (widget_class,
                                                "/org/gtk/Shaper/state-editor.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, StateEditor, grid);
-  gtk_widget_class_bind_template_callback (widget_class, drop_state);
-  gtk_widget_class_bind_template_callback (widget_class, add_state);
+  sit_widget_class_bind_template_child (widget_class, StateEditor, grid);
+  sit_widget_class_bind_template_callback (widget_class, drop_state);
+  sit_widget_class_bind_template_callback (widget_class, add_state);
 }
 
 /* }}} */

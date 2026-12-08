@@ -3,7 +3,7 @@
 
 struct _Demo2Layout
 {
-  GtkLayoutManager parent_instance;
+  SitLayoutManager parent_instance;
 
   float position;
   float offset;
@@ -11,35 +11,35 @@ struct _Demo2Layout
 
 struct _Demo2LayoutClass
 {
-  GtkLayoutManagerClass parent_class;
+  SitLayoutManagerClass parent_class;
 };
 
-G_DEFINE_TYPE (Demo2Layout, demo2_layout, GTK_TYPE_LAYOUT_MANAGER)
+G_DEFINE_TYPE (Demo2Layout, demo2_layout, SIT_TYPE_LAYOUT_MANAGER)
 
 static void
-demo2_layout_measure (GtkLayoutManager *layout_manager,
-                      GtkWidget        *widget,
-                      GtkOrientation    orientation,
+demo2_layout_measure (SitLayoutManager *layout_manager,
+                      SitWidget        *widget,
+                      SitOrientation    orientation,
                       int               for_size,
                       int              *minimum,
                       int              *natural,
                       int              *minimum_baseline,
                       int              *natural_baseline)
 {
-  GtkWidget *child;
+  SitWidget *child;
   int minimum_size = 0;
   int natural_size = 0;
 
-  for (child = gtk_widget_get_first_child (widget);
+  for (child = sit_widget_get_first_child (widget);
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
       int child_min = 0, child_nat = 0;
 
-      if (!gtk_widget_should_layout (child))
+      if (!sit_widget_should_layout (child))
         continue;
 
-      gtk_widget_measure (child, orientation, -1,
+      sit_widget_measure (child, orientation, -1,
                           &child_min, &child_nat,
                           NULL, NULL);
       minimum_size = MAX (minimum_size, child_min);
@@ -69,14 +69,14 @@ map_offset (double x)
 }
 
 static void
-demo2_layout_allocate (GtkLayoutManager *layout_manager,
-                       GtkWidget        *widget,
+demo2_layout_allocate (SitLayoutManager *layout_manager,
+                       SitWidget        *widget,
                        int               width,
                        int               height,
                        int               baseline)
 {
-  GtkWidget *child;
-  GtkRequisition child_req;
+  SitWidget *child;
+  SitRequisition child_req;
   int i, j, k;
   float x0, y0;
   float w, h;
@@ -90,21 +90,21 @@ demo2_layout_allocate (GtkLayoutManager *layout_manager,
   double offset = DEMO2_LAYOUT (layout_manager)->offset;
 
   /* for simplicity, assume all children are the same size */
-  gtk_widget_get_preferred_size (gtk_widget_get_first_child (widget), &child_req, NULL);
+  sit_widget_get_preferred_size (sit_widget_get_first_child (widget), &child_req, NULL);
   w = child_req.width;
   h = child_req.height;
 
   r = 300;
   x0 = y0 = 300;
 
-  for (child = gtk_widget_get_first_child (widget), i = 0;
+  for (child = sit_widget_get_first_child (widget), i = 0;
        child != NULL;
-       child = gtk_widget_get_next_sibling (child), i++)
+       child = sit_widget_get_next_sibling (child), i++)
     {
       j = i / 36;
       k = i % 36;
 
-      gtk_widget_set_child_visible (child, FALSE);
+      sit_widget_set_child_visible (child, FALSE);
 
       graphene_point3d_init (&p1, w, h, 1.);
       graphene_point3d_init (&p2, w, 0., 1.);
@@ -125,7 +125,7 @@ demo2_layout_allocate (GtkLayoutManager *layout_manager,
           SZ (r, t_2, p_2) > 0)
         continue;
 
-      gtk_widget_set_child_visible (child, TRUE);
+      sit_widget_set_child_visible (child, TRUE);
 
       graphene_point3d_init (&q1, x0 + SX (r, t_1, p_1), y0 + SY (r, t_1, p_1), SZ (r, t_1, p_1));
       graphene_point3d_init (&q2, x0 + SX (r, t_2, p_1), y0 + SY (r, t_2, p_1), SZ (r, t_2, p_1));
@@ -145,21 +145,21 @@ demo2_layout_allocate (GtkLayoutManager *layout_manager,
       transform = gsk_transform_translate_3d (transform,
                                               &GRAPHENE_POINT3D_INIT (0, 0, 1));
 
-      gtk_widget_allocate (child, w, h, -1, transform);
+      sit_widget_allocate (child, w, h, -1, transform);
     }
 }
 
-static GtkSizeRequestMode
-demo2_layout_get_request_mode (GtkLayoutManager *layout_manager,
-                               GtkWidget        *widget)
+static SitSizeRequestMode
+demo2_layout_get_request_mode (SitLayoutManager *layout_manager,
+                               SitWidget        *widget)
 {
-  return GTK_SIZE_REQUEST_CONSTANT_SIZE;
+  return SIT_SIZE_REQUEST_CONSTANT_SIZE;
 }
 
 static void
 demo2_layout_class_init (Demo2LayoutClass *klass)
 {
-  GtkLayoutManagerClass *layout_class = GTK_LAYOUT_MANAGER_CLASS (klass);
+  SitLayoutManagerClass *layout_class = SIT_LAYOUT_MANAGER_CLASS (klass);
 
   layout_class->get_request_mode = demo2_layout_get_request_mode;
   layout_class->measure = demo2_layout_measure;
@@ -171,7 +171,7 @@ demo2_layout_init (Demo2Layout *self)
 {
 }
 
-GtkLayoutManager *
+SitLayoutManager *
 demo2_layout_new (void)
 {
   return g_object_new (DEMO2_TYPE_LAYOUT, NULL);

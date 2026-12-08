@@ -10,7 +10,7 @@ baseURLs = [
     [ 'GdkWayland', 'https://docs.gtk.org/gdk4-wayland/' ],
     [ 'GdkX11', 'https://docs.gtk.org/gdk4-x11/' ],
     [ 'Gsk', 'https://docs.gtk.org/gsk4/' ],
-    [ 'Gtk', 'https://docs.gtk.org/gtk4/' ],
+    [ 'Sit', 'https://docs.gtk.org/gtk4/' ],
     [ 'Pango', 'https://docs.gtk.org/Pango/' ],
     [ 'PangoCairo', 'https://docs.gtk.org/PangoCairo/' ],
     [ 'GdkPixbuf', 'https://docs.gtk.org/gdk-pixbuf/' ],

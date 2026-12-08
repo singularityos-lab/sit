@@ -1,43 +1,43 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-activate_cb (GtkApplication *app,
+activate_cb (SitApplication *app,
              gpointer        user_data)
 {
-  GtkWidget *window;
-  GtkWidget *search_bar;
-  GtkWidget *box;
-  GtkWidget *entry;
-  GtkWidget *menu_button;
+  SitWidget *window;
+  SitWidget *search_bar;
+  SitWidget *box;
+  SitWidget *entry;
+  SitWidget *menu_button;
 
-  window = gtk_application_window_new (app);
-  gtk_window_present (GTK_WINDOW (window));
+  window = sit_application_window_new (app);
+  sit_window_present (SIT_WINDOW (window));
 
-  search_bar = gtk_search_bar_new ();
-  gtk_widget_set_valign (search_bar, GTK_ALIGN_START);
-  gtk_window_set_child (GTK_WINDOW (window), search_bar);
+  search_bar = sit_search_bar_new ();
+  sit_widget_set_valign (search_bar, SIT_ALIGN_START);
+  sit_window_set_child (SIT_WINDOW (window), search_bar);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_search_bar_set_child (GTK_SEARCH_BAR (search_bar), box);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+  sit_search_bar_set_child (SIT_SEARCH_BAR (search_bar), box);
 
-  entry = gtk_search_entry_new ();
-  gtk_widget_set_hexpand (entry, TRUE);
-  gtk_box_append (GTK_BOX (box), entry);
+  entry = sit_search_entry_new ();
+  sit_widget_set_hexpand (entry, TRUE);
+  sit_box_append (SIT_BOX (box), entry);
 
-  menu_button = gtk_menu_button_new ();
-  gtk_box_append (GTK_BOX (box), menu_button);
+  menu_button = sit_menu_button_new ();
+  sit_box_append (SIT_BOX (box), menu_button);
 
-  gtk_search_bar_connect_entry (GTK_SEARCH_BAR (search_bar), GTK_EDITABLE (entry));
-  gtk_search_bar_set_key_capture_widget (GTK_SEARCH_BAR (search_bar), window);
+  sit_search_bar_connect_entry (SIT_SEARCH_BAR (search_bar), SIT_EDITABLE (entry));
+  sit_search_bar_set_key_capture_widget (SIT_SEARCH_BAR (search_bar), window);
 }
 
 int
 main (int argc,
     char *argv[])
 {
-  GtkApplication *app;
+  SitApplication *app;
 
-  app = gtk_application_new ("org.gtk.Example.GtkSearchBar", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.Example.SitSearchBar", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate_cb), NULL);
 
   return g_application_run (G_APPLICATION (app), argc, argv);

@@ -1,34 +1,34 @@
 /*  gcc -g -Wall -O2 -o dialog-test dialog-test.c `pkg-config --cflags --libs gtk4` */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-static GtkWidget *window;
-static GtkWidget *width_chars_spin;
-static GtkWidget *max_width_chars_spin;
-static GtkWidget *default_width_spin;
-static GtkWidget *default_height_spin;
-static GtkWidget *resizable_check;
+static SitWidget *window;
+static SitWidget *width_chars_spin;
+static SitWidget *max_width_chars_spin;
+static SitWidget *default_width_spin;
+static SitWidget *default_height_spin;
+static SitWidget *resizable_check;
 
 static gboolean
 set_label_idle (gpointer user_data)
 {
-  GtkLabel *label = user_data;
-  GtkNative *native = gtk_widget_get_native (GTK_WIDGET (label));
-  GdkSurface *surface = gtk_native_get_surface (native);
+  SitLabel *label = user_data;
+  SitNative *native = sit_widget_get_native (SIT_WIDGET (label));
+  GdkSurface *surface = sit_native_get_surface (native);
   char *str;
 
   str = g_strdup_printf ("%d x %d",
                          gdk_surface_get_width (surface),
                          gdk_surface_get_height (surface));
-  gtk_label_set_label (label, str);
+  sit_label_set_label (label, str);
   g_free (str);
 
   return G_SOURCE_REMOVE;
 }
 
 static void
-layout_cb (GdkSurface *surface, int width, int height, GtkLabel *label)
+layout_cb (GdkSurface *surface, int width, int height, SitLabel *label)
 {
   g_idle_add (set_label_idle, label);
 }
@@ -36,23 +36,23 @@ layout_cb (GdkSurface *surface, int width, int height, GtkLabel *label)
 static void
 show_dialog (void)
 {
-  GtkWidget *dialog;
-  GtkWidget *label;
+  SitWidget *dialog;
+  SitWidget *label;
   int width_chars, max_width_chars, default_width, default_height;
   gboolean resizable;
 
-  width_chars = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (width_chars_spin));
-  max_width_chars = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (max_width_chars_spin));
-  default_width = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (default_width_spin));
-  default_height = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (default_height_spin));
-  resizable = gtk_check_button_get_active (GTK_CHECK_BUTTON (resizable_check));
+  width_chars = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (width_chars_spin));
+  max_width_chars = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (max_width_chars_spin));
+  default_width = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (default_width_spin));
+  default_height = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (default_height_spin));
+  resizable = sit_check_button_get_active (SIT_CHECK_BUTTON (resizable_check));
 
-  dialog = gtk_dialog_new_with_buttons ("Test", GTK_WINDOW (window),
-                                        GTK_DIALOG_MODAL,
-                                        "_Close", GTK_RESPONSE_CANCEL,
+  dialog = sit_dialog_new_with_buttons ("Test", SIT_WINDOW (window),
+                                        SIT_DIALOG_MODAL,
+                                        "_Close", SIT_RESPONSE_CANCEL,
                                         NULL);
 
-  label = gtk_label_new ("Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
+  label = sit_label_new ("Lorem ipsum dolor sit amet, consectetur adipiscing elit. "
                          "Nulla innn urna ac dui malesuada ornare. Nullam dictum "
                          "tempor mi et tincidunt. Aliquam metus nulla, auctor "
                          "vitae pulvinar nec, egestas at mi. Class aptent taciti "
@@ -64,84 +64,84 @@ show_dialog (void)
                          "mi eu ipsum vestibulum in venenatis enim commodo. "
                          "Vivamus non malesuada ligula.");
 
-  gtk_label_set_wrap (GTK_LABEL (label), TRUE);
-  gtk_label_set_width_chars (GTK_LABEL (label), width_chars);
-  gtk_label_set_max_width_chars (GTK_LABEL (label), max_width_chars);
-  gtk_window_set_default_size (GTK_WINDOW (dialog), default_width, default_height);
-  gtk_window_set_resizable (GTK_WINDOW (dialog), resizable);
+  sit_label_set_wrap (SIT_LABEL (label), TRUE);
+  sit_label_set_width_chars (SIT_LABEL (label), width_chars);
+  sit_label_set_max_width_chars (SIT_LABEL (label), max_width_chars);
+  sit_window_set_default_size (SIT_WINDOW (dialog), default_width, default_height);
+  sit_window_set_resizable (SIT_WINDOW (dialog), resizable);
 
 
-  gtk_box_append (GTK_BOX (gtk_dialog_get_content_area (GTK_DIALOG (dialog))),
+  sit_box_append (SIT_BOX (sit_dialog_get_content_area (SIT_DIALOG (dialog))),
                       label);
 
-  label = gtk_label_new ("? x ?");
+  label = sit_label_new ("? x ?");
 
-  gtk_dialog_add_action_widget (GTK_DIALOG (dialog), label, GTK_RESPONSE_HELP);
-  gtk_widget_realize (dialog);
-  g_signal_connect (gtk_native_get_surface (GTK_NATIVE (dialog)), "layout",
+  sit_dialog_add_action_widget (SIT_DIALOG (dialog), label, SIT_RESPONSE_HELP);
+  sit_widget_realize (dialog);
+  g_signal_connect (sit_native_get_surface (SIT_NATIVE (dialog)), "layout",
                     G_CALLBACK (layout_cb), label);
   g_signal_connect (dialog, "response",
-                    G_CALLBACK (gtk_window_destroy),
+                    G_CALLBACK (sit_window_destroy),
                     NULL);
-  gtk_window_present (GTK_WINDOW (dialog));
+  sit_window_present (SIT_WINDOW (dialog));
 }
 
 static void
 create_window (void)
 {
-  GtkWidget *grid;
-  GtkWidget *label;
-  GtkWidget *button;
+  SitWidget *grid;
+  SitWidget *label;
+  SitWidget *button;
 
-  window = gtk_window_new ();
-  gtk_window_set_title (GTK_WINDOW (window), "Window size");
-  gtk_window_set_resizable (GTK_WINDOW (window), FALSE);
+  window = sit_window_new ();
+  sit_window_set_title (SIT_WINDOW (window), "Window size");
+  sit_window_set_resizable (SIT_WINDOW (window), FALSE);
 
-  grid = gtk_grid_new ();
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 12);
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
-  gtk_window_set_child (GTK_WINDOW (window), grid);
+  grid = sit_grid_new ();
+  sit_grid_set_row_spacing (SIT_GRID (grid), 12);
+  sit_grid_set_column_spacing (SIT_GRID (grid), 12);
+  sit_window_set_child (SIT_WINDOW (window), grid);
 
-  label = gtk_label_new ("Width chars");
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  width_chars_spin = gtk_spin_button_new_with_range (-1, 1000, 1);
-  gtk_widget_set_halign (width_chars_spin, GTK_ALIGN_START);
+  label = sit_label_new ("Width chars");
+  sit_widget_set_halign (label, SIT_ALIGN_START);
+  width_chars_spin = sit_spin_button_new_with_range (-1, 1000, 1);
+  sit_widget_set_halign (width_chars_spin, SIT_ALIGN_START);
 
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), width_chars_spin, 1, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), width_chars_spin, 1, 0, 1, 1);
 
-  label = gtk_label_new ("Max width chars");
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  max_width_chars_spin = gtk_spin_button_new_with_range (-1, 1000, 1);
-  gtk_widget_set_halign (width_chars_spin, GTK_ALIGN_START);
+  label = sit_label_new ("Max width chars");
+  sit_widget_set_halign (label, SIT_ALIGN_START);
+  max_width_chars_spin = sit_spin_button_new_with_range (-1, 1000, 1);
+  sit_widget_set_halign (width_chars_spin, SIT_ALIGN_START);
 
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 1, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), max_width_chars_spin, 1, 1, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 1, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), max_width_chars_spin, 1, 1, 1, 1);
 
-  label = gtk_label_new ("Default size");
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  default_width_spin = gtk_spin_button_new_with_range (-1, 1000, 1);
-  gtk_widget_set_halign (default_width_spin, GTK_ALIGN_START);
-  default_height_spin = gtk_spin_button_new_with_range (-1, 1000, 1);
-  gtk_widget_set_halign (default_height_spin, GTK_ALIGN_START);
+  label = sit_label_new ("Default size");
+  sit_widget_set_halign (label, SIT_ALIGN_START);
+  default_width_spin = sit_spin_button_new_with_range (-1, 1000, 1);
+  sit_widget_set_halign (default_width_spin, SIT_ALIGN_START);
+  default_height_spin = sit_spin_button_new_with_range (-1, 1000, 1);
+  sit_widget_set_halign (default_height_spin, SIT_ALIGN_START);
 
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 2, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), default_width_spin, 1, 2, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), default_height_spin, 2, 2, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 2, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), default_width_spin, 1, 2, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), default_height_spin, 2, 2, 1, 1);
 
-  label = gtk_label_new ("Resizable");
-  gtk_widget_set_halign (label, GTK_ALIGN_START);
-  resizable_check = gtk_check_button_new ();
-  gtk_widget_set_halign (resizable_check, GTK_ALIGN_START);
+  label = sit_label_new ("Resizable");
+  sit_widget_set_halign (label, SIT_ALIGN_START);
+  resizable_check = sit_check_button_new ();
+  sit_widget_set_halign (resizable_check, SIT_ALIGN_START);
 
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 3, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), resizable_check, 1, 3, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 3, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), resizable_check, 1, 3, 1, 1);
 
-  button = gtk_button_new_with_label ("Show");
+  button = sit_button_new_with_label ("Show");
   g_signal_connect (button, "clicked", G_CALLBACK (show_dialog), NULL);
-  gtk_grid_attach (GTK_GRID (grid), button, 2, 4, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), button, 2, 4, 1, 1);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   GMainLoop *loop = g_main_loop_new (NULL, FALSE);
 
@@ -157,7 +157,7 @@ create_window (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_init ();
+  sit_init ();
 
   create_window ();
 

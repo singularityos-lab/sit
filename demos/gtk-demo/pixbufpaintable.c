@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "pixbufpaintable.h"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS

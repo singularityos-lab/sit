@@ -18,13 +18,13 @@
 
 #pragma once
 
-#if !defined (__GSK_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GSK_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gsk/gsk.h> can be included directly."
 #endif
 
 #include <gsk/gskroundedrect.h>
 #include <gsk/gsktypes.h>
-#include <gtk/css/gtkcss.h>
+#include <sit/css/sitcss.h>
 
 G_BEGIN_DECLS
 

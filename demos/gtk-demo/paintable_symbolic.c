@@ -2,23 +2,23 @@
  *
  * GdkPaintables can be made to follow the theme's colors. GTK calls
  * icons that do this symbolic icons, paintables that want to have
- * the same effect can implement the GtkSymbolicPaintable interface.
+ * the same effect can implement the SitSymbolicPaintable interface.
  *
  * We will adapt the original paintable example by adding the ability
  * to recolor the paintable based on the symbolic colors.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "paintable.h"
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 /* First, add the boilerplate for the object itself.
  * This part would normally go in the header.
  */
-#define GTK_TYPE_NUCLEAR_SYMBOLIC (gtk_nuclear_symbolic_get_type ())
-G_DECLARE_FINAL_TYPE (GtkNuclearSymbolic, gtk_nuclear_symbolic, GTK, NUCLEAR_SYMBOLIC, GObject)
+#define SIT_TYPE_NUCLEAR_SYMBOLIC (sit_nuclear_symbolic_get_type ())
+G_DECLARE_FINAL_TYPE (SitNuclearSymbolic, sit_nuclear_symbolic, SIT, NUCLEAR_SYMBOLIC, GObject)
 
 /* Declare a few warning levels, so we can pick colors based on them */
 typedef enum
@@ -29,28 +29,28 @@ typedef enum
 } WarningLevel;
 
 /* Declare the struct. */
-struct _GtkNuclearSymbolic
+struct _SitNuclearSymbolic
 {
   GObject parent_instance;
 
   WarningLevel warning_level;
 };
 
-struct _GtkNuclearSymbolicClass
+struct _SitNuclearSymbolicClass
 {
   GObjectClass parent_class;
 };
 
 /* Add a function to draw the nuclear icon in the given colors */
 static void
-gtk_nuclear_symbolic_snapshot_symbolic (GtkSymbolicPaintable *paintable,
+sit_nuclear_symbolic_snapshot_symbolic (SitSymbolicPaintable *paintable,
                                         GdkSnapshot          *snapshot,
                                         double                width,
                                         double                height,
                                         const GdkRGBA        *colors,
                                         gsize                 n_colors)
 {
-  GtkNuclearSymbolic *self = GTK_NUCLEAR_SYMBOLIC (paintable);
+  SitNuclearSymbolic *self = SIT_NUCLEAR_SYMBOLIC (paintable);
   static const GdkRGBA transparent = { 0, };
   const GdkRGBA *bg_color;
 
@@ -61,10 +61,10 @@ gtk_nuclear_symbolic_snapshot_symbolic (GtkSymbolicPaintable *paintable,
       bg_color = &transparent;
       break;
     case WARNING_ALERT:
-      bg_color = &colors[GTK_SYMBOLIC_COLOR_WARNING];
+      bg_color = &colors[SIT_SYMBOLIC_COLOR_WARNING];
       break;
     case WARNING_EMERGENCY:
-      bg_color = &colors[GTK_SYMBOLIC_COLOR_ERROR];
+      bg_color = &colors[SIT_SYMBOLIC_COLOR_ERROR];
       break;
     default:
       /* This should never happen, but we better do defensive coding
@@ -75,22 +75,22 @@ gtk_nuclear_symbolic_snapshot_symbolic (GtkSymbolicPaintable *paintable,
   }
 
   /* Draw the icon with the selected warning color */
-  gtk_nuclear_snapshot (snapshot,
-                        &colors[GTK_SYMBOLIC_COLOR_FOREGROUND],
+  sit_nuclear_snapshot (snapshot,
+                        &colors[SIT_SYMBOLIC_COLOR_FOREGROUND],
                         bg_color,
                         width, height,
                         0);
 }
 
 static void
-gtk_nuclear_symbolic_symbolic_paintable_init (GtkSymbolicPaintableInterface *iface)
+sit_nuclear_symbolic_symbolic_paintable_init (SitSymbolicPaintableInterface *iface)
 {
-  iface->snapshot_symbolic = gtk_nuclear_symbolic_snapshot_symbolic;
+  iface->snapshot_symbolic = sit_nuclear_symbolic_snapshot_symbolic;
 }
 
 /* We need to implement the functionality required by the GdkPaintable interface */
 static void
-gtk_nuclear_symbolic_snapshot (GdkPaintable *paintable,
+sit_nuclear_symbolic_snapshot (GdkPaintable *paintable,
                                 GdkSnapshot  *snapshot,
                                 double        width,
                                 double        height)
@@ -99,14 +99,14 @@ gtk_nuclear_symbolic_snapshot (GdkPaintable *paintable,
    * to make GTK use default colors and otherwise forward the call
    * to the snapshotting function above.
    */
-  gtk_symbolic_paintable_snapshot_symbolic (GTK_SYMBOLIC_PAINTABLE (paintable),
+  sit_symbolic_paintable_snapshot_symbolic (SIT_SYMBOLIC_PAINTABLE (paintable),
                                             snapshot,
                                             width, height,
                                             NULL, 0);
 }
 
 static GdkPaintableFlags
-gtk_nuclear_symbolic_get_flags (GdkPaintable *paintable)
+sit_nuclear_symbolic_get_flags (GdkPaintable *paintable)
 {
   /* This image has a static size, but the contents may change:
    * We draw different things when the warning level changes.
@@ -115,41 +115,41 @@ gtk_nuclear_symbolic_get_flags (GdkPaintable *paintable)
 }
 
 static void
-gtk_nuclear_symbolic_paintable_init (GdkPaintableInterface *iface)
+sit_nuclear_symbolic_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_nuclear_symbolic_snapshot;
-  iface->get_flags = gtk_nuclear_symbolic_get_flags;
+  iface->snapshot = sit_nuclear_symbolic_snapshot;
+  iface->get_flags = sit_nuclear_symbolic_get_flags;
 }
 
 /* When defining the GType, we need to implement bot the GdkPaintable
- * and the GtkSymbolicPaintable interface */
-G_DEFINE_TYPE_WITH_CODE (GtkNuclearSymbolic, gtk_nuclear_symbolic, G_TYPE_OBJECT,
+ * and the SitSymbolicPaintable interface */
+G_DEFINE_TYPE_WITH_CODE (SitNuclearSymbolic, sit_nuclear_symbolic, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_nuclear_symbolic_paintable_init)
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_SYMBOLIC_PAINTABLE,
-                                                gtk_nuclear_symbolic_symbolic_paintable_init))
+                                                sit_nuclear_symbolic_paintable_init)
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
+                                                sit_nuclear_symbolic_symbolic_paintable_init))
 
 static void
-gtk_nuclear_symbolic_class_init (GtkNuclearSymbolicClass *klass)
+sit_nuclear_symbolic_class_init (SitNuclearSymbolicClass *klass)
 {
 }
 
 static void
-gtk_nuclear_symbolic_init (GtkNuclearSymbolic *nuclear)
+sit_nuclear_symbolic_init (SitNuclearSymbolic *nuclear)
 {
 }
 
 /* And finally, we add the simple constructor we declared in the header. */
 GdkPaintable *
-gtk_nuclear_symbolic_new (void)
+sit_nuclear_symbolic_new (void)
 {
-  return g_object_new (GTK_TYPE_NUCLEAR_SYMBOLIC, NULL);
+  return g_object_new (SIT_TYPE_NUCLEAR_SYMBOLIC, NULL);
 }
 
 /* Add some fun feature to the button */
 static void
-nuclear_button_clicked (GtkButton          *button,
-                        GtkNuclearSymbolic *nuclear)
+nuclear_button_clicked (SitButton          *button,
+                        SitNuclearSymbolic *nuclear)
 {
   if (nuclear->warning_level >= WARNING_EMERGENCY)
     {
@@ -159,7 +159,7 @@ nuclear_button_clicked (GtkButton          *button,
        * close the window.
        */
       if (g_random_boolean ())
-        gtk_window_close (GTK_WINDOW (window));
+        sit_window_close (SIT_WINDOW (window));
     }
   else
     {
@@ -173,37 +173,37 @@ nuclear_button_clicked (GtkButton          *button,
   gdk_paintable_invalidate_contents (GDK_PAINTABLE (nuclear));
 }
 
-GtkWidget *
-do_paintable_symbolic (GtkWidget *do_widget)
+SitWidget *
+do_paintable_symbolic (SitWidget *do_widget)
 {
   GdkPaintable *nuclear;
-  GtkWidget *image, *button;
+  SitWidget *image, *button;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Don't click!");
-      gtk_window_set_default_size (GTK_WINDOW (window), 200, 200);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Don't click!");
+      sit_window_set_default_size (SIT_WINDOW (window), 200, 200);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      button = gtk_button_new ();
-      gtk_window_set_child (GTK_WINDOW (window), button);
+      button = sit_button_new ();
+      sit_window_set_child (SIT_WINDOW (window), button);
 
-      nuclear = gtk_nuclear_symbolic_new ();
-      image = gtk_image_new_from_paintable (nuclear);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 256);
+      nuclear = sit_nuclear_symbolic_new ();
+      image = sit_image_new_from_paintable (nuclear);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 256);
 
-      gtk_button_set_child (GTK_BUTTON (button), image);
+      sit_button_set_child (SIT_BUTTON (button), image);
       g_signal_connect (button, "clicked", G_CALLBACK (nuclear_button_clicked), nuclear);
       g_object_unref (nuclear);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

@@ -22,41 +22,41 @@
  * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
  */
 
-#ifndef __GTK_WIDGET_H__
-#define __GTK_WIDGET_H__
+#ifndef __SIT_WIDGET_H__
+#define __SIT_WIDGET_H__
 
-#if !defined (__GTK_H_INSIDE__) && !defined (GTK_COMPILATION)
-#error "Only <gtk/gtk.h> can be included directly."
+#if !defined (__SIT_H_INSIDE__) && !defined (SIT_COMPILATION)
+#error "Only <sit/sit.h> can be included directly."
 #endif
 
 #include <gdk/gdk.h>
 #include <gsk/gsk.h>
-#include <gtk/gtkaccelgroup.h>
-#include <gtk/gtkborder.h>
-#include <gtk/gtkshortcut.h>
-#include <gtk/gtkshortcutaction.h>
-#include <gtk/gtktypes.h>
+#include <sit/sitaccelgroup.h>
+#include <sit/sitborder.h>
+#include <sit/sitshortcut.h>
+#include <sit/sitshortcutaction.h>
+#include <sit/sittypes.h>
 
 G_BEGIN_DECLS
 
-/* Macro for casting a pointer to a GtkWidget or GtkWidgetClass pointer.
- * Macros for testing whether widget or klass are of type GTK_TYPE_WIDGET.
+/* Macro for casting a pointer to a SitWidget or SitWidgetClass pointer.
+ * Macros for testing whether widget or klass are of type SIT_TYPE_WIDGET.
  */
-#define GTK_TYPE_WIDGET                   (gtk_widget_get_type ())
-#define GTK_WIDGET(widget)                (G_TYPE_CHECK_INSTANCE_CAST ((widget), GTK_TYPE_WIDGET, GtkWidget))
-#define GTK_WIDGET_CLASS(klass)           (G_TYPE_CHECK_CLASS_CAST ((klass), GTK_TYPE_WIDGET, GtkWidgetClass))
-#define GTK_IS_WIDGET(widget)             (G_TYPE_CHECK_INSTANCE_TYPE ((widget), GTK_TYPE_WIDGET))
-#define GTK_IS_WIDGET_CLASS(klass)        (G_TYPE_CHECK_CLASS_TYPE ((klass), GTK_TYPE_WIDGET))
-#define GTK_WIDGET_GET_CLASS(obj)         (G_TYPE_INSTANCE_GET_CLASS ((obj), GTK_TYPE_WIDGET, GtkWidgetClass))
+#define SIT_TYPE_WIDGET                   (sit_widget_get_type ())
+#define SIT_WIDGET(widget)                (G_TYPE_CHECK_INSTANCE_CAST ((widget), SIT_TYPE_WIDGET, SitWidget))
+#define SIT_WIDGET_CLASS(klass)           (G_TYPE_CHECK_CLASS_CAST ((klass), SIT_TYPE_WIDGET, SitWidgetClass))
+#define SIT_IS_WIDGET(widget)             (G_TYPE_CHECK_INSTANCE_TYPE ((widget), SIT_TYPE_WIDGET))
+#define SIT_IS_WIDGET_CLASS(klass)        (G_TYPE_CHECK_CLASS_TYPE ((klass), SIT_TYPE_WIDGET))
+#define SIT_WIDGET_GET_CLASS(obj)         (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_WIDGET, SitWidgetClass))
 
-#define GTK_TYPE_REQUISITION              (gtk_requisition_get_type ())
+#define SIT_TYPE_REQUISITION              (sit_requisition_get_type ())
 
-typedef struct _GtkWidgetPrivate       GtkWidgetPrivate;
-typedef struct _GtkWidgetClass         GtkWidgetClass;
-typedef struct _GtkWidgetClassPrivate  GtkWidgetClassPrivate;
+typedef struct _SitWidgetPrivate       SitWidgetPrivate;
+typedef struct _SitWidgetClass         SitWidgetClass;
+typedef struct _SitWidgetClassPrivate  SitWidgetClassPrivate;
 
 /**
- * GtkAllocation:
+ * SitAllocation:
  * @x: the X position of the widget’s area relative to its parents allocation.
  * @y: the Y position of the widget’s area relative to its parents allocation.
  * @width: the width of the widget’s allocated area.
@@ -64,33 +64,33 @@ typedef struct _GtkWidgetClassPrivate  GtkWidgetClassPrivate;
  *
  * The rectangle representing the area allocated for a widget by its parent.
  */
-typedef         GdkRectangle       GtkAllocation;
+typedef         GdkRectangle       SitAllocation;
 
 /**
- * GtkTickCallback:
+ * SitTickCallback:
  * @widget: the widget
- * @frame_clock: the frame clock for the widget (same as calling gtk_widget_get_frame_clock())
- * @user_data: user data passed to gtk_widget_add_tick_callback().
+ * @frame_clock: the frame clock for the widget (same as calling sit_widget_get_frame_clock())
+ * @user_data: user data passed to sit_widget_add_tick_callback().
  *
- * Callback type for adding a function to update animations. See gtk_widget_add_tick_callback().
+ * Callback type for adding a function to update animations. See sit_widget_add_tick_callback().
  *
  * Returns: %G_SOURCE_CONTINUE if the tick callback should continue to be called,
  *  %G_SOURCE_REMOVE if the tick callback should be removed.
  */
-typedef gboolean (*GtkTickCallback) (GtkWidget     *widget,
+typedef gboolean (*SitTickCallback) (SitWidget     *widget,
                                      GdkFrameClock *frame_clock,
                                      gpointer       user_data);
 
 /**
- * GtkRequisition:
+ * SitRequisition:
  * @width: the widget’s desired width
  * @height: the widget’s desired height
  *
- * A #GtkRequisition-struct represents the desired size of a widget. See
- * [GtkWidget’s geometry management section][geometry-management] for
+ * A #SitRequisition-struct represents the desired size of a widget. See
+ * [SitWidget’s geometry management section][geometry-management] for
  * more information.
  */
-struct _GtkRequisition
+struct _SitRequisition
 {
   int width;
   int height;
@@ -101,59 +101,59 @@ struct _GtkRequisition
  *  of screen real estate). It provides a common base and interface
  *  which actual widgets must adhere to.
  */
-struct _GtkWidget
+struct _SitWidget
 {
   GInitiallyUnowned parent_instance;
 
   /*< private >*/
 
-  GtkWidgetPrivate *priv;
+  SitWidgetPrivate *priv;
 };
 
 /**
- * GtkWidgetClass:
+ * SitWidgetClass:
  * @parent_class: The object class structure needs to be the first
  *   element in the widget class structure in order for the class mechanism
- *   to work correctly. This allows a GtkWidgetClass pointer to be cast to
+ *   to work correctly. This allows a SitWidgetClass pointer to be cast to
  *   a GObjectClass pointer.
  * @show: Signal emitted when widget is shown
  * @hide: Signal emitted when widget is hidden.
  * @map: Signal emitted when widget is going to be mapped, that is
  *   when the widget is visible (which is controlled with
- *   gtk_widget_set_visible()) and all its parents up to the toplevel
+ *   sit_widget_set_visible()) and all its parents up to the toplevel
  *   widget are also visible.
  * @unmap: Signal emitted when widget is going to be unmapped, which
  *   means that either it or any of its parents up to the toplevel
  *   widget have been set as hidden.
  * @realize: Signal emitted when widget is associated with a
- *   #GdkSurface, which means that gtk_widget_realize() has been called or
+ *   #GdkSurface, which means that sit_widget_realize() has been called or
  *   the widget has been mapped (that is, it is going to be drawn).
  * @unrealize: Signal emitted when the GdkSurface associated with
- *   widget is destroyed, which means that gtk_widget_unrealize() has
+ *   widget is destroyed, which means that sit_widget_unrealize() has
  *   been called or the widget has been unmapped (that is, it is going
  *   to be hidden).
- * @root: Called when the widget gets added to a #GtkRoot widget. Must chain up
- * @unroot: Called when the widget is about to be removed from its #GtkRoot widget. Must chain up
+ * @root: Called when the widget gets added to a #SitRoot widget. Must chain up
+ * @unroot: Called when the widget is about to be removed from its #SitRoot widget. Must chain up
  * @size_allocate: Called to set the allocation, if the widget does
  *   not have a layout manager.
  * @state_flags_changed: Signal emitted when the widget state changes,
- *   see gtk_widget_get_state_flags().
+ *   see sit_widget_get_state_flags().
  * @direction_changed: Signal emitted when the text direction of a
  *   widget changes.
  * @get_request_mode: Called to get the request mode, if the widget
  *   does not have a layout manager.
  *   This allows a widget to tell its parent container whether
- *   it prefers to be allocated in %GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH or
- *   %GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT mode.
- *   %GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH means the widget prefers to have
- *   #GtkWidgetClass.measure() called first to get the default width (passing
+ *   it prefers to be allocated in %SIT_SIZE_REQUEST_HEIGHT_FOR_WIDTH or
+ *   %SIT_SIZE_REQUEST_WIDTH_FOR_HEIGHT mode.
+ *   %SIT_SIZE_REQUEST_HEIGHT_FOR_WIDTH means the widget prefers to have
+ *   #SitWidgetClass.measure() called first to get the default width (passing
  *   a for_size of -1), then again to get the height for said default width.
- *   %GTK_SIZE_REQUEST_CONSTANT_SIZE disables any height-for-width or
+ *   %SIT_SIZE_REQUEST_CONSTANT_SIZE disables any height-for-width or
  *   width-for-height geometry management for said widget and is the
  *   default return.
  *   It’s important to note that any widget
  *   which trades height-for-width or width-for-height must respond properly
- *   to a for_size value >= -1 passed to #GtkWidgetClass.measure, for both
+ *   to a for_size value >= -1 passed to #SitWidgetClass.measure, for both
  *   possible orientations.
  * @measure: Called to obtain the minimum and natural size of the widget,
  *   if the widget does not have a layout manager.
@@ -163,8 +163,8 @@ struct _GtkWidget
  * @mnemonic_activate: Activates the @widget if @group_cycling is
  *   %FALSE, and just grabs the focus if @group_cycling is %TRUE.
  * @grab_focus: Causes @widget to have the keyboard focus for the
- *   #GtkWindow it’s inside.
- * @focus: Vfunc for gtk_widget_child_focus()
+ *   #SitWindow it’s inside.
+ * @focus: Vfunc for sit_widget_child_focus()
  * @set_focus_child: Sets the focused child of a widget. Must chain up
  * @move_focus: Signal emitted when a change of focus is requested
  * @keynav_failed: Signal emitted if keyboard navigation fails.
@@ -179,36 +179,36 @@ struct _GtkWidget
  *   all the default CSS properties, so implementations must chain up.
  * @system_setting_changed: Emitted when a system setting was changed. Must chain up.
  * @snapshot: Vfunc called when a new snapshot of the widget has to be taken.
- * @contains: Vfunc for gtk_widget_contains().
+ * @contains: Vfunc for sit_widget_contains().
  */
-struct _GtkWidgetClass
+struct _SitWidgetClass
 {
   GInitiallyUnownedClass parent_class;
 
   /*< public >*/
 
   /* basics */
-  void (* show)                (GtkWidget        *widget);
-  void (* hide)                (GtkWidget        *widget);
-  void (* map)                 (GtkWidget        *widget);
-  void (* unmap)               (GtkWidget        *widget);
-  void (* realize)             (GtkWidget        *widget);
-  void (* unrealize)           (GtkWidget        *widget);
-  void (* root)                (GtkWidget        *widget);
-  void (* unroot)              (GtkWidget        *widget);
-  void (* size_allocate)       (GtkWidget           *widget,
+  void (* show)                (SitWidget        *widget);
+  void (* hide)                (SitWidget        *widget);
+  void (* map)                 (SitWidget        *widget);
+  void (* unmap)               (SitWidget        *widget);
+  void (* realize)             (SitWidget        *widget);
+  void (* unrealize)           (SitWidget        *widget);
+  void (* root)                (SitWidget        *widget);
+  void (* unroot)              (SitWidget        *widget);
+  void (* size_allocate)       (SitWidget           *widget,
                                 int                  width,
                                 int                  height,
                                 int                  baseline);
-  void (* state_flags_changed) (GtkWidget        *widget,
-                                GtkStateFlags     previous_state_flags);
-  void (* direction_changed)   (GtkWidget        *widget,
-                                GtkTextDirection  previous_direction);
+  void (* state_flags_changed) (SitWidget        *widget,
+                                SitStateFlags     previous_state_flags);
+  void (* direction_changed)   (SitWidget        *widget,
+                                SitTextDirection  previous_direction);
 
   /* size requests */
-  GtkSizeRequestMode (* get_request_mode)               (GtkWidget      *widget);
-  void              (* measure) (GtkWidget      *widget,
-                                 GtkOrientation  orientation,
+  SitSizeRequestMode (* get_request_mode)               (SitWidget      *widget);
+  void              (* measure) (SitWidget      *widget,
+                                 SitOrientation  orientation,
                                  int             for_size,
                                  int            *minimum,
                                  int            *natural,
@@ -216,744 +216,744 @@ struct _GtkWidgetClass
                                  int            *natural_baseline);
 
   /* Mnemonics */
-  gboolean (* mnemonic_activate)        (GtkWidget           *widget,
+  gboolean (* mnemonic_activate)        (SitWidget           *widget,
                                          gboolean             group_cycling);
 
   /* explicit focus */
-  gboolean (* grab_focus)               (GtkWidget           *widget);
-  gboolean (* focus)                    (GtkWidget           *widget,
-                                         GtkDirectionType     direction);
-  void     (* set_focus_child)          (GtkWidget           *widget,
-                                         GtkWidget           *child);
+  gboolean (* grab_focus)               (SitWidget           *widget);
+  gboolean (* focus)                    (SitWidget           *widget,
+                                         SitDirectionType     direction);
+  void     (* set_focus_child)          (SitWidget           *widget,
+                                         SitWidget           *child);
 
   /* keyboard navigation */
-  void     (* move_focus)               (GtkWidget           *widget,
-                                         GtkDirectionType     direction);
-  gboolean (* keynav_failed)            (GtkWidget           *widget,
-                                         GtkDirectionType     direction);
+  void     (* move_focus)               (SitWidget           *widget,
+                                         SitDirectionType     direction);
+  gboolean (* keynav_failed)            (SitWidget           *widget,
+                                         SitDirectionType     direction);
 
-  gboolean     (* query_tooltip)      (GtkWidget  *widget,
+  gboolean     (* query_tooltip)      (SitWidget  *widget,
                                        int         x,
                                        int         y,
                                        gboolean    keyboard_tooltip,
-                                       GtkTooltip *tooltip);
+                                       SitTooltip *tooltip);
 
-  void         (* compute_expand)     (GtkWidget  *widget,
+  void         (* compute_expand)     (SitWidget  *widget,
                                        gboolean   *hexpand_p,
                                        gboolean   *vexpand_p);
 
-  void         (* css_changed)                 (GtkWidget            *widget,
-                                                GtkCssStyleChange    *change);
+  void         (* css_changed)                 (SitWidget            *widget,
+                                                SitCssStyleChange    *change);
 
-  void         (* system_setting_changed)      (GtkWidget            *widget,
-                                                GtkSystemSetting      settings);
+  void         (* system_setting_changed)      (SitWidget            *widget,
+                                                SitSystemSetting      settings);
 
-  void         (* snapshot)                    (GtkWidget            *widget,
-                                                GtkSnapshot          *snapshot);
+  void         (* snapshot)                    (SitWidget            *widget,
+                                                SitSnapshot          *snapshot);
 
-  gboolean     (* contains)                    (GtkWidget *widget,
+  gboolean     (* contains)                    (SitWidget *widget,
                                                 double     x,
                                                 double     y);
 
   /*< private >*/
 
-  GtkWidgetClassPrivate *priv;
+  SitWidgetClassPrivate *priv;
 
   gpointer padding[8];
 };
 
 
 GDK_AVAILABLE_IN_ALL
-GType      gtk_widget_get_type            (void) G_GNUC_CONST;
+GType      sit_widget_get_type            (void) G_GNUC_CONST;
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_unparent            (GtkWidget           *widget);
+void       sit_widget_unparent            (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_show                (GtkWidget           *widget);
+void       sit_widget_show                (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_hide                (GtkWidget           *widget);
+void       sit_widget_hide                (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_map                 (GtkWidget           *widget);
+void       sit_widget_map                 (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_unmap               (GtkWidget           *widget);
+void       sit_widget_unmap               (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_realize             (GtkWidget           *widget);
+void       sit_widget_realize             (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_unrealize           (GtkWidget           *widget);
+void       sit_widget_unrealize           (SitWidget           *widget);
 
 /* Queuing draws */
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_queue_draw          (GtkWidget           *widget);
+void       sit_widget_queue_draw          (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_queue_resize        (GtkWidget           *widget);
+void       sit_widget_queue_resize        (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_queue_allocate      (GtkWidget           *widget);
+void       sit_widget_queue_allocate      (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-GdkFrameClock* gtk_widget_get_frame_clock (GtkWidget           *widget);
+GdkFrameClock* sit_widget_get_frame_clock (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_size_allocate       (GtkWidget           *widget,
-                                           const GtkAllocation *allocation,
+void       sit_widget_size_allocate       (SitWidget           *widget,
+                                           const SitAllocation *allocation,
                                            int                  baseline);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_allocate            (GtkWidget               *widget,
+void       sit_widget_allocate            (SitWidget               *widget,
                                            int                      width,
                                            int                      height,
                                            int                      baseline,
                                            GskTransform            *transform);
 
 GDK_AVAILABLE_IN_ALL
-GtkSizeRequestMode  gtk_widget_get_request_mode               (GtkWidget      *widget);
+SitSizeRequestMode  sit_widget_get_request_mode               (SitWidget      *widget);
 GDK_AVAILABLE_IN_ALL
-void gtk_widget_measure (GtkWidget      *widget,
-                         GtkOrientation  orientation,
+void sit_widget_measure (SitWidget      *widget,
+                         SitOrientation  orientation,
                          int             for_size,
                          int            *minimum,
                          int            *natural,
                          int            *minimum_baseline,
                          int            *natural_baseline);
 GDK_AVAILABLE_IN_ALL
-void                gtk_widget_get_preferred_size             (GtkWidget      *widget,
-                                                               GtkRequisition *minimum_size,
-                                                               GtkRequisition *natural_size);
+void                sit_widget_get_preferred_size             (SitWidget      *widget,
+                                                               SitRequisition *minimum_size,
+                                                               SitRequisition *natural_size);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_layout_manager   (GtkWidget        *widget,
-                                                         GtkLayoutManager *layout_manager);
+void                    sit_widget_set_layout_manager   (SitWidget        *widget,
+                                                         SitLayoutManager *layout_manager);
 GDK_AVAILABLE_IN_ALL
-GtkLayoutManager *      gtk_widget_get_layout_manager   (GtkWidget        *widget);
+SitLayoutManager *      sit_widget_get_layout_manager   (SitWidget        *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_class_set_layout_manager_type        (GtkWidgetClass *widget_class,
+void                    sit_widget_class_set_layout_manager_type        (SitWidgetClass *widget_class,
                                                                          GType           type);
 GDK_AVAILABLE_IN_ALL
-GType                   gtk_widget_class_get_layout_manager_type        (GtkWidgetClass *widget_class);
+GType                   sit_widget_class_get_layout_manager_type        (SitWidgetClass *widget_class);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_add_binding   (GtkWidgetClass      *widget_class,
+void       sit_widget_class_add_binding   (SitWidgetClass      *widget_class,
                                            guint                keyval,
                                            GdkModifierType      mods,
-                                           GtkShortcutFunc      callback,
+                                           SitShortcutFunc      callback,
                                            const char          *format_string,
                                            ...);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_add_binding_signal
-                                          (GtkWidgetClass      *widget_class,
+void       sit_widget_class_add_binding_signal
+                                          (SitWidgetClass      *widget_class,
                                            guint                keyval,
                                            GdkModifierType      mods,
                                            const char          *signal,
                                            const char          *format_string,
                                            ...);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_add_binding_action
-                                          (GtkWidgetClass      *widget_class,
+void       sit_widget_class_add_binding_action
+                                          (SitWidgetClass      *widget_class,
                                            guint                keyval,
                                            GdkModifierType      mods,
                                            const char          *action_name,
                                            const char          *format_string,
                                            ...);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_add_shortcut  (GtkWidgetClass      *widget_class,
-                                           GtkShortcut         *shortcut);
+void       sit_widget_class_add_shortcut  (SitWidgetClass      *widget_class,
+                                           SitShortcut         *shortcut);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_set_activate_signal                 (GtkWidgetClass *widget_class,
+void       sit_widget_class_set_activate_signal                 (SitWidgetClass *widget_class,
                                                                  guint           signal_id);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_class_set_activate_signal_from_name       (GtkWidgetClass *widget_class,
+void       sit_widget_class_set_activate_signal_from_name       (SitWidgetClass *widget_class,
                                                                  const char     *signal_name);
 GDK_AVAILABLE_IN_ALL
-guint      gtk_widget_class_get_activate_signal                 (GtkWidgetClass *widget_class);
+guint      sit_widget_class_get_activate_signal                 (SitWidgetClass *widget_class);
 
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_mnemonic_activate   (GtkWidget           *widget,
+gboolean   sit_widget_mnemonic_activate   (SitWidget           *widget,
                                            gboolean             group_cycling);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_activate               (GtkWidget        *widget);
+gboolean   sit_widget_activate               (SitWidget        *widget);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_can_focus       (GtkWidget           *widget,
+void       sit_widget_set_can_focus       (SitWidget           *widget,
                                            gboolean             can_focus);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_get_can_focus       (GtkWidget           *widget);
+gboolean   sit_widget_get_can_focus       (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_focusable       (GtkWidget           *widget,
+void       sit_widget_set_focusable       (SitWidget           *widget,
                                            gboolean             focusable);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_get_focusable       (GtkWidget           *widget);
+gboolean   sit_widget_get_focusable       (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_has_focus           (GtkWidget           *widget);
+gboolean   sit_widget_has_focus           (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_is_focus            (GtkWidget           *widget);
+gboolean   sit_widget_is_focus            (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_has_visible_focus   (GtkWidget           *widget);
+gboolean   sit_widget_has_visible_focus   (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_grab_focus          (GtkWidget           *widget);
+gboolean   sit_widget_grab_focus          (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_focus_on_click  (GtkWidget           *widget,
+void       sit_widget_set_focus_on_click  (SitWidget           *widget,
                                            gboolean             focus_on_click);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_get_focus_on_click  (GtkWidget           *widget);
+gboolean   sit_widget_get_focus_on_click  (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_can_target      (GtkWidget           *widget,
+void       sit_widget_set_can_target      (SitWidget           *widget,
                                            gboolean             can_target);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_get_can_target      (GtkWidget           *widget);
+gboolean   sit_widget_get_can_target      (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_has_default         (GtkWidget           *widget);
+gboolean   sit_widget_has_default         (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-void      gtk_widget_set_receives_default (GtkWidget           *widget,
+void      sit_widget_set_receives_default (SitWidget           *widget,
                                            gboolean             receives_default);
 GDK_AVAILABLE_IN_ALL
-gboolean  gtk_widget_get_receives_default (GtkWidget           *widget);
+gboolean  sit_widget_get_receives_default (SitWidget           *widget);
 
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_name               (GtkWidget    *widget,
+void                  sit_widget_set_name               (SitWidget    *widget,
                                                          const char   *name);
 GDK_AVAILABLE_IN_ALL
-const char *         gtk_widget_get_name               (GtkWidget    *widget);
+const char *         sit_widget_get_name               (SitWidget    *widget);
 
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_state_flags        (GtkWidget     *widget,
-                                                         GtkStateFlags  flags,
+void                  sit_widget_set_state_flags        (SitWidget     *widget,
+                                                         SitStateFlags  flags,
                                                          gboolean       clear);
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_unset_state_flags      (GtkWidget     *widget,
-                                                         GtkStateFlags  flags);
+void                  sit_widget_unset_state_flags      (SitWidget     *widget,
+                                                         SitStateFlags  flags);
 GDK_AVAILABLE_IN_ALL
-GtkStateFlags         gtk_widget_get_state_flags        (GtkWidget     *widget);
+SitStateFlags         sit_widget_get_state_flags        (SitWidget     *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_sensitive          (GtkWidget    *widget,
+void                  sit_widget_set_sensitive          (SitWidget    *widget,
                                                          gboolean      sensitive);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_get_sensitive          (GtkWidget    *widget);
+gboolean              sit_widget_get_sensitive          (SitWidget    *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_is_sensitive           (GtkWidget    *widget);
+gboolean              sit_widget_is_sensitive           (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_visible            (GtkWidget    *widget,
+void                  sit_widget_set_visible            (SitWidget    *widget,
                                                          gboolean      visible);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_get_visible            (GtkWidget    *widget);
+gboolean              sit_widget_get_visible            (SitWidget    *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_is_visible             (GtkWidget    *widget);
+gboolean              sit_widget_is_visible             (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_is_drawable            (GtkWidget    *widget);
+gboolean              sit_widget_is_drawable            (SitWidget    *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_get_realized           (GtkWidget    *widget);
+gboolean              sit_widget_get_realized           (SitWidget    *widget);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_get_mapped             (GtkWidget    *widget);
+gboolean              sit_widget_get_mapped             (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_parent             (GtkWidget    *widget,
-                                                         GtkWidget    *parent);
+void                  sit_widget_set_parent             (SitWidget    *widget,
+                                                         SitWidget    *parent);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *           gtk_widget_get_parent             (GtkWidget    *widget);
+SitWidget *           sit_widget_get_parent             (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-GtkRoot *             gtk_widget_get_root               (GtkWidget    *widget);
+SitRoot *             sit_widget_get_root               (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-GtkNative *           gtk_widget_get_native             (GtkWidget    *widget);
+SitNative *           sit_widget_get_native             (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_set_child_visible      (GtkWidget    *widget,
+void                  sit_widget_set_child_visible      (SitWidget    *widget,
                                                          gboolean      child_visible);
 GDK_AVAILABLE_IN_ALL
-gboolean              gtk_widget_get_child_visible      (GtkWidget    *widget);
+gboolean              sit_widget_get_child_visible      (SitWidget    *widget);
 
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_allocated_width    (GtkWidget     *widget);
+int                   sit_widget_get_allocated_width    (SitWidget     *widget);
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_allocated_height   (GtkWidget     *widget);
+int                   sit_widget_get_allocated_height   (SitWidget     *widget);
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_allocated_baseline (GtkWidget     *widget);
+int                   sit_widget_get_allocated_baseline (SitWidget     *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                  gtk_widget_get_allocation         (GtkWidget     *widget,
-                                                         GtkAllocation *allocation);
+void                  sit_widget_get_allocation         (SitWidget     *widget,
+                                                         SitAllocation *allocation);
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_compute_transform            (GtkWidget              *widget,
-                                                                 GtkWidget              *target,
+gboolean                sit_widget_compute_transform            (SitWidget              *widget,
+                                                                 SitWidget              *target,
                                                                  graphene_matrix_t      *out_transform) G_GNUC_WARN_UNUSED_RESULT;
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_compute_bounds               (GtkWidget              *widget,
-                                                                 GtkWidget              *target,
+gboolean                sit_widget_compute_bounds               (SitWidget              *widget,
+                                                                 SitWidget              *target,
                                                                  graphene_rect_t        *out_bounds) G_GNUC_WARN_UNUSED_RESULT;
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_compute_point                (GtkWidget              *widget,
-                                                                 GtkWidget              *target,
+gboolean                sit_widget_compute_point                (SitWidget              *widget,
+                                                                 SitWidget              *target,
                                                                  const graphene_point_t *point,
                                                                  graphene_point_t       *out_point) G_GNUC_WARN_UNUSED_RESULT;
 
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_width              (GtkWidget     *widget);
+int                   sit_widget_get_width              (SitWidget     *widget);
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_height             (GtkWidget     *widget);
+int                   sit_widget_get_height             (SitWidget     *widget);
 GDK_AVAILABLE_IN_ALL
-int                   gtk_widget_get_size               (GtkWidget     *widget,
-                                                         GtkOrientation orientation);
+int                   sit_widget_get_size               (SitWidget     *widget,
+                                                         SitOrientation orientation);
 
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_child_focus         (GtkWidget           *widget,
-                                           GtkDirectionType     direction);
+gboolean   sit_widget_child_focus         (SitWidget           *widget,
+                                           SitDirectionType     direction);
 GDK_AVAILABLE_IN_ALL
-gboolean   gtk_widget_keynav_failed       (GtkWidget           *widget,
-                                           GtkDirectionType     direction);
+gboolean   sit_widget_keynav_failed       (SitWidget           *widget,
+                                           SitDirectionType     direction);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_error_bell          (GtkWidget           *widget);
+void       sit_widget_error_bell          (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_size_request    (GtkWidget           *widget,
+void       sit_widget_set_size_request    (SitWidget           *widget,
                                            int                  width,
                                            int                  height);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_get_size_request    (GtkWidget           *widget,
+void       sit_widget_get_size_request    (SitWidget           *widget,
                                            int                 *width,
                                            int                 *height);
 GDK_AVAILABLE_IN_ALL
-void       gtk_widget_set_opacity         (GtkWidget           *widget,
+void       sit_widget_set_opacity         (SitWidget           *widget,
                                            double               opacity);
 GDK_AVAILABLE_IN_ALL
-double     gtk_widget_get_opacity         (GtkWidget           *widget);
+double     sit_widget_get_opacity         (SitWidget           *widget);
 GDK_AVAILABLE_IN_ALL
-void         gtk_widget_set_overflow      (GtkWidget           *widget,
-                                           GtkOverflow          overflow);
+void         sit_widget_set_overflow      (SitWidget           *widget,
+                                           SitOverflow          overflow);
 GDK_AVAILABLE_IN_ALL
-GtkOverflow  gtk_widget_get_overflow      (GtkWidget           *widget);
+SitOverflow  sit_widget_get_overflow      (SitWidget           *widget);
 
 GDK_AVAILABLE_IN_ALL
-GtkWidget*   gtk_widget_get_ancestor    (GtkWidget      *widget,
+SitWidget*   sit_widget_get_ancestor    (SitWidget      *widget,
                                          GType           widget_type);
 
 GDK_AVAILABLE_IN_ALL
-int           gtk_widget_get_scale_factor (GtkWidget *widget);
+int           sit_widget_get_scale_factor (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GdkDisplay *  gtk_widget_get_display     (GtkWidget *widget);
+GdkDisplay *  sit_widget_get_display     (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GtkSettings*  gtk_widget_get_settings    (GtkWidget *widget);
+SitSettings*  sit_widget_get_settings    (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GdkClipboard *gtk_widget_get_clipboard   (GtkWidget *widget);
+GdkClipboard *sit_widget_get_clipboard   (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GdkClipboard *gtk_widget_get_primary_clipboard (GtkWidget *widget);
+GdkClipboard *sit_widget_get_primary_clipboard (SitWidget *widget);
 
 
 /* Expand flags and related support */
 GDK_AVAILABLE_IN_ALL
-gboolean gtk_widget_get_hexpand          (GtkWidget      *widget);
+gboolean sit_widget_get_hexpand          (SitWidget      *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_hexpand          (GtkWidget      *widget,
+void     sit_widget_set_hexpand          (SitWidget      *widget,
                                           gboolean        expand);
 GDK_AVAILABLE_IN_ALL
-gboolean gtk_widget_get_hexpand_set      (GtkWidget      *widget);
+gboolean sit_widget_get_hexpand_set      (SitWidget      *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_hexpand_set      (GtkWidget      *widget,
+void     sit_widget_set_hexpand_set      (SitWidget      *widget,
                                           gboolean        set);
 GDK_AVAILABLE_IN_ALL
-gboolean gtk_widget_get_vexpand          (GtkWidget      *widget);
+gboolean sit_widget_get_vexpand          (SitWidget      *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_vexpand          (GtkWidget      *widget,
+void     sit_widget_set_vexpand          (SitWidget      *widget,
                                           gboolean        expand);
 GDK_AVAILABLE_IN_ALL
-gboolean gtk_widget_get_vexpand_set      (GtkWidget      *widget);
+gboolean sit_widget_get_vexpand_set      (SitWidget      *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_vexpand_set      (GtkWidget      *widget,
+void     sit_widget_set_vexpand_set      (SitWidget      *widget,
                                           gboolean        set);
 GDK_AVAILABLE_IN_ALL
-gboolean gtk_widget_compute_expand       (GtkWidget      *widget,
-                                          GtkOrientation  orientation);
+gboolean sit_widget_compute_expand       (SitWidget      *widget,
+                                          SitOrientation  orientation);
 
 /* Margin and alignment */
 GDK_AVAILABLE_IN_ALL
-GtkAlign gtk_widget_get_halign        (GtkWidget *widget);
+SitAlign sit_widget_get_halign        (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_halign        (GtkWidget *widget,
-                                       GtkAlign   align);
+void     sit_widget_set_halign        (SitWidget *widget,
+                                       SitAlign   align);
 GDK_AVAILABLE_IN_ALL
-GtkAlign gtk_widget_get_valign        (GtkWidget *widget);
+SitAlign sit_widget_get_valign        (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_valign        (GtkWidget *widget,
-                                       GtkAlign   align);
+void     sit_widget_set_valign        (SitWidget *widget,
+                                       SitAlign   align);
 GDK_AVAILABLE_IN_ALL
-int      gtk_widget_get_margin_start  (GtkWidget *widget);
+int      sit_widget_get_margin_start  (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_margin_start  (GtkWidget *widget,
+void     sit_widget_set_margin_start  (SitWidget *widget,
                                        int        margin);
 GDK_AVAILABLE_IN_ALL
-int      gtk_widget_get_margin_end    (GtkWidget *widget);
+int      sit_widget_get_margin_end    (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_margin_end    (GtkWidget *widget,
+void     sit_widget_set_margin_end    (SitWidget *widget,
                                        int        margin);
 GDK_AVAILABLE_IN_ALL
-int      gtk_widget_get_margin_top    (GtkWidget *widget);
+int      sit_widget_get_margin_top    (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_margin_top    (GtkWidget *widget,
+void     sit_widget_set_margin_top    (SitWidget *widget,
                                        int        margin);
 GDK_AVAILABLE_IN_ALL
-int      gtk_widget_get_margin_bottom (GtkWidget *widget);
+int      sit_widget_get_margin_bottom (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void     gtk_widget_set_margin_bottom (GtkWidget *widget,
+void     sit_widget_set_margin_bottom (SitWidget *widget,
                                        int        margin);
 
 GDK_AVAILABLE_IN_ALL
-gboolean     gtk_widget_is_ancestor     (GtkWidget      *widget,
-                                         GtkWidget      *ancestor);
+gboolean     sit_widget_is_ancestor     (SitWidget      *widget,
+                                         SitWidget      *ancestor);
 
 GDK_AVAILABLE_IN_ALL
-gboolean     gtk_widget_translate_coordinates (GtkWidget  *src_widget,
-                                               GtkWidget  *dest_widget,
+gboolean     sit_widget_translate_coordinates (SitWidget  *src_widget,
+                                               SitWidget  *dest_widget,
                                                double      src_x,
                                                double      src_y,
                                                double     *dest_x,
                                                double     *dest_y);
 
 GDK_AVAILABLE_IN_ALL
-gboolean     gtk_widget_contains              (GtkWidget  *widget,
+gboolean     sit_widget_contains              (SitWidget  *widget,
                                                double      x,
                                                double      y);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *  gtk_widget_pick                  (GtkWidget   *widget,
+SitWidget *  sit_widget_pick                  (SitWidget   *widget,
                                                double       x,
                                                double       y,
-                                               GtkPickFlags flags);
+                                               SitPickFlags flags);
 
 GDK_AVAILABLE_IN_ALL
-void         gtk_widget_add_controller        (GtkWidget          *widget,
-                                               GtkEventController *controller);
+void         sit_widget_add_controller        (SitWidget          *widget,
+                                               SitEventController *controller);
 GDK_AVAILABLE_IN_ALL
-void         gtk_widget_remove_controller     (GtkWidget          *widget,
-                                               GtkEventController *controller);
+void         sit_widget_remove_controller     (SitWidget          *widget,
+                                               SitEventController *controller);
 
 GDK_AVAILABLE_IN_ALL
-PangoContext *gtk_widget_create_pango_context (GtkWidget   *widget);
+PangoContext *sit_widget_create_pango_context (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-PangoContext *gtk_widget_get_pango_context    (GtkWidget   *widget);
+PangoContext *sit_widget_get_pango_context    (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-void gtk_widget_set_font_options (GtkWidget                  *widget,
+void sit_widget_set_font_options (SitWidget                  *widget,
                                   const cairo_font_options_t *options);
 GDK_AVAILABLE_IN_ALL
-const cairo_font_options_t *gtk_widget_get_font_options (GtkWidget *widget);
+const cairo_font_options_t *sit_widget_get_font_options (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-PangoLayout  *gtk_widget_create_pango_layout  (GtkWidget   *widget,
+PangoLayout  *sit_widget_create_pango_layout  (SitWidget   *widget,
                                                const char *text);
 
 /* Functions for setting directionality for widgets */
 
 GDK_AVAILABLE_IN_ALL
-void             gtk_widget_set_direction         (GtkWidget        *widget,
-                                                   GtkTextDirection  dir);
+void             sit_widget_set_direction         (SitWidget        *widget,
+                                                   SitTextDirection  dir);
 GDK_AVAILABLE_IN_ALL
-GtkTextDirection gtk_widget_get_direction         (GtkWidget        *widget);
+SitTextDirection sit_widget_get_direction         (SitWidget        *widget);
 
 GDK_AVAILABLE_IN_ALL
-void             gtk_widget_set_default_direction (GtkTextDirection  dir);
+void             sit_widget_set_default_direction (SitTextDirection  dir);
 GDK_AVAILABLE_IN_ALL
-GtkTextDirection gtk_widget_get_default_direction (void);
+SitTextDirection sit_widget_get_default_direction (void);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_cursor                   (GtkWidget              *widget,
+void                    sit_widget_set_cursor                   (SitWidget              *widget,
                                                                  GdkCursor              *cursor);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_cursor_from_name         (GtkWidget              *widget,
+void                    sit_widget_set_cursor_from_name         (SitWidget              *widget,
                                                                  const char             *name);
 GDK_AVAILABLE_IN_ALL
-GdkCursor *             gtk_widget_get_cursor                   (GtkWidget              *widget);
+GdkCursor *             sit_widget_get_cursor                   (SitWidget              *widget);
 
 GDK_AVAILABLE_IN_ALL
-GList* gtk_widget_list_mnemonic_labels  (GtkWidget *widget);
+GList* sit_widget_list_mnemonic_labels  (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void   gtk_widget_add_mnemonic_label    (GtkWidget *widget,
-                                         GtkWidget *label);
+void   sit_widget_add_mnemonic_label    (SitWidget *widget,
+                                         SitWidget *label);
 GDK_AVAILABLE_IN_ALL
-void   gtk_widget_remove_mnemonic_label (GtkWidget *widget,
-                                         GtkWidget *label);
+void   sit_widget_remove_mnemonic_label (SitWidget *widget,
+                                         SitWidget *label);
 
 GDK_AVAILABLE_IN_ALL
-void            gtk_widget_trigger_tooltip_query        (GtkWidget   *widget);
+void            sit_widget_trigger_tooltip_query        (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-void            gtk_widget_set_tooltip_text             (GtkWidget   *widget,
+void            sit_widget_set_tooltip_text             (SitWidget   *widget,
                                                          const char  *text);
 GDK_AVAILABLE_IN_ALL
-const char *    gtk_widget_get_tooltip_text             (GtkWidget   *widget);
+const char *    sit_widget_get_tooltip_text             (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-void            gtk_widget_set_tooltip_markup           (GtkWidget   *widget,
+void            sit_widget_set_tooltip_markup           (SitWidget   *widget,
                                                          const char  *markup);
 GDK_AVAILABLE_IN_ALL
-const char *    gtk_widget_get_tooltip_markup           (GtkWidget   *widget);
+const char *    sit_widget_get_tooltip_markup           (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-void            gtk_widget_set_has_tooltip              (GtkWidget   *widget,
+void            sit_widget_set_has_tooltip              (SitWidget   *widget,
                                                          gboolean     has_tooltip);
 GDK_AVAILABLE_IN_ALL
-gboolean        gtk_widget_get_has_tooltip              (GtkWidget   *widget);
+gboolean        sit_widget_get_has_tooltip              (SitWidget   *widget);
 
 GDK_AVAILABLE_IN_ALL
-GType           gtk_requisition_get_type (void) G_GNUC_CONST;
+GType           sit_requisition_get_type (void) G_GNUC_CONST;
 GDK_AVAILABLE_IN_ALL
-GtkRequisition *gtk_requisition_new      (void) G_GNUC_MALLOC;
+SitRequisition *sit_requisition_new      (void) G_GNUC_MALLOC;
 GDK_AVAILABLE_IN_ALL
-GtkRequisition *gtk_requisition_copy     (const GtkRequisition *requisition);
+SitRequisition *sit_requisition_copy     (const SitRequisition *requisition);
 GDK_AVAILABLE_IN_ALL
-void            gtk_requisition_free     (GtkRequisition       *requisition);
+void            sit_requisition_free     (SitRequisition       *requisition);
 
 GDK_AVAILABLE_IN_ALL
-gboolean     gtk_widget_in_destruction (GtkWidget *widget);
+gboolean     sit_widget_in_destruction (SitWidget *widget);
 
 GDK_AVAILABLE_IN_ALL
-GtkStyleContext * gtk_widget_get_style_context (GtkWidget *widget);
+SitStyleContext * sit_widget_get_style_context (SitWidget *widget);
 
 GDK_AVAILABLE_IN_ALL
-void              gtk_widget_class_set_css_name (GtkWidgetClass *widget_class,
+void              sit_widget_class_set_css_name (SitWidgetClass *widget_class,
                                                  const char     *name);
 GDK_AVAILABLE_IN_ALL
-const char *      gtk_widget_class_get_css_name (GtkWidgetClass *widget_class);
+const char *      sit_widget_class_get_css_name (SitWidgetClass *widget_class);
 
 GDK_AVAILABLE_IN_ALL
-guint gtk_widget_add_tick_callback (GtkWidget       *widget,
-                                    GtkTickCallback  callback,
+guint sit_widget_add_tick_callback (SitWidget       *widget,
+                                    SitTickCallback  callback,
                                     gpointer         user_data,
                                     GDestroyNotify   notify);
 
 GDK_AVAILABLE_IN_ALL
-void gtk_widget_remove_tick_callback (GtkWidget       *widget,
+void sit_widget_remove_tick_callback (SitWidget       *widget,
                                       guint            id);
 
 /**
- * gtk_widget_class_bind_template_callback:
- * @widget_class: a #GtkWidgetClass
+ * sit_widget_class_bind_template_callback:
+ * @widget_class: a #SitWidgetClass
  * @callback: the callback symbol
  *
  * Binds a callback function defined in a template to the @widget_class.
  *
  * This macro is a convenience wrapper around the
- * gtk_widget_class_bind_template_callback_full() function. It is not
- * supported after gtk_widget_class_set_template_scope() has been used
+ * sit_widget_class_bind_template_callback_full() function. It is not
+ * supported after sit_widget_class_set_template_scope() has been used
  * on @widget_class.
  */
-#define gtk_widget_class_bind_template_callback(widget_class, callback) \
-  gtk_widget_class_bind_template_callback_full (GTK_WIDGET_CLASS (widget_class), \
+#define sit_widget_class_bind_template_callback(widget_class, callback) \
+  sit_widget_class_bind_template_callback_full (SIT_WIDGET_CLASS (widget_class), \
                                                 #callback, \
                                                 G_CALLBACK (callback))
 
 /**
- * gtk_widget_class_bind_template_child:
- * @widget_class: a #GtkWidgetClass
+ * sit_widget_class_bind_template_child:
+ * @widget_class: a #SitWidgetClass
  * @TypeName: the type name of this widget
  * @member_name: name of the instance member in the instance struct for @data_type
  *
  * Binds a child widget defined in a template to the @widget_class.
  *
  * This macro is a convenience wrapper around the
- * gtk_widget_class_bind_template_child_full() function.
+ * sit_widget_class_bind_template_child_full() function.
  *
  * This macro will use the offset of the @member_name inside the @TypeName
  * instance structure.
  */
-#define gtk_widget_class_bind_template_child(widget_class, TypeName, member_name) \
-  gtk_widget_class_bind_template_child_full (widget_class, \
+#define sit_widget_class_bind_template_child(widget_class, TypeName, member_name) \
+  sit_widget_class_bind_template_child_full (widget_class, \
                                              #member_name, \
                                              FALSE, \
                                              G_STRUCT_OFFSET (TypeName, member_name))
 
 /**
- * gtk_widget_class_bind_template_child_internal:
- * @widget_class: a #GtkWidgetClass
+ * sit_widget_class_bind_template_child_internal:
+ * @widget_class: a #SitWidgetClass
  * @TypeName: the type name, in CamelCase
  * @member_name: name of the instance member in the instance struct for @data_type
  *
  * Binds a child widget defined in a template to the @widget_class, and
- * also makes it available as an internal child in GtkBuilder, under the
+ * also makes it available as an internal child in SitBuilder, under the
  * name @member_name.
  *
  * This macro is a convenience wrapper around the
- * gtk_widget_class_bind_template_child_full() function.
+ * sit_widget_class_bind_template_child_full() function.
  *
  * This macro will use the offset of the @member_name inside the @TypeName
  * instance structure.
  */
-#define gtk_widget_class_bind_template_child_internal(widget_class, TypeName, member_name) \
-  gtk_widget_class_bind_template_child_full (widget_class, \
+#define sit_widget_class_bind_template_child_internal(widget_class, TypeName, member_name) \
+  sit_widget_class_bind_template_child_full (widget_class, \
                                              #member_name, \
                                              TRUE, \
                                              G_STRUCT_OFFSET (TypeName, member_name))
 
 /**
- * gtk_widget_class_bind_template_child_private:
- * @widget_class: a #GtkWidgetClass
+ * sit_widget_class_bind_template_child_private:
+ * @widget_class: a #SitWidgetClass
  * @TypeName: the type name of this widget
  * @member_name: name of the instance private member in the private struct for @data_type
  *
  * Binds a child widget defined in a template to the @widget_class.
  *
  * This macro is a convenience wrapper around the
- * gtk_widget_class_bind_template_child_full() function.
+ * sit_widget_class_bind_template_child_full() function.
  *
  * This macro will use the offset of the @member_name inside the @TypeName
  * private data structure (it uses G_PRIVATE_OFFSET(), so the private struct
  * must be added with G_ADD_PRIVATE()).
  */
-#define gtk_widget_class_bind_template_child_private(widget_class, TypeName, member_name) \
-  gtk_widget_class_bind_template_child_full (widget_class, \
+#define sit_widget_class_bind_template_child_private(widget_class, TypeName, member_name) \
+  sit_widget_class_bind_template_child_full (widget_class, \
                                              #member_name, \
                                              FALSE, \
                                              G_PRIVATE_OFFSET (TypeName, member_name))
 
 /**
- * gtk_widget_class_bind_template_child_internal_private:
- * @widget_class: a #GtkWidgetClass
+ * sit_widget_class_bind_template_child_internal_private:
+ * @widget_class: a #SitWidgetClass
  * @TypeName: the type name, in CamelCase
  * @member_name: name of the instance private member on the private struct for @data_type
  *
  * Binds a child widget defined in a template to the @widget_class, and
- * also makes it available as an internal child in GtkBuilder, under the
+ * also makes it available as an internal child in SitBuilder, under the
  * name @member_name.
  *
  * This macro is a convenience wrapper around the
- * gtk_widget_class_bind_template_child_full() function.
+ * sit_widget_class_bind_template_child_full() function.
  *
  * This macro will use the offset of the @member_name inside the @TypeName
  * private data structure.
  */
-#define gtk_widget_class_bind_template_child_internal_private(widget_class, TypeName, member_name) \
-  gtk_widget_class_bind_template_child_full (widget_class, \
+#define sit_widget_class_bind_template_child_internal_private(widget_class, TypeName, member_name) \
+  sit_widget_class_bind_template_child_full (widget_class, \
                                              #member_name, \
                                              TRUE, \
                                              G_PRIVATE_OFFSET (TypeName, member_name))
 
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_init_template                        (GtkWidget             *widget);
+void    sit_widget_init_template                        (SitWidget             *widget);
 GDK_AVAILABLE_IN_ALL
-GObject *gtk_widget_get_template_child                  (GtkWidget             *widget,
+GObject *sit_widget_get_template_child                  (SitWidget             *widget,
                                                          GType                  widget_type,
                                                          const char            *name);
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_class_set_template                   (GtkWidgetClass        *widget_class,
+void    sit_widget_class_set_template                   (SitWidgetClass        *widget_class,
                                                          GBytes                *template_bytes);
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_class_set_template_from_resource     (GtkWidgetClass        *widget_class,
+void    sit_widget_class_set_template_from_resource     (SitWidgetClass        *widget_class,
                                                          const char            *resource_name);
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_class_bind_template_callback_full    (GtkWidgetClass        *widget_class,
+void    sit_widget_class_bind_template_callback_full    (SitWidgetClass        *widget_class,
                                                          const char            *callback_name,
                                                          GCallback              callback_symbol);
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_class_set_template_scope             (GtkWidgetClass        *widget_class,
-                                                         GtkBuilderScope       *scope);
+void    sit_widget_class_set_template_scope             (SitWidgetClass        *widget_class,
+                                                         SitBuilderScope       *scope);
 GDK_AVAILABLE_IN_ALL
-void    gtk_widget_class_bind_template_child_full       (GtkWidgetClass        *widget_class,
+void    sit_widget_class_bind_template_child_full       (SitWidgetClass        *widget_class,
                                                          const char            *name,
                                                          gboolean               internal_child,
                                                          gssize                 struct_offset);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_insert_action_group  (GtkWidget    *widget,
+void                    sit_widget_insert_action_group  (SitWidget    *widget,
                                                          const char   *name,
                                                          GActionGroup *group);
 
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_activate_action      (GtkWidget  *widget,
+gboolean                sit_widget_activate_action      (SitWidget  *widget,
                                                          const char *name,
                                                          const char *format_string,
                                                          ...);
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_activate_action_variant (GtkWidget  *widget,
+gboolean                sit_widget_activate_action_variant (SitWidget  *widget,
                                                             const char *name,
                                                             GVariant   *args);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_activate_default     (GtkWidget *widget);
+void                    sit_widget_activate_default     (SitWidget *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_font_map         (GtkWidget             *widget,
+void                    sit_widget_set_font_map         (SitWidget             *widget,
                                                          PangoFontMap          *font_map);
 GDK_AVAILABLE_IN_ALL
-PangoFontMap *          gtk_widget_get_font_map         (GtkWidget             *widget);
+PangoFontMap *          sit_widget_get_font_map         (SitWidget             *widget);
 
 GDK_AVAILABLE_IN_ALL
-GtkWidget *             gtk_widget_get_first_child      (GtkWidget *widget);
+SitWidget *             sit_widget_get_first_child      (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *             gtk_widget_get_last_child       (GtkWidget *widget);
+SitWidget *             sit_widget_get_last_child       (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *             gtk_widget_get_next_sibling     (GtkWidget *widget);
+SitWidget *             sit_widget_get_next_sibling     (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *             gtk_widget_get_prev_sibling     (GtkWidget *widget);
+SitWidget *             sit_widget_get_prev_sibling     (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GListModel *            gtk_widget_observe_children     (GtkWidget *widget);
+GListModel *            sit_widget_observe_children     (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-GListModel *            gtk_widget_observe_controllers  (GtkWidget *widget);
+GListModel *            sit_widget_observe_controllers  (SitWidget *widget);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_insert_after         (GtkWidget *widget,
-                                                         GtkWidget *parent,
-                                                         GtkWidget *previous_sibling);
+void                    sit_widget_insert_after         (SitWidget *widget,
+                                                         SitWidget *parent,
+                                                         SitWidget *previous_sibling);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_insert_before        (GtkWidget *widget,
-                                                         GtkWidget *parent,
-                                                         GtkWidget *next_sibling);
+void                    sit_widget_insert_before        (SitWidget *widget,
+                                                         SitWidget *parent,
+                                                         SitWidget *next_sibling);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_focus_child      (GtkWidget *widget,
-                                                         GtkWidget *child);
+void                    sit_widget_set_focus_child      (SitWidget *widget,
+                                                         SitWidget *child);
 GDK_AVAILABLE_IN_ALL
-GtkWidget *             gtk_widget_get_focus_child      (GtkWidget *widget);
+SitWidget *             sit_widget_get_focus_child      (SitWidget *widget);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_snapshot_child       (GtkWidget   *widget,
-                                                         GtkWidget   *child,
-                                                         GtkSnapshot *snapshot);
+void                    sit_widget_snapshot_child       (SitWidget   *widget,
+                                                         SitWidget   *child,
+                                                         SitSnapshot *snapshot);
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_should_layout        (GtkWidget   *widget);
+gboolean                sit_widget_should_layout        (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-const char *            gtk_widget_get_css_name         (GtkWidget   *self) G_GNUC_PURE;
+const char *            sit_widget_get_css_name         (SitWidget   *self) G_GNUC_PURE;
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_add_css_class        (GtkWidget   *widget,
+void                    sit_widget_add_css_class        (SitWidget   *widget,
                                                          const char  *css_class);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_remove_css_class     (GtkWidget   *widget,
+void                    sit_widget_remove_css_class     (SitWidget   *widget,
                                                          const char  *css_class);
 GDK_AVAILABLE_IN_ALL
-gboolean                gtk_widget_has_css_class        (GtkWidget   *widget,
+gboolean                sit_widget_has_css_class        (SitWidget   *widget,
                                                          const char  *css_class);
 GDK_AVAILABLE_IN_ALL
-char **                 gtk_widget_get_css_classes      (GtkWidget   *widget);
+char **                 sit_widget_get_css_classes      (SitWidget   *widget);
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_set_css_classes      (GtkWidget   *widget,
+void                    sit_widget_set_css_classes      (SitWidget   *widget,
                                                          const char **classes);
 
 
 
 
 /**
- * GtkWidgetActionActivateFunc:
+ * SitWidgetActionActivateFunc:
  * @widget: the widget to which the action belongs
  * @action_name: the action name
  * @parameter: parameter for activation
  *
  * The type of the callback functions used for activating
- * actions installed with gtk_widget_class_install_action().
+ * actions installed with sit_widget_class_install_action().
  *
  * The @parameter must match the @parameter_type of the action.
  */
-typedef void (* GtkWidgetActionActivateFunc) (GtkWidget  *widget,
+typedef void (* SitWidgetActionActivateFunc) (SitWidget  *widget,
                                               const char *action_name,
                                               GVariant   *parameter);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_class_install_action (GtkWidgetClass              *widget_class,
+void                    sit_widget_class_install_action (SitWidgetClass              *widget_class,
                                                          const char                  *action_name,
                                                          const char                  *parameter_type,
-                                                         GtkWidgetActionActivateFunc  activate);
+                                                         SitWidgetActionActivateFunc  activate);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_class_install_property_action (GtkWidgetClass *widget_class,
+void                    sit_widget_class_install_property_action (SitWidgetClass *widget_class,
                                                                   const char     *action_name,
                                                                   const char     *property_name);
 
 GDK_AVAILABLE_IN_ALL
-gboolean               gtk_widget_class_query_action  (GtkWidgetClass      *widget_class,
+gboolean               sit_widget_class_query_action  (SitWidgetClass      *widget_class,
                                                        guint                index_,
                                                        GType               *owner,
                                                        const char         **action_name,
@@ -961,20 +961,20 @@ gboolean               gtk_widget_class_query_action  (GtkWidgetClass      *widg
                                                        const char         **property_name);
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_action_set_enabled (GtkWidget  *widget,
+void                    sit_widget_action_set_enabled (SitWidget  *widget,
                                                        const char *action_name,
                                                        gboolean    enabled);
 
 
 GDK_AVAILABLE_IN_ALL
-void                    gtk_widget_class_set_accessible_role    (GtkWidgetClass    *widget_class,
-                                                                 GtkAccessibleRole  accessible_role);
+void                    sit_widget_class_set_accessible_role    (SitWidgetClass    *widget_class,
+                                                                 SitAccessibleRole  accessible_role);
 GDK_AVAILABLE_IN_ALL
-GtkAccessibleRole       gtk_widget_class_get_accessible_role    (GtkWidgetClass    *widget_class);
+SitAccessibleRole       sit_widget_class_get_accessible_role    (SitWidgetClass    *widget_class);
 
-G_DEFINE_AUTOPTR_CLEANUP_FUNC(GtkWidget, g_object_unref)
-G_DEFINE_AUTOPTR_CLEANUP_FUNC(GtkRequisition, gtk_requisition_free)
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitWidget, g_object_unref)
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitRequisition, sit_requisition_free)
 
 G_END_DECLS
 
-#endif /* __GTK_WIDGET_H__ */
+#endif /* __SIT_WIDGET_H__ */

@@ -1,15 +1,15 @@
 env = environment()
 env.prepend('GI_TYPELIB_PATH',
-  project_build_root / 'gtk',
+  project_build_root / 'sit',
 )
 
 if host_machine.system() == 'windows'
-  env.prepend('PATH', project_build_root / 'gtk')
+  env.prepend('PATH', project_build_root / 'sit')
 endif
 
 test('api',
   find_program('api.py', dirs: meson.current_source_dir()),
   suite: ['introspection'],
-  depends: [ gtk_gir, libgtk ],
+  depends: [ sit_gir, libgtk ],
   env: env,
 )

@@ -30,7 +30,7 @@
 
 struct _ShapeEditor
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   PathPaintable *paintable;
   Shape *shape;
@@ -40,60 +40,60 @@ struct _ShapeEditor
   gboolean deleted;
   ShapeAttr externally_editing;
 
-  GtkGrid *grid;
-  GtkDropDown *shape_dropdown;
+  SitGrid *grid;
+  SitDropDown *shape_dropdown;
   PathEditor *path_editor;
-  GtkBox *polyline_box;
-  GtkEntry *line_x1;
-  GtkEntry *line_y1;
-  GtkEntry *line_x2;
-  GtkEntry *line_y2;
-  GtkEntry *circle_cx;
-  GtkEntry *circle_cy;
-  GtkEntry *circle_r;
-  GtkEntry *ellipse_cx;
-  GtkEntry *ellipse_cy;
-  GtkEntry *ellipse_rx;
-  GtkEntry *ellipse_ry;
-  GtkEntry *rect_x;
-  GtkEntry *rect_y;
-  GtkEntry *rect_width;
-  GtkEntry *rect_height;
-  GtkEntry *rect_rx;
-  GtkEntry *rect_ry;
-  GtkEditableLabel *id_label;
-  GtkDropDown *origin;
-  GtkDropDown *transition_type;
-  GtkSpinButton *transition_duration;
-  GtkSpinButton *transition_delay;
-  GtkDropDown *transition_easing;
-  GtkDropDown *animation_direction;
-  GtkSpinButton *animation_duration;
-  GtkSpinButton *animation_repeat;
-  GtkSpinButton *animation_segment;
-  GtkCheckButton *infty_check;
-  GtkDropDown *animation_easing;
+  SitBox *polyline_box;
+  SitEntry *line_x1;
+  SitEntry *line_y1;
+  SitEntry *line_x2;
+  SitEntry *line_y2;
+  SitEntry *circle_cx;
+  SitEntry *circle_cy;
+  SitEntry *circle_r;
+  SitEntry *ellipse_cx;
+  SitEntry *ellipse_cy;
+  SitEntry *ellipse_rx;
+  SitEntry *ellipse_ry;
+  SitEntry *rect_x;
+  SitEntry *rect_y;
+  SitEntry *rect_width;
+  SitEntry *rect_height;
+  SitEntry *rect_rx;
+  SitEntry *rect_ry;
+  SitEditableLabel *id_label;
+  SitDropDown *origin;
+  SitDropDown *transition_type;
+  SitSpinButton *transition_duration;
+  SitSpinButton *transition_delay;
+  SitDropDown *transition_easing;
+  SitDropDown *animation_direction;
+  SitSpinButton *animation_duration;
+  SitSpinButton *animation_repeat;
+  SitSpinButton *animation_segment;
+  SitCheckButton *infty_check;
+  SitDropDown *animation_easing;
   MiniGraph *mini_graph;
   ColorEditor *stroke_paint;
-  GtkSpinButton *min_width;
-  GtkSpinButton *line_width;
-  GtkSpinButton *max_width;
-  GtkDropDown *line_join;
-  GtkDropDown *line_cap;
+  SitSpinButton *min_width;
+  SitSpinButton *line_width;
+  SitSpinButton *max_width;
+  SitDropDown *line_join;
+  SitDropDown *line_cap;
   ColorEditor *fill_paint;
-  GtkDropDown *fill_rule;
-  GtkDropDown *attach_to;
-  GtkScale *attach_at;
-  GtkSizeGroup *sg;
-  GtkButton *move_down;
-  GtkDropDown *paint_order;
+  SitDropDown *fill_rule;
+  SitDropDown *attach_to;
+  SitScale *attach_at;
+  SitSizeGroup *sg;
+  SitButton *move_down;
+  SitDropDown *paint_order;
   AlphaEditor *opacity;
-  GtkScale *miter_limit;
+  SitScale *miter_limit;
   PathEditor *clip_path_editor;
-  GtkEntry *transform;
-  GtkBox *transform_box;
-  GtkEntry *filter;
-  GtkBox *children;
+  SitEntry *transform;
+  SitBox *transform_box;
+  SitEntry *filter;
+  SitBox *children;
 };
 
 enum
@@ -110,7 +110,7 @@ static void
 shape_attr_unset (Shape     *shape,
                   ShapeAttr  attr)
 {
-  shape->attrs = _gtk_bitmask_set (shape->attrs, attr, FALSE);
+  shape->attrs = _sit_bitmask_set (shape->attrs, attr, FALSE);
 }
 
 enum
@@ -126,22 +126,22 @@ enum
 };
 
 static gboolean
-get_number_from_entry (GtkEntry *entry,
+get_number_from_entry (SitEntry *entry,
                        double   *value)
 {
-  if (!sscanf (gtk_editable_get_text (GTK_EDITABLE (entry)), "%lf", value))
+  if (!sscanf (sit_editable_get_text (SIT_EDITABLE (entry)), "%lf", value))
     {
-      gtk_widget_error_bell (GTK_WIDGET (entry));
-      gtk_widget_add_css_class (GTK_WIDGET (entry), "error");
-      gtk_accessible_update_state (GTK_ACCESSIBLE (entry),
-                                   GTK_ACCESSIBLE_STATE_INVALID, GTK_ACCESSIBLE_INVALID_TRUE,
+      sit_widget_error_bell (SIT_WIDGET (entry));
+      sit_widget_add_css_class (SIT_WIDGET (entry), "error");
+      sit_accessible_update_state (SIT_ACCESSIBLE (entry),
+                                   SIT_ACCESSIBLE_STATE_INVALID, SIT_ACCESSIBLE_INVALID_TRUE,
                                    -1);
       return FALSE;
     }
   else
     {
-      gtk_widget_remove_css_class (GTK_WIDGET (entry), "error");
-      gtk_accessible_reset_state (GTK_ACCESSIBLE (entry), GTK_ACCESSIBLE_STATE_INVALID);
+      sit_widget_remove_css_class (SIT_WIDGET (entry), "error");
+      sit_accessible_reset_state (SIT_ACCESSIBLE (entry), SIT_ACCESSIBLE_STATE_INVALID);
       return TRUE;
     }
 }
@@ -192,7 +192,7 @@ shape_changed (ShapeEditor *self)
       break;
     }
 
-  switch (gtk_drop_down_get_selected (self->shape_dropdown))
+  switch (sit_drop_down_get_selected (self->shape_dropdown))
     {
     case LINE:
       {
@@ -275,27 +275,27 @@ shape_changed (ShapeEditor *self)
         double *parms;
         unsigned int i;
 
-        for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->polyline_box)); child; child = gtk_widget_get_next_sibling (child))
+        for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (self->polyline_box)); child; child = sit_widget_get_next_sibling (child))
           n_rows++;
 
         parms = g_newa (double, 2 * n_rows);
 
         i = 0;
-        for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->polyline_box)); child; child = gtk_widget_get_next_sibling (child))
+        for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (self->polyline_box)); child; child = sit_widget_get_next_sibling (child))
           {
-            GtkWidget *widget = gtk_widget_get_first_child (child);
-            if (!get_number_from_entry (GTK_ENTRY (widget), &parms[i++]))
+            SitWidget *widget = sit_widget_get_first_child (child);
+            if (!get_number_from_entry (SIT_ENTRY (widget), &parms[i++]))
               return;
 
-            widget = gtk_widget_get_next_sibling (widget);
-            if (!get_number_from_entry (GTK_ENTRY (widget), &parms[i++]))
+            widget = sit_widget_get_next_sibling (widget);
+            if (!get_number_from_entry (SIT_ENTRY (widget), &parms[i++]))
               return;
           }
 
         if (res != 2 * n_rows)
           return;
 
-        if (gtk_drop_down_get_selected (self->shape_dropdown) == POLYLINE)
+        if (sit_drop_down_get_selected (self->shape_dropdown) == POLYLINE)
           self->shape->type = SHAPE_POLYLINE;
         else
           self->shape->type = SHAPE_POLYGON;
@@ -316,36 +316,36 @@ shape_changed (ShapeEditor *self)
 }
 
 static void
-delete_row (GtkWidget   *button,
+delete_row (SitWidget   *button,
             ShapeEditor *self)
 {
-  GtkWidget *row = gtk_widget_get_parent (button);
-  gtk_box_remove (GTK_BOX (gtk_widget_get_parent (row)), row);
+  SitWidget *row = sit_widget_get_parent (button);
+  sit_box_remove (SIT_BOX (sit_widget_get_parent (row)), row);
   shape_changed (self);
 }
 
 static void
 add_row (ShapeEditor *self)
 {
-  GtkBox *box;
-  GtkEntry *entry;
-  GtkButton *button;
+  SitBox *box;
+  SitEntry *entry;
+  SitButton *button;
 
-  box = GTK_BOX (gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0));
-  gtk_widget_add_css_class (GTK_WIDGET (box), "linked");
-  entry = GTK_ENTRY (gtk_entry_new ());
-  gtk_editable_set_text (GTK_EDITABLE (entry), "0");
+  box = SIT_BOX (sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0));
+  sit_widget_add_css_class (SIT_WIDGET (box), "linked");
+  entry = SIT_ENTRY (sit_entry_new ());
+  sit_editable_set_text (SIT_EDITABLE (entry), "0");
   g_signal_connect_swapped (entry, "activate", G_CALLBACK (shape_changed), self);
-  gtk_box_append (box, GTK_WIDGET (entry));
-  entry = GTK_ENTRY (gtk_entry_new ());
-  gtk_editable_set_text (GTK_EDITABLE (entry), "0");
+  sit_box_append (box, SIT_WIDGET (entry));
+  entry = SIT_ENTRY (sit_entry_new ());
+  sit_editable_set_text (SIT_EDITABLE (entry), "0");
   g_signal_connect_swapped (entry, "activate", G_CALLBACK (shape_changed), self);
-  gtk_box_append (box, GTK_WIDGET (entry));
-  button = GTK_BUTTON (gtk_button_new_from_icon_name ("user-trash-symbolic"));
+  sit_box_append (box, SIT_WIDGET (entry));
+  button = SIT_BUTTON (sit_button_new_from_icon_name ("user-trash-symbolic"));
   g_signal_connect (button, "clicked", G_CALLBACK (delete_row), self);
-  gtk_box_append (box, GTK_WIDGET (button));
+  sit_box_append (box, SIT_WIDGET (button));
 
-  gtk_box_append (self->polyline_box, GTK_WIDGET (box));
+  sit_box_append (self->polyline_box, SIT_WIDGET (box));
   shape_changed (self);
 }
 
@@ -407,8 +407,8 @@ set_transform (ShapeEditor *self,
 {
   svg_shape_attr_set (self->shape, SHAPE_ATTR_TRANSFORM, tf);
   path_paintable_changed (self->paintable);
-  gtk_widget_remove_css_class (GTK_WIDGET (self->transform), "error");
-  gtk_accessible_reset_state (GTK_ACCESSIBLE (self->transform), GTK_ACCESSIBLE_STATE_INVALID);
+  sit_widget_remove_css_class (SIT_WIDGET (self->transform), "error");
+  sit_accessible_reset_state (SIT_ACCESSIBLE (self->transform), SIT_ACCESSIBLE_STATE_INVALID);
 }
 
 static void
@@ -417,11 +417,11 @@ primitive_transform_changed (ShapeEditor *self)
   GString *s = g_string_new ("");
   SvgValue *value;
 
-  for (GtkWidget *row = gtk_widget_get_first_child (GTK_WIDGET (self->transform_box));
+  for (SitWidget *row = sit_widget_get_first_child (SIT_WIDGET (self->transform_box));
        row != NULL;
-       row = gtk_widget_get_next_sibling (row))
+       row = sit_widget_get_next_sibling (row))
     {
-      TransformEditor *e = TRANSFORM_EDITOR (gtk_widget_get_first_child (row));
+      TransformEditor *e = TRANSFORM_EDITOR (sit_widget_get_first_child (row));
       SvgValue *tf = transform_editor_get_transform (e);
       double params[6] = { 0, };
       TransformType type = svg_transform_get_primitive (tf, 0, params);
@@ -470,7 +470,7 @@ primitive_transform_changed (ShapeEditor *self)
       g_string_append_c (s, ')');
     }
 
-  gtk_editable_set_text (GTK_EDITABLE (self->transform), s->str);
+  sit_editable_set_text (SIT_EDITABLE (self->transform), s->str);
 
   if (s->len > 0)
     value = svg_transform_parse (s->str);
@@ -483,11 +483,11 @@ primitive_transform_changed (ShapeEditor *self)
 }
 
 static void
-remove_primitive_transform (GtkButton   *button,
+remove_primitive_transform (SitButton   *button,
                             ShapeEditor *self)
 {
-  GtkWidget *row = gtk_widget_get_parent (GTK_WIDGET (button));
-  gtk_box_remove (GTK_BOX (gtk_widget_get_parent (row)), row);
+  SitWidget *row = sit_widget_get_parent (SIT_WIDGET (button));
+  sit_box_remove (SIT_BOX (sit_widget_get_parent (row)), row);
   primitive_transform_changed (self);
 }
 
@@ -496,30 +496,30 @@ add_transform_editor (ShapeEditor *self,
                       SvgValue    *value)
 {
   TransformEditor *e;
-  GtkBox *box;
-  GtkButton *button;
+  SitBox *box;
+  SitButton *button;
 
-  box = GTK_BOX (gtk_box_new (0, GTK_ORIENTATION_HORIZONTAL));
-  gtk_box_append (self->transform_box, GTK_WIDGET (box));
-  gtk_widget_set_hexpand (GTK_WIDGET (box), FALSE);
+  box = SIT_BOX (sit_box_new (0, SIT_ORIENTATION_HORIZONTAL));
+  sit_box_append (self->transform_box, SIT_WIDGET (box));
+  sit_widget_set_hexpand (SIT_WIDGET (box), FALSE);
 
   e = transform_editor_new ();
   transform_editor_set_transform (e, value);
   g_signal_connect_swapped (e, "notify::transform",
                             G_CALLBACK (primitive_transform_changed), self);
-  gtk_box_append (box, GTK_WIDGET (e));
+  sit_box_append (box, SIT_WIDGET (e));
 
-  button = GTK_BUTTON (gtk_button_new_from_icon_name ("user-trash-symbolic"));
-  gtk_button_set_has_frame (button, FALSE);
-  gtk_widget_add_css_class (GTK_WIDGET (button), "circular");
-  gtk_widget_set_hexpand (GTK_WIDGET (button), TRUE);
-  gtk_widget_set_halign (GTK_WIDGET (button), GTK_ALIGN_END);
-  gtk_widget_set_valign (GTK_WIDGET (button), GTK_ALIGN_CENTER);
-  gtk_widget_set_tooltip_text (GTK_WIDGET (button), "Remove Transform");
+  button = SIT_BUTTON (sit_button_new_from_icon_name ("user-trash-symbolic"));
+  sit_button_set_has_frame (button, FALSE);
+  sit_widget_add_css_class (SIT_WIDGET (button), "circular");
+  sit_widget_set_hexpand (SIT_WIDGET (button), TRUE);
+  sit_widget_set_halign (SIT_WIDGET (button), SIT_ALIGN_END);
+  sit_widget_set_valign (SIT_WIDGET (button), SIT_ALIGN_CENTER);
+  sit_widget_set_tooltip_text (SIT_WIDGET (button), "Remove Transform");
   g_signal_connect (button, "clicked",
                     G_CALLBACK (remove_primitive_transform), self);
 
-  gtk_box_append (box, GTK_WIDGET (button));
+  sit_box_append (box, SIT_WIDGET (button));
 }
 
 static void
@@ -528,11 +528,11 @@ populate_transform (ShapeEditor *self,
 {
   unsigned int n;
 
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->transform_box));
+  for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (self->transform_box));
        child != NULL;
-       child = gtk_widget_get_first_child (GTK_WIDGET (self->transform_box)))
+       child = sit_widget_get_first_child (SIT_WIDGET (self->transform_box)))
     {
-      gtk_box_remove (self->transform_box, child);
+      sit_box_remove (self->transform_box, child);
     }
 
   if (!tf)
@@ -551,7 +551,7 @@ populate_transform (ShapeEditor *self,
 static void
 transform_changed (ShapeEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->transform));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->transform));
   SvgValue *tf;
 
   if (text && *text)
@@ -566,10 +566,10 @@ transform_changed (ShapeEditor *self)
     }
   else
     {
-      gtk_widget_error_bell (GTK_WIDGET (self->transform));
-      gtk_widget_add_css_class (GTK_WIDGET (self->transform), "error");
-      gtk_accessible_update_state (GTK_ACCESSIBLE (self->transform),
-                                   GTK_ACCESSIBLE_STATE_INVALID, GTK_ACCESSIBLE_INVALID_TRUE,
+      sit_widget_error_bell (SIT_WIDGET (self->transform));
+      sit_widget_add_css_class (SIT_WIDGET (self->transform), "error");
+      sit_accessible_update_state (SIT_ACCESSIBLE (self->transform),
+                                   SIT_ACCESSIBLE_STATE_INVALID, SIT_ACCESSIBLE_INVALID_TRUE,
                                    -1);
     }
 }
@@ -577,7 +577,7 @@ transform_changed (ShapeEditor *self)
 static void
 filter_changed (ShapeEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->filter));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->filter));
   SvgValue *value;
 
   if (text && *text)
@@ -589,15 +589,15 @@ filter_changed (ShapeEditor *self)
     {
       svg_shape_attr_set (self->shape, SHAPE_ATTR_FILTER, value);
       path_paintable_changed (self->paintable);
-      gtk_widget_remove_css_class (GTK_WIDGET (self->filter), "error");
-      gtk_accessible_reset_state (GTK_ACCESSIBLE (self->filter), GTK_ACCESSIBLE_STATE_INVALID);
+      sit_widget_remove_css_class (SIT_WIDGET (self->filter), "error");
+      sit_accessible_reset_state (SIT_ACCESSIBLE (self->filter), SIT_ACCESSIBLE_STATE_INVALID);
     }
   else
     {
-      gtk_widget_error_bell (GTK_WIDGET (self->filter));
-      gtk_widget_add_css_class (GTK_WIDGET (self->filter), "error");
-      gtk_accessible_update_state (GTK_ACCESSIBLE (self->filter),
-                                   GTK_ACCESSIBLE_STATE_INVALID, GTK_ACCESSIBLE_INVALID_TRUE,
+      sit_widget_error_bell (SIT_WIDGET (self->filter));
+      sit_widget_add_css_class (SIT_WIDGET (self->filter), "error");
+      sit_accessible_update_state (SIT_ACCESSIBLE (self->filter),
+                                   SIT_ACCESSIBLE_STATE_INVALID, SIT_ACCESSIBLE_INVALID_TRUE,
                                    -1);
     }
 }
@@ -615,7 +615,7 @@ shape_editor_get_path_image (ShapeEditor *self)
 {
   if (!self->path_image)
     {
-      GtkSvg *svg = gtk_svg_new ();
+      SitSvg *svg = sit_svg_new ();
       g_autoptr (GBytes) bytes = NULL;
 
       svg->width = path_paintable_get_width (self->paintable);
@@ -638,10 +638,10 @@ shape_editor_get_path_image (ShapeEditor *self)
           svg_shape_attr_set (shape, SHAPE_ATTR_DISPLAY, NULL);
           g_ptr_array_add (svg->content->shapes, shape);
         }
-      bytes = gtk_svg_serialize (svg);
+      bytes = sit_svg_serialize (svg);
       g_object_unref (svg);
-      svg = gtk_svg_new_from_bytes (bytes);
-      gtk_svg_play (svg);
+      svg = sit_svg_new_from_bytes (bytes);
+      sit_svg_play (svg);
       self->path_image = GDK_PAINTABLE (svg);
     }
 
@@ -660,14 +660,14 @@ animation_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  direction = (GpaAnimation) gtk_drop_down_get_selected (self->animation_direction);
-  duration = gtk_spin_button_get_value (self->animation_duration);
-  if (gtk_check_button_get_active (self->infty_check))
+  direction = (GpaAnimation) sit_drop_down_get_selected (self->animation_direction);
+  duration = sit_spin_button_get_value (self->animation_duration);
+  if (sit_check_button_get_active (self->infty_check))
     repeat = REPEAT_FOREVER;
   else
-    repeat = gtk_spin_button_get_value (self->animation_repeat);
-  segment = gtk_spin_button_get_value (self->animation_segment);
-  easing = (GpaEasing) gtk_drop_down_get_selected (self->animation_easing);
+    repeat = sit_spin_button_get_value (self->animation_repeat);
+  segment = sit_spin_button_get_value (self->animation_segment);
+  easing = (GpaEasing) sit_drop_down_get_selected (self->animation_easing);
 
   if (self->shape->gpa.animation == direction &&
       self->shape->gpa.animation_duration == duration * G_TIME_SPAN_MILLISECOND &&
@@ -698,10 +698,10 @@ transition_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  type = (GpaTransition) gtk_drop_down_get_selected (self->transition_type);
-  duration = gtk_spin_button_get_value (self->transition_duration);
-  delay = gtk_spin_button_get_value (self->transition_delay);
-  easing = (GpaEasing) gtk_drop_down_get_selected (self->transition_easing);
+  type = (GpaTransition) sit_drop_down_get_selected (self->transition_type);
+  duration = sit_spin_button_get_value (self->transition_duration);
+  delay = sit_spin_button_get_value (self->transition_delay);
+  easing = (GpaEasing) sit_drop_down_get_selected (self->transition_easing);
 
   if (self->shape->gpa.transition == type &&
       self->shape->gpa.transition_duration == duration * G_TIME_SPAN_MILLISECOND &&
@@ -725,7 +725,7 @@ origin_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  origin = gtk_range_get_value (GTK_RANGE (self->origin));
+  origin = sit_range_get_value (SIT_RANGE (self->origin));
   if (self->shape->gpa.origin == origin)
     return;
 
@@ -741,17 +741,17 @@ id_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  id = gtk_editable_get_text (GTK_EDITABLE (self->id_label));
+  id = sit_editable_get_text (SIT_EDITABLE (self->id_label));
   if (g_set_str (&self->shape->id, id))
     path_paintable_changed (self->paintable);
   else
-    gtk_widget_error_bell (GTK_WIDGET (self->id_label));
+    sit_widget_error_bell (SIT_WIDGET (self->id_label));
 }
 
 static void
 paint_order_changed (ShapeEditor *self)
 {
-  unsigned int value = gtk_drop_down_get_selected (self->paint_order);
+  unsigned int value = sit_drop_down_get_selected (self->paint_order);
 
   if (self->updating)
     return;
@@ -793,19 +793,19 @@ stroke_changed (ShapeEditor *self)
 
   viewport = path_paintable_get_viewport (self->paintable);
 
-  line_join = gtk_drop_down_get_selected (self->line_join);
-  line_cap = gtk_drop_down_get_selected (self->line_cap);
-  miter_limit = gtk_range_get_value (GTK_RANGE (self->miter_limit));
+  line_join = sit_drop_down_get_selected (self->line_join);
+  line_cap = sit_drop_down_get_selected (self->line_cap);
+  miter_limit = sit_range_get_value (SIT_RANGE (self->miter_limit));
 
-  width = gtk_spin_button_get_value (self->line_width);
-  min = gtk_spin_button_get_value (self->min_width);
-  max = gtk_spin_button_get_value (self->max_width);
+  width = sit_spin_button_get_value (self->line_width);
+  min = sit_spin_button_get_value (self->min_width);
+  max = sit_spin_button_get_value (self->max_width);
 
   selected = color_editor_get_color_type (self->stroke_paint);
   if (selected == 0)
     {
       do_stroke = FALSE;
-      symbolic = GTK_SYMBOLIC_COLOR_FOREGROUND;
+      symbolic = SIT_SYMBOLIC_COLOR_FOREGROUND;
     }
   else if (selected == 6)
     {
@@ -876,13 +876,13 @@ fill_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  fill_rule = gtk_drop_down_get_selected (self->fill_rule);
+  fill_rule = sit_drop_down_get_selected (self->fill_rule);
 
   selected = color_editor_get_color_type (self->fill_paint);
   if (selected == 0)
     {
       do_fill = FALSE;
-      symbolic = GTK_SYMBOLIC_COLOR_FOREGROUND;
+      symbolic = SIT_SYMBOLIC_COLOR_FOREGROUND;
     }
   else if (selected == 6)
     {
@@ -934,8 +934,8 @@ attach_changed (ShapeEditor *self)
   if (self->updating)
     return;
 
-  selected = gtk_drop_down_get_selected (self->attach_to);
-  pos = gtk_range_get_value (GTK_RANGE (self->attach_at));
+  selected = sit_drop_down_get_selected (self->attach_to);
+  pos = sit_range_get_value (SIT_RANGE (self->attach_at));
 
   if (selected == 0)
     {
@@ -945,7 +945,7 @@ attach_changed (ShapeEditor *self)
     }
   else
     {
-      id = gtk_string_object_get_string (GTK_STRING_OBJECT (gtk_drop_down_get_selected_item (self->attach_to)));
+      id = sit_string_object_get_string (SIT_STRING_OBJECT (sit_drop_down_get_selected_item (self->attach_to)));
       g_set_str (&self->shape->gpa.attach.ref, id);
       self->shape->gpa.attach.shape = path_paintable_get_shape_by_id (self->paintable, id);
       self->shape->gpa.attach.pos = pos;
@@ -1055,7 +1055,7 @@ delete_path (ShapeEditor *self)
 static void
 repopulate_attach_to_with_shape (ShapeEditor   *self,
                                  Shape         *shape,
-                                 GtkStringList *model)
+                                 SitStringList *model)
 {
   for (unsigned int i = 0; i < shape->shapes->len; i++)
     {
@@ -1069,7 +1069,7 @@ repopulate_attach_to_with_shape (ShapeEditor   *self,
       else if (shape_is_graphical (sh) && sh != self->shape)
         {
           if (sh->id)
-            gtk_string_list_take (model, g_strdup (sh->id));
+            sit_string_list_take (model, g_strdup (sh->id));
         }
     }
 }
@@ -1077,12 +1077,12 @@ repopulate_attach_to_with_shape (ShapeEditor   *self,
 static void
 repopulate_attach_to (ShapeEditor *self)
 {
-  g_autoptr (GtkStringList) model = NULL;
+  g_autoptr (SitStringList) model = NULL;
 
-  model = gtk_string_list_new (NULL);
-  gtk_string_list_append (model, "None");
+  model = sit_string_list_new (NULL);
+  sit_string_list_append (model, "None");
   repopulate_attach_to_with_shape (self, path_paintable_get_content (self->paintable), model);
-  gtk_drop_down_set_model (self->attach_to, G_LIST_MODEL (model));
+  sit_drop_down_set_model (self->attach_to, G_LIST_MODEL (model));
 }
 
 static void
@@ -1101,8 +1101,8 @@ append_shape_editor (ShapeEditor *self,
   ShapeEditor *pe;
 
   pe = shape_editor_new (self->paintable, shape);
-  gtk_box_append (self->children, GTK_WIDGET (pe));
-  gtk_box_append (self->children, gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
+  sit_box_append (self->children, SIT_WIDGET (pe));
+  sit_box_append (self->children, sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
 }
 
 static void
@@ -1151,23 +1151,23 @@ shape_editor_update (ShapeEditor *self)
                         NULL);
         }
 
-      gtk_editable_set_text (GTK_EDITABLE (self->line_x1), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->line_y1), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->line_x2), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->line_y2), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->circle_cx), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->circle_cy), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->circle_r), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->ellipse_cx), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->ellipse_cy), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->ellipse_rx), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->ellipse_ry), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_x), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_y), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_width), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_height), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_rx), "0");
-      gtk_editable_set_text (GTK_EDITABLE (self->rect_ry), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->line_x1), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->line_y1), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->line_x2), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->line_y2), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->circle_cx), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->circle_cy), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->circle_r), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->ellipse_cx), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->ellipse_cy), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->ellipse_rx), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->ellipse_ry), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_x), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_y), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_width), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_height), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_rx), "0");
+      sit_editable_set_text (SIT_EDITABLE (self->rect_ry), "0");
 
       switch ((unsigned int) self->shape->type)
         {
@@ -1180,11 +1180,11 @@ shape_editor_update (ShapeEditor *self)
             x2 = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_X2, viewport);
             y2 = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_Y2, viewport);
 
-            gtk_editable_set_text (GTK_EDITABLE (self->line_x1), g_ascii_formatd (buffer, sizeof (buffer), "%g", x1));
-            gtk_editable_set_text (GTK_EDITABLE (self->line_y1), g_ascii_formatd (buffer, sizeof (buffer), "%g", y1));
-            gtk_editable_set_text (GTK_EDITABLE (self->line_x2), g_ascii_formatd (buffer, sizeof (buffer), "%g", x2));
-            gtk_editable_set_text (GTK_EDITABLE (self->line_y2), g_ascii_formatd (buffer, sizeof (buffer), "%g", y2));
-            gtk_drop_down_set_selected (self->shape_dropdown, LINE);
+            sit_editable_set_text (SIT_EDITABLE (self->line_x1), g_ascii_formatd (buffer, sizeof (buffer), "%g", x1));
+            sit_editable_set_text (SIT_EDITABLE (self->line_y1), g_ascii_formatd (buffer, sizeof (buffer), "%g", y1));
+            sit_editable_set_text (SIT_EDITABLE (self->line_x2), g_ascii_formatd (buffer, sizeof (buffer), "%g", x2));
+            sit_editable_set_text (SIT_EDITABLE (self->line_y2), g_ascii_formatd (buffer, sizeof (buffer), "%g", y2));
+            sit_drop_down_set_selected (self->shape_dropdown, LINE);
           }
           break;
 
@@ -1196,10 +1196,10 @@ shape_editor_update (ShapeEditor *self)
             cy = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_CY, viewport);
             r = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_R, viewport);
 
-            gtk_editable_set_text (GTK_EDITABLE (self->circle_cx), g_ascii_formatd (buffer, sizeof (buffer), "%g", cx));
-            gtk_editable_set_text (GTK_EDITABLE (self->circle_cy), g_ascii_formatd (buffer, sizeof (buffer), "%g", cy));
-            gtk_editable_set_text (GTK_EDITABLE (self->circle_r), g_ascii_formatd (buffer, sizeof (buffer), "%g", r));
-            gtk_drop_down_set_selected (self->shape_dropdown, CIRCLE);
+            sit_editable_set_text (SIT_EDITABLE (self->circle_cx), g_ascii_formatd (buffer, sizeof (buffer), "%g", cx));
+            sit_editable_set_text (SIT_EDITABLE (self->circle_cy), g_ascii_formatd (buffer, sizeof (buffer), "%g", cy));
+            sit_editable_set_text (SIT_EDITABLE (self->circle_r), g_ascii_formatd (buffer, sizeof (buffer), "%g", r));
+            sit_drop_down_set_selected (self->shape_dropdown, CIRCLE);
           }
           break;
 
@@ -1212,11 +1212,11 @@ shape_editor_update (ShapeEditor *self)
             rx = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_RX, viewport);
             ry = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_RY, viewport);
 
-            gtk_editable_set_text (GTK_EDITABLE (self->ellipse_cx), g_ascii_formatd (buffer, sizeof (buffer), "%g", cx));
-            gtk_editable_set_text (GTK_EDITABLE (self->ellipse_cy), g_ascii_formatd (buffer, sizeof (buffer), "%g", cy));
-            gtk_editable_set_text (GTK_EDITABLE (self->ellipse_rx), g_ascii_formatd (buffer, sizeof (buffer), "%g", rx));
-            gtk_editable_set_text (GTK_EDITABLE (self->ellipse_ry), g_ascii_formatd (buffer, sizeof (buffer), "%g", ry));
-            gtk_drop_down_set_selected (self->shape_dropdown, ELLIPSE);
+            sit_editable_set_text (SIT_EDITABLE (self->ellipse_cx), g_ascii_formatd (buffer, sizeof (buffer), "%g", cx));
+            sit_editable_set_text (SIT_EDITABLE (self->ellipse_cy), g_ascii_formatd (buffer, sizeof (buffer), "%g", cy));
+            sit_editable_set_text (SIT_EDITABLE (self->ellipse_rx), g_ascii_formatd (buffer, sizeof (buffer), "%g", rx));
+            sit_editable_set_text (SIT_EDITABLE (self->ellipse_ry), g_ascii_formatd (buffer, sizeof (buffer), "%g", ry));
+            sit_drop_down_set_selected (self->shape_dropdown, ELLIPSE);
           }
           break;
 
@@ -1231,18 +1231,18 @@ shape_editor_update (ShapeEditor *self)
             rx = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_RX, viewport);
             ry = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_RY, viewport);
 
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_x), g_ascii_formatd (buffer, sizeof (buffer), "%g", x));
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_y), g_ascii_formatd (buffer, sizeof (buffer), "%g", y));
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_width), g_ascii_formatd (buffer, sizeof (buffer), "%g", width));
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_height), g_ascii_formatd (buffer, sizeof (buffer), "%g", height));
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_rx), g_ascii_formatd (buffer, sizeof (buffer), "%g", rx));
-            gtk_editable_set_text (GTK_EDITABLE (self->rect_ry), g_ascii_formatd (buffer, sizeof (buffer), "%g", ry));
-            gtk_drop_down_set_selected (self->shape_dropdown, RECTANGLE);
+            sit_editable_set_text (SIT_EDITABLE (self->rect_x), g_ascii_formatd (buffer, sizeof (buffer), "%g", x));
+            sit_editable_set_text (SIT_EDITABLE (self->rect_y), g_ascii_formatd (buffer, sizeof (buffer), "%g", y));
+            sit_editable_set_text (SIT_EDITABLE (self->rect_width), g_ascii_formatd (buffer, sizeof (buffer), "%g", width));
+            sit_editable_set_text (SIT_EDITABLE (self->rect_height), g_ascii_formatd (buffer, sizeof (buffer), "%g", height));
+            sit_editable_set_text (SIT_EDITABLE (self->rect_rx), g_ascii_formatd (buffer, sizeof (buffer), "%g", rx));
+            sit_editable_set_text (SIT_EDITABLE (self->rect_ry), g_ascii_formatd (buffer, sizeof (buffer), "%g", ry));
+            sit_drop_down_set_selected (self->shape_dropdown, RECTANGLE);
           }
           break;
 
         case SHAPE_PATH:
-          gtk_drop_down_set_selected (self->shape_dropdown, PATH);
+          sit_drop_down_set_selected (self->shape_dropdown, PATH);
           break;
 
         case SHAPE_POLYLINE:
@@ -1250,48 +1250,48 @@ shape_editor_update (ShapeEditor *self)
           // FIXME
           break;
         case SHAPE_GROUP:
-          gtk_drop_down_set_selected (self->shape_dropdown, GROUP);
+          sit_drop_down_set_selected (self->shape_dropdown, GROUP);
           populate_children (self);
           break;
         default:
           g_assert_not_reached ();
         }
 
-      gtk_editable_set_text (GTK_EDITABLE (self->id_label), self->shape->id ? self->shape->id : "");
+      sit_editable_set_text (SIT_EDITABLE (self->id_label), self->shape->id ? self->shape->id : "");
 
-      gtk_drop_down_set_selected (self->transition_type, self->shape->gpa.transition);
+      sit_drop_down_set_selected (self->transition_type, self->shape->gpa.transition);
 
-      gtk_spin_button_set_value (self->transition_duration,
+      sit_spin_button_set_value (self->transition_duration,
                                  self->shape->gpa.transition_duration / (double) G_TIME_SPAN_MILLISECOND);
 
-      gtk_spin_button_set_value (self->transition_delay,
+      sit_spin_button_set_value (self->transition_delay,
                                  self->shape->gpa.transition_delay / (double) G_TIME_SPAN_MILLISECOND);
 
-      gtk_drop_down_set_selected (self->transition_easing, self->shape->gpa.transition_easing);
+      sit_drop_down_set_selected (self->transition_easing, self->shape->gpa.transition_easing);
 
-      gtk_range_set_value (GTK_RANGE (self->origin), self->shape->gpa.origin);
+      sit_range_set_value (SIT_RANGE (self->origin), self->shape->gpa.origin);
 
-      gtk_drop_down_set_selected (self->animation_direction, self->shape->gpa.animation);
+      sit_drop_down_set_selected (self->animation_direction, self->shape->gpa.animation);
 
-      gtk_spin_button_set_value (self->animation_duration,
+      sit_spin_button_set_value (self->animation_duration,
                                  self->shape->gpa.animation_duration / (double) G_TIME_SPAN_MILLISECOND);
 
       if (self->shape->gpa.animation_repeat == REPEAT_FOREVER)
         {
-          gtk_check_button_set_active (self->infty_check, TRUE);
-          gtk_spin_button_set_value (self->animation_repeat, 1);
+          sit_check_button_set_active (self->infty_check, TRUE);
+          sit_spin_button_set_value (self->animation_repeat, 1);
         }
       else
         {
-          gtk_check_button_set_active (self->infty_check, FALSE);
-          gtk_spin_button_set_value (self->animation_repeat, self->shape->gpa.animation_repeat);
+          sit_check_button_set_active (self->infty_check, FALSE);
+          sit_spin_button_set_value (self->animation_repeat, self->shape->gpa.animation_repeat);
         }
 
-      gtk_drop_down_set_selected (self->animation_easing, self->shape->gpa.animation_easing);
+      sit_drop_down_set_selected (self->animation_easing, self->shape->gpa.animation_easing);
 
       mini_graph_set_easing (self->mini_graph, self->shape->gpa.animation_easing);
 
-      gtk_spin_button_set_value (self->animation_segment, self->shape->gpa.animation_segment);
+      sit_spin_button_set_value (self->animation_segment, self->shape->gpa.animation_segment);
 
       kind = svg_shape_attr_get_paint (self->shape, SHAPE_ATTR_STROKE, &symbolic, &color);
 
@@ -1308,13 +1308,13 @@ shape_editor_update (ShapeEditor *self)
       min_width = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_STROKE_MINWIDTH, viewport);
       max_width = svg_shape_attr_get_number (self->shape, SHAPE_ATTR_STROKE_MAXWIDTH, viewport);
 
-      gtk_spin_button_set_value (self->min_width, min_width);
-      gtk_spin_button_set_value (self->line_width, line_width);
-      gtk_spin_button_set_value (self->max_width, max_width);
+      sit_spin_button_set_value (self->min_width, min_width);
+      sit_spin_button_set_value (self->line_width, line_width);
+      sit_spin_button_set_value (self->max_width, max_width);
 
-      gtk_drop_down_set_selected (self->line_join, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_STROKE_LINEJOIN));
-      gtk_drop_down_set_selected (self->line_cap, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_STROKE_LINECAP));
-      gtk_range_set_value (GTK_RANGE (self->miter_limit), svg_shape_attr_get_number (self->shape, SHAPE_ATTR_STROKE_MITERLIMIT, viewport));
+      sit_drop_down_set_selected (self->line_join, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_STROKE_LINEJOIN));
+      sit_drop_down_set_selected (self->line_cap, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_STROKE_LINECAP));
+      sit_range_set_value (SIT_RANGE (self->miter_limit), svg_shape_attr_get_number (self->shape, SHAPE_ATTR_STROKE_MITERLIMIT, viewport));
 
       kind = svg_shape_attr_get_paint (self->shape, SHAPE_ATTR_FILL, &symbolic, &color);
 
@@ -1327,26 +1327,26 @@ shape_editor_update (ShapeEditor *self)
 
       color_editor_set_color (self->fill_paint, &color);
 
-      gtk_drop_down_set_selected (self->fill_rule, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_FILL_RULE));
+      sit_drop_down_set_selected (self->fill_rule, svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_FILL_RULE));
 
       repopulate_attach_to (self);
 
 #if 0
       if (self->shape->gpa.attach.shape == NULL)
-        gtk_drop_down_set_selected (self->attach_to, 0);
+        sit_drop_down_set_selected (self->attach_to, 0);
       else if (to < self->path)
-        gtk_drop_down_set_selected (self->attach_to, to + 1);
+        sit_drop_down_set_selected (self->attach_to, to + 1);
       else
-        gtk_drop_down_set_selected (self->attach_to, to);
+        sit_drop_down_set_selected (self->attach_to, to);
 #endif
 
-      gtk_range_set_value (GTK_RANGE (self->attach_at), self->shape->gpa.attach.pos);
+      sit_range_set_value (SIT_RANGE (self->attach_at), self->shape->gpa.attach.pos);
 
       g_ptr_array_find (self->shape->parent->shapes, self->shape, &idx);
       if (idx + 1 == self->shape->parent->shapes->len)
-        gtk_widget_set_sensitive (GTK_WIDGET (self->move_down), FALSE);
+        sit_widget_set_sensitive (SIT_WIDGET (self->move_down), FALSE);
 
-      gtk_drop_down_set_selected (self->paint_order,
+      sit_drop_down_set_selected (self->paint_order,
                                   svg_shape_attr_get_enum (self->shape, SHAPE_ATTR_PAINT_ORDER));
 
       alpha_editor_set_alpha (self->opacity,
@@ -1371,9 +1371,9 @@ shape_editor_update (ShapeEditor *self)
 
       text = svg_shape_attr_get_transform (self->shape, SHAPE_ATTR_TRANSFORM);
       if (g_strcmp0 (text, "none") == 0)
-        gtk_editable_set_text (GTK_EDITABLE (self->transform), "");
+        sit_editable_set_text (SIT_EDITABLE (self->transform), "");
       else
-        gtk_editable_set_text (GTK_EDITABLE (self->transform), text);
+        sit_editable_set_text (SIT_EDITABLE (self->transform), text);
 
       tf = svg_transform_parse (text);
       populate_transform (self, tf);
@@ -1383,9 +1383,9 @@ shape_editor_update (ShapeEditor *self)
 
       text = svg_shape_attr_get_filter (self->shape, SHAPE_ATTR_FILTER);
       if (g_strcmp0 (text, "none") == 0)
-        gtk_editable_set_text (GTK_EDITABLE (self->filter), "");
+        sit_editable_set_text (SIT_EDITABLE (self->filter), "");
       else
-        gtk_editable_set_text (GTK_EDITABLE (self->filter), text);
+        sit_editable_set_text (SIT_EDITABLE (self->filter), text);
       g_clear_pointer (&text, g_free);
 
       self->updating = FALSE;
@@ -1400,15 +1400,15 @@ shape_editor_update (ShapeEditor *self)
 
 struct _ShapeEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (ShapeEditor, shape_editor, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (ShapeEditor, shape_editor, SIT_TYPE_WIDGET)
 
 static void
 shape_editor_init (ShapeEditor *self)
 {
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 }
 
 static void
@@ -1434,7 +1434,7 @@ shape_editor_get_property (GObject      *object,
 static void
 shape_editor_dispose (GObject *object)
 {
-  gtk_widget_dispose_template (GTK_WIDGET (object), SHAPE_EDITOR_TYPE);
+  sit_widget_dispose_template (SIT_WIDGET (object), SHAPE_EDITOR_TYPE);
 
   G_OBJECT_CLASS (shape_editor_parent_class)->dispose (object);
 }
@@ -1457,7 +1457,7 @@ static void
 shape_editor_class_init (ShapeEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   g_type_ensure (COLOR_EDITOR_TYPE);
   g_type_ensure (alpha_editor_get_type ());
@@ -1476,92 +1476,92 @@ shape_editor_class_init (ShapeEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/shape-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/shape-editor.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, grid);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, shape_dropdown);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, path_editor);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, polyline_box);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_x1);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_y1);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_x2);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_y2);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, circle_cx);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, circle_cy);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, circle_r);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_cx);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_cy);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_rx);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_ry);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_x);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_y);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_width);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_height);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_rx);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, rect_ry);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, id_label);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, origin);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transition_type);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transition_duration);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transition_delay);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transition_easing);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, animation_direction);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, animation_duration);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, animation_segment);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, animation_repeat);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, infty_check);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, animation_easing);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, mini_graph);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, stroke_paint);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, min_width);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_width);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, max_width);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_join);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, line_cap);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, fill_paint);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, fill_rule);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, attach_to);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, attach_at);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, move_down);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, sg);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, paint_order);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, opacity);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, miter_limit);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, clip_path_editor);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transform);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, filter);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, children);
-  gtk_widget_class_bind_template_child (widget_class, ShapeEditor, transform_box);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, grid);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, shape_dropdown);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, path_editor);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, polyline_box);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_x1);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_y1);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_x2);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_y2);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, circle_cx);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, circle_cy);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, circle_r);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_cx);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_cy);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_rx);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, ellipse_ry);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_x);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_y);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_width);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_height);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_rx);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, rect_ry);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, id_label);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, origin);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transition_type);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transition_duration);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transition_delay);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transition_easing);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, animation_direction);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, animation_duration);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, animation_segment);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, animation_repeat);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, infty_check);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, animation_easing);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, mini_graph);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, stroke_paint);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, min_width);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_width);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, max_width);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_join);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, line_cap);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, fill_paint);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, fill_rule);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, attach_to);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, attach_at);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, move_down);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, sg);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, paint_order);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, opacity);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, miter_limit);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, clip_path_editor);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transform);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, filter);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, children);
+  sit_widget_class_bind_template_child (widget_class, ShapeEditor, transform_box);
 
-  gtk_widget_class_bind_template_callback (widget_class, transition_changed);
-  gtk_widget_class_bind_template_callback (widget_class, animation_changed);
-  gtk_widget_class_bind_template_callback (widget_class, origin_changed);
-  gtk_widget_class_bind_template_callback (widget_class, id_changed);
-  gtk_widget_class_bind_template_callback (widget_class, paint_order_changed);
-  gtk_widget_class_bind_template_callback (widget_class, opacity_changed);
-  gtk_widget_class_bind_template_callback (widget_class, stroke_changed);
-  gtk_widget_class_bind_template_callback (widget_class, fill_changed);
-  gtk_widget_class_bind_template_callback (widget_class, attach_changed);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_bool);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_equal);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_unequal);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_one_of_two);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_one_of_three);
-  gtk_widget_class_bind_template_callback (widget_class, bool_and_and);
-  gtk_widget_class_bind_template_callback (widget_class, uint_equal);
-  gtk_widget_class_bind_template_callback (widget_class, duplicate_path);
-  gtk_widget_class_bind_template_callback (widget_class, move_path_down);
-  gtk_widget_class_bind_template_callback (widget_class, delete_path);
-  gtk_widget_class_bind_template_callback (widget_class, shape_changed);
-  gtk_widget_class_bind_template_callback (widget_class, add_row);
-  gtk_widget_class_bind_template_callback (widget_class, delete_row);
-  gtk_widget_class_bind_template_callback (widget_class, transform_changed);
-  gtk_widget_class_bind_template_callback (widget_class, filter_changed);
-  gtk_widget_class_bind_template_callback (widget_class, add_primitive_transform);
-  gtk_widget_class_bind_template_callback (widget_class, path_changed);
-  gtk_widget_class_bind_template_callback (widget_class, clip_path_changed);
+  sit_widget_class_bind_template_callback (widget_class, transition_changed);
+  sit_widget_class_bind_template_callback (widget_class, animation_changed);
+  sit_widget_class_bind_template_callback (widget_class, origin_changed);
+  sit_widget_class_bind_template_callback (widget_class, id_changed);
+  sit_widget_class_bind_template_callback (widget_class, paint_order_changed);
+  sit_widget_class_bind_template_callback (widget_class, opacity_changed);
+  sit_widget_class_bind_template_callback (widget_class, stroke_changed);
+  sit_widget_class_bind_template_callback (widget_class, fill_changed);
+  sit_widget_class_bind_template_callback (widget_class, attach_changed);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_bool);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_equal);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_unequal);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_one_of_two);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_bool_and_uint_one_of_three);
+  sit_widget_class_bind_template_callback (widget_class, bool_and_and);
+  sit_widget_class_bind_template_callback (widget_class, uint_equal);
+  sit_widget_class_bind_template_callback (widget_class, duplicate_path);
+  sit_widget_class_bind_template_callback (widget_class, move_path_down);
+  sit_widget_class_bind_template_callback (widget_class, delete_path);
+  sit_widget_class_bind_template_callback (widget_class, shape_changed);
+  sit_widget_class_bind_template_callback (widget_class, add_row);
+  sit_widget_class_bind_template_callback (widget_class, delete_row);
+  sit_widget_class_bind_template_callback (widget_class, transform_changed);
+  sit_widget_class_bind_template_callback (widget_class, filter_changed);
+  sit_widget_class_bind_template_callback (widget_class, add_primitive_transform);
+  sit_widget_class_bind_template_callback (widget_class, path_changed);
+  sit_widget_class_bind_template_callback (widget_class, clip_path_changed);
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
 }
 
 /* }}} */

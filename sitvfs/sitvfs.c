@@ -1,6 +1,6 @@
 #include "config.h"
 
-#include "gtk/sitringprivate.h"
+#include "sit/sitringprivate.h"
 
 #include <gio/gio.h>
 #include <gio/gfiledescriptorbased.h>

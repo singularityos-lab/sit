@@ -16,26 +16,26 @@
  */
 
 #include <glib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 
 int
 main (int argc, char **argv)
 {
-  GtkSettings  *settings;
+  SitSettings  *settings;
   GParamSpec  **props;
   guint         n_properties;
   guint         i;
   int           max_prop_name_length = 0;
   char         *pattern = NULL;
 
-  gtk_init ();
+  sit_init ();
 
   if (argc > 1)
     pattern = argv[1];
 
-  settings = gtk_settings_get_default ();
+  settings = sit_settings_get_default ();
   props = g_object_class_list_properties (G_OBJECT_GET_CLASS (settings), &n_properties);
 
   for (i = 0; i < n_properties; i ++)

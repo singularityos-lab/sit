@@ -1,30 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <requires lib="gtk" version="4.0"/>
-  <object class="GtkWindow" id="window1">
+  <object class="SitWindow" id="window1">
     <property name="border_width">12</property>
     <property name="title" translatable="1">Office Runner</property>
     <property name="resizable">0</property>
     <property name="window_position">center</property>
     <property name="child">
-      <object class="GtkBox" id="box1">
+      <object class="SitBox" id="box1">
         <property name="margin-start">12</property>
         <property name="margin-end">12</property>
         <property name="margin_bottom">12</property>
         <property name="orientation">vertical</property>
         <property name="spacing">12</property>
         <child>
-          <object class="GtkNotebook" id="notebook1">
+          <object class="SitNotebook" id="notebook1">
             <property name="show_tabs">0</property>
             <property name="show_border">0</property>
             <child>
-              <object class="GtkNotebookPage">
+              <object class="SitNotebookPage">
                 <property name="child">
-                  <object class="GtkGrid" id="grid1">
+                  <object class="SitGrid" id="grid1">
                     <property name="row_spacing">12</property>
                     <property name="column_spacing">12</property>
                     <child>
-                      <object class="GtkImage" id="run_image">
+                      <object class="SitImage" id="run_image">
                         <property name="vexpand">1</property>
                         <layout>
                           <property name="column">0</property>
@@ -33,7 +33,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel" id="label5">
+                      <object class="SitLabel" id="label5">
                         <property name="valign">start</property>
                         <property name="hexpand">1</property>
                         <property name="xalign">0</property>
@@ -48,7 +48,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel" id="label7">
+                      <object class="SitLabel" id="label7">
                         <property name="label" translatable="1">Rules</property>
                         <attributes>
                           <attribute name="scale" value="2"></attribute>
@@ -65,21 +65,21 @@
                   </object>
                 </property>
                 <property name="tab">
-                  <object class="GtkLabel" id="label1">
+                  <object class="SitLabel" id="label1">
                     <property name="label" translatable="0">page 1</property>
                   </object>
                 </property>
               </object>
             </child>
             <child>
-              <object class="GtkNotebookPage">
+              <object class="SitNotebookPage">
                 <property name="position">1</property>
                 <property name="child">
-                  <object class="GtkGrid" id="grid2">
+                  <object class="SitGrid" id="grid2">
                     <property name="row_spacing">12</property>
                     <property name="column_spacing">12</property>
                     <child>
-                      <object class="GtkImage" id="time_image">
+                      <object class="SitImage" id="time_image">
                         <property name="vexpand">1</property>
                         <layout>
                           <property name="column">1</property>
@@ -88,7 +88,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel" id="time_label">
+                      <object class="SitLabel" id="time_label">
                         <property name="hexpand">1</property>
                         <property name="vexpand">1</property>
                         <property name="label" translatable="0">00:00.00</property>
@@ -105,22 +105,22 @@
                   </object>
                 </property>
                 <property name="tab">
-                  <object class="GtkLabel" id="label2">
+                  <object class="SitLabel" id="label2">
                     <property name="label" translatable="0">page 2</property>
                   </object>
                 </property>
               </object>
             </child>
             <child>
-              <object class="GtkNotebookPage">
+              <object class="SitNotebookPage">
                 <property name="position">2</property>
                 <property name="child">
-                  <object class="GtkGrid" id="grid3">
+                  <object class="SitGrid" id="grid3">
                     <property name="hexpand">1</property>
                     <property name="row_spacing">12</property>
                     <property name="column_spacing">12</property>
                     <child>
-                      <object class="GtkImage" id="trophy_image">
+                      <object class="SitImage" id="trophy_image">
                         <layout>
                           <property name="column">0</property>
                           <property name="row">0</property>
@@ -128,7 +128,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkBox" id="box2">
+                      <object class="SitBox" id="box2">
                         <property name="valign">center</property>
                         <property name="orientation">vertical</property>
                         <layout>
@@ -136,7 +136,7 @@
                           <property name="row">0</property>
                         </layout>
                         <child>
-                          <object class="GtkLabel" id="result_label">
+                          <object class="SitLabel" id="result_label">
                             <property name="valign">start</property>
                             <property name="xalign">0</property>
                             <property name="label" translatable="0">Silver Trophy!</property>
@@ -151,7 +151,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="current_time_label">
+                          <object class="SitLabel" id="current_time_label">
                             <property name="valign">start</property>
                             <property name="xalign">0</property>
                             <property name="label" translatable="0">You managed to finish the route with the 2nd best time ever, &lt;b&gt;48.15 seconds!&lt;/b&gt;	</property>
@@ -160,7 +160,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="better_time_label">
+                          <object class="SitLabel" id="better_time_label">
                             <property name="valign">start</property>
                             <property name="xalign">0</property>
                             <property name="label" translatable="0">Only &lt;b&gt;3.75 seconds&lt;/b&gt; separate you from the gold trophy!</property>
@@ -173,7 +173,7 @@
                   </object>
                 </property>
                 <property name="tab">
-                  <object class="GtkLabel" id="label3">
+                  <object class="SitLabel" id="label3">
                     <property name="label" translatable="0">page 3</property>
                   </object>
                 </property>
@@ -182,13 +182,13 @@
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="run_button">
+          <object class="SitButton" id="run_button">
             <property name="receives_default">1</property>
             <property name="hexpand">1</property>
             <property name="vexpand">1</property>
             <property name="use_action_appearance">False</property>
             <child>
-              <object class="GtkLabel" id="run_button_label">
+              <object class="SitLabel" id="run_button_label">
                 <property name="label" translatable="1">Run!</property>
                 <attributes>
                   <attribute name="scale" value="3"></attribute>

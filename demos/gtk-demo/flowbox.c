@@ -1,18 +1,18 @@
 /* Flow Box
  *
- * GtkFlowBox allows flexible and responsive grids which reflow
+ * SitFlowBox allows flexible and responsive grids which reflow
  * as needed and support sorting and filtering. The children of
- * a GtkFlowBox are regular widgets
+ * a SitFlowBox are regular widgets
  *
  * The dataset used here has 665 colors.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <stdlib.h>
 #include <string.h>
 
 static void
-draw_color (GtkDrawingArea *drawingarea,
+draw_color (SitDrawingArea *drawingarea,
             cairo_t        *cr,
             int             width,
             int             height,
@@ -28,26 +28,26 @@ draw_color (GtkDrawingArea *drawingarea,
     }
 }
 
-static GtkWidget *
+static SitWidget *
 color_swatch_new (const char *color)
 {
-  GtkWidget *button, *area;
+  SitWidget *button, *area;
 
-  button = gtk_button_new ();
-  area = gtk_drawing_area_new ();
-  gtk_drawing_area_set_content_width (GTK_DRAWING_AREA (area), 24);
-  gtk_drawing_area_set_content_height (GTK_DRAWING_AREA (area), 24);
-  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (area), draw_color, (gpointer) color, NULL);
-  gtk_button_set_child (GTK_BUTTON (button), area);
+  button = sit_button_new ();
+  area = sit_drawing_area_new ();
+  sit_drawing_area_set_content_width (SIT_DRAWING_AREA (area), 24);
+  sit_drawing_area_set_content_height (SIT_DRAWING_AREA (area), 24);
+  sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (area), draw_color, (gpointer) color, NULL);
+  sit_button_set_child (SIT_BUTTON (button), area);
 
   return button;
 }
 
-GtkWidget *
-do_flowbox (GtkWidget *do_widget)
+SitWidget *
+do_flowbox (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
-  GtkWidget *scrolled, *flowbox;
+  static SitWidget *window = NULL;
+  SitWidget *scrolled, *flowbox;
   const char *colors[] = {
     "AliceBlue",
     "AntiqueWhite",
@@ -720,31 +720,31 @@ do_flowbox (GtkWidget *do_widget)
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Flow Box");
-      gtk_window_set_default_size (GTK_WINDOW (window), 400, 600);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Flow Box");
+      sit_window_set_default_size (SIT_WINDOW (window), 400, 600);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      scrolled = gtk_scrolled_window_new ();
-      gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolled), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-      flowbox = gtk_flow_box_new ();
-      gtk_widget_set_valign (flowbox, GTK_ALIGN_START);
-      gtk_flow_box_set_max_children_per_line (GTK_FLOW_BOX (flowbox), 30);
-      gtk_flow_box_set_selection_mode (GTK_FLOW_BOX (flowbox), GTK_SELECTION_NONE);
+      scrolled = sit_scrolled_window_new ();
+      sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolled), SIT_POLICY_NEVER, SIT_POLICY_AUTOMATIC);
+      flowbox = sit_flow_box_new ();
+      sit_widget_set_valign (flowbox, SIT_ALIGN_START);
+      sit_flow_box_set_max_children_per_line (SIT_FLOW_BOX (flowbox), 30);
+      sit_flow_box_set_selection_mode (SIT_FLOW_BOX (flowbox), SIT_SELECTION_NONE);
 
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolled), flowbox);
-      gtk_window_set_child (GTK_WINDOW (window), scrolled);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolled), flowbox);
+      sit_window_set_child (SIT_WINDOW (window), scrolled);
 
       for (i = 0; colors[i]; i++)
-        gtk_flow_box_insert (GTK_FLOW_BOX (flowbox), color_swatch_new (colors[i]), -1);
+        sit_flow_box_insert (SIT_FLOW_BOX (flowbox), color_swatch_new (colors[i]), -1);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

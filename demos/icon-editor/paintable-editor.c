@@ -29,30 +29,30 @@ static void paintable_editor_set_initial_state (PaintableEditor *self,
 
 struct _PaintableEditor
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   PathPaintable *paintable;
   unsigned int state;
 
-  GtkScrolledWindow *swin;
-  GtkEntry *author;
-  GtkEntry *license;
-  GtkEntry *description;
-  GtkEntry *keywords;
-  GtkEntry *width;
-  GtkEntry *height;
-  GtkLabel *compat;
-  GtkLabel *summary1;
-  GtkLabel *summary2;
-  GtkSpinButton *initial_state;
-  GtkImage *icon_image;
+  SitScrolledWindow *swin;
+  SitEntry *author;
+  SitEntry *license;
+  SitEntry *description;
+  SitEntry *keywords;
+  SitEntry *width;
+  SitEntry *height;
+  SitLabel *compat;
+  SitLabel *summary1;
+  SitLabel *summary2;
+  SitSpinButton *initial_state;
+  SitImage *icon_image;
 
-  GtkBox *path_elts;
+  SitBox *path_elts;
 };
 
 struct _PaintableEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 enum
@@ -64,17 +64,17 @@ enum
 
 static GParamSpec *properties[NUM_PROPERTIES];
 
-G_DEFINE_TYPE (PaintableEditor, paintable_editor, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (PaintableEditor, paintable_editor, SIT_TYPE_WIDGET)
 
 /* {{{ Utilities, callbacks */
 
 static void
 clear_shape_editors (PaintableEditor *self)
 {
-  GtkWidget *child;
+  SitWidget *child;
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (self->path_elts))) != NULL)
-    gtk_box_remove (self->path_elts, child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (self->path_elts))) != NULL)
+    sit_box_remove (self->path_elts, child);
 }
 
 static void
@@ -84,8 +84,8 @@ append_shape_editor (PaintableEditor *self,
   ShapeEditor *pe;
 
   pe = shape_editor_new (self->paintable, shape);
-  gtk_box_append (self->path_elts, GTK_WIDGET (pe));
-  gtk_box_append (self->path_elts, gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
+  sit_box_append (self->path_elts, SIT_WIDGET (pe));
+  sit_box_append (self->path_elts, sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
 }
 
 static void
@@ -93,7 +93,7 @@ create_shape_editors (PaintableEditor *self)
 {
   Shape *content;
 
-  gtk_box_append (self->path_elts, gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
+  sit_box_append (self->path_elts, sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
 
   content = path_paintable_get_content (self->paintable);
   for (unsigned int i = 0; i < content->shapes->len; i++)
@@ -114,9 +114,9 @@ update_size (PaintableEditor *self)
   g_autofree char *text = NULL;
 
   text = g_strdup_printf ("%g", path_paintable_get_width (self->paintable));
-  gtk_editable_set_text (GTK_EDITABLE (self->width), text);
+  sit_editable_set_text (SIT_EDITABLE (self->width), text);
   g_set_str (&text, g_strdup_printf ("%g", path_paintable_get_height (self->paintable)));
-  gtk_editable_set_text (GTK_EDITABLE (self->height), text);
+  sit_editable_set_text (SIT_EDITABLE (self->height), text);
 }
 
 static void
@@ -149,13 +149,13 @@ update_summary (PaintableEditor *self)
           summary2 = g_strdup_printf ("%" G_GSIZE_FORMAT " path elements, %u in current state", path_paintable_get_n_paths (self->paintable), n);
         }
 
-      gtk_label_set_label (self->summary1, summary1);
-      gtk_label_set_label (self->summary2, summary2);
+      sit_label_set_label (self->summary1, summary1);
+      sit_label_set_label (self->summary2, summary2);
     }
   else
     {
-      gtk_label_set_label (self->summary1, "");
-      gtk_label_set_label (self->summary2, "");
+      sit_label_set_label (self->summary1, "");
+      sit_label_set_label (self->summary2, "");
     }
 }
 
@@ -164,14 +164,14 @@ update_compat (PaintableEditor *self)
 {
   switch (path_paintable_get_compatibility (self->paintable))
     {
-    case GTK_4_0:
-      gtk_label_set_label (self->compat, "GTK 4.0");
+    case SIT_4_0:
+      sit_label_set_label (self->compat, "GTK 4.0");
       break;
-    case GTK_4_20:
-      gtk_label_set_label (self->compat, "GTK 4.20");
+    case SIT_4_20:
+      sit_label_set_label (self->compat, "GTK 4.20");
       break;
-    case GTK_4_22:
-      gtk_label_set_label (self->compat, "GTK 4.22");
+    case SIT_4_22:
+      sit_label_set_label (self->compat, "GTK 4.22");
       break;
     default:
       g_assert_not_reached ();
@@ -183,7 +183,7 @@ update_icon_paintable (PaintableEditor *self)
 {
   GdkPaintable *paintable = GDK_PAINTABLE (path_paintable_get_icon_paintable (self->paintable));
 
-  gtk_image_set_from_paintable (self->icon_image, paintable);
+  sit_image_set_from_paintable (self->icon_image, paintable);
 
   g_object_unref (paintable);
 }
@@ -214,9 +214,9 @@ size_changed (PaintableEditor *self)
   double width, height;
   int res;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (self->width));
+  text = sit_editable_get_text (SIT_EDITABLE (self->width));
   res = sscanf (text, "%lf", &width);
-  text = gtk_editable_get_text (GTK_EDITABLE (self->height));
+  text = sit_editable_get_text (SIT_EDITABLE (self->height));
   res += sscanf (text, "%lf", &height);
   if (res == 2 && width > 0 && height > 0)
     path_paintable_set_size (self->paintable, width, height);
@@ -225,28 +225,28 @@ size_changed (PaintableEditor *self)
 static void
 author_changed (PaintableEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->author));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->author));
   path_paintable_set_author (self->paintable, text);
 }
 
 static void
 license_changed (PaintableEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->license));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->license));
   path_paintable_set_license (self->paintable, text);
 }
 
 static void
 description_changed (PaintableEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->description));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->description));
   path_paintable_set_description (self->paintable, text);
 }
 
 static void
 keywords_changed (PaintableEditor *self)
 {
-  const char *text = gtk_editable_get_text (GTK_EDITABLE (self->keywords));
+  const char *text = sit_editable_get_text (SIT_EDITABLE (self->keywords));
   path_paintable_set_keywords (self->paintable, text);
 }
 
@@ -256,7 +256,7 @@ keywords_changed (PaintableEditor *self)
 static void
 paintable_editor_init (PaintableEditor *self)
 {
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 }
 
 static void
@@ -319,7 +319,7 @@ paintable_editor_dispose (GObject *object)
 
   clear_shape_editors (self);
 
-  gtk_widget_dispose_template (GTK_WIDGET (object), PAINTABLE_EDITOR_TYPE);
+  sit_widget_dispose_template (SIT_WIDGET (object), PAINTABLE_EDITOR_TYPE);
 
   G_OBJECT_CLASS (paintable_editor_parent_class)->dispose (object);
 }
@@ -334,7 +334,7 @@ static void
 paintable_editor_class_init (PaintableEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   g_type_ensure (SHAPE_EDITOR_TYPE);
 
@@ -355,31 +355,31 @@ paintable_editor_class_init (PaintableEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class,
+  sit_widget_class_set_template_from_resource (widget_class,
                                                "/org/gtk/Shaper/paintable-editor.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, swin);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, author);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, license);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, description);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, keywords);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, width);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, height);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, compat);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, summary1);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, summary2);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, initial_state);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, icon_image);
-  gtk_widget_class_bind_template_child (widget_class, PaintableEditor, path_elts);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, swin);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, author);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, license);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, description);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, keywords);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, width);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, height);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, compat);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, summary1);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, summary2);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, initial_state);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, icon_image);
+  sit_widget_class_bind_template_child (widget_class, PaintableEditor, path_elts);
 
-  gtk_widget_class_bind_template_callback (widget_class, size_changed);
-  gtk_widget_class_bind_template_callback (widget_class, author_changed);
-  gtk_widget_class_bind_template_callback (widget_class, license_changed);
-  gtk_widget_class_bind_template_callback (widget_class, description_changed);
-  gtk_widget_class_bind_template_callback (widget_class, keywords_changed);
+  sit_widget_class_bind_template_callback (widget_class, size_changed);
+  sit_widget_class_bind_template_callback (widget_class, author_changed);
+  sit_widget_class_bind_template_callback (widget_class, license_changed);
+  sit_widget_class_bind_template_callback (widget_class, description_changed);
+  sit_widget_class_bind_template_callback (widget_class, keywords_changed);
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
-  gtk_widget_class_set_css_name (widget_class, "PaintableEditor");
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
+  sit_widget_class_set_css_name (widget_class, "PaintableEditor");
 }
 
 /* }}} */
@@ -426,17 +426,17 @@ paintable_editor_set_paintable (PaintableEditor *self,
       const char *text;
 
       text = path_paintable_get_author (paintable);
-      gtk_editable_set_text (GTK_EDITABLE (self->author), text ? text : "");
+      sit_editable_set_text (SIT_EDITABLE (self->author), text ? text : "");
       text = path_paintable_get_license (paintable);
-      gtk_editable_set_text (GTK_EDITABLE (self->license), text ? text : "");
+      sit_editable_set_text (SIT_EDITABLE (self->license), text ? text : "");
       text = path_paintable_get_description (paintable);
-      gtk_editable_set_text (GTK_EDITABLE (self->description), text ? text : "");
+      sit_editable_set_text (SIT_EDITABLE (self->description), text ? text : "");
       text = path_paintable_get_keywords (paintable);
-      gtk_editable_set_text (GTK_EDITABLE (self->keywords), text ? text : "");
+      sit_editable_set_text (SIT_EDITABLE (self->keywords), text ? text : "");
       width = g_strdup_printf ("%g", path_paintable_get_width (paintable));
-      gtk_editable_set_text (GTK_EDITABLE (self->width), width);
+      sit_editable_set_text (SIT_EDITABLE (self->width), width);
       height = g_strdup_printf ("%g", path_paintable_get_height (paintable));
-      gtk_editable_set_text (GTK_EDITABLE (self->height), height);
+      sit_editable_set_text (SIT_EDITABLE (self->height), height);
 
       g_signal_connect_swapped (paintable, "paths-changed",
                                 G_CALLBACK (paths_changed), self);

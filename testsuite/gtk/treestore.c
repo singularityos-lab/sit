@@ -1,4 +1,4 @@
-/* Extensive GtkTreeStore tests.
+/* Extensive SitTreeStore tests.
  * Copyright (C) 2007  Imendio AB
  * Authors: Kristian Rietveld  <kris@imendio.com>
  *
@@ -19,7 +19,7 @@
 /* To do:
  *  - All the to do items from liststore.c, plus:
  *  - Finish up the insertion tests; things aren't as nicely refactored
- *    here as in GtkListStore, so we need to check for corner cases on
+ *    here as in SitListStore, so we need to check for corner cases on
  *    all insertion functions separately.
  *  - We only test in the root level, we also need all tests "duplicated"
  *    for child levels.
@@ -28,11 +28,11 @@
 
 #include "treemodel.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static inline gboolean
-iters_equal (GtkTreeIter *a,
-	     GtkTreeIter *b)
+iters_equal (SitTreeIter *a,
+	     SitTreeIter *b)
 {
   if (a->stamp != b->stamp)
     return FALSE;
@@ -40,27 +40,27 @@ iters_equal (GtkTreeIter *a,
   if (a->user_data != b->user_data)
     return FALSE;
 
-  /* user_data2 and user_data3 are not used in GtkTreeStore */
+  /* user_data2 and user_data3 are not used in SitTreeStore */
 
   return TRUE;
 }
 
 static gboolean
-iter_position (GtkTreeStore *store,
-	       GtkTreeIter  *iter,
+iter_position (SitTreeStore *store,
+	       SitTreeIter  *iter,
 	       int           n)
 {
   gboolean ret = TRUE;
-  GtkTreePath *path;
+  SitTreePath *path;
 
-  path = gtk_tree_model_get_path (GTK_TREE_MODEL (store), iter);
+  path = sit_tree_model_get_path (SIT_TREE_MODEL (store), iter);
   if (!path)
     return FALSE;
 
-  if (gtk_tree_path_get_indices (path)[0] != n)
+  if (sit_tree_path_get_indices (path)[0] != n)
     ret = FALSE;
 
-  gtk_tree_path_free (path);
+  sit_tree_path_free (path);
 
   return ret;
 }
@@ -70,8 +70,8 @@ iter_position (GtkTreeStore *store,
  */
 typedef struct
 {
-  GtkTreeIter iter[5];
-  GtkTreeStore *store;
+  SitTreeIter iter[5];
+  SitTreeStore *store;
 } TreeStore;
 
 static void
@@ -80,12 +80,12 @@ tree_store_setup (TreeStore     *fixture,
 {
   int i;
 
-  fixture->store = gtk_tree_store_new (1, G_TYPE_INT);
+  fixture->store = sit_tree_store_new (1, G_TYPE_INT);
 
   for (i = 0; i < 5; i++)
     {
-      gtk_tree_store_insert (fixture->store, &fixture->iter[i], NULL, i);
-      gtk_tree_store_set (fixture->store, &fixture->iter[i], 0, i, -1);
+      sit_tree_store_insert (fixture->store, &fixture->iter[i], NULL, i);
+      sit_tree_store_set (fixture->store, &fixture->iter[i], 0, i, -1);
     }
 }
 
@@ -106,17 +106,17 @@ check_model (TreeStore *fixture,
 	     int        skip)
 {
   int i;
-  GtkTreePath *path;
+  SitTreePath *path;
 
-  path = gtk_tree_path_new ();
-  gtk_tree_path_down (path);
+  path = sit_tree_path_new ();
+  sit_tree_path_down (path);
 
   /* Check validity of the model and validity of the iters-persistent
    * claim.
    */
   for (i = 0; i < 5; i++)
     {
-      GtkTreeIter iter;
+      SitTreeIter iter;
 
       if (i == skip)
 	continue;
@@ -125,59 +125,59 @@ check_model (TreeStore *fixture,
        * at i.
        */
 
-      gtk_tree_model_get_iter (GTK_TREE_MODEL (fixture->store),
+      sit_tree_model_get_iter (SIT_TREE_MODEL (fixture->store),
 			       &iter, path);
 
-      g_assert_true (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+      g_assert_true (sit_tree_store_iter_is_valid (fixture->store, &iter));
       g_assert_true (iters_equal (&iter, &fixture->iter[new_order[i]]));
 
-      gtk_tree_path_next (path);
+      sit_tree_path_next (path);
     }
 
-  gtk_tree_path_free (path);
+  sit_tree_path_free (path);
 }
 
 /* insertion */
 static void
 tree_store_test_insert_high_values (void)
 {
-  GtkTreeIter iter, iter2;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_insert (store, &iter, NULL, 1234);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 1);
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  sit_tree_store_insert (store, &iter, NULL, 1234);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 1);
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  gtk_tree_store_insert (store, &iter2, NULL, 765);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter2));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 2);
+  sit_tree_store_insert (store, &iter2, NULL, 765);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter2));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 2);
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -185,43 +185,43 @@ tree_store_test_insert_high_values (void)
 static void
 tree_store_test_append (void)
 {
-  GtkTreeIter iter, iter2;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_append (store, &iter, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 1);
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  sit_tree_store_append (store, &iter, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 1);
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  gtk_tree_store_append (store, &iter2, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter2));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 2);
+  sit_tree_store_append (store, &iter2, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter2));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 2);
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -229,43 +229,43 @@ tree_store_test_append (void)
 static void
 tree_store_test_prepend (void)
 {
-  GtkTreeIter iter, iter2;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_prepend (store, &iter, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 1);
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  sit_tree_store_prepend (store, &iter, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 1);
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  gtk_tree_store_prepend (store, &iter2, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter2));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 2);
+  sit_tree_store_prepend (store, &iter2, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter2));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 2);
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 1));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -273,50 +273,50 @@ tree_store_test_prepend (void)
 static void
 tree_store_test_insert_after (void)
 {
-  GtkTreeIter iter, iter2, iter3;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2, iter3;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_append (store, &iter, NULL);
-  gtk_tree_store_append (store, &iter2, NULL);
+  sit_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter2, NULL);
 
-  gtk_tree_store_insert_after (store, &iter3, NULL, &iter);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter3));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 3);
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  sit_tree_store_insert_after (store, &iter3, NULL, &iter);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter3));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 3);
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter3, 1));
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 1));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 2));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 2));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 2));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 2));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter3, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -324,42 +324,42 @@ tree_store_test_insert_after (void)
 static void
 tree_store_test_insert_after_NULL (void)
 {
-  GtkTreeIter iter, iter2;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter, NULL);
 
   /* move_after NULL is basically a prepend */
-  gtk_tree_store_insert_after (store, &iter2, NULL, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter2));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 2);
+  sit_tree_store_insert_after (store, &iter2, NULL, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter2));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 2);
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 1));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 0));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 0));
   g_assert_true (iters_equal (&iter2, &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -367,53 +367,53 @@ tree_store_test_insert_after_NULL (void)
 static void
 tree_store_test_insert_before (void)
 {
-  GtkTreeIter iter, iter2, iter3;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2, iter3;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_append (store, &iter, NULL);
-  gtk_tree_store_append (store, &iter2, NULL);
+  sit_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter2, NULL);
 
-  gtk_tree_store_insert_before (store, &iter3, NULL, &iter2);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter3));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 3);
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  sit_tree_store_insert_before (store, &iter3, NULL, &iter2);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter3));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 3);
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter3, 1));
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 1));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter_copy, 2));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter3, &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 2));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 2));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 2));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter3, &iter_copy));
   g_assert_true (iter_position (store, &iter3, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -421,39 +421,39 @@ tree_store_test_insert_before (void)
 static void
 tree_store_test_insert_before_NULL (void)
 {
-  GtkTreeIter iter, iter2;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter, iter2;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
-  gtk_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter, NULL);
 
   /* move_before NULL is basically an append */
-  gtk_tree_store_insert_before (store, &iter2, NULL, NULL);
-  g_assert_true (gtk_tree_store_iter_is_valid (store, &iter2));
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (store), NULL), ==, 2);
+  sit_tree_store_insert_before (store, &iter2, NULL, NULL);
+  g_assert_true (sit_tree_store_iter_is_valid (store, &iter2));
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (store), NULL), ==, 2);
 
   /* Walk over the model */
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter_copy));
 
-  g_assert_true (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (store), &iter_copy, NULL, 1));
+  g_assert_true (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (store), &iter_copy, NULL, 1));
   g_assert_true (iters_equal (&iter2, &iter_copy));
   g_assert_true (iter_position (store, &iter2, 1));
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
   g_assert_true (iters_equal (&iter, &iter_copy));
   g_assert_true (iter_position (store, &iter, 0));
 
-  g_assert_false (gtk_tree_model_iter_previous (GTK_TREE_MODEL (store), &iter_copy));
+  g_assert_false (sit_tree_model_iter_previous (SIT_TREE_MODEL (store), &iter_copy));
 
   g_object_unref (store);
 }
@@ -462,17 +462,17 @@ tree_store_test_insert_before_NULL (void)
 static void
 tree_store_set_gvalue_to_transform (void)
 {
-  GtkTreeStore *store;
-  GtkTreeIter iter;
+  SitTreeStore *store;
+  SitTreeIter iter;
   GValue value = G_VALUE_INIT;
 
   /* https://bugzilla.gnome.org/show_bug.cgi?id=677649 */
-  store = gtk_tree_store_new (1, G_TYPE_LONG);
-  gtk_tree_store_append (store, &iter, NULL);
+  store = sit_tree_store_new (1, G_TYPE_LONG);
+  sit_tree_store_append (store, &iter, NULL);
 
   g_value_init (&value, G_TYPE_INT);
   g_value_set_int (&value, 42);
-  gtk_tree_store_set_value (store, &iter, 0, &value);
+  sit_tree_store_set_value (store, &iter, 0, &value);
 }
 
 /* removal */
@@ -481,16 +481,16 @@ tree_store_test_remove_begin (TreeStore     *fixture,
 			      gconstpointer  user_data)
 {
   int new_order[5] = { -1, 1, 2, 3, 4 };
-  GtkTreePath *path;
-  GtkTreeIter iter;
+  SitTreePath *path;
+  SitTreeIter iter;
 
   /* Remove node at 0 */
-  path = gtk_tree_path_new_from_indices (0, -1);
-  gtk_tree_model_get_iter (GTK_TREE_MODEL (fixture->store), &iter, path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_from_indices (0, -1);
+  sit_tree_model_get_iter (SIT_TREE_MODEL (fixture->store), &iter, path);
+  sit_tree_path_free (path);
 
-  g_assert_true (gtk_tree_store_remove (fixture->store, &iter) == TRUE);
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &fixture->iter[0]));
+  g_assert_true (sit_tree_store_remove (fixture->store, &iter) == TRUE);
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &fixture->iter[0]));
   g_assert_true (iters_equal (&iter, &fixture->iter[1]));
 
   check_model (fixture, new_order, 0);
@@ -501,16 +501,16 @@ tree_store_test_remove_middle (TreeStore     *fixture,
 			       gconstpointer  user_data)
 {
   int new_order[5] = { 0, 1, -1, 3, 4 };
-  GtkTreePath *path;
-  GtkTreeIter iter;
+  SitTreePath *path;
+  SitTreeIter iter;
 
   /* Remove node at 2 */
-  path = gtk_tree_path_new_from_indices (2, -1);
-  gtk_tree_model_get_iter (GTK_TREE_MODEL (fixture->store), &iter, path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_from_indices (2, -1);
+  sit_tree_model_get_iter (SIT_TREE_MODEL (fixture->store), &iter, path);
+  sit_tree_path_free (path);
 
-  g_assert_true (gtk_tree_store_remove (fixture->store, &iter));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &fixture->iter[2]));
+  g_assert_true (sit_tree_store_remove (fixture->store, &iter));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &fixture->iter[2]));
   g_assert_true (iters_equal (&iter, &fixture->iter[3]));
 
   check_model (fixture, new_order, 2);
@@ -521,16 +521,16 @@ tree_store_test_remove_end (TreeStore     *fixture,
 			    gconstpointer  user_data)
 {
   int new_order[5] = { 0, 1, 2, 3, -1 };
-  GtkTreePath *path;
-  GtkTreeIter iter;
+  SitTreePath *path;
+  SitTreeIter iter;
 
   /* Remove node at 4 */
-  path = gtk_tree_path_new_from_indices (4, -1);
-  gtk_tree_model_get_iter (GTK_TREE_MODEL (fixture->store), &iter, path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_from_indices (4, -1);
+  sit_tree_model_get_iter (SIT_TREE_MODEL (fixture->store), &iter, path);
+  sit_tree_path_free (path);
 
-  g_assert_false (gtk_tree_store_remove (fixture->store, &iter));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &fixture->iter[4]));
+  g_assert_false (sit_tree_store_remove (fixture->store, &iter));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &fixture->iter[4]));
 
   check_model (fixture, new_order, 4);
 }
@@ -541,12 +541,12 @@ tree_store_test_clear (TreeStore     *fixture,
 {
   int i;
 
-  gtk_tree_store_clear (fixture->store);
+  sit_tree_store_clear (fixture->store);
 
-  g_assert_cmpint (gtk_tree_model_iter_n_children (GTK_TREE_MODEL (fixture->store), NULL), ==, 0);
+  g_assert_cmpint (sit_tree_model_iter_n_children (SIT_TREE_MODEL (fixture->store), NULL), ==, 0);
 
   for (i = 0; i < 5; i++)
-    g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &fixture->iter[i]));
+    g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &fixture->iter[i]));
 }
 
 /* reorder */
@@ -557,7 +557,7 @@ tree_store_test_reorder (TreeStore     *fixture,
 {
   int new_order[5] = { 4, 1, 0, 2, 3 };
 
-  gtk_tree_store_reorder (fixture->store, NULL, new_order);
+  sit_tree_store_reorder (fixture->store, NULL, new_order);
   check_model (fixture, new_order, -1);
 }
 
@@ -570,13 +570,13 @@ tree_store_test_swap_begin (TreeStore     *fixture,
   /* We swap nodes 0 and 1 at the beginning */
   int new_order[5] = { 1, 0, 2, 3, 4 };
 
-  GtkTreeIter iter_a;
-  GtkTreeIter iter_b;
+  SitTreeIter iter_a;
+  SitTreeIter iter_b;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_a, "0"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_b, "1"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_a, "0"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_b, "1"));
 
-  gtk_tree_store_swap (fixture->store, &iter_a, &iter_b);
+  sit_tree_store_swap (fixture->store, &iter_a, &iter_b);
   check_model (fixture, new_order, -1);
 }
 
@@ -587,13 +587,13 @@ tree_store_test_swap_middle_next (TreeStore     *fixture,
   /* We swap nodes 2 and 3 in the middle that are next to each other */
   int new_order[5] = { 0, 1, 3, 2, 4 };
 
-  GtkTreeIter iter_a;
-  GtkTreeIter iter_b;
+  SitTreeIter iter_a;
+  SitTreeIter iter_b;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_a, "2"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_b, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_a, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_b, "3"));
 
-  gtk_tree_store_swap (fixture->store, &iter_a, &iter_b);
+  sit_tree_store_swap (fixture->store, &iter_a, &iter_b);
   check_model (fixture, new_order, -1);
 }
 
@@ -604,13 +604,13 @@ tree_store_test_swap_middle_apart (TreeStore     *fixture,
   /* We swap nodes 1 and 3 in the middle that are apart from each other */
   int new_order[5] = { 0, 3, 2, 1, 4 };
 
-  GtkTreeIter iter_a;
-  GtkTreeIter iter_b;
+  SitTreeIter iter_a;
+  SitTreeIter iter_b;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_a, "1"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_b, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_a, "1"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_b, "3"));
 
-  gtk_tree_store_swap (fixture->store, &iter_a, &iter_b);
+  sit_tree_store_swap (fixture->store, &iter_a, &iter_b);
   check_model (fixture, new_order, -1);
 }
 
@@ -621,35 +621,35 @@ tree_store_test_swap_end (TreeStore     *fixture,
   /* We swap nodes 3 and 4 at the end */
   int new_order[5] = { 0, 1, 2, 4, 3 };
 
-  GtkTreeIter iter_a;
-  GtkTreeIter iter_b;
+  SitTreeIter iter_a;
+  SitTreeIter iter_b;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_a, "3"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter_b, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_a, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter_b, "4"));
 
-  gtk_tree_store_swap (fixture->store, &iter_a, &iter_b);
+  sit_tree_store_swap (fixture->store, &iter_a, &iter_b);
   check_model (fixture, new_order, -1);
 }
 
 static void
 tree_store_test_swap_single (void)
 {
-  GtkTreeIter iter;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
   /* Check if swap on a store with a single node does not corrupt
    * the store.
    */
 
-  gtk_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter, NULL);
   iter_copy = iter;
 
-  gtk_tree_store_swap (store, &iter, &iter);
+  sit_tree_store_swap (store, &iter, &iter);
   g_assert_true (iters_equal (&iter, &iter_copy));
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
   g_assert_true (iters_equal (&iter, &iter_copy));
 
   g_object_unref (store);
@@ -664,13 +664,13 @@ tree_store_test_move_after_from_start (TreeStore     *fixture,
   /* We move node 0 after 2 */
   int new_order[5] = { 1, 2, 0, 3, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "0"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "0"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "2"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -681,13 +681,13 @@ tree_store_test_move_after_next (TreeStore     *fixture,
   /* We move node 2 after 3 */
   int new_order[5] = { 0, 1, 3, 2, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "2"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "3"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -698,13 +698,13 @@ tree_store_test_move_after_apart (TreeStore     *fixture,
   /* We move node 1 after 3 */
   int new_order[5] = { 0, 2, 3, 1, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "1"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "1"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "3"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -715,13 +715,13 @@ tree_store_test_move_after_end (TreeStore     *fixture,
   /* We move node 2 after 4 */
   int new_order[5] = { 0, 1, 3, 4, 2 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "2"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "4"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -732,13 +732,13 @@ tree_store_test_move_after_from_end (TreeStore     *fixture,
   /* We move node 4 after 1 */
   int new_order[5] = { 0, 1, 4, 2, 3 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "4"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "1"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "1"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -751,13 +751,13 @@ tree_store_test_move_after_change_ends (TreeStore     *fixture,
    */
   int new_order[5] = { 1, 2, 3, 4, 0 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "0"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "0"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "4"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, &position);
+  sit_tree_store_move_after (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -768,38 +768,38 @@ tree_store_test_move_after_NULL (TreeStore     *fixture,
   /* We move node 2, NULL should prepend */
   int new_order[5] = { 2, 0, 1, 3, 4 };
 
-  GtkTreeIter iter;
+  SitTreeIter iter;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "2"));
 
-  gtk_tree_store_move_after (fixture->store, &iter, NULL);
+  sit_tree_store_move_after (fixture->store, &iter, NULL);
   check_model (fixture, new_order, -1);
 }
 
 static void
 tree_store_test_move_after_single (void)
 {
-  GtkTreeIter iter;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
   /* Check if move-after on a store with a single node does not corrupt
    * the store.
    */
 
-  gtk_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter, NULL);
   iter_copy = iter;
 
-  gtk_tree_store_move_after (store, &iter, NULL);
+  sit_tree_store_move_after (store, &iter, NULL);
   g_assert_true (iters_equal (&iter, &iter_copy));
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
   g_assert_true (iters_equal (&iter, &iter_copy));
 
-  gtk_tree_store_move_after (store, &iter, &iter);
+  sit_tree_store_move_after (store, &iter, &iter);
   g_assert_true (iters_equal (&iter, &iter_copy));
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
   g_assert_true (iters_equal (&iter, &iter_copy));
 
   g_object_unref (store);
@@ -814,13 +814,13 @@ tree_store_test_move_before_next (TreeStore     *fixture,
   /* We move node 3 before 2 */
   int new_order[5] = { 0, 1, 3, 2, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "3"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "2"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, &position);
+  sit_tree_store_move_before (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -831,13 +831,13 @@ tree_store_test_move_before_apart (TreeStore     *fixture,
   /* We move node 1 before 3 */
   int new_order[5] = { 0, 2, 1, 3, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "1"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "3"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "1"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "3"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, &position);
+  sit_tree_store_move_before (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -848,13 +848,13 @@ tree_store_test_move_before_to_start (TreeStore     *fixture,
   /* We move node 2 before 0 */
   int new_order[5] = { 2, 0, 1, 3, 4 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "2"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "0"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "0"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, &position);
+  sit_tree_store_move_before (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -865,13 +865,13 @@ tree_store_test_move_before_from_end (TreeStore     *fixture,
   /* We move node 4 before 2 (replace end) */
   int new_order[5] = { 0, 1, 4, 2, 3 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "4"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "2"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, &position);
+  sit_tree_store_move_before (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -882,13 +882,13 @@ tree_store_test_move_before_change_ends (TreeStore     *fixture,
   /* We move node 4 before 0 */
   int new_order[5] = { 4, 0, 1, 2, 3 };
 
-  GtkTreeIter iter;
-  GtkTreeIter position;
+  SitTreeIter iter;
+  SitTreeIter position;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "4"));
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &position, "0"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "4"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &position, "0"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, &position);
+  sit_tree_store_move_before (fixture->store, &iter, &position);
   check_model (fixture, new_order, -1);
 }
 
@@ -899,38 +899,38 @@ tree_store_test_move_before_NULL (TreeStore     *fixture,
   /* We move node 2, NULL should append */
   int new_order[5] = { 0, 1, 3, 4, 2 };
 
-  GtkTreeIter iter;
+  SitTreeIter iter;
 
-  g_assert_true (gtk_tree_model_get_iter_from_string (GTK_TREE_MODEL (fixture->store), &iter, "2"));
+  g_assert_true (sit_tree_model_get_iter_from_string (SIT_TREE_MODEL (fixture->store), &iter, "2"));
 
-  gtk_tree_store_move_before (fixture->store, &iter, NULL);
+  sit_tree_store_move_before (fixture->store, &iter, NULL);
   check_model (fixture, new_order, -1);
 }
 
 static void
 tree_store_test_move_before_single (void)
 {
-  GtkTreeIter iter;
-  GtkTreeIter iter_copy;
-  GtkTreeStore *store;
+  SitTreeIter iter;
+  SitTreeIter iter_copy;
+  SitTreeStore *store;
 
-  store = gtk_tree_store_new (1, G_TYPE_INT);
+  store = sit_tree_store_new (1, G_TYPE_INT);
 
   /* Check if move-after on a store with a single node does not corrupt
    * the store.
    */
 
-  gtk_tree_store_append (store, &iter, NULL);
+  sit_tree_store_append (store, &iter, NULL);
   iter_copy = iter;
 
-  gtk_tree_store_move_before (store, &iter, NULL);
+  sit_tree_store_move_before (store, &iter, NULL);
   g_assert_true (iters_equal (&iter, &iter_copy));
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
   g_assert_true (iters_equal (&iter, &iter_copy));
 
-  gtk_tree_store_move_before (store, &iter, &iter);
+  sit_tree_store_move_before (store, &iter, &iter);
   g_assert_true (iters_equal (&iter, &iter_copy));
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
   g_assert_true (iters_equal (&iter, &iter_copy));
 
   g_object_unref (store);
@@ -943,13 +943,13 @@ static void
 tree_store_test_iter_previous_invalid (TreeStore     *fixture,
                                        gconstpointer  user_data)
 {
-  GtkTreeIter iter;
+  SitTreeIter iter;
 
-  gtk_tree_model_get_iter_first (GTK_TREE_MODEL (fixture->store), &iter);
+  sit_tree_model_get_iter_first (SIT_TREE_MODEL (fixture->store), &iter);
 
-  g_assert_true (gtk_tree_model_iter_previous (GTK_TREE_MODEL (fixture->store),
+  g_assert_true (sit_tree_model_iter_previous (SIT_TREE_MODEL (fixture->store),
                                           &iter) == FALSE);
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &iter));
   g_assert_cmpint (iter.stamp, ==, 0);
 }
 
@@ -957,16 +957,16 @@ static void
 tree_store_test_iter_next_invalid (TreeStore     *fixture,
                                    gconstpointer  user_data)
 {
-  GtkTreePath *path;
-  GtkTreeIter iter;
+  SitTreePath *path;
+  SitTreeIter iter;
 
-  path = gtk_tree_path_new_from_indices (4, -1);
-  gtk_tree_model_get_iter (GTK_TREE_MODEL (fixture->store), &iter, path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_from_indices (4, -1);
+  sit_tree_model_get_iter (SIT_TREE_MODEL (fixture->store), &iter, path);
+  sit_tree_path_free (path);
 
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (fixture->store),
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (fixture->store),
                                             &iter));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &iter));
   g_assert_cmpint (iter.stamp, ==, 0);
 }
 
@@ -974,14 +974,14 @@ static void
 tree_store_test_iter_children_invalid (TreeStore     *fixture,
                                        gconstpointer  user_data)
 {
-  GtkTreeIter iter, child;
+  SitTreeIter iter, child;
 
-  gtk_tree_model_get_iter_first (GTK_TREE_MODEL (fixture->store), &iter);
-  g_assert_true (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+  sit_tree_model_get_iter_first (SIT_TREE_MODEL (fixture->store), &iter);
+  g_assert_true (sit_tree_store_iter_is_valid (fixture->store, &iter));
 
-  g_assert_false (gtk_tree_model_iter_children (GTK_TREE_MODEL (fixture->store),
+  g_assert_false (sit_tree_model_iter_children (SIT_TREE_MODEL (fixture->store),
                                           &child, &iter));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &child));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &child));
   g_assert_cmpint (child.stamp, ==, 0);
 }
 
@@ -989,14 +989,14 @@ static void
 tree_store_test_iter_nth_child_invalid (TreeStore     *fixture,
                                         gconstpointer  user_data)
 {
-  GtkTreeIter iter, child;
+  SitTreeIter iter, child;
 
-  gtk_tree_model_get_iter_first (GTK_TREE_MODEL (fixture->store), &iter);
-  g_assert_true (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+  sit_tree_model_get_iter_first (SIT_TREE_MODEL (fixture->store), &iter);
+  g_assert_true (sit_tree_store_iter_is_valid (fixture->store, &iter));
 
-  g_assert_false (gtk_tree_model_iter_nth_child (GTK_TREE_MODEL (fixture->store),
+  g_assert_false (sit_tree_model_iter_nth_child (SIT_TREE_MODEL (fixture->store),
                                                  &child, &iter, 0));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &child));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &child));
   g_assert_cmpint (child.stamp, ==, 0);
 }
 
@@ -1004,14 +1004,14 @@ static void
 tree_store_test_iter_parent_invalid (TreeStore     *fixture,
                                      gconstpointer  user_data)
 {
-  GtkTreeIter iter, child;
+  SitTreeIter iter, child;
 
-  gtk_tree_model_get_iter_first (GTK_TREE_MODEL (fixture->store), &child);
-  g_assert_true (gtk_tree_store_iter_is_valid (fixture->store, &child));
+  sit_tree_model_get_iter_first (SIT_TREE_MODEL (fixture->store), &child);
+  g_assert_true (sit_tree_store_iter_is_valid (fixture->store, &child));
 
-  g_assert_false (gtk_tree_model_iter_parent (GTK_TREE_MODEL (fixture->store),
+  g_assert_false (sit_tree_model_iter_parent (SIT_TREE_MODEL (fixture->store),
                                               &iter, &child));
-  g_assert_false (gtk_tree_store_iter_is_valid (fixture->store, &iter));
+  g_assert_false (sit_tree_store_iter_is_valid (fixture->store, &iter));
   g_assert_cmpint (iter.stamp, ==, 0);
 }
 
@@ -1019,33 +1019,33 @@ tree_store_test_iter_parent_invalid (TreeStore     *fixture,
 static void
 specific_bug_77977 (void)
 {
-  GtkTreeStore *tree_store;
-  GtkTreeIter iter1, iter2, iter3;
-  GtkTreePath *path;
-  GtkTreeRowReference *row_ref;
+  SitTreeStore *tree_store;
+  SitTreeIter iter1, iter2, iter3;
+  SitTreePath *path;
+  SitTreeRowReference *row_ref;
 
   /* Stripped down version of test case for bug 77977 by Damon Chaplin */
 
   /*http://bugzilla.gnome.org/show_bug.cgi?id=77977 */
 
-  tree_store = gtk_tree_store_new (1, G_TYPE_STRING);
+  tree_store = sit_tree_store_new (1, G_TYPE_STRING);
 
-  gtk_tree_store_append (tree_store, &iter1, NULL);
-  gtk_tree_store_set (tree_store, &iter1, 0, "Window1", -1);
+  sit_tree_store_append (tree_store, &iter1, NULL);
+  sit_tree_store_set (tree_store, &iter1, 0, "Window1", -1);
 
-  gtk_tree_store_append (tree_store, &iter2, &iter1);
-  gtk_tree_store_set (tree_store, &iter2, 0, "Table1", -1);
+  sit_tree_store_append (tree_store, &iter2, &iter1);
+  sit_tree_store_set (tree_store, &iter2, 0, "Table1", -1);
 
-  gtk_tree_store_append (tree_store, &iter3, &iter2);
-  gtk_tree_store_set (tree_store, &iter3, 0, "Button1", -1);
+  sit_tree_store_append (tree_store, &iter3, &iter2);
+  sit_tree_store_set (tree_store, &iter3, 0, "Button1", -1);
 
-  path = gtk_tree_path_new_from_indices (0, 0, 0, -1);
-  row_ref = gtk_tree_row_reference_new (GTK_TREE_MODEL (tree_store), path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_from_indices (0, 0, 0, -1);
+  row_ref = sit_tree_row_reference_new (SIT_TREE_MODEL (tree_store), path);
+  sit_tree_path_free (path);
 
-  gtk_tree_store_remove (tree_store, &iter1);
+  sit_tree_store_remove (tree_store, &iter1);
 
-  gtk_tree_row_reference_free (row_ref);
+  sit_tree_row_reference_free (row_ref);
   g_object_unref (tree_store);
 }
 
@@ -1056,11 +1056,11 @@ specific_bug_698396 (void)
 
   if (g_test_subprocess ())
     {
-      GtkTreeStore *tree_store;
+      SitTreeStore *tree_store;
       int new_order[1] = { 0 };
 
-      tree_store = gtk_tree_store_new (1, G_TYPE_STRING);
-      gtk_tree_store_reorder (tree_store, NULL, new_order);
+      tree_store = sit_tree_store_new (1, G_TYPE_STRING);
+      sit_tree_store_reorder (tree_store, NULL, new_order);
       g_object_unref (tree_store);
 
       return;

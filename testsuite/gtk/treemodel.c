@@ -15,7 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "treemodel.h"
 
@@ -25,7 +25,7 @@ int
 main (int    argc,
       char **argv)
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   register_list_store_tests ();
   register_tree_store_tests ();
@@ -71,7 +71,7 @@ signal_name_to_string (SignalName signal)
 typedef struct
 {
   SignalName signal;
-  GtkTreePath *path;
+  SitTreePath *path;
 
   /* For rows-reordered */
   int *new_order;
@@ -81,20 +81,20 @@ Signal;
 
 
 static Signal *
-signal_new (SignalName signal, GtkTreePath *path)
+signal_new (SignalName signal, SitTreePath *path)
 {
   Signal *s;
 
   s = g_new0 (Signal, 1);
   s->signal = signal;
-  s->path = gtk_tree_path_copy (path);
+  s->path = sit_tree_path_copy (path);
   s->new_order = NULL;
 
   return s;
 }
 
 static Signal *
-signal_new_with_order (SignalName signal, GtkTreePath *path,
+signal_new_with_order (SignalName signal, SitTreePath *path,
                        int *new_order, int len)
 {
   Signal *s = signal_new (signal, path);
@@ -109,7 +109,7 @@ static void
 signal_free (Signal *s)
 {
   if (s->path)
-    gtk_tree_path_free (s->path);
+    sit_tree_path_free (s->path);
 
   g_free (s);
 }
@@ -118,7 +118,7 @@ signal_free (Signal *s)
 struct _SignalMonitor
 {
   GQueue *queue;
-  GtkTreeModel *client;
+  SitTreeModel *client;
   gulong signal_ids[LAST_SIGNAL];
 };
 
@@ -126,9 +126,9 @@ struct _SignalMonitor
 static void
 signal_monitor_generic_handler (SignalMonitor *m,
                                 SignalName     signal,
-                                GtkTreeModel  *model,
-                                GtkTreeIter   *iter,
-                                GtkTreePath   *path,
+                                SitTreeModel  *model,
+                                SitTreeIter   *iter,
+                                SitTreePath   *path,
                                 int           *new_order)
 {
   Signal *s;
@@ -137,7 +137,7 @@ signal_monitor_generic_handler (SignalMonitor *m,
     {
       char *path_str;
 
-      path_str = gtk_tree_path_to_string (path);
+      path_str = sit_tree_path_to_string (path);
       g_error ("Signal queue empty, got signal %s path %s",
                signal_name_to_string (signal), path_str);
       g_free (path_str);
@@ -157,19 +157,19 @@ signal_monitor_generic_handler (SignalMonitor *m,
 #if 0
   /* For debugging: output signals that are coming in.  Leaks memory. */
   g_print ("signal=%s path=%s\n", signal_name_to_string (signal),
-           gtk_tree_path_to_string (path));
+           sit_tree_path_to_string (path));
 #endif
 
   if (s->signal != signal ||
-      (gtk_tree_path_get_depth (s->path) == 0 &&
-       gtk_tree_path_get_depth (path) != 0) ||
-      (gtk_tree_path_get_depth (s->path) != 0 &&
-       gtk_tree_path_compare (s->path, path) != 0))
+      (sit_tree_path_get_depth (s->path) == 0 &&
+       sit_tree_path_get_depth (path) != 0) ||
+      (sit_tree_path_get_depth (s->path) != 0 &&
+       sit_tree_path_compare (s->path, path) != 0))
     {
       char *path_str, *s_path_str;
 
-      s_path_str = gtk_tree_path_to_string (s->path);
-      path_str = gtk_tree_path_to_string (path);
+      s_path_str = sit_tree_path_to_string (s->path);
+      path_str = sit_tree_path_to_string (path);
 
       g_error ("Signals don't match; expected signal %s path %s, got signal %s path %s",
                signal_name_to_string (s->signal), s_path_str,
@@ -187,7 +187,7 @@ signal_monitor_generic_handler (SignalMonitor *m,
 
       g_assert_nonnull (new_order);
 
-      len = gtk_tree_model_iter_n_children (model, iter);
+      len = sit_tree_model_iter_n_children (model, iter);
       g_assert_cmpint (s->len, ==, len);
 
       for (i = 0; i < len; i++)
@@ -200,9 +200,9 @@ signal_monitor_generic_handler (SignalMonitor *m,
 }
 
 static void
-signal_monitor_row_inserted (GtkTreeModel *model,
-                             GtkTreePath  *path,
-                             GtkTreeIter  *iter,
+signal_monitor_row_inserted (SitTreeModel *model,
+                             SitTreePath  *path,
+                             SitTreeIter  *iter,
                              gpointer      data)
 {
   signal_monitor_generic_handler (data, ROW_INSERTED,
@@ -210,8 +210,8 @@ signal_monitor_row_inserted (GtkTreeModel *model,
 }
 
 static void
-signal_monitor_row_deleted (GtkTreeModel *model,
-                            GtkTreePath  *path,
+signal_monitor_row_deleted (SitTreeModel *model,
+                            SitTreePath  *path,
                             gpointer      data)
 {
   signal_monitor_generic_handler (data, ROW_DELETED,
@@ -219,9 +219,9 @@ signal_monitor_row_deleted (GtkTreeModel *model,
 }
 
 static void
-signal_monitor_row_changed (GtkTreeModel *model,
-                            GtkTreePath  *path,
-                            GtkTreeIter  *iter,
+signal_monitor_row_changed (SitTreeModel *model,
+                            SitTreePath  *path,
+                            SitTreeIter  *iter,
                             gpointer      data)
 {
   signal_monitor_generic_handler (data, ROW_CHANGED,
@@ -229,9 +229,9 @@ signal_monitor_row_changed (GtkTreeModel *model,
 }
 
 static void
-signal_monitor_row_has_child_toggled (GtkTreeModel *model,
-                                      GtkTreePath  *path,
-                                      GtkTreeIter  *iter,
+signal_monitor_row_has_child_toggled (SitTreeModel *model,
+                                      SitTreePath  *path,
+                                      SitTreeIter  *iter,
                                       gpointer      data)
 {
   signal_monitor_generic_handler (data, ROW_HAS_CHILD_TOGGLED,
@@ -239,9 +239,9 @@ signal_monitor_row_has_child_toggled (GtkTreeModel *model,
 }
 
 static void
-signal_monitor_rows_reordered (GtkTreeModel *model,
-                               GtkTreePath  *path,
-                               GtkTreeIter  *iter,
+signal_monitor_rows_reordered (SitTreeModel *model,
+                               SitTreePath  *path,
+                               SitTreeIter  *iter,
                                int          *new_order,
                                gpointer      data)
 {
@@ -250,7 +250,7 @@ signal_monitor_rows_reordered (GtkTreeModel *model,
 }
 
 SignalMonitor *
-signal_monitor_new (GtkTreeModel *client)
+signal_monitor_new (SitTreeModel *client)
 {
   SignalMonitor *m;
 
@@ -307,7 +307,7 @@ signal_monitor_assert_is_empty (SignalMonitor *m)
 void
 signal_monitor_append_signal_path (SignalMonitor *m,
                                    SignalName     signal,
-                                   GtkTreePath   *path)
+                                   SitTreePath   *path)
 {
   Signal *s;
 
@@ -318,7 +318,7 @@ signal_monitor_append_signal_path (SignalMonitor *m,
 void
 signal_monitor_append_signal_reordered (SignalMonitor *m,
                                         SignalName     signal,
-                                        GtkTreePath   *path,
+                                        SitTreePath   *path,
                                         int           *new_order,
                                         int            len)
 {
@@ -334,12 +334,12 @@ signal_monitor_append_signal (SignalMonitor *m,
                               const char    *path_string)
 {
   Signal *s;
-  GtkTreePath *path;
+  SitTreePath *path;
 
-  path = gtk_tree_path_new_from_string (path_string);
+  path = sit_tree_path_new_from_string (path_string);
 
   s = signal_new (signal, path);
   g_queue_push_head (m->queue, s);
 
-  gtk_tree_path_free (path);
+  sit_tree_path_free (path);
 }

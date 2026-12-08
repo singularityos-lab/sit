@@ -13,7 +13,7 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 activate (GSimpleAction *action,
@@ -25,16 +25,16 @@ activate (GSimpleAction *action,
 }
 
 /* Test that inheriting actions along the widget
- * hierarchy works as expected. Since GtkWidget does
+ * hierarchy works as expected. Since SitWidget does
  * not expose the actions, we test this by observing
  * the effect of activating them.
  */
 static void
 test_inheritance (void)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *button;
   GSimpleActionGroup *win_actions;
   GSimpleActionGroup *box_actions;
   GActionEntry entries[] = {
@@ -55,12 +55,12 @@ test_inheritance (void)
    *   |
    * button
    */
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  button = gtk_button_new ();
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  button = sit_button_new ();
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_window_set_child (SIT_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), button);
 
   win_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (win_actions),
@@ -72,37 +72,37 @@ test_inheritance (void)
                                    entries, G_N_ELEMENTS (entries),
                                    &box_activated);
 
-  gtk_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
-  gtk_widget_insert_action_group (box, "box", G_ACTION_GROUP (box_actions));
+  sit_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
+  sit_widget_insert_action_group (box, "box", G_ACTION_GROUP (box_actions));
 
   g_assert_cmpint (win_activated, ==, 0);
   g_assert_cmpint (box_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "win.action", NULL);
+  found = sit_widget_activate_action (button, "win.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 1);
   g_assert_cmpint (box_activated, ==, 0);
 
-  found = gtk_widget_activate_action (box, "win.action", NULL);
+  found = sit_widget_activate_action (box, "win.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "box.action", NULL);
+  found = sit_widget_activate_action (button, "box.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box_activated, ==, 1);
 
-  found = gtk_widget_activate_action (window, "box.action", NULL);
+  found = sit_widget_activate_action (window, "box.action", NULL);
 
   g_assert_false (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box_activated, ==, 1);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (win_actions);
   g_object_unref (box_actions);
 }
@@ -111,11 +111,11 @@ test_inheritance (void)
 static void
 test_inheritance2 (void)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
   GSimpleActionGroup *win_actions;
   GSimpleActionGroup *box1_actions;
   GSimpleActionGroup *box2_actions;
@@ -141,16 +141,16 @@ test_inheritance2 (void)
    *   |
    * button
    */
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  box1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  button = gtk_button_new ();
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  box1 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  button = sit_button_new ();
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
-  gtk_box_append (GTK_BOX (box), box1);
-  gtk_box_append (GTK_BOX (box), box2);
-  gtk_box_append (GTK_BOX (box1), button);
+  sit_window_set_child (SIT_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), box1);
+  sit_box_append (SIT_BOX (box), box2);
+  sit_box_append (SIT_BOX (box1), button);
 
   win_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (win_actions),
@@ -167,29 +167,29 @@ test_inheritance2 (void)
                                    entries, G_N_ELEMENTS (entries),
                                    &box2_activated);
 
-  gtk_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
-  gtk_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
-  gtk_widget_insert_action_group (box2, "box2", G_ACTION_GROUP (box2_actions));
+  sit_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
+  sit_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
+  sit_widget_insert_action_group (box2, "box2", G_ACTION_GROUP (box2_actions));
 
   g_assert_cmpint (win_activated, ==, 0);
   g_assert_cmpint (box1_activated, ==, 0);
   g_assert_cmpint (box2_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "win.action", NULL);
+  found = sit_widget_activate_action (button, "win.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 1);
   g_assert_cmpint (box1_activated, ==, 0);
   g_assert_cmpint (box2_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "box1.action", NULL);
+  found = sit_widget_activate_action (button, "box1.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 1);
   g_assert_cmpint (box1_activated, ==, 1);
   g_assert_cmpint (box2_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "box2.action", NULL);
+  found = sit_widget_activate_action (button, "box2.action", NULL);
 
   g_assert_false (found);
   g_assert_cmpint (win_activated, ==, 1);
@@ -197,32 +197,32 @@ test_inheritance2 (void)
   g_assert_cmpint (box2_activated, ==, 0);
 
   g_object_ref (button);
-  gtk_box_remove (GTK_BOX (box1), button);
-  gtk_box_append (GTK_BOX (box2), button);
+  sit_box_remove (SIT_BOX (box1), button);
+  sit_box_append (SIT_BOX (box2), button);
   g_object_unref (button);
 
-  found = gtk_widget_activate_action (button, "win.action", NULL);
+  found = sit_widget_activate_action (button, "win.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box1_activated, ==, 1);
   g_assert_cmpint (box2_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "box1.action", NULL);
+  found = sit_widget_activate_action (button, "box1.action", NULL);
 
   g_assert_false (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box1_activated, ==, 1);
   g_assert_cmpint (box2_activated, ==, 0);
 
-  found = gtk_widget_activate_action (button, "box2.action", NULL);
+  found = sit_widget_activate_action (button, "box2.action", NULL);
 
   g_assert_true (found);
   g_assert_cmpint (win_activated, ==, 2);
   g_assert_cmpint (box1_activated, ==, 1);
   g_assert_cmpint (box2_activated, ==, 1);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (win_actions);
   g_object_unref (box1_actions);
@@ -234,11 +234,11 @@ test_inheritance2 (void)
 static void
 test_inheritance3 (void)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *box1;
-  GtkWidget *box2;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *box1;
+  SitWidget *box2;
+  SitWidget *button;
   GSimpleActionGroup *win_actions;
   GSimpleActionGroup *box1_actions;
   GActionEntry entries[] = {
@@ -256,16 +256,16 @@ test_inheritance3 (void)
    *   |
    * button
    */
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  box1 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  button = gtk_button_new ();
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  box1 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  button = sit_button_new ();
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
-  gtk_box_append (GTK_BOX (box), box1);
-  gtk_box_append (GTK_BOX (box), box2);
-  gtk_box_append (GTK_BOX (box1), button);
+  sit_window_set_child (SIT_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), box1);
+  sit_box_append (SIT_BOX (box), box2);
+  sit_box_append (SIT_BOX (box1), button);
 
   win_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (win_actions),
@@ -277,50 +277,50 @@ test_inheritance3 (void)
                                    entries, G_N_ELEMENTS (entries),
                                    &activated);
 
-  gtk_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
-  gtk_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
+  sit_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
+  sit_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
 
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (button), "box1.action");
+  sit_actionable_set_action_name (SIT_ACTIONABLE (button), "box1.action");
 
-  g_assert_true (gtk_widget_get_sensitive (button));
-
-  g_object_ref (button);
-  gtk_box_remove (GTK_BOX (box1), button);
-  gtk_box_append (GTK_BOX (box2), button);
-  g_object_unref (button);
-
-  g_assert_false (gtk_widget_get_sensitive (button));
+  g_assert_true (sit_widget_get_sensitive (button));
 
   g_object_ref (button);
-  gtk_box_remove (GTK_BOX (box2), button);
-  gtk_box_append (GTK_BOX (box1), button);
+  sit_box_remove (SIT_BOX (box1), button);
+  sit_box_append (SIT_BOX (box2), button);
   g_object_unref (button);
 
-  g_assert_true (gtk_widget_get_sensitive (button));
+  g_assert_false (sit_widget_get_sensitive (button));
 
   g_object_ref (button);
-  gtk_box_remove (GTK_BOX (box1), button);
-  gtk_box_append (GTK_BOX (box2), button);
+  sit_box_remove (SIT_BOX (box2), button);
+  sit_box_append (SIT_BOX (box1), button);
   g_object_unref (button);
 
-  g_assert_false (gtk_widget_get_sensitive (button));
+  g_assert_true (sit_widget_get_sensitive (button));
+
+  g_object_ref (button);
+  sit_box_remove (SIT_BOX (box1), button);
+  sit_box_append (SIT_BOX (box2), button);
+  g_object_unref (button);
+
+  g_assert_false (sit_widget_get_sensitive (button));
 
   g_object_ref (box2);
-  gtk_box_remove (GTK_BOX (box), box2);
-  gtk_box_append (GTK_BOX (box1), box2);
+  sit_box_remove (SIT_BOX (box), box2);
+  sit_box_append (SIT_BOX (box1), box2);
   g_object_unref (box2);
 
-  g_assert_true (gtk_widget_get_sensitive (button));
+  g_assert_true (sit_widget_get_sensitive (button));
 
-  gtk_widget_insert_action_group (box1, "box1", NULL);
+  sit_widget_insert_action_group (box1, "box1", NULL);
 
-  g_assert_false (gtk_widget_get_sensitive (button));
+  g_assert_false (sit_widget_get_sensitive (button));
 
-  gtk_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
+  sit_widget_insert_action_group (box1, "box1", G_ACTION_GROUP (box1_actions));
 
-  g_assert_true (gtk_widget_get_sensitive (button));
+  g_assert_true (sit_widget_get_sensitive (button));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (win_actions);
   g_object_unref (box1_actions);
@@ -334,9 +334,9 @@ test_inheritance3 (void)
 static void
 test_inheritance4 (void)
 {
-  GtkWidget *window;
-  GtkWidget *box;
-  GtkWidget *button;
+  SitWidget *window;
+  SitWidget *box;
+  SitWidget *button;
   GSimpleActionGroup *win_actions;
   GSimpleActionGroup *box_actions;
   GActionEntry entries[] = {
@@ -352,40 +352,40 @@ test_inheritance4 (void)
    *   |
    * button
    */
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  button = gtk_button_new ();
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  button = sit_button_new ();
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
-  gtk_box_append (GTK_BOX (box), button);
+  sit_window_set_child (SIT_WINDOW (window), box);
+  sit_box_append (SIT_BOX (box), button);
 
   win_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (win_actions),
                                    entries, G_N_ELEMENTS (entries),
                                    &activated);
 
-  gtk_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
+  sit_widget_insert_action_group (window, "win", G_ACTION_GROUP (win_actions));
 
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (button), "box.action");
+  sit_actionable_set_action_name (SIT_ACTIONABLE (button), "box.action");
 
   /* no box1.action yet, but the action muxers are set up, with windows' muxer
    * being the parent of button's, since box has no muxer yet.
    */
-  g_assert_false (gtk_widget_get_sensitive (button));
+  g_assert_false (sit_widget_get_sensitive (button));
 
   box_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (box_actions),
                                    entries, G_N_ELEMENTS (entries),
                                    &activated);
 
-  gtk_widget_insert_action_group (box, "box", G_ACTION_GROUP (box_actions));
+  sit_widget_insert_action_group (box, "box", G_ACTION_GROUP (box_actions));
 
   /* now box has a muxer, and buttons muxer should be updated to inherit
    * from it
    */
-  g_assert_true (gtk_widget_get_sensitive (button));
+  g_assert_true (sit_widget_get_sensitive (button));
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (win_actions);
   g_object_unref (box_actions);
@@ -428,7 +428,7 @@ visibility_changed_cb (GObject    *object,
   visibility_changed++;
 }
 
-/* Spot-check that GtkText has the class actions
+/* Spot-check that SitText has the class actions
  * for the context menu. Here we test that the clipboard
  * actions are present, and that toggling visibility
  * via the action works.
@@ -436,18 +436,18 @@ visibility_changed_cb (GObject    *object,
 static void
 test_text (void)
 {
-  GtkWidget *box;
-  GtkWidget *text;
+  SitWidget *box;
+  SitWidget *text;
   GSimpleActionGroup *clipboard_actions;
   GActionEntry clipboard_entries[] = {
     { "cut", cut_activate, NULL, NULL, NULL },
     { "copy", copy_activate, NULL, NULL, NULL },
     { "paste", paste_activate, NULL, NULL, NULL },
   };
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  text = gtk_text_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  text = sit_text_new ();
 
-  gtk_box_append (GTK_BOX (box), text);
+  sit_box_append (SIT_BOX (box), text);
 
   clipboard_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (clipboard_actions),
@@ -455,11 +455,11 @@ test_text (void)
                                    G_N_ELEMENTS (clipboard_entries),
                                    NULL);
 
-  gtk_widget_insert_action_group (box, "clipboard", G_ACTION_GROUP (clipboard_actions));
+  sit_widget_insert_action_group (box, "clipboard", G_ACTION_GROUP (clipboard_actions));
 
-  gtk_widget_activate_action (text, "cut.clipboard", NULL);
-  gtk_widget_activate_action (text, "copy.clipboard", NULL);
-  gtk_widget_activate_action (text, "paste.clipboard", NULL);
+  sit_widget_activate_action (text, "cut.clipboard", NULL);
+  sit_widget_activate_action (text, "copy.clipboard", NULL);
+  sit_widget_activate_action (text, "paste.clipboard", NULL);
 
   g_assert_cmpint (cut_activated, ==, 0);
   g_assert_cmpint (copy_activated, ==, 0);
@@ -468,7 +468,7 @@ test_text (void)
   g_signal_connect (text, "notify::visibility",
                     G_CALLBACK (visibility_changed_cb), NULL);
 
-  gtk_widget_activate_action (text, "misc.toggle-visibility", NULL);
+  sit_widget_activate_action (text, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (visibility_changed, ==, 1);
 
@@ -483,8 +483,8 @@ test_text (void)
 static void
 test_overlap (void)
 {
-  GtkWidget *window;
-  GtkWidget *box;
+  SitWidget *window;
+  SitWidget *box;
   GActionEntry win_entries[] = {
     { "win", activate, NULL, NULL, NULL },
   };
@@ -496,10 +496,10 @@ test_overlap (void)
   int win_activated;
   int box_activated;
 
-  window = gtk_window_new ();
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
+  window = sit_window_new ();
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
 
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
   win_actions = g_simple_action_group_new ();
   g_action_map_add_action_entries (G_ACTION_MAP (win_actions),
@@ -513,23 +513,23 @@ test_overlap (void)
                                    G_N_ELEMENTS (box_entries),
                                    &box_activated);
 
-  gtk_widget_insert_action_group (window, "actions", G_ACTION_GROUP (win_actions));
-  gtk_widget_insert_action_group (box, "actions", G_ACTION_GROUP (box_actions));
+  sit_widget_insert_action_group (window, "actions", G_ACTION_GROUP (win_actions));
+  sit_widget_insert_action_group (box, "actions", G_ACTION_GROUP (box_actions));
 
   win_activated = 0;
   box_activated = 0;
 
-  gtk_widget_activate_action (box, "actions.win", NULL);
+  sit_widget_activate_action (box, "actions.win", NULL);
 
   g_assert_cmpint (win_activated, ==, 1);
   g_assert_cmpint (box_activated, ==, 0);
 
-  gtk_widget_activate_action (box, "actions.box", NULL);
+  sit_widget_activate_action (box, "actions.box", NULL);
 
   g_assert_cmpint (win_activated, ==, 1);
   g_assert_cmpint (box_activated, ==, 1);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (win_actions);
   g_object_unref (box_actions);
 }
@@ -571,8 +571,8 @@ activate2 (GSimpleAction *action,
 static void
 test_overlap2 (void)
 {
-  GtkWidget *text;
-  GtkWidget *child;
+  SitWidget *text;
+  SitWidget *child;
   GSimpleActionGroup *group1;
   GSimpleActionGroup *group2;
   GActionEntry entries1[] = {
@@ -582,18 +582,18 @@ test_overlap2 (void)
     { "toggle-visibility", activate2, NULL, NULL, NULL },
   };
 
-  text = gtk_text_new ();
+  text = sit_text_new ();
   g_signal_connect (text, "notify::visibility",
                     G_CALLBACK (visibility_toggled), NULL);
 
-  child = gtk_label_new ("");
-  gtk_widget_set_parent (child, text);
+  child = sit_label_new ("");
+  sit_widget_set_parent (child, text);
 
   g_assert_cmpint (toggled, ==, 0);
   g_assert_cmpint (act1, ==, 0);
   g_assert_cmpint (act2, ==, 0);
 
-  gtk_widget_activate_action (child, "misc.toggle-visibility", NULL);
+  sit_widget_activate_action (child, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (toggled, ==, 1);
   g_assert_cmpint (act1, ==, 0);
@@ -604,8 +604,8 @@ test_overlap2 (void)
                                    entries1,
                                    G_N_ELEMENTS (entries1),
                                    NULL);
-  gtk_widget_insert_action_group (text, "misc", G_ACTION_GROUP (group1));
-  gtk_widget_activate_action (child, "misc.toggle-visibility", NULL);
+  sit_widget_insert_action_group (text, "misc", G_ACTION_GROUP (group1));
+  sit_widget_activate_action (child, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (toggled, ==, 2);
   g_assert_cmpint (act1, ==, 0);
@@ -616,9 +616,9 @@ test_overlap2 (void)
                                    entries2,
                                    G_N_ELEMENTS (entries2),
                                    NULL);
-  gtk_widget_insert_action_group (child, "misc", G_ACTION_GROUP (group2));
+  sit_widget_insert_action_group (child, "misc", G_ACTION_GROUP (group2));
 
-  gtk_widget_activate_action (child, "misc.toggle-visibility", NULL);
+  sit_widget_activate_action (child, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (toggled, ==, 2);
   g_assert_cmpint (act1, ==, 0);
@@ -627,17 +627,17 @@ test_overlap2 (void)
   g_object_unref (group1);
   g_object_unref (group2);
 
-  gtk_widget_unparent (child);
+  sit_widget_unparent (child);
   g_object_unref (g_object_ref_sink (text));
 }
 
-/* Test that gtk_widget_class_query_action
+/* Test that sit_widget_class_query_action
  * yields the expected results
  */
 static void
 test_introspection (void)
 {
-  GtkWidgetClass *class = g_type_class_ref (GTK_TYPE_TEXT);
+  SitWidgetClass *class = g_type_class_ref (SIT_TYPE_TEXT);
   guint i, j;
   guint found;
   GType owner;
@@ -650,23 +650,23 @@ test_introspection (void)
     const char *params;
     const char *property;
   } expected[] = {
-    { GTK_TYPE_TEXT, "misc.toggle-visibility", NULL, "visibility" },
-    { GTK_TYPE_TEXT, "misc.toggle-direction", NULL, NULL },
-    { GTK_TYPE_TEXT, "misc.insert-emoji", NULL, NULL },
-    { GTK_TYPE_TEXT, "selection.select-all", NULL, NULL },
-    { GTK_TYPE_TEXT, "selection.delete", NULL, NULL },
-    { GTK_TYPE_TEXT, "clipboard.paste", NULL, NULL },
-    { GTK_TYPE_TEXT, "clipboard.copy", NULL, NULL },
-    { GTK_TYPE_TEXT, "clipboard.cut", NULL, NULL },
-    { GTK_TYPE_TEXT, "menu.popup", NULL, NULL },
-    { GTK_TYPE_TEXT, "text.redo", NULL, NULL },
-    { GTK_TYPE_TEXT, "text.undo", NULL, NULL },
-    { GTK_TYPE_TEXT, "text.clear", NULL, NULL },
+    { SIT_TYPE_TEXT, "misc.toggle-visibility", NULL, "visibility" },
+    { SIT_TYPE_TEXT, "misc.toggle-direction", NULL, NULL },
+    { SIT_TYPE_TEXT, "misc.insert-emoji", NULL, NULL },
+    { SIT_TYPE_TEXT, "selection.select-all", NULL, NULL },
+    { SIT_TYPE_TEXT, "selection.delete", NULL, NULL },
+    { SIT_TYPE_TEXT, "clipboard.paste", NULL, NULL },
+    { SIT_TYPE_TEXT, "clipboard.copy", NULL, NULL },
+    { SIT_TYPE_TEXT, "clipboard.cut", NULL, NULL },
+    { SIT_TYPE_TEXT, "menu.popup", NULL, NULL },
+    { SIT_TYPE_TEXT, "text.redo", NULL, NULL },
+    { SIT_TYPE_TEXT, "text.undo", NULL, NULL },
+    { SIT_TYPE_TEXT, "text.clear", NULL, NULL },
   };
 
   j = 0;
   found = 0;
-  while (gtk_widget_class_query_action (class,
+  while (sit_widget_class_query_action (class,
                                         j,
                                         &owner,
                                         &name,
@@ -686,7 +686,7 @@ test_introspection (void)
             }
         }
       if (i == G_N_ELEMENTS (expected))
-        g_error ("Unexpected GtkText action: %s", name);
+        g_error ("Unexpected SitText action: %s", name);
       j++;
     }
   g_assert_cmpuint (found, ==, G_N_ELEMENTS (expected));
@@ -698,21 +698,21 @@ test_introspection (void)
 static void
 test_enabled (void)
 {
-  GtkWidget *text;
+  SitWidget *text;
 
-  text = gtk_text_new ();
+  text = sit_text_new ();
   g_signal_connect (text, "notify::visibility",
                     G_CALLBACK (visibility_toggled), NULL);
 
   toggled = 0;
 
-  gtk_widget_activate_action (text, "misc.toggle-visibility", NULL);
+  sit_widget_activate_action (text, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (toggled, ==, 1);
 
-  gtk_widget_action_set_enabled (text, "misc.toggle-visibility", FALSE);
+  sit_widget_action_set_enabled (text, "misc.toggle-visibility", FALSE);
 
-  gtk_widget_activate_action (text, "misc.toggle-visibility", NULL);
+  sit_widget_activate_action (text, "misc.toggle-visibility", NULL);
 
   g_assert_cmpint (toggled, ==, 1);
 
@@ -720,17 +720,17 @@ test_enabled (void)
 }
 
 #define MY_TYPE_GTK_ACTIONABLE (my_gtk_actionable_get_type ())
-G_DECLARE_FINAL_TYPE          (MyGtkActionable, my_gtk_actionable, MY, GTK_ACTIONABLE, GtkButton)
+G_DECLARE_FINAL_TYPE          (MyGtkActionable, my_gtk_actionable, MY, SIT_ACTIONABLE, SitButton)
 
 struct _MyGtkActionable
 {
-  GtkButton parent_instance;
+  SitButton parent_instance;
 };
 
-G_DEFINE_FINAL_TYPE (MyGtkActionable, my_gtk_actionable, GTK_TYPE_BUTTON);
+G_DEFINE_FINAL_TYPE (MyGtkActionable, my_gtk_actionable, SIT_TYPE_BUTTON);
 
 static void
-test_cb (GtkWidget  *sender,
+test_cb (SitWidget  *sender,
          const char *name,
          GVariant   *param)
 {
@@ -739,36 +739,36 @@ test_cb (GtkWidget  *sender,
 static void
 my_gtk_actionable_init (MyGtkActionable *actionable)
 {
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (actionable), "test.test");
+  sit_actionable_set_action_name (SIT_ACTIONABLE (actionable), "test.test");
 }
 
 static void
 my_gtk_actionable_class_init (MyGtkActionableClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  gtk_widget_class_install_action (widget_class, "test.test", NULL, test_cb);
+  sit_widget_class_install_action (widget_class, "test.test", NULL, test_cb);
 }
 
 /* Test that actions are correctly notified after reparenting */
 static void
 test_reparenting (void)
 {
-  GtkWidget *window, *actionable;
+  SitWidget *window, *actionable;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
 
   actionable = g_object_new (MY_TYPE_GTK_ACTIONABLE, NULL);
-  gtk_window_set_child (GTK_WINDOW (window), actionable);
-  g_assert_true (gtk_widget_get_sensitive (actionable));
+  sit_window_set_child (SIT_WINDOW (window), actionable);
+  g_assert_true (sit_widget_get_sensitive (actionable));
 
   g_object_ref (actionable);
-  gtk_window_set_child (GTK_WINDOW (window), NULL);
-  g_assert_false (gtk_widget_get_sensitive (actionable));
+  sit_window_set_child (SIT_WINDOW (window), NULL);
+  g_assert_false (sit_widget_get_sensitive (actionable));
 
-  gtk_window_set_child (GTK_WINDOW (window), actionable);
+  sit_window_set_child (SIT_WINDOW (window), actionable);
   g_object_unref (actionable);
-  g_assert_true (gtk_widget_get_sensitive (actionable));
+  g_assert_true (sit_widget_get_sensitive (actionable));
 
   g_object_unref (window);
 }
@@ -777,7 +777,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/action/inheritance", test_inheritance);
   g_test_add_func ("/action/inheritance2", test_inheritance2);

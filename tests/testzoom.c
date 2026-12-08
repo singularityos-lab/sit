@@ -1,17 +1,17 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 typedef struct
 {
-  GtkWidget parent_instance;
-  GtkWidget *child;
+  SitWidget parent_instance;
+  SitWidget *child;
   float scale;
   float angle;
-} GtkZoom;
+} SitZoom;
 
 typedef struct
 {
-  GtkWidgetClass parent_class;
-} GtkZoomClass;
+  SitWidgetClass parent_class;
+} SitZoomClass;
 
 enum {
   PROP_0,
@@ -23,12 +23,12 @@ enum {
 
 static GParamSpec *props[NUM_PROPERTIES] = { NULL, };
 
-GType gtk_zoom_get_type (void);
+GType sit_zoom_get_type (void);
 
-G_DEFINE_TYPE (GtkZoom, gtk_zoom, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (SitZoom, sit_zoom, SIT_TYPE_WIDGET)
 
 static void
-gtk_zoom_init (GtkZoom *zoom)
+sit_zoom_init (SitZoom *zoom)
 {
   zoom->child = NULL;
   zoom->scale = 1.0;
@@ -36,32 +36,32 @@ gtk_zoom_init (GtkZoom *zoom)
 }
 
 static void
-gtk_zoom_dispose (GObject *object)
+sit_zoom_dispose (GObject *object)
 {
-  GtkZoom *zoom = (GtkZoom *)object;
+  SitZoom *zoom = (SitZoom *)object;
 
-  g_clear_pointer (&zoom->child, gtk_widget_unparent);
+  g_clear_pointer (&zoom->child, sit_widget_unparent);
 
-  G_OBJECT_CLASS (gtk_zoom_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_zoom_parent_class)->dispose (object);
 }
 
 static void
-update_transform (GtkZoom *zoom)
+update_transform (SitZoom *zoom)
 {
-  GtkLayoutManager *manager;
-  GtkLayoutChild *child;
+  SitLayoutManager *manager;
+  SitLayoutChild *child;
   GskTransform *transform;
   graphene_rect_t bounds;
   int w, h;
   int x, y;
 
-  manager = gtk_widget_get_layout_manager (GTK_WIDGET (zoom));
-  child = gtk_layout_manager_get_layout_child (manager, zoom->child);
+  manager = sit_widget_get_layout_manager (SIT_WIDGET (zoom));
+  child = sit_layout_manager_get_layout_child (manager, zoom->child);
 
-  w = gtk_widget_get_width (GTK_WIDGET (zoom));
-  h = gtk_widget_get_height (GTK_WIDGET (zoom));
+  w = sit_widget_get_width (SIT_WIDGET (zoom));
+  h = sit_widget_get_height (SIT_WIDGET (zoom));
 
-  if (!gtk_widget_compute_bounds (GTK_WIDGET (zoom->child), GTK_WIDGET (zoom->child), &bounds))
+  if (!sit_widget_compute_bounds (SIT_WIDGET (zoom->child), SIT_WIDGET (zoom->child), &bounds))
     return;
 
   x = bounds.size.width;
@@ -72,12 +72,12 @@ update_transform (GtkZoom *zoom)
   transform = gsk_transform_scale (transform, zoom->scale, zoom->scale);
   transform = gsk_transform_rotate (transform, zoom->angle);
   transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (-x/2, -y/2));
-  gtk_fixed_layout_child_set_transform (GTK_FIXED_LAYOUT_CHILD (child), transform);
+  sit_fixed_layout_child_set_transform (SIT_FIXED_LAYOUT_CHILD (child), transform);
   gsk_transform_unref (transform);
 }
 
 static void
-gtk_zoom_set_scale (GtkZoom *zoom,
+sit_zoom_set_scale (SitZoom *zoom,
                     float    scale)
 {
 
@@ -90,11 +90,11 @@ gtk_zoom_set_scale (GtkZoom *zoom,
 
   g_object_notify_by_pspec (G_OBJECT (zoom), props[PROP_SCALE]);
 
-  gtk_widget_queue_resize (GTK_WIDGET (zoom));
+  sit_widget_queue_resize (SIT_WIDGET (zoom));
 }
 
 static void
-gtk_zoom_set_angle (GtkZoom *zoom,
+sit_zoom_set_angle (SitZoom *zoom,
                     float    angle)
 {
 
@@ -107,19 +107,19 @@ gtk_zoom_set_angle (GtkZoom *zoom,
 
   g_object_notify_by_pspec (G_OBJECT (zoom), props[PROP_ANGLE]);
 
-  gtk_widget_queue_resize (GTK_WIDGET (zoom));
+  sit_widget_queue_resize (SIT_WIDGET (zoom));
 }
 
 static void
-gtk_zoom_set_child (GtkZoom   *zoom,
-                    GtkWidget *child)
+sit_zoom_set_child (SitZoom   *zoom,
+                    SitWidget *child)
 {
-  g_clear_pointer (&zoom->child, gtk_widget_unparent);
+  g_clear_pointer (&zoom->child, sit_widget_unparent);
 
   zoom->child = child;
 
   if (zoom->child)
-    gtk_widget_set_parent (zoom->child, GTK_WIDGET (zoom));
+    sit_widget_set_parent (zoom->child, SIT_WIDGET (zoom));
 
   update_transform (zoom);
 
@@ -127,25 +127,25 @@ gtk_zoom_set_child (GtkZoom   *zoom,
 }
 
 static void
-gtk_zoom_set_property (GObject      *object,
+sit_zoom_set_property (GObject      *object,
                        guint         prop_id,
                        const GValue *value,
                        GParamSpec   *pspec)
 {
-  GtkZoom *zoom = (GtkZoom *)object;
+  SitZoom *zoom = (SitZoom *)object;
 
   switch (prop_id)
     {
     case PROP_SCALE:
-      gtk_zoom_set_scale (zoom, g_value_get_float (value));
+      sit_zoom_set_scale (zoom, g_value_get_float (value));
       break;
 
     case PROP_ANGLE:
-      gtk_zoom_set_angle (zoom, g_value_get_float (value));
+      sit_zoom_set_angle (zoom, g_value_get_float (value));
       break;
 
     case PROP_CHILD:
-      gtk_zoom_set_child (zoom, g_value_get_object (value));
+      sit_zoom_set_child (zoom, g_value_get_object (value));
       break;
 
     default:
@@ -155,12 +155,12 @@ gtk_zoom_set_property (GObject      *object,
 }
 
 static void
-gtk_zoom_get_property (GObject    *object,
+sit_zoom_get_property (GObject    *object,
                        guint       prop_id,
                        GValue     *value,
                        GParamSpec *pspec)
 {
-  GtkZoom *zoom = (GtkZoom *)object;
+  SitZoom *zoom = (SitZoom *)object;
 
   switch (prop_id)
     {
@@ -183,14 +183,14 @@ gtk_zoom_get_property (GObject    *object,
 }
 
 static void
-gtk_zoom_class_init (GtkZoomClass *class)
+sit_zoom_class_init (SitZoomClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
-  object_class->dispose = gtk_zoom_dispose;
-  object_class->set_property = gtk_zoom_set_property;
-  object_class->get_property = gtk_zoom_get_property;
+  object_class->dispose = sit_zoom_dispose;
+  object_class->set_property = sit_zoom_set_property;
+  object_class->get_property = sit_zoom_get_property;
 
   props[PROP_SCALE] = g_param_spec_float ("scale", "", "",
                                           0.0, 100.0, 1.0,
@@ -201,28 +201,28 @@ gtk_zoom_class_init (GtkZoomClass *class)
                                           G_PARAM_READWRITE);
 
   props[PROP_CHILD] = g_param_spec_object ("child", "", "",
-                                           GTK_TYPE_WIDGET,
+                                           SIT_TYPE_WIDGET,
                                            G_PARAM_READWRITE);
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, props);
 
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_FIXED_LAYOUT);
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_FIXED_LAYOUT);
 }
 
-static GtkWidget *
-gtk_zoom_new (void)
+static SitWidget *
+sit_zoom_new (void)
 {
-  return g_object_new (gtk_zoom_get_type (), NULL);
+  return g_object_new (sit_zoom_get_type (), NULL);
 }
 
 static gboolean
-update_transform_once (GtkWidget     *widget,
+update_transform_once (SitWidget     *widget,
                        GdkFrameClock *frame_clock,
                        gpointer       data)
 {
   static int count = 0;
 
-  update_transform ((GtkZoom *)widget);
+  update_transform ((SitZoom *)widget);
   count++;
 
   if (count == 2)
@@ -234,71 +234,71 @@ update_transform_once (GtkWidget     *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWindow *window;
-  GtkWidget *zoom;
-  GtkWidget *box;
-  GtkWidget *grid;
-  GtkWidget *scale;
-  GtkWidget *angle;
-  GtkWidget *child;
-  GtkAdjustment *adjustment;
+  SitWindow *window;
+  SitWidget *zoom;
+  SitWidget *box;
+  SitWidget *grid;
+  SitWidget *scale;
+  SitWidget *angle;
+  SitWidget *child;
+  SitAdjustment *adjustment;
 
-  gtk_init ();
+  sit_init ();
 
-  window = GTK_WINDOW (gtk_window_new ());
-  gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (window, box);
+  window = SIT_WINDOW (sit_window_new ());
+  sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (window, box);
 
-  grid = gtk_grid_new ();
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 10);
+  grid = sit_grid_new ();
+  sit_grid_set_column_spacing (SIT_GRID (grid), 10);
 
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 1.0, 10.0, 1.0);
-  gtk_widget_set_hexpand (scale, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), gtk_label_new ("Scale"), 0, 0, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), scale, 1, 0, 1, 1);
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 1.0, 10.0, 1.0);
+  sit_widget_set_hexpand (scale, TRUE);
+  sit_grid_attach (SIT_GRID (grid), sit_label_new ("Scale"), 0, 0, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), scale, 1, 0, 1, 1);
 
-  angle = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, 0.0, 360.0, 1.0);
-  gtk_scale_add_mark (GTK_SCALE (angle),  90.0, GTK_POS_BOTTOM, NULL);
-  gtk_scale_add_mark (GTK_SCALE (angle), 180.0, GTK_POS_BOTTOM, NULL);
-  gtk_scale_add_mark (GTK_SCALE (angle), 270.0, GTK_POS_BOTTOM, NULL);
-  gtk_widget_set_hexpand (angle, TRUE);
-  gtk_grid_attach (GTK_GRID (grid), gtk_label_new ("Angle"), 0, 1, 1, 1);
-  gtk_grid_attach (GTK_GRID (grid), angle, 1, 1, 1, 1);
-  gtk_box_append (GTK_BOX (box), grid);
+  angle = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, 0.0, 360.0, 1.0);
+  sit_scale_add_mark (SIT_SCALE (angle),  90.0, SIT_POS_BOTTOM, NULL);
+  sit_scale_add_mark (SIT_SCALE (angle), 180.0, SIT_POS_BOTTOM, NULL);
+  sit_scale_add_mark (SIT_SCALE (angle), 270.0, SIT_POS_BOTTOM, NULL);
+  sit_widget_set_hexpand (angle, TRUE);
+  sit_grid_attach (SIT_GRID (grid), sit_label_new ("Angle"), 0, 1, 1, 1);
+  sit_grid_attach (SIT_GRID (grid), angle, 1, 1, 1, 1);
+  sit_box_append (SIT_BOX (box), grid);
 
-  zoom = gtk_zoom_new ();
-  gtk_widget_set_hexpand (zoom, TRUE);
-  gtk_widget_set_vexpand (zoom, TRUE);
-  gtk_box_append (GTK_BOX (box), zoom);
+  zoom = sit_zoom_new ();
+  sit_widget_set_hexpand (zoom, TRUE);
+  sit_widget_set_vexpand (zoom, TRUE);
+  sit_box_append (SIT_BOX (box), zoom);
 
-  adjustment = gtk_range_get_adjustment (GTK_RANGE (scale));
+  adjustment = sit_range_get_adjustment (SIT_RANGE (scale));
   g_object_bind_property (adjustment, "value",
                           zoom, "scale",
                           G_BINDING_DEFAULT);
 
-  adjustment = gtk_range_get_adjustment (GTK_RANGE (angle));
+  adjustment = sit_range_get_adjustment (SIT_RANGE (angle));
   g_object_bind_property (adjustment, "value",
                           zoom, "angle",
                           G_BINDING_DEFAULT);
 
   if (argc > 1)
     {
-      GtkBuilder *builder = gtk_builder_new ();
-      gtk_builder_add_from_file (builder, argv[1], NULL);
-      child = GTK_WIDGET (gtk_builder_get_object (builder, "child"));
-      gtk_zoom_set_child ((GtkZoom *)zoom, child);
+      SitBuilder *builder = sit_builder_new ();
+      sit_builder_add_from_file (builder, argv[1], NULL);
+      child = SIT_WIDGET (sit_builder_get_object (builder, "child"));
+      sit_zoom_set_child ((SitZoom *)zoom, child);
       g_object_unref (builder);
     }
   else
-    gtk_zoom_set_child ((GtkZoom *)zoom, gtk_button_new_with_label ("Click me!"));
+    sit_zoom_set_child ((SitZoom *)zoom, sit_button_new_with_label ("Click me!"));
 
-  gtk_window_present (window);
+  sit_window_present (window);
 
   /* HACK to get the transform initally updated */
-  gtk_widget_add_tick_callback (zoom, update_transform_once, NULL, NULL);
+  sit_widget_add_tick_callback (zoom, update_transform_once, NULL, NULL);
 
-  while (g_list_model_get_n_items (gtk_window_get_toplevels ()) > 0)
+  while (g_list_model_get_n_items (sit_window_get_toplevels ()) > 0)
     g_main_context_iteration (NULL, TRUE);
 
   return 0;

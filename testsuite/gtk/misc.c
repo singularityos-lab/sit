@@ -13,15 +13,15 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 test_color_dialog_button_new (void)
 {
-  GtkWidget *button;
+  SitWidget *button;
 
   /* check that the constructor accepts NULL */
-  button = gtk_color_dialog_button_new (NULL);
+  button = sit_color_dialog_button_new (NULL);
   g_object_ref_sink (button);
   g_object_unref (button);
 }
@@ -29,10 +29,10 @@ test_color_dialog_button_new (void)
 static void
 test_font_dialog_button_new (void)
 {
-  GtkWidget *button;
+  SitWidget *button;
 
   /* check that the constructor accepts NULL */
-  button = gtk_color_dialog_button_new (NULL);
+  button = sit_color_dialog_button_new (NULL);
   g_object_ref_sink (button);
   g_object_unref (button);
 }
@@ -41,7 +41,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/colordialogbutton/new", test_color_dialog_button_new);
   g_test_add_func ("/fontdialogbutton/new", test_font_dialog_button_new);

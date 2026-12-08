@@ -19,9 +19,9 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#include "gtk/gtkpropertylookuplistmodelprivate.h"
+#include "sit/sitpropertylookuplistmodelprivate.h"
 
 GQuark changes_quark;
 
@@ -111,22 +111,22 @@ free_changes (gpointer data)
 
 static GSList *widgets = NULL;
 
-static GtkWidget *
+static SitWidget *
 create_widget_tree (void)
 {
-  GtkWidget *window, *box, *grid, *label;
+  SitWidget *window, *box, *grid, *label;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   widgets = g_slist_prepend (widgets, window);
 
-  box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
-  grid = gtk_grid_new ();
-  gtk_box_append (GTK_BOX (box), grid);
+  grid = sit_grid_new ();
+  sit_box_append (SIT_BOX (box), grid);
 
-  label = gtk_label_new ("Hello World");
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
+  label = sit_label_new ("Hello World");
+  sit_grid_attach (SIT_GRID (grid), label, 0, 0, 1, 1);
 
   return label;
 }
@@ -134,21 +134,21 @@ create_widget_tree (void)
 static void
 destroy_widgets (void)
 {
-  g_slist_free_full (widgets, (GDestroyNotify) gtk_window_destroy);
+  g_slist_free_full (widgets, (GDestroyNotify) sit_window_destroy);
   widgets = NULL;
 }
 
-static GtkPropertyLookupListModel *
+static SitPropertyLookupListModel *
 new_model (gboolean fill)
 {
-  GtkPropertyLookupListModel *result;
+  SitPropertyLookupListModel *result;
   GString *changes;
 
-  result = gtk_property_lookup_list_model_new (GTK_TYPE_WIDGET, "parent");
+  result = sit_property_lookup_list_model_new (SIT_TYPE_WIDGET, "parent");
   if (fill)
     {
-      GtkWidget *widget = create_widget_tree ();
-      gtk_property_lookup_list_model_set_object (result, widget);
+      SitWidget *widget = create_widget_tree ();
+      sit_property_lookup_list_model_set_object (result, widget);
     }
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT(result), changes_quark, changes, free_changes);
@@ -161,7 +161,7 @@ new_model (gboolean fill)
 static void
 test_create_empty (void)
 {
-  GtkPropertyLookupListModel *model;
+  SitPropertyLookupListModel *model;
   GType type;
   guint n_items;
   char *property;
@@ -171,14 +171,14 @@ test_create_empty (void)
   assert_model (model, "");
   assert_changes (model, "");
 
-  g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (model)) == GTK_TYPE_WIDGET);
+  g_assert_true (g_list_model_get_item_type (G_LIST_MODEL (model)) == SIT_TYPE_WIDGET);
   g_object_get (model,
                 "item-type", &type,
                 "object", &object,
                 "n-items", &n_items,
                 "property", &property,
                 NULL);
-  g_assert_true (type == GTK_TYPE_WIDGET);
+  g_assert_true (type == SIT_TYPE_WIDGET);
   g_assert_null (object);
   g_assert_true (n_items == 0);
   g_assert_cmpstr (property, ==, "parent");
@@ -189,10 +189,10 @@ test_create_empty (void)
 static void
 test_create (void)
 {
-  GtkPropertyLookupListModel *model;
+  SitPropertyLookupListModel *model;
 
   model = new_model (TRUE);
-  assert_model (model, "GtkLabel GtkGrid GtkBox GtkWindow");
+  assert_model (model, "SitLabel SitGrid SitBox SitWindow");
   assert_changes (model, "");
 
   g_object_unref (model);
@@ -202,23 +202,23 @@ test_create (void)
 static void
 test_set_object (void)
 {
-  GtkPropertyLookupListModel *model;
-  GtkWidget *widget;
+  SitPropertyLookupListModel *model;
+  SitWidget *widget;
 
   widget = create_widget_tree ();
 
   model = new_model (FALSE);
-  gtk_property_lookup_list_model_set_object (model, widget);
-  g_assert_true (gtk_property_lookup_list_model_get_object (model) == widget);
+  sit_property_lookup_list_model_set_object (model, widget);
+  g_assert_true (sit_property_lookup_list_model_get_object (model) == widget);
 
-  assert_model (model, "GtkLabel GtkGrid GtkBox GtkWindow");
+  assert_model (model, "SitLabel SitGrid SitBox SitWindow");
   assert_changes (model, "+0*");
   g_object_unref (model);
 
   model = new_model (FALSE);
   assert_model (model, "");
-  gtk_property_lookup_list_model_set_object (model, widget);
-  assert_model (model, "GtkLabel GtkGrid GtkBox GtkWindow");
+  sit_property_lookup_list_model_set_object (model, widget);
+  assert_model (model, "SitLabel SitGrid SitBox SitWindow");
   assert_changes (model, "0+4*");
 
   g_object_set (model, "object", NULL, NULL);
@@ -232,25 +232,25 @@ test_set_object (void)
 static void
 test_change_property (void)
 {
-  GtkPropertyLookupListModel *model;
-  GtkWidget *widget, *parent, *grandparent;
+  SitPropertyLookupListModel *model;
+  SitWidget *widget, *parent, *grandparent;
 
   widget = create_widget_tree ();
-  parent = gtk_widget_get_parent (widget);
-  grandparent = gtk_widget_get_parent (parent);
+  parent = sit_widget_get_parent (widget);
+  grandparent = sit_widget_get_parent (parent);
 
   model = new_model (FALSE);
   assert_model (model, ""); /* make sure the model has a definite size */
-  gtk_property_lookup_list_model_set_object (model, widget);
-  assert_model (model, "GtkLabel GtkGrid GtkBox GtkWindow");
+  sit_property_lookup_list_model_set_object (model, widget);
+  assert_model (model, "SitLabel SitGrid SitBox SitWindow");
   assert_changes (model, "0+4*");
 
-  gtk_grid_remove (GTK_GRID (parent), widget);
-  assert_model (model, "GtkLabel");
+  sit_grid_remove (SIT_GRID (parent), widget);
+  assert_model (model, "SitLabel");
   assert_changes (model, "1-3*");
 
-  gtk_box_append (GTK_BOX (grandparent), widget);
-  assert_model (model, "GtkLabel GtkBox GtkWindow");
+  sit_box_append (SIT_BOX (grandparent), widget);
+  assert_model (model, "SitLabel SitBox SitWindow");
   assert_changes (model, "1+2*");
 
   g_object_unref (model);
@@ -260,7 +260,7 @@ test_change_property (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   changes_quark = g_quark_from_static_string ("What did I see? Can I believe what I saw?");
 

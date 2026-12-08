@@ -1,12 +1,12 @@
 /* Icon View/Editing and Drag-and-Drop
  * #Keywords: dnd
  *
- * The GtkIconView widget supports Editing and Drag-and-Drop.
- * This example also demonstrates using the generic GtkCellLayout
+ * The SitIconView widget supports Editing and Drag-and-Drop.
+ * This example also demonstrates using the generic SitCellLayout
  * interface to set up cell renderers in an icon view.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -19,37 +19,37 @@ enum
 
 
 static void
-fill_store (GtkListStore *store)
+fill_store (SitListStore *store)
 {
-  GtkTreeIter iter;
+  SitTreeIter iter;
   const char *text[] = { "Red", "Green", "Blue", "Yellow" };
   int i;
 
   /* First clear the store */
-  gtk_list_store_clear (store);
+  sit_list_store_clear (store);
 
   for (i = 0; i < 4; i++)
     {
-      gtk_list_store_append (store, &iter);
-      gtk_list_store_set (store, &iter, COL_TEXT, text[i], -1);
+      sit_list_store_append (store, &iter);
+      sit_list_store_set (store, &iter, COL_TEXT, text[i], -1);
     }
 }
 
-static GtkListStore *
+static SitListStore *
 create_store (void)
 {
-  GtkListStore *store;
+  SitListStore *store;
 
-  store = gtk_list_store_new (NUM_COLS, G_TYPE_STRING);
+  store = sit_list_store_new (NUM_COLS, G_TYPE_STRING);
 
   return store;
 }
 
 static void
-set_cell_color (GtkCellLayout   *cell_layout,
-                GtkCellRenderer *cell,
-                GtkTreeModel    *tree_model,
-                GtkTreeIter     *iter,
+set_cell_color (SitCellLayout   *cell_layout,
+                SitCellRenderer *cell,
+                SitTreeModel    *tree_model,
+                SitTreeIter     *iter,
                 gpointer         data)
 {
   char *text;
@@ -57,7 +57,7 @@ set_cell_color (GtkCellLayout   *cell_layout,
   guint32 pixel = 0;
   GdkPixbuf *pixbuf;
 
-  gtk_tree_model_get (tree_model, iter, COL_TEXT, &text, -1);
+  sit_tree_model_get (tree_model, iter, COL_TEXT, &text, -1);
   if (!text)
     return;
 
@@ -79,81 +79,81 @@ set_cell_color (GtkCellLayout   *cell_layout,
 }
 
 static void
-edited (GtkCellRendererText *cell,
+edited (SitCellRendererText *cell,
         char                *path_string,
         char                *text,
         gpointer             data)
 {
-  GtkTreeModel *model;
-  GtkTreeIter iter;
-  GtkTreePath *path;
+  SitTreeModel *model;
+  SitTreeIter iter;
+  SitTreePath *path;
 
-  model = gtk_icon_view_get_model (GTK_ICON_VIEW (data));
-  path = gtk_tree_path_new_from_string (path_string);
+  model = sit_icon_view_get_model (SIT_ICON_VIEW (data));
+  path = sit_tree_path_new_from_string (path_string);
 
-  gtk_tree_model_get_iter (model, &iter, path);
-  gtk_list_store_set (GTK_LIST_STORE (model), &iter,
+  sit_tree_model_get_iter (model, &iter, path);
+  sit_list_store_set (SIT_LIST_STORE (model), &iter,
                       COL_TEXT, text, -1);
 
-  gtk_tree_path_free (path);
+  sit_tree_path_free (path);
 }
 
-GtkWidget *
-do_iconview_edit (GtkWidget *do_widget)
+SitWidget *
+do_iconview_edit (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *icon_view;
-      GtkListStore *store;
-      GtkCellRenderer *renderer;
+      SitWidget *icon_view;
+      SitListStore *store;
+      SitCellRenderer *renderer;
 
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Editing and Drag-and-Drop");
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Editing and Drag-and-Drop");
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       store = create_store ();
       fill_store (store);
 
-      icon_view = gtk_icon_view_new_with_model (GTK_TREE_MODEL (store));
+      icon_view = sit_icon_view_new_with_model (SIT_TREE_MODEL (store));
       g_object_unref (store);
 
-      gtk_icon_view_set_selection_mode (GTK_ICON_VIEW (icon_view),
-                                        GTK_SELECTION_SINGLE);
-      gtk_icon_view_set_item_orientation (GTK_ICON_VIEW (icon_view),
-                                          GTK_ORIENTATION_HORIZONTAL);
-      gtk_icon_view_set_columns (GTK_ICON_VIEW (icon_view), 2);
-      gtk_icon_view_set_reorderable (GTK_ICON_VIEW (icon_view), TRUE);
+      sit_icon_view_set_selection_mode (SIT_ICON_VIEW (icon_view),
+                                        SIT_SELECTION_SINGLE);
+      sit_icon_view_set_item_orientation (SIT_ICON_VIEW (icon_view),
+                                          SIT_ORIENTATION_HORIZONTAL);
+      sit_icon_view_set_columns (SIT_ICON_VIEW (icon_view), 2);
+      sit_icon_view_set_reorderable (SIT_ICON_VIEW (icon_view), TRUE);
 
-      renderer = gtk_cell_renderer_pixbuf_new ();
-      gtk_cell_layout_pack_start (GTK_CELL_LAYOUT (icon_view),
+      renderer = sit_cell_renderer_pixbuf_new ();
+      sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_view),
                                   renderer, TRUE);
-      gtk_cell_layout_set_cell_data_func (GTK_CELL_LAYOUT (icon_view),
+      sit_cell_layout_set_cell_data_func (SIT_CELL_LAYOUT (icon_view),
                                           renderer,
                                           set_cell_color,
                                           NULL, NULL);
 
-      renderer = gtk_cell_renderer_text_new ();
-      gtk_cell_layout_pack_start (GTK_CELL_LAYOUT (icon_view),
+      renderer = sit_cell_renderer_text_new ();
+      sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_view),
                                   renderer, TRUE);
       g_object_set (renderer, "editable", TRUE, NULL);
       g_signal_connect (renderer, "edited", G_CALLBACK (edited), icon_view);
-      gtk_cell_layout_set_attributes (GTK_CELL_LAYOUT (icon_view),
+      sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (icon_view),
                                       renderer,
                                       "text", COL_TEXT,
                                       NULL);
 
-      gtk_window_set_child (GTK_WINDOW (window), icon_view);
+      sit_window_set_child (SIT_WINDOW (window), icon_view);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

@@ -67,9 +67,9 @@ public class ToplevelActivity extends Activity {
 	}
 
 	public static class GdkContext {
-		@GlibContext.GtkThread
+		@GlibContext.SitThread
 		public static native void activate();
-		@GlibContext.GtkThread
+		@GlibContext.SitThread
 		public static native void open(Uri uri, String action);
 	}
 
@@ -83,31 +83,31 @@ public class ToplevelActivity extends Activity {
 
 			private ImContext activeImContext = null;
 
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void bindNative(long identifier) throws UnregisteredSurfaceException;
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyAttached();
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyLayoutSurface(int width, int height, float scale);
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyLayoutPosition(int x, int y);
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyDetached();
 
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyDNDStartFailed(ClipboardProvider.NativeDragIdentifier identifier);
 
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyKeyEvent(KeyEvent event);
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native void notifyMotionEvent(int identifier, MotionEvent event);
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			private native boolean notifyDragEvent(DragEvent event);
 
 			@UiThread
 			private native void notifyVisibility(boolean visible);
 
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			public Surface(long identifier) {
 				super(ToplevelActivity.this);
 				setVisibility(GONE);
@@ -129,7 +129,7 @@ public class ToplevelActivity extends Activity {
 			}
 
 			private int queuedImeKeyboardState; // 0 not queued, 1 show keyboard, -1 hide keyboard
-			@GlibContext.GtkThread
+			@GlibContext.SitThread
 			public void setImeKeyboardState(boolean state) {
 				boolean was_queued = queuedImeKeyboardState != 0;
 				queuedImeKeyboardState = state ? 1 : -1;
@@ -406,17 +406,17 @@ public class ToplevelActivity extends Activity {
 
 	private long nativeIdentifier;
 
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void bindNative(long surface) throws UnregisteredSurfaceException; // if successful nativeIdentifier will be set
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void notifyConfigurationChange();
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void notifyStateChange(boolean has_focus, boolean is_fullscreen);
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void notifyOnBackPress();
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void notifyDestroy();
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private native void notifyActivityResult(int requestCode, int resultCode, Intent result);
 
 	private ToplevelView view;
@@ -457,7 +457,7 @@ public class ToplevelActivity extends Activity {
 	}
 
 	@Keep
-	@GlibContext.GtkThread
+	@GlibContext.SitThread
 	private void attachToplevelSurface() {
 		if (this.view.toplevel != null)
 			this.view.toplevel.drop();

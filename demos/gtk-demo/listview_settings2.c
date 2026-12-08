@@ -1,22 +1,22 @@
 /* Lists/Alternative Settings
- * #Keywords: GtkListHeaderFactory, GtkSectionModel
+ * #Keywords: SitListHeaderFactory, SitSectionModel
  *
  * This demo shows an alternative settings viewer for GSettings.
  *
- * It demonstrates how to implement support for sections with GtkListView.
+ * It demonstrates how to implement support for sections with SitListView.
  *
  * It also shows how to quickly flatten a large tree of items into a list
  * that can be filtered to find the items one is looking for.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "settings-key.h"
 
 static void
-item_value_changed (GtkEntry    *entry,
+item_value_changed (SitEntry    *entry,
                     GParamSpec  *pspec,
-                    GtkListItem *item)
+                    SitListItem *item)
 {
   SettingsKey *self;
   GSettingsSchemaKey *key;
@@ -27,9 +27,9 @@ item_value_changed (GtkEntry    *entry,
   const char *name;
   char *value;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (entry));
+  text = sit_editable_get_text (SIT_EDITABLE (entry));
 
-  self = gtk_list_item_get_item (item);
+  self = sit_list_item_get_item (item);
   key = settings_key_get_key (self);
 
   type = g_settings_schema_key_get_value_type (key);
@@ -54,10 +54,10 @@ item_value_changed (GtkEntry    *entry,
   return;
 
 revert:
-  gtk_widget_error_bell (GTK_WIDGET (entry));
+  sit_widget_error_bell (SIT_WIDGET (entry));
 
   g_object_get (self, "value", &value, NULL);
-  gtk_editable_set_text (GTK_EDITABLE (entry), value);
+  sit_editable_set_text (SIT_EDITABLE (entry), value);
   g_free (value);
 }
 
@@ -152,79 +152,79 @@ create_settings_model (gpointer item,
 }
 
 static void
-search_enabled (GtkSearchEntry *entry)
+search_enabled (SitSearchEntry *entry)
 {
-  gtk_editable_set_text (GTK_EDITABLE (entry), "");
+  sit_editable_set_text (SIT_EDITABLE (entry), "");
 }
 
 static void
-stop_search (GtkSearchEntry *entry,
+stop_search (SitSearchEntry *entry,
              gpointer data)
 {
-  gtk_editable_set_text (GTK_EDITABLE (entry), "");
+  sit_editable_set_text (SIT_EDITABLE (entry), "");
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_listview_settings2 (GtkWidget *do_widget)
+SitWidget *
+do_listview_settings2 (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkListView *listview;
+      SitListView *listview;
       GListModel *model;
-      GtkTreeListModel *treemodel;
-      GtkNoSelection *selection;
-      GtkBuilderScope *scope;
-      GtkBuilder *builder;
+      SitTreeListModel *treemodel;
+      SitNoSelection *selection;
+      SitBuilderScope *scope;
+      SitBuilder *builder;
       GError *error = NULL;
-      GtkFilter *filter;
+      SitFilter *filter;
 
       g_type_ensure (SETTINGS_TYPE_KEY);
 
-      scope = gtk_builder_cscope_new ();
-      gtk_builder_cscope_add_callback (scope, search_enabled);
-      gtk_builder_cscope_add_callback (scope, stop_search);
-      gtk_builder_cscope_add_callback (scope, settings_key_get_search_string);
-      gtk_builder_cscope_add_callback (scope, item_value_changed);
+      scope = sit_builder_cscope_new ();
+      sit_builder_cscope_add_callback (scope, search_enabled);
+      sit_builder_cscope_add_callback (scope, stop_search);
+      sit_builder_cscope_add_callback (scope, settings_key_get_search_string);
+      sit_builder_cscope_add_callback (scope, item_value_changed);
 
-      builder = gtk_builder_new ();
-      gtk_builder_set_scope (builder, scope);
+      builder = sit_builder_new ();
+      sit_builder_set_scope (builder, scope);
       g_object_unref (scope);
 
-      gtk_builder_add_from_resource (builder, "/listview_settings2/listview_settings2.ui", &error);
+      sit_builder_add_from_resource (builder, "/listview_settings2/listview_settings2.ui", &error);
       g_assert_no_error (error);
 
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
-      listview = GTK_LIST_VIEW (gtk_builder_get_object (builder, "listview"));
-      filter = GTK_FILTER (gtk_builder_get_object (builder, "filter"));
+      listview = SIT_LIST_VIEW (sit_builder_get_object (builder, "listview"));
+      filter = SIT_FILTER (sit_builder_get_object (builder, "filter"));
 
       model = create_settings_model (NULL, NULL);
-      treemodel = gtk_tree_list_model_new (model,
+      treemodel = sit_tree_list_model_new (model,
                                            TRUE,
                                            TRUE,
                                            create_settings_model,
                                            NULL,
                                            NULL);
-      model = G_LIST_MODEL (gtk_map_list_model_new (G_LIST_MODEL (treemodel), map_settings_to_keys, NULL, NULL));
-      model = G_LIST_MODEL (gtk_flatten_list_model_new (model));
-      model = G_LIST_MODEL (gtk_filter_list_model_new (model, g_object_ref (filter)));
-      selection = gtk_no_selection_new (model);
+      model = G_LIST_MODEL (sit_map_list_model_new (G_LIST_MODEL (treemodel), map_settings_to_keys, NULL, NULL));
+      model = G_LIST_MODEL (sit_flatten_list_model_new (model));
+      model = G_LIST_MODEL (sit_filter_list_model_new (model, g_object_ref (filter)));
+      selection = sit_no_selection_new (model);
 
-      gtk_list_view_set_model (GTK_LIST_VIEW (listview), GTK_SELECTION_MODEL (selection));
+      sit_list_view_set_model (SIT_LIST_VIEW (listview), SIT_SELECTION_MODEL (selection));
       g_object_unref (selection);
 
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

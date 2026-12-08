@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define MIN_SIZE 150
 #define MAX_SIZE 300
@@ -12,59 +12,59 @@ typedef enum
 
 static void
 test_size (gboolean       overlay,
-           GtkPolicyType  policy,
-           GtkOrientation orientation,
+           SitPolicyType  policy,
+           SitOrientation orientation,
            TestProperty   prop)
 {
-  GtkWidget *scrolledwindow, *box;
+  SitWidget *scrolledwindow, *box;
   int min_size = 0, max_size = 0, child_size = 0;
   int scrollbar_size = 0;
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_hexpand (box, TRUE);
-  gtk_widget_set_vexpand (box, TRUE);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_widget_set_hexpand (box, TRUE);
+  sit_widget_set_vexpand (box, TRUE);
 
-  scrolledwindow = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (scrolledwindow), TRUE);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (scrolledwindow), TRUE);
-  gtk_scrolled_window_set_overlay_scrolling (GTK_SCROLLED_WINDOW (scrolledwindow), overlay);
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (scrolledwindow), policy, policy);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (scrolledwindow), box);
+  scrolledwindow = sit_scrolled_window_new ();
+  sit_scrolled_window_set_propagate_natural_width (SIT_SCROLLED_WINDOW (scrolledwindow), TRUE);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (scrolledwindow), TRUE);
+  sit_scrolled_window_set_overlay_scrolling (SIT_SCROLLED_WINDOW (scrolledwindow), overlay);
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow), policy, policy);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), box);
 
   /* Testing the content-width property */
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       if (prop & MINIMUM_CONTENT)
         {
-          gtk_scrolled_window_set_min_content_width (GTK_SCROLLED_WINDOW (scrolledwindow), MIN_SIZE);
+          sit_scrolled_window_set_min_content_width (SIT_SCROLLED_WINDOW (scrolledwindow), MIN_SIZE);
 
-          gtk_widget_measure (scrolledwindow, GTK_ORIENTATION_HORIZONTAL, -1,
+          sit_widget_measure (scrolledwindow, SIT_ORIENTATION_HORIZONTAL, -1,
                               &min_size, NULL, NULL, NULL);
 
         }
 
       if (prop & MAXIMUM_CONTENT)
         {
-          gtk_scrolled_window_set_max_content_width (GTK_SCROLLED_WINDOW (scrolledwindow), MAX_SIZE);
-          gtk_widget_set_size_request (box, BOX_SIZE, -1);
+          sit_scrolled_window_set_max_content_width (SIT_SCROLLED_WINDOW (scrolledwindow), MAX_SIZE);
+          sit_widget_set_size_request (box, BOX_SIZE, -1);
 
           /*
            * Here, the content is purposely bigger than the scrolled window,
            * so it should grow up to max-content-width.
            */
-          gtk_widget_measure (scrolledwindow, GTK_ORIENTATION_HORIZONTAL, -1,
+          sit_widget_measure (scrolledwindow, SIT_ORIENTATION_HORIZONTAL, -1,
                               NULL, &max_size, NULL, NULL);
-          gtk_widget_measure (box, GTK_ORIENTATION_HORIZONTAL, -1,
+          sit_widget_measure (box, SIT_ORIENTATION_HORIZONTAL, -1,
                               &child_size, NULL, NULL, NULL);
         }
 
       /* If the relevant scrollbar is non-overlay and always shown, it is added
        * to the preferred size. When comparing to the expected size, we need to
        * to exclude that extra, as we are only interested in the content size */
-      if (!overlay && policy == GTK_POLICY_ALWAYS)
+      if (!overlay && policy == SIT_POLICY_ALWAYS)
         {
-          GtkWidget *scrollbar = gtk_scrolled_window_get_vscrollbar (GTK_SCROLLED_WINDOW (scrolledwindow));
-          gtk_widget_measure (scrollbar, GTK_ORIENTATION_HORIZONTAL, -1,
+          SitWidget *scrollbar = sit_scrolled_window_get_vscrollbar (SIT_SCROLLED_WINDOW (scrolledwindow));
+          sit_widget_measure (scrollbar, SIT_ORIENTATION_HORIZONTAL, -1,
                               &scrollbar_size, NULL, NULL, NULL);
         }
     }
@@ -73,31 +73,31 @@ test_size (gboolean       overlay,
     {
       if (prop & MINIMUM_CONTENT)
         {
-          gtk_scrolled_window_set_min_content_height (GTK_SCROLLED_WINDOW (scrolledwindow), MIN_SIZE);
+          sit_scrolled_window_set_min_content_height (SIT_SCROLLED_WINDOW (scrolledwindow), MIN_SIZE);
 
-          gtk_widget_measure (scrolledwindow, GTK_ORIENTATION_VERTICAL, -1,
+          sit_widget_measure (scrolledwindow, SIT_ORIENTATION_VERTICAL, -1,
                               &min_size, NULL, NULL, NULL);
         }
 
       if (prop & MAXIMUM_CONTENT)
         {
-          gtk_scrolled_window_set_max_content_height (GTK_SCROLLED_WINDOW (scrolledwindow), MAX_SIZE);
-          gtk_widget_set_size_request (box, -1, BOX_SIZE);
+          sit_scrolled_window_set_max_content_height (SIT_SCROLLED_WINDOW (scrolledwindow), MAX_SIZE);
+          sit_widget_set_size_request (box, -1, BOX_SIZE);
 
           /*
            * Here, the content is purposely bigger than the scrolled window,
            * so it should grow up to max-content-height.
            */
-          gtk_widget_measure (scrolledwindow, GTK_ORIENTATION_VERTICAL, -1,
+          sit_widget_measure (scrolledwindow, SIT_ORIENTATION_VERTICAL, -1,
                               NULL, &max_size, NULL, NULL);
-          gtk_widget_measure (box, GTK_ORIENTATION_VERTICAL, -1,
+          sit_widget_measure (box, SIT_ORIENTATION_VERTICAL, -1,
                               &child_size, NULL, NULL, NULL);
         }
 
-      if (!overlay && policy == GTK_POLICY_ALWAYS)
+      if (!overlay && policy == SIT_POLICY_ALWAYS)
         {
-          GtkWidget *scrollbar = gtk_scrolled_window_get_hscrollbar (GTK_SCROLLED_WINDOW (scrolledwindow));
-          gtk_widget_measure (scrollbar, GTK_ORIENTATION_VERTICAL, -1,
+          SitWidget *scrollbar = sit_scrolled_window_get_hscrollbar (SIT_SCROLLED_WINDOW (scrolledwindow));
+          sit_widget_measure (scrollbar, SIT_ORIENTATION_VERTICAL, -1,
                               &scrollbar_size, NULL, NULL, NULL);
         }
     }
@@ -121,155 +121,155 @@ test_size (gboolean       overlay,
 static void
 overlay_automatic_width_min (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
 }
 
 static void
 overlay_automatic_height_min (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
 }
 
 static void
 overlay_automatic_width_max (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
 }
 
 static void
 overlay_automatic_height_max (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
 }
 
 static void
 overlay_automatic_width_min_max (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 static void
 overlay_automatic_height_min_max (void)
 {
-  test_size (TRUE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 
 static void
 nonoverlay_automatic_width_min (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
 }
 
 static void
 nonoverlay_automatic_height_min (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
 }
 
 static void
 nonoverlay_automatic_width_max (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_automatic_height_max (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_automatic_width_min_max (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_automatic_height_min_max (void)
 {
-  test_size (FALSE, GTK_POLICY_AUTOMATIC, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_AUTOMATIC, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 
 static void
 overlay_always_width_min (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
 }
 
 static void
 overlay_always_height_min (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
 }
 
 static void
 overlay_always_width_max (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
 }
 
 static void
 overlay_always_height_max (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
 }
 
 static void
 overlay_always_width_min_max (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 static void
 overlay_always_height_min_max (void)
 {
-  test_size (TRUE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (TRUE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 
 static void
 nonoverlay_always_width_min (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT);
 }
 
 static void
 nonoverlay_always_height_min (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT);
 }
 
 static void
 nonoverlay_always_width_max (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_always_height_max (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_always_width_min_max (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_HORIZONTAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 static void
 nonoverlay_always_height_min_max (void)
 {
-  test_size (FALSE, GTK_POLICY_ALWAYS, GTK_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
+  test_size (FALSE, SIT_POLICY_ALWAYS, SIT_ORIENTATION_VERTICAL, MINIMUM_CONTENT | MAXIMUM_CONTENT);
 }
 
 
 int
 main (int argc, char **argv)
 {
-  gtk_init ();
+  sit_init ();
   (g_test_init) (&argc, &argv, NULL);
 
   g_test_add_func ("/sizing/scrolledwindow/overlay_automatic_width_min", overlay_automatic_width_min);

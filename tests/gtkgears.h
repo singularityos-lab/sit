@@ -1,45 +1,45 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
 enum {
-  GTK_GEARS_X_AXIS,
-  GTK_GEARS_Y_AXIS,
-  GTK_GEARS_Z_AXIS,
+  SIT_GEARS_X_AXIS,
+  SIT_GEARS_Y_AXIS,
+  SIT_GEARS_Z_AXIS,
 
-  GTK_GEARS_N_AXIS
+  SIT_GEARS_N_AXIS
 };
 
-#define GTK_TYPE_GEARS      (gtk_gears_get_type ())
-#define GTK_GEARS(inst)     (G_TYPE_CHECK_INSTANCE_CAST ((inst), \
-                             GTK_TYPE_GEARS,             \
-                             GtkGears))
-#define GTK_IS_GEARS(inst)  (G_TYPE_CHECK_INSTANCE_TYPE ((inst), \
-                             GTK_TYPE_GEARS))
+#define SIT_TYPE_GEARS      (sit_gears_get_type ())
+#define SIT_GEARS(inst)     (G_TYPE_CHECK_INSTANCE_CAST ((inst), \
+                             SIT_TYPE_GEARS,             \
+                             SitGears))
+#define SIT_IS_GEARS(inst)  (G_TYPE_CHECK_INSTANCE_TYPE ((inst), \
+                             SIT_TYPE_GEARS))
 
-typedef struct _GtkGears GtkGears;
-typedef struct _GtkGearsClass GtkGearsClass;
+typedef struct _SitGears SitGears;
+typedef struct _SitGearsClass SitGearsClass;
 
-struct _GtkGears {
-  GtkGLArea parent;
+struct _SitGears {
+  SitGLArea parent;
 };
 
-struct _GtkGearsClass {
-  GtkGLAreaClass parent_class;
+struct _SitGearsClass {
+  SitGLAreaClass parent_class;
 };
 
-GType      gtk_gears_get_type      (void) G_GNUC_CONST;
+GType      sit_gears_get_type      (void) G_GNUC_CONST;
 
-GtkWidget *gtk_gears_new           (void);
-void       gtk_gears_set_axis      (GtkGears *gears,
+SitWidget *sit_gears_new           (void);
+void       sit_gears_set_axis      (SitGears *gears,
                                     int       axis,
                                     double    value);
-double     gtk_gears_get_axis      (GtkGears *gears,
+double     sit_gears_get_axis      (SitGears *gears,
                                     int       axis);
-void       gtk_gears_set_fps_label (GtkGears *gears,
-                                    GtkLabel *label);
+void       sit_gears_set_fps_label (SitGears *gears,
+                                    SitLabel *label);
 
 
 G_END_DECLS

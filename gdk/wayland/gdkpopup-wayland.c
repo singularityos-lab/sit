@@ -32,6 +32,7 @@
 #include "gdksurfaceprivate.h"
 #include "gdktoplevelprivate.h"
 #include "gdkdevice-wayland-private.h"
+#include "gdktoplevel-wayland-private.h"
 
 #include <wayland/xdg-shell-unstable-v6-client-protocol.h>
 #include <wayland/xdg-foreign-unstable-v2-client-protocol.h>
@@ -923,10 +924,17 @@ xdg_popup_create_resources (gpointer unused,
                             GdkWaylandSurface *parent_impl,
                             gpointer positioner)
 {
+  struct zwlr_layer_surface_v1 *parent_layer = NULL;
+
+  if (GDK_IS_WAYLAND_TOPLEVEL (parent_impl))
+    parent_layer = gdk_wayland_toplevel_get_layer_surface (GDK_TOPLEVEL (parent_impl));
+
   wayland_popup->display_server.xdg_popup =
     xdg_surface_get_popup (GDK_WAYLAND_SURFACE (wayland_popup)->display_server.xdg_surface,
-                           parent_impl->display_server.xdg_surface,
+                           parent_layer ? NULL : parent_impl->display_server.xdg_surface,
                            positioner);
+  if (parent_layer)
+    zwlr_layer_surface_v1_get_popup (parent_layer, wayland_popup->display_server.xdg_popup);
   xdg_popup_add_listener (wayland_popup->display_server.xdg_popup,
                           &xdg_popup_listener,
                           wayland_popup);
@@ -966,7 +974,9 @@ gdk_wayland_surface_create_xdg_popup (GdkWaylandPopup *wayland_popup,
   if (!impl->display_server.wl_surface)
     return FALSE;
 
-  if (!is_realized_shell_surface (parent_impl))
+  if (!is_realized_shell_surface (parent_impl) &&
+      !(GDK_IS_WAYLAND_TOPLEVEL (parent) &&
+        gdk_wayland_toplevel_get_layer_surface (GDK_TOPLEVEL (parent))))
     return FALSE;
 
   if (is_realized_popup (impl))

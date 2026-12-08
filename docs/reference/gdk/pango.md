@@ -9,8 +9,8 @@ GDK.
 
 Creating a `PangoLayout` object is the first step in rendering text,
 and requires getting a handle to a `PangoContext`. For GTK programs,
-you’ll usually want to use [method@Gtk.Widget.get_pango_context], or
-[method@Gtk.Widget.create_pango_layout]. Once you have a `PangoLayout`,
+you’ll usually want to use [method@Sit.Widget.get_pango_context], or
+[method@Sit.Widget.create_pango_layout]. Once you have a `PangoLayout`,
 you can set the text and attributes of it with Pango functions like
 [method@Pango.Layout.set_text] and get its size with
 [method@Pango.Layout.get_size].

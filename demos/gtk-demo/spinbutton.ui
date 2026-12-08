@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkAdjustment" id="basic_adjustment">
+  <object class="SitAdjustment" id="basic_adjustment">
     <property name="lower">-10000</property>
     <property name="upper">10000</property>
     <property name="step-increment">0.5</property>
     <property name="page-increment">100</property>
   </object>
-  <object class="GtkAdjustment" id="hex_adjustment">
+  <object class="SitAdjustment" id="hex_adjustment">
     <property name="upper">255</property>
     <property name="step-increment">1</property>
     <property name="page-increment">16</property>
   </object>
-  <object class="GtkAdjustment" id="time_adjustment">
+  <object class="SitAdjustment" id="time_adjustment">
     <property name="upper">1410</property>
     <property name="step-increment">30</property>
     <property name="page-increment">60</property>
   </object>
-  <object class="GtkAdjustment" id="month_adjustment">
+  <object class="SitAdjustment" id="month_adjustment">
     <property name="lower">1</property>
     <property name="upper">12</property>
     <property name="value">1</property>
     <property name="step-increment">1</property>
     <property name="page-increment">5</property>
   </object>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">Spin Button</property>
     <property name="child">
-      <object class="GtkGrid">
+      <object class="SitGrid">
         <property name="margin-start">20</property>
         <property name="margin-end">20</property>
         <property name="margin-top">20</property>
@@ -34,7 +34,7 @@
         <property name="row-spacing">10</property>
         <property name="column-spacing">10</property>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="label">_Numeric</property>
             <property name="use-underline">1</property>
             <property name="mnemonic-widget">basic_spin</property>
@@ -46,7 +46,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="basic_spin">
+          <object class="SitSpinButton" id="basic_spin">
             <property name="halign">start</property>
             <property name="width-chars">5</property>
             <property name="adjustment">basic_adjustment</property>
@@ -60,7 +60,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="basic_label">
+          <object class="SitLabel" id="basic_label">
             <property name="width-chars">10</property>
             <property name="xalign">1</property>
             <layout>
@@ -70,7 +70,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="label">_Hexadecimal</property>
             <property name="use-underline">1</property>
             <property name="mnemonic-widget">hex_spin</property>
@@ -82,7 +82,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="hex_spin">
+          <object class="SitSpinButton" id="hex_spin">
             <property name="halign">start</property>
             <property name="width-chars">4</property>
             <property name="adjustment">hex_adjustment</property>
@@ -96,7 +96,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="hex_label">
+          <object class="SitLabel" id="hex_label">
             <property name="width-chars">10</property>
             <property name="xalign">1</property>
             <layout>
@@ -106,7 +106,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="label">_Time</property>
             <property name="use-underline">1</property>
             <property name="mnemonic-widget">time_spin</property>
@@ -118,7 +118,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="time_spin">
+          <object class="SitSpinButton" id="time_spin">
             <property name="halign">start</property>
             <property name="width-chars">5</property>
             <property name="adjustment">time_adjustment</property>
@@ -132,7 +132,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="time_label">
+          <object class="SitLabel" id="time_label">
             <property name="width-chars">10</property>
             <property name="xalign">1</property>
             <layout>
@@ -142,7 +142,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel">
+          <object class="SitLabel">
             <property name="label">_Month</property>
             <property name="use-underline">1</property>
             <property name="mnemonic-widget">month_spin</property>
@@ -154,7 +154,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkSpinButton" id="month_spin">
+          <object class="SitSpinButton" id="month_spin">
             <property name="halign">start</property>
             <property name="width-chars">9</property>
             <signal name="input" handler="spinbutton_month_spin_input"/>
@@ -169,7 +169,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="month_label">
+          <object class="SitLabel" id="month_label">
             <property name="width-chars">10</property>
             <property name="xalign">1</property>
             <layout>

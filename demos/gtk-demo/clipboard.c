@@ -9,37 +9,37 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 #include "demoimage.h"
 
 static void
-copy_button_clicked (GtkStack *source_stack,
+copy_button_clicked (SitStack *source_stack,
                      gpointer  user_data)
 {
   GdkClipboard *clipboard;
   const char *visible_child_name;
-  GtkWidget *visible_child;
+  SitWidget *visible_child;
 
-  clipboard = gtk_widget_get_clipboard (GTK_WIDGET (source_stack));
+  clipboard = sit_widget_get_clipboard (SIT_WIDGET (source_stack));
 
-  visible_child = gtk_stack_get_visible_child (source_stack);
-  visible_child_name = gtk_stack_get_visible_child_name (source_stack);
+  visible_child = sit_stack_get_visible_child (source_stack);
+  visible_child_name = sit_stack_get_visible_child_name (source_stack);
 
   if (strcmp (visible_child_name, "Text") == 0)
     {
-      gdk_clipboard_set_text (clipboard, gtk_editable_get_text (GTK_EDITABLE (visible_child)));
+      gdk_clipboard_set_text (clipboard, sit_editable_get_text (SIT_EDITABLE (visible_child)));
     }
   else if (strcmp (visible_child_name, "Image") == 0)
     {
-      GtkWidget *child;
+      SitWidget *child;
 
-      for (child = gtk_widget_get_first_child (visible_child); child; child = gtk_widget_get_next_sibling (child))
+      for (child = sit_widget_get_first_child (visible_child); child; child = sit_widget_get_next_sibling (child))
         {
-          if (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (child)))
+          if (sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (child)))
             {
-              GtkWidget *image = gtk_widget_get_first_child (child);
-              GdkPaintable *paintable = gtk_image_get_paintable (GTK_IMAGE (image));
+              SitWidget *image = sit_widget_get_first_child (child);
+              GdkPaintable *paintable = sit_image_get_paintable (SIT_IMAGE (image));
 
               if (GDK_IS_TEXTURE (paintable))
                 gdk_clipboard_set (clipboard, GDK_TYPE_TEXTURE, paintable);
@@ -53,7 +53,7 @@ copy_button_clicked (GtkStack *source_stack,
     {
       const GdkRGBA *color;
 
-      color = gtk_color_dialog_button_get_rgba (GTK_COLOR_DIALOG_BUTTON (visible_child));
+      color = sit_color_dialog_button_get_rgba (SIT_COLOR_DIALOG_BUTTON (visible_child));
       gdk_clipboard_set (clipboard, GDK_TYPE_RGBA, color);
     }
   else if (strcmp (visible_child_name, "File") == 0)
@@ -67,17 +67,17 @@ copy_button_clicked (GtkStack *source_stack,
 }
 
 static void
-present_value (GtkStack     *dest_stack,
+present_value (SitStack     *dest_stack,
                const GValue *value)
 {
-  GtkWidget *child;
+  SitWidget *child;
 
   if (G_VALUE_HOLDS (value, G_TYPE_FILE))
     {
       GFile *file;
 
-      gtk_stack_set_visible_child_name (dest_stack, "File");
-      child = gtk_stack_get_visible_child (dest_stack);
+      sit_stack_set_visible_child_name (dest_stack, "File");
+      child = sit_stack_get_visible_child (dest_stack);
 
       file = g_value_get_object (value);
       g_object_set (child, "label", g_file_peek_path (file), NULL);
@@ -86,8 +86,8 @@ present_value (GtkStack     *dest_stack,
     {
       GdkRGBA *color;
 
-      gtk_stack_set_visible_child_name (dest_stack, "Color");
-      child = gtk_widget_get_first_child (gtk_stack_get_visible_child (dest_stack));
+      sit_stack_set_visible_child_name (dest_stack, "Color");
+      child = sit_widget_get_first_child (sit_stack_get_visible_child (dest_stack));
 
       color = g_value_get_boxed (value);
       g_object_set (child, "rgba", color, NULL);
@@ -97,18 +97,18 @@ present_value (GtkStack     *dest_stack,
     {
       GdkPaintable *paintable;
 
-      gtk_stack_set_visible_child_name (dest_stack, "Image");
-      child = gtk_stack_get_visible_child (dest_stack);
+      sit_stack_set_visible_child_name (dest_stack, "Image");
+      child = sit_stack_get_visible_child (dest_stack);
 
       paintable = g_value_get_object (value);
       g_object_set (child, "paintable", paintable, NULL);
     }
   else if (G_VALUE_HOLDS (value, G_TYPE_STRING))
     {
-      gtk_stack_set_visible_child_name (dest_stack, "Text");
-      child = gtk_stack_get_visible_child (dest_stack);
+      sit_stack_set_visible_child_name (dest_stack, "Text");
+      child = sit_stack_get_visible_child (dest_stack);
 
-      gtk_label_set_label (GTK_LABEL (child), g_value_get_string (value));
+      sit_label_set_label (SIT_LABEL (child), g_value_get_string (value));
     }
 }
 
@@ -117,7 +117,7 @@ paste_received (GObject      *source_object,
                 GAsyncResult *result,
                 gpointer      user_data)
 {
-  GtkStack *dest_stack = user_data;
+  SitStack *dest_stack = user_data;
   GdkClipboard *clipboard;
   const GValue *value;
   GError *error = NULL;
@@ -137,13 +137,13 @@ paste_received (GObject      *source_object,
 }
 
 static void
-paste_button_clicked (GtkStack *dest_stack,
+paste_button_clicked (SitStack *dest_stack,
                       gpointer  user_data)
 {
   GdkClipboard *clipboard;
   GdkContentFormats *formats;
 
-  clipboard = gtk_widget_get_clipboard (GTK_WIDGET (dest_stack));
+  clipboard = sit_widget_get_clipboard (SIT_WIDGET (dest_stack));
   formats = gdk_clipboard_get_formats (clipboard);
 
   if (gdk_content_formats_contain_gtype (formats, GDK_TYPE_TEXTURE))
@@ -159,20 +159,20 @@ paste_button_clicked (GtkStack *dest_stack,
 }
 
 static void
-update_copy_button_sensitivity (GtkWidget *source_stack)
+update_copy_button_sensitivity (SitWidget *source_stack)
 {
-  GtkButton *copy_button;
+  SitButton *copy_button;
   const char *visible_child_name;
-  GtkWidget *visible_child;
+  SitWidget *visible_child;
   gboolean sensitive;
 
-  copy_button = GTK_BUTTON (g_object_get_data (G_OBJECT (source_stack), "copy-button"));
+  copy_button = SIT_BUTTON (g_object_get_data (G_OBJECT (source_stack), "copy-button"));
 
-  visible_child = gtk_stack_get_visible_child (GTK_STACK (source_stack));
-  visible_child_name = gtk_stack_get_visible_child_name (GTK_STACK (source_stack));
+  visible_child = sit_stack_get_visible_child (SIT_STACK (source_stack));
+  visible_child_name = sit_stack_get_visible_child_name (SIT_STACK (source_stack));
   if (strcmp (visible_child_name, "Text") == 0)
     {
-      sensitive = strlen (gtk_editable_get_text (GTK_EDITABLE (visible_child))) > 0;
+      sensitive = strlen (sit_editable_get_text (SIT_EDITABLE (visible_child))) > 0;
     }
   else if (strcmp (visible_child_name, "Color") == 0 ||
            strcmp (visible_child_name, "Image") == 0)
@@ -188,30 +188,30 @@ update_copy_button_sensitivity (GtkWidget *source_stack)
       sensitive = FALSE;
     }
 
-  gtk_widget_set_sensitive (GTK_WIDGET (copy_button), sensitive);
+  sit_widget_set_sensitive (SIT_WIDGET (copy_button), sensitive);
 }
 
 static void
-source_changed_cb (GtkButton  *copy_button,
+source_changed_cb (SitButton  *copy_button,
                    GParamSpec *pspec,
-                   GtkWidget  *source_stack)
+                   SitWidget  *source_stack)
 {
   update_copy_button_sensitivity (source_stack);
 }
 
 static void
-text_changed_cb (GtkButton  *copy_button,
+text_changed_cb (SitButton  *copy_button,
                  GParamSpec *pspec,
-                 GtkWidget  *entry)
+                 SitWidget  *entry)
 {
-  update_copy_button_sensitivity (gtk_widget_get_ancestor (entry, GTK_TYPE_STACK));
+  update_copy_button_sensitivity (sit_widget_get_ancestor (entry, SIT_TYPE_STACK));
 }
 
 static void
-file_button_set_file (GtkButton *button,
+file_button_set_file (SitButton *button,
                       GFile     *file)
 {
-  gtk_label_set_label (GTK_LABEL (gtk_button_get_child (button)), g_file_peek_path (file));
+  sit_label_set_label (SIT_LABEL (sit_button_get_child (button)), g_file_peek_path (file));
   g_object_set_data_full (G_OBJECT (button), "file", g_object_ref (file), g_object_unref);
 }
 
@@ -220,29 +220,29 @@ file_chooser_response (GObject *source,
                        GAsyncResult *result,
                        gpointer user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
-  GtkButton *button = GTK_BUTTON (user_data);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
+  SitButton *button = SIT_BUTTON (user_data);
   GFile *file;
 
-  file = gtk_file_dialog_open_finish (dialog, result, NULL);
+  file = sit_file_dialog_open_finish (dialog, result, NULL);
   if (file)
     {
       file_button_set_file (button, file);
       g_object_unref (file);
 
-      update_copy_button_sensitivity (gtk_widget_get_ancestor (GTK_WIDGET (button), GTK_TYPE_STACK));
+      update_copy_button_sensitivity (sit_widget_get_ancestor (SIT_WIDGET (button), SIT_TYPE_STACK));
     }
 }
 
 static void
-open_file_cb (GtkWidget *button)
+open_file_cb (SitWidget *button)
 {
-  GtkFileDialog *dialog;
+  SitFileDialog *dialog;
 
-  dialog = gtk_file_dialog_new ();
+  dialog = sit_file_dialog_new ();
 
-  gtk_file_dialog_open (dialog,
-                        GTK_WINDOW (gtk_widget_get_ancestor (button, GTK_TYPE_WINDOW)),
+  sit_file_dialog_open (dialog,
+                        SIT_WINDOW (sit_widget_get_ancestor (button, SIT_TYPE_WINDOW)),
                         NULL,
                         file_chooser_response, button);
 
@@ -254,29 +254,29 @@ folder_chooser_response (GObject *source,
                          GAsyncResult *result,
                          gpointer user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
-  GtkButton *button = GTK_BUTTON (user_data);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
+  SitButton *button = SIT_BUTTON (user_data);
   GFile *file;
 
-  file = gtk_file_dialog_select_folder_finish (dialog, result, NULL);
+  file = sit_file_dialog_select_folder_finish (dialog, result, NULL);
   if (file)
     {
       file_button_set_file (button, file);
       g_object_unref (file);
 
-      update_copy_button_sensitivity (gtk_widget_get_ancestor (GTK_WIDGET (button), GTK_TYPE_STACK));
+      update_copy_button_sensitivity (sit_widget_get_ancestor (SIT_WIDGET (button), SIT_TYPE_STACK));
     }
 }
 
 static void
-open_folder_cb (GtkWidget *button)
+open_folder_cb (SitWidget *button)
 {
-  GtkFileDialog *dialog;
+  SitFileDialog *dialog;
 
-  dialog = gtk_file_dialog_new ();
+  dialog = sit_file_dialog_new ();
 
-  gtk_file_dialog_select_folder (dialog,
-                                 GTK_WINDOW (gtk_widget_get_ancestor (button, GTK_TYPE_WINDOW)),
+  sit_file_dialog_select_folder (dialog,
+                                 SIT_WINDOW (sit_widget_get_ancestor (button, SIT_TYPE_WINDOW)),
                                  NULL,
                                  folder_chooser_response, button);
 
@@ -285,7 +285,7 @@ open_folder_cb (GtkWidget *button)
 
 static void
 update_paste_button_sensitivity (GdkClipboard *clipboard,
-                                 GtkWidget    *paste_button)
+                                 SitWidget    *paste_button)
 {
   GdkContentFormats *formats;
   gboolean sensitive = FALSE;
@@ -299,19 +299,19 @@ update_paste_button_sensitivity (GdkClipboard *clipboard,
       gdk_content_formats_contain_gtype (formats, G_TYPE_STRING))
     sensitive = TRUE;
 
-  gtk_widget_set_sensitive (paste_button, sensitive);
+  sit_widget_set_sensitive (paste_button, sensitive);
 }
 
 static void
 unset_clipboard_handler (gpointer data)
 {
-  GdkClipboard *clipboard = gtk_widget_get_clipboard (GTK_WIDGET (data));
+  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (data));
 
   g_signal_handlers_disconnect_by_func (clipboard, update_paste_button_sensitivity, data);
 }
 
 static gboolean
-on_drop (GtkStack      *dest_stack,
+on_drop (SitStack      *dest_stack,
          const GValue  *value,
          double         x,
          double         y,
@@ -322,20 +322,20 @@ on_drop (GtkStack      *dest_stack,
 }
 
 static GdkContentProvider *
-drag_prepare (GtkDragSource *drag_source,
+drag_prepare (SitDragSource *drag_source,
               double         x,
               double         y,
               gpointer       data)
 {
-  GtkWidget *button;
+  SitWidget *button;
   GValue value = G_VALUE_INIT;
 
-  button = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (drag_source));
+  button = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (drag_source));
 
-  if (GTK_IS_TOGGLE_BUTTON (button))
+  if (SIT_IS_TOGGLE_BUTTON (button))
     {
-      GtkWidget *image = gtk_widget_get_first_child (button);
-      GdkPaintable *paintable = gtk_image_get_paintable (GTK_IMAGE (image));
+      SitWidget *image = sit_widget_get_first_child (button);
+      GdkPaintable *paintable = sit_image_get_paintable (SIT_IMAGE (image));
 
       if (GDK_IS_TEXTURE (paintable))
         {
@@ -364,39 +364,39 @@ drag_prepare (GtkDragSource *drag_source,
   return gdk_content_provider_new_for_value (&value);
 }
 
-GtkWidget *
-do_clipboard (GtkWidget *do_widget)
+SitWidget *
+do_clipboard (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkBuilderScope *scope;
-      GtkBuilder *builder;
-      GtkWidget *button;
+      SitBuilderScope *scope;
+      SitBuilder *builder;
+      SitWidget *button;
 
-      scope = gtk_builder_cscope_new ();
-      gtk_builder_cscope_add_callback (scope, copy_button_clicked);
-      gtk_builder_cscope_add_callback (scope, paste_button_clicked);
-      gtk_builder_cscope_add_callback (scope, source_changed_cb);
-      gtk_builder_cscope_add_callback (scope, text_changed_cb);
-      gtk_builder_cscope_add_callback (scope, open_file_cb);
-      gtk_builder_cscope_add_callback (scope, open_folder_cb);
-      gtk_builder_cscope_add_callback (scope, on_drop);
-      gtk_builder_cscope_add_callback (scope, drag_prepare);
-      builder = gtk_builder_new ();
-      gtk_builder_set_scope (builder, scope);
-      gtk_builder_add_from_resource (builder, "/clipboard/clipboard.ui", NULL);
+      scope = sit_builder_cscope_new ();
+      sit_builder_cscope_add_callback (scope, copy_button_clicked);
+      sit_builder_cscope_add_callback (scope, paste_button_clicked);
+      sit_builder_cscope_add_callback (scope, source_changed_cb);
+      sit_builder_cscope_add_callback (scope, text_changed_cb);
+      sit_builder_cscope_add_callback (scope, open_file_cb);
+      sit_builder_cscope_add_callback (scope, open_folder_cb);
+      sit_builder_cscope_add_callback (scope, on_drop);
+      sit_builder_cscope_add_callback (scope, drag_prepare);
+      builder = sit_builder_new ();
+      sit_builder_set_scope (builder, scope);
+      sit_builder_add_from_resource (builder, "/clipboard/clipboard.ui", NULL);
 
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
-      gtk_window_set_display (GTK_WINDOW (window), gtk_widget_get_display (do_widget));
+      sit_window_set_display (SIT_WINDOW (window), sit_widget_get_display (do_widget));
 
-      button = GTK_WIDGET (gtk_builder_get_object (builder, "copy_button"));
-      g_object_set_data (gtk_builder_get_object (builder, "source_stack"), "copy-button", button);
+      button = SIT_WIDGET (sit_builder_get_object (builder, "copy_button"));
+      g_object_set_data (sit_builder_get_object (builder, "source_stack"), "copy-button", button);
 
-      button = GTK_WIDGET (gtk_builder_get_object (builder, "paste_button"));
-      g_signal_connect (gtk_widget_get_clipboard (button), "changed",
+      button = SIT_WIDGET (sit_builder_get_object (builder, "paste_button"));
+      g_signal_connect (sit_widget_get_clipboard (button), "changed",
                         G_CALLBACK (update_paste_button_sensitivity), button);
       g_object_set_data_full (G_OBJECT (button), "clipboard-handler", button, unset_clipboard_handler);
 
@@ -404,10 +404,10 @@ do_clipboard (GtkWidget *do_widget)
       g_object_unref (scope);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

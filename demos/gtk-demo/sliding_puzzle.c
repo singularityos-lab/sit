@@ -1,22 +1,22 @@
 /* Sliding Puzzle
- * #Keywords: GdkPaintable, GdkGesture, GtkShortcutController, game
+ * #Keywords: GdkPaintable, GdkGesture, SitShortcutController, game
  *
  * This demo demonstrates how to use gestures and paintables to create a
  * small sliding puzzle game.
  */
 
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /* Include the header for the puzzle piece */
 #include "puzzlepiece.h"
 #include "paintable.h"
 
 
-static GtkWidget *window = NULL;
-static GtkWidget *frame = NULL;
-static GtkWidget *choices = NULL;
-static GtkWidget *size_spin = NULL;
+static SitWidget *window = NULL;
+static SitWidget *frame = NULL;
+static SitWidget *choices = NULL;
+static SitWidget *size_spin = NULL;
 static GdkPaintable *puzzle = NULL;
 
 static gboolean solved = TRUE;
@@ -35,26 +35,26 @@ static void
 celebrate (gboolean win)
 {
   char *path;
-  GtkMediaStream *stream;
+  SitMediaStream *stream;
 
   if (win)
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "complete.oga", NULL);
   else
-    path = g_build_filename (GTK_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
-  stream = gtk_media_file_new_for_filename (path);
-  gtk_media_stream_set_volume (stream, 1.0);
-  gtk_media_stream_play (stream);
+    path = g_build_filename (SIT_DATADIR, "sounds", "freedesktop", "stereo", "suspend-error.oga", NULL);
+  stream = sit_media_file_new_for_filename (path);
+  sit_media_stream_set_volume (stream, 1.0);
+  sit_media_stream_play (stream);
 
   g_signal_connect (stream, "notify::ended", G_CALLBACK (ended), NULL);
   g_free (path);
 }
 
 static gboolean
-move_puzzle (GtkWidget *grid,
+move_puzzle (SitWidget *grid,
              int        dx,
              int        dy)
 {
-  GtkWidget *pos, *next;
+  SitWidget *pos, *next;
   GdkPaintable *piece;
   guint next_x, next_y;
 
@@ -76,13 +76,13 @@ move_puzzle (GtkWidget *grid,
   next_y = pos_y + dy;
 
   /* Get the current and next image */
-  pos = gtk_grid_get_child_at (GTK_GRID (grid), pos_x, pos_y);
-  next = gtk_grid_get_child_at (GTK_GRID (grid), next_x, next_y);
+  pos = sit_grid_get_child_at (SIT_GRID (grid), pos_x, pos_y);
+  next = sit_grid_get_child_at (SIT_GRID (grid), next_x, next_y);
 
   /* Move the displayed piece. */
-  piece = gtk_picture_get_paintable (GTK_PICTURE (next));
-  gtk_picture_set_paintable (GTK_PICTURE (pos), piece);
-  gtk_picture_set_paintable (GTK_PICTURE (next), NULL);
+  piece = sit_picture_get_paintable (SIT_PICTURE (next));
+  sit_picture_set_paintable (SIT_PICTURE (pos), piece);
+  sit_picture_set_paintable (SIT_PICTURE (next), NULL);
 
   /* Update the current position */
   pos_x = next_x;
@@ -93,7 +93,7 @@ move_puzzle (GtkWidget *grid,
 }
 
 static void
-shuffle_puzzle (GtkWidget *grid)
+shuffle_puzzle (SitWidget *grid)
 {
   guint i, n_steps;
 
@@ -133,9 +133,9 @@ shuffle_puzzle (GtkWidget *grid)
 }
 
 static gboolean
-check_solved (GtkWidget *grid)
+check_solved (SitWidget *grid)
 {
-  GtkWidget *picture;
+  SitWidget *picture;
   GdkPaintable *piece;
   guint x, y;
 
@@ -154,15 +154,15 @@ check_solved (GtkWidget *grid)
     {
       for (x = 0; x < width; x++)
         {
-          picture = gtk_grid_get_child_at (GTK_GRID (grid), x, y);
-          piece = gtk_picture_get_paintable (GTK_PICTURE (picture));
+          picture = sit_grid_get_child_at (SIT_GRID (grid), x, y);
+          piece = sit_picture_get_paintable (SIT_PICTURE (picture));
 
           /* empty cell */
           if (piece == NULL)
             continue;
 
-          if (gtk_puzzle_piece_get_x (GTK_PUZZLE_PIECE (piece)) != x ||
-              gtk_puzzle_piece_get_y (GTK_PUZZLE_PIECE (piece)) != y)
+          if (sit_puzzle_piece_get_x (SIT_PUZZLE_PIECE (piece)) != x ||
+              sit_puzzle_piece_get_y (SIT_PUZZLE_PIECE (piece)) != y)
             return FALSE;
         }
     }
@@ -173,14 +173,14 @@ check_solved (GtkWidget *grid)
 
   /* Fill the empty cell to show that we're done.
    */
-  picture = gtk_grid_get_child_at (GTK_GRID (grid), 0, 0);
-  piece = gtk_picture_get_paintable (GTK_PICTURE (picture));
+  picture = sit_grid_get_child_at (SIT_GRID (grid), 0, 0);
+  piece = sit_picture_get_paintable (SIT_PICTURE (picture));
 
-  piece = gtk_puzzle_piece_new (gtk_puzzle_piece_get_puzzle (GTK_PUZZLE_PIECE (piece)),
+  piece = sit_puzzle_piece_new (sit_puzzle_piece_get_puzzle (SIT_PUZZLE_PIECE (piece)),
                                 pos_x, pos_y,
                                 width, height);
-  picture = gtk_grid_get_child_at (GTK_GRID (grid), pos_x, pos_y);
-  gtk_picture_set_paintable (GTK_PICTURE (picture), piece);
+  picture = sit_grid_get_child_at (SIT_GRID (grid), pos_x, pos_y);
+  sit_picture_set_paintable (SIT_PICTURE (picture), piece);
 
   celebrate (TRUE);
 
@@ -188,7 +188,7 @@ check_solved (GtkWidget *grid)
 }
 
 static gboolean
-puzzle_key_pressed (GtkWidget *grid,
+puzzle_key_pressed (SitWidget *grid,
                     GVariant  *args,
                     gpointer   unused)
 {
@@ -202,7 +202,7 @@ puzzle_key_pressed (GtkWidget *grid,
        * We handled this key, even though we didn't
        * do anything to the puzzle.
        */
-      gtk_widget_error_bell (grid);
+      sit_widget_error_bell (grid);
       return TRUE;
     }
 
@@ -212,29 +212,29 @@ puzzle_key_pressed (GtkWidget *grid,
 }
 
 static void
-puzzle_button_pressed (GtkGestureClick *gesture,
+puzzle_button_pressed (SitGestureClick *gesture,
                        int              n_press,
                        double           x,
                        double           y,
-                       GtkWidget       *grid)
+                       SitWidget       *grid)
 {
-  GtkWidget *child;
+  SitWidget *child;
   int l, t, i;
   int pos;
 
-  child = gtk_widget_pick (grid, x, y, GTK_PICK_DEFAULT);
+  child = sit_widget_pick (grid, x, y, SIT_PICK_DEFAULT);
 
   if (!child)
     {
-      gtk_widget_error_bell (grid);
+      sit_widget_error_bell (grid);
       return;
     }
 
-  gtk_grid_query_child (GTK_GRID (grid), child, &l, &t, NULL, NULL);
+  sit_grid_query_child (SIT_GRID (grid), child, &l, &t, NULL, NULL);
 
   if (l == pos_x && t == pos_y)
     {
-      gtk_widget_error_bell (grid);
+      sit_widget_error_bell (grid);
     }
   else if (l == pos_x)
     {
@@ -242,12 +242,12 @@ puzzle_button_pressed (GtkGestureClick *gesture,
       for (i = t; i < pos; i++)
         {
           if (!move_puzzle (grid, 0, -1))
-            gtk_widget_error_bell (grid);
+            sit_widget_error_bell (grid);
         }
       for (i = pos; i < t; i++)
         {
           if (!move_puzzle (grid, 0, 1))
-            gtk_widget_error_bell (grid);
+            sit_widget_error_bell (grid);
         }
     }
   else if (t == pos_y)
@@ -256,86 +256,86 @@ puzzle_button_pressed (GtkGestureClick *gesture,
       for (i = l; i < pos; i++)
         {
           if (!move_puzzle (grid, -1, 0))
-            gtk_widget_error_bell (grid);
+            sit_widget_error_bell (grid);
         }
       for (i = pos; i < l; i++)
         {
           if (!move_puzzle (grid, 1, 0))
-            gtk_widget_error_bell (grid);
+            sit_widget_error_bell (grid);
         }
     }
   else
     {
-      gtk_widget_error_bell (grid);
+      sit_widget_error_bell (grid);
     }
 
   check_solved (grid);
 }
 
 static void
-add_move_binding (GtkShortcutController *controller,
+add_move_binding (SitShortcutController *controller,
                   guint                  keyval,
                   guint                  kp_keyval,
                   int                    dx,
                   int                    dy)
 {
-  GtkShortcut *shortcut;
+  SitShortcut *shortcut;
 
-  shortcut = gtk_shortcut_new_with_arguments (
-                 gtk_alternative_trigger_new (gtk_keyval_trigger_new (keyval, 0),
-                                              gtk_keyval_trigger_new (kp_keyval, 0)),
-                 gtk_callback_action_new (puzzle_key_pressed, NULL, NULL),
+  shortcut = sit_shortcut_new_with_arguments (
+                 sit_alternative_trigger_new (sit_keyval_trigger_new (keyval, 0),
+                                              sit_keyval_trigger_new (kp_keyval, 0)),
+                 sit_callback_action_new (puzzle_key_pressed, NULL, NULL),
                  "(ii)", dx, dy);
-  gtk_shortcut_controller_add_shortcut (controller, shortcut);
+  sit_shortcut_controller_add_shortcut (controller, shortcut);
 }
 
 static void
 start_puzzle (GdkPaintable *paintable)
 {
-  GtkWidget *picture, *grid;
-  GtkEventController *controller;
+  SitWidget *picture, *grid;
+  SitEventController *controller;
   guint x, y;
   float aspect_ratio;
 
   /* Create a new grid */
-  grid = gtk_grid_new ();
-  gtk_widget_set_focusable (grid, TRUE);
-  gtk_aspect_frame_set_child (GTK_ASPECT_FRAME (frame), grid);
+  grid = sit_grid_new ();
+  sit_widget_set_focusable (grid, TRUE);
+  sit_aspect_frame_set_child (SIT_ASPECT_FRAME (frame), grid);
   aspect_ratio = gdk_paintable_get_intrinsic_aspect_ratio (paintable);
   if (aspect_ratio == 0.0)
     aspect_ratio = 1.0;
-  gtk_aspect_frame_set_ratio (GTK_ASPECT_FRAME (frame), aspect_ratio);
-  gtk_aspect_frame_set_obey_child (GTK_ASPECT_FRAME (frame), FALSE);
+  sit_aspect_frame_set_ratio (SIT_ASPECT_FRAME (frame), aspect_ratio);
+  sit_aspect_frame_set_obey_child (SIT_ASPECT_FRAME (frame), FALSE);
 
   /* Add shortcuts so people can use the arrow
    * keys to move the puzzle
    */
-  controller = gtk_shortcut_controller_new ();
-  gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller),
-                                     GTK_SHORTCUT_SCOPE_LOCAL);
-  add_move_binding (GTK_SHORTCUT_CONTROLLER (controller),
+  controller = sit_shortcut_controller_new ();
+  sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (controller),
+                                     SIT_SHORTCUT_SCOPE_LOCAL);
+  add_move_binding (SIT_SHORTCUT_CONTROLLER (controller),
                     GDK_KEY_Left, GDK_KEY_KP_Left,
                     -1, 0);
-  add_move_binding (GTK_SHORTCUT_CONTROLLER (controller),
+  add_move_binding (SIT_SHORTCUT_CONTROLLER (controller),
                     GDK_KEY_Right, GDK_KEY_KP_Right,
                     1, 0);
-  add_move_binding (GTK_SHORTCUT_CONTROLLER (controller),
+  add_move_binding (SIT_SHORTCUT_CONTROLLER (controller),
                     GDK_KEY_Up, GDK_KEY_KP_Up,
                     0, -1);
-  add_move_binding (GTK_SHORTCUT_CONTROLLER (controller),
+  add_move_binding (SIT_SHORTCUT_CONTROLLER (controller),
                     GDK_KEY_Down, GDK_KEY_KP_Down,
                     0, 1);
-  gtk_widget_add_controller (GTK_WIDGET (grid), controller);
+  sit_widget_add_controller (SIT_WIDGET (grid), controller);
 
-  controller = GTK_EVENT_CONTROLLER (gtk_gesture_click_new ());
+  controller = SIT_EVENT_CONTROLLER (sit_gesture_click_new ());
   g_signal_connect (controller, "pressed",
                     G_CALLBACK (puzzle_button_pressed),
                     grid);
-  gtk_widget_add_controller (GTK_WIDGET (grid), controller);
+  sit_widget_add_controller (SIT_WIDGET (grid), controller);
 
   /* Make sure the cells have equal size */
-  gtk_grid_set_row_homogeneous (GTK_GRID (grid), TRUE);
-  gtk_grid_set_column_homogeneous (GTK_GRID (grid), TRUE);
+  sit_grid_set_row_homogeneous (SIT_GRID (grid), TRUE);
+  sit_grid_set_column_homogeneous (SIT_GRID (grid), TRUE);
 
   /* Reset the variables */
   solved = FALSE;
@@ -353,12 +353,12 @@ start_puzzle (GdkPaintable *paintable)
           if (x == pos_x && y == pos_y)
             piece = NULL;
           else
-            piece = gtk_puzzle_piece_new (paintable,
+            piece = sit_puzzle_piece_new (paintable,
                                           x, y,
                                           width, height);
-          picture = gtk_picture_new_for_paintable (piece);
-          gtk_picture_set_content_fit (GTK_PICTURE (picture), GTK_CONTENT_FIT_FILL);
-          gtk_grid_attach (GTK_GRID (grid),
+          picture = sit_picture_new_for_paintable (piece);
+          sit_picture_set_content_fit (SIT_PICTURE (picture), SIT_CONTENT_FIT_FILL);
+          sit_grid_attach (SIT_GRID (grid),
                            picture,
                            x, y,
                            1, 1);
@@ -371,61 +371,61 @@ start_puzzle (GdkPaintable *paintable)
 static void
 reshuffle (void)
 {
-  GtkWidget *grid;
+  SitWidget *grid;
 
   if (solved)
     {
       start_puzzle (puzzle);
-      grid = gtk_aspect_frame_get_child (GTK_ASPECT_FRAME (frame));
+      grid = sit_aspect_frame_get_child (SIT_ASPECT_FRAME (frame));
     }
   else
     {
-      grid = gtk_aspect_frame_get_child (GTK_ASPECT_FRAME (frame));
+      grid = sit_aspect_frame_get_child (SIT_ASPECT_FRAME (frame));
       shuffle_puzzle (grid);
     }
-  gtk_widget_grab_focus (grid);
+  sit_widget_grab_focus (grid);
 }
 
 static void
 reconfigure (void)
 {
-  GtkWidget *popover;
-  GtkWidget *grid;
-  GtkWidget *child;
-  GtkWidget *image;
+  SitWidget *popover;
+  SitWidget *grid;
+  SitWidget *child;
+  SitWidget *image;
   GList *selected;
 
-  width = height = gtk_spin_button_get_value_as_int (GTK_SPIN_BUTTON (size_spin));
+  width = height = sit_spin_button_get_value_as_int (SIT_SPIN_BUTTON (size_spin));
 
-  selected = gtk_flow_box_get_selected_children (GTK_FLOW_BOX (choices));
+  selected = sit_flow_box_get_selected_children (SIT_FLOW_BOX (choices));
   if (selected == NULL)
-    child = gtk_widget_get_first_child (choices);
+    child = sit_widget_get_first_child (choices);
   else
     {
       child = selected->data;
       g_list_free (selected);
     }
 
-  image = gtk_flow_box_child_get_child (GTK_FLOW_BOX_CHILD (child));
-  puzzle = gtk_image_get_paintable (GTK_IMAGE (image));
+  image = sit_flow_box_child_get_child (SIT_FLOW_BOX_CHILD (child));
+  puzzle = sit_image_get_paintable (SIT_IMAGE (image));
 
   start_puzzle (puzzle);
-  popover = gtk_widget_get_ancestor (size_spin, GTK_TYPE_POPOVER);
-  gtk_popover_popdown (GTK_POPOVER (popover));
-  grid = gtk_aspect_frame_get_child (GTK_ASPECT_FRAME (frame));
-  gtk_widget_grab_focus (grid);
+  popover = sit_widget_get_ancestor (size_spin, SIT_TYPE_POPOVER);
+  sit_popover_popdown (SIT_POPOVER (popover));
+  grid = sit_aspect_frame_get_child (SIT_ASPECT_FRAME (frame));
+  sit_widget_grab_focus (grid);
 }
 
 static void
-add_choice (GtkWidget    *container,
+add_choice (SitWidget    *container,
             GdkPaintable *paintable)
 {
-  GtkWidget *icon;
+  SitWidget *icon;
 
-  icon = gtk_image_new_from_paintable (paintable);
-  gtk_image_set_icon_size (GTK_IMAGE (icon), GTK_ICON_SIZE_LARGE);
+  icon = sit_image_new_from_paintable (paintable);
+  sit_image_set_icon_size (SIT_IMAGE (icon), SIT_ICON_SIZE_LARGE);
 
-  gtk_flow_box_insert (GTK_FLOW_BOX (container), icon, -1);
+  sit_flow_box_insert (SIT_FLOW_BOX (container), icon, -1);
 }
 
 static void
@@ -437,87 +437,87 @@ widget_destroyed (gpointer data,
 }
 
 
-GtkWidget *
-do_sliding_puzzle (GtkWidget *do_widget)
+SitWidget *
+do_sliding_puzzle (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkWidget *header;
-      GtkWidget *restart;
-      GtkWidget *tweak;
-      GtkWidget *popover;
-      GtkWidget *tweaks;
-      GtkWidget *apply;
-      GtkWidget *label;
-      GtkWidget *sw;
-      GtkMediaStream *media;
+      SitWidget *header;
+      SitWidget *restart;
+      SitWidget *tweak;
+      SitWidget *popover;
+      SitWidget *tweaks;
+      SitWidget *apply;
+      SitWidget *label;
+      SitWidget *sw;
+      SitMediaStream *media;
 
       puzzle = GDK_PAINTABLE (gdk_texture_new_from_resource ("/sliding_puzzle/portland-rose.jpg"));
 
-      tweaks = gtk_grid_new ();
-      gtk_grid_set_row_spacing (GTK_GRID (tweaks), 10);
-      gtk_grid_set_column_spacing (GTK_GRID (tweaks), 10);
-      gtk_widget_set_margin_start (tweaks, 10);
-      gtk_widget_set_margin_end (tweaks, 10);
-      gtk_widget_set_margin_top (tweaks, 10);
-      gtk_widget_set_margin_bottom (tweaks, 10);
+      tweaks = sit_grid_new ();
+      sit_grid_set_row_spacing (SIT_GRID (tweaks), 10);
+      sit_grid_set_column_spacing (SIT_GRID (tweaks), 10);
+      sit_widget_set_margin_start (tweaks, 10);
+      sit_widget_set_margin_end (tweaks, 10);
+      sit_widget_set_margin_top (tweaks, 10);
+      sit_widget_set_margin_bottom (tweaks, 10);
 
-      choices = gtk_flow_box_new ();
-      gtk_widget_add_css_class (choices, "view");
+      choices = sit_flow_box_new ();
+      sit_widget_add_css_class (choices, "view");
       add_choice (choices, puzzle);
-      add_choice (choices, gtk_nuclear_animation_new (TRUE));
-      media = gtk_media_file_new_for_resource ("/images/gtk-logo.webm");
-      gtk_media_stream_set_loop (media, TRUE);
-      gtk_media_stream_set_muted (media, TRUE);
-      gtk_media_stream_play (media);
+      add_choice (choices, sit_nuclear_animation_new (TRUE));
+      media = sit_media_file_new_for_resource ("/images/gtk-logo.webm");
+      sit_media_stream_set_loop (media, TRUE);
+      sit_media_stream_set_muted (media, TRUE);
+      sit_media_stream_play (media);
       add_choice (choices, GDK_PAINTABLE (media));
-      sw = gtk_scrolled_window_new ();
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), choices);
-      gtk_grid_attach (GTK_GRID (tweaks), sw, 0, 0, 2, 1);
+      sw = sit_scrolled_window_new ();
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), choices);
+      sit_grid_attach (SIT_GRID (tweaks), sw, 0, 0, 2, 1);
 
-      label = gtk_label_new ("Size");
-      gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-      gtk_grid_attach (GTK_GRID (tweaks), label, 0, 1, 1, 1);
-      size_spin = gtk_spin_button_new_with_range (2, 10, 1);
-      gtk_spin_button_set_value (GTK_SPIN_BUTTON (size_spin), width);
-      gtk_grid_attach (GTK_GRID (tweaks), size_spin, 1, 1, 1, 1);
+      label = sit_label_new ("Size");
+      sit_label_set_xalign (SIT_LABEL (label), 0.0);
+      sit_grid_attach (SIT_GRID (tweaks), label, 0, 1, 1, 1);
+      size_spin = sit_spin_button_new_with_range (2, 10, 1);
+      sit_spin_button_set_value (SIT_SPIN_BUTTON (size_spin), width);
+      sit_grid_attach (SIT_GRID (tweaks), size_spin, 1, 1, 1, 1);
 
-      apply = gtk_button_new_with_label ("Apply");
-      gtk_widget_set_halign (apply, GTK_ALIGN_END);
-      gtk_grid_attach (GTK_GRID (tweaks), apply, 1, 2, 1, 1);
+      apply = sit_button_new_with_label ("Apply");
+      sit_widget_set_halign (apply, SIT_ALIGN_END);
+      sit_grid_attach (SIT_GRID (tweaks), apply, 1, 2, 1, 1);
       g_signal_connect (apply, "clicked", G_CALLBACK (reconfigure), NULL);
 
-      popover = gtk_popover_new ();
-      gtk_popover_set_child (GTK_POPOVER (popover), tweaks);
+      popover = sit_popover_new ();
+      sit_popover_set_child (SIT_POPOVER (popover), tweaks);
 
-      tweak = gtk_menu_button_new ();
-      gtk_menu_button_set_popover (GTK_MENU_BUTTON (tweak), popover);
-      gtk_menu_button_set_icon_name (GTK_MENU_BUTTON (tweak), "open-menu-symbolic");
+      tweak = sit_menu_button_new ();
+      sit_menu_button_set_popover (SIT_MENU_BUTTON (tweak), popover);
+      sit_menu_button_set_icon_name (SIT_MENU_BUTTON (tweak), "open-menu-symbolic");
 
-      restart = gtk_button_new_from_icon_name ("view-refresh-symbolic");
+      restart = sit_button_new_from_icon_name ("view-refresh-symbolic");
       g_signal_connect (restart, "clicked", G_CALLBACK (reshuffle), NULL);
 
-      header = gtk_header_bar_new ();
-      gtk_header_bar_pack_start (GTK_HEADER_BAR (header), restart);
-      gtk_header_bar_pack_end (GTK_HEADER_BAR (header), tweak);
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Sliding Puzzle");
-      gtk_window_set_titlebar (GTK_WINDOW (window), header);
-      gtk_window_set_default_size (GTK_WINDOW (window), 400, 300);
+      header = sit_header_bar_new ();
+      sit_header_bar_pack_start (SIT_HEADER_BAR (header), restart);
+      sit_header_bar_pack_end (SIT_HEADER_BAR (header), tweak);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Sliding Puzzle");
+      sit_window_set_titlebar (SIT_WINDOW (window), header);
+      sit_window_set_default_size (SIT_WINDOW (window), 400, 300);
       g_object_weak_ref (G_OBJECT (window), widget_destroyed, &window);
 
-      frame = gtk_aspect_frame_new (0.5, 0.5, (float) gdk_paintable_get_intrinsic_aspect_ratio (puzzle), FALSE);
-      gtk_window_set_child (GTK_WINDOW (window), frame);
+      frame = sit_aspect_frame_new (0.5, 0.5, (float) gdk_paintable_get_intrinsic_aspect_ratio (puzzle), FALSE);
+      sit_window_set_child (SIT_WINDOW (window), frame);
 
       start_puzzle (puzzle);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

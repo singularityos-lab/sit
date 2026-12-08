@@ -31,7 +31,7 @@ import java.util.function.Supplier;
 
 public final class GlibContext {
 	@Target({METHOD, CONSTRUCTOR})
-	public @interface GtkThread {}
+	public @interface SitThread {}
 
 	private GlibContext() {}
 

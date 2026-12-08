@@ -18,7 +18,7 @@
 #include "config.h"
 
 #include <glib/gi18n-lib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-rendernode-tool.h"
 #include "gtk-tool-utils.h"
 

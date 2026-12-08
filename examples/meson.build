@@ -13,7 +13,7 @@ foreach ex : examples
   example_name = ex == 'builder' ? 'builder_example' : ex
   executable(example_name, '@0@.c'.format(ex),
              c_args: [
-               '-DGTK_SRCDIR="@0@"'.format(meson.current_source_dir()),
+               '-DSIT_SRCDIR="@0@"'.format(meson.current_source_dir()),
              ] + common_cflags,
              dependencies: libgtk_dep)
 endforeach

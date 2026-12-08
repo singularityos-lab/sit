@@ -5,7 +5,7 @@ gtk4-demo-application
 =====================
 
 --------------------------
-Demonstrate GtkApplication
+Demonstrate SitApplication
 --------------------------
 
 :Version: GTK

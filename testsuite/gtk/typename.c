@@ -1,4 +1,4 @@
-/* typename.c: Test for GtkBuilder's type-name-mangling heuristics
+/* typename.c: Test for SitBuilder's type-name-mangling heuristics
  * Copyright (C) 2014 Red Hat, Inc.
  * Authors: Matthias Clasen
  *
@@ -18,7 +18,7 @@
 
 #include <glib.h>
 
-/* Keep in sync with gtkbuilder.c ! */
+/* Keep in sync with sitbuilder.c ! */
 static char *
 type_name_mangle (const char *name,
                   gboolean     split_first_cap)
@@ -57,11 +57,11 @@ check (const char *TN, const char *gtf, const char *gtf_splitcap)
   g_free (symbol);
 }
 
-static void test_GtkWindow (void)    { check ("GtkWindow", "gtk_window_get_type", NULL); }
-static void test_GtkHBox (void)      { check ("GtkHBox", "gtk_hbox_get_type", NULL); }
-static void test_GtkUIManager (void) { check ("GtkUIManager", "gtk_ui_manager_get_type", NULL); }
-static void test_GtkCList (void)     { check ("GtkCList", "gtk_clist_get_type", NULL); }
-static void test_GtkIMContext (void) { check ("GtkIMContext", "gtk_im_context_get_type", NULL); }
+static void test_GtkWindow (void)    { check ("SitWindow", "sit_window_get_type", NULL); }
+static void test_GtkHBox (void)      { check ("SitHBox", "sit_hbox_get_type", NULL); }
+static void test_GtkUIManager (void) { check ("SitUIManager", "sit_ui_manager_get_type", NULL); }
+static void test_GtkCList (void)     { check ("SitCList", "sit_clist_get_type", NULL); }
+static void test_GtkIMContext (void) { check ("SitIMContext", "sit_im_context_get_type", NULL); }
 static void test_Me2Shell (void)     { check ("Me2Shell", "me_2shell_get_type", NULL); }
 static void test_GWeather (void)     { check ("GWeatherLocation", "gweather_location_get_type", "g_weather_location_get_type"); }
 static void test_GThemedIcon (void)     { check ("GThemedIcon", "gthemed_icon_get_type", "g_themed_icon_get_type"); }
@@ -71,11 +71,11 @@ main (int argc, char *argv[])
 {
   (g_test_init) (&argc, &argv, NULL);
   
-  g_test_add_func ("/builder/get-type/GtkWindow",    test_GtkWindow);
-  g_test_add_func ("/builder/get-type/GtkHBox",      test_GtkHBox);
-  g_test_add_func ("/builder/get-type/GtkUIManager", test_GtkUIManager);
-  g_test_add_func ("/builder/get-type/GtkCList",     test_GtkCList);
-  g_test_add_func ("/builder/get-type/GtkIMContext", test_GtkIMContext);
+  g_test_add_func ("/builder/get-type/SitWindow",    test_GtkWindow);
+  g_test_add_func ("/builder/get-type/SitHBox",      test_GtkHBox);
+  g_test_add_func ("/builder/get-type/SitUIManager", test_GtkUIManager);
+  g_test_add_func ("/builder/get-type/SitCList",     test_GtkCList);
+  g_test_add_func ("/builder/get-type/SitIMContext", test_GtkIMContext);
   g_test_add_func ("/builder/get-type/Me2Shell",     test_Me2Shell);
   g_test_add_func ("/builder/get-type/GWeather",     test_GWeather);
   g_test_add_func ("/builder/get-type/GThemedIcon",     test_GThemedIcon);

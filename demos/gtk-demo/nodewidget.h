@@ -1,8 +1,8 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define NODE_TYPE_WIDGET (node_widget_get_type ())
-G_DECLARE_FINAL_TYPE (NodeWidget, node_widget, NODE, WIDGET, GtkWidget)
+G_DECLARE_FINAL_TYPE (NodeWidget, node_widget, NODE, WIDGET, SitWidget)
 
-GtkWidget * node_widget_new       (const char *resource);
+SitWidget * node_widget_new       (const char *resource);

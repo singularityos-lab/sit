@@ -1,13 +1,13 @@
 # Actual GTK things
 {
-  GtkWidgetClass action GPtrArray
+  SitWidgetClass action GPtrArray
   Memcheck:Leak
   fun:malloc
   fun:g_malloc
   fun:g_slice_alloc
   fun:g_ptr_array_sized_new
   fun:g_ptr_array_new
-  fun:gtk_widget_class_add_action
+  fun:sit_widget_class_add_action
 }
 
 {
@@ -27,7 +27,7 @@
    ...
    fun:g_io_module_new
    ...
-   fun:gtk_media_file_extension_init
+   fun:sit_media_file_extension_init
 }
 
 # AMD driver

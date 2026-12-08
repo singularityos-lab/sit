@@ -51,7 +51,7 @@ Playing
 ^^^^^^^
 
 The ``play`` command plays one or more SVG animations, side-by-side.
-Clicking on the animation will change the state of the GtkSvg paintable,
+Clicking on the animation will change the state of the SitSvg paintable,
 where applicable.
 
 ``--undecorated``

@@ -16,14 +16,14 @@
  */
 
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static int num_windows = 0;
 
 static gboolean done = FALSE;
 
 static gboolean
-on_delete (GtkWindow *w)
+on_delete (SitWindow *w)
 {
   num_windows--;
   if (num_windows == 0)
@@ -36,50 +36,50 @@ on_delete (GtkWindow *w)
 }
 
 static void
-prepare_window_for_orientation (GtkOrientation orientation)
+prepare_window_for_orientation (SitOrientation orientation)
 {
-  GtkWidget *window, *mainbox, *wrap_button;
+  SitWidget *window, *mainbox, *wrap_button;
   int max;
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   g_signal_connect (window, "close-request", G_CALLBACK (on_delete), NULL);
 
-  mainbox = gtk_box_new (GTK_ORIENTATION_VERTICAL ^ orientation, 2);
-  gtk_window_set_child (GTK_WINDOW (window), mainbox);
+  mainbox = sit_box_new (SIT_ORIENTATION_VERTICAL ^ orientation, 2);
+  sit_window_set_child (SIT_WINDOW (window), mainbox);
 
-  wrap_button = gtk_toggle_button_new_with_label ("Wrap");
-  gtk_box_append (GTK_BOX (mainbox), wrap_button);
+  wrap_button = sit_toggle_button_new_with_label ("Wrap");
+  sit_box_append (SIT_BOX (mainbox), wrap_button);
 
   for (max = 9; max <= 999999999; max = max * 10 + 9)
     {
-      GtkAdjustment *adj = gtk_adjustment_new (max,
+      SitAdjustment *adj = sit_adjustment_new (max,
                                                1, max,
                                                1,
                                                (max + 1) / 10,
                                                0.0);
 
-      GtkWidget *spin = gtk_spin_button_new (adj, 1.0, 0);
-      gtk_orientable_set_orientation (GTK_ORIENTABLE (spin), orientation);
-      gtk_widget_set_halign (GTK_WIDGET (spin), GTK_ALIGN_CENTER);
+      SitWidget *spin = sit_spin_button_new (adj, 1.0, 0);
+      sit_orientable_set_orientation (SIT_ORIENTABLE (spin), orientation);
+      sit_widget_set_halign (SIT_WIDGET (spin), SIT_ALIGN_CENTER);
 
       g_object_bind_property (wrap_button, "active", spin, "wrap", G_BINDING_SYNC_CREATE);
 
-      GtkWidget *hbox = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 4);
-      gtk_box_append (GTK_BOX (hbox), spin);
-      gtk_box_append (GTK_BOX (mainbox), hbox);
+      SitWidget *hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 4);
+      sit_box_append (SIT_BOX (hbox), spin);
+      sit_box_append (SIT_BOX (mainbox), hbox);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   num_windows++;
 }
 
 int
 main (int argc, char **argv)
 {
-  gtk_init ();
+  sit_init ();
 
-  prepare_window_for_orientation (GTK_ORIENTATION_HORIZONTAL);
-  prepare_window_for_orientation (GTK_ORIENTATION_VERTICAL);
+  prepare_window_for_orientation (SIT_ORIENTATION_HORIZONTAL);
+  prepare_window_for_orientation (SIT_ORIENTATION_VERTICAL);
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

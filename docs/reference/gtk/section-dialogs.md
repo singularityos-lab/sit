@@ -37,11 +37,11 @@ of a [callback@Gio.AsyncReadyCallback]:
 Here is an example of the dialog API flow, for opening a file:
 
 ```
-dialog = gtk_file_dialog_new ();
+dialog = sit_file_dialog_new ();
 
 /* Set up dialog here ... */
 
-gtk_file_dialog_open (dialog, window, NULL, file_selected, data);
+sit_file_dialog_open (dialog, window, NULL, file_selected, data);
 
 g_object_unref (dialog);
 
@@ -56,21 +56,21 @@ file_selected (GObject      *source,
                GAsyncResult *result,
                gpointer      user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
   GError *error = NULL;
   GFile *file;
 
-  file = gtk_file_dialog_open_finish (dialog, result, &error);
+  file = sit_file_dialog_open_finish (dialog, result, &error);
   if (!file)
     {
       /* Check if the user chose not to select a file */
-      if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+      if (!g_error_matches (error, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_DISMISSED))
         {
-          GtkAlertDialog *alert;
+          SitAlertDialog *alert;
 
-          alert = gtk_alert_dialog_new ("Something went wrong");
-          gtk_alert_dialog_set_detail (alert, error->message);
-          gtk_alert_dialog_show (alert, window);
+          alert = sit_alert_dialog_new ("Something went wrong");
+          sit_alert_dialog_set_detail (alert, error->message);
+          sit_alert_dialog_show (alert, window);
 
           g_object_unref (alert);
         }
@@ -89,12 +89,12 @@ file_selected (GObject      *source,
 
 There are many possible causes for async operations to fail. The ones
 that are specifically related to this being a dialog API are captured
-by the [error@Gtk.DialogError] enumeration.
+by the [error@Sit.DialogError] enumeration.
 
 - A dialog can be cancelled programmatically (using the cancellable).
-  In this case, the [error@Gtk.DialogError.CANCELLED] error is raised
+  In this case, the [error@Sit.DialogError.CANCELLED] error is raised
 - A dialog can be dismissed by the user without selecting the requested
-  object. In this case, the [error@Gtk.DialogError.DISMISSED] error
+  object. In this case, the [error@Sit.DialogError.DISMISSED] error
   is raised
 
 It is appropriate to handle the first with an explanation for why the
@@ -121,15 +121,15 @@ Here is a list of existing dialogs
 
 | Object/Task  | GTK Dialog               | Main API                               |
 |--------------|--------------------------|----------------------------------------|
-| Files        | [class@Gtk.FileDialog]   | [method@Gtk.FileDialog.open]           |
-| Text Files   | [class@Gtk.FileDialog]   | [method@Gtk.FileDialog.open_text_file] |
-| Folders      | [class@Gtk.FileDialog]   | [method@Gtk.FileDialog.select_folder]  |
-| Fonts        | [class@Gtk.FontDialog]   | [method@Gtk.FontDialog.choose_font]    |
-| Colors       | [class@Gtk.ColorDialog]  | [method@Gtk.ColorDialog.choose_rgba]   |
-| Printing     | [class@Gtk.PrintDialog]  | [method@Gtk.PrintDialog.print]         |
-| Alerts       | [class@Gtk.AlertDialog]  | [method@Gtk.AlertDialog.choose]        |
-| URIs         | [class@Gtk.UriLauncher]  | [method@Gtk.UriLauncher.launch]        |
-| Applications | [class@Gtk.FileLauncher] | [method@Gtk.FileLauncher.launch]       |
+| Files        | [class@Sit.FileDialog]   | [method@Sit.FileDialog.open]           |
+| Text Files   | [class@Sit.FileDialog]   | [method@Sit.FileDialog.open_text_file] |
+| Folders      | [class@Sit.FileDialog]   | [method@Sit.FileDialog.select_folder]  |
+| Fonts        | [class@Sit.FontDialog]   | [method@Sit.FontDialog.choose_font]    |
+| Colors       | [class@Sit.ColorDialog]  | [method@Sit.ColorDialog.choose_rgba]   |
+| Printing     | [class@Sit.PrintDialog]  | [method@Sit.PrintDialog.print]         |
+| Alerts       | [class@Sit.AlertDialog]  | [method@Sit.AlertDialog.choose]        |
+| URIs         | [class@Sit.UriLauncher]  | [method@Sit.UriLauncher.launch]        |
+| Applications | [class@Sit.FileLauncher] | [method@Sit.FileLauncher.launch]       |
 
 Note that many of the dialogs have other entry points, for example the
 file dialog can open multiple files, or save to a file, and the font dialog
@@ -145,7 +145,7 @@ Here is how the example above might look in JavaScript:
 
 ```
 async someFunction() {
-    const dialog = new Gtk.FileDialog();
+    const dialog = new Sit.FileDialog();
 
     // Set up dialog here...
 
@@ -162,9 +162,9 @@ async someFunction() {
 
 ## History
 
-In past, dialogs in GTK were widgets that were derived from `GtkDialog`
-(and ultimatively, from `GtkWindow`), such as `GtkFileChooserDialog` or
-`GtkColorChooserDialog`. This turned out to be limiting and inconvenient
+In past, dialogs in GTK were widgets that were derived from `SitDialog`
+(and ultimatively, from `SitWindow`), such as `SitFileChooserDialog` or
+`SitColorChooserDialog`. This turned out to be limiting and inconvenient
 when wrapping platform APIs that are often out-of-process.
 
 Most of these APIs have been deprecated by now, and will be removed

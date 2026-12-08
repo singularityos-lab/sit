@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU Lesser General Public
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static gboolean destroyed = FALSE;
 static void
@@ -26,7 +26,7 @@ destroy (void)
 static void
 floating_tests (void)
 {
-  GtkWidget *widget = g_object_new (GTK_TYPE_LABEL, NULL);
+  SitWidget *widget = g_object_new (SIT_TYPE_LABEL, NULL);
   g_object_connect (widget, "signal::destroy", destroy, NULL, NULL);
 
   g_assert_true (g_object_is_floating (widget));
@@ -49,7 +49,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   g_test_add_func ("/floatingtest", floating_tests);
   return g_test_run();
 }

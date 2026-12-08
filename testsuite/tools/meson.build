@@ -104,7 +104,7 @@ foreach t : builder_tool_tests
                  t.get('outputdir')
                ],
          env: [
-          'GTK_A11Y=test',
+          'SIT_A11Y=test',
           'GSETTINGS_BACKEND=memory',
           'GDK_DEBUG=default-settings,no-portals',
          ],

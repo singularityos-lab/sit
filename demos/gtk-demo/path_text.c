@@ -7,10 +7,10 @@
  */
 
 #include <glib/gi18n.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_TYPE_PATH_WIDGET (gtk_path_widget_get_type ())
-G_DECLARE_FINAL_TYPE (GtkPathWidget, gtk_path_widget, GTK, PATH_WIDGET, GtkWidget)
+#define SIT_TYPE_PATH_WIDGET (sit_path_widget_get_type ())
+G_DECLARE_FINAL_TYPE (SitPathWidget, sit_path_widget, SIT, PATH_WIDGET, SitWidget)
 
 #define POINT_SIZE 8
 
@@ -21,9 +21,9 @@ enum {
   N_PROPS
 };
 
-struct _GtkPathWidget
+struct _SitPathWidget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   char *text;
   gboolean editable;
@@ -38,17 +38,17 @@ struct _GtkPathWidget
   GdkPaintable *background;
 };
 
-struct _GtkPathWidgetClass
+struct _SitPathWidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
-G_DEFINE_TYPE (GtkPathWidget, gtk_path_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (SitPathWidget, sit_path_widget, SIT_TYPE_WIDGET)
 
 static GskPath *
-create_path_from_text (GtkWidget  *widget,
+create_path_from_text (SitWidget  *widget,
                        const char *text,
                        graphene_point_t *out_offset)
 {
@@ -57,7 +57,7 @@ create_path_from_text (GtkWidget  *widget,
   GskPathBuilder *builder;
   GskPath *result;
 
-  layout = gtk_widget_create_pango_layout (widget, text);
+  layout = sit_widget_create_pango_layout (widget, text);
   desc = pango_font_description_from_string ("sans bold 36");
   pango_layout_set_font_description (layout, desc);
   pango_font_description_free (desc);
@@ -79,10 +79,10 @@ typedef struct
   GskPathBuilder *builder;
   graphene_point_t offset;
   double scale;
-} GtkPathTransform;
+} SitPathTransform;
 
 static void
-gtk_path_transform_point (GskPathMeasure         *measure,
+sit_path_transform_point (GskPathMeasure         *measure,
                           const graphene_point_t *pt,
                           const graphene_point_t *offset,
                           float                   scale,
@@ -104,20 +104,20 @@ gtk_path_transform_point (GskPathMeasure         *measure,
 }
 
 static gboolean
-gtk_path_transform_op (GskPathOperation        op,
+sit_path_transform_op (GskPathOperation        op,
                        const graphene_point_t *pts,
                        gsize                   n_pts,
                        float                   weight,
                        gpointer                data)
 {
-  GtkPathTransform *transform = data;
+  SitPathTransform *transform = data;
 
   switch (op)
   {
     case GSK_PATH_MOVE:
       {
         graphene_point_t res;
-        gtk_path_transform_point (transform->measure, &pts[0], &transform->offset, transform->scale, &res);
+        sit_path_transform_point (transform->measure, &pts[0], &transform->offset, transform->scale, &res);
         gsk_path_builder_move_to (transform->builder, res.x, res.y);
       }
       break;
@@ -125,7 +125,7 @@ gtk_path_transform_op (GskPathOperation        op,
     case GSK_PATH_LINE:
       {
         graphene_point_t res;
-        gtk_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res);
+        sit_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res);
         gsk_path_builder_line_to (transform->builder, res.x, res.y);
       }
       break;
@@ -133,8 +133,8 @@ gtk_path_transform_op (GskPathOperation        op,
     case GSK_PATH_QUAD:
       {
         graphene_point_t res[2];
-        gtk_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
-        gtk_path_transform_point (transform->measure, &pts[2], &transform->offset, transform->scale, &res[1]);
+        sit_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
+        sit_path_transform_point (transform->measure, &pts[2], &transform->offset, transform->scale, &res[1]);
         gsk_path_builder_quad_to (transform->builder, res[0].x, res[0].y, res[1].x, res[1].y);
       }
       break;
@@ -142,9 +142,9 @@ gtk_path_transform_op (GskPathOperation        op,
     case GSK_PATH_CUBIC:
       {
         graphene_point_t res[3];
-        gtk_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
-        gtk_path_transform_point (transform->measure, &pts[2], &transform->offset, transform->scale, &res[1]);
-        gtk_path_transform_point (transform->measure, &pts[3], &transform->offset, transform->scale, &res[2]);
+        sit_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
+        sit_path_transform_point (transform->measure, &pts[2], &transform->offset, transform->scale, &res[1]);
+        sit_path_transform_point (transform->measure, &pts[3], &transform->offset, transform->scale, &res[2]);
         gsk_path_builder_cubic_to (transform->builder, res[0].x, res[0].y, res[1].x, res[1].y, res[2].x, res[2].y);
       }
       break;
@@ -152,8 +152,8 @@ gtk_path_transform_op (GskPathOperation        op,
     case GSK_PATH_CONIC:
       {
         graphene_point_t res[2];
-        gtk_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
-        gtk_path_transform_point (transform->measure, &pts[3], &transform->offset, transform->scale, &res[1]);
+        sit_path_transform_point (transform->measure, &pts[1], &transform->offset, transform->scale, &res[0]);
+        sit_path_transform_point (transform->measure, &pts[3], &transform->offset, transform->scale, &res[1]);
         gsk_path_builder_conic_to (transform->builder, res[0].x, res[0].y, res[1].x, res[1].y, weight);
       }
       break;
@@ -171,11 +171,11 @@ gtk_path_transform_op (GskPathOperation        op,
 }
 
 static GskPath *
-gtk_path_transform (GskPath                *line_path,
+sit_path_transform (GskPath                *line_path,
                     GskPath                *path,
                     const graphene_point_t *offset)
 {
-  GtkPathTransform transform;
+  SitPathTransform transform;
   graphene_rect_t bounds;
 
   if (!gsk_path_get_bounds (path, &bounds))
@@ -190,7 +190,7 @@ gtk_path_transform (GskPath                *line_path,
   else
     transform.scale = 1.0f;
 
-  gsk_path_foreach (path, -1, gtk_path_transform_op, &transform);
+  gsk_path_foreach (path, -1, sit_path_transform_op, &transform);
 
   gsk_path_measure_unref (transform.measure);
 
@@ -198,41 +198,41 @@ gtk_path_transform (GskPath                *line_path,
 }
 
 static void
-gtk_path_widget_clear_text_path (GtkPathWidget *self)
+sit_path_widget_clear_text_path (SitPathWidget *self)
 {
   g_clear_pointer (&self->text_path, gsk_path_unref);
 }
 
 static void
-gtk_path_widget_clear_paths (GtkPathWidget *self)
+sit_path_widget_clear_paths (SitPathWidget *self)
 {
-  gtk_path_widget_clear_text_path (self);
+  sit_path_widget_clear_text_path (self);
 
   g_clear_pointer (&self->line_path, gsk_path_unref);
 }
 
 static void
-gtk_path_widget_create_text_path (GtkPathWidget *self)
+sit_path_widget_create_text_path (SitPathWidget *self)
 {
   GskPath *path;
   graphene_point_t offset;
 
-  gtk_path_widget_clear_text_path (self);
+  sit_path_widget_clear_text_path (self);
 
-  path = create_path_from_text (GTK_WIDGET (self), self->text, &offset);
-  self->text_path = gtk_path_transform (self->line_path, path, &offset);
+  path = create_path_from_text (SIT_WIDGET (self), self->text, &offset);
+  self->text_path = sit_path_transform (self->line_path, path, &offset);
 
   gsk_path_unref (path);
 }
 
 static void
-gtk_path_widget_create_paths (GtkPathWidget *self)
+sit_path_widget_create_paths (SitPathWidget *self)
 {
-  double width = gtk_widget_get_width (GTK_WIDGET (self));
-  double height = gtk_widget_get_height (GTK_WIDGET (self));
+  double width = sit_widget_get_width (SIT_WIDGET (self));
+  double height = sit_widget_get_height (SIT_WIDGET (self));
   GskPathBuilder *builder;
 
-  gtk_path_widget_clear_paths (self);
+  sit_path_widget_clear_paths (self);
 
   if (width <= 0 || height <= 0)
     return;
@@ -246,54 +246,54 @@ gtk_path_widget_create_paths (GtkPathWidget *self)
                              self->points[3].x * width, self->points[3].y * height);
   self->line_path = gsk_path_builder_free_to_path (builder);
 
-  gtk_path_widget_create_text_path (self);
+  sit_path_widget_create_text_path (self);
 }
 
 static void
-gtk_path_widget_allocate (GtkWidget *widget,
+sit_path_widget_allocate (SitWidget *widget,
                           int        width,
                           int        height,
                           int        baseline)
 {
-  GtkPathWidget *self = GTK_PATH_WIDGET (widget);
+  SitPathWidget *self = SIT_PATH_WIDGET (widget);
 
-  GTK_WIDGET_CLASS (gtk_path_widget_parent_class)->size_allocate (widget, width, height, baseline);
+  SIT_WIDGET_CLASS (sit_path_widget_parent_class)->size_allocate (widget, width, height, baseline);
 
-  gtk_path_widget_create_paths (self);
+  sit_path_widget_create_paths (self);
 }
 
 static void
-gtk_path_widget_snapshot (GtkWidget   *widget,
-                          GtkSnapshot *snapshot)
+sit_path_widget_snapshot (SitWidget   *widget,
+                          SitSnapshot *snapshot)
 {
-  GtkPathWidget *self = GTK_PATH_WIDGET (widget);
-  double width = gtk_widget_get_width (widget);
-  double height = gtk_widget_get_height (widget);
+  SitPathWidget *self = SIT_PATH_WIDGET (widget);
+  double width = sit_widget_get_width (widget);
+  double height = sit_widget_get_height (widget);
   GskPath *path;
   GskStroke *stroke;
   gsize i;
 
   /* frosted glass the background */
-  gtk_snapshot_push_blur (snapshot, 100);
+  sit_snapshot_push_blur (snapshot, 100);
   gdk_paintable_snapshot (self->background, snapshot, width, height);
-  gtk_snapshot_append_color (snapshot, &(GdkRGBA) { 1, 1, 1, 0.6 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_append_color (snapshot, &(GdkRGBA) { 1, 1, 1, 0.6 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+  sit_snapshot_pop (snapshot);
 
   /* draw the text */
   if (self->text_path)
     {
-      gtk_snapshot_push_fill (snapshot, self->text_path, GSK_FILL_RULE_WINDING);
+      sit_snapshot_push_fill (snapshot, self->text_path, GSK_FILL_RULE_WINDING);
       gdk_paintable_snapshot (self->background, snapshot, width, height);
 
       /* ... with an emboss effect */
       stroke = gsk_stroke_new (2.0);
-      gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT(1, 1));
-      gtk_snapshot_push_stroke (snapshot, self->text_path, stroke);
-      gtk_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 0.2 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT(1, 1));
+      sit_snapshot_push_stroke (snapshot, self->text_path, stroke);
+      sit_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 0.2 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
       gsk_stroke_free (stroke);
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
 
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_pop (snapshot);
     }
 
   if (self->editable && self->line_path)
@@ -302,10 +302,10 @@ gtk_path_widget_snapshot (GtkWidget   *widget,
 
       /* draw the control line */
       stroke = gsk_stroke_new (1.0);
-      gtk_snapshot_push_stroke (snapshot, self->line_path, stroke);
+      sit_snapshot_push_stroke (snapshot, self->line_path, stroke);
       gsk_stroke_free (stroke);
-      gtk_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_pop (snapshot);
 
       /* draw the points */
       builder = gsk_path_builder_new ();
@@ -315,22 +315,22 @@ gtk_path_widget_snapshot (GtkWidget   *widget,
         }
       path = gsk_path_builder_free_to_path (builder);
 
-      gtk_snapshot_push_fill (snapshot, path, GSK_FILL_RULE_WINDING);
-      gtk_snapshot_append_color (snapshot, &(GdkRGBA) { 1, 1, 1, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_push_fill (snapshot, path, GSK_FILL_RULE_WINDING);
+      sit_snapshot_append_color (snapshot, &(GdkRGBA) { 1, 1, 1, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_pop (snapshot);
 
       stroke = gsk_stroke_new (1.0);
-      gtk_snapshot_push_stroke (snapshot, path, stroke);
+      sit_snapshot_push_stroke (snapshot, path, stroke);
       gsk_stroke_free (stroke);
-      gtk_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
-      gtk_snapshot_pop (snapshot);
+      sit_snapshot_append_color (snapshot, &(GdkRGBA) { 0, 0, 0, 1 }, &GRAPHENE_RECT_INIT (0, 0, width, height));
+      sit_snapshot_pop (snapshot);
 
       gsk_path_unref (path);
     }
 }
 
 static void
-gtk_path_widget_set_text (GtkPathWidget *self,
+sit_path_widget_set_text (SitPathWidget *self,
                           const char    *text)
 {
   if (g_strcmp0 (self->text, text) == 0)
@@ -339,15 +339,15 @@ gtk_path_widget_set_text (GtkPathWidget *self,
   g_free (self->text);
   self->text = g_strdup (text);
 
-  gtk_path_widget_create_paths (self);
+  sit_path_widget_create_paths (self);
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_TEXT]);
 }
 
 static void
-gtk_path_widget_set_editable (GtkPathWidget *self,
+sit_path_widget_set_editable (SitPathWidget *self,
                               gboolean       editable)
 {
   if (self->editable == editable)
@@ -355,28 +355,28 @@ gtk_path_widget_set_editable (GtkPathWidget *self,
 
   self->editable = editable;
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_EDITABLE]);
 }
 
 static void
-gtk_path_widget_set_property (GObject      *object,
+sit_path_widget_set_property (GObject      *object,
                               guint         prop_id,
                               const GValue *value,
                               GParamSpec   *pspec)
 
 {
-  GtkPathWidget *self = GTK_PATH_WIDGET (object);
+  SitPathWidget *self = SIT_PATH_WIDGET (object);
 
   switch (prop_id)
     {
     case PROP_TEXT:
-      gtk_path_widget_set_text (self, g_value_get_string (value));
+      sit_path_widget_set_text (self, g_value_get_string (value));
       break;
 
     case PROP_EDITABLE:
-      gtk_path_widget_set_editable (self, g_value_get_boolean (value));
+      sit_path_widget_set_editable (self, g_value_get_boolean (value));
       break;
 
     default:
@@ -386,12 +386,12 @@ gtk_path_widget_set_property (GObject      *object,
 }
 
 static void
-gtk_path_widget_get_property (GObject    *object,
+sit_path_widget_get_property (GObject    *object,
                               guint       prop_id,
                               GValue     *value,
                               GParamSpec *pspec)
 {
-  GtkPathWidget *self = GTK_PATH_WIDGET (object);
+  SitPathWidget *self = SIT_PATH_WIDGET (object);
 
   switch (prop_id)
     {
@@ -410,27 +410,27 @@ gtk_path_widget_get_property (GObject    *object,
 }
 
 static void
-gtk_path_widget_dispose (GObject *object)
+sit_path_widget_dispose (GObject *object)
 {
-  GtkPathWidget *self = GTK_PATH_WIDGET (object);
+  SitPathWidget *self = SIT_PATH_WIDGET (object);
 
-  gtk_path_widget_clear_paths (self);
+  sit_path_widget_clear_paths (self);
 
-  G_OBJECT_CLASS (gtk_path_widget_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_path_widget_parent_class)->dispose (object);
 }
 
 static void
-gtk_path_widget_class_init (GtkPathWidgetClass *klass)
+sit_path_widget_class_init (SitPathWidgetClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
-  object_class->dispose = gtk_path_widget_dispose;
-  object_class->set_property = gtk_path_widget_set_property;
-  object_class->get_property = gtk_path_widget_get_property;
+  object_class->dispose = sit_path_widget_dispose;
+  object_class->set_property = sit_path_widget_set_property;
+  object_class->get_property = sit_path_widget_get_property;
 
-  widget_class->size_allocate = gtk_path_widget_allocate;
-  widget_class->snapshot = gtk_path_widget_snapshot;
+  widget_class->size_allocate = sit_path_widget_allocate;
+  widget_class->snapshot = sit_path_widget_snapshot;
 
   properties[PROP_TEXT] =
     g_param_spec_string ("text",
@@ -450,14 +450,14 @@ gtk_path_widget_class_init (GtkPathWidgetClass *klass)
 }
 
 static void
-drag_begin (GtkGestureDrag *gesture,
+drag_begin (SitGestureDrag *gesture,
             double          x,
             double          y,
-            GtkPathWidget  *self)
+            SitPathWidget  *self)
 {
   graphene_point_t mouse = GRAPHENE_POINT_INIT (x, y);
-  double width = gtk_widget_get_width (GTK_WIDGET (self));
-  double height = gtk_widget_get_height (GTK_WIDGET (self));
+  double width = sit_widget_get_width (SIT_WIDGET (self));
+  double height = sit_widget_get_height (SIT_WIDGET (self));
   gsize i;
 
   for (i = 0; i < 4; i++)
@@ -470,40 +470,40 @@ drag_begin (GtkGestureDrag *gesture,
     }
   if (i == 4)
     {
-      gtk_gesture_set_state (GTK_GESTURE (gesture), GTK_EVENT_SEQUENCE_DENIED);
+      sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_DENIED);
       return;
     }
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-drag_update (GtkGestureDrag *drag,
+drag_update (SitGestureDrag *drag,
              double          offset_x,
              double          offset_y,
-             GtkPathWidget  *self)
+             SitPathWidget  *self)
 {
-  double width = gtk_widget_get_width (GTK_WIDGET (self));
-  double height = gtk_widget_get_height (GTK_WIDGET (self));
+  double width = sit_widget_get_width (SIT_WIDGET (self));
+  double height = sit_widget_get_height (SIT_WIDGET (self));
   double start_x, start_y;
 
-  gtk_gesture_drag_get_start_point (drag, &start_x, &start_y);
+  sit_gesture_drag_get_start_point (drag, &start_x, &start_y);
 
   self->points[self->active_point] = GRAPHENE_POINT_INIT ((start_x + offset_x) / width,
                                                           (start_y + offset_y) / height);
   self->points[self->active_point].x = CLAMP (self->points[self->active_point].x, 0, 1);
   self->points[self->active_point].y = CLAMP (self->points[self->active_point].y, 0, 1);
 
-  gtk_path_widget_create_paths (self);
+  sit_path_widget_create_paths (self);
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-pointer_motion (GtkEventControllerMotion *controller,
+pointer_motion (SitEventControllerMotion *controller,
                 double                    x,
                 double                    y,
-                GtkPathWidget            *self)
+                SitPathWidget            *self)
 {
   GskPathPoint point;
 
@@ -513,33 +513,33 @@ pointer_motion (GtkEventControllerMotion *controller,
                                   &point,
                                   NULL))
     {
-      gtk_widget_queue_draw (GTK_WIDGET (self));
+      sit_widget_queue_draw (SIT_WIDGET (self));
     }
 }
 
 static void
-pointer_leave (GtkEventControllerMotion *controller,
-               GtkPathWidget            *self)
+pointer_leave (SitEventControllerMotion *controller,
+               SitPathWidget            *self)
 {
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-gtk_path_widget_init (GtkPathWidget *self)
+sit_path_widget_init (SitPathWidget *self)
 {
-  GtkEventController *controller;
+  SitEventController *controller;
 
-  controller = GTK_EVENT_CONTROLLER (gtk_gesture_drag_new ());
+  controller = SIT_EVENT_CONTROLLER (sit_gesture_drag_new ());
   g_signal_connect (controller, "drag-begin", G_CALLBACK (drag_begin), self);
   g_signal_connect (controller, "drag-update", G_CALLBACK (drag_update), self);
   g_signal_connect (controller, "drag-end", G_CALLBACK (drag_update), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 
-  controller = GTK_EVENT_CONTROLLER (gtk_event_controller_motion_new ());
+  controller = SIT_EVENT_CONTROLLER (sit_event_controller_motion_new ());
   g_signal_connect (controller, "enter", G_CALLBACK (pointer_motion), self);
   g_signal_connect (controller, "motion", G_CALLBACK (pointer_motion), self);
   g_signal_connect (controller, "leave", G_CALLBACK (pointer_leave), self);
-  gtk_widget_add_controller (GTK_WIDGET (self), controller);
+  sit_widget_add_controller (SIT_WIDGET (self), controller);
 
   self->points[0] = GRAPHENE_POINT_INIT (0.1, 0.9);
   self->points[1] = GRAPHENE_POINT_INIT (0.3, 0.1);
@@ -548,42 +548,42 @@ gtk_path_widget_init (GtkPathWidget *self)
 
   self->background = GDK_PAINTABLE (gdk_texture_new_from_resource ("/sliding_puzzle/portland-rose.jpg"));
 
-  gtk_path_widget_set_text (self, "It's almost working");
+  sit_path_widget_set_text (self, "It's almost working");
 }
 
-GtkWidget *
-gtk_path_widget_new (void)
+SitWidget *
+sit_path_widget_new (void)
 {
-  GtkPathWidget *self;
+  SitPathWidget *self;
 
-  self = g_object_new (GTK_TYPE_PATH_WIDGET, NULL);
+  self = g_object_new (SIT_TYPE_PATH_WIDGET, NULL);
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }
 
-GtkWidget *
-do_path_text (GtkWidget *do_widget)
+SitWidget *
+do_path_text (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkBuilder *builder;
+      SitBuilder *builder;
 
-      g_type_ensure (GTK_TYPE_PATH_WIDGET);
+      g_type_ensure (SIT_TYPE_PATH_WIDGET);
 
-      builder = gtk_builder_new_from_resource ("/path_text/path_text.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      builder = sit_builder_new_from_resource ("/path_text/path_text.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_window_present (GTK_WINDOW (window));
+  if (!sit_widget_get_visible (window))
+    sit_window_present (SIT_WINDOW (window));
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

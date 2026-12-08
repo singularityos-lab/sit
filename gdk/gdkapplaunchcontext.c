@@ -1,4 +1,4 @@
-/* gdkapplaunchcontext.c - Gtk+ implementation for GAppLaunchContext
+/* gdkapplaunchcontext.c - Sit+ implementation for GAppLaunchContext
 
    Copyright (C) 2007 Red Hat, Inc.
 

@@ -1,5 +1,5 @@
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gdk/wayland/gdkwayland.h>
 
 #include "gdk/gdkdisplayprivate.h"
@@ -160,7 +160,7 @@ main (int argc, char **argv)
   const char *modes[] = { "smooth", "discrete", "value120", "stop" };
   const char *orders[] = { "scroll-only", "motion-first", "scroll-first", "motion-button", "motion-leave" };
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   for (guint flags = 0; flags < 20; flags++)
     {
       char *path = g_strdup_printf ("/wayland/pointer/frame/%s/%s", modes[flags & 3], orders[flags >> 2]);

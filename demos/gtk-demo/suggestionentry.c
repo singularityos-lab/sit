@@ -234,20 +234,20 @@ match_object_set_match (MatchObject *object,
 
 struct _SuggestionEntry
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GListModel *model;
-  GtkListItemFactory *factory;
-  GtkExpression *expression;
+  SitListItemFactory *factory;
+  SitExpression *expression;
 
-  GtkFilter *filter;
-  GtkMapListModel *map_model;
-  GtkSingleSelection *selection;
+  SitFilter *filter;
+  SitMapListModel *map_model;
+  SitSingleSelection *selection;
 
-  GtkWidget *entry;
-  GtkWidget *arrow;
-  GtkWidget *popup;
-  GtkWidget *list;
+  SitWidget *entry;
+  SitWidget *arrow;
+  SitWidget *popup;
+  SitWidget *list;
 
   char *search;
 
@@ -265,7 +265,7 @@ typedef struct _SuggestionEntryClass SuggestionEntryClass;
 
 struct _SuggestionEntryClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
 enum
@@ -285,20 +285,20 @@ enum
 static void suggestion_entry_set_popup_visible (SuggestionEntry *self,
                                                 gboolean         visible);
 
-static GtkEditable *
-suggestion_entry_get_delegate (GtkEditable *editable)
+static SitEditable *
+suggestion_entry_get_delegate (SitEditable *editable)
 {
-  return GTK_EDITABLE (SUGGESTION_ENTRY (editable)->entry);
+  return SIT_EDITABLE (SUGGESTION_ENTRY (editable)->entry);
 }
 
 static void
-suggestion_entry_editable_init (GtkEditableInterface *iface)
+suggestion_entry_editable_init (SitEditableInterface *iface)
 {
   iface->get_delegate = suggestion_entry_get_delegate;
 }
 
-G_DEFINE_TYPE_WITH_CODE (SuggestionEntry, suggestion_entry, GTK_TYPE_WIDGET,
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_EDITABLE,
+G_DEFINE_TYPE_WITH_CODE (SuggestionEntry, suggestion_entry, SIT_TYPE_WIDGET,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_EDITABLE,
                                                 suggestion_entry_editable_init))
 
 static GParamSpec *properties[N_PROPERTIES] = { NULL, };
@@ -313,11 +313,11 @@ suggestion_entry_dispose (GObject *object)
       g_signal_handler_disconnect (self->entry, self->changed_id);
       self->changed_id = 0;
     }
-  g_clear_pointer (&self->entry, gtk_widget_unparent);
-  g_clear_pointer (&self->arrow, gtk_widget_unparent);
-  g_clear_pointer (&self->popup, gtk_widget_unparent);
+  g_clear_pointer (&self->entry, sit_widget_unparent);
+  g_clear_pointer (&self->arrow, sit_widget_unparent);
+  g_clear_pointer (&self->popup, sit_widget_unparent);
 
-  g_clear_pointer (&self->expression, gtk_expression_unref);
+  g_clear_pointer (&self->expression, sit_expression_unref);
   g_clear_object (&self->factory);
 
   g_clear_object (&self->model);
@@ -340,7 +340,7 @@ suggestion_entry_get_property (GObject    *object,
 {
   SuggestionEntry *self = SUGGESTION_ENTRY (object);
 
-  if (gtk_editable_delegate_get_property (object, property_id, value, pspec))
+  if (sit_editable_delegate_get_property (object, property_id, value, pspec))
     return;
 
   switch (property_id)
@@ -354,15 +354,15 @@ suggestion_entry_get_property (GObject    *object,
       break;
 
     case PROP_EXPRESSION:
-      gtk_value_set_expression (value, suggestion_entry_get_expression (self));
+      sit_value_set_expression (value, suggestion_entry_get_expression (self));
       break;
 
     case PROP_PLACEHOLDER_TEXT:
-      g_value_set_string (value, gtk_text_get_placeholder_text (GTK_TEXT (self->entry)));
+      g_value_set_string (value, sit_text_get_placeholder_text (SIT_TEXT (self->entry)));
       break;
 
     case PROP_POPUP_VISIBLE:
-      g_value_set_boolean (value, self->popup && gtk_widget_get_visible (self->popup));
+      g_value_set_boolean (value, self->popup && sit_widget_get_visible (self->popup));
       break;
 
     case PROP_USE_FILTER:
@@ -387,7 +387,7 @@ suggestion_entry_set_property (GObject      *object,
 {
   SuggestionEntry *self = SUGGESTION_ENTRY (object);
 
-  if (gtk_editable_delegate_set_property (object, property_id, value, pspec))
+  if (sit_editable_delegate_set_property (object, property_id, value, pspec))
     return;
 
   switch (property_id)
@@ -401,11 +401,11 @@ suggestion_entry_set_property (GObject      *object,
       break;
 
     case PROP_EXPRESSION:
-      suggestion_entry_set_expression (self, gtk_value_get_expression (value));
+      suggestion_entry_set_expression (self, sit_value_get_expression (value));
       break;
 
     case PROP_PLACEHOLDER_TEXT:
-      gtk_text_set_placeholder_text (GTK_TEXT (self->entry), g_value_get_string (value));
+      sit_text_set_placeholder_text (SIT_TEXT (self->entry), g_value_get_string (value));
       break;
 
     case PROP_POPUP_VISIBLE:
@@ -427,8 +427,8 @@ suggestion_entry_set_property (GObject      *object,
 }
 
 static void
-suggestion_entry_measure (GtkWidget      *widget,
-                          GtkOrientation  orientation,
+suggestion_entry_measure (SitWidget      *widget,
+                          SitOrientation  orientation,
                           int             for_size,
                           int            *minimum,
                           int            *natural,
@@ -438,18 +438,18 @@ suggestion_entry_measure (GtkWidget      *widget,
   SuggestionEntry *self = SUGGESTION_ENTRY (widget);
   int arrow_min = 0, arrow_nat = 0;
 
-  gtk_widget_measure (self->entry, orientation, for_size,
+  sit_widget_measure (self->entry, orientation, for_size,
                       minimum, natural,
                       minimum_baseline, natural_baseline);
 
-  if (self->arrow && gtk_widget_get_visible (self->arrow))
-    gtk_widget_measure (self->arrow, orientation, for_size,
+  if (self->arrow && sit_widget_get_visible (self->arrow))
+    sit_widget_measure (self->arrow, orientation, for_size,
                         &arrow_min, &arrow_nat,
                         NULL, NULL);
 }
 
 static void
-suggestion_entry_size_allocate (GtkWidget *widget,
+suggestion_entry_size_allocate (SitWidget *widget,
                                 int        width,
                                 int        height,
                                 int        baseline)
@@ -457,38 +457,38 @@ suggestion_entry_size_allocate (GtkWidget *widget,
   SuggestionEntry *self = SUGGESTION_ENTRY (widget);
   int arrow_min = 0, arrow_nat = 0;
 
-  if (self->arrow && gtk_widget_get_visible (self->arrow))
-    gtk_widget_measure (self->arrow, GTK_ORIENTATION_HORIZONTAL, -1,
+  if (self->arrow && sit_widget_get_visible (self->arrow))
+    sit_widget_measure (self->arrow, SIT_ORIENTATION_HORIZONTAL, -1,
                         &arrow_min, &arrow_nat,
                         NULL, NULL);
 
-  gtk_widget_size_allocate (self->entry,
-                            &(GtkAllocation) { 0, 0, width - arrow_nat, height },
+  sit_widget_size_allocate (self->entry,
+                            &(SitAllocation) { 0, 0, width - arrow_nat, height },
                             baseline);
 
-  if (self->arrow && gtk_widget_get_visible (self->arrow))
-    gtk_widget_size_allocate (self->arrow,
-                              &(GtkAllocation) { width - arrow_nat, 0, arrow_nat, height },
+  if (self->arrow && sit_widget_get_visible (self->arrow))
+    sit_widget_size_allocate (self->arrow,
+                              &(SitAllocation) { width - arrow_nat, 0, arrow_nat, height },
                               baseline);
 
-  gtk_widget_set_size_request (self->popup, gtk_widget_get_width (GTK_WIDGET (self)), -1);
-  gtk_widget_queue_resize (self->popup);
+  sit_widget_set_size_request (self->popup, sit_widget_get_width (SIT_WIDGET (self)), -1);
+  sit_widget_queue_resize (self->popup);
 
-  gtk_popover_present (GTK_POPOVER (self->popup));
+  sit_popover_present (SIT_POPOVER (self->popup));
 }
 
 static gboolean
-suggestion_entry_grab_focus (GtkWidget *widget)
+suggestion_entry_grab_focus (SitWidget *widget)
 {
   SuggestionEntry *self = SUGGESTION_ENTRY (widget);
 
-  return gtk_widget_grab_focus (self->entry);
+  return sit_widget_grab_focus (self->entry);
 }
 
 static void
 suggestion_entry_class_init (SuggestionEntryClass *klass)
 {
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
 
   object_class->dispose = suggestion_entry_dispose;
@@ -510,11 +510,11 @@ suggestion_entry_class_init (SuggestionEntryClass *klass)
     g_param_spec_object ("factory",
                          "Factory",
                          "Factory for populating list items",
-                         GTK_TYPE_LIST_ITEM_FACTORY,
+                         SIT_TYPE_LIST_ITEM_FACTORY,
                          G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   properties[PROP_EXPRESSION] =
-    gtk_param_spec_expression ("expression",
+    sit_param_spec_expression ("expression",
                                "Expression",
                                "Expression to determine strings to search for",
                                G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
@@ -548,42 +548,42 @@ suggestion_entry_class_init (SuggestionEntryClass *klass)
                             G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   g_object_class_install_properties (object_class, N_PROPERTIES, properties);
-  gtk_editable_install_properties (object_class, N_PROPERTIES);
+  sit_editable_install_properties (object_class, N_PROPERTIES);
 
-  gtk_widget_class_install_property_action (widget_class, "popup.show", "popup-visible");
+  sit_widget_class_install_property_action (widget_class, "popup.show", "popup-visible");
 
-  gtk_widget_class_add_binding_action (widget_class,
+  sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Down, GDK_ALT_MASK,
                                        "popup.show", NULL);
 
-  gtk_widget_class_set_css_name (widget_class, "entry");
+  sit_widget_class_set_css_name (widget_class, "entry");
 }
 
 static void
-setup_item (GtkSignalListItemFactory *factory,
-            GtkListItem              *list_item,
+setup_item (SitSignalListItemFactory *factory,
+            SitListItem              *list_item,
             gpointer                  data)
 {
-  GtkWidget *label;
+  SitWidget *label;
 
-  label = gtk_label_new (NULL);
-  gtk_label_set_xalign (GTK_LABEL (label), 0.0);
-  gtk_list_item_set_child (list_item, label);
+  label = sit_label_new (NULL);
+  sit_label_set_xalign (SIT_LABEL (label), 0.0);
+  sit_list_item_set_child (list_item, label);
 }
 
 static void
-bind_item (GtkSignalListItemFactory *factory,
-           GtkListItem              *list_item,
+bind_item (SitSignalListItemFactory *factory,
+           SitListItem              *list_item,
            gpointer                  data)
 {
   gpointer item;
-  GtkWidget *label;
+  SitWidget *label;
   GValue value = G_VALUE_INIT;
 
-  item = gtk_list_item_get_item (list_item);
-  label = gtk_list_item_get_child (list_item);
+  item = sit_list_item_get_item (list_item);
+  label = sit_list_item_get_child (list_item);
 
-  gtk_label_set_label (GTK_LABEL (label), match_object_get_string (MATCH_OBJECT (item)));
+  sit_label_set_label (SIT_LABEL (label), match_object_get_string (MATCH_OBJECT (item)));
   g_value_unset (&value);
 }
 
@@ -591,7 +591,7 @@ static void
 suggestion_entry_set_popup_visible (SuggestionEntry *self,
                                     gboolean         visible)
 {
-  if (gtk_widget_get_visible (self->popup) == visible)
+  if (sit_widget_get_visible (self->popup) == visible)
     return;
 
   if (g_list_model_get_n_items (G_LIST_MODEL (self->selection)) == 0)
@@ -599,15 +599,15 @@ suggestion_entry_set_popup_visible (SuggestionEntry *self,
 
   if (visible)
     {
-      if (!gtk_widget_has_focus (self->entry))
-        gtk_text_grab_focus_without_selecting (GTK_TEXT (self->entry));
+      if (!sit_widget_has_focus (self->entry))
+        sit_text_grab_focus_without_selecting (SIT_TEXT (self->entry));
 
-      gtk_single_selection_set_selected (self->selection, GTK_INVALID_LIST_POSITION);
-      gtk_popover_popup (GTK_POPOVER (self->popup));
+      sit_single_selection_set_selected (self->selection, SIT_INVALID_LIST_POSITION);
+      sit_popover_popup (SIT_POPOVER (self->popup));
     }
   else
     {
-      gtk_popover_popdown (GTK_POPOVER (self->popup));
+      sit_popover_popdown (SIT_POPOVER (self->popup));
     }
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_POPUP_VISIBLE]);
@@ -625,7 +625,7 @@ text_changed_idle (gpointer data)
   if (!self->map_model)
     return G_SOURCE_REMOVE;
 
-  text = gtk_editable_get_text (GTK_EDITABLE (self->entry));
+  text = sit_editable_get_text (SIT_EDITABLE (self->entry));
 
   g_free (self->search);
   self->search = g_strdup (text);
@@ -640,11 +640,11 @@ text_changed_idle (gpointer data)
 }
 
 static void
-text_changed (GtkEditable        *editable,
+text_changed (SitEditable        *editable,
               GParamSpec         *pspec,
               SuggestionEntry *self)
 {
-  /* We need to defer to an idle since GtkText sets selection bounds
+  /* We need to defer to an idle since SitText sets selection bounds
    * after notify::text
    */
   g_idle_add (text_changed_idle, self);
@@ -655,22 +655,22 @@ accept_current_selection (SuggestionEntry *self)
 {
   gpointer item;
 
-  item = gtk_single_selection_get_selected_item (self->selection);
+  item = sit_single_selection_get_selected_item (self->selection);
   if (!item)
     return;
 
   g_signal_handler_block (self->entry, self->changed_id);
 
-  gtk_editable_set_text (GTK_EDITABLE (self->entry),
+  sit_editable_set_text (SIT_EDITABLE (self->entry),
                          match_object_get_string (MATCH_OBJECT (item)));
 
-  gtk_editable_set_position (GTK_EDITABLE (self->entry), -1);
+  sit_editable_set_position (SIT_EDITABLE (self->entry), -1);
 
   g_signal_handler_unblock (self->entry, self->changed_id);
 }
 
 static void
-suggestion_entry_row_activated (GtkListView     *listview,
+suggestion_entry_row_activated (SitListView     *listview,
                                 guint            position,
                                 SuggestionEntry *self)
 {
@@ -696,7 +696,7 @@ keyval_is_cursor_move (guint keyval)
 #define PAGE_STEP 10
 
 static gboolean
-suggestion_entry_key_pressed (GtkEventControllerKey *controller,
+suggestion_entry_key_pressed (SitEventControllerKey *controller,
                               guint                  keyval,
                               guint                  keycode,
                               GdkModifierType        state,
@@ -715,22 +715,22 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
       suggestion_entry_set_popup_visible (self, FALSE);
       accept_current_selection (self);
       g_free (self->search);
-      self->search = g_strdup (gtk_editable_get_text (GTK_EDITABLE (self->entry)));
+      self->search = g_strdup (sit_editable_get_text (SIT_EDITABLE (self->entry)));
       update_map (self);
 
       return TRUE;
     }
   else if (keyval == GDK_KEY_Escape)
     {
-      if (gtk_widget_get_mapped (self->popup))
+      if (sit_widget_get_mapped (self->popup))
         {
           suggestion_entry_set_popup_visible (self, FALSE);
 
           g_signal_handler_block (self->entry, self->changed_id);
 
-          gtk_editable_set_text (GTK_EDITABLE (self->entry), self->search ? self->search : "");
+          sit_editable_set_text (SIT_EDITABLE (self->entry), self->search ? self->search : "");
 
-          gtk_editable_set_position (GTK_EDITABLE (self->entry), -1);
+          sit_editable_set_position (SIT_EDITABLE (self->entry), -1);
 
           g_signal_handler_unblock (self->entry, self->changed_id);
           return TRUE;
@@ -739,7 +739,7 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
   else if (keyval == GDK_KEY_Right ||
            keyval == GDK_KEY_KP_Right)
     {
-      gtk_editable_set_position (GTK_EDITABLE (self->entry), -1);
+      sit_editable_set_position (SIT_EDITABLE (self->entry), -1);
       return TRUE;
     }
   else if (keyval == GDK_KEY_Left ||
@@ -756,15 +756,15 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
     }
 
   matches = g_list_model_get_n_items (G_LIST_MODEL (self->selection));
-  selected = gtk_single_selection_get_selected (self->selection);
+  selected = sit_single_selection_get_selected (self->selection);
 
   if (keyval_is_cursor_move (keyval))
     {
       if (keyval == GDK_KEY_Up || keyval == GDK_KEY_KP_Up)
         {
           if (selected == 0)
-            selected = GTK_INVALID_LIST_POSITION;
-          else if (selected == GTK_INVALID_LIST_POSITION)
+            selected = SIT_INVALID_LIST_POSITION;
+          else if (selected == SIT_INVALID_LIST_POSITION)
             selected = matches - 1;
           else
             selected--;
@@ -772,8 +772,8 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
       else if (keyval == GDK_KEY_Down || keyval == GDK_KEY_KP_Down)
         {
           if (selected == matches - 1)
-            selected = GTK_INVALID_LIST_POSITION;
-          else if (selected == GTK_INVALID_LIST_POSITION)
+            selected = SIT_INVALID_LIST_POSITION;
+          else if (selected == SIT_INVALID_LIST_POSITION)
             selected = 0;
           else
             selected++;
@@ -781,8 +781,8 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
       else if (keyval == GDK_KEY_Page_Up)
         {
           if (selected == 0)
-            selected = GTK_INVALID_LIST_POSITION;
-          else if (selected == GTK_INVALID_LIST_POSITION)
+            selected = SIT_INVALID_LIST_POSITION;
+          else if (selected == SIT_INVALID_LIST_POSITION)
             selected = matches - 1;
           else if (selected >= PAGE_STEP)
             selected -= PAGE_STEP;
@@ -792,8 +792,8 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
       else if (keyval == GDK_KEY_Page_Down)
         {
           if (selected == matches - 1)
-            selected = GTK_INVALID_LIST_POSITION;
-          else if (selected == GTK_INVALID_LIST_POSITION)
+            selected = SIT_INVALID_LIST_POSITION;
+          else if (selected == SIT_INVALID_LIST_POSITION)
             selected = 0;
           else if (selected + PAGE_STEP < matches)
             selected += PAGE_STEP;
@@ -801,7 +801,7 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
             selected = matches - 1;
         }
 
-      gtk_list_view_scroll_to (GTK_LIST_VIEW (self->list), selected, GTK_LIST_SCROLL_SELECT, NULL);
+      sit_list_view_scroll_to (SIT_LIST_VIEW (self->list), selected, SIT_LIST_SCROLL_SELECT, NULL);
       return TRUE;
     }
 
@@ -809,10 +809,10 @@ suggestion_entry_key_pressed (GtkEventControllerKey *controller,
 }
 
 static void
-suggestion_entry_focus_out (GtkEventController *controller,
+suggestion_entry_focus_out (SitEventController *controller,
                             SuggestionEntry    *self)
 {
-  if (!gtk_widget_get_mapped (self->popup))
+  if (!sit_widget_get_mapped (self->popup))
     return;
 
   suggestion_entry_set_popup_visible (self, FALSE);
@@ -822,9 +822,9 @@ suggestion_entry_focus_out (GtkEventController *controller,
 static void
 set_default_factory (SuggestionEntry *self)
 {
-  GtkListItemFactory *factory;
+  SitListItemFactory *factory;
 
-  factory = gtk_signal_list_item_factory_new ();
+  factory = sit_signal_list_item_factory_new ();
 
   g_signal_connect (factory, "setup", G_CALLBACK (setup_item), self);
   g_signal_connect (factory, "bind", G_CALLBACK (bind_item), self);
@@ -841,17 +841,17 @@ static void default_match_func (MatchObject *object,
 static void
 suggestion_entry_init (SuggestionEntry *self)
 {
-  GtkWidget *sw;
-  GtkEventController *controller;
+  SitWidget *sw;
+  SitEventController *controller;
 
   if (!g_object_get_data (G_OBJECT (gdk_display_get_default ()), "suggestion-style"))
     {
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_resource (provider, "/listview_selections/suggestionentry.css");
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_resource (provider, "/listview_selections/suggestionentry.css");
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
                                                   800);
       g_object_set_data (G_OBJECT (gdk_display_get_default ()), "suggestion-style", provider);
       g_object_unref (provider);
@@ -864,51 +864,51 @@ suggestion_entry_init (SuggestionEntry *self)
   self->match_data = NULL;
   self->destroy = NULL;
 
-  gtk_widget_add_css_class (GTK_WIDGET (self), "suggestion");
+  sit_widget_add_css_class (SIT_WIDGET (self), "suggestion");
 
-  self->entry = gtk_text_new ();
-  gtk_widget_set_parent (self->entry, GTK_WIDGET (self));
-  gtk_widget_set_hexpand (self->entry, TRUE);
-  gtk_editable_init_delegate (GTK_EDITABLE (self));
+  self->entry = sit_text_new ();
+  sit_widget_set_parent (self->entry, SIT_WIDGET (self));
+  sit_widget_set_hexpand (self->entry, TRUE);
+  sit_editable_init_delegate (SIT_EDITABLE (self));
   self->changed_id = g_signal_connect (self->entry, "notify::text", G_CALLBACK (text_changed), self);
 
-  self->popup = gtk_popover_new ();
-  gtk_popover_set_position (GTK_POPOVER (self->popup), GTK_POS_BOTTOM);
-  gtk_popover_set_autohide (GTK_POPOVER (self->popup), FALSE);
-  gtk_popover_set_has_arrow (GTK_POPOVER (self->popup), FALSE);
-  gtk_widget_set_halign (self->popup, GTK_ALIGN_START);
-  gtk_widget_add_css_class (self->popup, "menu");
-  gtk_widget_set_parent (self->popup, GTK_WIDGET (self));
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_policy (GTK_SCROLLED_WINDOW (sw),
-                                  GTK_POLICY_NEVER,
-                                  GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_max_content_height (GTK_SCROLLED_WINDOW (sw), 400);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (sw), TRUE);
+  self->popup = sit_popover_new ();
+  sit_popover_set_position (SIT_POPOVER (self->popup), SIT_POS_BOTTOM);
+  sit_popover_set_autohide (SIT_POPOVER (self->popup), FALSE);
+  sit_popover_set_has_arrow (SIT_POPOVER (self->popup), FALSE);
+  sit_widget_set_halign (self->popup, SIT_ALIGN_START);
+  sit_widget_add_css_class (self->popup, "menu");
+  sit_widget_set_parent (self->popup, SIT_WIDGET (self));
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (sw),
+                                  SIT_POLICY_NEVER,
+                                  SIT_POLICY_AUTOMATIC);
+  sit_scrolled_window_set_max_content_height (SIT_SCROLLED_WINDOW (sw), 400);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (sw), TRUE);
 
-  gtk_popover_set_child (GTK_POPOVER (self->popup), sw);
-  self->list = gtk_list_view_new (NULL, NULL);
-  gtk_list_view_set_single_click_activate (GTK_LIST_VIEW (self->list), TRUE);
+  sit_popover_set_child (SIT_POPOVER (self->popup), sw);
+  self->list = sit_list_view_new (NULL, NULL);
+  sit_list_view_set_single_click_activate (SIT_LIST_VIEW (self->list), TRUE);
   g_signal_connect (self->list, "activate",
                     G_CALLBACK (suggestion_entry_row_activated), self);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), self->list);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), self->list);
 
   set_default_factory (self);
 
-  controller = gtk_event_controller_key_new ();
-  gtk_event_controller_set_name (controller, "gtk-suggestion-entry");
+  controller = sit_event_controller_key_new ();
+  sit_event_controller_set_name (controller, "gtk-suggestion-entry");
   g_signal_connect (controller, "key-pressed",
                     G_CALLBACK (suggestion_entry_key_pressed), self);
-  gtk_widget_add_controller (self->entry, controller);
+  sit_widget_add_controller (self->entry, controller);
 
-  controller = gtk_event_controller_focus_new ();
-  gtk_event_controller_set_name (controller, "gtk-suggestion-entry");
+  controller = sit_event_controller_focus_new ();
+  sit_event_controller_set_name (controller, "gtk-suggestion-entry");
   g_signal_connect (controller, "leave",
                     G_CALLBACK (suggestion_entry_focus_out), self);
-  gtk_widget_add_controller (self->entry, controller);
+  sit_widget_add_controller (self->entry, controller);
 }
 
-GtkWidget *
+SitWidget *
 suggestion_entry_new (void)
 {
   return g_object_new (SUGGESTION_TYPE_ENTRY, NULL);
@@ -923,7 +923,7 @@ suggestion_entry_get_model (SuggestionEntry *self)
 }
 
 static void
-selection_changed (GtkSingleSelection *selection,
+selection_changed (SitSingleSelection *selection,
                    GParamSpec         *pspec,
                    SuggestionEntry    *self)
 {
@@ -977,16 +977,16 @@ map_func (gpointer item, gpointer user_data)
 
   if (self->expression)
     {
-      gtk_expression_evaluate (self->expression, item, &value);
+      sit_expression_evaluate (self->expression, item, &value);
     }
-  else if (GTK_IS_STRING_OBJECT (item))
+  else if (SIT_IS_STRING_OBJECT (item))
     {
       g_object_get_property (G_OBJECT (item), "string", &value);
     }
   else
     {
       g_critical ("Either SuggestionEntry:expression must be set "
-                  "or SuggestionEntry:model must be a GtkStringList");
+                  "or SuggestionEntry:model must be a SitStringList");
       g_value_set_string (&value, "No value");
     }
 
@@ -1005,7 +1005,7 @@ map_func (gpointer item, gpointer user_data)
 static void
 update_map (SuggestionEntry *self)
 {
-  gtk_map_list_model_set_map_func (self->map_model, map_func, self, NULL);
+  sit_map_list_model_set_map_func (self->map_model, map_func, self, NULL);
 }
 
 void
@@ -1023,41 +1023,41 @@ suggestion_entry_set_model (SuggestionEntry *self,
 
   if (model == NULL)
     {
-      gtk_list_view_set_model (GTK_LIST_VIEW (self->list), NULL);
+      sit_list_view_set_model (SIT_LIST_VIEW (self->list), NULL);
       g_clear_object (&self->selection);
       g_clear_object (&self->map_model);
       g_clear_object (&self->filter);
     }
   else
     {
-      GtkMapListModel *map_model;
-      GtkFilterListModel *filter_model;
-      GtkFilter *filter;
-      GtkSortListModel *sort_model;
-      GtkSingleSelection *selection;
-      GtkSorter *sorter;
+      SitMapListModel *map_model;
+      SitFilterListModel *filter_model;
+      SitFilter *filter;
+      SitSortListModel *sort_model;
+      SitSingleSelection *selection;
+      SitSorter *sorter;
 
-      map_model = gtk_map_list_model_new (g_object_ref (model), NULL, NULL, NULL);
+      map_model = sit_map_list_model_new (g_object_ref (model), NULL, NULL, NULL);
       g_set_object (&self->map_model, map_model);
 
       update_map (self);
 
-      filter = GTK_FILTER (gtk_custom_filter_new (filter_func, self, NULL));
-      filter_model = gtk_filter_list_model_new (G_LIST_MODEL (self->map_model), filter);
+      filter = SIT_FILTER (sit_custom_filter_new (filter_func, self, NULL));
+      filter_model = sit_filter_list_model_new (G_LIST_MODEL (self->map_model), filter);
       g_set_object (&self->filter, filter);
 
-      sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_property_expression_new (MATCH_TYPE_OBJECT, NULL, "score")));
-      gtk_numeric_sorter_set_sort_order (GTK_NUMERIC_SORTER (sorter), GTK_SORT_DESCENDING);
-      sort_model = gtk_sort_list_model_new (G_LIST_MODEL (filter_model), sorter);
+      sorter = SIT_SORTER (sit_numeric_sorter_new (sit_property_expression_new (MATCH_TYPE_OBJECT, NULL, "score")));
+      sit_numeric_sorter_set_sort_order (SIT_NUMERIC_SORTER (sorter), SIT_SORT_DESCENDING);
+      sort_model = sit_sort_list_model_new (G_LIST_MODEL (filter_model), sorter);
 
       update_map (self);
 
-      selection = gtk_single_selection_new (G_LIST_MODEL (sort_model));
-      gtk_single_selection_set_autoselect (selection, FALSE);
-      gtk_single_selection_set_can_unselect (selection, TRUE);
-      gtk_single_selection_set_selected (selection, GTK_INVALID_LIST_POSITION);
+      selection = sit_single_selection_new (G_LIST_MODEL (sort_model));
+      sit_single_selection_set_autoselect (selection, FALSE);
+      sit_single_selection_set_can_unselect (selection, TRUE);
+      sit_single_selection_set_selected (selection, SIT_INVALID_LIST_POSITION);
       g_set_object (&self->selection, selection);
-      gtk_list_view_set_model (GTK_LIST_VIEW (self->list), GTK_SELECTION_MODEL (selection));
+      sit_list_view_set_model (SIT_LIST_VIEW (self->list), SIT_SELECTION_MODEL (selection));
       g_object_unref (selection);
     }
 
@@ -1071,7 +1071,7 @@ suggestion_entry_set_model (SuggestionEntry *self,
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_MODEL]);
 }
 
-GtkListItemFactory *
+SitListItemFactory *
 suggestion_entry_get_factory (SuggestionEntry *self)
 {
   g_return_val_if_fail (SUGGESTION_IS_ENTRY (self), NULL);
@@ -1081,45 +1081,45 @@ suggestion_entry_get_factory (SuggestionEntry *self)
 
 void
 suggestion_entry_set_factory (SuggestionEntry    *self,
-                              GtkListItemFactory *factory)
+                              SitListItemFactory *factory)
 {
   g_return_if_fail (SUGGESTION_IS_ENTRY (self));
-  g_return_if_fail (factory == NULL || GTK_LIST_ITEM_FACTORY (factory));
+  g_return_if_fail (factory == NULL || SIT_LIST_ITEM_FACTORY (factory));
 
   if (!g_set_object (&self->factory, factory))
     return;
 
   if (self->list)
-    gtk_list_view_set_factory (GTK_LIST_VIEW (self->list), factory);
+    sit_list_view_set_factory (SIT_LIST_VIEW (self->list), factory);
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_FACTORY]);
 }
 
 void
 suggestion_entry_set_expression (SuggestionEntry *self,
-                                 GtkExpression   *expression)
+                                 SitExpression   *expression)
 {
   g_return_if_fail (SUGGESTION_IS_ENTRY (self));
   g_return_if_fail (expression == NULL ||
-                    gtk_expression_get_value_type (expression) == G_TYPE_STRING);
+                    sit_expression_get_value_type (expression) == G_TYPE_STRING);
 
   if (self->expression == expression)
     return;
 
   if (self->expression)
-    gtk_expression_unref (self->expression);
+    sit_expression_unref (self->expression);
 
   self->expression = expression;
 
   if (self->expression)
-    gtk_expression_ref (self->expression);
+    sit_expression_ref (self->expression);
 
   update_map (self);
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_EXPRESSION]);
 }
 
-GtkExpression *
+SitExpression *
 suggestion_entry_get_expression (SuggestionEntry *self)
 {
   g_return_val_if_fail (SUGGESTION_IS_ENTRY (self), NULL);
@@ -1138,7 +1138,7 @@ suggestion_entry_set_use_filter (SuggestionEntry *self,
 
   self->use_filter = use_filter;
 
-  gtk_filter_changed (self->filter, GTK_FILTER_CHANGE_DIFFERENT);
+  sit_filter_changed (self->filter, SIT_FILTER_CHANGE_DIFFERENT);
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_USE_FILTER]);
 }
@@ -1156,7 +1156,7 @@ suggestion_entry_arrow_clicked (SuggestionEntry *self)
 {
   gboolean visible;
 
-  visible = gtk_widget_get_visible (self->popup);
+  visible = sit_widget_get_visible (self->popup);
   suggestion_entry_set_popup_visible (self, !visible);
 }
 
@@ -1173,21 +1173,21 @@ suggestion_entry_set_show_arrow (SuggestionEntry *self,
 
   if (show_arrow)
     {
-      GtkGesture *press;
+      SitGesture *press;
 
-      self->arrow = gtk_image_new_from_icon_name ("pan-down-symbolic");
-      gtk_widget_set_tooltip_text (self->arrow, "Show suggestions");
-      gtk_widget_set_parent (self->arrow, GTK_WIDGET (self));
+      self->arrow = sit_image_new_from_icon_name ("pan-down-symbolic");
+      sit_widget_set_tooltip_text (self->arrow, "Show suggestions");
+      sit_widget_set_parent (self->arrow, SIT_WIDGET (self));
 
-      press = gtk_gesture_click_new ();
+      press = sit_gesture_click_new ();
       g_signal_connect_swapped (press, "released",
                                 G_CALLBACK (suggestion_entry_arrow_clicked), self);
-      gtk_widget_add_controller (self->arrow, GTK_EVENT_CONTROLLER (press));
+      sit_widget_add_controller (self->arrow, SIT_EVENT_CONTROLLER (press));
 
     }
   else
     {
-      g_clear_pointer (&self->arrow, gtk_widget_unparent);
+      g_clear_pointer (&self->arrow, sit_widget_unparent);
     }
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SHOW_ARROW]);

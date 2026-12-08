@@ -1,26 +1,26 @@
 /* Layout Manager/Transformation
- * #Keywords: GtkLayoutManager, GskTransform
+ * #Keywords: SitLayoutManager, GskTransform
  *
  * This demo shows how to use transforms in a nontrivial
  * way with a custom layout manager. The layout manager places
  * icons on a sphere that can be rotated using arrow keys.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "demo2widget.h"
 #include "demo2layout.h"
 #include "demochild.h"
 
-GtkWidget *
-do_layoutmanager2 (GtkWidget *parent)
+SitWidget *
+do_layoutmanager2 (SitWidget *parent)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *widget;
-      GtkWidget *child;
+      SitWidget *widget;
+      SitWidget *child;
       const char *name[] = {
         "action-unavailable-symbolic",
         "address-book-new-symbolic",
@@ -169,30 +169,30 @@ do_layoutmanager2 (GtkWidget *parent)
       };
       int i;
 
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Layout Manager — Transformation");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 620);
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Layout Manager — Transformation");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 620);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       widget = demo2_widget_new ();
 
       for (i = 0; i < 18 * 36; i++)
         {
-          child = gtk_image_new_from_icon_name (name[i % G_N_ELEMENTS (name)]);
-          gtk_widget_set_margin_start (child, 4);
-          gtk_widget_set_margin_end (child, 4);
-          gtk_widget_set_margin_top (child, 4);
-          gtk_widget_set_margin_bottom (child, 4);
+          child = sit_image_new_from_icon_name (name[i % G_N_ELEMENTS (name)]);
+          sit_widget_set_margin_start (child, 4);
+          sit_widget_set_margin_end (child, 4);
+          sit_widget_set_margin_top (child, 4);
+          sit_widget_set_margin_bottom (child, 4);
           demo2_widget_add_child (DEMO2_WIDGET (widget), child);
         }
 
-      gtk_window_set_child (GTK_WINDOW (window), widget);
+      sit_window_set_child (SIT_WINDOW (window), widget);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 

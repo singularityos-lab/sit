@@ -24,7 +24,7 @@
 
 #pragma once
 
-#if !defined (__GDKWIN32_H_INSIDE__) && !defined (GTK_COMPILATION)
+#if !defined (__GDKWIN32_H_INSIDE__) && !defined (SIT_COMPILATION)
 #error "Only <gdk/gdkwin32.h> can be included directly."
 #endif
 
@@ -55,7 +55,7 @@ struct _GdkWin32HCursorFake
 
 #define gdk_win32_hcursor_get_handle_fast(x) (((struct _GdkWin32HCursorFake *) x)->readonly_handle)
 
-#if defined (GTK_COMPILATION)
+#if defined (SIT_COMPILATION)
 #define          gdk_win32_hcursor_get_handle gdk_win32_hcursor_get_handle_fast
 #else
 GDK_AVAILABLE_IN_ALL

@@ -31,7 +31,7 @@
 #include "gsktransform.h"
 #include "gsktransformnode.h"
 
-#ifdef GTK_COMPILATION
+#ifdef SIT_COMPILATION
 #include "gskrendernodeprivate.h"
 #endif
 

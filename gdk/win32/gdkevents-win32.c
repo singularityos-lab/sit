@@ -838,17 +838,17 @@ show_surface_recurse (GdkSurface *surface,
 		{
 		  if (gdk_toplevel_get_state (GDK_TOPLEVEL (surface)) & GDK_TOPLEVEL_STATE_MAXIMIZED)
 		    {
-		      GtkShowSurfaceHWND (surface, SW_SHOWMAXIMIZED);
+		      SitShowSurfaceHWND (surface, SW_SHOWMAXIMIZED);
 		    }
 		  else
 		    {
-		      GtkShowSurfaceHWND (surface, SW_RESTORE);
+		      SitShowSurfaceHWND (surface, SW_RESTORE);
 		    }
 		}
 	    }
 	  else
 	    {
-	      GtkShowSurfaceHWND (surface, SW_MINIMIZE);
+	      SitShowSurfaceHWND (surface, SW_MINIMIZE);
 	    }
 	}
 

@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface domain="gtk40">
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">Image Filtering</property>
     <property name="default-width">800</property>
     <property name="default-height">800</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="start">
-          <object class="GtkButton">
+          <object class="SitButton">
             <property name="tooltip-text" translatable="yes">Open File</property>
             <property name="child">
-              <object class="GtkImage">
+              <object class="SitImage">
                 <property name="paintable">
-                  <object class="GtkIconPaintable">
+                  <object class="SitIconPaintable">
                     <property name="file">resource:///org/gtk/libgtk/icons/document-open-symbolic.svg</property>
                   </object>
                 </property>
@@ -22,12 +22,12 @@
           </object>
         </child>
         <child type="start">
-          <object class="GtkToggleButton" id="toggle">
+          <object class="SitToggleButton" id="toggle">
             <property name="tooltip-text" translatable="yes">Filters</property>
             <property name="child">
-              <object class="GtkImage">
+              <object class="SitImage">
                 <property name="paintable">
-                  <object class="GtkIconPaintable">
+                  <object class="SitIconPaintable">
                     <property name="file">resource:///org/gtk/libgtk/icons/open-menu-symbolic.svg</property>
                   </object>
                 </property>
@@ -38,20 +38,20 @@
       </object>
     </property>
     <property name="child">
-      <object class="GtkBox">
+      <object class="SitBox">
         <property name="orientation">horizontal</property>
         <child>
-          <object class="GtkRevealer">
+          <object class="SitRevealer">
             <property name="reveal-child" bind-source="toggle" bind-property="active" bind-flags="sync-create"/>
             <property name="transition-type">slide-right</property>
             <property name="child">
-              <object class="GtkScrolledWindow">
+              <object class="SitScrolledWindow">
                 <property name="hscrollbar-policy">never</property>
                 <child>
-                  <object class="GtkGrid">
+                  <object class="SitGrid">
                     <style><class name="sidebar"/></style>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Brightness</property>
                         <property name="xalign">1</property>
@@ -62,9 +62,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="brightness">
+                          <object class="SitAdjustment" id="brightness">
                             <property name="lower">0</property>
                             <property name="upper">2</property>
                             <property name="value">1</property>
@@ -82,7 +82,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Contrast</property>
                         <property name="xalign">1</property>
@@ -93,9 +93,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="contrast">
+                          <object class="SitAdjustment" id="contrast">
                             <property name="lower">0</property>
                             <property name="upper">2</property>
                             <property name="value">1</property>
@@ -113,7 +113,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Saturation</property>
                         <property name="xalign">1</property>
@@ -124,9 +124,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="saturation">
+                          <object class="SitAdjustment" id="saturation">
                             <property name="lower">0</property>
                             <property name="upper">2</property>
                             <property name="value">1</property>
@@ -144,7 +144,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Sepia</property>
                         <property name="xalign">1</property>
@@ -155,9 +155,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="sepia">
+                          <object class="SitAdjustment" id="sepia">
                             <property name="lower">0</property>
                             <property name="upper">1</property>
                             <property name="value">0</property>
@@ -172,7 +172,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Invert</property>
                         <property name="xalign">1</property>
@@ -183,9 +183,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="invert">
+                          <object class="SitAdjustment" id="invert">
                             <property name="lower">0</property>
                             <property name="upper">1</property>
                             <property name="value">0</property>
@@ -200,7 +200,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Rotate</property>
                         <property name="xalign">1</property>
@@ -211,9 +211,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="rotate">
+                          <object class="SitAdjustment" id="rotate">
                             <property name="lower">0</property>
                             <property name="upper">360</property>
                             <property name="value">0</property>
@@ -228,7 +228,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Blur</property>
                         <property name="xalign">1</property>
@@ -239,9 +239,9 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScale">
+                      <object class="SitScale">
                         <property name="adjustment">
-                          <object class="GtkAdjustment" id="blur">
+                          <object class="SitAdjustment" id="blur">
                             <property name="lower">0</property>
                             <property name="upper">50</property>
                             <property name="value">0</property>
@@ -256,7 +256,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Red</property>
                         <property name="xalign">1</property>
@@ -277,7 +277,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="valign">baseline</property>
                         <property name="xalign">1</property>
@@ -298,7 +298,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="label" translatable="yes">Blue</property>
                         <property name="xalign">1</property>
@@ -319,7 +319,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkLabel">
+                      <object class="SitLabel">
                         <style><class name="dim-label"/></style>
                         <property name="valign">baseline</property>
                         <property name="xalign">1</property>
@@ -346,13 +346,13 @@
           </object>
         </child>
         <child>
-          <object class="GtkScrolledWindow">
+          <object class="SitScrolledWindow">
             <child>
-              <object class="GtkPicture" id="picture">
+              <object class="SitPicture" id="picture">
                 <property name="can-shrink">0</property>
                 <property name="hexpand">1</property>
                 <property name="paintable">
-                  <object class="GtkFilterPaintable">
+                  <object class="SitFilterPaintable">
                     <property name="brightness" bind-source="brightness" bind-property="value"/>
                     <property name="contrast" bind-source="contrast" bind-property="value"/>
                     <property name="saturation" bind-source="saturation" bind-property="value"/>

@@ -1,12 +1,12 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 scrollbar_role (void)
 {
-  GtkWidget *widget = gtk_scrollbar_new (GTK_ORIENTATION_HORIZONTAL, NULL);
+  SitWidget *widget = sit_scrollbar_new (SIT_ORIENTATION_HORIZONTAL, NULL);
   g_object_ref_sink (widget);
 
-  gtk_test_accessible_assert_role (widget, GTK_ACCESSIBLE_ROLE_SCROLLBAR);
+  sit_test_accessible_assert_role (widget, SIT_ACCESSIBLE_ROLE_SCROLLBAR);
 
   g_object_unref (widget);
 }
@@ -14,14 +14,14 @@ scrollbar_role (void)
 static void
 scrollbar_state (void)
 {
-  GtkWidget *widget = gtk_scrollbar_new (GTK_ORIENTATION_HORIZONTAL, NULL);
+  SitWidget *widget = sit_scrollbar_new (SIT_ORIENTATION_HORIZONTAL, NULL);
   g_object_ref_sink (widget);
 
-  gtk_test_accessible_assert_state (widget, GTK_ACCESSIBLE_STATE_DISABLED, FALSE);
+  sit_test_accessible_assert_state (widget, SIT_ACCESSIBLE_STATE_DISABLED, FALSE);
 
-  gtk_widget_set_sensitive (widget, FALSE);
+  sit_widget_set_sensitive (widget, FALSE);
 
-  gtk_test_accessible_assert_state (widget, GTK_ACCESSIBLE_STATE_DISABLED, TRUE);
+  sit_test_accessible_assert_state (widget, SIT_ACCESSIBLE_STATE_DISABLED, TRUE);
 
   g_object_unref (widget);
 }
@@ -29,23 +29,23 @@ scrollbar_state (void)
 static void
 scrollbar_properties (void)
 {
-  GtkAdjustment *adj = gtk_adjustment_new (0.0, 0.0, 100.0, 1.0, 10.0, 10.0);
-  GtkWidget *widget = gtk_scrollbar_new (GTK_ORIENTATION_HORIZONTAL, adj);
+  SitAdjustment *adj = sit_adjustment_new (0.0, 0.0, 100.0, 1.0, 10.0, 10.0);
+  SitWidget *widget = sit_scrollbar_new (SIT_ORIENTATION_HORIZONTAL, adj);
   g_object_ref_sink (widget);
 
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_ORIENTATION, GTK_ORIENTATION_HORIZONTAL);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_ORIENTATION, SIT_ORIENTATION_HORIZONTAL);
 
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_MAX, 90.);
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_MIN, 0.);
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_NOW, 0.);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_MAX, 90.);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_MIN, 0.);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_NOW, 0.);
 
-  gtk_orientable_set_orientation (GTK_ORIENTABLE (widget), GTK_ORIENTATION_VERTICAL);
-  gtk_adjustment_set_value (adj, 50.0);
+  sit_orientable_set_orientation (SIT_ORIENTABLE (widget), SIT_ORIENTATION_VERTICAL);
+  sit_adjustment_set_value (adj, 50.0);
 
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_ORIENTATION, GTK_ORIENTATION_VERTICAL);
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_MAX, 90.);
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_MIN, 0.);
-  gtk_test_accessible_assert_property (widget, GTK_ACCESSIBLE_PROPERTY_VALUE_NOW, 50.0);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_ORIENTATION, SIT_ORIENTATION_VERTICAL);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_MAX, 90.);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_MIN, 0.);
+  sit_test_accessible_assert_property (widget, SIT_ACCESSIBLE_PROPERTY_VALUE_NOW, 50.0);
 
   g_object_unref (widget);
 }
@@ -53,24 +53,24 @@ scrollbar_properties (void)
 static void
 scrollbar_relations (void)
 {
-  GtkWidget *sw = gtk_scrolled_window_new ();
-  GtkWidget *hscrollbar;
-  GtkWidget *vscrollbar;
-  GtkWidget *child;
+  SitWidget *sw = sit_scrolled_window_new ();
+  SitWidget *hscrollbar;
+  SitWidget *vscrollbar;
+  SitWidget *child;
 
   g_object_ref_sink (sw);
 
-  hscrollbar = gtk_scrolled_window_get_hscrollbar (GTK_SCROLLED_WINDOW (sw));
-  vscrollbar = gtk_scrolled_window_get_vscrollbar (GTK_SCROLLED_WINDOW (sw));
+  hscrollbar = sit_scrolled_window_get_hscrollbar (SIT_SCROLLED_WINDOW (sw));
+  vscrollbar = sit_scrolled_window_get_vscrollbar (SIT_SCROLLED_WINDOW (sw));
 
-  gtk_test_accessible_assert_relation (hscrollbar, GTK_ACCESSIBLE_RELATION_CONTROLS, NULL);
-  gtk_test_accessible_assert_relation (vscrollbar, GTK_ACCESSIBLE_RELATION_CONTROLS, NULL);
+  sit_test_accessible_assert_relation (hscrollbar, SIT_ACCESSIBLE_RELATION_CONTROLS, NULL);
+  sit_test_accessible_assert_relation (vscrollbar, SIT_ACCESSIBLE_RELATION_CONTROLS, NULL);
 
-  child = gtk_text_view_new ();
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), child);
+  child = sit_text_view_new ();
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), child);
 
-  gtk_test_accessible_assert_relation (hscrollbar, GTK_ACCESSIBLE_RELATION_CONTROLS, child, NULL);
-  gtk_test_accessible_assert_relation (vscrollbar, GTK_ACCESSIBLE_RELATION_CONTROLS, child, NULL);
+  sit_test_accessible_assert_relation (hscrollbar, SIT_ACCESSIBLE_RELATION_CONTROLS, child, NULL);
+  sit_test_accessible_assert_relation (vscrollbar, SIT_ACCESSIBLE_RELATION_CONTROLS, child, NULL);
 
   g_object_unref (sw);
 }
@@ -78,7 +78,7 @@ scrollbar_relations (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/scrollbar/role", scrollbar_role);
   g_test_add_func ("/a11y/scrollbar/state", scrollbar_state);

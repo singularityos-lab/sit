@@ -1,105 +1,105 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-static GtkTreeModel *
+static SitTreeModel *
 create_model (void)
 {
-  GtkTreeStore *store;
-  GtkTreeIter iter;
-  GtkTreeIter parent;
+  SitTreeStore *store;
+  SitTreeIter iter;
+  SitTreeIter parent;
 
-  store = gtk_tree_store_new (1, G_TYPE_STRING);
+  store = sit_tree_store_new (1, G_TYPE_STRING);
 
-  gtk_tree_store_insert_with_values (store, &parent, NULL, 0,
+  sit_tree_store_insert_with_values (store, &parent, NULL, 0,
 				     0, "Applications", -1);
 
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "File Manager", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "Gossip", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "System Settings", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "The GIMP", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "Terminal", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "Word Processor", -1);
 
 
-  gtk_tree_store_insert_with_values (store, &parent, NULL, 1,
+  sit_tree_store_insert_with_values (store, &parent, NULL, 1,
 				     0, "Documents", -1);
 
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "blaat.txt", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "sliff.txt", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "test.txt", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "blaat.txt", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "brrrr.txt", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "hohoho.txt", -1);
 
 
-  gtk_tree_store_insert_with_values (store, &parent, NULL, 2,
+  sit_tree_store_insert_with_values (store, &parent, NULL, 2,
 				     0, "Images", -1);
 
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "image1.png", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "image2.png", -1);
-  gtk_tree_store_insert_with_values (store, &iter, &parent, 0,
+  sit_tree_store_insert_with_values (store, &iter, &parent, 0,
 				     0, "image3.jpg", -1);
 
-  return GTK_TREE_MODEL (store);
+  return SIT_TREE_MODEL (store);
 }
 
 static void
-set_color_func (GtkTreeViewColumn *column,
-		GtkCellRenderer   *cell,
-		GtkTreeModel      *model,
-		GtkTreeIter       *iter,
+set_color_func (SitTreeViewColumn *column,
+		SitCellRenderer   *cell,
+		SitTreeModel      *model,
+		SitTreeIter       *iter,
 		gpointer           data)
 {
-  if (gtk_tree_model_iter_has_child (model, iter))
+  if (sit_tree_model_iter_has_child (model, iter))
     g_object_set (cell, "cell-background", "Grey", NULL);
   else
     g_object_set (cell, "cell-background", NULL, NULL);
 }
 
 static void
-tree_view_row_activated (GtkTreeView       *tree_view,
-			 GtkTreePath       *path,
-			 GtkTreeViewColumn *column)
+tree_view_row_activated (SitTreeView       *tree_view,
+			 SitTreePath       *path,
+			 SitTreeViewColumn *column)
 {
-  if (gtk_tree_path_get_depth (path) > 1)
+  if (sit_tree_path_get_depth (path) > 1)
     return;
 
-  if (gtk_tree_view_row_expanded (GTK_TREE_VIEW (tree_view), path))
-    gtk_tree_view_collapse_row (GTK_TREE_VIEW (tree_view), path);
+  if (sit_tree_view_row_expanded (SIT_TREE_VIEW (tree_view), path))
+    sit_tree_view_collapse_row (SIT_TREE_VIEW (tree_view), path);
   else
-    gtk_tree_view_expand_row (GTK_TREE_VIEW (tree_view), path, FALSE);
+    sit_tree_view_expand_row (SIT_TREE_VIEW (tree_view), path, FALSE);
 }
 
 static gboolean
-tree_view_select_func (GtkTreeSelection *selection,
-		       GtkTreeModel     *model,
-		       GtkTreePath      *path,
+tree_view_select_func (SitTreeSelection *selection,
+		       SitTreeModel     *model,
+		       SitTreePath      *path,
 		       gboolean          path_currently_selected,
 		       gpointer          data)
 {
-  if (gtk_tree_path_get_depth (path) > 1)
+  if (sit_tree_path_get_depth (path) > 1)
     return TRUE;
 
   return FALSE;
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -112,25 +112,25 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window, *sw, *tv;
-  GtkTreeModel *model;
-  GtkCellRenderer *renderer;
-  GtkTreeViewColumn *column;
+  SitWidget *window, *sw, *tv;
+  SitTreeModel *model;
+  SitCellRenderer *renderer;
+  SitTreeViewColumn *column;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
   model = create_model ();
 
-  window = gtk_window_new ();
+  window = sit_window_new ();
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
-  gtk_window_set_default_size (GTK_WINDOW (window), 320, 480);
+  sit_window_set_default_size (SIT_WINDOW (window), 320, 480);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), sw);
+  sw = sit_scrolled_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), sw);
 
-  tv = gtk_tree_view_new_with_model (model);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), tv);
+  tv = sit_tree_view_new_with_model (model);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), tv);
 
   g_signal_connect (tv, "row-activated",
 		    G_CALLBACK (tree_view_row_activated), tv);
@@ -139,27 +139,27 @@ main (int argc, char **argv)
 		"level-indentation", 10,
 		NULL);
 
-  gtk_tree_view_set_headers_visible (GTK_TREE_VIEW (tv), FALSE);
-  gtk_tree_view_expand_all (GTK_TREE_VIEW (tv));
+  sit_tree_view_set_headers_visible (SIT_TREE_VIEW (tv), FALSE);
+  sit_tree_view_expand_all (SIT_TREE_VIEW (tv));
 
-  gtk_tree_selection_set_select_function (gtk_tree_view_get_selection (GTK_TREE_VIEW (tv)),
+  sit_tree_selection_set_select_function (sit_tree_view_get_selection (SIT_TREE_VIEW (tv)),
 					  tree_view_select_func,
 					  NULL,
 					  NULL);
 
-  renderer = gtk_cell_renderer_text_new ();
-  column = gtk_tree_view_column_new_with_attributes ("(none)",
+  renderer = sit_cell_renderer_text_new ();
+  column = sit_tree_view_column_new_with_attributes ("(none)",
 						     renderer,
 						     "text", 0,
 						     NULL);
-  gtk_tree_view_column_set_cell_data_func (column,
+  sit_tree_view_column_set_cell_data_func (column,
 					   renderer,
 					   set_color_func,
 					   NULL,
 					   NULL);
-  gtk_tree_view_insert_column (GTK_TREE_VIEW (tv), column, 0);
+  sit_tree_view_insert_column (SIT_TREE_VIEW (tv), column, 0);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

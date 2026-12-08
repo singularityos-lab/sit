@@ -22,7 +22,7 @@
 #include <locale.h>
 #include <math.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gdk/gdkkeysyms.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -33,29 +33,29 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 # define _BUILDER_TEST_EXPORT __attribute__((visibility("default")))
 #endif
 
-/* exported for GtkBuilder */
-_BUILDER_TEST_EXPORT void signal_normal (GtkWindow *window, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_after (GtkWindow *window, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_object (GtkButton *button, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_object_after (GtkButton *button, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_first (GtkButton *button, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_second (GtkButton *button, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_extra (GtkButton *button, GParamSpec *spec);
-_BUILDER_TEST_EXPORT void signal_extra2 (GtkButton *button, GParamSpec *spec);
+/* exported for SitBuilder */
+_BUILDER_TEST_EXPORT void signal_normal (SitWindow *window, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_after (SitWindow *window, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_object (SitButton *button, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_object_after (SitButton *button, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_first (SitButton *button, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_second (SitButton *button, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_extra (SitButton *button, GParamSpec *spec);
+_BUILDER_TEST_EXPORT void signal_extra2 (SitButton *button, GParamSpec *spec);
 
 
-static GtkBuilder *
+static SitBuilder *
 builder_new_from_string (const char *buffer,
                          gsize length,
                          const char *domain)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
   if (domain)
-    gtk_builder_set_translation_domain (builder, domain);
-  gtk_builder_add_from_string (builder, buffer, length, &error);
+    sit_builder_set_translation_domain (builder, domain);
+  sit_builder_add_from_string (builder, buffer, length, &error);
   if (error)
     {
       g_print ("ERROR: %s", error->message);
@@ -68,59 +68,59 @@ builder_new_from_string (const char *buffer,
 static void
 test_parser (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error;
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<xxx/>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_UNHANDLED_TAG);
+  sit_builder_add_from_string (builder, "<xxx/>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_UNHANDLED_TAG);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface invalid=\"X\"/>", -1, &error);
+  sit_builder_add_from_string (builder, "<interface invalid=\"X\"/>", -1, &error);
   g_assert_error (error, G_MARKUP_ERROR, G_MARKUP_ERROR_UNKNOWN_ATTRIBUTE);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><child/></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_TAG);
+  sit_builder_add_from_string (builder, "<interface><child/></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_TAG);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkBox\" id=\"a\"><object class=\"GtkBox\" id=\"b\"/></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_TAG);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitBox\" id=\"a\"><object class=\"SitBox\" id=\"b\"/></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_TAG);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"Unknown\" id=\"a\"></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  sit_builder_add_from_string (builder, "<interface><object class=\"Unknown\" id=\"a\"></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkWidget\" id=\"a\" constructor=\"none\"></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitWidget\" id=\"a\" constructor=\"none\"></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkButton\" id=\"a\"><child internal-child=\"foobar\"><object class=\"GtkButton\" id=\"int\"/></child></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitButton\" id=\"a\"><child internal-child=\"foobar\"><object class=\"SitButton\" id=\"int\"/></child></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkButton\" id=\"a\"></object><object class=\"GtkButton\" id=\"a\"/></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_DUPLICATE_ID);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitButton\" id=\"a\"></object><object class=\"SitButton\" id=\"a\"/></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_DUPLICATE_ID);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkButton\" id=\"a\"><property name=\"deafbeef\"></property></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_PROPERTY);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitButton\" id=\"a\"><property name=\"deafbeef\"></property></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_PROPERTY);
   g_error_free (error);
 
   error = NULL;
-  gtk_builder_add_from_string (builder, "<interface><object class=\"GtkButton\" id=\"a\"><signal name=\"deafbeef\" handler=\"gtk_true\"/></object></interface>", -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_SIGNAL);
+  sit_builder_add_from_string (builder, "<interface><object class=\"SitButton\" id=\"a\"><signal name=\"deafbeef\" handler=\"sit_true\"/></object></interface>", -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_SIGNAL);
   g_error_free (error);
 
   g_object_unref (builder);
@@ -132,10 +132,10 @@ static int object = 0;
 static int object_after = 0;
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_normal (GtkWindow *window, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_normal (SitWindow *window, GParamSpec *spec)
 {
-  g_assert_true (GTK_IS_WINDOW (window));
+  g_assert_true (SIT_IS_WINDOW (window));
   g_assert_true (normal == 0);
   g_assert_true (after == 0);
 
@@ -143,10 +143,10 @@ signal_normal (GtkWindow *window, GParamSpec *spec)
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_after (GtkWindow *window, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_after (SitWindow *window, GParamSpec *spec)
 {
-  g_assert_true (GTK_IS_WINDOW (window));
+  g_assert_true (SIT_IS_WINDOW (window));
   g_assert_true (normal == 1);
   g_assert_true (after == 0);
 
@@ -154,10 +154,10 @@ signal_after (GtkWindow *window, GParamSpec *spec)
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_object (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_object (SitButton *button, GParamSpec *spec)
 {
-  g_assert_true (GTK_IS_BUTTON (button));
+  g_assert_true (SIT_IS_BUTTON (button));
   g_assert_true (object == 0);
   g_assert_true (object_after == 0);
 
@@ -165,10 +165,10 @@ signal_object (GtkButton *button, GParamSpec *spec)
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_object_after (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_object_after (SitButton *button, GParamSpec *spec)
 {
-  g_assert_true (GTK_IS_BUTTON (button));
+  g_assert_true (SIT_IS_BUTTON (button));
   g_assert_true (object == 1);
   g_assert_true (object_after == 0);
 
@@ -176,32 +176,32 @@ signal_object_after (GtkButton *button, GParamSpec *spec)
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_first (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_first (SitButton *button, GParamSpec *spec)
 {
   g_assert_true (normal == 0);
   normal = 10;
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_second (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_second (SitButton *button, GParamSpec *spec)
 {
   g_assert_true (normal == 10);
   normal = 20;
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_extra (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_extra (SitButton *button, GParamSpec *spec)
 {
   g_assert_true (normal == 20);
   normal = 30;
 }
 
 _BUILDER_TEST_EXPORT
-void /* exported for GtkBuilder */
-signal_extra2 (GtkButton *button, GParamSpec *spec)
+void /* exported for SitBuilder */
+signal_extra2 (SitButton *button, GParamSpec *spec)
 {
   g_assert_true (normal == 30);
   normal = 40;
@@ -210,12 +210,12 @@ signal_extra2 (GtkButton *button, GParamSpec *spec)
 static void
 test_connect_signals (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *window;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkButton\" id=\"button\"/>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitButton\" id=\"button\"/>"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <signal name=\"notify::title\" handler=\"signal_normal\"/>"
     "    <signal name=\"notify::title\" handler=\"signal_after\" after=\"yes\"/>"
     "    <signal name=\"notify::title\" handler=\"signal_object\""
@@ -226,28 +226,28 @@ test_connect_signals (void)
     "</interface>";
   const char buffer_order[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <signal name=\"notify::title\" handler=\"signal_first\"/>"
     "    <signal name=\"notify::title\" handler=\"signal_second\"/>"
     "  </object>"
     "</interface>";
   const char buffer_extra[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window2\">"
+    "  <object class=\"SitWindow\" id=\"window2\">"
     "    <signal name=\"notify::title\" handler=\"signal_extra\"/>"
     "  </object>"
     "</interface>";
   const char buffer_extra2[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window3\">"
+    "  <object class=\"SitWindow\" id=\"window3\">"
     "    <signal name=\"notify::title\" handler=\"signal_extra2\"/>"
     "  </object>"
     "</interface>";
   const char buffer_after_child[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkButton\" id=\"button1\"/>"
+    "      <object class=\"SitButton\" id=\"button1\"/>"
     "    </child>"
     "    <signal name=\"notify::title\" handler=\"signal_normal\"/>"
     "  </object>"
@@ -255,38 +255,38 @@ test_connect_signals (void)
 
   builder = builder_new_from_string (buffer, -1, NULL);
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_set_title (GTK_WINDOW (window), "test");
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_set_title (SIT_WINDOW (window), "test");
 
   g_assert_cmpint (normal, ==, 1);
   g_assert_cmpint (after, ==, 1);
   g_assert_cmpint (object, ==, 1);
   g_assert_cmpint (object_after, ==, 1);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer_order, -1, NULL);
-  window = gtk_builder_get_object (builder, "window1");
+  window = sit_builder_get_object (builder, "window1");
   normal = 0;
-  gtk_window_set_title (GTK_WINDOW (window), "test");
+  sit_window_set_title (SIT_WINDOW (window), "test");
   g_assert_true (normal == 20);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
-  gtk_builder_add_from_string (builder, buffer_extra,
+  sit_builder_add_from_string (builder, buffer_extra,
 			       strlen (buffer_extra), NULL);
-  gtk_builder_add_from_string (builder, buffer_extra2,
+  sit_builder_add_from_string (builder, buffer_extra2,
 			       strlen (buffer_extra2), NULL);
-  window = gtk_builder_get_object (builder, "window2");
-  gtk_window_set_title (GTK_WINDOW (window), "test");
+  window = sit_builder_get_object (builder, "window2");
+  sit_window_set_title (SIT_WINDOW (window), "test");
   g_assert_true (normal == 30);
 
-  gtk_window_destroy (GTK_WINDOW (window));
-  window = gtk_builder_get_object (builder, "window3");
-  gtk_window_set_title (GTK_WINDOW (window), "test");
+  sit_window_destroy (SIT_WINDOW (window));
+  window = sit_builder_get_object (builder, "window3");
+  sit_window_set_title (SIT_WINDOW (window), "test");
   g_assert_true (normal == 40);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 
@@ -295,35 +295,35 @@ test_connect_signals (void)
   normal = 0;
 
   builder = builder_new_from_string (buffer_after_child, -1, NULL);
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_set_title (GTK_WINDOW (window), "test");
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_set_title (SIT_WINDOW (window), "test");
 
   g_assert_true (normal == 1);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 
 static void
 test_domain (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer1[] = "<interface/>";
   const char buffer2[] = "<interface domain=\"domain\"/>";
   const char *domain;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  domain = gtk_builder_get_translation_domain (builder);
+  domain = sit_builder_get_translation_domain (builder);
   g_assert_true (domain == NULL);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer1, -1, "domain-1");
-  domain = gtk_builder_get_translation_domain (builder);
+  domain = sit_builder_get_translation_domain (builder);
   g_assert_nonnull (domain);
   g_assert_true (strcmp (domain, "domain-1") == 0);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  domain = gtk_builder_get_translation_domain (builder);
+  domain = sit_builder_get_translation_domain (builder);
   g_assert_null (domain);
   g_object_unref (builder);
 }
@@ -332,29 +332,29 @@ test_domain (void)
 static void
 test_translation (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label\">"
+    "      <object class=\"SitLabel\" id=\"label\">"
     "        <property name=\"label\" translatable=\"yes\">File</property>"
     "      </object>"
     "    </child>"
     "  </object>"
     "</interface>";
-  GtkLabel *window, *label;
+  SitLabel *window, *label;
 
   setlocale (LC_ALL, "sv_SE");
   textdomain ("builder");
   bindtextdomain ("builder", "tests");
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  label = GTK_LABEL (gtk_builder_get_object (builder, "label"));
-  g_assert_true (strcmp (gtk_label_get_text (label), "Arkiv") == 0);
+  label = SIT_LABEL (sit_builder_get_object (builder, "label"));
+  g_assert_true (strcmp (sit_label_get_text (label), "Arkiv") == 0);
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 #endif
@@ -362,25 +362,25 @@ test_translation (void)
 static void
 test_sizegroup (void)
 {
-  GtkBuilder * builder;
+  SitBuilder * builder;
   const char buffer1[] =
     "<interface domain=\"test\">"
-    "  <object class=\"GtkSizeGroup\" id=\"sizegroup1\">"
+    "  <object class=\"SitSizeGroup\" id=\"sizegroup1\">"
     "    <property name=\"mode\">horizontal</property>"
     "    <widgets>"
     "      <widget name=\"radio1\"/>"
     "      <widget name=\"radio2\"/>"
     "    </widgets>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"vbox1\">"
+    "      <object class=\"SitBox\" id=\"vbox1\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkCheckButton\" id=\"radio1\"/>"
+    "          <object class=\"SitCheckButton\" id=\"radio1\"/>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkCheckButton\" id=\"radio2\"/>"
+    "          <object class=\"SitCheckButton\" id=\"radio2\"/>"
     "        </child>"
     "      </object>"
     "    </child>"
@@ -388,7 +388,7 @@ test_sizegroup (void)
     "</interface>";
   const char buffer2[] =
     "<interface domain=\"test\">"
-    "  <object class=\"GtkSizeGroup\" id=\"sizegroup1\">"
+    "  <object class=\"SitSizeGroup\" id=\"sizegroup1\">"
     "    <property name=\"mode\">horizontal</property>"
     "    <widgets>"
     "    </widgets>"
@@ -396,29 +396,29 @@ test_sizegroup (void)
     "</interface>";
   const char buffer3[] =
     "<interface domain=\"test\">"
-    "  <object class=\"GtkSizeGroup\" id=\"sizegroup1\">"
+    "  <object class=\"SitSizeGroup\" id=\"sizegroup1\">"
     "    <property name=\"mode\">horizontal</property>"
     "    <widgets>"
     "      <widget name=\"radio1\"/>"
     "      <widget name=\"radio2\"/>"
     "    </widgets>"
     "  </object>"
-    "  <object class=\"GtkSizeGroup\" id=\"sizegroup2\">"
+    "  <object class=\"SitSizeGroup\" id=\"sizegroup2\">"
     "    <property name=\"mode\">horizontal</property>"
     "    <widgets>"
     "      <widget name=\"radio1\"/>"
     "      <widget name=\"radio2\"/>"
     "    </widgets>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"vbox1\">"
+    "      <object class=\"SitBox\" id=\"vbox1\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkCheckButton\" id=\"radio1\"/>"
+    "          <object class=\"SitCheckButton\" id=\"radio1\"/>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkCheckButton\" id=\"radio2\"/>"
+    "          <object class=\"SitCheckButton\" id=\"radio2\"/>"
     "        </child>"
     "      </object>"
     "    </child>"
@@ -428,34 +428,34 @@ test_sizegroup (void)
   GSList *widgets;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  sizegroup = gtk_builder_get_object (builder, "sizegroup1");
-  widgets = gtk_size_group_get_widgets (GTK_SIZE_GROUP (sizegroup));
+  sizegroup = sit_builder_get_object (builder, "sizegroup1");
+  widgets = sit_size_group_get_widgets (SIT_SIZE_GROUP (sizegroup));
   g_assert_cmpint (g_slist_length (widgets), ==, 2);
   g_slist_free (widgets);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  sizegroup = gtk_builder_get_object (builder, "sizegroup1");
-  widgets = gtk_size_group_get_widgets (GTK_SIZE_GROUP (sizegroup));
+  sizegroup = sit_builder_get_object (builder, "sizegroup1");
+  widgets = sit_size_group_get_widgets (SIT_SIZE_GROUP (sizegroup));
   g_assert_cmpint (g_slist_length (widgets), ==, 0);
   g_slist_free (widgets);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer3, -1, NULL);
-  sizegroup = gtk_builder_get_object (builder, "sizegroup1");
-  widgets = gtk_size_group_get_widgets (GTK_SIZE_GROUP (sizegroup));
+  sizegroup = sit_builder_get_object (builder, "sizegroup1");
+  widgets = sit_size_group_get_widgets (SIT_SIZE_GROUP (sizegroup));
   g_assert_cmpint (g_slist_length (widgets), ==, 2);
   g_slist_free (widgets);
-  sizegroup = gtk_builder_get_object (builder, "sizegroup2");
-  widgets = gtk_size_group_get_widgets (GTK_SIZE_GROUP (sizegroup));
+  sizegroup = sit_builder_get_object (builder, "sizegroup2");
+  widgets = sit_size_group_get_widgets (SIT_SIZE_GROUP (sizegroup));
   g_assert_cmpint (g_slist_length (widgets), ==, 2);
   g_slist_free (widgets);
 
 #if 0
   {
     GObject *window;
-    window = gtk_builder_get_object (builder, "window1");
-    gtk_window_destroy (GTK_WINDOW (window));
+    window = sit_builder_get_object (builder, "window1");
+    sit_window_destroy (SIT_WINDOW (window));
   }
 #endif
   g_object_unref (builder);
@@ -466,7 +466,7 @@ test_list_store (void)
 {
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"guint\"/>"
@@ -475,7 +475,7 @@ test_list_store (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"gchararray\"/>"
@@ -497,7 +497,7 @@ test_list_store (void)
     "</interface>";
   const char buffer3[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"gchararray\"/>"
@@ -520,28 +520,28 @@ test_list_store (void)
     "    </data>"
     "  </object>"
     "</interface>";
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *store;
-  GtkTreeIter iter;
+  SitTreeIter iter;
   char *surname, *lastname;
   int age;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  store = gtk_builder_get_object (builder, "liststore1");
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 2);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_UINT);
+  store = sit_builder_get_object (builder, "liststore1");
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 2);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_UINT);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  store = gtk_builder_get_object (builder, "liststore1");
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 3);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 2), ==, G_TYPE_INT);
+  store = sit_builder_get_object (builder, "liststore1");
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 3);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 2), ==, G_TYPE_INT);
 
-  g_assert_cmpint (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter), ==, TRUE);
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  g_assert_cmpint (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter), ==, TRUE);
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -551,9 +551,9 @@ test_list_store (void)
   g_assert_cmpstr (lastname, ==, "Doe");
   g_free (lastname);
   g_assert_cmpint (age, ==, 25);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -563,19 +563,19 @@ test_list_store (void)
   g_assert_cmpstr (lastname, ==, "Dole");
   g_free (lastname);
   g_assert_cmpint (age, ==, 50);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer3, -1, NULL);
-  store = gtk_builder_get_object (builder, "liststore1");
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 3);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 2), ==, G_TYPE_INT);
+  store = sit_builder_get_object (builder, "liststore1");
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 3);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 2), ==, G_TYPE_INT);
 
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -585,9 +585,9 @@ test_list_store (void)
   g_assert_cmpstr (lastname, ==, "Doe");
   g_free (lastname);
   g_assert_cmpint (age, ==, 25);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -597,9 +597,9 @@ test_list_store (void)
   g_assert_cmpstr (lastname, ==, "Dole");
   g_free (lastname);
   g_assert_cmpint (age, ==, 50);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -607,7 +607,7 @@ test_list_store (void)
   g_assert_null (surname);
   g_assert_null (lastname);
   g_assert_cmpint (age, ==, 19);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
   g_object_unref (builder);
 }
@@ -617,7 +617,7 @@ test_tree_store (void)
 {
   const char buffer[] =
     "<interface domain=\"test\">"
-    "  <object class=\"GtkTreeStore\" id=\"treestore1\">"
+    "  <object class=\"SitTreeStore\" id=\"treestore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"guint\"/>"
@@ -626,7 +626,7 @@ test_tree_store (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkTreeStore\" id=\"treestore1\">"
+    "  <object class=\"SitTreeStore\" id=\"treestore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"gchararray\"/>"
@@ -648,7 +648,7 @@ test_tree_store (void)
     "</interface>";
   const char buffer3[] =
     "<interface>"
-    "  <object class=\"GtkTreeStore\" id=\"treestore1\">"
+    "  <object class=\"SitTreeStore\" id=\"treestore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"gchararray\"/>"
@@ -673,7 +673,7 @@ test_tree_store (void)
     "</interface>";
   const char buffer4[] =
     "<interface>"
-    "  <object class=\"GtkTreeStore\" id=\"treestore1\">"
+    "  <object class=\"SitTreeStore\" id=\"treestore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"gchararray\"/>"
@@ -696,30 +696,30 @@ test_tree_store (void)
     "    </data>"
     "  </object>"
     "</interface>";
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *store;
-  GtkTreeIter iter, parent;
+  SitTreeIter iter, parent;
   char *surname, *lastname;
   int age;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  store = gtk_builder_get_object (builder, "treestore1");
-  g_assert_true (GTK_IS_TREE_STORE (store));
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 2);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_UINT);
+  store = sit_builder_get_object (builder, "treestore1");
+  g_assert_true (SIT_IS_TREE_STORE (store));
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 2);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_UINT);
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  store = gtk_builder_get_object (builder, "treestore1");
-  g_assert_true (GTK_IS_TREE_STORE (store));
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 3);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 2), ==, G_TYPE_INT);
+  store = sit_builder_get_object (builder, "treestore1");
+  g_assert_true (SIT_IS_TREE_STORE (store));
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 3);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 2), ==, G_TYPE_INT);
 
-  g_assert_cmpint (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter), ==, TRUE);
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  g_assert_cmpint (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter), ==, TRUE);
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -729,9 +729,9 @@ test_tree_store (void)
   g_assert_cmpstr (lastname, ==, "Doe");
   g_free (lastname);
   g_assert_cmpint (age, ==, 25);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -741,20 +741,20 @@ test_tree_store (void)
   g_assert_cmpstr (lastname, ==, "Dole");
   g_free (lastname);
   g_assert_cmpint (age, ==, 50);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer3, -1, NULL);
-  store = gtk_builder_get_object (builder, "treestore1");
-  g_assert_true (GTK_IS_TREE_STORE (store));
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 3);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 2), ==, G_TYPE_INT);
+  store = sit_builder_get_object (builder, "treestore1");
+  g_assert_true (SIT_IS_TREE_STORE (store));
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 3);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 2), ==, G_TYPE_INT);
 
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -764,9 +764,9 @@ test_tree_store (void)
   g_assert_cmpstr (lastname, ==, "Doe");
   g_free (lastname);
   g_assert_cmpint (age, ==, 25);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -776,9 +776,9 @@ test_tree_store (void)
   g_assert_cmpstr (lastname, ==, "Dole");
   g_free (lastname);
   g_assert_cmpint (age, ==, 50);
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -786,20 +786,20 @@ test_tree_store (void)
   g_assert_null (surname);
   g_assert_null (lastname);
   g_assert_cmpint (age, ==, 19);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer4, -1, NULL);
-  store = gtk_builder_get_object (builder, "treestore1");
-  g_assert_true (GTK_IS_TREE_STORE (store));
-  g_assert_cmpint (gtk_tree_model_get_n_columns (GTK_TREE_MODEL (store)), ==, 3);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
-  g_assert_cmpint (gtk_tree_model_get_column_type (GTK_TREE_MODEL (store), 2), ==, G_TYPE_INT);
+  store = sit_builder_get_object (builder, "treestore1");
+  g_assert_true (SIT_IS_TREE_STORE (store));
+  g_assert_cmpint (sit_tree_model_get_n_columns (SIT_TREE_MODEL (store)), ==, 3);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 0), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 1), ==, G_TYPE_STRING);
+  g_assert_cmpint (sit_tree_model_get_column_type (SIT_TREE_MODEL (store), 2), ==, G_TYPE_INT);
 
-  g_assert_true (gtk_tree_model_get_iter_first (GTK_TREE_MODEL (store), &iter));
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  g_assert_true (sit_tree_model_get_iter_first (SIT_TREE_MODEL (store), &iter));
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -810,9 +810,9 @@ test_tree_store (void)
   g_free (lastname);
   g_assert_cmpint (age, ==, 25);
   parent = iter;
-  g_assert_true (gtk_tree_model_iter_children (GTK_TREE_MODEL (store), &iter, &parent));
+  g_assert_true (sit_tree_model_iter_children (SIT_TREE_MODEL (store), &iter, &parent));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -822,11 +822,11 @@ test_tree_store (void)
   g_assert_cmpstr (lastname, ==, "Dole");
   g_free (lastname);
   g_assert_cmpint (age, ==, 50);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
   iter = parent;
-  g_assert_true (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_true (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
-  gtk_tree_model_get (GTK_TREE_MODEL (store), &iter,
+  sit_tree_model_get (SIT_TREE_MODEL (store), &iter,
                       0, &surname,
                       1, &lastname,
                       2, &age,
@@ -834,7 +834,7 @@ test_tree_store (void)
   g_assert_null (surname);
   g_assert_null (lastname);
   g_assert_cmpint (age, ==, 19);
-  g_assert_false (gtk_tree_model_iter_next (GTK_TREE_MODEL (store), &iter));
+  g_assert_false (sit_tree_model_iter_next (SIT_TREE_MODEL (store), &iter));
 
   g_object_unref (builder);
 }
@@ -844,77 +844,77 @@ test_types (void)
 {
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkBox\" id=\"box\"/>"
-    "  <object class=\"GtkButton\" id=\"button\"/>"
-    "  <object class=\"GtkCheckButton\" id=\"checkbutton\"/>"
-    "  <object class=\"GtkDialog\" id=\"dialog\"/>"
-    "  <object class=\"GtkDrawingArea\" id=\"drawingarea\"/>"
-    "  <object class=\"GtkEntry\" id=\"entry\"/>"
-    "  <object class=\"GtkFontButton\" id=\"fontbutton\"/>"
-    "  <object class=\"GtkImage\" id=\"image\"/>"
-    "  <object class=\"GtkLabel\" id=\"label\"/>"
-    "  <object class=\"GtkListStore\" id=\"liststore\"/>"
-    "  <object class=\"GtkNotebook\" id=\"notebook\"/>"
-    "  <object class=\"GtkProgressBar\" id=\"progressbar\"/>"
-    "  <object class=\"GtkSizeGroup\" id=\"sizegroup\"/>"
-    "  <object class=\"GtkScrolledWindow\" id=\"scrolledwindow\"/>"
-    "  <object class=\"GtkSpinButton\" id=\"spinbutton\"/>"
-    "  <object class=\"GtkStatusbar\" id=\"statusbar\"/>"
-    "  <object class=\"GtkTextView\" id=\"textview\"/>"
-    "  <object class=\"GtkToggleButton\" id=\"togglebutton\"/>"
-    "  <object class=\"GtkTreeStore\" id=\"treestore\"/>"
-    "  <object class=\"GtkTreeView\" id=\"treeview\"/>"
-    "  <object class=\"GtkViewport\" id=\"viewport\"/>"
-    "  <object class=\"GtkWindow\" id=\"window\"/>"
+    "  <object class=\"SitBox\" id=\"box\"/>"
+    "  <object class=\"SitButton\" id=\"button\"/>"
+    "  <object class=\"SitCheckButton\" id=\"checkbutton\"/>"
+    "  <object class=\"SitDialog\" id=\"dialog\"/>"
+    "  <object class=\"SitDrawingArea\" id=\"drawingarea\"/>"
+    "  <object class=\"SitEntry\" id=\"entry\"/>"
+    "  <object class=\"SitFontButton\" id=\"fontbutton\"/>"
+    "  <object class=\"SitImage\" id=\"image\"/>"
+    "  <object class=\"SitLabel\" id=\"label\"/>"
+    "  <object class=\"SitListStore\" id=\"liststore\"/>"
+    "  <object class=\"SitNotebook\" id=\"notebook\"/>"
+    "  <object class=\"SitProgressBar\" id=\"progressbar\"/>"
+    "  <object class=\"SitSizeGroup\" id=\"sizegroup\"/>"
+    "  <object class=\"SitScrolledWindow\" id=\"scrolledwindow\"/>"
+    "  <object class=\"SitSpinButton\" id=\"spinbutton\"/>"
+    "  <object class=\"SitStatusbar\" id=\"statusbar\"/>"
+    "  <object class=\"SitTextView\" id=\"textview\"/>"
+    "  <object class=\"SitToggleButton\" id=\"togglebutton\"/>"
+    "  <object class=\"SitTreeStore\" id=\"treestore\"/>"
+    "  <object class=\"SitTreeView\" id=\"treeview\"/>"
+    "  <object class=\"SitViewport\" id=\"viewport\"/>"
+    "  <object class=\"SitWindow\" id=\"window\"/>"
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" type-func=\"gtk_window_get_type\" id=\"window\"/>"
+    "  <object class=\"SitWindow\" type-func=\"sit_window_get_type\" id=\"window\"/>"
     "</interface>";
   const char buffer3[] =
     "<interface>"
-    "  <object class=\"XXXInvalidType\" type-func=\"gtk_window_get_type\" id=\"window\"/>"
+    "  <object class=\"XXXInvalidType\" type-func=\"sit_window_get_type\" id=\"window\"/>"
     "</interface>";
   const char buffer4[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" type-func=\"xxx_invalid_get_type_function\" id=\"window\"/>"
+    "  <object class=\"SitWindow\" type-func=\"xxx_invalid_get_type_function\" id=\"window\"/>"
     "</interface>";
   const char buffer5[] =
     "<interface>"
-    "  <object type-func=\"gtk_window_get_type\" id=\"window\"/>"
+    "  <object type-func=\"sit_window_get_type\" id=\"window\"/>"
     "</interface>";
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *window;
   GError *error;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  gtk_window_destroy (GTK_WINDOW (gtk_builder_get_object (builder, "dialog")));
-  gtk_window_destroy (GTK_WINDOW (gtk_builder_get_object (builder, "window")));
+  sit_window_destroy (SIT_WINDOW (sit_builder_get_object (builder, "dialog")));
+  sit_window_destroy (SIT_WINDOW (sit_builder_get_object (builder, "window")));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  window = gtk_builder_get_object (builder, "window");
-  g_assert_true (GTK_IS_WINDOW (window));
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window");
+  g_assert_true (SIT_IS_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer3, -1, NULL);
-  window = gtk_builder_get_object (builder, "window");
-  g_assert_true (GTK_IS_WINDOW (window));
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window");
+  g_assert_true (SIT_IS_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 
   error = NULL;
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer4, -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_TYPE_FUNCTION);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer4, -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_TYPE_FUNCTION);
   g_error_free (error);
   g_object_unref (builder);
 
   error = NULL;
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer5, -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_MISSING_ATTRIBUTE);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer5, -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_MISSING_ATTRIBUTE);
   g_error_free (error);
   g_object_unref (builder);
 }
@@ -922,10 +922,10 @@ test_types (void)
 static void
 test_spin_button (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "<object class=\"GtkAdjustment\" id=\"adjustment1\">"
+    "<object class=\"SitAdjustment\" id=\"adjustment1\">"
     "<property name=\"lower\">0</property>"
     "<property name=\"upper\">10</property>"
     "<property name=\"step-increment\">2</property>"
@@ -933,20 +933,20 @@ test_spin_button (void)
     "<property name=\"page-size\">0</property>"
     "<property name=\"value\">1</property>"
     "</object>"
-    "<object class=\"GtkSpinButton\" id=\"spinbutton1\">"
+    "<object class=\"SitSpinButton\" id=\"spinbutton1\">"
     "<property name=\"visible\">True</property>"
     "<property name=\"adjustment\">adjustment1</property>"
     "</object>"
     "</interface>";
   GObject *obj;
-  GtkAdjustment *adjustment;
+  SitAdjustment *adjustment;
   double value;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  obj = gtk_builder_get_object (builder, "spinbutton1");
-  g_assert_true (GTK_IS_SPIN_BUTTON (obj));
-  adjustment = gtk_spin_button_get_adjustment (GTK_SPIN_BUTTON (obj));
-  g_assert_true (GTK_IS_ADJUSTMENT (adjustment));
+  obj = sit_builder_get_object (builder, "spinbutton1");
+  g_assert_true (SIT_IS_SPIN_BUTTON (obj));
+  adjustment = sit_spin_button_get_adjustment (SIT_SPIN_BUTTON (obj));
+  g_assert_true (SIT_IS_ADJUSTMENT (adjustment));
   g_object_get (adjustment, "value", &value, NULL);
   g_assert_cmpint (value, ==, 1);
   g_object_get (adjustment, "lower", &value, NULL);
@@ -966,33 +966,33 @@ test_spin_button (void)
 static void
 test_notebook (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkNotebook\" id=\"notebook1\">"
+    "  <object class=\"SitNotebook\" id=\"notebook1\">"
     "    <child>"
-    "      <object class=\"GtkNotebookPage\">"
+    "      <object class=\"SitNotebookPage\">"
     "        <property name=\"child\">"
-    "          <object class=\"GtkLabel\" id=\"label1\">"
+    "          <object class=\"SitLabel\" id=\"label1\">"
     "            <property name=\"label\">label1</property>"
     "          </object>"
     "        </property>"
     "        <property name=\"tab\">"
-    "          <object class=\"GtkLabel\" id=\"tablabel1\">"
+    "          <object class=\"SitLabel\" id=\"tablabel1\">"
     "           <property name=\"label\">tab_label1</property>"
     "          </object>"
     "        </property>"
     "      </object>"
     "    </child>"
     "    <child>"
-    "      <object class=\"GtkNotebookPage\">"
+    "      <object class=\"SitNotebookPage\">"
     "        <property name=\"child\">"
-    "          <object class=\"GtkLabel\" id=\"label2\">"
+    "          <object class=\"SitLabel\" id=\"label2\">"
     "            <property name=\"label\">label2</property>"
     "          </object>"
     "        </property>"
     "        <property name=\"tab\">"
-    "          <object class=\"GtkLabel\" id=\"tablabel2\">"
+    "          <object class=\"SitLabel\" id=\"tablabel2\">"
     "            <property name=\"label\">tab_label2</property>"
     "          </object>"
     "        </property>"
@@ -1001,26 +1001,26 @@ test_notebook (void)
     "  </object>"
     "</interface>";
   GObject *notebook;
-  GtkWidget *label;
+  SitWidget *label;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  notebook = gtk_builder_get_object (builder, "notebook1");
+  notebook = sit_builder_get_object (builder, "notebook1");
   g_assert_nonnull (notebook);
-  g_assert_cmpint (gtk_notebook_get_n_pages (GTK_NOTEBOOK (notebook)), ==, 2);
+  g_assert_cmpint (sit_notebook_get_n_pages (SIT_NOTEBOOK (notebook)), ==, 2);
 
-  label = gtk_notebook_get_nth_page (GTK_NOTEBOOK (notebook), 0);
-  g_assert_true (GTK_IS_LABEL (label));
-  g_assert_cmpstr (gtk_label_get_label (GTK_LABEL (label)), ==, "label1");
-  label = gtk_notebook_get_tab_label (GTK_NOTEBOOK (notebook), label);
-  g_assert_true (GTK_IS_LABEL (label));
-  g_assert_cmpstr (gtk_label_get_label (GTK_LABEL (label)), ==, "tab_label1");
+  label = sit_notebook_get_nth_page (SIT_NOTEBOOK (notebook), 0);
+  g_assert_true (SIT_IS_LABEL (label));
+  g_assert_cmpstr (sit_label_get_label (SIT_LABEL (label)), ==, "label1");
+  label = sit_notebook_get_tab_label (SIT_NOTEBOOK (notebook), label);
+  g_assert_true (SIT_IS_LABEL (label));
+  g_assert_cmpstr (sit_label_get_label (SIT_LABEL (label)), ==, "tab_label1");
 
-  label = gtk_notebook_get_nth_page (GTK_NOTEBOOK (notebook), 1);
-  g_assert_true (GTK_IS_LABEL (label));
-  g_assert_cmpstr (gtk_label_get_label (GTK_LABEL (label)), ==, "label2");
-  label = gtk_notebook_get_tab_label (GTK_NOTEBOOK (notebook), label);
-  g_assert_true (GTK_IS_LABEL (label));
-  g_assert_cmpstr (gtk_label_get_label (GTK_LABEL (label)), ==, "tab_label2");
+  label = sit_notebook_get_nth_page (SIT_NOTEBOOK (notebook), 1);
+  g_assert_true (SIT_IS_LABEL (label));
+  g_assert_cmpstr (sit_label_get_label (SIT_LABEL (label)), ==, "label2");
+  label = sit_notebook_get_tab_label (SIT_NOTEBOOK (notebook), label);
+  g_assert_true (SIT_IS_LABEL (label));
+  g_assert_cmpstr (sit_label_get_label (SIT_LABEL (label)), ==, "tab_label2");
 
   g_object_unref (builder);
 }
@@ -1028,34 +1028,34 @@ test_notebook (void)
 static void
 test_construct_only_property (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <property name=\"css-name\">amazing</property>"
     "  </object>"
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkTextTagTable\" id=\"tagtable1\"/>"
-    "  <object class=\"GtkTextBuffer\" id=\"textbuffer1\">"
+    "  <object class=\"SitTextTagTable\" id=\"tagtable1\"/>"
+    "  <object class=\"SitTextBuffer\" id=\"textbuffer1\">"
     "    <property name=\"tag-table\">tagtable1</property>"
     "  </object>"
     "</interface>";
   GObject *widget, *tagtable, *textbuffer;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  widget = gtk_builder_get_object (builder, "window1");
-  g_assert_cmpstr (gtk_widget_get_css_name (GTK_WIDGET (widget)), ==, "amazing");
+  widget = sit_builder_get_object (builder, "window1");
+  g_assert_cmpstr (sit_widget_get_css_name (SIT_WIDGET (widget)), ==, "amazing");
 
-  gtk_window_destroy (GTK_WINDOW (widget));
+  sit_window_destroy (SIT_WINDOW (widget));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  textbuffer = gtk_builder_get_object (builder, "textbuffer1");
+  textbuffer = sit_builder_get_object (builder, "textbuffer1");
   g_assert_nonnull (textbuffer);
   g_object_get (textbuffer, "tag-table", &tagtable, NULL);
-  g_assert_true (tagtable == gtk_builder_get_object (builder, "tagtable1"));
+  g_assert_true (tagtable == sit_builder_get_object (builder, "tagtable1"));
   g_object_unref (tagtable);
   g_object_unref (builder);
 }
@@ -1063,20 +1063,20 @@ test_construct_only_property (void)
 static void
 test_object_properties (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"vbox\">"
+    "      <object class=\"SitBox\" id=\"vbox\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkLabel\" id=\"label1\">"
+    "          <object class=\"SitLabel\" id=\"label1\">"
     "            <property name=\"mnemonic-widget\">spinbutton1</property>"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkSpinButton\" id=\"spinbutton1\"/>"
+    "          <object class=\"SitSpinButton\" id=\"spinbutton1\"/>"
     "        </child>"
     "      </object>"
     "    </child>"
@@ -1084,21 +1084,21 @@ test_object_properties (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window2\"/>"
+    "  <object class=\"SitWindow\" id=\"window2\"/>"
     "</interface>";
   GObject *label, *spinbutton, *window;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  label = gtk_builder_get_object (builder, "label1");
+  label = sit_builder_get_object (builder, "label1");
   g_assert_nonnull (label);
-  spinbutton = gtk_builder_get_object (builder, "spinbutton1");
+  spinbutton = sit_builder_get_object (builder, "spinbutton1");
   g_assert_nonnull (spinbutton);
-  g_assert_true (spinbutton == (GObject*)gtk_label_get_mnemonic_widget (GTK_LABEL (label)));
+  g_assert_true (spinbutton == (GObject*)sit_label_get_mnemonic_widget (SIT_LABEL (label)));
 
-  gtk_builder_add_from_string (builder, buffer2, -1, NULL);
-  window = gtk_builder_get_object (builder, "window2");
+  sit_builder_add_from_string (builder, buffer2, -1, NULL);
+  window = sit_builder_get_object (builder, "window2");
   g_assert_nonnull (window);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 }
@@ -1106,13 +1106,13 @@ test_object_properties (void)
 static void
 test_children (void)
 {
-  GtkBuilder * builder;
-  GtkWidget *content_area;
+  SitBuilder * builder;
+  SitWidget *content_area;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkButton\" id=\"button1\">"
+    "      <object class=\"SitButton\" id=\"button1\">"
     "        <property name=\"label\">Hello</property>"
     "      </object>"
     "    </child>"
@@ -1120,13 +1120,13 @@ test_children (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkDialog\" id=\"dialog1\">"
+    "  <object class=\"SitDialog\" id=\"dialog1\">"
     "    <property name=\"use_header_bar\">1</property>"
     "    <child internal-child=\"content_area\">"
-    "      <object class=\"GtkBox\" id=\"dialog1-vbox\">"
+    "      <object class=\"SitBox\" id=\"dialog1-vbox\">"
     "        <property name=\"orientation\">vertical</property>"
     "          <child internal-child=\"action_area\">"
-    "            <object class=\"GtkBox\" id=\"dialog1-action_area\">"
+    "            <object class=\"SitBox\" id=\"dialog1-action_area\">"
     "              <property name=\"orientation\">horizontal</property>"
     "            </object>"
     "          </child>"
@@ -1137,62 +1137,62 @@ test_children (void)
 
   GObject *window, *button;
   GObject *dialog, *vbox, *action_area;
-  GtkWidget *child;
+  SitWidget *child;
   int count;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  window = gtk_builder_get_object (builder, "window1");
-  g_assert_true (GTK_IS_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  g_assert_true (SIT_IS_WINDOW (window));
 
-  button = gtk_builder_get_object (builder, "button1");
-  g_assert_true (GTK_IS_BUTTON (button));
-  g_assert_nonnull (gtk_widget_get_parent (GTK_WIDGET(button)));
-  g_assert_cmpstr (gtk_buildable_get_buildable_id (GTK_BUILDABLE (gtk_widget_get_parent (GTK_WIDGET (button)))), ==, "window1");
+  button = sit_builder_get_object (builder, "button1");
+  g_assert_true (SIT_IS_BUTTON (button));
+  g_assert_nonnull (sit_widget_get_parent (SIT_WIDGET(button)));
+  g_assert_cmpstr (sit_buildable_get_buildable_id (SIT_BUILDABLE (sit_widget_get_parent (SIT_WIDGET (button)))), ==, "window1");
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  dialog = gtk_builder_get_object (builder, "dialog1");
-  g_assert_true (GTK_IS_DIALOG (dialog));
+  dialog = sit_builder_get_object (builder, "dialog1");
+  g_assert_true (SIT_IS_DIALOG (dialog));
   count = 0;
-  for (child = gtk_widget_get_first_child (GTK_WIDGET (dialog));
+  for (child = sit_widget_get_first_child (SIT_WIDGET (dialog));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     count++;
   g_assert_cmpint (count, ==, 2);
 
-  vbox = gtk_builder_get_object (builder, "dialog1-vbox");
-  content_area = gtk_dialog_get_content_area (GTK_DIALOG (dialog));
-  g_assert_true (GTK_IS_BOX (vbox));
-  g_assert_cmpint (gtk_orientable_get_orientation (GTK_ORIENTABLE (vbox)), ==, GTK_ORIENTATION_VERTICAL);
-  g_assert_cmpstr (gtk_buildable_get_buildable_id (GTK_BUILDABLE (content_area)), ==, "dialog1-vbox");
+  vbox = sit_builder_get_object (builder, "dialog1-vbox");
+  content_area = sit_dialog_get_content_area (SIT_DIALOG (dialog));
+  g_assert_true (SIT_IS_BOX (vbox));
+  g_assert_cmpint (sit_orientable_get_orientation (SIT_ORIENTABLE (vbox)), ==, SIT_ORIENTATION_VERTICAL);
+  g_assert_cmpstr (sit_buildable_get_buildable_id (SIT_BUILDABLE (content_area)), ==, "dialog1-vbox");
 
-  action_area = gtk_builder_get_object (builder, "dialog1-action_area");
-  g_assert_true (GTK_IS_BOX (action_area));
-  g_assert_cmpint (gtk_orientable_get_orientation (GTK_ORIENTABLE (action_area)), ==, GTK_ORIENTATION_HORIZONTAL);
-  g_assert_nonnull (gtk_widget_get_parent (GTK_WIDGET (action_area)));
-  g_assert_nonnull (gtk_buildable_get_buildable_id (GTK_BUILDABLE (action_area)));
-  gtk_window_destroy (GTK_WINDOW (dialog));
+  action_area = sit_builder_get_object (builder, "dialog1-action_area");
+  g_assert_true (SIT_IS_BOX (action_area));
+  g_assert_cmpint (sit_orientable_get_orientation (SIT_ORIENTABLE (action_area)), ==, SIT_ORIENTATION_HORIZONTAL);
+  g_assert_nonnull (sit_widget_get_parent (SIT_WIDGET (action_area)));
+  g_assert_nonnull (sit_buildable_get_buildable_id (SIT_BUILDABLE (action_area)));
+  sit_window_destroy (SIT_WINDOW (dialog));
   g_object_unref (builder);
 }
 
 static void
 test_layout_properties (void)
 {
-  GtkBuilder * builder;
+  SitBuilder * builder;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkGrid\" id=\"grid1\">"
+    "  <object class=\"SitGrid\" id=\"grid1\">"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label1\">"
+    "      <object class=\"SitLabel\" id=\"label1\">"
     "        <layout>"
     "          <property name=\"column\">1</property>"
     "        </layout>"
     "      </object>"
     "    </child>"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label2\">"
+    "      <object class=\"SitLabel\" id=\"label2\">"
     "        <layout>"
     "          <property name=\"column\">0</property>"
     "        </layout>"
@@ -1204,14 +1204,14 @@ test_layout_properties (void)
   GObject *label, *vbox;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  vbox = gtk_builder_get_object (builder, "grid1");
-  g_assert_true (GTK_IS_GRID (vbox));
+  vbox = sit_builder_get_object (builder, "grid1");
+  g_assert_true (SIT_IS_GRID (vbox));
 
-  label = gtk_builder_get_object (builder, "label1");
-  g_assert_true (GTK_IS_LABEL (label));
+  label = sit_builder_get_object (builder, "label1");
+  g_assert_true (SIT_IS_LABEL (label));
 
-  label = gtk_builder_get_object (builder, "label2");
-  g_assert_true (GTK_IS_LABEL (label));
+  label = sit_builder_get_object (builder, "label2");
+  g_assert_true (SIT_IS_LABEL (label));
 
   g_object_unref (builder);
 }
@@ -1219,10 +1219,10 @@ test_layout_properties (void)
 static void
 test_treeview_column (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "<object class=\"GtkListStore\" id=\"liststore1\">"
+    "<object class=\"SitListStore\" id=\"liststore1\">"
     "  <columns>"
     "    <column type=\"gchararray\"/>"
     "    <column type=\"guint\"/>"
@@ -1234,16 +1234,16 @@ test_treeview_column (void)
     "    </row>"
     "  </data>"
     "</object>"
-    "<object class=\"GtkWindow\" id=\"window1\">"
+    "<object class=\"SitWindow\" id=\"window1\">"
     "  <child>"
-    "    <object class=\"GtkTreeView\" id=\"treeview1\">"
+    "    <object class=\"SitTreeView\" id=\"treeview1\">"
     "      <property name=\"visible\">True</property>"
     "      <property name=\"model\">liststore1</property>"
     "      <child>"
-    "        <object class=\"GtkTreeViewColumn\" id=\"column1\">"
+    "        <object class=\"SitTreeViewColumn\" id=\"column1\">"
     "          <property name=\"title\">Test</property>"
     "          <child>"
-    "            <object class=\"GtkCellRendererText\" id=\"renderer1\"/>"
+    "            <object class=\"SitCellRendererText\" id=\"renderer1\"/>"
     "            <attributes>"
     "              <attribute name=\"text\">1</attribute>"
     "            </attributes>"
@@ -1251,10 +1251,10 @@ test_treeview_column (void)
     "        </object>"
     "      </child>"
     "      <child>"
-    "        <object class=\"GtkTreeViewColumn\" id=\"column2\">"
+    "        <object class=\"SitTreeViewColumn\" id=\"column2\">"
     "          <property name=\"title\">Number</property>"
     "          <child>"
-    "            <object class=\"GtkCellRendererText\" id=\"renderer2\"/>"
+    "            <object class=\"SitCellRendererText\" id=\"renderer2\"/>"
     "            <attributes>"
     "              <attribute name=\"text\">0</attribute>"
     "            </attributes>"
@@ -1266,25 +1266,25 @@ test_treeview_column (void)
     "</object>"
     "</interface>";
   GObject *window, *treeview;
-  GtkTreeViewColumn *column;
+  SitTreeViewColumn *column;
   GList *renderers;
   GObject *renderer;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  treeview = gtk_builder_get_object (builder, "treeview1");
-  g_assert_true (GTK_IS_TREE_VIEW (treeview));
-  column = gtk_tree_view_get_column (GTK_TREE_VIEW (treeview), 0);
-  g_assert_true (GTK_IS_TREE_VIEW_COLUMN (column));
-  g_assert_cmpstr (gtk_tree_view_column_get_title (column), ==, "Test");
+  treeview = sit_builder_get_object (builder, "treeview1");
+  g_assert_true (SIT_IS_TREE_VIEW (treeview));
+  column = sit_tree_view_get_column (SIT_TREE_VIEW (treeview), 0);
+  g_assert_true (SIT_IS_TREE_VIEW_COLUMN (column));
+  g_assert_cmpstr (sit_tree_view_column_get_title (column), ==, "Test");
 
-  renderers = gtk_cell_layout_get_cells (GTK_CELL_LAYOUT (column));
+  renderers = sit_cell_layout_get_cells (SIT_CELL_LAYOUT (column));
   g_assert_cmpint (g_list_length (renderers), ==, 1);
   renderer = g_list_nth_data (renderers, 0);
-  g_assert_true (GTK_IS_CELL_RENDERER_TEXT (renderer));
+  g_assert_true (SIT_IS_CELL_RENDERER_TEXT (renderer));
   g_list_free (renderers);
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 }
@@ -1292,10 +1292,10 @@ test_treeview_column (void)
 static void
 test_icon_view (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "      <column type=\"GdkPixbuf\"/>"
@@ -1306,15 +1306,15 @@ test_icon_view (void)
     "      </row>"
     "    </data>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkIconView\" id=\"iconview1\">"
+    "      <object class=\"SitIconView\" id=\"iconview1\">"
     "        <property name=\"model\">liststore1</property>"
     "        <property name=\"text-column\">0</property>"
     "        <property name=\"pixbuf-column\">1</property>"
     "        <property name=\"visible\">True</property>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer1\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer1\"/>"
     "          <attributes>"
     "            <attribute name=\"text\">0</attribute>"
     "          </attributes>"
@@ -1326,21 +1326,21 @@ test_icon_view (void)
   GObject *window, *iconview;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  iconview = gtk_builder_get_object (builder, "iconview1");
-  g_assert_true (GTK_IS_ICON_VIEW (iconview));
+  iconview = sit_builder_get_object (builder, "iconview1");
+  g_assert_true (SIT_IS_ICON_VIEW (iconview));
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 
 static void
 test_combo_box (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"guint\"/>"
     "      <column type=\"gchararray\"/>"
@@ -1356,19 +1356,19 @@ test_combo_box (void)
     "      </row>"
     "    </data>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkComboBox\" id=\"combobox1\">"
+    "      <object class=\"SitComboBox\" id=\"combobox1\">"
     "        <property name=\"model\">liststore1</property>"
     "        <property name=\"visible\">True</property>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer1\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer1\"/>"
     "          <attributes>"
     "            <attribute name=\"text\">0</attribute>"
     "          </attributes>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer2\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer2\"/>"
     "          <attributes>"
     "            <attribute name=\"text\">1</attribute>"
     "          </attributes>"
@@ -1380,11 +1380,11 @@ test_combo_box (void)
   GObject *window, *combobox;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  combobox = gtk_builder_get_object (builder, "combobox1");
+  combobox = sit_builder_get_object (builder, "combobox1");
   g_assert_nonnull (combobox);
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 }
@@ -1393,10 +1393,10 @@ test_combo_box (void)
 static void
 test_combo_box_entry (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"guint\"/>"
     "      <column type=\"gchararray\"/>"
@@ -1412,20 +1412,20 @@ test_combo_box_entry (void)
     "      </row>"
     "    </data>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkComboBox\" id=\"comboboxentry1\">"
+    "      <object class=\"SitComboBox\" id=\"comboboxentry1\">"
     "        <property name=\"model\">liststore1</property>"
     "        <property name=\"has-entry\">True</property>"
     "        <property name=\"visible\">True</property>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer1\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer1\"/>"
     "            <attributes>"
     "              <attribute name=\"text\">0</attribute>"
     "            </attributes>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer2\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer2\"/>"
     "            <attributes>"
     "              <attribute name=\"text\">1</attribute>"
     "            </attributes>"
@@ -1438,23 +1438,23 @@ test_combo_box_entry (void)
   char *text;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  combobox = gtk_builder_get_object (builder, "comboboxentry1");
+  combobox = sit_builder_get_object (builder, "comboboxentry1");
   g_assert_nonnull (combobox);
 
-  renderer = gtk_builder_get_object (builder, "renderer2");
+  renderer = sit_builder_get_object (builder, "renderer2");
   g_assert_nonnull (renderer);
   g_object_get (renderer, "text", &text, NULL);
   g_assert_cmpstr (text, ==, "Bar");
   g_free (text);
 
-  renderer = gtk_builder_get_object (builder, "renderer1");
+  renderer = sit_builder_get_object (builder, "renderer1");
   g_assert_nonnull (renderer);
   g_object_get (renderer, "text", &text, NULL);
   g_assert_cmpstr (text, ==, "2");
   g_free (text);
 
-  window = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 }
@@ -1463,10 +1463,10 @@ test_combo_box_entry (void)
 static void
 test_cell_view (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char *buffer =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\">"
     "    <columns>"
     "      <column type=\"gchararray\"/>"
     "    </columns>"
@@ -1476,13 +1476,13 @@ test_cell_view (void)
     "      </row>"
     "    </data>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkCellView\" id=\"cellview1\">"
+    "      <object class=\"SitCellView\" id=\"cellview1\">"
     "        <property name=\"visible\">True</property>"
     "        <property name=\"model\">liststore1</property>"
     "        <child>"
-    "          <object class=\"GtkCellRendererText\" id=\"renderer1\"/>"
+    "          <object class=\"SitCellRendererText\" id=\"renderer1\"/>"
     "          <attributes>"
     "            <attribute name=\"text\">0</attribute>"
     "          </attributes>"
@@ -1493,27 +1493,27 @@ test_cell_view (void)
     "</interface>";
   GObject *cellview;
   GObject *model, *window;
-  GtkTreePath *path;
+  SitTreePath *path;
   GList *renderers;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  cellview = gtk_builder_get_object (builder, "cellview1");
+  cellview = sit_builder_get_object (builder, "cellview1");
   g_assert_nonnull (builder);
-  g_assert_true (GTK_IS_CELL_VIEW (cellview));
+  g_assert_true (SIT_IS_CELL_VIEW (cellview));
   g_object_get (cellview, "model", &model, NULL);
-  g_assert_true (GTK_IS_TREE_MODEL (model));
+  g_assert_true (SIT_IS_TREE_MODEL (model));
   g_object_unref (model);
-  path = gtk_tree_path_new_first ();
-  gtk_cell_view_set_displayed_row (GTK_CELL_VIEW (cellview), path);
-  gtk_tree_path_free (path);
+  path = sit_tree_path_new_first ();
+  sit_cell_view_set_displayed_row (SIT_CELL_VIEW (cellview), path);
+  sit_tree_path_free (path);
 
-  renderers = gtk_cell_layout_get_cells (GTK_CELL_LAYOUT (cellview));
+  renderers = sit_cell_layout_get_cells (SIT_CELL_LAYOUT (cellview));
   g_assert_cmpint (g_list_length (renderers), ==, 1);
   g_list_free (renderers);
 
-  window = gtk_builder_get_object (builder, "window1");
+  window = sit_builder_get_object (builder, "window1");
   g_assert_nonnull (window);
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   g_object_unref (builder);
 }
@@ -1521,21 +1521,21 @@ test_cell_view (void)
 static void
 test_dialog (void)
 {
-  GtkBuilder * builder;
+  SitBuilder * builder;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkDialog\" id=\"dialog1\">"
+    "  <object class=\"SitDialog\" id=\"dialog1\">"
     "    <child internal-child=\"content_area\">"
-    "      <object class=\"GtkBox\" id=\"dialog1-vbox\">"
+    "      <object class=\"SitBox\" id=\"dialog1-vbox\">"
     "        <property name=\"orientation\">vertical</property>"
     "          <child internal-child=\"action_area\">"
-    "            <object class=\"GtkBox\" id=\"dialog1-action_area\">"
+    "            <object class=\"SitBox\" id=\"dialog1-action_area\">"
     "              <property name=\"orientation\">horizontal</property>"
     "              <child>"
-    "                <object class=\"GtkButton\" id=\"button_cancel\"/>"
+    "                <object class=\"SitButton\" id=\"button_cancel\"/>"
     "              </child>"
     "              <child>"
-    "                <object class=\"GtkButton\" id=\"button_ok\"/>"
+    "                <object class=\"SitButton\" id=\"button_ok\"/>"
     "              </child>"
     "            </object>"
     "          </child>"
@@ -1553,28 +1553,28 @@ test_dialog (void)
   GObject *button_cancel;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  dialog1 = gtk_builder_get_object (builder, "dialog1");
-  button_ok = gtk_builder_get_object (builder, "button_ok");
-  g_assert_cmpint (gtk_dialog_get_response_for_widget (GTK_DIALOG (dialog1), GTK_WIDGET (button_ok)), ==, 3);
-  button_cancel = gtk_builder_get_object (builder, "button_cancel");
-  g_assert_cmpint (gtk_dialog_get_response_for_widget (GTK_DIALOG (dialog1), GTK_WIDGET (button_cancel)), ==, -5);
+  dialog1 = sit_builder_get_object (builder, "dialog1");
+  button_ok = sit_builder_get_object (builder, "button_ok");
+  g_assert_cmpint (sit_dialog_get_response_for_widget (SIT_DIALOG (dialog1), SIT_WIDGET (button_ok)), ==, 3);
+  button_cancel = sit_builder_get_object (builder, "button_cancel");
+  g_assert_cmpint (sit_dialog_get_response_for_widget (SIT_DIALOG (dialog1), SIT_WIDGET (button_cancel)), ==, -5);
 
-  gtk_window_destroy (GTK_WINDOW (dialog1));
+  sit_window_destroy (SIT_WINDOW (dialog1));
   g_object_unref (builder);
 }
 
 static void
 test_message_dialog (void)
 {
-  GtkBuilder * builder;
+  SitBuilder * builder;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkMessageDialog\" id=\"dialog1\">"
+    "  <object class=\"SitMessageDialog\" id=\"dialog1\">"
     "    <child internal-child=\"message_area\">"
-    "      <object class=\"GtkBox\" id=\"dialog-message-area\">"
+    "      <object class=\"SitBox\" id=\"dialog-message-area\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkExpander\" id=\"expander\"/>"
+    "          <object class=\"SitExpander\" id=\"expander\"/>"
     "        </child>"
     "      </object>"
     "    </child>"
@@ -1585,12 +1585,12 @@ test_message_dialog (void)
   GObject *expander;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  dialog1 = gtk_builder_get_object (builder, "dialog1");
-  expander = gtk_builder_get_object (builder, "expander");
-  g_assert_true (GTK_IS_EXPANDER (expander));
-  g_assert_true (gtk_widget_get_parent (GTK_WIDGET (expander)) == gtk_message_dialog_get_message_area (GTK_MESSAGE_DIALOG (dialog1)));
+  dialog1 = sit_builder_get_object (builder, "dialog1");
+  expander = sit_builder_get_object (builder, "expander");
+  g_assert_true (SIT_IS_EXPANDER (expander));
+  g_assert_true (sit_widget_get_parent (SIT_WIDGET (expander)) == sit_message_dialog_get_message_area (SIT_MESSAGE_DIALOG (dialog1)));
 
-  gtk_window_destroy (GTK_WINDOW (dialog1));
+  sit_window_destroy (SIT_WINDOW (dialog1));
   g_object_unref (builder);
 }
 
@@ -1599,19 +1599,19 @@ test_widget (void)
 {
   const char *buffer =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <property name=\"focus-widget\">button1</property>"
     "    <child>"
-    "      <object class=\"GtkButton\" id=\"button1\">"
+    "      <object class=\"SitButton\" id=\"button1\">"
     "      </object>"
     "    </child>"
     "  </object>"
    "</interface>";
   const char *buffer2 =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkButton\" id=\"button1\">"
+    "      <object class=\"SitButton\" id=\"button1\">"
     "         <property name=\"receives-default\">True</property>"
     "      </object>"
     "    </child>"
@@ -1619,16 +1619,16 @@ test_widget (void)
    "</interface>";
   const char *buffer3 =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"vbox1\">"
+    "      <object class=\"SitBox\" id=\"vbox1\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkLabel\" id=\"label1\">"
+    "          <object class=\"SitLabel\" id=\"label1\">"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkButton\" id=\"button1\">"
+    "          <object class=\"SitButton\" id=\"button1\">"
     "          </object>"
     "        </child>"
     "      </object>"
@@ -1637,45 +1637,45 @@ test_widget (void)
     "</interface>";
   const char *buffer4 =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label1\">"
+    "      <object class=\"SitLabel\" id=\"label1\">"
     "         <property name=\"label\">Thelabel</property>"
     "      </object>"
     "    </child>"
     "  </object>"
    "</interface>";
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *window1, *button1, *label1;
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  button1 = gtk_builder_get_object (builder, "button1");
+  button1 = sit_builder_get_object (builder, "button1");
 
-  g_assert_true (gtk_widget_is_focus (GTK_WIDGET (button1)));
-  window1 = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window1));
+  g_assert_true (sit_widget_is_focus (SIT_WIDGET (button1)));
+  window1 = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window1));
 
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  button1 = gtk_builder_get_object (builder, "button1");
+  button1 = sit_builder_get_object (builder, "button1");
 
-  g_assert_true (gtk_widget_get_receives_default (GTK_WIDGET (button1)));
+  g_assert_true (sit_widget_get_receives_default (SIT_WIDGET (button1)));
 
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer3, -1, NULL);
 
-  window1 = gtk_builder_get_object (builder, "window1");
-  label1 = gtk_builder_get_object (builder, "label1");
-  g_assert_true (GTK_IS_LABEL (label1));
+  window1 = sit_builder_get_object (builder, "window1");
+  label1 = sit_builder_get_object (builder, "label1");
+  g_assert_true (SIT_IS_LABEL (label1));
 
-  gtk_window_destroy (GTK_WINDOW (window1));
+  sit_window_destroy (SIT_WINDOW (window1));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer4, -1, NULL);
-  label1 = gtk_builder_get_object (builder, "label1");
-  g_assert_true (GTK_IS_LABEL (label1));
+  label1 = sit_builder_get_object (builder, "label1");
+  g_assert_true (SIT_IS_LABEL (label1));
 
   g_object_unref (builder);
 }
@@ -1685,30 +1685,30 @@ test_window (void)
 {
   const char *buffer1 =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "     <property name=\"title\"></property>"
     "  </object>"
    "</interface>";
   const char *buffer2 =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "  </object>"
    "</interface>";
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *window1;
   char *title;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  window1 = gtk_builder_get_object (builder, "window1");
+  window1 = sit_builder_get_object (builder, "window1");
   g_object_get (window1, "title", &title, NULL);
   g_assert_cmpstr (title, ==, "");
   g_free (title);
-  gtk_window_destroy (GTK_WINDOW (window1));
+  sit_window_destroy (SIT_WINDOW (window1));
   g_object_unref (builder);
 
   builder = builder_new_from_string (buffer2, -1, NULL);
-  window1 = gtk_builder_get_object (builder, "window1");
-  gtk_window_destroy (GTK_WINDOW (window1));
+  window1 = sit_builder_get_object (builder, "window1");
+  sit_window_destroy (SIT_WINDOW (window1));
   g_object_unref (builder);
 }
 
@@ -1717,130 +1717,130 @@ test_value_from_string (void)
 {
   GValue value = G_VALUE_INIT;
   GError *error = NULL;
-  GtkBuilder *builder;
+  SitBuilder *builder;
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_STRING, "test", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_STRING, "test", &value, &error));
   g_assert_true (G_VALUE_HOLDS_STRING (&value));
   g_assert_cmpstr (g_value_get_string (&value), ==, "test");
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "true", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "true", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_true (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "false", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "false", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_false (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "yes", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "yes", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_true (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "no", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "no", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_false (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "0", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "0", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_false (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "1", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "1", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_true (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "tRuE", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "tRuE", &value, &error));
   g_assert_true (G_VALUE_HOLDS_BOOLEAN (&value));
   g_assert_true (g_value_get_boolean (&value));
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "blaurgh", &value, &error) == FALSE);
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "blaurgh", &value, &error) == FALSE);
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "yess", &value, &error) == FALSE);
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "yess", &value, &error) == FALSE);
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "trueee", &value, &error) == FALSE);
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "trueee", &value, &error) == FALSE);
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_false (gtk_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "", &value, &error));
+  g_assert_false (sit_builder_value_from_string_type (builder, G_TYPE_BOOLEAN, "", &value, &error));
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_INT, "12345", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_INT, "12345", &value, &error));
   g_assert_true (G_VALUE_HOLDS_INT (&value));
   g_assert_cmpint (g_value_get_int (&value), ==, 12345);
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_LONG, "9912345", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_LONG, "9912345", &value, &error));
   g_assert_true (G_VALUE_HOLDS_LONG (&value));
   g_assert_cmpint (g_value_get_long (&value), ==, 9912345);
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_UINT, "2345", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_UINT, "2345", &value, &error));
   g_assert_true (G_VALUE_HOLDS_UINT (&value));
   g_assert_cmpint (g_value_get_uint (&value), ==, 2345);
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_INT64, "-2345", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_INT64, "-2345", &value, &error));
   g_assert_true (G_VALUE_HOLDS_INT64 (&value));
   g_assert_cmpint (g_value_get_int64 (&value), ==, -2345);
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_UINT64, "2345", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_UINT64, "2345", &value, &error));
   g_assert_true (G_VALUE_HOLDS_UINT64 (&value));
   g_assert_cmpint (g_value_get_uint64 (&value), ==, 2345);
   g_value_unset (&value);
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, G_TYPE_FLOAT, "1.454", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, G_TYPE_FLOAT, "1.454", &value, &error));
   g_assert_true (G_VALUE_HOLDS_FLOAT (&value));
   g_assert_cmpfloat (fabs (g_value_get_float (&value) - 1.454), <, 0.00001);
   g_value_unset (&value);
 
-  g_assert_false (gtk_builder_value_from_string_type (builder, G_TYPE_FLOAT, "abc", &value, &error));
+  g_assert_false (sit_builder_value_from_string_type (builder, G_TYPE_FLOAT, "abc", &value, &error));
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_false (gtk_builder_value_from_string_type (builder, G_TYPE_INT, "/-+,abc", &value, &error));
+  g_assert_false (sit_builder_value_from_string_type (builder, G_TYPE_INT, "/-+,abc", &value, &error));
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_true (gtk_builder_value_from_string_type (builder, GTK_TYPE_TEXT_DIRECTION, "rtl", &value, &error));
+  g_assert_true (sit_builder_value_from_string_type (builder, SIT_TYPE_TEXT_DIRECTION, "rtl", &value, &error));
   g_assert_true (G_VALUE_HOLDS_ENUM (&value));
-  g_assert_cmpint (g_value_get_enum (&value), ==, GTK_TEXT_DIR_RTL);
+  g_assert_cmpint (g_value_get_enum (&value), ==, SIT_TEXT_DIR_RTL);
   g_value_unset (&value);
 
-  g_assert_false (gtk_builder_value_from_string_type (builder, GTK_TYPE_TEXT_DIRECTION, "sliff", &value, &error));
+  g_assert_false (sit_builder_value_from_string_type (builder, SIT_TYPE_TEXT_DIRECTION, "sliff", &value, &error));
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
-  g_assert_false (gtk_builder_value_from_string_type (builder, GTK_TYPE_TEXT_DIRECTION, "foobar", &value, &error));
+  g_assert_false (sit_builder_value_from_string_type (builder, SIT_TYPE_TEXT_DIRECTION, "foobar", &value, &error));
   g_value_unset (&value);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_INVALID_VALUE);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_INVALID_VALUE);
   g_error_free (error);
   error = NULL;
 
@@ -1859,14 +1859,14 @@ model_weakref (gpointer data,
 static void
 test_reference_counting (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkListStore\" id=\"liststore1\"/>"
-    "  <object class=\"GtkListStore\" id=\"liststore2\"/>"
-    "  <object class=\"GtkWindow\" id=\"window1\">"
+    "  <object class=\"SitListStore\" id=\"liststore1\"/>"
+    "  <object class=\"SitListStore\" id=\"liststore2\"/>"
+    "  <object class=\"SitWindow\" id=\"window1\">"
     "    <child>"
-    "      <object class=\"GtkTreeView\" id=\"treeview1\">"
+    "      <object class=\"SitTreeView\" id=\"treeview1\">"
     "        <property name=\"model\">liststore1</property>"
     "      </object>"
     "    </child>"
@@ -1874,28 +1874,28 @@ test_reference_counting (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkBox\" id=\"vbox1\">"
+    "  <object class=\"SitBox\" id=\"vbox1\">"
     "        <property name=\"orientation\">vertical</property>"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label1\"/>"
+    "      <object class=\"SitLabel\" id=\"label1\"/>"
     "    </child>"
     "  </object>"
     "</interface>";
   GObject *window, *treeview, *model;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  window = gtk_builder_get_object (builder, "window1");
-  treeview = gtk_builder_get_object (builder, "treeview1");
-  model = gtk_builder_get_object (builder, "liststore1");
+  window = sit_builder_get_object (builder, "window1");
+  treeview = sit_builder_get_object (builder, "treeview1");
+  model = sit_builder_get_object (builder, "liststore1");
   g_object_unref (builder);
 
   g_object_weak_ref (model, (GWeakNotify)model_weakref, NULL);
 
   g_assert_false (model_freed);
-  gtk_tree_view_set_model (GTK_TREE_VIEW (treeview), NULL);
+  sit_tree_view_set_model (SIT_TREE_VIEW (treeview), NULL);
   g_assert_true (model_freed);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 
   builder = builder_new_from_string (buffer2, -1, NULL);
   g_object_unref (builder);
@@ -1940,11 +1940,11 @@ filter_pango_attrs (PangoAttribute *attr,
 static void
 test_pango_attributes (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   FoundAttrs found = { 0, };
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkLabel\" id=\"label1\">"
+    "  <object class=\"SitLabel\" id=\"label1\">"
     "    <attributes>"
     "      <attribute name=\"weight\" value=\"PANGO_WEIGHT_BOLD\"/>"
     "      <attribute name=\"foreground\" value=\"DarkSlateGray\"/>"
@@ -1957,7 +1957,7 @@ test_pango_attributes (void)
     "</interface>";
   const char err_buffer1[] =
     "<interface>"
-    "  <object class=\"GtkLabel\" id=\"label1\">"
+    "  <object class=\"SitLabel\" id=\"label1\">"
     "    <attributes>"
     "      <attribute name=\"weight\"/>"
     "    </attributes>"
@@ -1965,7 +1965,7 @@ test_pango_attributes (void)
     "</interface>";
   const char err_buffer2[] =
     "<interface>"
-    "  <object class=\"GtkLabel\" id=\"label1\">"
+    "  <object class=\"SitLabel\" id=\"label1\">"
     "    <attributes>"
     "      <attribute name=\"weight\" value=\"PANGO_WEIGHT_BOLD\" unrecognized=\"True\"/>"
     "    </attributes>"
@@ -1978,10 +1978,10 @@ test_pango_attributes (void)
 
   /* Test attributes are set */
   builder = builder_new_from_string (buffer, -1, NULL);
-  label = gtk_builder_get_object (builder, "label1");
+  label = sit_builder_get_object (builder, "label1");
   g_assert_nonnull (label);
 
-  attrs = gtk_label_get_attributes (GTK_LABEL (label));
+  attrs = sit_label_get_attributes (SIT_LABEL (label));
   g_assert_nonnull (attrs);
 
   filtered = pango_attr_list_filter (attrs, filter_pango_attrs, &found);
@@ -1998,15 +1998,15 @@ test_pango_attributes (void)
   g_object_unref (builder);
 
   /* Test errors are set */
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, err_buffer1, -1, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, err_buffer1, -1, &error);
   g_assert_error (error, G_MARKUP_ERROR, G_MARKUP_ERROR_MISSING_ATTRIBUTE);
   g_object_unref (builder);
   g_error_free (error);
   error = NULL;
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, err_buffer2, -1, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, err_buffer2, -1, &error);
   g_assert_error (error, G_MARKUP_ERROR, G_MARKUP_ERROR_UNKNOWN_ATTRIBUTE);
   g_object_unref (builder);
   g_error_free (error);
@@ -2015,7 +2015,7 @@ test_pango_attributes (void)
 static void
 test_requires (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError     *error = NULL;
   char       *buffer;
   const char buffer_fmt[] =
@@ -2023,10 +2023,10 @@ test_requires (void)
     "  <requires lib=\"gtk\" version=\"%d.%d\"/>"
     "</interface>";
 
-  buffer = g_strdup_printf (buffer_fmt, GTK_MAJOR_VERSION, GTK_MINOR_VERSION + 1);
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer, -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_VERSION_MISMATCH);
+  buffer = g_strdup_printf (buffer_fmt, SIT_MAJOR_VERSION, SIT_MINOR_VERSION + 1);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer, -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_VERSION_MISMATCH);
   g_object_unref (builder);
   g_error_free (error);
   g_free (buffer);
@@ -2035,7 +2035,7 @@ test_requires (void)
 static void
 test_add_objects (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error;
   int ret;
   GObject *obj;
@@ -2043,19 +2043,19 @@ test_add_objects (void)
   const char *objects2[3] = {"mainbox", "window2", NULL};
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window\">"
+    "  <object class=\"SitWindow\" id=\"window\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"mainbox\">"
+    "      <object class=\"SitBox\" id=\"mainbox\">"
     "        <property name=\"orientation\">vertical</property>"
     "        <property name=\"visible\">True</property>"
     "        <child>"
-    "          <object class=\"GtkLabel\" id=\"label1\">"
+    "          <object class=\"SitLabel\" id=\"label1\">"
     "            <property name=\"visible\">True</property>"
     "            <property name=\"label\" translatable=\"no\">first label</property>"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkLabel\" id=\"label2\">"
+    "          <object class=\"SitLabel\" id=\"label2\">"
     "            <property name=\"visible\">True</property>"
     "            <property name=\"label\" translatable=\"no\">second label</property>"
     "          </object>"
@@ -2063,9 +2063,9 @@ test_add_objects (void)
     "      </object>"
     "    </child>"
     "  </object>"
-    "  <object class=\"GtkWindow\" id=\"window2\">"
+    "  <object class=\"SitWindow\" id=\"window2\">"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label3\">"
+    "      <object class=\"SitLabel\" id=\"label3\">"
     "        <property name=\"label\" translatable=\"no\">second label</property>"
     "      </object>"
     "    </child>"
@@ -2073,52 +2073,52 @@ test_add_objects (void)
     "<interface/>";
 
   error = NULL;
-  builder = gtk_builder_new ();
-  ret = gtk_builder_add_objects_from_string (builder, buffer, -1, objects, &error);
+  builder = sit_builder_new ();
+  ret = sit_builder_add_objects_from_string (builder, buffer, -1, objects, &error);
   g_assert_no_error (error);
-  obj = gtk_builder_get_object (builder, "window");
+  obj = sit_builder_get_object (builder, "window");
   g_assert_null (obj);
-  obj = gtk_builder_get_object (builder, "window2");
+  obj = sit_builder_get_object (builder, "window2");
   g_assert_null (obj);
-  obj = gtk_builder_get_object (builder, "mainbox");
-  g_assert_true (GTK_IS_WIDGET (obj));
+  obj = sit_builder_get_object (builder, "mainbox");
+  g_assert_true (SIT_IS_WIDGET (obj));
   g_object_unref (builder);
 
   error = NULL;
-  builder = gtk_builder_new ();
-  ret = gtk_builder_add_objects_from_string (builder, buffer, -1, objects2, &error);
+  builder = sit_builder_new ();
+  ret = sit_builder_add_objects_from_string (builder, buffer, -1, objects2, &error);
   g_assert_true (ret);
   g_assert_null (error);
-  obj = gtk_builder_get_object (builder, "window");
+  obj = sit_builder_get_object (builder, "window");
   g_assert_null (obj);
-  obj = gtk_builder_get_object (builder, "window2");
-  g_assert_true (GTK_IS_WINDOW (obj));
-  gtk_window_destroy (GTK_WINDOW (obj));
-  obj = gtk_builder_get_object (builder, "mainbox");
-  g_assert_true (GTK_IS_WIDGET (obj));
+  obj = sit_builder_get_object (builder, "window2");
+  g_assert_true (SIT_IS_WINDOW (obj));
+  sit_window_destroy (SIT_WINDOW (obj));
+  obj = sit_builder_get_object (builder, "mainbox");
+  g_assert_true (SIT_IS_WIDGET (obj));
   g_object_unref (builder);
 }
 
 static void
 test_message_area (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *obj, *obj1;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkInfoBar\" id=\"infobar1\">"
+    "  <object class=\"SitInfoBar\" id=\"infobar1\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"contentarea1\">"
+    "      <object class=\"SitBox\" id=\"contentarea1\">"
     "        <property name=\"orientation\">horizontal</property>"
     "        <child>"
-    "          <object class=\"GtkLabel\" id=\"content\">"
+    "          <object class=\"SitLabel\" id=\"content\">"
     "            <property name=\"label\" translatable=\"yes\">Message</property>"
     "          </object>"
     "        </child>"
     "      </object>"
     "    </child>"
     "    <child type=\"action\">"
-    "      <object class=\"GtkButton\" id=\"button_ok\">"
+    "      <object class=\"SitButton\" id=\"button_ok\">"
     "        <property name=\"label\">gtk-ok</property>"
     "      </object>"
     "    </child>"
@@ -2129,13 +2129,13 @@ test_message_area (void)
     "</interface>";
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  obj = gtk_builder_get_object (builder, "infobar1");
-  g_assert_true (GTK_IS_INFO_BAR (obj));
-  obj1 = gtk_builder_get_object (builder, "content");
-  g_assert_true (GTK_IS_LABEL (obj1));
+  obj = sit_builder_get_object (builder, "infobar1");
+  g_assert_true (SIT_IS_INFO_BAR (obj));
+  obj1 = sit_builder_get_object (builder, "content");
+  g_assert_true (SIT_IS_LABEL (obj1));
 
-  obj1 = gtk_builder_get_object (builder, "button_ok");
-  g_assert_true (GTK_IS_BUTTON (obj1));
+  obj1 = sit_builder_get_object (builder, "button_ok");
+  g_assert_true (SIT_IS_BUTTON (obj1));
 
   g_object_unref (builder);
 }
@@ -2143,11 +2143,11 @@ test_message_area (void)
 static void
 test_gmenu (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *obj, *obj1;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window\">"
+    "  <object class=\"SitWindow\" id=\"window\">"
     "  </object>"
     "  <menu id='edit-menu'>"
     "    <section>"
@@ -2204,11 +2204,11 @@ test_gmenu (void)
     "</interface>";
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  obj = gtk_builder_get_object (builder, "window");
-  g_assert_true (GTK_IS_WINDOW (obj));
-  obj1 = gtk_builder_get_object (builder, "edit-menu");
+  obj = sit_builder_get_object (builder, "window");
+  g_assert_true (SIT_IS_WINDOW (obj));
+  obj1 = sit_builder_get_object (builder, "edit-menu");
   g_assert_true (G_IS_MENU_MODEL (obj1));
-  obj1 = gtk_builder_get_object (builder, "blargh");
+  obj1 = sit_builder_get_object (builder, "blargh");
   g_assert_true (G_IS_MENU_MODEL (obj1));
   g_object_unref (builder);
 }
@@ -2216,14 +2216,14 @@ test_gmenu (void)
 static void
 test_level_bar (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   GObject *obj, *obj1;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window\">"
+    "  <object class=\"SitWindow\" id=\"window\">"
     "    <child>"
-    "      <object class=\"GtkLevelBar\" id=\"levelbar\">"
+    "      <object class=\"SitLevelBar\" id=\"levelbar\">"
     "        <property name=\"value\">4.70</property>"
     "        <property name=\"min-value\">2</property>"
     "        <property name=\"max-value\">5</property>"
@@ -2238,7 +2238,7 @@ test_level_bar (void)
     "</interface>";
   const char buffer2[] =
     "<interface>"
-    "  <object class=\"GtkLevelBar\" id=\"levelbar\">"
+    "  <object class=\"SitLevelBar\" id=\"levelbar\">"
     "    <offsets>"
     "      <offset name=\"low\" bogus_attr=\"foo\"/>"
     "    </offsets>"
@@ -2246,7 +2246,7 @@ test_level_bar (void)
     "</interface>";
   const char buffer3[] =
     "<interface>"
-    "  <object class=\"GtkLevelBar\" id=\"levelbar\">"
+    "  <object class=\"SitLevelBar\" id=\"levelbar\">"
     "    <offsets>"
     "      <offset name=\"low\" value=\"1\"/>"
     "    </offsets>"
@@ -2255,27 +2255,27 @@ test_level_bar (void)
     "  </object>"
     "</interface>";
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer1, -1, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer1, -1, &error);
   g_assert_true (error == NULL);
 
-  obj = gtk_builder_get_object (builder, "window");
-  g_assert_true (GTK_IS_WINDOW (obj));
-  obj1 = gtk_builder_get_object (builder, "levelbar");
-  g_assert_true (GTK_IS_LEVEL_BAR (obj1));
+  obj = sit_builder_get_object (builder, "window");
+  g_assert_true (SIT_IS_WINDOW (obj));
+  obj1 = sit_builder_get_object (builder, "levelbar");
+  g_assert_true (SIT_IS_LEVEL_BAR (obj1));
   g_object_unref (builder);
 
   error = NULL;
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer2, -1, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer2, -1, &error);
   g_assert_error (error, G_MARKUP_ERROR, G_MARKUP_ERROR_MISSING_ATTRIBUTE);
   g_error_free (error);
   g_object_unref (builder);
 
   error = NULL;
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer3, -1, &error);
-  g_assert_error (error, GTK_BUILDER_ERROR, GTK_BUILDER_ERROR_UNHANDLED_TAG);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer3, -1, &error);
+  g_assert_error (error, SIT_BUILDER_ERROR, SIT_BUILDER_ERROR_UNHANDLED_TAG);
   g_error_free (error);
   g_object_unref (builder);
 }
@@ -2283,27 +2283,27 @@ test_level_bar (void)
 static void
 test_expose_object (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
-  GtkWidget *menu;
+  SitWidget *menu;
   GObject *obj;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkMenuButton\" id=\"button\">"
+    "  <object class=\"SitMenuButton\" id=\"button\">"
     "    <property name=\"popover\">external_menu</property>"
     "  </object>"
     "</interface>";
 
-  menu = gtk_popover_new ();
-  builder = gtk_builder_new ();
-  gtk_builder_expose_object (builder, "external_menu", G_OBJECT (menu));
-  gtk_builder_add_from_string (builder, buffer, -1, &error);
+  menu = sit_popover_new ();
+  builder = sit_builder_new ();
+  sit_builder_expose_object (builder, "external_menu", G_OBJECT (menu));
+  sit_builder_add_from_string (builder, buffer, -1, &error);
   g_assert_no_error (error);
 
-  obj = gtk_builder_get_object (builder, "button");
-  g_assert_true (GTK_IS_MENU_BUTTON (obj));
+  obj = sit_builder_get_object (builder, "button");
+  g_assert_true (SIT_IS_MENU_BUTTON (obj));
 
-  g_assert_true (gtk_menu_button_get_popover (GTK_MENU_BUTTON (obj)) == GTK_POPOVER (menu));
+  g_assert_true (sit_menu_button_get_popover (SIT_MENU_BUTTON (obj)) == SIT_POPOVER (menu));
 
   g_object_unref (builder);
 }
@@ -2311,24 +2311,24 @@ test_expose_object (void)
 static void
 test_no_ids (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   GObject *obj;
   const char buffer[] =
     "<interface>"
-    "  <object class=\"GtkInfoBar\">"
+    "  <object class=\"SitInfoBar\">"
     "    <child>"
-    "      <object class=\"GtkBox\">"
+    "      <object class=\"SitBox\">"
     "        <property name=\"orientation\">horizontal</property>"
     "        <child>"
-    "          <object class=\"GtkLabel\">"
+    "          <object class=\"SitLabel\">"
     "            <property name=\"label\" translatable=\"yes\">Message</property>"
     "          </object>"
     "        </child>"
     "      </object>"
     "    </child>"
     "    <child type=\"action\">"
-    "      <object class=\"GtkButton\" id=\"button_ok\">"
+    "      <object class=\"SitButton\" id=\"button_ok\">"
     "        <property name=\"label\">gtk-ok</property>"
     "      </object>"
     "    </child>"
@@ -2338,12 +2338,12 @@ test_no_ids (void)
     "  </object>"
     "</interface>";
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_string (builder, buffer, -1, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_string (builder, buffer, -1, &error);
   g_assert_null (error);
 
-  obj = gtk_builder_get_object (builder, "button_ok");
-  g_assert_true (GTK_IS_BUTTON (obj));
+  obj = sit_builder_get_object (builder, "button_ok");
+  g_assert_true (SIT_IS_BUTTON (obj));
 
   g_object_unref (builder);
 }
@@ -2353,28 +2353,28 @@ test_property_bindings (void)
 {
   const char *buffer =
     "<interface>"
-    "  <object class=\"GtkWindow\" id=\"window\">"
+    "  <object class=\"SitWindow\" id=\"window\">"
     "    <child>"
-    "      <object class=\"GtkBox\" id=\"vbox\">"
+    "      <object class=\"SitBox\" id=\"vbox\">"
     "        <property name=\"visible\">True</property>"
     "        <property name=\"orientation\">vertical</property>"
     "        <child>"
-    "          <object class=\"GtkCheckButton\" id=\"checkbutton\">"
+    "          <object class=\"SitCheckButton\" id=\"checkbutton\">"
     "            <property name=\"active\">false</property>"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkButton\" id=\"button\">"
+    "          <object class=\"SitButton\" id=\"button\">"
     "            <property name=\"sensitive\" bind-source=\"checkbutton\" bind-property=\"active\" bind-flags=\"sync-create\">false</property>"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkButton\" id=\"button2\">"
+    "          <object class=\"SitButton\" id=\"button2\">"
     "            <property name=\"sensitive\" bind-source=\"checkbutton\" bind-property=\"active\" />"
     "          </object>"
     "        </child>"
     "        <child>"
-    "          <object class=\"GtkButton\" id=\"button3\">"
+    "          <object class=\"SitButton\" id=\"button3\">"
     "            <property name=\"sensitive\" bind-source=\"button\" bind-flags=\"sync-create\" />"
     "          </object>"
     "        </child>"
@@ -2383,43 +2383,43 @@ test_property_bindings (void)
     "  </object>"
     "</interface>";
 
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *checkbutton, *button, *button2, *button3, *window;
 
   builder = builder_new_from_string (buffer, -1, NULL);
 
-  checkbutton = gtk_builder_get_object (builder, "checkbutton");
-  g_assert_true (GTK_IS_CHECK_BUTTON (checkbutton));
-  g_assert_true (!gtk_check_button_get_active (GTK_CHECK_BUTTON (checkbutton)));
+  checkbutton = sit_builder_get_object (builder, "checkbutton");
+  g_assert_true (SIT_IS_CHECK_BUTTON (checkbutton));
+  g_assert_true (!sit_check_button_get_active (SIT_CHECK_BUTTON (checkbutton)));
 
-  button = gtk_builder_get_object (builder, "button");
-  g_assert_true (GTK_IS_BUTTON (button));
-  g_assert_false (gtk_widget_get_sensitive (GTK_WIDGET (button)));
+  button = sit_builder_get_object (builder, "button");
+  g_assert_true (SIT_IS_BUTTON (button));
+  g_assert_false (sit_widget_get_sensitive (SIT_WIDGET (button)));
 
-  button2 = gtk_builder_get_object (builder, "button2");
-  g_assert_true (GTK_IS_BUTTON (button2));
-  g_assert_true (gtk_widget_get_sensitive (GTK_WIDGET (button2)));
+  button2 = sit_builder_get_object (builder, "button2");
+  g_assert_true (SIT_IS_BUTTON (button2));
+  g_assert_true (sit_widget_get_sensitive (SIT_WIDGET (button2)));
 
-  button3 = gtk_builder_get_object (builder, "button3");
-  g_assert_true (GTK_IS_BUTTON (button3));
-  g_assert_false (gtk_widget_get_sensitive (GTK_WIDGET (button3)));
+  button3 = sit_builder_get_object (builder, "button3");
+  g_assert_true (SIT_IS_BUTTON (button3));
+  g_assert_false (sit_widget_get_sensitive (SIT_WIDGET (button3)));
 
-  gtk_check_button_set_active (GTK_CHECK_BUTTON (checkbutton), TRUE);
-  g_assert_true (gtk_widget_get_sensitive (GTK_WIDGET (button)));
-  g_assert_true (gtk_widget_get_sensitive (GTK_WIDGET (button2)));
-  g_assert_true (gtk_widget_get_sensitive (GTK_WIDGET (button3)));
+  sit_check_button_set_active (SIT_CHECK_BUTTON (checkbutton), TRUE);
+  g_assert_true (sit_widget_get_sensitive (SIT_WIDGET (button)));
+  g_assert_true (sit_widget_get_sensitive (SIT_WIDGET (button2)));
+  g_assert_true (sit_widget_get_sensitive (SIT_WIDGET (button3)));
 
-  window = gtk_builder_get_object (builder, "window");
-  gtk_window_destroy (GTK_WINDOW (window));
+  window = sit_builder_get_object (builder, "window");
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (builder);
 }
 
 #define MY_GTK_GRID_TEMPLATE "\
 <interface>\n\
- <template class=\"MyGtkGrid\" parent=\"GtkGrid\">\n\
+ <template class=\"MyGtkGrid\" parent=\"SitGrid\">\n\
    <property name=\"visible\">True</property>\n\
     <child>\n\
-     <object class=\"GtkLabel\" id=\"label\">\n\
+     <object class=\"SitLabel\" id=\"label\">\n\
        <property name=\"visible\">True</property>\n\
      </object>\n\
   </child>\n\
@@ -2431,39 +2431,39 @@ test_property_bindings (void)
 
 typedef struct
 {
-  GtkGridClass parent_class;
+  SitGridClass parent_class;
 } MyGtkGridClass;
 
 typedef struct
 {
-  GtkLabel *label;
+  SitLabel *label;
 } MyGtkGridPrivate;
 
 typedef struct
 {
-  GtkGrid parent_instance;
-  GtkLabel *label;
+  SitGrid parent_instance;
+  SitLabel *label;
   MyGtkGridPrivate *priv;
 } MyGtkGrid;
 
-G_DEFINE_TYPE_WITH_PRIVATE (MyGtkGrid, my_gtk_grid, GTK_TYPE_GRID);
+G_DEFINE_TYPE_WITH_PRIVATE (MyGtkGrid, my_gtk_grid, SIT_TYPE_GRID);
 
 static void
 my_gtk_grid_init (MyGtkGrid *grid)
 {
   grid->priv = my_gtk_grid_get_instance_private (grid);
-  gtk_widget_init_template (GTK_WIDGET (grid));
+  sit_widget_init_template (SIT_WIDGET (grid));
 }
 
 static void
 my_gtk_grid_class_init (MyGtkGridClass *klass)
 {
   GBytes *template = g_bytes_new_static (MY_GTK_GRID_TEMPLATE, strlen (MY_GTK_GRID_TEMPLATE));
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  gtk_widget_class_set_template (widget_class, template);
-  gtk_widget_class_bind_template_child (widget_class, MyGtkGrid, label);
-  gtk_widget_class_bind_template_child_private (widget_class, MyGtkGrid, label);
+  sit_widget_class_set_template (widget_class, template);
+  sit_widget_class_bind_template_child (widget_class, MyGtkGrid, label);
+  sit_widget_class_bind_template_child_private (widget_class, MyGtkGrid, label);
 
   g_bytes_unref (template);
 }
@@ -2483,45 +2483,45 @@ test_template (void)
   g_assert_true (g_type_from_name ("MyGtkGrid"));
   g_assert_true (MY_IS_GTK_GRID (my_gtk_grid));
   g_assert_true (my_gtk_grid->label == my_gtk_grid->priv->label);
-  g_assert_true (GTK_IS_LABEL (my_gtk_grid->label));
-  g_assert_true (GTK_IS_LABEL (my_gtk_grid->priv->label));
+  g_assert_true (SIT_IS_LABEL (my_gtk_grid->label));
+  g_assert_true (SIT_IS_LABEL (my_gtk_grid->priv->label));
 
   g_object_ref_sink (my_gtk_grid);
   g_object_unref (my_gtk_grid);
 }
 
 _BUILDER_TEST_EXPORT void
-on_cellrenderertoggle1_toggled (GtkCellRendererToggle *cell)
+on_cellrenderertoggle1_toggled (SitCellRendererToggle *cell)
 {
 }
 
 static void
 test_anaconda_signal (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char buffer[] =
     "<?xml version='1.0' encoding='UTF-8'?>"
     "<interface>"
     "  <requires lib='gtk' version='4.0'/>"
-    "  <object class='GtkListStore' id='liststore1'>"
+    "  <object class='SitListStore' id='liststore1'>"
     "    <columns>"
     "      <!-- column-name use -->"
     "      <column type='gboolean'/>"
     "    </columns>"
     "  </object>"
-    "  <object class='GtkWindow' id='window1'>"
+    "  <object class='SitWindow' id='window1'>"
     "    <child>"
-    "      <object class='GtkTreeView' id='treeview1'>"
+    "      <object class='SitTreeView' id='treeview1'>"
     "        <property name='visible'>True</property>"
     "        <property name='model'>liststore1</property>"
     "        <child internal-child='selection'>"
-    "          <object class='GtkTreeSelection' id='treeview-selection1'/>"
+    "          <object class='SitTreeSelection' id='treeview-selection1'/>"
     "        </child>"
     "        <child>"
-    "          <object class='GtkTreeViewColumn' id='treeviewcolumn1'>"
+    "          <object class='SitTreeViewColumn' id='treeviewcolumn1'>"
     "            <property name='title' translatable='yes'>column</property>"
     "            <child>"
-    "              <object class='GtkCellRendererToggle' id='cellrenderertoggle1'>"
+    "              <object class='SitCellRendererToggle' id='cellrenderertoggle1'>"
     "                <signal name='toggled' handler='on_cellrenderertoggle1_toggled' swapped='no'/>"
     "              </object>"
     "              <attributes>"
@@ -2543,13 +2543,13 @@ test_anaconda_signal (void)
 static void
 test_file_filter (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *obj;
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
 
   const char buffer[] =
     "<interface>"
-    "  <object class='GtkFileFilter' id='filter1'>"
+    "  <object class='SitFileFilter' id='filter1'>"
     "    <property name='name'>Text and Images</property>"
     "    <mime-types>"
     "      <mime-type>text/plain</mime-type>"
@@ -2563,12 +2563,12 @@ test_file_filter (void)
     "</interface>";
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  obj = gtk_builder_get_object (builder, "filter1");
-  g_assert_true (GTK_IS_FILE_FILTER (obj));
-  filter = GTK_FILE_FILTER (obj);
-  g_assert_cmpstr (gtk_file_filter_get_name (filter), ==, "Text and Images");
-  g_assert_true (g_strv_contains (gtk_file_filter_get_attributes (filter), G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE));
-  g_assert_true (g_strv_contains (gtk_file_filter_get_attributes (filter), G_FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME));
+  obj = sit_builder_get_object (builder, "filter1");
+  g_assert_true (SIT_IS_FILE_FILTER (obj));
+  filter = SIT_FILE_FILTER (obj);
+  g_assert_cmpstr (sit_file_filter_get_name (filter), ==, "Text and Images");
+  g_assert_true (g_strv_contains (sit_file_filter_get_attributes (filter), G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE));
+  g_assert_true (g_strv_contains (sit_file_filter_get_attributes (filter), G_FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME));
 
   g_object_unref (builder);
 }
@@ -2576,17 +2576,17 @@ test_file_filter (void)
 static void
 test_shortcuts (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *obj;
 
   const char buffer[] =
     "<interface>"
-    "  <object class='GtkBox' id='box'>"
+    "  <object class='SitBox' id='box'>"
     "    <child>"
-    "      <object class='GtkShortcutController' id='controller'>"
+    "      <object class='SitShortcutController' id='controller'>"
     "        <property name='scope'>managed</property>"
     "        <child>"
-    "          <object class='GtkShortcut'>"
+    "          <object class='SitShortcut'>"
     "            <property name='trigger'>&lt;Control&gt;k</property>"
     "            <property name='action'>activate</property>"
     "          </object>"
@@ -2597,27 +2597,27 @@ test_shortcuts (void)
     "</interface>";
 
   builder = builder_new_from_string (buffer, -1, NULL);
-  obj = gtk_builder_get_object (builder, "controller");
-  g_assert_true (GTK_IS_SHORTCUT_CONTROLLER (obj));
+  obj = sit_builder_get_object (builder, "controller");
+  g_assert_true (SIT_IS_SHORTCUT_CONTROLLER (obj));
   g_object_unref (builder);
 }
 
 static void
 test_transforms (void)
 {
-  GtkBuilder * builder;
+  SitBuilder * builder;
   const char buffer1[] =
     "<interface>"
-    "  <object class=\"GtkFixed\" id=\"fixed1\">"
+    "  <object class=\"SitFixed\" id=\"fixed1\">"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label1\">"
+    "      <object class=\"SitLabel\" id=\"label1\">"
     "        <layout>"
     "          <property name=\"transform\">rotateX(45.0)</property>"
     "        </layout>"
     "      </object>"
     "    </child>"
     "    <child>"
-    "      <object class=\"GtkLabel\" id=\"label2\">"
+    "      <object class=\"SitLabel\" id=\"label2\">"
     "        <layout>"
     "          <property name=\"transform\">scale3d(1,2,3)translate3d(2,3,0)</property>"
     "        </layout>"
@@ -2629,14 +2629,14 @@ test_transforms (void)
   GObject *label, *vbox;
 
   builder = builder_new_from_string (buffer1, -1, NULL);
-  vbox = gtk_builder_get_object (builder, "fixed1");
-  g_assert_true (GTK_IS_FIXED (vbox));
+  vbox = sit_builder_get_object (builder, "fixed1");
+  g_assert_true (SIT_IS_FIXED (vbox));
 
-  label = gtk_builder_get_object (builder, "label1");
-  g_assert_true (GTK_IS_LABEL (label));
+  label = sit_builder_get_object (builder, "label1");
+  g_assert_true (SIT_IS_LABEL (label));
 
-  label = gtk_builder_get_object (builder, "label2");
-  g_assert_true (GTK_IS_LABEL (label));
+  label = sit_builder_get_object (builder, "label2");
+  g_assert_true (SIT_IS_LABEL (label));
 
   g_object_unref (builder);
 }
@@ -2644,7 +2644,7 @@ test_transforms (void)
 G_MODULE_EXPORT char *
 builder_get_search (gpointer item)
 {
-  return g_strdup (gtk_string_filter_get_search (item));
+  return g_strdup (sit_string_filter_get_search (item));
 }
 
 G_MODULE_EXPORT char *
@@ -2656,7 +2656,7 @@ builder_copy_arg (gpointer item, const char *arg)
 G_MODULE_EXPORT char *
 builder_get_search_if_null (gpointer item, const char *arg)
 {
-  return (arg == NULL) ? g_strdup (gtk_string_filter_get_search (item)) : g_strdup (arg);
+  return (arg == NULL) ? g_strdup (sit_string_filter_get_search (item)) : g_strdup (arg);
 }
 
 static void
@@ -2664,25 +2664,25 @@ test_expressions (void)
 {
   const char *tests[] = {
     "<interface>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
     "    <property name='expression'><constant type='gchararray'>Hello World</constant></property>"
     "  </object>"
     "</interface>",
     "<interface>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
     "    <property name='expression'><closure type='gchararray' function='builder_get_search'></closure></property>"
     "  </object>"
     "</interface>",
     "<interface>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
-    "    <property name='expression'><lookup type='GtkStringFilter' name='search'></lookup></property>"
+    "    <property name='expression'><lookup type='SitStringFilter' name='search'></lookup></property>"
     "  </object>"
     "</interface>",
     "<interface>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
     "    <property name='expression'><closure type='gchararray' function='builder_copy_arg'>"
     "      <constant type='gchararray'>Hello World</constant>"
@@ -2690,13 +2690,13 @@ test_expressions (void)
     "  </object>"
     "</interface>",
     "<interface>"
-    "  <object class='GtkLabel' id='label'></object>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitLabel' id='label'></object>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
     "    <property name='expression'>"
     "      <try>"
-    "        <lookup name='title' type='GtkWindow'>"
-    "          <lookup name='root' type='GtkLabel'>label</lookup>"
+    "        <lookup name='title' type='SitWindow'>"
+    "          <lookup name='root' type='SitLabel'>label</lookup>"
     "        </lookup>"
     "        <constant type='gchararray'>Hello World</constant>"
     "      </try>"
@@ -2704,7 +2704,7 @@ test_expressions (void)
     "  </object>"
     "</interface>",
     "<interface>"
-    "  <object class='GtkStringFilter' id='filter'>"
+    "  <object class='SitStringFilter' id='filter'>"
     "    <property name='search'>Hello World</property>"
     "    <property name='expression'>"
     "      <closure type='gchararray' function='builder_get_search_if_null'>"
@@ -2714,16 +2714,16 @@ test_expressions (void)
     "  </object>"
     "</interface>",
   };
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GObject *obj;
   guint i;
 
   for (i = 0; i < G_N_ELEMENTS (tests); i++)
     {
       builder = builder_new_from_string (tests[i], -1, NULL);
-      obj = gtk_builder_get_object (builder, "filter");
-      g_assert_true (GTK_IS_FILTER (obj));
-      g_assert_true (gtk_filter_match (GTK_FILTER (obj), obj));
+      obj = sit_builder_get_object (builder, "filter");
+      g_assert_true (SIT_IS_FILTER (obj));
+      g_assert_true (sit_filter_match (SIT_FILTER (obj), obj));
 
       g_object_unref (builder);
     }
@@ -2731,14 +2731,14 @@ test_expressions (void)
 
 #define MY_GTK_BOX_TEMPLATE "\
 <interface>\n\
- <template class=\"MyGtkBox\" parent=\"GtkWidget\">\n\
+ <template class=\"MyGtkBox\" parent=\"SitWidget\">\n\
   <child>\n\
-   <object class=\"GtkLabel\" id=\"label\">\n\
+   <object class=\"SitLabel\" id=\"label\">\n\
     <property name=\"label\">First</property>\n\
    </object>\n\
   </child>\n\
   <child>\n\
-   <object class=\"GtkLabel\" id=\"label2\">\n\
+   <object class=\"SitLabel\" id=\"label2\">\n\
     <property name=\"label\">Second</property>\n\
    </object>\n\
   </child>\n\
@@ -2746,31 +2746,31 @@ test_expressions (void)
 </interface>\n"
 
 #define MY_TYPE_GTK_BOX (my_gtk_box_get_type ())
-G_DECLARE_FINAL_TYPE    (MyGtkBox, my_gtk_box, MY, GTK_BOX, GtkWidget)
+G_DECLARE_FINAL_TYPE    (MyGtkBox, my_gtk_box, MY, SIT_BOX, SitWidget)
 
 struct _MyGtkBox
 {
-  GtkWidget  parent_instance;
-  GtkLabel  *label;
-  GtkLabel  *label2;
+  SitWidget  parent_instance;
+  SitLabel  *label;
+  SitLabel  *label2;
 };
 
-G_DEFINE_TYPE (MyGtkBox, my_gtk_box, GTK_TYPE_WIDGET);
+G_DEFINE_TYPE (MyGtkBox, my_gtk_box, SIT_TYPE_WIDGET);
 
 static void
 my_gtk_box_init (MyGtkBox *grid)
 {
-  gtk_widget_init_template (GTK_WIDGET (grid));
+  sit_widget_init_template (SIT_WIDGET (grid));
 }
 
 static void
 my_gtk_box_dispose (GObject *obj)
 {
   MyGtkBox  *my_gtk_box = MY_GTK_BOX (obj);
-  GtkWidget *child;
+  SitWidget *child;
 
-  while ((child = gtk_widget_get_first_child (GTK_WIDGET (my_gtk_box))))
-    gtk_widget_unparent (child);
+  while ((child = sit_widget_get_first_child (SIT_WIDGET (my_gtk_box))))
+    sit_widget_unparent (child);
 
   G_OBJECT_CLASS (my_gtk_box_parent_class)->dispose (obj);
 }
@@ -2779,11 +2779,11 @@ static void
 my_gtk_box_class_init (MyGtkBoxClass *klass)
 {
   GBytes *template = g_bytes_new_static (MY_GTK_BOX_TEMPLATE, strlen (MY_GTK_BOX_TEMPLATE));
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  gtk_widget_class_set_template (widget_class, template);
-  gtk_widget_class_bind_template_child (widget_class, MyGtkBox, label);
-  gtk_widget_class_bind_template_child (widget_class, MyGtkBox, label2);
+  sit_widget_class_set_template (widget_class, template);
+  sit_widget_class_bind_template_child (widget_class, MyGtkBox, label);
+  sit_widget_class_bind_template_child (widget_class, MyGtkBox, label2);
 
   G_OBJECT_CLASS (klass)->dispose = my_gtk_box_dispose;
 
@@ -2797,20 +2797,20 @@ typedef struct
 } BoxDestroyData;
 
 static void
-my_label_destroy (GtkLabel *label, BoxDestroyData *data)
+my_label_destroy (SitLabel *label, BoxDestroyData *data)
 {
   g_assert_true (MY_IS_GTK_BOX (data->my_gtk_box));
   /* Make sure the other label is null if it was disposed first */
-  g_assert_true (!data->my_gtk_box->label2 || GTK_IS_LABEL (data->my_gtk_box->label2));
+  g_assert_true (!data->my_gtk_box->label2 || SIT_IS_LABEL (data->my_gtk_box->label2));
   data->destroy_count++;
 }
 
 static void
-my_label2_destroy (GtkLabel *label2, BoxDestroyData *data)
+my_label2_destroy (SitLabel *label2, BoxDestroyData *data)
 {
   g_assert_true (MY_IS_GTK_BOX (data->my_gtk_box));
   /* Make sure the other label is null if it was disposed first */
-  g_assert_true (!data->my_gtk_box->label || GTK_IS_LABEL (data->my_gtk_box->label));
+  g_assert_true (!data->my_gtk_box->label || SIT_IS_LABEL (data->my_gtk_box->label));
   data->destroy_count++;
 }
 
@@ -2828,8 +2828,8 @@ test_child_dispose_order (void)
   /* Check everything is fine */
   g_assert_true (g_type_from_name ("MyGtkBox"));
   g_assert_true (MY_IS_GTK_BOX (data.my_gtk_box));
-  g_assert_true (GTK_IS_LABEL (data.my_gtk_box->label));
-  g_assert_true (GTK_IS_LABEL (data.my_gtk_box->label2));
+  g_assert_true (SIT_IS_LABEL (data.my_gtk_box->label));
+  g_assert_true (SIT_IS_LABEL (data.my_gtk_box->label2));
 
   /* Check if both labels are destroyed */
   g_signal_connect (data.my_gtk_box->label, "destroy", G_CALLBACK (my_label_destroy), &data);
@@ -2840,7 +2840,7 @@ test_child_dispose_order (void)
 
 #define MY_GTK_BUILDABLE_TEMPLATE "\
 <interface>\n\
- <template class=\"MyGtkBuildable\" parent=\"GtkWidget\">\n\
+ <template class=\"MyGtkBuildable\" parent=\"SitWidget\">\n\
   <custom/>\n\
   <custom>\n\
     <custom/>\n\
@@ -2849,38 +2849,38 @@ test_child_dispose_order (void)
 </interface>\n"
 
 #define MY_TYPE_GTK_BUILDABLE (my_gtk_buildable_get_type ())
-G_DECLARE_FINAL_TYPE          (MyGtkBuildable, my_gtk_buildable, MY, GTK_BUILDABLE, GtkWidget)
+G_DECLARE_FINAL_TYPE          (MyGtkBuildable, my_gtk_buildable, MY, SIT_BUILDABLE, SitWidget)
 
 struct _MyGtkBuildable
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 };
 
-static void my_gtk_buildable_buildable_init (GtkBuildableIface *iface);
-static GtkBuildableIface *parent_buildable_iface;
+static void my_gtk_buildable_buildable_init (SitBuildableIface *iface);
+static SitBuildableIface *parent_buildable_iface;
 
-G_DEFINE_TYPE_WITH_CODE (MyGtkBuildable, my_gtk_buildable, GTK_TYPE_WIDGET,
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDABLE,
+G_DEFINE_TYPE_WITH_CODE (MyGtkBuildable, my_gtk_buildable, SIT_TYPE_WIDGET,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_BUILDABLE,
                                                 my_gtk_buildable_buildable_init));
 
 static void
 my_gtk_buildable_init (MyGtkBuildable *buildable)
 {
-  gtk_widget_init_template (GTK_WIDGET (buildable));
+  sit_widget_init_template (SIT_WIDGET (buildable));
 }
 
 static void
 my_gtk_buildable_class_init (MyGtkBuildableClass *klass)
 {
   GBytes *template = g_bytes_new_static (MY_GTK_BUILDABLE_TEMPLATE, strlen (MY_GTK_BUILDABLE_TEMPLATE));
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  gtk_widget_class_set_template (widget_class, template);
+  sit_widget_class_set_template (widget_class, template);
 
   g_bytes_unref (template);
 }
 
-static const GtkBuildableParser custom_parser = {
+static const SitBuildableParser custom_parser = {
   NULL,
   NULL,
   NULL,
@@ -2888,11 +2888,11 @@ static const GtkBuildableParser custom_parser = {
 };
 
 static gboolean
-my_gtk_buildable_custom_tag_start (GtkBuildable       *buildable,
-                                   GtkBuilder         *builder,
+my_gtk_buildable_custom_tag_start (SitBuildable       *buildable,
+                                   SitBuilder         *builder,
                                    GObject            *child,
                                    const char         *tagname,
-                                   GtkBuildableParser *parser,
+                                   SitBuildableParser *parser,
                                    gpointer           *parser_data)
 {
   if (strcmp (tagname, "custom") == 0) {
@@ -2906,8 +2906,8 @@ my_gtk_buildable_custom_tag_start (GtkBuildable       *buildable,
 }
 
 static void
-my_gtk_buildable_custom_finished (GtkBuildable *buildable,
-                                  GtkBuilder   *builder,
+my_gtk_buildable_custom_finished (SitBuildable *buildable,
+                                  SitBuilder   *builder,
                                   GObject      *child,
                                   const char   *tagname,
                                   gpointer      user_data)
@@ -2920,7 +2920,7 @@ my_gtk_buildable_custom_finished (GtkBuildable *buildable,
 }
 
 static void
-my_gtk_buildable_buildable_init (GtkBuildableIface *iface)
+my_gtk_buildable_buildable_init (SitBuildableIface *iface)
 {
   parent_buildable_iface = g_type_interface_peek_parent (iface);
 
@@ -2949,9 +2949,9 @@ test_buildable (void)
 
 
 static GFile *
-builder_object_get_file_property (GtkBuilder  *builder, const gchar *object_id)
+builder_object_get_file_property (SitBuilder  *builder, const gchar *object_id)
 {
-  GObject *obj = gtk_builder_get_object (builder, object_id);
+  GObject *obj = sit_builder_get_object (builder, object_id);
   GFile *value = NULL;
 
   g_assert_nonnull (obj);
@@ -2967,7 +2967,7 @@ builder_object_get_file_property (GtkBuilder  *builder, const gchar *object_id)
 static void
 test_picture (void)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   GFile *file_path, *file_uri;
   gchar *contents = NULL;
@@ -2975,8 +2975,8 @@ test_picture (void)
 
   /* Load from file so builder knows where to read the files from */
   path = g_test_build_filename (G_TEST_DIST, "ui", "picture.ui", NULL);
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_file (builder, path, &error);
+  builder = sit_builder_new ();
+  sit_builder_add_from_file (builder, path, &error);
   if (error)
     {
       g_print ("ERROR: %s", error->message);
@@ -3015,7 +3015,7 @@ int
 main (int argc, char **argv)
 {
   /* initialize test program */
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/Builder/Parser", test_parser);
   g_test_add_func ("/Builder/Types", test_types);

@@ -20,8 +20,8 @@
 
 #include <string.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtk/gtksvgprivate.h"
+#include <sit/sit.h>
+#include "sit/sitsvgprivate.h"
 #include "testsuite/testutils.h"
 
 typedef enum {
@@ -174,12 +174,12 @@ static void
 add_error_context (const GError *error,
                    GString      *string)
 {
-  if (error->domain == GTK_SVG_ERROR)
+  if (error->domain == SIT_SVG_ERROR)
     {
-      const GtkSvgLocation *start = gtk_svg_error_get_start (error);
-      const GtkSvgLocation *end = gtk_svg_error_get_end (error);
-      const char *element = gtk_svg_error_get_element (error);
-      const char *attribute = gtk_svg_error_get_attribute (error);
+      const SitSvgLocation *start = sit_svg_error_get_start (error);
+      const SitSvgLocation *end = sit_svg_error_get_end (error);
+      const char *element = sit_svg_error_get_element (error);
+      const char *attribute = sit_svg_error_get_attribute (error);
 
       if (start)
         {
@@ -202,15 +202,15 @@ add_error_context (const GError *error,
 }
 
 static void
-error_cb (GtkSvg       *svg,
+error_cb (SitSvg       *svg,
           const GError *error,
           GString      *errors)
 {
   add_error_context (error,errors);
 
-  if (error->domain == GTK_SVG_ERROR)
+  if (error->domain == SIT_SVG_ERROR)
     {
-      GEnumClass *class = g_type_class_get (GTK_TYPE_SVG_ERROR);
+      GEnumClass *class = g_type_class_get (SIT_TYPE_SVG_ERROR);
       GEnumValue *value = g_enum_get_value (class, error->code);
       g_string_append (errors, value->value_name);
     }
@@ -228,7 +228,7 @@ error_cb (GtkSvg       *svg,
 static void
 render_svg_file (GFile *file, TestFlags flags)
 {
-  GtkSvg *svg;
+  SitSvg *svg;
   char *svg_file;
   const char *file_ext;
   char *reference_file;
@@ -237,7 +237,7 @@ render_svg_file (GFile *file, TestFlags flags)
   size_t length;
   GBytes *bytes;
   char *diff;
-  GtkSnapshot *snapshot;
+  SitSnapshot *snapshot;
   GskRenderNode *node;
   GString *errors;
   GError *error = NULL;
@@ -268,24 +268,24 @@ render_svg_file (GFile *file, TestFlags flags)
       bytes = g_bytes_new_take (contents, length);
     }
 
-  svg = gtk_svg_new ();
+  svg = sit_svg_new ();
   g_signal_connect (svg, "error", G_CALLBACK (error_cb), errors);
 
   /* No system fonts, please */
-  gtk_svg_set_features (svg,
-                        GTK_SVG_DEFAULT_FEATURES & ~GTK_SVG_SYSTEM_RESOURCES
-                                                 & ~(arg_no_animations ? GTK_SVG_ANIMATIONS : 0));
+  sit_svg_set_features (svg,
+                        SIT_SVG_DEFAULT_FEATURES & ~SIT_SVG_SYSTEM_RESOURCES
+                                                 & ~(arg_no_animations ? SIT_SVG_ANIMATIONS : 0));
 
-  gtk_svg_load_from_bytes (svg, bytes);
+  sit_svg_load_from_bytes (svg, bytes);
   g_clear_pointer (&bytes, g_bytes_unref);
 
-  gtk_svg_play (svg);
+  sit_svg_play (svg);
 
-  snapshot = gtk_snapshot_new ();
+  snapshot = sit_snapshot_new ();
   gdk_paintable_snapshot (GDK_PAINTABLE (svg), snapshot,
                           gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (svg)),
                           gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (svg)));
-  node = gtk_snapshot_free_to_node (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
 
   if (node)
     bytes = gsk_render_node_serialize (node);
@@ -541,7 +541,7 @@ main (int argc, char **argv)
     {
       GFile *file;
 
-      gtk_init ();
+      sit_init ();
 
       file = g_file_new_for_commandline_arg (argv[2]);
       render_svg_file (file, TEST_FLAG_GENERATE);
@@ -553,7 +553,7 @@ main (int argc, char **argv)
     {
       GFile *file;
 
-      gtk_init ();
+      sit_init ();
 
       file = g_file_new_for_commandline_arg (argv[2]);
       render_svg_file (file, TEST_FLAG_GENERATE|TEST_FLAG_REPLACE_EXPECTED);
@@ -562,7 +562,7 @@ main (int argc, char **argv)
       return 0;
     }
 
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   context = g_option_context_new ("");
   g_option_context_add_main_entries (context, options, NULL);

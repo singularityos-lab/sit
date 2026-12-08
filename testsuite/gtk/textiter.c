@@ -19,60 +19,60 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 test_empty_search (void)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter it, s, e;
+  SitTextBuffer *buffer;
+  SitTextIter it, s, e;
   gboolean res;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, "This is some foo text", -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, "This is some foo text", -1);
 
   /* search from start forward */
-  gtk_text_buffer_get_start_iter (buffer, &it);
-  res = gtk_text_iter_forward_search (&it, "", 0, &s, &e, NULL);
+  sit_text_buffer_get_start_iter (buffer, &it);
+  res = sit_text_iter_forward_search (&it, "", 0, &s, &e, NULL);
   g_assert_true (res);
-  g_assert_cmpint (gtk_text_iter_get_offset (&s), ==, gtk_text_iter_get_offset (&e));
-  g_assert_cmpint (gtk_text_iter_get_offset (&s), ==, 1);
+  g_assert_cmpint (sit_text_iter_get_offset (&s), ==, sit_text_iter_get_offset (&e));
+  g_assert_cmpint (sit_text_iter_get_offset (&s), ==, 1);
 
   /* search from end backward */
-  gtk_text_buffer_get_end_iter (buffer, &it);
-  res = gtk_text_iter_backward_search (&it, "", 0, &s, &e, NULL);
+  sit_text_buffer_get_end_iter (buffer, &it);
+  res = sit_text_iter_backward_search (&it, "", 0, &s, &e, NULL);
   g_assert_true (res);
-  g_assert_cmpint (gtk_text_iter_get_offset (&s), ==, gtk_text_iter_get_offset (&e));
-  g_assert_cmpint (gtk_text_iter_get_offset (&s), ==, 20);
+  g_assert_cmpint (sit_text_iter_get_offset (&s), ==, sit_text_iter_get_offset (&e));
+  g_assert_cmpint (sit_text_iter_get_offset (&s), ==, 20);
 }
 
 static void
 check_found_forward (const char *haystack,
                      const char *needle,
-                     GtkTextSearchFlags flags,
+                     SitTextSearchFlags flags,
                      int expected_start,
                      int expected_end,
                      const char *expected_string)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter i, s, e;
+  SitTextBuffer *buffer;
+  SitTextIter i, s, e;
   gboolean res;
   char *text;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  gtk_text_buffer_set_text (buffer, haystack, -1);
+  sit_text_buffer_set_text (buffer, haystack, -1);
 
   /* TODO: add test with limit before, after and in the middle
      of expected start and end */
 
   /* search from start forward */
-  gtk_text_buffer_get_start_iter (buffer, &i);
-  res = gtk_text_iter_forward_search (&i, needle, flags, &s, &e, NULL);
+  sit_text_buffer_get_start_iter (buffer, &i);
+  res = sit_text_iter_forward_search (&i, needle, flags, &s, &e, NULL);
   g_assert_true (res);
-  g_assert_cmpint (expected_start, ==, gtk_text_iter_get_offset (&s));
-  g_assert_cmpint (expected_end, ==, gtk_text_iter_get_offset (&e));
-  text = gtk_text_iter_get_text (&s, &e);
+  g_assert_cmpint (expected_start, ==, sit_text_iter_get_offset (&s));
+  g_assert_cmpint (expected_end, ==, sit_text_iter_get_offset (&e));
+  text = sit_text_iter_get_text (&s, &e);
   g_assert_cmpstr (expected_string, ==, text);
   g_free (text);
 
@@ -82,27 +82,27 @@ check_found_forward (const char *haystack,
 static void
 check_found_backward (const char *haystack,
                       const char *needle,
-                      GtkTextSearchFlags flags,
+                      SitTextSearchFlags flags,
                       int expected_start,
                       int expected_end,
                       const char *expected_string)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter i, s, e;
+  SitTextBuffer *buffer;
+  SitTextIter i, s, e;
   gboolean res;
   char *text;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  gtk_text_buffer_set_text (buffer, haystack, -1);
+  sit_text_buffer_set_text (buffer, haystack, -1);
 
   /* search from end backward */
-  gtk_text_buffer_get_end_iter (buffer, &i);
-  res = gtk_text_iter_backward_search (&i, needle, flags, &s, &e, NULL);
+  sit_text_buffer_get_end_iter (buffer, &i);
+  res = sit_text_iter_backward_search (&i, needle, flags, &s, &e, NULL);
   g_assert_true (res);
-  g_assert_cmpint (expected_start, ==, gtk_text_iter_get_offset (&s));
-  g_assert_cmpint (expected_end, ==, gtk_text_iter_get_offset (&e));
-  text = gtk_text_iter_get_text (&s, &e);
+  g_assert_cmpint (expected_start, ==, sit_text_iter_get_offset (&s));
+  g_assert_cmpint (expected_end, ==, sit_text_iter_get_offset (&e));
+  text = sit_text_iter_get_text (&s, &e);
   g_assert_cmpstr (expected_string, ==, text);
   g_free (text);
 
@@ -112,24 +112,24 @@ check_found_backward (const char *haystack,
 static void
 check_not_found (const char *haystack,
                  const char *needle,
-                 GtkTextSearchFlags flags)
+                 SitTextSearchFlags flags)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter i, s, e;
+  SitTextBuffer *buffer;
+  SitTextIter i, s, e;
   gboolean res;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  gtk_text_buffer_set_text (buffer, haystack, -1);
+  sit_text_buffer_set_text (buffer, haystack, -1);
 
   /* search from start forward */
-  gtk_text_buffer_get_start_iter (buffer, &i);
-  res = gtk_text_iter_forward_search (&i, needle, flags, &s, &e, NULL);
+  sit_text_buffer_get_start_iter (buffer, &i);
+  res = sit_text_iter_forward_search (&i, needle, flags, &s, &e, NULL);
   g_assert_false (res);
 
   /* search from end backward */
-  gtk_text_buffer_get_end_iter (buffer, &i);
-  res = gtk_text_iter_backward_search (&i, needle, flags, &s, &e, NULL);
+  sit_text_buffer_get_end_iter (buffer, &i);
+  res = sit_text_iter_backward_search (&i, needle, flags, &s, &e, NULL);
   g_assert_false (res);
 
   g_object_unref (buffer);
@@ -140,10 +140,10 @@ test_search_full_buffer (void)
 {
   check_found_forward ("foo", "foo", 0, 0, 3, "foo");
   check_found_backward ("foo", "foo", 0, 0, 3, "foo");
-  check_found_forward ("foo", "foo", GTK_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
-  check_found_backward ("foo", "foo", GTK_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
-  check_found_forward ("foo", "Foo", GTK_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
-  check_found_backward ("foo", "Foo", GTK_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
+  check_found_forward ("foo", "foo", SIT_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
+  check_found_backward ("foo", "foo", SIT_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
+  check_found_forward ("foo", "Foo", SIT_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
+  check_found_backward ("foo", "Foo", SIT_TEXT_SEARCH_CASE_INSENSITIVE, 0, 3, "foo");
 }
 
 static void
@@ -197,9 +197,9 @@ test_search (void)
 static void
 test_search_caseless (void)
 {
-  GtkTextSearchFlags flags;
+  SitTextSearchFlags flags;
 
-  flags = GTK_TEXT_SEARCH_CASE_INSENSITIVE;
+  flags = SIT_TEXT_SEARCH_CASE_INSENSITIVE;
 
   /* simple match */
   check_found_forward ("This is some foo text", "foo", flags, 13, 16, "foo");
@@ -282,55 +282,55 @@ test_search_caseless (void)
 static void
 test_forward_to_tag_toggle (void)
 {
-  GtkTextBuffer *buffer;
-  GtkTextTag *bold_tag;
-  GtkTextTag *editable_tag;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextTag *bold_tag;
+  SitTextTag *editable_tag;
+  SitTextIter iter;
   int offset;
   gboolean ret;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  bold_tag = gtk_text_buffer_create_tag (buffer, "bold",
+  bold_tag = sit_text_buffer_create_tag (buffer, "bold",
                                          "weight", PANGO_WEIGHT_BOLD,
                                          NULL);
 
-  editable_tag = gtk_text_buffer_create_tag (buffer, "not-editable",
+  editable_tag = sit_text_buffer_create_tag (buffer, "not-editable",
                                              "editable", FALSE,
                                              NULL);
 
-  gtk_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_get_start_iter (buffer, &iter);
 
-  gtk_text_buffer_insert (buffer, &iter, "a", -1);
-  gtk_text_buffer_insert_with_tags (buffer, &iter, "b", -1, bold_tag, NULL);
-  gtk_text_buffer_insert_with_tags (buffer, &iter, "c", -1, editable_tag, NULL);
+  sit_text_buffer_insert (buffer, &iter, "a", -1);
+  sit_text_buffer_insert_with_tags (buffer, &iter, "b", -1, bold_tag, NULL);
+  sit_text_buffer_insert_with_tags (buffer, &iter, "c", -1, editable_tag, NULL);
 
   /* Go to the first "on" toggle */
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  ret = gtk_text_iter_forward_to_tag_toggle (&iter, NULL);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  ret = sit_text_iter_forward_to_tag_toggle (&iter, NULL);
   g_assert_true (ret);
-  offset = gtk_text_iter_get_offset (&iter);
+  offset = sit_text_iter_get_offset (&iter);
   g_assert_cmpint (offset, ==, 1);
 
   /* Go to the last "off" toggle for the bold tag */
-  ret = gtk_text_iter_forward_to_tag_toggle (&iter, bold_tag);
+  ret = sit_text_iter_forward_to_tag_toggle (&iter, bold_tag);
   g_assert_true (ret);
-  offset = gtk_text_iter_get_offset (&iter);
+  offset = sit_text_iter_get_offset (&iter);
   g_assert_cmpint (offset, ==, 2);
 
-  ret = gtk_text_iter_forward_to_tag_toggle (&iter, bold_tag);
+  ret = sit_text_iter_forward_to_tag_toggle (&iter, bold_tag);
   g_assert_false (ret);
 
   /* Go to the first "on" toggle for the editable tag */
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  ret = gtk_text_iter_forward_to_tag_toggle (&iter, editable_tag);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  ret = sit_text_iter_forward_to_tag_toggle (&iter, editable_tag);
   g_assert_true (ret);
-  offset = gtk_text_iter_get_offset (&iter);
+  offset = sit_text_iter_get_offset (&iter);
   g_assert_cmpint (offset, ==, 2);
 
   /* Test with the end iter */
-  gtk_text_buffer_get_end_iter (buffer, &iter);
-  ret = gtk_text_iter_forward_to_tag_toggle (&iter, editable_tag);
+  sit_text_buffer_get_end_iter (buffer, &iter);
+  ret = sit_text_iter_forward_to_tag_toggle (&iter, editable_tag);
   g_assert_false (ret);
 
   g_object_unref (buffer);
@@ -342,16 +342,16 @@ check_forward_line_end (const char *buffer_text,
                         int          result_offset,
                         gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_forward_to_line_end (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_forward_to_line_end (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -375,17 +375,17 @@ check_word_boundaries (const char *buffer_text,
                        gboolean     ends_word,
                        gboolean     inside_word)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, offset);
 
-  g_assert_cmpint (starts_word, ==, gtk_text_iter_starts_word (&iter));
-  g_assert_cmpint (ends_word, ==, gtk_text_iter_ends_word (&iter));
-  g_assert_cmpint (inside_word, ==, gtk_text_iter_inside_word (&iter));
+  g_assert_cmpint (starts_word, ==, sit_text_iter_starts_word (&iter));
+  g_assert_cmpint (ends_word, ==, sit_text_iter_ends_word (&iter));
+  g_assert_cmpint (inside_word, ==, sit_text_iter_inside_word (&iter));
 
   g_object_unref (buffer);
 }
@@ -396,16 +396,16 @@ check_forward_word_end (const char *buffer_text,
                         int          result_offset,
                         gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_forward_word_end (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_forward_word_end (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -416,16 +416,16 @@ check_backward_word_start (const char *buffer_text,
                            int          result_offset,
                            gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_backward_word_start (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_backward_word_start (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -458,31 +458,31 @@ test_word_boundaries (void)
 }
 
 static void
-check_forward_visible_word_end (GtkTextBuffer *buffer,
+check_forward_visible_word_end (SitTextBuffer *buffer,
                                 int            initial_offset,
                                 int            result_offset,
                                 gboolean       ret)
 {
-  GtkTextIter iter;
+  SitTextIter iter;
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_forward_visible_word_end (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_forward_visible_word_end (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 }
 
 static void
-check_backward_visible_word_start (GtkTextBuffer *buffer,
+check_backward_visible_word_start (SitTextBuffer *buffer,
                                    int            initial_offset,
                                    int            result_offset,
                                    gboolean       ret)
 {
-  GtkTextIter iter;
+  SitTextIter iter;
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_backward_visible_word_start (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_backward_visible_word_start (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 }
 
 static void
@@ -492,21 +492,21 @@ test_visible_word_boundaries (void)
    * Pango and can change in the future for corner cases.
    */
 
-  GtkTextBuffer *buffer;
-  GtkTextTag *invisible_tag;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextTag *invisible_tag;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  invisible_tag = gtk_text_buffer_create_tag (buffer, NULL,
+  invisible_tag = sit_text_buffer_create_tag (buffer, NULL,
                                               "invisible", TRUE,
                                               NULL);
 
   /* Buffer contents: " a b c " with " b " invisible */
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert (buffer, &iter, " a", -1);
-  gtk_text_buffer_insert_with_tags (buffer, &iter, " b ", -1, invisible_tag, NULL);
-  gtk_text_buffer_insert (buffer, &iter, "c ", -1);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert (buffer, &iter, " a", -1);
+  sit_text_buffer_insert_with_tags (buffer, &iter, " b ", -1, invisible_tag, NULL);
+  sit_text_buffer_insert (buffer, &iter, "c ", -1);
 
   check_forward_visible_word_end (buffer, 0, 6, TRUE);
   check_forward_visible_word_end (buffer, 1, 6, TRUE);
@@ -526,14 +526,14 @@ test_visible_word_boundaries (void)
   check_backward_visible_word_start (buffer, 1, 1, FALSE);
   check_backward_visible_word_start (buffer, 0, 0, FALSE);
 
-  gtk_text_buffer_set_text (buffer, "ab", -1);
+  sit_text_buffer_set_text (buffer, "ab", -1);
   check_forward_visible_word_end (buffer, 0, 2, FALSE);
 
   /* Buffer contents: "b c " with "b" invisible */
-  gtk_text_buffer_set_text (buffer, "", -1);
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert_with_tags (buffer, &iter, "b", -1, invisible_tag, NULL);
-  gtk_text_buffer_insert (buffer, &iter, " c ", -1);
+  sit_text_buffer_set_text (buffer, "", -1);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert_with_tags (buffer, &iter, "b", -1, invisible_tag, NULL);
+  sit_text_buffer_insert (buffer, &iter, " c ", -1);
 
   check_forward_visible_word_end (buffer, 0, 1, TRUE); /* FIXME result_offset should be 3 */
 
@@ -545,14 +545,14 @@ check_is_cursor_position (const char *buffer_text,
                           int          offset,
                           gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, offset);
-  g_assert_cmpint (ret, ==, gtk_text_iter_is_cursor_position (&iter));
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, offset);
+  g_assert_cmpint (ret, ==, sit_text_iter_is_cursor_position (&iter));
 
   g_object_unref (buffer);
 }
@@ -564,20 +564,20 @@ check_cursor_position (const char *buffer_text,
                        int          result_offset,
                        gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
   if (forward)
-    g_assert_cmpint (ret, ==, gtk_text_iter_forward_cursor_position (&iter));
+    g_assert_cmpint (ret, ==, sit_text_iter_forward_cursor_position (&iter));
   else
-    g_assert_cmpint (ret, ==, gtk_text_iter_backward_cursor_position (&iter));
+    g_assert_cmpint (ret, ==, sit_text_iter_backward_cursor_position (&iter));
 
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -608,42 +608,42 @@ test_cursor_positions (void)
 }
 
 static void
-check_visible_cursor_position (GtkTextBuffer *buffer,
+check_visible_cursor_position (SitTextBuffer *buffer,
                                gboolean       forward,
                                int            initial_offset,
                                int            result_offset,
                                gboolean       ret)
 {
-  GtkTextIter iter;
+  SitTextIter iter;
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
   if (forward)
-    g_assert_cmpint (ret, ==, gtk_text_iter_forward_visible_cursor_position (&iter));
+    g_assert_cmpint (ret, ==, sit_text_iter_forward_visible_cursor_position (&iter));
   else
-    g_assert_cmpint (ret, ==, gtk_text_iter_backward_visible_cursor_position (&iter));
+    g_assert_cmpint (ret, ==, sit_text_iter_backward_visible_cursor_position (&iter));
 
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 }
 
 static void
 test_visible_cursor_positions (void)
 {
-  GtkTextBuffer *buffer;
-  GtkTextTag *invisible_tag;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextTag *invisible_tag;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  invisible_tag = gtk_text_buffer_create_tag (buffer, NULL,
+  invisible_tag = sit_text_buffer_create_tag (buffer, NULL,
                                               "invisible", TRUE,
                                               NULL);
 
   /* Buffer contents: "abcd" with 'bc' invisible */
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert (buffer, &iter, "a", -1);
-  gtk_text_buffer_insert_with_tags (buffer, &iter, "bc", -1, invisible_tag, NULL);
-  gtk_text_buffer_insert (buffer, &iter, "d", -1);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert (buffer, &iter, "a", -1);
+  sit_text_buffer_insert_with_tags (buffer, &iter, "bc", -1, invisible_tag, NULL);
+  sit_text_buffer_insert (buffer, &iter, "d", -1);
 
   /* forward */
   check_visible_cursor_position (buffer, TRUE, 0, 3, TRUE);
@@ -669,17 +669,17 @@ check_sentence_boundaries (const char *buffer_text,
                            gboolean     ends_sentence,
                            gboolean     inside_sentence)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, offset);
 
-  g_assert_cmpint (starts_sentence, ==, gtk_text_iter_starts_sentence (&iter));
-  g_assert_cmpint (ends_sentence, ==, gtk_text_iter_ends_sentence (&iter));
-  g_assert_cmpint (inside_sentence, ==, gtk_text_iter_inside_sentence (&iter));
+  g_assert_cmpint (starts_sentence, ==, sit_text_iter_starts_sentence (&iter));
+  g_assert_cmpint (ends_sentence, ==, sit_text_iter_ends_sentence (&iter));
+  g_assert_cmpint (inside_sentence, ==, sit_text_iter_inside_sentence (&iter));
 
   g_object_unref (buffer);
 }
@@ -690,16 +690,16 @@ check_forward_sentence_end (const char *buffer_text,
                             int          result_offset,
                             gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_forward_sentence_end (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_forward_sentence_end (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -710,16 +710,16 @@ check_backward_sentence_start (const char *buffer_text,
                                int          result_offset,
                                gboolean     ret)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter;
+  SitTextBuffer *buffer;
+  SitTextIter iter;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_set_text (buffer, buffer_text, -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_set_text (buffer, buffer_text, -1);
 
-  gtk_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
+  sit_text_buffer_get_iter_at_offset (buffer, &iter, initial_offset);
 
-  g_assert_cmpint (ret, ==, gtk_text_iter_backward_sentence_start (&iter));
-  g_assert_cmpint (result_offset, ==, gtk_text_iter_get_offset (&iter));
+  g_assert_cmpint (ret, ==, sit_text_iter_backward_sentence_start (&iter));
+  g_assert_cmpint (result_offset, ==, sit_text_iter_get_offset (&iter));
 
   g_object_unref (buffer);
 }
@@ -752,35 +752,35 @@ test_sentence_boundaries (void)
 static void
 test_backward_line (void)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter, start, end;
+  SitTextBuffer *buffer;
+  SitTextIter iter, start, end;
   gboolean ret;
   int offset;
 
-  buffer = gtk_text_buffer_new (NULL);
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert (buffer, &iter, "Hi line 1\nHi line 2", -1);
+  buffer = sit_text_buffer_new (NULL);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert (buffer, &iter, "Hi line 1\nHi line 2", -1);
 
   /* Go to middle of first line */
-  gtk_text_iter_backward_line (&iter);
-  gtk_text_iter_set_line_offset (&iter, 4);
+  sit_text_iter_backward_line (&iter);
+  sit_text_iter_set_line_offset (&iter, 4);
 
-  /* Now insert some chars with gtk_text_buffer_insert_range() */
-  gtk_text_buffer_get_end_iter (buffer, &end);
+  /* Now insert some chars with sit_text_buffer_insert_range() */
+  sit_text_buffer_get_end_iter (buffer, &end);
   start = end;
-  gtk_text_iter_backward_cursor_positions (&start, 5);
-  gtk_text_buffer_insert_range (buffer, &iter, &start, &end);
+  sit_text_iter_backward_cursor_positions (&start, 5);
+  sit_text_buffer_insert_range (buffer, &iter, &start, &end);
 
   /* Check we are still at the first line */
-  g_assert_cmpint (gtk_text_iter_get_line (&iter), ==, 0);
+  g_assert_cmpint (sit_text_iter_get_line (&iter), ==, 0);
 
-  /* Now a call to gtk_text_iter_backward_line() should return TRUE
+  /* Now a call to sit_text_iter_backward_line() should return TRUE
      and move &iter to start of the line, or return FALSE if &iter
      was already at start of the line, so in both cases &iter should
      be at the start of the line, so check that */
-  ret = gtk_text_iter_backward_line (&iter);
+  ret = sit_text_iter_backward_line (&iter);
   g_assert_true (ret);
-  offset = gtk_text_iter_get_line_offset (&iter);
+  offset = sit_text_iter_get_line_offset (&iter);
   g_assert_cmpint (offset, ==, 0);
 
   g_object_unref (buffer);
@@ -789,45 +789,45 @@ test_backward_line (void)
 static void
 test_invisible_text (void)
 {
-  GtkTextBuffer *buffer;
-  GtkTextIter iter, end;
-  GtkTextTag *tag;
-  GtkTextTagTable *tags;
+  SitTextBuffer *buffer;
+  SitTextIter iter, end;
+  SitTextTag *tag;
+  SitTextTagTable *tags;
   char *text;
 
-  buffer = gtk_text_buffer_new (NULL);
+  buffer = sit_text_buffer_new (NULL);
 
-  tag = gtk_text_tag_new ("invisible");
+  tag = sit_text_tag_new ("invisible");
 
-  tags = gtk_text_buffer_get_tag_table (buffer);
+  tags = sit_text_buffer_get_tag_table (buffer);
   g_object_set (tag, "invisible", TRUE, NULL);
-  gtk_text_tag_table_add (tags, tag);
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_insert (buffer, &iter, "one ", -1);
-  gtk_text_buffer_insert_with_tags_by_name (buffer, &iter, "two three", -1, "invisible", NULL);
-  gtk_text_buffer_insert (buffer, &iter, " four", -1);
+  sit_text_tag_table_add (tags, tag);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_insert (buffer, &iter, "one ", -1);
+  sit_text_buffer_insert_with_tags_by_name (buffer, &iter, "two three", -1, "invisible", NULL);
+  sit_text_buffer_insert (buffer, &iter, " four", -1);
 
-  gtk_text_buffer_get_start_iter (buffer, &iter);
-  gtk_text_buffer_get_end_iter (buffer, &end);
+  sit_text_buffer_get_start_iter (buffer, &iter);
+  sit_text_buffer_get_end_iter (buffer, &end);
 
-  gtk_text_iter_forward_visible_word_end (&iter);
+  sit_text_iter_forward_visible_word_end (&iter);
 
-  text = gtk_text_buffer_get_text (buffer, &iter, &end, TRUE);
+  text = sit_text_buffer_get_text (buffer, &iter, &end, TRUE);
   g_assert_cmpstr (text, ==, " two three four");
   g_free (text);
 
-  gtk_text_iter_forward_word_end (&iter);
-  text = gtk_text_buffer_get_text (buffer, &iter, &end, TRUE);
+  sit_text_iter_forward_word_end (&iter);
+  text = sit_text_buffer_get_text (buffer, &iter, &end, TRUE);
   g_assert_cmpstr (text, ==, " three four");
   g_free (text);
 
-  gtk_text_iter_forward_visible_word_end (&iter);
-  text = gtk_text_buffer_get_text (buffer, &iter, &end, TRUE);
+  sit_text_iter_forward_visible_word_end (&iter);
+  text = sit_text_buffer_get_text (buffer, &iter, &end, TRUE);
   g_assert_cmpstr (text, ==, " four");
   g_free (text);
 
-  gtk_text_iter_forward_visible_word_end (&iter);
-  g_assert_true (gtk_text_iter_equal (&iter, &end));
+  sit_text_iter_forward_visible_word_end (&iter);
+  g_assert_true (sit_text_iter_equal (&iter, &end));
 
   g_object_unref (buffer);
 }
@@ -853,18 +853,18 @@ static const VisibleLineFixture visible_line_fixtures[] = {
 };
 
 static void
-check_visible_line_position (GtkTextIter *start,
+check_visible_line_position (SitTextIter *start,
                              int          index,
                              gboolean     bytes,
-                             GtkTextIter *expected)
+                             SitTextIter *expected)
 {
-  GtkTextIter iter = *start;
+  SitTextIter iter = *start;
 
   if (bytes)
-    gtk_text_iter_set_visible_line_index (&iter, index);
+    sit_text_iter_set_visible_line_index (&iter, index);
   else
-    gtk_text_iter_set_visible_line_offset (&iter, index);
-  g_assert_true (gtk_text_iter_equal (&iter, expected));
+    sit_text_iter_set_visible_line_offset (&iter, index);
+  g_assert_true (sit_text_iter_equal (&iter, expected));
 }
 
 static void
@@ -875,41 +875,41 @@ test_visible_line_positions (gconstpointer data)
   gboolean bytes = mode & 1;
 
   const VisibleLineFixture *fixture = &visible_line_fixtures[i];
-  GtkTextBuffer *buffer = gtk_text_buffer_new (NULL);
-  GtkTextTag *tag;
-  GtkTextIter start, probe, expected;
+  SitTextBuffer *buffer = sit_text_buffer_new (NULL);
+  SitTextTag *tag;
+  SitTextIter start, probe, expected;
   int visible = 0;
   int previous = -1;
 
-  gtk_text_buffer_set_text (buffer, fixture->text, -1);
-  tag = gtk_text_buffer_create_tag (buffer, NULL, "invisible", TRUE, NULL);
+  sit_text_buffer_set_text (buffer, fixture->text, -1);
+  tag = sit_text_buffer_create_tag (buffer, NULL, "invisible", TRUE, NULL);
   for (guint j = 0; fixture->invisible[j][0] >= 0; j++)
     {
-      GtkTextIter a, b;
+      SitTextIter a, b;
 
-      gtk_text_buffer_get_iter_at_offset (buffer, &a, fixture->invisible[j][0]);
-      gtk_text_buffer_get_iter_at_offset (buffer, &b, fixture->invisible[j][1]);
-      gtk_text_buffer_apply_tag (buffer, tag, &a, &b);
+      sit_text_buffer_get_iter_at_offset (buffer, &a, fixture->invisible[j][0]);
+      sit_text_buffer_get_iter_at_offset (buffer, &b, fixture->invisible[j][1]);
+      sit_text_buffer_apply_tag (buffer, tag, &a, &b);
     }
 
-  gtk_text_buffer_get_iter_at_line (buffer, &start, fixture->line);
+  sit_text_buffer_get_iter_at_line (buffer, &start, fixture->line);
   probe = start;
   /* Walk characters to find each visible index's first real position. */
-  while (!gtk_text_iter_is_end (&probe) &&
-         gtk_text_iter_get_line (&probe) == fixture->line)
+  while (!sit_text_iter_is_end (&probe) &&
+         sit_text_iter_get_line (&probe) == fixture->line)
     {
       if (visible != previous)
         {
           check_visible_line_position (&start, visible, bytes, &probe);
           previous = visible;
         }
-      if (!gtk_text_iter_has_tag (&probe, tag))
-        visible += bytes ? g_unichar_to_utf8 (gtk_text_iter_get_char (&probe), NULL) : 1;
-      gtk_text_iter_forward_char (&probe);
+      if (!sit_text_iter_has_tag (&probe, tag))
+        visible += bytes ? g_unichar_to_utf8 (sit_text_iter_get_char (&probe), NULL) : 1;
+      sit_text_iter_forward_char (&probe);
     }
 
-  if (!gtk_text_buffer_get_iter_at_line (buffer, &expected, fixture->line + 1))
-    gtk_text_buffer_get_end_iter (buffer, &expected);
+  if (!sit_text_buffer_get_iter_at_line (buffer, &expected, fixture->line + 1))
+    sit_text_buffer_get_end_iter (buffer, &expected);
   g_test_message ("fixture %u, visible length %d, byte indices %u", i, visible, bytes);
   check_visible_line_position (&start, MAX (visible, 1), bytes, &expected);
   check_visible_line_position (&start, MAX (visible, 1) + 1, bytes, &expected);
@@ -921,7 +921,7 @@ test_visible_line_positions (gconstpointer data)
 int
 main (int argc, char** argv)
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/TextIter/Search Empty", test_empty_search);
   g_test_add_func ("/TextIter/Search Full Buffer", test_search_full_buffer);

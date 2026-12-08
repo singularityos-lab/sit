@@ -26,24 +26,24 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "gtk-rendernode-tool.h"
 #include "gtk-tool-utils.h"
 
 
 static void
-set_window_title (GtkWindow  *window,
+set_window_title (SitWindow  *window,
                   const char *filename)
 {
   char *name;
 
   name = g_path_get_basename (filename);
-  gtk_window_set_title (window, name);
+  sit_window_set_title (window, name);
   g_free (name);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -61,45 +61,45 @@ show_file (const char *filename,
   GskRenderNode *node;
   graphene_rect_t node_bounds;
   GdkPaintable *paintable;
-  GtkWidget *sw;
-  GtkWidget *handle;
-  GtkWidget *window;
+  SitWidget *sw;
+  SitWidget *handle;
+  SitWidget *window;
   gboolean done = FALSE;
-  GtkSnapshot *snapshot;
-  GtkWidget *picture;
+  SitSnapshot *snapshot;
+  SitWidget *picture;
 
   node = load_node_file (filename);
   gsk_render_node_get_bounds (node, &node_bounds);
 
-  snapshot = gtk_snapshot_new ();
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- node_bounds.origin.x, - node_bounds.origin.y));
-  gtk_snapshot_append_node (snapshot, node);
-  paintable = gtk_snapshot_free_to_paintable (snapshot, NULL);
+  snapshot = sit_snapshot_new ();
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- node_bounds.origin.x, - node_bounds.origin.y));
+  sit_snapshot_append_node (snapshot, node);
+  paintable = sit_snapshot_free_to_paintable (snapshot, NULL);
 
-  picture = gtk_picture_new_for_paintable (paintable);
-  gtk_picture_set_can_shrink (GTK_PICTURE (picture), FALSE);
-  gtk_picture_set_content_fit (GTK_PICTURE (picture), GTK_CONTENT_FIT_SCALE_DOWN);
+  picture = sit_picture_new_for_paintable (paintable);
+  sit_picture_set_can_shrink (SIT_PICTURE (picture), FALSE);
+  sit_picture_set_content_fit (SIT_PICTURE (picture), SIT_CONTENT_FIT_SCALE_DOWN);
 
   if (offload)
-    picture = gtk_graphics_offload_new (picture);
+    picture = sit_graphics_offload_new (picture);
 
-  sw = gtk_scrolled_window_new ();
-  gtk_scrolled_window_set_propagate_natural_width (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_scrolled_window_set_propagate_natural_height (GTK_SCROLLED_WINDOW (sw), TRUE);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), picture);
+  sw = sit_scrolled_window_new ();
+  sit_scrolled_window_set_propagate_natural_width (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_scrolled_window_set_propagate_natural_height (SIT_SCROLLED_WINDOW (sw), TRUE);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), picture);
 
-  handle = gtk_window_handle_new ();
-  gtk_window_handle_set_child (GTK_WINDOW_HANDLE (handle), sw);
+  handle = sit_window_handle_new ();
+  sit_window_handle_set_child (SIT_WINDOW_HANDLE (handle), sw);
 
-  window = gtk_window_new ();
-  gtk_window_set_decorated (GTK_WINDOW (window), decorated);
-  gtk_window_set_resizable (GTK_WINDOW (window), decorated);
+  window = sit_window_new ();
+  sit_window_set_decorated (SIT_WINDOW (window), decorated);
+  sit_window_set_resizable (SIT_WINDOW (window), decorated);
   if (!decorated)
-    gtk_widget_remove_css_class (window, "background");
-  set_window_title (GTK_WINDOW (window), filename);
-  gtk_window_set_child (GTK_WINDOW (window), handle);
+    sit_widget_remove_css_class (window, "background");
+  set_window_title (SIT_WINDOW (window), filename);
+  sit_window_set_child (SIT_WINDOW (window), handle);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
   while (!done)

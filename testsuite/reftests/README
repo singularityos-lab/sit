@@ -3,7 +3,7 @@ Run it like this:
 
 ./gtk-reftest [OPTIONS] TESTFILE [TESTFILES...]
 
-where FILE is a GtkBuilder ui file to run.
+where FILE is a SitBuilder ui file to run.
 
 For a general test named "test", you want to have the following files:
 1) test.ui
@@ -15,8 +15,8 @@ identically with the provided css.
 In detail, for every provided TESTFILE the test runner will:
 1) Add the css to the default screen
 2) Load the test.ui file and the test.ref.ui file
-3) Grab the first GtkWindow subclass widget
-4) gtk_widget_show() it and take a snapshot image of its contents into
+3) Grab the first SitWindow subclass widget
+4) sit_widget_show() it and take a snapshot image of its contents into
    a cairo surface.
 5) Compare the two images to be bitwise identical. If they are not, a
    diff image will be created highlighting the differences.

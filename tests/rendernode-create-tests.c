@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -363,7 +363,7 @@ text (guint n)
   PangoFontDescription *desc;
   PangoContext *context;
   PangoLayout *layout;
-  GtkSettings *settings;
+  SitSettings *settings;
   char *usr_dict_words;
   char **words;
   gsize n_words;
@@ -384,7 +384,7 @@ text (guint n)
   context = pango_font_map_create_context (pango_cairo_font_map_get_default ());
   nodes = g_ptr_array_new_with_free_func ((GDestroyNotify) gsk_render_node_unref);
 
-  settings = gtk_settings_get_default ();
+  settings = sit_settings_get_default ();
   g_object_get (settings, "gtk-xft-dpi", &dpi_int, NULL);
   if (dpi_int > 0)
     pango_cairo_context_set_resolution (context, dpi_int / 1024.);
@@ -543,7 +543,7 @@ main (int argc, char **argv)
   const char *pattern;
   guint i, n;
 
-  gtk_init ();
+  sit_init ();
 
   n = 100000;
   pattern = "*";

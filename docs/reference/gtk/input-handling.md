@@ -64,25 +64,25 @@ towards a target widget.
 For key events, the top-level window gets a first shot at activating
 mnemonics and accelerators. If that does not consume the events,
 the target widget for event propagation is window's current focus
-widget (see gtk_window_get_focus()).
+widget (see sit_window_get_focus()).
 
 For pointer events, the target widget is determined by picking
-the widget at the events coordinates (see gtk_widget_pick()).
+the widget at the events coordinates (see sit_widget_pick()).
 
 In the first phase (the “capture” phase) the event is delivered to
-each widget from the top-most (the top-level `GtkWindow` or grab widget)
+each widget from the top-most (the top-level `SitWindow` or grab widget)
 down to the target widget.
 [Event controllers](event-controllers-and-gestures) that are attached
-with `GTK_PHASE_CAPTURE` get a chance to react to the event.
+with `SIT_PHASE_CAPTURE` get a chance to react to the event.
 
 After the “capture” phase, the widget that was intended to be the
 destination of the event will run event controllers attached to
-it with `GTK_PHASE_TARGET`. This is known as the “target” phase,
+it with `SIT_PHASE_TARGET`. This is known as the “target” phase,
 and only happens on that widget.
 
 In the last phase (the “bubble” phase), the event is delivered
 to each widget from the target to the top-most, and event
-controllers attached with `GTK_PHASE_BUBBLE` are run.
+controllers attached with `SIT_PHASE_BUBBLE` are run.
 
 Events are not delivered to a widget which is insensitive or unmapped.
 
@@ -95,7 +95,7 @@ below to learn more about gestures and sequences.
 
 ## Keyboard input
 
-Every `GtkWindow` maintains a single focus location (in the :focus-widget
+Every `SitWindow` maintains a single focus location (in the :focus-widget
 property). The focus widget is the target widget for key events sent to
 the window. Only widgets which have :focusable set to true can become
 the focus. Typically these are input controls such as entries or text
@@ -127,7 +127,7 @@ GTK has traditionally supported different kinds of shortcuts:
   as a modifier for a letter.
   They are used in places where a label is associated with a control,
   and are indicated by underlining the letter in the label. As a special
-  case, inside menus (i.e. inside `GtkPopoverMenu`), mnemonics can be
+  case, inside menus (i.e. inside `SitPopoverMenu`), mnemonics can be
   triggered without the modifier.
 - Key bindings are specific to individual widgets,
   such as <kbd>Ctrl</kbd>+<kbd>C</kbd> or <kbd>Ctrl</kbd>+<kbd>V</kbd>
@@ -137,8 +137,8 @@ GTK has traditionally supported different kinds of shortcuts:
 GTK handles accelerators and mnemonics in a global scope, during the
 capture phase, and key bindings locally, during the target phase.
 
-Under the hood, all shortcuts are represented as instances of `GtkShortcut`,
-and they are managed by `GtkShortcutController`.
+Under the hood, all shortcuts are represented as instances of `SitShortcut`,
+and they are managed by `SitShortcutController`.
 
 Note that GTK does not do anything to map the primary shortcut modifier
 to <kbd>Command</kbd> on macOS. If you want to let your application to follow
@@ -150,8 +150,8 @@ The <kbd>Command</kbd> is named `Meta` (`GDK_META_MASK`) in GTK.
 When actual text input is needed (i.e. not just keyboard shortcuts),
 input method support can be added to a widget by connecting an input
 method context and listening to its `::commit` signal. To create a new
-input method context, use gtk_im_multicontext_new(), to provide it with
-input, use gtk_event_controller_key_set_im_context().
+input method context, use sit_im_multicontext_new(), to provide it with
+input, use sit_event_controller_key_set_im_context().
 
 ## Event controllers and gestures
 
@@ -183,7 +183,7 @@ gestures. Some examples of grouping may be:
 - If “press” and “long press” are wanted simultaneously,
   those would need grouping.
 
-Shortcuts are handled by `GtkShortcutController`, which is
+Shortcuts are handled by `SitShortcutController`, which is
 a complex event handler that can either activate shortcuts
 itself, or propagate them to another controller, depending
 on its scope.

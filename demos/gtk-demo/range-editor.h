@@ -21,11 +21,11 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 
 #define RANGE_EDITOR_TYPE (range_editor_get_type ())
-G_DECLARE_FINAL_TYPE (RangeEditor, range_editor, RANGE, EDITOR, GtkWidget)
+G_DECLARE_FINAL_TYPE (RangeEditor, range_editor, RANGE, EDITOR, SitWidget)
 
 
 RangeEditor * range_editor_new (void);

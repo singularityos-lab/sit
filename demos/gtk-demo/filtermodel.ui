@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkListStore" id="liststore1">
+  <object class="SitListStore" id="liststore1">
     <columns>
       <column type="gint"/>
       <column type="gint"/>
@@ -20,16 +20,16 @@
       </row>
     </data>
   </object>
-  <object class="GtkAdjustment" id="adj">
+  <object class="SitAdjustment" id="adj">
     <property name="lower">5</property>
     <property name="upper">50</property>
     <property name="step-increment">1</property>
     <property name="page-increment">5</property>
   </object>
-  <object class="GtkWindow" id="window1">
+  <object class="SitWindow" id="window1">
     <property name="title" translatable="yes">Filter Model</property>
     <property name="child">
-      <object class="GtkGrid" id="grid1">
+      <object class="SitGrid" id="grid1">
         <property name="margin-start">10</property>
         <property name="margin-end">10</property>
         <property name="margin-top">10</property>
@@ -38,7 +38,7 @@
         <property name="column-spacing">10</property>
         <property name="column-homogeneous">1</property>
         <child>
-          <object class="GtkLabel" id="label1">
+          <object class="SitLabel" id="label1">
             <property name="label" translatable="yes">Original</property>
             <property name="xalign">0</property>
             <property name="attributes">0 -1 weight bold</property>
@@ -49,17 +49,17 @@
           </object>
         </child>
         <child>
-          <object class="GtkTreeView" id="treeview1">
+          <object class="SitTreeView" id="treeview1">
             <property name="model">liststore1</property>
             <property name="headers-clickable">0</property>
             <child internal-child="selection">
-              <object class="GtkTreeSelection" id="treeview-selection1"/>
+              <object class="SitTreeSelection" id="treeview-selection1"/>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn1">
+              <object class="SitTreeViewColumn" id="treeviewcolumn1">
                 <property name="title" translatable="yes">Width</property>
                 <child>
-                  <object class="GtkCellRendererSpin" id="cellrenderertext1">
+                  <object class="SitCellRendererSpin" id="cellrenderertext1">
                     <property name="editable">1</property>
                     <property name="adjustment">adj</property>
                   </object>
@@ -67,10 +67,10 @@
               </object>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn2">
+              <object class="SitTreeViewColumn" id="treeviewcolumn2">
                 <property name="title" translatable="yes">Height</property>
                 <child>
-                  <object class="GtkCellRendererSpin" id="cellrenderertext2">
+                  <object class="SitCellRendererSpin" id="cellrenderertext2">
                     <property name="editable">1</property>
                     <property name="adjustment">adj</property>
                   </object>
@@ -84,41 +84,41 @@
           </object>
         </child>
         <child>
-          <object class="GtkTreeView" id="treeview2">
+          <object class="SitTreeView" id="treeview2">
             <property name="headers-clickable">0</property>
             <property name="search-column">0</property>
             <child internal-child="selection">
-              <object class="GtkTreeSelection" id="treeview-selection3"/>
+              <object class="SitTreeSelection" id="treeview-selection3"/>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn3">
+              <object class="SitTreeViewColumn" id="treeviewcolumn3">
                 <property name="title" translatable="yes">Width</property>
                 <child>
-                  <object class="GtkCellRendererText" id="cellrenderertext3"/>
+                  <object class="SitCellRendererText" id="cellrenderertext3"/>
                 </child>
               </object>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn4">
+              <object class="SitTreeViewColumn" id="treeviewcolumn4">
                 <property name="title" translatable="yes">Height</property>
                 <child>
-                  <object class="GtkCellRendererText" id="cellrenderertext4"/>
+                  <object class="SitCellRendererText" id="cellrenderertext4"/>
                 </child>
               </object>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn5">
+              <object class="SitTreeViewColumn" id="treeviewcolumn5">
                 <property name="title" translatable="yes">Area</property>
                 <child>
-                  <object class="GtkCellRendererText" id="cellrenderertext5"/>
+                  <object class="SitCellRendererText" id="cellrenderertext5"/>
                 </child>
               </object>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn6">
+              <object class="SitTreeViewColumn" id="treeviewcolumn6">
                 <property name="title" translatable="yes">Square</property>
                 <child>
-                  <object class="GtkCellRendererPixbuf" id="cellrendererpixbuf1">
+                  <object class="SitCellRendererPixbuf" id="cellrendererpixbuf1">
                     <property name="icon-name">object-select-symbolic</property>
                   </object>
                 </child>
@@ -131,7 +131,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="label2">
+          <object class="SitLabel" id="label2">
             <property name="label" translatable="yes">Computed Columns</property>
             <property name="xalign">0</property>
             <property name="attributes">0 -1 weight bold</property>
@@ -142,7 +142,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkLabel" id="label3">
+          <object class="SitLabel" id="label3">
             <property name="label" translatable="yes">Filtered</property>
             <property name="xalign">0</property>
             <property name="attributes">0 -1 weight bold</property>
@@ -153,25 +153,25 @@
           </object>
         </child>
         <child>
-          <object class="GtkTreeView" id="treeview3">
+          <object class="SitTreeView" id="treeview3">
             <property name="headers-clickable">0</property>
             <property name="search-column">0</property>
             <child internal-child="selection">
-              <object class="GtkTreeSelection" id="treeview-selection5"/>
+              <object class="SitTreeSelection" id="treeview-selection5"/>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn7">
+              <object class="SitTreeViewColumn" id="treeviewcolumn7">
                 <property name="title" translatable="yes">Width</property>
                 <child>
-                  <object class="GtkCellRendererText" id="cellrenderertext6"/>
+                  <object class="SitCellRendererText" id="cellrenderertext6"/>
                 </child>
               </object>
             </child>
             <child>
-              <object class="GtkTreeViewColumn" id="treeviewcolumn8">
+              <object class="SitTreeViewColumn" id="treeviewcolumn8">
                 <property name="title" translatable="yes">Height</property>
                 <child>
-                  <object class="GtkCellRendererText" id="cellrenderertext7"/>
+                  <object class="SitCellRendererText" id="cellrenderertext7"/>
                 </child>
               </object>
             </child>

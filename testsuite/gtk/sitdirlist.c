@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <glib/gstdio.h>
 #include <stdio.h>
 
@@ -19,12 +19,12 @@ make_files (const char *dir,
 }
 
 static gint64
-wait_loaded (GtkDirectoryList *list)
+wait_loaded (SitDirectoryList *list)
 {
   gint64 deadline = g_get_monotonic_time () + 30 * G_TIME_SPAN_SECOND;
   gint64 longest = 0;
 
-  while (gtk_directory_list_is_loading (list))
+  while (sit_directory_list_is_loading (list))
     {
       gint64 start = g_get_monotonic_time ();
 
@@ -51,18 +51,18 @@ test_large (void)
 {
   char *dir = g_build_filename (root, "large", NULL);
   GFile *file = g_file_new_for_path (dir);
-  GtkDirectoryList *list;
+  SitDirectoryList *list;
   GHashTable *seen = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   guint changes = 0, n;
   gint64 start, longest;
 
   make_files (dir, 20000);
-  list = gtk_directory_list_new ("standard::name,standard::size", NULL);
-  gtk_directory_list_set_monitored (list, FALSE);
+  list = sit_directory_list_new ("standard::name,standard::size", NULL);
+  sit_directory_list_set_monitored (list, FALSE);
   g_signal_connect (list, "items-changed", G_CALLBACK (count_changes), &changes);
 
   start = g_get_monotonic_time ();
-  gtk_directory_list_set_file (list, file);
+  sit_directory_list_set_file (list, file);
   longest = wait_loaded (list);
   start = g_get_monotonic_time () - start;
 
@@ -78,7 +78,7 @@ test_large (void)
       g_object_unref (info);
     }
   g_assert_cmpuint (g_hash_table_size (seen), ==, 20000);
-  g_assert_null (gtk_directory_list_get_error (list));
+  g_assert_null (sit_directory_list_get_error (list));
 
   g_test_message ("20000 files in %.1f ms, %u items-changed, longest main loop step %.2f ms",
                   start / 1000.0, changes, longest / 1000.0);
@@ -100,14 +100,14 @@ test_restart_and_dispose (void)
   make_files (other, 10);
   for (guint round = 0; round < 10; round++)
     {
-      GtkDirectoryList *list = gtk_directory_list_new ("standard::name", file);
+      SitDirectoryList *list = sit_directory_list_new ("standard::name", file);
 
-      gtk_directory_list_set_monitored (list, FALSE);
+      sit_directory_list_set_monitored (list, FALSE);
       for (guint i = 0; i < round; i++)
         g_main_context_iteration (NULL, FALSE);
       if (round % 2)
         {
-          gtk_directory_list_set_file (list, small);
+          sit_directory_list_set_file (list, small);
           wait_loaded (list);
           g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (list)), ==, 10);
         }
@@ -128,11 +128,11 @@ test_error (void)
 {
   char *dir = g_build_filename (root, "missing", NULL);
   GFile *file = g_file_new_for_path (dir);
-  GtkDirectoryList *list = gtk_directory_list_new ("standard::name", file);
+  SitDirectoryList *list = sit_directory_list_new ("standard::name", file);
 
   wait_loaded (list);
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (list)), ==, 0);
-  g_assert_error (gtk_directory_list_get_error (list), G_IO_ERROR, G_IO_ERROR_NOT_FOUND);
+  g_assert_error (sit_directory_list_get_error (list), G_IO_ERROR, G_IO_ERROR_NOT_FOUND);
 
   g_object_unref (list);
   g_object_unref (file);
@@ -216,7 +216,7 @@ test_monitor (void)
   char *dir = g_build_filename (root, "watched", NULL);
   char *path = g_build_filename (dir, "new.txt", NULL);
   GFile *file = g_file_new_for_path (dir);
-  GtkDirectoryList *list;
+  SitDirectoryList *list;
 
   make_files (dir, 300);
   if (!monitors_work (dir))
@@ -227,7 +227,7 @@ test_monitor (void)
       g_free (dir);
       return;
     }
-  list = gtk_directory_list_new ("standard::name", file);
+  list = sit_directory_list_new ("standard::name", file);
   wait_loaded (list);
   g_assert_cmpuint (g_list_model_get_n_items (G_LIST_MODEL (list)), ==, 300);
 
@@ -273,7 +273,7 @@ main (int argc, char *argv[])
   char *cwd;
   int result;
 
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   cwd = g_get_current_dir ();
   root = g_build_filename (cwd, "sitdirlist-XXXXXX", NULL);

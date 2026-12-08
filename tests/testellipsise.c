@@ -22,34 +22,34 @@
  * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 static void
-combo_changed_cb (GtkWidget *combo,
+combo_changed_cb (SitWidget *combo,
 		  gpointer   data)
 {
-  GtkWidget *label = GTK_WIDGET (data);
+  SitWidget *label = SIT_WIDGET (data);
   int active;
 
-  active = gtk_combo_box_get_active (GTK_COMBO_BOX (combo));
-  gtk_label_set_ellipsize (GTK_LABEL (label), (PangoEllipsizeMode)active);
+  active = sit_combo_box_get_active (SIT_COMBO_BOX (combo));
+  sit_label_set_ellipsize (SIT_LABEL (label), (PangoEllipsizeMode)active);
 }
 
 static void
-overlay_draw (GtkDrawingArea *da,
+overlay_draw (SitDrawingArea *da,
               cairo_t        *cr,
               int             width,
               int             height,
               gpointer        data)
 {
-  GtkWidget *widget = GTK_WIDGET (da);
+  SitWidget *widget = SIT_WIDGET (da);
   PangoLayout *layout;
   const double dashes[] = { 6, 18 };
-  GtkAllocation label_allocation;
-  GtkRequisition minimum_size, natural_size;
-  GtkWidget *label = data;
+  SitAllocation label_allocation;
+  SitRequisition minimum_size, natural_size;
+  SitWidget *label = data;
   double x, y;
 
   cairo_translate (cr, -0.5, -0.5);
@@ -59,10 +59,10 @@ overlay_draw (GtkDrawingArea *da,
   cairo_rectangle (cr, 0, 0, width, height);
   cairo_fill (cr);
 
-  gtk_widget_translate_coordinates (label, widget, 0, 0, &x, &y);
-  layout = gtk_widget_create_pango_layout (widget, "");
+  sit_widget_translate_coordinates (label, widget, 0, 0, &x, &y);
+  layout = sit_widget_create_pango_layout (widget, "");
 
-  gtk_widget_get_preferred_size (label, &minimum_size, &natural_size); 
+  sit_widget_get_preferred_size (label, &minimum_size, &natural_size); 
 
   pango_layout_set_markup (layout,
     "<span color='#c33'>\342\227\217 requisition</span>\n"
@@ -72,7 +72,7 @@ overlay_draw (GtkDrawingArea *da,
   pango_cairo_show_layout (cr, layout);
   g_object_unref (layout);
 
-  gtk_widget_get_allocation (label, &label_allocation);
+  sit_widget_get_allocation (label, &label_allocation);
 
   cairo_rectangle (cr,
                    x + 0.5 * (label_allocation.width - minimum_size.width),
@@ -97,7 +97,7 @@ overlay_draw (GtkDrawingArea *da,
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -110,50 +110,50 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *vbox, *label;
-  GtkWidget *combo, *scale, *overlay, *da;
+  SitWidget *window, *vbox, *label;
+  SitWidget *combo, *scale, *overlay, *da;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 400, 300);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 400, 300);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
 
-  combo = gtk_combo_box_text_new ();
-  scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL,
+  combo = sit_combo_box_text_new ();
+  scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL,
                                     0, 360, 1);
-  label = gtk_label_new ("This label may be ellipsized\nto make it fit.");
+  label = sit_label_new ("This label may be ellipsized\nto make it fit.");
 
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "NONE");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "START");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "MIDDLE");
-  gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "END");
-  gtk_combo_box_set_active (GTK_COMBO_BOX (combo), 0);
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "NONE");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "START");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "MIDDLE");
+  sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "END");
+  sit_combo_box_set_active (SIT_COMBO_BOX (combo), 0);
 
-  gtk_widget_set_halign (label, GTK_ALIGN_CENTER);
-  gtk_widget_set_valign (label, GTK_ALIGN_CENTER);
+  sit_widget_set_halign (label, SIT_ALIGN_CENTER);
+  sit_widget_set_valign (label, SIT_ALIGN_CENTER);
 
-  da = gtk_drawing_area_new ();
-  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (da), overlay_draw, label, NULL);
+  da = sit_drawing_area_new ();
+  sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (da), overlay_draw, label, NULL);
 
-  overlay = gtk_overlay_new ();
-  gtk_overlay_set_child (GTK_OVERLAY (overlay), da);
-  gtk_widget_set_vexpand (overlay, TRUE);
-  gtk_overlay_add_overlay (GTK_OVERLAY (overlay), label);
+  overlay = sit_overlay_new ();
+  sit_overlay_set_child (SIT_OVERLAY (overlay), da);
+  sit_widget_set_vexpand (overlay, TRUE);
+  sit_overlay_add_overlay (SIT_OVERLAY (overlay), label);
 
-  gtk_box_append (GTK_BOX (vbox), combo);
-  gtk_box_append (GTK_BOX (vbox), scale);
-  gtk_box_append (GTK_BOX (vbox), overlay);
+  sit_box_append (SIT_BOX (vbox), combo);
+  sit_box_append (SIT_BOX (vbox), scale);
+  sit_box_append (SIT_BOX (vbox), overlay);
 
   g_object_set_data (G_OBJECT (label), "combo", combo);
 
   g_signal_connect (combo, "changed", G_CALLBACK (combo_changed_cb), label);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

@@ -1,31 +1,31 @@
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
-#define GTK_TYPE_SHADERTOY      (gtk_shadertoy_get_type ())
-#define GTK_SHADERTOY(inst)     (G_TYPE_CHECK_INSTANCE_CAST ((inst), \
-                                 GTK_TYPE_SHADERTOY,                 \
-                                 GtkShadertoy))
-#define GTK_IS_SHADERTOY(inst)  (G_TYPE_CHECK_INSTANCE_TYPE ((inst), \
-                                 GTK_TYPE_SHADERTOY))
+#define SIT_TYPE_SHADERTOY      (sit_shadertoy_get_type ())
+#define SIT_SHADERTOY(inst)     (G_TYPE_CHECK_INSTANCE_CAST ((inst), \
+                                 SIT_TYPE_SHADERTOY,                 \
+                                 SitShadertoy))
+#define SIT_IS_SHADERTOY(inst)  (G_TYPE_CHECK_INSTANCE_TYPE ((inst), \
+                                 SIT_TYPE_SHADERTOY))
 
-typedef struct _GtkShadertoy GtkShadertoy;
-typedef struct _GtkShadertoyClass GtkShadertoyClass;
+typedef struct _SitShadertoy SitShadertoy;
+typedef struct _SitShadertoyClass SitShadertoyClass;
 
-struct _GtkShadertoy {
-  GtkGLArea parent;
+struct _SitShadertoy {
+  SitGLArea parent;
 };
 
-struct _GtkShadertoyClass {
-  GtkGLAreaClass parent_class;
+struct _SitShadertoyClass {
+  SitGLAreaClass parent_class;
 };
 
-GType       gtk_shadertoy_get_type         (void) G_GNUC_CONST;
-GtkWidget  *gtk_shadertoy_new              (void);
-const char *gtk_shadertoy_get_image_shader (GtkShadertoy *shadertoy);
-void        gtk_shadertoy_set_image_shader (GtkShadertoy *shadertoy,
+GType       sit_shadertoy_get_type         (void) G_GNUC_CONST;
+SitWidget  *sit_shadertoy_new              (void);
+const char *sit_shadertoy_get_image_shader (SitShadertoy *shadertoy);
+void        sit_shadertoy_set_image_shader (SitShadertoy *shadertoy,
                                             const char   *shader);
 
 G_END_DECLS

@@ -2,17 +2,17 @@
 
 struct _NodeWidget
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GskRenderNode *node;
 };
 
 struct _NodeWidgetClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (NodeWidget, node_widget, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (NodeWidget, node_widget, SIT_TYPE_WIDGET)
 
 static void
 node_widget_init (NodeWidget *self)
@@ -30,26 +30,26 @@ node_widget_dispose (GObject *object)
 }
 
 static void
-node_widget_snapshot (GtkWidget   *widget,
-                      GtkSnapshot *snapshot)
+node_widget_snapshot (SitWidget   *widget,
+                      SitSnapshot *snapshot)
 {
   NodeWidget *self = NODE_WIDGET (widget);
 
-  gtk_snapshot_append_node (snapshot, self->node);
+  sit_snapshot_append_node (snapshot, self->node);
 }
 
 static void
 node_widget_class_init (NodeWidgetClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = node_widget_dispose;
 
   widget_class->snapshot = node_widget_snapshot;
 }
 
-GtkWidget *
+SitWidget *
 node_widget_new (const char *resource)
 {
   NodeWidget *self;
@@ -72,5 +72,5 @@ node_widget_new (const char *resource)
   gsk_transform_unref (transform);
   gsk_render_node_unref (node);
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }

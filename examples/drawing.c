@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 /* Surface to store current scribbles */
 static cairo_surface_t *surface = NULL;
@@ -18,7 +18,7 @@ clear_surface (void)
 
 /* Create a new surface of the appropriate size to store our scribbles */
 static void
-resize_cb (GtkWidget *widget,
+resize_cb (SitWidget *widget,
            int        width,
            int        height,
            gpointer   data)
@@ -29,11 +29,11 @@ resize_cb (GtkWidget *widget,
       surface = NULL;
     }
 
-  if (gtk_native_get_surface (gtk_widget_get_native (widget)))
+  if (sit_native_get_surface (sit_widget_get_native (widget)))
     {
       surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
-                                            gtk_widget_get_width (widget),
-                                            gtk_widget_get_height (widget));
+                                            sit_widget_get_width (widget),
+                                            sit_widget_get_height (widget));
 
       /* Initialize the surface to white */
       clear_surface ();
@@ -45,7 +45,7 @@ resize_cb (GtkWidget *widget,
  * clipped to only draw the exposed areas of the widget
  */
 static void
-draw_cb (GtkDrawingArea *drawing_area,
+draw_cb (SitDrawingArea *drawing_area,
          cairo_t        *cr,
          int             width,
          int             height,
@@ -57,7 +57,7 @@ draw_cb (GtkDrawingArea *drawing_area,
 
 /* Draw a rectangle on the surface at the given position */
 static void
-draw_brush (GtkWidget *widget,
+draw_brush (SitWidget *widget,
             double     x,
             double     y)
 {
@@ -72,17 +72,17 @@ draw_brush (GtkWidget *widget,
   cairo_destroy (cr);
 
   /* Now invalidate the drawing area. */
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 }
 
 static double start_x;
 static double start_y;
 
 static void
-drag_begin (GtkGestureDrag *gesture,
+drag_begin (SitGestureDrag *gesture,
             double          x,
             double          y,
-            GtkWidget      *area)
+            SitWidget      *area)
 {
   start_x = x;
   start_y = y;
@@ -91,32 +91,32 @@ drag_begin (GtkGestureDrag *gesture,
 }
 
 static void
-drag_update (GtkGestureDrag *gesture,
+drag_update (SitGestureDrag *gesture,
              double          x,
              double          y,
-             GtkWidget      *area)
+             SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
 
 static void
-drag_end (GtkGestureDrag *gesture,
+drag_end (SitGestureDrag *gesture,
           double          x,
           double          y,
-          GtkWidget      *area)
+          SitWidget      *area)
 {
   draw_brush (area, start_x + x, start_y + y);
 }
 
 static void
-pressed (GtkGestureClick *gesture,
+pressed (SitGestureClick *gesture,
          int              n_press,
          double           x,
          double           y,
-         GtkWidget       *area)
+         SitWidget       *area)
 {
   clear_surface ();
-  gtk_widget_queue_draw (area);
+  sit_widget_queue_draw (area);
 }
 
 static void
@@ -127,53 +127,53 @@ close_window (void)
 }
 
 static void
-activate (GtkApplication *app,
+activate (SitApplication *app,
           gpointer        user_data)
 {
-  GtkWidget *window;
-  GtkWidget *drawing_area;
-  GtkGesture *drag;
-  GtkGesture *press;
+  SitWidget *window;
+  SitWidget *drawing_area;
+  SitGesture *drag;
+  SitGesture *press;
 
-  window = gtk_application_window_new (app);
-  gtk_window_set_title (GTK_WINDOW (window), "Drawing Area");
+  window = sit_application_window_new (app);
+  sit_window_set_title (SIT_WINDOW (window), "Drawing Area");
 
   g_signal_connect (window, "destroy", G_CALLBACK (close_window), NULL);
 
-  drawing_area = gtk_drawing_area_new ();
+  drawing_area = sit_drawing_area_new ();
   /* set a minimum size */
-  gtk_widget_set_size_request (drawing_area, 100, 100);
+  sit_widget_set_size_request (drawing_area, 100, 100);
 
-  gtk_window_set_child (GTK_WINDOW (window), drawing_area);
+  sit_window_set_child (SIT_WINDOW (window), drawing_area);
 
-  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (drawing_area), draw_cb, NULL, NULL);
+  sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (drawing_area), draw_cb, NULL, NULL);
 
   g_signal_connect_after (drawing_area, "resize", G_CALLBACK (resize_cb), NULL);
 
-  drag = gtk_gesture_drag_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (drag), GDK_BUTTON_PRIMARY);
-  gtk_widget_add_controller (drawing_area, GTK_EVENT_CONTROLLER (drag));
+  drag = sit_gesture_drag_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (drag), GDK_BUTTON_PRIMARY);
+  sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (drag));
   g_signal_connect (drag, "drag-begin", G_CALLBACK (drag_begin), drawing_area);
   g_signal_connect (drag, "drag-update", G_CALLBACK (drag_update), drawing_area);
   g_signal_connect (drag, "drag-end", G_CALLBACK (drag_end), drawing_area);
 
-  press = gtk_gesture_click_new ();
-  gtk_gesture_single_set_button (GTK_GESTURE_SINGLE (press), GDK_BUTTON_SECONDARY);
-  gtk_widget_add_controller (drawing_area, GTK_EVENT_CONTROLLER (press));
+  press = sit_gesture_click_new ();
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (press), GDK_BUTTON_SECONDARY);
+  sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (press));
 
   g_signal_connect (press, "pressed", G_CALLBACK (pressed), drawing_area);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 int
 main (int    argc,
       char **argv)
 {
-  GtkApplication *app;
+  SitApplication *app;
   int status;
 
-  app = gtk_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);

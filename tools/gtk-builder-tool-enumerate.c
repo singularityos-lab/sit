@@ -26,16 +26,16 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 #include "fake-scope.h"
 
 static const char *
 object_get_id (GObject *object)
 {
-  if (GTK_IS_BUILDABLE (object))
-    return gtk_buildable_get_buildable_id (GTK_BUILDABLE (object));
+  if (SIT_IS_BUILDABLE (object))
+    return sit_buildable_get_buildable_id (SIT_BUILDABLE (object));
   else
     return g_object_get_data (object, "gtk-builder-id");
 }
@@ -44,7 +44,7 @@ void
 do_enumerate (int *argc, const char ***argv)
 {
   FakeScope *scope;
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   int ret;
   GSList *list, *l;
@@ -84,11 +84,11 @@ do_enumerate (int *argc, const char ***argv)
       exit (1);
     }
 
-  builder = gtk_builder_new ();
+  builder = sit_builder_new ();
   scope = fake_scope_new ();
-  gtk_builder_set_scope (builder, GTK_BUILDER_SCOPE (scope));
+  sit_builder_set_scope (builder, SIT_BUILDER_SCOPE (scope));
 
-  ret = gtk_builder_add_from_file (builder, filenames[0], &error);
+  ret = sit_builder_add_from_file (builder, filenames[0], &error);
 
   if (ret == 0)
     {
@@ -99,7 +99,7 @@ do_enumerate (int *argc, const char ***argv)
   if (callbacks)
     g_print ("Objects:\n");
 
-  list = gtk_builder_get_objects (builder);
+  list = sit_builder_get_objects (builder);
   for (l = list; l; l = l->next)
     {
       GObject *object = l->data;

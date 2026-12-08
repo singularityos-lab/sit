@@ -1,4 +1,4 @@
-/* GtkRBTree tests.
+/* SitRBTree tests.
  *
  * Copyright (C) 2011, Red Hat, Inc.
  * Authors: Benjamin Otte <otte@gnome.org>
@@ -19,9 +19,9 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#include "gtk/gtkrbtreeprivate.h"
+#include "sit/sitrbtreeprivate.h"
 
 typedef struct _Node Node;
 typedef struct _Aug Aug;
@@ -35,7 +35,7 @@ struct _Aug {
 };
 
 static void
-augment (GtkRbTree *tree,
+augment (SitRbTree *tree,
          gpointer   _aug,
          gpointer   _node,
          gpointer   left,
@@ -47,33 +47,33 @@ augment (GtkRbTree *tree,
 
   if (left)
     {
-      Aug *left_aug = gtk_rb_tree_get_augment (tree, left);
+      Aug *left_aug = sit_rb_tree_get_augment (tree, left);
 
       aug->n_items += left_aug->n_items;
     }
 
   if (right)
     {
-      Aug *right_aug = gtk_rb_tree_get_augment (tree, right);
+      Aug *right_aug = sit_rb_tree_get_augment (tree, right);
 
       aug->n_items += right_aug->n_items;
     }
 }
 
 static Node *
-get (GtkRbTree *tree,
+get (SitRbTree *tree,
      guint      pos)
 {
   Node *node, *tmp;
 
-  node = gtk_rb_tree_get_root (tree);
+  node = sit_rb_tree_get_root (tree);
 
   while (node)
     {
-      tmp = gtk_rb_tree_node_get_left (node);
+      tmp = sit_rb_tree_node_get_left (node);
       if (tmp)
         {
-          Aug *aug = gtk_rb_tree_get_augment (tree, tmp);
+          Aug *aug = sit_rb_tree_get_augment (tree, tmp);
           if (pos < aug->n_items)
             {
               node = tmp;
@@ -86,33 +86,33 @@ get (GtkRbTree *tree,
         break;
       pos--;
 
-      node = gtk_rb_tree_node_get_right (node);
+      node = sit_rb_tree_node_get_right (node);
     }
 
   return node;
 }
 
 static void
-add (GtkRbTree *tree,
+add (SitRbTree *tree,
      guint      pos)
 {
   Node *node = get (tree, pos);
 
-  gtk_rb_tree_insert_before (tree, node);
+  sit_rb_tree_insert_before (tree, node);
 }
 
 static void
-delete (GtkRbTree *tree,
+delete (SitRbTree *tree,
         guint      pos)
 {
   Node *node = get (tree, pos);
 
-  gtk_rb_tree_remove (tree, node);
+  sit_rb_tree_remove (tree, node);
 }
 
 #if 0
 static guint
-print_node (GtkRbTree  *tree,
+print_node (SitRbTree  *tree,
             Node       *node,
             guint       depth,
             const char *prefix,
@@ -120,12 +120,12 @@ print_node (GtkRbTree  *tree,
 {
   Node *child;
 
-  child = gtk_rb_tree_node_get_left (node);
+  child = sit_rb_tree_node_get_left (node);
   if (child)
     n = print_node (tree, child, depth + 1, "/", n);
   g_print ("%*s %u\n", 2 * depth, prefix, n);
   n++;
-  child = gtk_rb_tree_node_get_right (node);
+  child = sit_rb_tree_node_get_right (node);
   if (child)
     n = print_node (tree, child, depth + 1, "\\", n);
 
@@ -133,19 +133,19 @@ print_node (GtkRbTree  *tree,
 }
 
 static void
-print (GtkRbTree *tree)
+print (SitRbTree *tree)
 {
-  print_node (tree, gtk_rb_tree_get_root (tree), 0, "", 0);
+  print_node (tree, sit_rb_tree_get_root (tree), 0, "", 0);
 }
 #endif
 
 static void
 test_crash (void)
 {
-  GtkRbTree *tree;
+  SitRbTree *tree;
   guint i;
 
-  tree = gtk_rb_tree_new (Node, Aug, augment, NULL, NULL);
+  tree = sit_rb_tree_new (Node, Aug, augment, NULL, NULL);
 
   for (i = 0; i < 300; i++)
     add (tree, i);
@@ -272,21 +272,21 @@ test_crash (void)
   //print (tree);
   delete (tree, 102);
 
-  gtk_rb_tree_unref (tree);
+  sit_rb_tree_unref (tree);
 }
 
 static void
 test_crash2 (void)
 {
-  GtkRbTree *tree;
+  SitRbTree *tree;
 
-  tree = gtk_rb_tree_new (Node, Aug, augment, NULL, NULL);
+  tree = sit_rb_tree_new (Node, Aug, augment, NULL, NULL);
 
   add (tree, 0);
   add (tree, 0);
   add (tree, 1);
 
-  gtk_rb_tree_unref (tree);
+  sit_rb_tree_unref (tree);
 }
 
 int

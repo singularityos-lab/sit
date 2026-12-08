@@ -340,7 +340,7 @@ gdk_win32_display_init_monitors (GdkWin32Display *win32_display)
  * change. Custom cursors constructed with [ctor@Gdk.Cursor.new_from_texture]
  * will have to be handled by the application (GTK applications can
  * learn about cursor theme changes by listening for change notification
- * for the corresponding `GtkSetting`).
+ * for the corresponding `SitSetting`).
  */
 void
 gdk_win32_display_set_cursor_theme (GdkDisplay  *display,

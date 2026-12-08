@@ -1,9 +1,9 @@
-#include <gtk/gtk.h>
-#define GTK_COMPILATION
-#include "gtk/gtkplacesviewprivate.h"
+#include <sit/sit.h>
+#define SIT_COMPILATION
+#include "sit/sitplacesviewprivate.h"
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -16,19 +16,19 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *win;
-  GtkWidget *view;
+  SitWidget *win;
+  SitWidget *view;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  win = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (win), 400, 600);
+  win = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (win), 400, 600);
 
-  view = gtk_places_view_new ();
+  view = sit_places_view_new ();
 
-  gtk_window_set_child (GTK_WINDOW (win), view);
-  gtk_window_present (GTK_WINDOW (win));
+  sit_window_set_child (SIT_WINDOW (win), view);
+  sit_window_present (SIT_WINDOW (win));
 
   g_signal_connect (win, "destroy", G_CALLBACK (quit_cb), &done);
 

@@ -1,10 +1,10 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <locale.h>
 
 #include <glib/gstdio.h>
 
-#include "../gtk/gtkcomposetable.h"
-#include "../gtk/gtkimcontextsimpleseqs.h"
+#include "../sit/sitcomposetable.h"
+#include "../sit/sitimcontextsimpleseqs.h"
 #include "testsuite/testutils.h"
 
 static void
@@ -60,7 +60,7 @@ print_sequence (gunichar   *sequence,
 }
 
 static char *
-gtk_compose_table_print (GtkComposeTable *table)
+sit_compose_table_print (SitComposeTable *table)
 {
   GString *str;
 
@@ -73,7 +73,7 @@ gtk_compose_table_print (GtkComposeTable *table)
                           table->data_size,
                           table->n_chars);
 
-  gtk_compose_table_foreach (table, print_sequence, str);
+  sit_compose_table_foreach (table, print_sequence, str);
 
   return g_string_free (str, FALSE);
 }
@@ -81,11 +81,11 @@ gtk_compose_table_print (GtkComposeTable *table)
 static void
 generate_output (const char *file)
 {
-  GtkComposeTable *table;
+  SitComposeTable *table;
   char *output;
 
-  table = gtk_compose_table_parse (file, NULL);
-  output = gtk_compose_table_print (table);
+  table = sit_compose_table_parse (file, NULL);
+  output = sit_compose_table_print (table);
 
   g_print ("%s", output);
 }
@@ -94,7 +94,7 @@ static void
 compose_table_compare (gconstpointer data)
 {
   const char *basename = data;
-  GtkComposeTable *table;
+  SitComposeTable *table;
   char *file;
   char *expected;
   char *output;
@@ -104,9 +104,9 @@ compose_table_compare (gconstpointer data)
   file = g_test_build_filename (G_TEST_DIST, "compose", basename, NULL);
   expected = g_strconcat (file, ".expected", NULL);
 
-  table = gtk_compose_table_parse (file, NULL);
+  table = sit_compose_table_parse (file, NULL);
   g_assert_nonnull (table);
-  output = gtk_compose_table_print (table);
+  output = sit_compose_table_print (table);
 
   diff = diff_string_with_file (expected, output, -1, &error);
   g_assert_no_error (error);
@@ -128,11 +128,11 @@ compose_table_cycle (void)
   if (g_test_subprocess ())
     {
       char *file;
-      GtkComposeTable *table;
+      SitComposeTable *table;
 
       file = g_test_build_filename (G_TEST_DIST, "compose", "cycle", NULL);
 
-      table = gtk_compose_table_parse (file, NULL);
+      table = sit_compose_table_parse (file, NULL);
       g_assert_nonnull (table);
       g_free (file);
 
@@ -150,11 +150,11 @@ compose_table_nofile (void)
   if (g_test_subprocess ())
     {
       char *file;
-      GtkComposeTable *table;
+      SitComposeTable *table;
 
       file = g_build_filename (g_test_get_dir (G_TEST_DIST), "compose", "nofile", NULL);
 
-      table = gtk_compose_table_parse (file, NULL);
+      table = sit_compose_table_parse (file, NULL);
       g_assert_nonnull (table);
       g_free (file);
 
@@ -170,7 +170,7 @@ compose_table_nofile (void)
 static void
 compose_table_match (void)
 {
-  GtkComposeTable *table;
+  SitComposeTable *table;
   char *file;
   guint buffer[8] = { 0, };
   gboolean finish, match, ret;
@@ -180,11 +180,11 @@ compose_table_match (void)
 
   file = g_build_filename (g_test_get_dir (G_TEST_DIST), "compose", "match", NULL);
 
-  table = gtk_compose_table_parse (file, NULL);
+  table = sit_compose_table_parse (file, NULL);
 
   buffer[0] = GDK_KEY_Multi_key;
   buffer[1] = 0;
-  ret = gtk_compose_table_check (table, buffer, 1, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 1, &finish, &match, output);
   g_assert_true (ret);
   g_assert_false (finish);
   g_assert_false (match);
@@ -192,7 +192,7 @@ compose_table_match (void)
 
   buffer[0] = GDK_KEY_a;
   buffer[1] = 0;
-  ret = gtk_compose_table_check (table, buffer, 1, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 1, &finish, &match, output);
   g_assert_false (ret);
   g_assert_false (finish);
   g_assert_false (match);
@@ -201,7 +201,7 @@ compose_table_match (void)
   buffer[0] = GDK_KEY_Multi_key;
   buffer[1] = GDK_KEY_s;
   buffer[2] = GDK_KEY_e;
-  ret = gtk_compose_table_check (table, buffer, 3, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 3, &finish, &match, output);
   g_assert_true (ret);
   g_assert_false (finish);
   g_assert_false (match);
@@ -211,7 +211,7 @@ compose_table_match (void)
   buffer[1] = GDK_KEY_s;
   buffer[2] = GDK_KEY_e;
   buffer[3] = GDK_KEY_q;
-  ret = gtk_compose_table_check (table, buffer, 4, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 4, &finish, &match, output);
   g_assert_true (ret);
   g_assert_false (finish);
   g_assert_true (match);
@@ -224,7 +224,7 @@ compose_table_match (void)
   buffer[2] = GDK_KEY_e;
   buffer[3] = GDK_KEY_q;
   buffer[4] = GDK_KEY_u;
-  ret = gtk_compose_table_check (table, buffer, 5, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 5, &finish, &match, output);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -237,7 +237,7 @@ compose_table_match (void)
   buffer[2] = GDK_KEY_o;
   buffer[3] = GDK_KEY_n;
   buffer[4] = GDK_KEY_g;
-  ret = gtk_compose_table_check (table, buffer, 5, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 5, &finish, &match, output);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -247,7 +247,7 @@ compose_table_match (void)
 
   buffer[0] = GDK_KEY_q;
   buffer[1] = 0;
-  ret = gtk_compose_table_check (table, buffer, 1, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 1, &finish, &match, output);
   g_assert_true (ret);
   g_assert_false (finish);
   g_assert_true (match);
@@ -258,7 +258,7 @@ compose_table_match (void)
   buffer[0] = 0xfdd7;
   buffer[1] = GDK_KEY_s;
   buffer[2] = 0;
-  ret = gtk_compose_table_check (table, buffer, 2, &finish, &match, output);
+  ret = sit_compose_table_check (table, buffer, 2, &finish, &match, output);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -268,13 +268,13 @@ compose_table_match (void)
   g_free (file);
 }
 
-extern const GtkComposeTable builtin_compose_table;
+extern const SitComposeTable builtin_compose_table;
 
 /* just check some random sequences */
 static void
 compose_table_match_builtin (void)
 {
-  const GtkComposeTable *table = &builtin_compose_table;
+  const SitComposeTable *table = &builtin_compose_table;
   guint buffer[8] = { 0, };
   gboolean finish, match, ret;
   GString *s;
@@ -284,7 +284,7 @@ compose_table_match_builtin (void)
 
   s = g_string_new ("");
 
-  ret = gtk_compose_table_check (table, buffer, 1, &finish, &match, s);
+  ret = sit_compose_table_check (table, buffer, 1, &finish, &match, s);
   g_assert_true (ret);
   g_assert_false (finish);
   g_assert_false (match);
@@ -295,7 +295,7 @@ compose_table_match_builtin (void)
   buffer[2] = GDK_KEY_c;
   buffer[3] = 0;
 
-  ret = gtk_compose_table_check (table, buffer, 3, &finish, &match, s);
+  ret = sit_compose_table_check (table, buffer, 3, &finish, &match, s);
   g_assert_false (ret);
   g_assert_false (finish);
   g_assert_false (match);
@@ -307,7 +307,7 @@ compose_table_match_builtin (void)
   buffer[3] = GDK_KEY_parenright;
   buffer[4] = 0;
 
-  ret = gtk_compose_table_check (table, buffer, 4, &finish, &match, s);
+  ret = sit_compose_table_check (table, buffer, 4, &finish, &match, s);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -319,7 +319,7 @@ compose_table_match_builtin (void)
 
   g_string_set_size (s, 0);
 
-  ret = gtk_compose_table_check (table, buffer, 2, &finish, &match, s);
+  ret = sit_compose_table_check (table, buffer, 2, &finish, &match, s);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -331,7 +331,7 @@ compose_table_match_builtin (void)
 
   g_string_set_size (s, 0);
 
-  ret = gtk_compose_table_check (table, buffer, 2, &finish, &match, s);
+  ret = sit_compose_table_check (table, buffer, 2, &finish, &match, s);
   g_assert_true (ret);
   g_assert_true (finish);
   g_assert_true (match);
@@ -352,21 +352,21 @@ match_algorithmic (void)
   buffer[0] = GDK_KEY_a;
   buffer[1] = GDK_KEY_b;
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_false (ret);
   g_assert_cmpstr (output->str, ==, "");
 
   buffer[0] = GDK_KEY_dead_abovering;
   buffer[1] = GDK_KEY_A;
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "Å");
 
   buffer[0] = GDK_KEY_A;
   buffer[1] = GDK_KEY_dead_abovering;
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_false (ret);
   g_assert_cmpstr (output->str, ==, "");
 
@@ -374,7 +374,7 @@ match_algorithmic (void)
   buffer[1] = GDK_KEY_dead_perispomeni;
   buffer[2] = GDK_KEY_Greek_alpha;
 
-  ret = gtk_check_algorithmically (buffer, 3, output);
+  ret = sit_check_algorithmically (buffer, 3, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "ᾶ\xcc\x94");
 
@@ -382,7 +382,7 @@ match_algorithmic (void)
   buffer[1] = GDK_KEY_dead_dasia;
   buffer[2] = GDK_KEY_Greek_alpha;
 
-  ret = gtk_check_algorithmically (buffer, 3, output);
+  ret = sit_check_algorithmically (buffer, 3, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "ἇ");
 
@@ -390,11 +390,11 @@ match_algorithmic (void)
   buffer[1] = GDK_KEY_dead_cedilla;
   buffer[2] = GDK_KEY_c;
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "");
 
-  ret = gtk_check_algorithmically (buffer, 3, output);
+  ret = sit_check_algorithmically (buffer, 3, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "ḉ");
 
@@ -402,43 +402,43 @@ match_algorithmic (void)
   buffer[1] = GDK_KEY_dead_acute;
   buffer[2] = GDK_KEY_c;
 
-  ret = gtk_check_algorithmically (buffer, 3, output);
+  ret = sit_check_algorithmically (buffer, 3, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "ḉ");
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
 
   buffer[0] = GDK_KEY_dead_acute;
   buffer[1] = GDK_KEY_dead_cedilla;
   buffer[2] = GDK_KEY_dead_grave;
 
-  ret = gtk_check_algorithmically (buffer, 3, output);
+  ret = sit_check_algorithmically (buffer, 3, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "");
 
   buffer[0] = GDK_KEY_dead_diaeresis;
   buffer[1] = GDK_KEY_a;
 
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "ä");
 
   buffer[0] = GDK_KEY_dead_a;
   buffer[1] = GDK_KEY_a;
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "aͣ");
 
   buffer[0] = GDK_KEY_dead_a;
   buffer[1] = GDK_KEY_a;
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "aͣ");
 
   buffer[0] = GDK_KEY_dead_schwa;
   buffer[1] = GDK_KEY_a;
-  ret = gtk_check_algorithmically (buffer, 2, output);
+  ret = sit_check_algorithmically (buffer, 2, output);
   g_assert_true (ret);
   g_assert_cmpstr (output->str, ==, "aᷪ");
 
@@ -451,11 +451,11 @@ compose_table_large (void)
   if (g_test_subprocess ())
     {
       char *file;
-      GtkComposeTable *table;
+      SitComposeTable *table;
 
       file = g_test_build_filename (G_TEST_DIST, "compose", "large", NULL);
 
-      table = gtk_compose_table_parse (file, NULL);
+      table = sit_compose_table_parse (file, NULL);
       g_assert_nonnull (table);
       g_free (file);
 
@@ -472,23 +472,23 @@ main (int argc, char *argv[])
 {
   if (argc == 3 && strcmp (argv[1], "--generate") == 0)
     {
-      gtk_disable_setlocale();
+      sit_disable_setlocale();
       setlocale (LC_ALL, "en_US.UTF-8");
 
-      gtk_init ();
+      sit_init ();
 
       /* Ensure that the builtin table is initialized */
-      GtkIMContext *ctx = gtk_im_context_simple_new ();
+      SitIMContext *ctx = sit_im_context_simple_new ();
       g_object_unref (ctx);
 
       generate_output (argv[2]);
       return 0;
     }
 
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   /* Ensure that the builtin table is initialized */
-  GtkIMContext *ctx = gtk_im_context_simple_new ();
+  SitIMContext *ctx = sit_im_context_simple_new ();
   g_object_unref (ctx);
 
   g_test_add_data_func ("/compose-table/basic", "basic", compose_table_compare);

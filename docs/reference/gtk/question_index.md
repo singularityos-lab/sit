@@ -48,8 +48,8 @@ the question you have, this list is a good place to start.
     state (explained in its documentation).
 
     In a widget tree, each container owns a reference to its children. The root
-    object (typically a `GtkWindow`) is owned by GTK. GTK will drop its reference
-    when you call [method@Gtk.Window.destroy].
+    object (typically a `SitWindow`) is owned by GTK. GTK will drop its reference
+    when you call [method@Sit.Window.destroy].
 
     For strings returned from functions, they will be declared "const" if they should
     not be freed. Non-const strings should be freed with `g_free()`. Arrays follow the
@@ -62,9 +62,9 @@ the question you have, this list is a good place to start.
 *  Why does my program leak memory, if I destroy a widget immediately
     after creating it?
 
-    If `GtkFoo` isn't a toplevel window, then
+    If `SitFoo` isn't a toplevel window, then
 
-        foo = gtk_foo_new ();
+        foo = sit_foo_new ();
         g_object_unref (foo);
 
     is a memory leak, because no one assumed the initial floating reference
@@ -75,7 +75,7 @@ the question you have, this list is a good place to start.
     To get this, you must acquire a reference to the widget and drop the
     floating reference (_ref and sink_ in `GObject` parlance) after creating it:
 
-        foo = gtk_foo_new ();
+        foo = sit_foo_new ();
         g_object_ref_sink (foo);
 
     When you immediately add a widget to a container, it takes care of assuming
@@ -85,7 +85,7 @@ the question you have, this list is a good place to start.
 *  How do I use GTK with threads?
 
     GTK requires that all GTK API calls are made from the same thread in which
-    the `GtkApplication` was created, or `gtk_init()` was called (the _main thread_).
+    the `SitApplication` was created, or `sit_init()` was called (the _main thread_).
 
     If you want to take advantage of multi-threading in a GTK application,
     it is usually best to send long-running tasks to worker threads, and feed
@@ -129,11 +129,11 @@ the question you have, this list is a good place to start.
         static void
         make_widgets (void)
         {
-          GtkWidget *label1;
-          GtkWidget *label2;
+          SitWidget *label1;
+          SitWidget *label2;
 
-          label1 = gtk_label_new (_("Another string to translate"));
-          label2 = gtk_label_new (_(global_variable));
+          label1 = sit_label_new (_("Another string to translate"));
+          label2 = sit_label_new (_(global_variable));
         ...
 
     Libraries using gettext should use dgettext() instead of gettext(),
@@ -263,23 +263,23 @@ the question you have, this list is a good place to start.
 *  How do I load an image or animation from a file?
 
     To load an image file straight into a display widget, use
-    [ctor@Gtk.Picture.new_for_file] or [ctor@Gtk.Picture.new_for_filename].
+    [ctor@Sit.Picture.new_for_file] or [ctor@Sit.Picture.new_for_filename].
     To load an image for another purpose, use [ctor@Gdk.Texture.new_from_file].
-    To load a video from a file, use [ctor@Gtk.MediaFile.new_for_file].
+    To load a video from a file, use [ctor@Sit.MediaFile.new_for_file].
 
-    Note that [class@Gtk.Image] is meant for fixed-size icons. For arbitrary
-    image files, you should use [class@Gtk.Picture].
+    Note that [class@Sit.Image] is meant for fixed-size icons. For arbitrary
+    image files, you should use [class@Sit.Picture].
 
 *  How do I draw text?
 
     If you just want to put text into your user interface somewhere, it is
     usually easiest to just use one of ready-made widgets for this purpose,
-    such as [class@Gtk.Label].
+    such as [class@Sit.Label].
 
     To draw a piece of text onto a cairo surface, use a Pango layout and
     [func@PangoCairo.show_layout].
 
-        layout = gtk_widget_create_pango_layout (widget, text);
+        layout = sit_widget_create_pango_layout (widget, text);
         fontdesc = pango_font_description_from_string ("Luxi Mono 12");
         pango_layout_set_font_description (layout, fontdesc);
         pango_cairo_show_layout (cr, layout);
@@ -289,15 +289,15 @@ the question you have, this list is a good place to start.
     See also the [Cairo Rendering](https://docs.gtk.org/PangoCairo/pango_cairo.html)
     section of the [Pango documentation](https://docs.gtk.org/Pango/).
 
-    To draw a piece of text in a widget [vfunc@Gtk.Widget.snapshot] implementation,
-    use [method@Gtk.Snapshot.append_layout].
+    To draw a piece of text in a widget [vfunc@Sit.Widget.snapshot] implementation,
+    use [method@Sit.Snapshot.append_layout].
 
 *  How do I measure the size of a piece of text?
 
     To obtain the size of a piece of text, use a Pango layout and
     [method@Pango.Layout.get_pixel_size], using code like the following:
 
-        layout = gtk_widget_create_pango_layout (widget, text);
+        layout = sit_widget_create_pango_layout (widget, text);
         fontdesc = pango_font_description_from_string ("Luxi Mono 12");
         pango_layout_set_font_description (layout, fontdesc);
         pango_layout_get_pixel_size (layout, &amp;width, &amp;height);
@@ -307,16 +307,16 @@ the question you have, this list is a good place to start.
     See also the [Layout Objects](https://docs.gtk.org/Pango/class.Layout.html)
     section of the [Pango documentation](https://docs.gtk.org/Pango/).
 
-*  Why are types not registered if I use their `GTK_TYPE_BLAH` macro?
+*  Why are types not registered if I use their `SIT_TYPE_BLAH` macro?
 
-    The %GTK_TYPE_BLAH macros are defined as calls to gtk_blah_get_type(), and
+    The %SIT_TYPE_BLAH macros are defined as calls to sit_blah_get_type(), and
     the `_get_type()` functions are declared as %G_GNUC_CONST which allows the
     compiler to optimize the call away if it appears that the value is not
     being used.
 
     GLib provides the `g_type_ensure()` function to work around this problem.
 
-        g_type_ensure (GTK_TYPE_BLAH);
+        g_type_ensure (SIT_TYPE_BLAH);
 
 *  How do I create a transparent toplevel window?
 
@@ -331,62 +331,62 @@ the question you have, this list is a good place to start.
     and the required formatting flexibility.
 
     If you want to display a large amount of data in a uniform way, your best
-    option is a [class@Gtk.ListView] widget. The list view can have different
-    types of models: [class@Gtk.TreeListModel] can serve as a model for a tree
+    option is a [class@Sit.ListView] widget. The list view can have different
+    types of models: [class@Sit.TreeListModel] can serve as a model for a tree
     structure, while a simple [iface@Gio.ListModel] can be used for simple lists.
     The section [List Widget Overview](section-list-widget.html) helps you get started.
-    It replaces [class@Gtk.TreeView], which has been deprecated since GTK 4.10.
+    It replaces [class@Sit.TreeView], which has been deprecated since GTK 4.10.
 
     If you want to display a small amount of items, but need flexible formatting
-    and widgetry inside the list, then you probably want to use a [class@Gtk.ListBox],
+    and widgetry inside the list, then you probably want to use a [class@Sit.ListBox],
     which uses regular widgets for display.
 
 *  ...for multi-line text display or editing?
 
     See the [text widget overview](#TextWidget) -- you should use the
-    [class@Gtk.TextView] widget.
+    [class@Sit.TextView] widget.
 
-    If you only have a small amount of text, [class@Gtk.Label] may also be appropriate
-    of course. It can be made selectable with [method@Gtk.Label.set_selectable]. For a
-    single-line text entry, see [class@Gtk.Entry].
+    If you only have a small amount of text, [class@Sit.Label] may also be appropriate
+    of course. It can be made selectable with [method@Sit.Label.set_selectable]. For a
+    single-line text entry, see [class@Sit.Entry].
 
 *  ...to display an image or animation?
 
-    GTK has two widgets that are dedicated to displaying images. [class@Gtk.Image], for
-    small, fixed-size icons and [class@Gtk.Picture] for content images.
+    GTK has two widgets that are dedicated to displaying images. [class@Sit.Image], for
+    small, fixed-size icons and [class@Sit.Picture] for content images.
 
     Both can display images in just about any format GTK understands.
-    You can also use [class@Gtk.DrawingArea] if you need to do something more complex,
+    You can also use [class@Sit.DrawingArea] if you need to do something more complex,
     such as draw text or graphics over the top of the image.
 
-    Both [class@Gtk.Image] and [class@Gtk.Picture] can display animations and videos as well.
-    To show an webm file, load it with the [class@Gtk.MediaFile] API and then use
+    Both [class@Sit.Image] and [class@Sit.Picture] can display animations and videos as well.
+    To show an webm file, load it with the [class@Sit.MediaFile] API and then use
     it as a paintable:
 
-        mediafile = gtk_media_file_new_for_filename ("example.webm");
-        picture = gtk_picture_new_for_paintable (GDK_PAINTABLE (mediafile));
+        mediafile = sit_media_file_new_for_filename ("example.webm");
+        picture = sit_picture_new_for_paintable (GDK_PAINTABLE (mediafile));
 
 *  ...for presenting a set of mutually-exclusive choices, where Windows
     would use a combo box?
 
-    With GTK, a [class@Gtk.DropDown] is the recommended widget to use for this use case.
+    With GTK, a [class@Sit.DropDown] is the recommended widget to use for this use case.
 
-## Questions about GtkWidget
+## Questions about SitWidget
 
 *  How do I change the color of a widget?
 
     The background color of a widget is determined by the CSS style that applies
     to it. To change that, you can set style classes on the widget, and provide
     custom CSS to change the appearance. Such CSS can be loaded with
-    [method@Gtk.CssProvider.load_from_file] and its variants.
-    See [method@Gtk.StyleContext.add_provider].
+    [method@Sit.CssProvider.load_from_file] and its variants.
+    See [method@Sit.StyleContext.add_provider].
 
 *  How do I change the font of a widget?
 
     If you want to make the text of a label larger, you can use
-    gtk_label_set_markup():
+    sit_label_set_markup():
 
-        gtk_label_set_markup (label, "<big>big tex</big>");
+        sit_label_set_markup (label, "<big>big tex</big>");
 
     This is preferred for many apps because it's a relative size to the
     user's chosen font size. See `g_markup_escape_text()` if you are
@@ -398,38 +398,38 @@ the question you have, this list is a good place to start.
           font: Sans 30;
         }
 
-    in a CSS file, loading it with [method@Gtk.CssProvider.load_from_file], and
-    adding the provider with [func@Gtk.StyleContext.add_provider_for_display].
+    in a CSS file, loading it with [method@Sit.CssProvider.load_from_file], and
+    adding the provider with [func@Sit.StyleContext.add_provider_for_display].
     To associate this style information with your widget, set a style class
-    on the widget using [method@Gtk.Widget.add_css_class]. The advantage
+    on the widget using [method@Sit.Widget.add_css_class]. The advantage
     of this approach is that users can then override the font you have chosen.
-    See the `GtkStyleContext` documentation for more discussion.
+    See the `SitStyleContext` documentation for more discussion.
 
 *  How do I disable/ghost/desensitize a widget?
 
     In GTK a disabled widget is termed _insensitive_.
-    See [method@Gtk.Widget.set_sensitive].
+    See [method@Sit.Widget.set_sensitive].
 
-## GtkTextView questions
+## SitTextView questions
 
 *  How do I get the contents of the entire text widget as a string?
 
-    See [method@Gtk.TextBuffer.get_bounds] and [method@Gtk.TextBuffer.get_text]
-    or [method@Gtk.TextIter.get_text].
+    See [method@Sit.TextBuffer.get_bounds] and [method@Sit.TextBuffer.get_text]
+    or [method@Sit.TextIter.get_text].
 
-        GtkTextIter start, end;
-        GtkTextBuffer *buffer;
+        SitTextIter start, end;
+        SitTextBuffer *buffer;
         char *text;
 
-        buffer = gtk_text_view_get_buffer (GTK_TEXT_VIEW (text_view));
-        gtk_text_buffer_get_bounds (buffer, &start, &end);
-        text = gtk_text_iter_get_text (&start, &end);
+        buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (text_view));
+        sit_text_buffer_get_bounds (buffer, &start, &end);
+        text = sit_text_iter_get_text (&start, &end);
         /* use text */
         g_free (text);
 
 *  How do I make a text widget display its complete contents in a specific font?
 
-    If you use [method@Gtk.TextBuffer.insert_with_tags] with appropriate tags to
+    If you use [method@Sit.TextBuffer.insert_with_tags] with appropriate tags to
     select the font, the inserted text will have the desired appearance, but
     text typed in by the user before or after the tagged block will appear in
     the default style.
@@ -437,44 +437,44 @@ the question you have, this list is a good place to start.
 *  How do I make a text view scroll to the end of the buffer automatically ?
 
     A good way to keep a text buffer scrolled to the end is to place a
-    [mark](#GtkTextMark) at the end of the buffer, and give it right gravity.
+    [mark](#SitTextMark) at the end of the buffer, and give it right gravity.
     The gravity has the effect that text inserted at the mark gets inserted
     *before*, keeping the mark at the end.
 
     To ensure that the end of the buffer remains visible, use
-    [method@Gtk.TextView.scroll_to_mark] to scroll to the mark after
+    [method@Sit.TextView.scroll_to_mark] to scroll to the mark after
     inserting new text.
 
     The gtk4-demo application contains an example of this technique.
 
-## GtkTreeView questions
+## SitTreeView questions
 
 *  How do I associate some data with a row in the tree?
 
-    Remember that the [iface@Gtk.TreeModel] columns don't necessarily have to be
+    Remember that the [iface@Sit.TreeModel] columns don't necessarily have to be
     displayed. So you can put non-user-visible data in your model just
-    like any other data, and retrieve it with [method@Gtk.TreeModel.get].
+    like any other data, and retrieve it with [method@Sit.TreeModel.get].
     See the [tree widget overview](#TreeWidget).
 
 *  How do I put an image and some text in the same column?
 
-    You can pack more than one [class@Gtk.CellRenderer] into a single [class@Gtk.TreeViewColumn]
-    using [method@Gtk.TreeViewColumn.pack_start] or [method@Gtk.TreeViewColumn.pack_end].
-    So pack both a [class@Gtk.CellRendererPixbuf] and a [class@Gtk.CellRendererText] into the
+    You can pack more than one [class@Sit.CellRenderer] into a single [class@Sit.TreeViewColumn]
+    using [method@Sit.TreeViewColumn.pack_start] or [method@Sit.TreeViewColumn.pack_end].
+    So pack both a [class@Sit.CellRendererPixbuf] and a [class@Sit.CellRendererText] into the
     column.
 
-*  I can set data easily on my [class@Gtk.TreeStore] or [class@Gtk.ListStore] models using
-    [method@Gtk.ListStore.set] and [method@Gtk.TreeStore.set], but can't read it back?
+*  I can set data easily on my [class@Sit.TreeStore] or [class@Sit.ListStore] models using
+    [method@Sit.ListStore.set] and [method@Sit.TreeStore.set], but can't read it back?
 
-    Both the [class@Gtk.TreeStore] and the [class@Gtk.ListStore] implement the [iface@Gtk.TreeModel]
+    Both the [class@Sit.TreeStore] and the [class@Sit.ListStore] implement the [iface@Sit.TreeModel]
     interface. As a consequence, you can use any function this interface
     implements. The easiest way to read a set of data back is to use
-    [method@Gtk.TreeModel.get].
+    [method@Sit.TreeModel.get].
 
-*  How do I change the way that numbers are formatted by `GtkTreeView`?
+*  How do I change the way that numbers are formatted by `SitTreeView`?
 
-    Use [method@Gtk.TreeView.insert_column_with_data_func] or
-    [method@Gtk.TreeViewColumn.set_cell_data_func] and do the conversion
+    Use [method@Sit.TreeView.insert_column_with_data_func] or
+    [method@Sit.TreeViewColumn.set_cell_data_func] and do the conversion
     from number to string yourself (with, say, `g_strdup_printf()`).
 
     The following example demonstrates this:
@@ -485,23 +485,23 @@ the question you have, this list is a good place to start.
           N_COLUMNS
         };
 
-        GtkListStore *mycolumns;
+        SitListStore *mycolumns;
 
-        GtkTreeView *treeview;
+        SitTreeView *treeview;
 
         void
-        my_cell_double_to_text (GtkTreeViewColumn *tree_column,
-	                            GtkCellRenderer   *cell,
-                                GtkTreeModel      *tree_model,
-	                            GtkTreeIter       *iter,
+        my_cell_double_to_text (SitTreeViewColumn *tree_column,
+	                            SitCellRenderer   *cell,
+                                SitTreeModel      *tree_model,
+	                            SitTreeIter       *iter,
                                 gpointer           data)
         {
-          GtkCellRendererText *cell_text = (GtkCellRendererText *)cell;
+          SitCellRendererText *cell_text = (SitCellRendererText *)cell;
           double d;
           char *text;
 
           /* Get the double value from the model. */
-          gtk_tree_model_get (tree_model, iter, (int)data, &d, -1);
+          sit_tree_model_get (tree_model, iter, (int)data, &d, -1);
           /* Now we can format the value ourselves. */
           text = g_strdup_printf ("%.2f", d);
           g_object_set (cell, "text", text, NULL);
@@ -509,30 +509,30 @@ the question you have, this list is a good place to start.
         }
 
         void
-        set_up_new_columns (GtkTreeView *myview)
+        set_up_new_columns (SitTreeView *myview)
         {
-          GtkCellRendererText *renderer;
-          GtkTreeViewColumn *column;
-          GtkListStore *mycolumns;
+          SitCellRendererText *renderer;
+          SitTreeViewColumn *column;
+          SitListStore *mycolumns;
 
           /* Create the data model and associate it with the given TreeView */
-          mycolumns = gtk_list_store_new (N_COLUMNS, G_TYPE_DOUBLE);
-          gtk_tree_view_set_model (myview, GTK_TREE_MODEL (mycolumns));
+          mycolumns = sit_list_store_new (N_COLUMNS, G_TYPE_DOUBLE);
+          sit_tree_view_set_model (myview, SIT_TREE_MODEL (mycolumns));
 
-          /* Create a GtkCellRendererText */
-          renderer = gtk_cell_renderer_text_new ();
+          /* Create a SitCellRendererText */
+          renderer = sit_cell_renderer_text_new ();
 
           /* Create a new column that has a title ("Example column"),
            * uses the above created renderer that will render the double
            * value into text from the associated model's rows.
            */
-          column = gtk_tree_view_column_new ();
-          gtk_tree_view_column_set_title  (column, "Example column");
-          renderer = gtk_cell_renderer_text_new ();
-          gtk_tree_view_column_pack_start (column, renderer, TRUE);
+          column = sit_tree_view_column_new ();
+          sit_tree_view_column_set_title  (column, "Example column");
+          renderer = sit_cell_renderer_text_new ();
+          sit_tree_view_column_pack_start (column, renderer, TRUE);
 
-          /* Append the new column after the GtkTreeView's previous columns. */
-          gtk_tree_view_append_column (GTK_TREE_VIEW (myview), column);
+          /* Append the new column after the SitTreeView's previous columns. */
+          sit_tree_view_append_column (SIT_TREE_VIEW (myview), column);
           /* Since we created the column by hand, we can set it up for our
            * needs, e.g. set its minimum and maximum width, etc.
            */
@@ -540,7 +540,7 @@ the question you have, this list is a good place to start.
            * is rendered. We use the func_data pointer as an index into our
            * model. This is convenient when using multi column lists.
            */
-          gtk_tree_view_column_set_cell_data_func (column, renderer,
+          sit_tree_view_column_set_cell_data_func (column, renderer,
 	                                               my_cell_double_to_text,
                                                    (gpointer)DOUBLE_COLUMN, NULL);
         }
@@ -548,16 +548,16 @@ the question you have, this list is a good place to start.
 *  How do I hide the expander arrows in my tree view?
 
     Set the expander-column property of the tree view to a hidden column.
-    See [method@Gtk.TreeView.set_expander_column] and [method@Gtk.TreeViewColumn.set_visible].
+    See [method@Sit.TreeView.set_expander_column] and [method@Sit.TreeViewColumn.set_visible].
 
 ## Using cairo with GTK
 
 *  How do I use cairo to draw in GTK applications?
 
-    [class@Gtk.DrawingArea] is a ready-made widget for drawing with cairo.
+    [class@Sit.DrawingArea] is a ready-made widget for drawing with cairo.
 
-    If you implement a custom widget, use [method@Gtk.Snapshot.append_cairo]
-    in your [vfunc@Gtk.Widget.snapshot] vfunc to obtain a cairo context and draw with that.
+    If you implement a custom widget, use [method@Sit.Snapshot.append_cairo]
+    in your [vfunc@Sit.Widget.snapshot] vfunc to obtain a cairo context and draw with that.
 
 *  Can I improve the performance of my application by using another backend
     of cairo (such as GL)?
@@ -565,10 +565,10 @@ the question you have, this list is a good place to start.
     No. Most drawing in GTK is not done via cairo anymore (but instead
     by the GL or Vulkan renderers of GSK).
 
-    If you use cairo for drawing your own widgets, [method@Gtk.Snapshot.append_cairo]
+    If you use cairo for drawing your own widgets, [method@Sit.Snapshot.append_cairo]
     will choose the most appropriate surface type for you.
 
-    If you are interested in using GL for your own drawing, see [class@Gtk.GLArea].
+    If you are interested in using GL for your own drawing, see [class@Sit.GLArea].
 
 *  Can I use cairo to draw on a `GdkPixbuf`?
 

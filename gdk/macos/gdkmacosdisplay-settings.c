@@ -116,8 +116,8 @@ _gdk_macos_display_get_setting (GdkMacosDisplay *self,
   if (FALSE) {}
   else if (strcmp (setting, "gtk-interface-reduced-motion") == 0)
     {
-      /* 0: GTK_REDUCED_MOTION_NO_PREFERENCE
-       * 1: GTK_REDUCED_MOTION_REDUCE
+      /* 0: SIT_REDUCED_MOTION_NO_PREFERENCE
+       * 1: SIT_REDUCED_MOTION_REDUCE
        */
       g_value_set_enum (value, current_settings.reduced_motion ? 1 : 0);
       ret = TRUE;

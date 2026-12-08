@@ -1,25 +1,25 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <math.h>
 
-GtkAdjustment *adjustment;
+SitAdjustment *adjustment;
 int cursor_x, cursor_y;
 
 static void
-motion_cb (GtkEventControllerMotion *motion,
+motion_cb (SitEventControllerMotion *motion,
            double                    x,
            double                    y,
-           GtkWidget                *widget)
+           SitWidget                *widget)
 {
-  float processing_ms = gtk_adjustment_get_value (adjustment);
+  float processing_ms = sit_adjustment_get_value (adjustment);
   g_usleep (processing_ms * 1000);
 
   cursor_x = x;
   cursor_y = y;
-  gtk_widget_queue_draw (widget);
+  sit_widget_queue_draw (widget);
 }
 
 static void
-on_draw (GtkDrawingArea *da,
+on_draw (SitDrawingArea *da,
          cairo_t        *cr,
          int             width,
          int             height,
@@ -35,7 +35,7 @@ on_draw (GtkDrawingArea *da,
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -48,44 +48,44 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *vbox;
-  GtkWidget *label;
-  GtkWidget *scale;
-  GtkWidget *da;
-  GtkEventController *controller;
+  SitWidget *window;
+  SitWidget *vbox;
+  SitWidget *label;
+  SitWidget *scale;
+  SitWidget *da;
+  SitEventController *controller;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  gtk_window_set_default_size (GTK_WINDOW (window), 300, 300);
+  window = sit_window_new ();
+  sit_window_set_default_size (SIT_WINDOW (window), 300, 300);
 
-  vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_window_set_child (GTK_WINDOW (window), vbox);
+  vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_window_set_child (SIT_WINDOW (window), vbox);
 
-  da = gtk_drawing_area_new ();
-  gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (da), on_draw, NULL, NULL);
-  gtk_widget_set_vexpand (da, TRUE);
-  gtk_box_append (GTK_BOX (vbox), da);
+  da = sit_drawing_area_new ();
+  sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (da), on_draw, NULL, NULL);
+  sit_widget_set_vexpand (da, TRUE);
+  sit_box_append (SIT_BOX (vbox), da);
 
-  label = gtk_label_new ("Event processing time (ms):");
-  gtk_widget_set_halign (label, GTK_ALIGN_CENTER);
-  gtk_box_append (GTK_BOX (vbox), label);
+  label = sit_label_new ("Event processing time (ms):");
+  sit_widget_set_halign (label, SIT_ALIGN_CENTER);
+  sit_box_append (SIT_BOX (vbox), label);
 
-  adjustment = gtk_adjustment_new (20, 0, 200, 1, 10, 0);
-  scale = gtk_scale_new (GTK_ORIENTATION_HORIZONTAL, adjustment);
-  gtk_box_append (GTK_BOX (vbox), scale);
+  adjustment = sit_adjustment_new (20, 0, 200, 1, 10, 0);
+  scale = sit_scale_new (SIT_ORIENTATION_HORIZONTAL, adjustment);
+  sit_box_append (SIT_BOX (vbox), scale);
 
-  controller = gtk_event_controller_motion_new ();
+  controller = sit_event_controller_motion_new ();
   g_signal_connect (controller, "motion",
                     G_CALLBACK (motion_cb), da);
-  gtk_widget_add_controller (da, controller);
+  sit_widget_add_controller (da, controller);
 
   g_signal_connect (window, "destroy",
                     G_CALLBACK (quit_cb), &done);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   while (!done)
     g_main_context_iteration (NULL, TRUE); 
 

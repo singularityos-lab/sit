@@ -55,7 +55,7 @@ foreach flag: common_cflags
 endforeach
 
 test_env = environment()
-test_env.set('GTK_A11Y', 'test')
+test_env.set('SIT_A11Y', 'test')
 test_env.set('GSK_RENDERER', 'cairo')
 test_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 test_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
@@ -100,7 +100,7 @@ foreach t : internal_tests
 
   test_exe = executable(test_name,
     sources: test_srcs,
-    c_args: test_cargs + test_extra_cargs + ['-DGTK_COMPILATION'],
+    c_args: test_cargs + test_extra_cargs + ['-DSIT_COMPILATION'],
     link_args: test_extra_ldflags,
     dependencies: libgtk_static_dep,
   )

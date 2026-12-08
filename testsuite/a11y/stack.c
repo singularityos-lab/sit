@@ -1,35 +1,35 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 stack_role (void)
 {
-  GtkWidget *stack = gtk_stack_new ();
-  GtkWidget *child1 = gtk_label_new ("a");
-  GtkWidget *child2 = gtk_label_new ("b");
-  GtkWidget *switcher = gtk_stack_switcher_new ();
-  GtkWidget *child;
-  GtkStackPage *page;
+  SitWidget *stack = sit_stack_new ();
+  SitWidget *child1 = sit_label_new ("a");
+  SitWidget *child2 = sit_label_new ("b");
+  SitWidget *switcher = sit_stack_switcher_new ();
+  SitWidget *child;
+  SitStackPage *page;
 
   g_object_ref_sink (stack);
   g_object_ref_sink (switcher);
 
-  gtk_stack_add_named (GTK_STACK (stack), child1, "a");
-  gtk_stack_add_named (GTK_STACK (stack), child2, "b");
+  sit_stack_add_named (SIT_STACK (stack), child1, "a");
+  sit_stack_add_named (SIT_STACK (stack), child2, "b");
 
-  gtk_stack_switcher_set_stack (GTK_STACK_SWITCHER (switcher), GTK_STACK (stack));
+  sit_stack_switcher_set_stack (SIT_STACK_SWITCHER (switcher), SIT_STACK (stack));
 
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (stack), GTK_ACCESSIBLE_ROLE_GROUP);
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (switcher), GTK_ACCESSIBLE_ROLE_TAB_LIST);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (stack), SIT_ACCESSIBLE_ROLE_GROUP);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (switcher), SIT_ACCESSIBLE_ROLE_TAB_LIST);
 
-  child = gtk_widget_get_first_child (switcher);
-  page = gtk_stack_get_page (GTK_STACK (stack), child1);
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_ROLE_TAB);
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (page), GTK_ACCESSIBLE_ROLE_TAB_PANEL);
+  child = sit_widget_get_first_child (switcher);
+  page = sit_stack_get_page (SIT_STACK (stack), child1);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_ROLE_TAB);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (page), SIT_ACCESSIBLE_ROLE_TAB_PANEL);
 
-  child = gtk_widget_get_last_child (switcher);
-  page = gtk_stack_get_page (GTK_STACK (stack), child2);
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_ROLE_TAB);
-  gtk_test_accessible_assert_role (GTK_ACCESSIBLE (page), GTK_ACCESSIBLE_ROLE_TAB_PANEL);
+  child = sit_widget_get_last_child (switcher);
+  page = sit_stack_get_page (SIT_STACK (stack), child2);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_ROLE_TAB);
+  sit_test_accessible_assert_role (SIT_ACCESSIBLE (page), SIT_ACCESSIBLE_ROLE_TAB_PANEL);
 
   g_object_unref (stack);
   g_object_unref (switcher);
@@ -38,25 +38,25 @@ stack_role (void)
 static void
 stack_state (void)
 {
-  GtkWidget *stack = gtk_stack_new ();
-  GtkWidget *child1 = gtk_label_new ("a");
-  GtkWidget *child2 = gtk_label_new ("b");
-  GtkWidget *switcher = gtk_stack_switcher_new ();
-  GtkWidget *child;
+  SitWidget *stack = sit_stack_new ();
+  SitWidget *child1 = sit_label_new ("a");
+  SitWidget *child2 = sit_label_new ("b");
+  SitWidget *switcher = sit_stack_switcher_new ();
+  SitWidget *child;
 
   g_object_ref_sink (stack);
   g_object_ref_sink (switcher);
 
-  gtk_stack_add_named (GTK_STACK (stack), child1, "a");
-  gtk_stack_add_named (GTK_STACK (stack), child2, "b");
+  sit_stack_add_named (SIT_STACK (stack), child1, "a");
+  sit_stack_add_named (SIT_STACK (stack), child2, "b");
 
-  gtk_stack_switcher_set_stack (GTK_STACK_SWITCHER (switcher), GTK_STACK (stack));
+  sit_stack_switcher_set_stack (SIT_STACK_SWITCHER (switcher), SIT_STACK (stack));
 
-  child = gtk_widget_get_first_child (switcher);
-  gtk_test_accessible_assert_state (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_STATE_SELECTED, TRUE);
+  child = sit_widget_get_first_child (switcher);
+  sit_test_accessible_assert_state (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_STATE_SELECTED, TRUE);
 
-  child = gtk_widget_get_last_child (switcher);
-  gtk_test_accessible_assert_state (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_STATE_SELECTED, FALSE);
+  child = sit_widget_get_last_child (switcher);
+  sit_test_accessible_assert_state (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_STATE_SELECTED, FALSE);
 
   g_object_unref (stack);
   g_object_unref (switcher);
@@ -65,28 +65,28 @@ stack_state (void)
 static void
 stack_relations (void)
 {
-  GtkWidget *stack = gtk_stack_new ();
-  GtkWidget *child1 = gtk_label_new ("a");
-  GtkWidget *child2 = gtk_label_new ("b");
-  GtkWidget *switcher = gtk_stack_switcher_new ();
-  GtkWidget *child;
-  GtkStackPage *page;
+  SitWidget *stack = sit_stack_new ();
+  SitWidget *child1 = sit_label_new ("a");
+  SitWidget *child2 = sit_label_new ("b");
+  SitWidget *switcher = sit_stack_switcher_new ();
+  SitWidget *child;
+  SitStackPage *page;
 
   g_object_ref_sink (stack);
   g_object_ref_sink (switcher);
 
-  gtk_stack_add_named (GTK_STACK (stack), child1, "a");
-  gtk_stack_add_named (GTK_STACK (stack), child2, "b");
+  sit_stack_add_named (SIT_STACK (stack), child1, "a");
+  sit_stack_add_named (SIT_STACK (stack), child2, "b");
 
-  gtk_stack_switcher_set_stack (GTK_STACK_SWITCHER (switcher), GTK_STACK (stack));
+  sit_stack_switcher_set_stack (SIT_STACK_SWITCHER (switcher), SIT_STACK (stack));
 
-  child = gtk_widget_get_first_child (switcher);
-  page = gtk_stack_get_page (GTK_STACK (stack), child1);
-  gtk_test_accessible_assert_relation (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_RELATION_CONTROLS, page, NULL);
+  child = sit_widget_get_first_child (switcher);
+  page = sit_stack_get_page (SIT_STACK (stack), child1);
+  sit_test_accessible_assert_relation (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_RELATION_CONTROLS, page, NULL);
 
-  child = gtk_widget_get_last_child (switcher);
-  page = gtk_stack_get_page (GTK_STACK (stack), child2);
-  gtk_test_accessible_assert_relation (GTK_ACCESSIBLE (child), GTK_ACCESSIBLE_RELATION_CONTROLS, page, NULL);
+  child = sit_widget_get_last_child (switcher);
+  page = sit_stack_get_page (SIT_STACK (stack), child2);
+  sit_test_accessible_assert_relation (SIT_ACCESSIBLE (child), SIT_ACCESSIBLE_RELATION_CONTROLS, page, NULL);
 
   g_object_unref (stack);
   g_object_unref (switcher);
@@ -95,7 +95,7 @@ stack_relations (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/stack/role", stack_role);
   g_test_add_func ("/a11y/stack/state", stack_state);

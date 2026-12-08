@@ -6,11 +6,11 @@
  * paintable.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "paintable.h"
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
 #define DEMO_TYPE_ICON (demo_icon_get_type ())
 G_DECLARE_FINAL_TYPE (DemoIcon, demo_icon, DEMO, ICON, GObject)
@@ -31,17 +31,17 @@ struct _DemoIconClass
 
 void
 demo_icon_snapshot (GdkPaintable *paintable,
-                    GtkSnapshot  *snapshot,
+                    SitSnapshot  *snapshot,
                     double        width,
                     double        height)
 {
   DemoIcon *self = DEMO_ICON (paintable);
 
   gdk_paintable_snapshot (self->icon, snapshot, width, height);
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (0.5 * width, 0));
+  sit_snapshot_save (snapshot);
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (0.5 * width, 0));
   gdk_paintable_snapshot (self->emblem, snapshot, 0.5 * width, 0.5 * height);
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 }
 
 static GdkPaintableFlags
@@ -96,16 +96,16 @@ GdkPaintable *
 demo_icon_new_with_paintable (const char   *icon_name,
                               GdkPaintable *emblem)
 {
-  GtkIconTheme *theme;
-  GtkIconPaintable *icon;
+  SitIconTheme *theme;
+  SitIconPaintable *icon;
   DemoIcon *self;
 
-  theme = gtk_icon_theme_get_for_display (gdk_display_get_default ());
+  theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
 
-  icon = gtk_icon_theme_lookup_icon (theme,
+  icon = sit_icon_theme_lookup_icon (theme,
                                      icon_name, NULL,
                                      128, 1,
-                                     GTK_TEXT_DIR_LTR, 0);
+                                     SIT_TEXT_DIR_LTR, 0);
 
   self = g_object_new (DEMO_TYPE_ICON, NULL);
 
@@ -127,61 +127,61 @@ GdkPaintable *
 demo_icon_new (const char *icon_name,
                const char *emblem_name)
 {
-  GtkIconTheme *theme;
-  GtkIconPaintable *emblem;
+  SitIconTheme *theme;
+  SitIconPaintable *emblem;
 
-  theme = gtk_icon_theme_get_for_display (gdk_display_get_default ());
+  theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
 
-  emblem = gtk_icon_theme_lookup_icon (theme,
+  emblem = sit_icon_theme_lookup_icon (theme,
                                        emblem_name, NULL,
                                        128, 1,
-                                       GTK_TEXT_DIR_LTR, 0);
+                                       SIT_TEXT_DIR_LTR, 0);
 
   return GDK_PAINTABLE (demo_icon_new_with_paintable (icon_name,
                                                       GDK_PAINTABLE (emblem)));
 }
 
-GtkWidget *
-do_paintable_emblem (GtkWidget *do_widget)
+SitWidget *
+do_paintable_emblem (SitWidget *do_widget)
 {
   GdkPaintable *icon;
-  GtkWidget *grid;
-  GtkWidget *image;
+  SitWidget *grid;
+  SitWidget *image;
 
   if (!window)
     {
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Paintable — Emblems");
-      gtk_window_set_default_size (GTK_WINDOW (window), 300, 200);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Paintable — Emblems");
+      sit_window_set_default_size (SIT_WINDOW (window), 300, 200);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      grid = gtk_grid_new ();
+      grid = sit_grid_new ();
 
       icon = demo_icon_new ("folder", "starred");
-      image = gtk_image_new_from_paintable (icon);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 256);
-      gtk_widget_set_hexpand (image, TRUE);
-      gtk_widget_set_vexpand (image, TRUE);
-      gtk_grid_attach (GTK_GRID (grid), image, 0, 0, 1, 1);
+      image = sit_image_new_from_paintable (icon);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 256);
+      sit_widget_set_hexpand (image, TRUE);
+      sit_widget_set_vexpand (image, TRUE);
+      sit_grid_attach (SIT_GRID (grid), image, 0, 0, 1, 1);
 
       icon = demo_icon_new_with_paintable ("drive-multidisk",
-                                           gtk_nuclear_animation_new (FALSE));
-      image = gtk_image_new_from_paintable (icon);
-      gtk_image_set_pixel_size (GTK_IMAGE (image), 256);
-      gtk_widget_set_hexpand (image, TRUE);
-      gtk_widget_set_vexpand (image, TRUE);
-      gtk_grid_attach (GTK_GRID (grid), image, 1, 0, 1, 1);
+                                           sit_nuclear_animation_new (FALSE));
+      image = sit_image_new_from_paintable (icon);
+      sit_image_set_pixel_size (SIT_IMAGE (image), 256);
+      sit_widget_set_hexpand (image, TRUE);
+      sit_widget_set_vexpand (image, TRUE);
+      sit_grid_attach (SIT_GRID (grid), image, 1, 0, 1, 1);
 
-      gtk_window_set_child (GTK_WINDOW (window), grid);
+      sit_window_set_child (SIT_WINDOW (window), grid);
       g_object_unref (icon);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

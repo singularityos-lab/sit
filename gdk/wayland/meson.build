@@ -39,10 +39,10 @@ gdk_wayland_public_headers = files([
   'gdkwaylandtoplevel.h',
 ])
 
-sit_wayland_sources = files('sitwaylandsurface.c')
+sitx_wayland_sources = files('sitwaylandsurface.c')
 sit_wayland_public_headers = files('sitwaylandsurface.h')
 
-install_headers(gdk_wayland_public_headers, sit_wayland_public_headers, 'gdkwayland.h', subdir: 'gtk-4.0/gdk/wayland/')
+install_headers(gdk_wayland_public_headers, sit_wayland_public_headers, 'gdkwayland.h', subdir: 'sit-1/gdk/wayland/')
 
 gdk_wayland_deps = [
   shmlib,
@@ -60,6 +60,11 @@ gdk_wayland_deps = [
 proto_sources = [
   {
     'name': 'singularity-blur-unstable',
+    'stability': 'private',
+    'version': 1,
+  },
+  {
+    'name': 'wlr-layer-shell-unstable',
     'stability': 'private',
     'version': 1,
   },
@@ -223,10 +228,10 @@ foreach p: proto_sources
 endforeach
 
 libgdk_wayland = static_library('gdk-wayland',
-  sources: [ gdk_wayland_sources, sit_wayland_sources, gdk_wayland_gen_headers, gdk_gen_headers ],
+  sources: [ gdk_wayland_sources, sitx_wayland_sources, gdk_wayland_gen_headers, gdk_gen_headers ],
   include_directories: [ confinc, gdkinc, ],
   c_args: [
-    '-DGTK_COMPILATION',
+    '-DSIT_COMPILATION',
     '-DG_LOG_DOMAIN="Gdk"',
   ] + common_cflags,
   dependencies: [ gdk_deps, gdk_wayland_deps ],

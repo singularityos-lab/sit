@@ -17,50 +17,50 @@
 
 #pragma once
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_BEGIN_DECLS
 
-#define GTK_TYPE_FISHBOWL                  (gtk_fishbowl_get_type ())
-#define GTK_FISHBOWL(obj)                  (G_TYPE_CHECK_INSTANCE_CAST ((obj), GTK_TYPE_FISHBOWL, GtkFishbowl))
-#define GTK_FISHBOWL_CLASS(klass)          (G_TYPE_CHECK_CLASS_CAST ((klass), GTK_TYPE_FISHBOWL, GtkFishbowlClass))
-#define GTK_IS_FISHBOWL(obj)               (G_TYPE_CHECK_INSTANCE_TYPE ((obj), GTK_TYPE_FISHBOWL))
-#define GTK_IS_FISHBOWL_CLASS(klass)       (G_TYPE_CHECK_CLASS_TYPE ((klass), GTK_TYPE_FISHBOWL))
-#define GTK_FISHBOWL_GET_CLASS(obj)        (G_TYPE_INSTANCE_GET_CLASS ((obj), GTK_TYPE_FISHBOWL, GtkFishbowlClass))
+#define SIT_TYPE_FISHBOWL                  (sit_fishbowl_get_type ())
+#define SIT_FISHBOWL(obj)                  (G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_FISHBOWL, SitFishbowl))
+#define SIT_FISHBOWL_CLASS(klass)          (G_TYPE_CHECK_CLASS_CAST ((klass), SIT_TYPE_FISHBOWL, SitFishbowlClass))
+#define SIT_IS_FISHBOWL(obj)               (G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_FISHBOWL))
+#define SIT_IS_FISHBOWL_CLASS(klass)       (G_TYPE_CHECK_CLASS_TYPE ((klass), SIT_TYPE_FISHBOWL))
+#define SIT_FISHBOWL_GET_CLASS(obj)        (G_TYPE_INSTANCE_GET_CLASS ((obj), SIT_TYPE_FISHBOWL, SitFishbowlClass))
 
-typedef struct _GtkFishbowl              GtkFishbowl;
-typedef struct _GtkFishbowlClass         GtkFishbowlClass;
+typedef struct _SitFishbowl              SitFishbowl;
+typedef struct _SitFishbowlClass         SitFishbowlClass;
 
-typedef GtkWidget * (* GtkFishCreationFunc) (void);
+typedef SitWidget * (* SitFishCreationFunc) (void);
 
-struct _GtkFishbowl
+struct _SitFishbowl
 {
-  GtkWidget parent;
+  SitWidget parent;
 };
 
-struct _GtkFishbowlClass
+struct _SitFishbowlClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-GType      gtk_fishbowl_get_type          (void) G_GNUC_CONST;
+GType      sit_fishbowl_get_type          (void) G_GNUC_CONST;
 
-GtkWidget* gtk_fishbowl_new               (void);
+SitWidget* sit_fishbowl_new               (void);
 
-guint      gtk_fishbowl_get_count         (GtkFishbowl       *fishbowl);
-void       gtk_fishbowl_set_count         (GtkFishbowl       *fishbowl,
+guint      sit_fishbowl_get_count         (SitFishbowl       *fishbowl);
+void       sit_fishbowl_set_count         (SitFishbowl       *fishbowl,
                                            guint              count);
-gboolean   gtk_fishbowl_get_animating     (GtkFishbowl       *fishbowl);
-void       gtk_fishbowl_set_animating     (GtkFishbowl       *fishbowl,
+gboolean   sit_fishbowl_get_animating     (SitFishbowl       *fishbowl);
+void       sit_fishbowl_set_animating     (SitFishbowl       *fishbowl,
                                            gboolean           animating);
-gboolean   gtk_fishbowl_get_benchmark     (GtkFishbowl       *fishbowl);
-void       gtk_fishbowl_set_benchmark     (GtkFishbowl       *fishbowl,
+gboolean   sit_fishbowl_get_benchmark     (SitFishbowl       *fishbowl);
+void       sit_fishbowl_set_benchmark     (SitFishbowl       *fishbowl,
                                            gboolean           benchmark);
-double     gtk_fishbowl_get_framerate     (GtkFishbowl       *fishbowl);
-gint64     gtk_fishbowl_get_update_delay  (GtkFishbowl       *fishbowl);
-void       gtk_fishbowl_set_update_delay  (GtkFishbowl       *fishbowl,
+double     sit_fishbowl_get_framerate     (SitFishbowl       *fishbowl);
+gint64     sit_fishbowl_get_update_delay  (SitFishbowl       *fishbowl);
+void       sit_fishbowl_set_update_delay  (SitFishbowl       *fishbowl,
                                            gint64             update_delay);
-void       gtk_fishbowl_set_creation_func (GtkFishbowl       *fishbowl,
-                                           GtkFishCreationFunc creation_func);
+void       sit_fishbowl_set_creation_func (SitFishbowl       *fishbowl,
+                                           SitFishCreationFunc creation_func);
 
 G_END_DECLS

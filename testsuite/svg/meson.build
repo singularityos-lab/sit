@@ -15,7 +15,7 @@ foreach t : internal_tests
   test_srcs = ['@0@.c'.format(test_name)]
   test_exe = executable(test_name, test_srcs,
     dependencies : libgtk_static_dep,
-    c_args : test_cargs + common_cflags + ['-DGTK_COMPILATION'],
+    c_args : test_cargs + common_cflags + ['-DSIT_COMPILATION'],
   )
 
   test(test_name, test_exe,

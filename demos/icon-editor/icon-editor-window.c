@@ -31,7 +31,7 @@
 
 struct _IconEditorWindow
 {
-  GtkApplicationWindow parent;
+  SitApplicationWindow parent;
 
   GFile *file;
   PathPaintable *paintable;
@@ -48,33 +48,33 @@ struct _IconEditorWindow
   float weight;
   unsigned int state;
   unsigned int initial_state;
-  GtkStack *main_stack;
-  GtkImage *empty_logo;
+  SitStack *main_stack;
+  SitImage *empty_logo;
   union {
-    GtkImage *images[24];
+    SitImage *images[24];
     struct {
-      GtkImage *image48_0, *image48_1, *image48_2, *image48_3;
-      GtkImage *image48_4, *image48_5, *image48_6, *image48_7;
-      GtkImage *image24_0, *image24_1, *image24_2, *image24_3;
-      GtkImage *image24_4, *image24_5, *image24_6, *image24_7;
-      GtkImage *image24_8, *image24_9, *image24_10, *image24_11;
-      GtkImage *image24_12, *image24_13, *image24_14, *image24_15;
+      SitImage *image48_0, *image48_1, *image48_2, *image48_3;
+      SitImage *image48_4, *image48_5, *image48_6, *image48_7;
+      SitImage *image24_0, *image24_1, *image24_2, *image24_3;
+      SitImage *image24_4, *image24_5, *image24_6, *image24_7;
+      SitImage *image24_8, *image24_9, *image24_10, *image24_11;
+      SitImage *image24_12, *image24_13, *image24_14, *image24_15;
     };
   };
   union {
-    GtkImage *examples[6];
+    SitImage *examples[6];
     struct {
-      GtkImage *example1, *example2, *example3;
-      GtkImage *example4, *example5, *example6;
+      SitImage *example1, *example2, *example3;
+      SitImage *example4, *example5, *example6;
     };
   };
   PaintableEditor *paintable_editor;
-  GtkCssProvider *paintable_style;
+  SitCssProvider *paintable_style;
 };
 
 struct _IconEditorWindowClass
 {
-  GtkApplicationWindowClass parent_class;
+  SitApplicationWindowClass parent_class;
 };
 
 enum
@@ -95,7 +95,7 @@ enum
 
 static GParamSpec *properties[NUM_PROPERTIES];
 
-G_DEFINE_TYPE(IconEditorWindow, icon_editor_window, GTK_TYPE_APPLICATION_WINDOW);
+G_DEFINE_TYPE(IconEditorWindow, icon_editor_window, SIT_TYPE_APPLICATION_WINDOW);
 
 /* {{{ Setters */
 
@@ -112,7 +112,7 @@ icon_editor_window_set_show_controls (IconEditorWindow *self,
 
       action = g_action_map_lookup_action (G_ACTION_MAP (self), "close");
       g_simple_action_set_enabled (G_SIMPLE_ACTION (action), TRUE);
-      gtk_stack_set_visible_child_name (self->main_stack, "content");
+      sit_stack_set_visible_child_name (self->main_stack, "content");
     }
 
   self->show_controls = show_controls;
@@ -157,28 +157,28 @@ static void
 icon_editor_window_set_invert_colors (IconEditorWindow *self,
                                       gboolean          invert_colors)
 {
-  GtkSettings *settings;
+  SitSettings *settings;
 
   if (self->invert_colors == invert_colors)
     return;
 
   self->invert_colors = invert_colors;
 
-  settings = gtk_widget_get_settings (GTK_WIDGET (self));
+  settings = sit_widget_get_settings (SIT_WIDGET (self));
 
   if (invert_colors)
     {
-      GtkInterfaceColorScheme color_scheme;
+      SitInterfaceColorScheme color_scheme;
 
       g_object_get (settings, "gtk-interface-color-scheme", &color_scheme, NULL);
-      if (color_scheme == GTK_INTERFACE_COLOR_SCHEME_DARK)
-        color_scheme = GTK_INTERFACE_COLOR_SCHEME_LIGHT;
+      if (color_scheme == SIT_INTERFACE_COLOR_SCHEME_DARK)
+        color_scheme = SIT_INTERFACE_COLOR_SCHEME_LIGHT;
       else
-        color_scheme = GTK_INTERFACE_COLOR_SCHEME_DARK;
+        color_scheme = SIT_INTERFACE_COLOR_SCHEME_DARK;
       g_object_set (settings, "gtk-interface-color-scheme", color_scheme, NULL);
     }
   else
-    gtk_settings_reset_property (settings, "gtk-interface-color-scheme");
+    sit_settings_reset_property (settings, "gtk-interface-color-scheme");
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_INVERT_COLORS]);
 }
@@ -193,13 +193,13 @@ update_icon_paintable_style (IconEditorWindow *self,
 
   if (!self->paintable_style)
     {
-      self->paintable_style = gtk_css_provider_new ();
-      gtk_style_context_add_provider_for_display (gtk_widget_get_display (GTK_WIDGET (self)),
-                                                  GTK_STYLE_PROVIDER (self->paintable_style),
-                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+      self->paintable_style = sit_css_provider_new ();
+      sit_style_context_add_provider_for_display (sit_widget_get_display (SIT_WIDGET (self)),
+                                                  SIT_STYLE_PROVIDER (self->paintable_style),
+                                                  SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
 
-  gtk_css_provider_load_from_string (self->paintable_style, css);
+  sit_css_provider_load_from_string (self->paintable_style, css);
 
   g_free (css);
 }
@@ -302,11 +302,11 @@ show_error (IconEditorWindow *self,
             const char       *title,
             const char       *detail)
 {
-  g_autoptr (GtkAlertDialog) alert = NULL;
+  g_autoptr (SitAlertDialog) alert = NULL;
 
-  alert = gtk_alert_dialog_new ("%s", title);
-  gtk_alert_dialog_set_detail (alert, detail);
-  gtk_alert_dialog_show (alert, GTK_WINDOW (self));
+  alert = sit_alert_dialog_new ("%s", title);
+  sit_alert_dialog_set_detail (alert, detail);
+  sit_alert_dialog_show (alert, SIT_WINDOW (self));
 }
 
 /* }}} */
@@ -415,34 +415,34 @@ set_random_icons (IconEditorWindow *self)
     "switch-off-symbolic",
     "switch-on-symbolic",
   };
-  g_autoptr (GtkBitset) used = gtk_bitset_new_empty ();
+  g_autoptr (SitBitset) used = sit_bitset_new_empty ();
 
   for (unsigned int i = 0; i < 24; i++)
     {
       uint32_t r;
       g_autofree char *path;
-      g_autoptr (GtkSvg) paintable = NULL;
+      g_autoptr (SitSvg) paintable = NULL;
 
       do {
         r = g_random_int_range (0, (uint32_t) G_N_ELEMENTS (names));
-      } while (gtk_bitset_contains (used, r));
+      } while (sit_bitset_contains (used, r));
 
       path = g_strconcat ("/org/gtk/libgtk/icons/", names[r], ".svg", NULL);
-      paintable = gtk_svg_new_from_resource (path);
-      gtk_svg_set_state (paintable, 0);
-      gtk_svg_play (paintable);
+      paintable = sit_svg_new_from_resource (path);
+      sit_svg_set_state (paintable, 0);
+      sit_svg_play (paintable);
       g_object_bind_property (self, "weight",
                               paintable, "weight",
                               G_BINDING_SYNC_CREATE);
-      gtk_image_set_from_paintable (self->images[i], GDK_PAINTABLE (paintable));
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->images[i]), names[r]);
-      gtk_bitset_add (used, r);
+      sit_image_set_from_paintable (self->images[i], GDK_PAINTABLE (paintable));
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->images[i]), names[r]);
+      sit_bitset_add (used, r);
     }
 
-  gtk_image_set_from_paintable (self->images[g_random_int_range (0, 3)], GDK_PAINTABLE (self->paintable));
-  gtk_image_set_from_paintable (self->images[g_random_int_range (4, 7)], GDK_PAINTABLE (self->paintable));
-  gtk_image_set_from_paintable (self->images[g_random_int_range (8, 15)], GDK_PAINTABLE (self->paintable));
-  gtk_image_set_from_paintable (self->images[g_random_int_range (16, 23)], GDK_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (0, 3)], GDK_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (4, 7)], GDK_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (8, 15)], GDK_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (16, 23)], GDK_PAINTABLE (self->paintable));
 }
 
 static void
@@ -462,7 +462,7 @@ icon_editor_window_set_paintable (IconEditorWindow *self,
 
   if (self->paintable)
     {
-      path_paintable_set_frame_clock (self->paintable, gtk_widget_get_frame_clock (GTK_WIDGET (self)));
+      path_paintable_set_frame_clock (self->paintable, sit_widget_get_frame_clock (SIT_WIDGET (self)));
       icon_editor_window_set_state (self, path_paintable_get_state (paintable));
       icon_editor_window_set_initial_state (self, path_paintable_get_state (paintable));
 
@@ -532,7 +532,7 @@ load_file_contents (IconEditorWindow *self,
 }
 
 static gboolean
-file_drop (GtkDropTarget *target,
+file_drop (SitDropTarget *target,
            const GValue  *value,
            double         x,
            double         y,
@@ -540,7 +540,7 @@ file_drop (GtkDropTarget *target,
 {
   if (G_VALUE_HOLDS (value, G_TYPE_FILE))
     {
-      GtkWidget *self = gtk_event_controller_get_widget (GTK_EVENT_CONTROLLER (target));
+      SitWidget *self = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (target));
       GFile *file = g_value_get_object (value);
 
       icon_editor_window_load (ICON_EDITOR_WINDOW (self), file);
@@ -555,15 +555,15 @@ open_response_cb (GObject      *source,
                   GAsyncResult *result,
                   void         *user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
   IconEditorWindow *self = user_data;
   g_autoptr (GFile) file = NULL;
   g_autoptr (GError) error = NULL;
 
-  file = gtk_file_dialog_open_finish (dialog, result, &error);
+  file = sit_file_dialog_open_finish (dialog, result, &error);
   if (!file)
     {
-      if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+      if (!g_error_matches (error, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_DISMISSED))
         load_error (self, error->message);
       return;
     }
@@ -574,45 +574,45 @@ open_response_cb (GObject      *source,
 static void
 show_open_filechooser (IconEditorWindow *self)
 {
-  g_autoptr (GtkFileDialog) dialog = NULL;
+  g_autoptr (SitFileDialog) dialog = NULL;
   g_autoptr (GListStore) filters = NULL;
-  GtkFileFilter *filter;
+  SitFileFilter *filter;
 
-  filters = g_list_store_new (GTK_TYPE_FILE_FILTER);
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "All files");
-  gtk_file_filter_add_pattern (filter, "*");
+  filters = g_list_store_new (SIT_TYPE_FILE_FILTER);
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "All files");
+  sit_file_filter_add_pattern (filter, "*");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "SVG files");
-  gtk_file_filter_add_mime_type (filter, "image/svg+xml");
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "SVG files");
+  sit_file_filter_add_mime_type (filter, "image/svg+xml");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "GTK icons");
-  gtk_file_filter_add_mime_type (filter, "image/x-gtk-path-animation");
-  gtk_file_filter_add_pattern (filter, "*.gpa");
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "GTK icons");
+  sit_file_filter_add_mime_type (filter, "image/x-gtk-path-animation");
+  sit_file_filter_add_pattern (filter, "*.gpa");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_set_title (dialog, "Open icon file");
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_set_title (dialog, "Open icon file");
 
-  gtk_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
+  sit_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
 
   if (self->file)
     {
-      gtk_file_dialog_set_initial_file (dialog, self->file);
+      sit_file_dialog_set_initial_file (dialog, self->file);
     }
   else
     {
       g_autoptr (GFile) cwd = g_file_new_for_path (".");
-      gtk_file_dialog_set_initial_folder (dialog, cwd);
+      sit_file_dialog_set_initial_folder (dialog, cwd);
     }
 
 
-  gtk_file_dialog_open (dialog, GTK_WINDOW (self),
+  sit_file_dialog_open (dialog, SIT_WINDOW (self),
                         NULL, open_response_cb, self);
 }
 
@@ -657,15 +657,15 @@ save_response_cb (GObject      *source,
                   GAsyncResult *result,
                   void         *user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
   IconEditorWindow *self = user_data;
   g_autoptr (GFile) file = NULL;
   g_autoptr (GError) error = NULL;
 
-  file = gtk_file_dialog_save_finish (dialog, result, &error);
+  file = sit_file_dialog_save_finish (dialog, result, &error);
   if (!file)
     {
-      if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+      if (!g_error_matches (error, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_DISMISSED))
         save_error (self, error->message);
       return;
     }
@@ -676,23 +676,23 @@ save_response_cb (GObject      *source,
 static void
 show_save_filechooser (IconEditorWindow *self)
 {
-  g_autoptr (GtkFileDialog) dialog = NULL;
+  g_autoptr (SitFileDialog) dialog = NULL;
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_set_title (dialog, "Save icon");
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_set_title (dialog, "Save icon");
   if (self->file)
     {
-      gtk_file_dialog_set_initial_file (dialog, self->file);
+      sit_file_dialog_set_initial_file (dialog, self->file);
     }
   else
     {
       g_autoptr (GFile) cwd = g_file_new_for_path (".");
-      gtk_file_dialog_set_initial_folder (dialog, cwd);
-      gtk_file_dialog_set_initial_name (dialog, "demo.gpa");
+      sit_file_dialog_set_initial_folder (dialog, cwd);
+      sit_file_dialog_set_initial_name (dialog, "demo.gpa");
     }
 
-  gtk_file_dialog_save (dialog,
-                        GTK_WINDOW (self),
+  sit_file_dialog_save (dialog,
+                        SIT_WINDOW (self),
                         NULL,
                         save_response_cb, self);
 }
@@ -724,15 +724,15 @@ export_response_cb (GObject      *source,
                     GAsyncResult *result,
                     void         *user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
   IconEditorWindow *self = user_data;
   g_autoptr (GFile) file = NULL;
   g_autoptr (GError) error = NULL;
 
-  file = gtk_file_dialog_save_finish (dialog, result, &error);
+  file = sit_file_dialog_save_finish (dialog, result, &error);
   if (!file)
     {
-      if (!g_error_matches (error, GTK_DIALOG_ERROR, GTK_DIALOG_ERROR_DISMISSED))
+      if (!g_error_matches (error, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_DISMISSED))
         save_error (self, error->message);
       return;
     }
@@ -743,34 +743,34 @@ export_response_cb (GObject      *source,
 static void
 show_export_filechooser (IconEditorWindow *self)
 {
-  g_autoptr (GtkFileDialog) dialog = NULL;
+  g_autoptr (SitFileDialog) dialog = NULL;
   g_autoptr (GFile) cwd = g_file_new_for_path (".");
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_set_title (dialog, "Export as SVG");
-  gtk_file_dialog_set_initial_folder (dialog, cwd);
-  gtk_file_dialog_set_initial_name (dialog, "demo.svg");
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_set_title (dialog, "Export as SVG");
+  sit_file_dialog_set_initial_folder (dialog, cwd);
+  sit_file_dialog_set_initial_name (dialog, "demo.svg");
 
-  gtk_file_dialog_save (dialog,
-                        GTK_WINDOW (self),
+  sit_file_dialog_save (dialog,
+                        SIT_WINDOW (self),
                         NULL,
                         export_response_cb, self);
 }
 
 /* }}} */
-/* {{{ GtkWindow implementation */
+/* {{{ SitWindow implementation */
 
 static void
 quit_alert_done (GObject      *source,
                  GAsyncResult *result,
                  gpointer      data)
 {
-  GtkAlertDialog *alert = GTK_ALERT_DIALOG (source);
+  SitAlertDialog *alert = SIT_ALERT_DIALOG (source);
   IconEditorWindow *self = ICON_EDITOR_WINDOW (data);
   g_autoptr (GError) error = NULL;
   int res;
 
-  res = gtk_alert_dialog_choose_finish (alert, result, &error);
+  res = sit_alert_dialog_choose_finish (alert, result, &error);
   if (res == -1)
     return;
 
@@ -784,27 +784,27 @@ quit_alert_done (GObject      *source,
   else if (res == 1)
     {
       self->changed = FALSE;
-      gtk_window_close (GTK_WINDOW (self));
+      sit_window_close (SIT_WINDOW (self));
     }
 }
 
 
 static gboolean
-icon_editor_window_close_request (GtkWindow *window)
+icon_editor_window_close_request (SitWindow *window)
 {
   IconEditorWindow *self = ICON_EDITOR_WINDOW (window);
 
   if (self->changed)
     {
-      g_autoptr (GtkAlertDialog) alert = NULL;
+      g_autoptr (SitAlertDialog) alert = NULL;
       const char *buttons[] = { "Save", "Quit", NULL };
 
-      alert = gtk_alert_dialog_new ("Unsaved changes");
-      gtk_alert_dialog_set_detail (alert, "The icon contains unsaved changes.");
-      gtk_alert_dialog_set_modal (alert, TRUE);
-      gtk_alert_dialog_set_buttons (alert, buttons);
-      gtk_alert_dialog_set_default_button (alert, 0);
-      gtk_alert_dialog_choose (alert, window, NULL, quit_alert_done, self);
+      alert = sit_alert_dialog_new ("Unsaved changes");
+      sit_alert_dialog_set_detail (alert, "The icon contains unsaved changes.");
+      sit_alert_dialog_set_modal (alert, TRUE);
+      sit_alert_dialog_set_buttons (alert, buttons);
+      sit_alert_dialog_set_default_button (alert, 0);
+      sit_alert_dialog_choose (alert, window, NULL, quit_alert_done, self);
 
       return TRUE;
     }
@@ -867,7 +867,7 @@ back_to_empty (IconEditorWindow *self)
   icon_editor_window_set_paintable (self, paintable);
   icon_editor_window_set_show_controls (self, FALSE);
 
-  gtk_stack_set_visible_child_name (self->main_stack, "empty");
+  sit_stack_set_visible_child_name (self->main_stack, "empty");
   action = g_action_map_lookup_action (G_ACTION_MAP (self), "close");
   g_simple_action_set_enabled (G_SIMPLE_ACTION (action), FALSE);
 }
@@ -877,12 +877,12 @@ close_alert_done (GObject      *source,
                   GAsyncResult *result,
                   gpointer      data)
 {
-  GtkAlertDialog *alert = GTK_ALERT_DIALOG (source);
+  SitAlertDialog *alert = SIT_ALERT_DIALOG (source);
   IconEditorWindow *self = ICON_EDITOR_WINDOW (data);
   g_autoptr (GError) error = NULL;
   int res;
 
-  res = gtk_alert_dialog_choose_finish (alert, result, &error);
+  res = sit_alert_dialog_choose_finish (alert, result, &error);
   if (res == -1)
     return;
 
@@ -908,15 +908,15 @@ file_close (GSimpleAction *action,
 
   if (self->changed)
     {
-      g_autoptr (GtkAlertDialog) alert = NULL;
+      g_autoptr (SitAlertDialog) alert = NULL;
       const char *buttons[] = { "Save", "Close", NULL };
 
-      alert = gtk_alert_dialog_new ("Unsaved changes");
-      gtk_alert_dialog_set_detail (alert, "The icon contains unsaved changes.");
-      gtk_alert_dialog_set_modal (alert, TRUE);
-      gtk_alert_dialog_set_buttons (alert, buttons);
-      gtk_alert_dialog_set_default_button (alert, 0);
-      gtk_alert_dialog_choose (alert, GTK_WINDOW (self), NULL, close_alert_done, self);
+      alert = sit_alert_dialog_new ("Unsaved changes");
+      sit_alert_dialog_set_detail (alert, "The icon contains unsaved changes.");
+      sit_alert_dialog_set_modal (alert, TRUE);
+      sit_alert_dialog_set_buttons (alert, buttons);
+      sit_alert_dialog_set_default_button (alert, 0);
+      sit_alert_dialog_choose (alert, SIT_WINDOW (self), NULL, close_alert_done, self);
     }
   else
     {
@@ -957,11 +957,11 @@ edit_states (GSimpleAction *action,
   StateEditor *editor;
 
   editor = state_editor_new ();
-  gtk_window_set_transient_for (GTK_WINDOW (editor), GTK_WINDOW (self));
+  sit_window_set_transient_for (SIT_WINDOW (editor), SIT_WINDOW (self));
 
   state_editor_set_paintable (editor, self->paintable);
 
-  gtk_window_present (GTK_WINDOW (editor));
+  sit_window_present (SIT_WINDOW (editor));
 }
 
 static void
@@ -1029,7 +1029,7 @@ icon_editor_window_init (IconEditorWindow *self)
   self->state = 0;
   self->playing = TRUE;
 
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 
   g_action_map_add_action_entries (G_ACTION_MAP (self),
                                    win_entries, G_N_ELEMENTS (win_entries),
@@ -1178,7 +1178,7 @@ icon_editor_window_get_property (GObject      *object,
 static void
 icon_editor_window_dispose (GObject *object)
 {
-  gtk_widget_dispose_template (GTK_WIDGET (object), ICON_EDITOR_WINDOW_TYPE);
+  sit_widget_dispose_template (SIT_WIDGET (object), ICON_EDITOR_WINDOW_TYPE);
 
   G_OBJECT_CLASS (icon_editor_window_parent_class)->dispose (object);
 }
@@ -1200,28 +1200,28 @@ icon_editor_window_finalize (GObject *object)
 }
 
 static void
-icon_editor_window_realize (GtkWidget *widget)
+icon_editor_window_realize (SitWidget *widget)
 {
   IconEditorWindow *self = ICON_EDITOR_WINDOW (widget);
-  GtkApplication *app = gtk_window_get_application (GTK_WINDOW (self));
+  SitApplication *app = sit_window_get_application (SIT_WINDOW (self));
   g_autofree char *path = NULL;
   g_autoptr (GFile) file = NULL;
-  g_autoptr (GtkIconPaintable) logo = NULL;
+  g_autoptr (SitIconPaintable) logo = NULL;
   GdkFrameClock *clock;
 
-  GTK_WIDGET_CLASS (icon_editor_window_parent_class)->realize (widget);
+  SIT_WIDGET_CLASS (icon_editor_window_parent_class)->realize (widget);
 
   path = g_strconcat ("resource:///org/gtk/Shaper/",
                       g_application_get_application_id (G_APPLICATION (app)),
                       ".svg",
                       NULL);
   file = g_file_new_for_uri (path);
-  logo = gtk_icon_paintable_new_for_file (file, 128, 1);
-  gtk_image_set_from_paintable (self->empty_logo, GDK_PAINTABLE (logo));
+  logo = sit_icon_paintable_new_for_file (file, 128, 1);
+  sit_image_set_from_paintable (self->empty_logo, GDK_PAINTABLE (logo));
 
-  clock = gtk_widget_get_frame_clock (GTK_WIDGET (self));
+  clock = sit_widget_get_frame_clock (SIT_WIDGET (self));
   for (unsigned int i = 0; i < 6; i++)
-    gtk_svg_set_frame_clock (GTK_SVG (gtk_image_get_paintable (GTK_IMAGE (self->examples[i]))), clock);
+    sit_svg_set_frame_clock (SIT_SVG (sit_image_get_paintable (SIT_IMAGE (self->examples[i]))), clock);
 
   if (self->paintable)
     path_paintable_set_frame_clock (self->paintable, clock);
@@ -1231,8 +1231,8 @@ static void
 icon_editor_window_class_init (IconEditorWindowClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
-  GtkWindowClass *window_class = GTK_WINDOW_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
+  SitWindowClass *window_class = SIT_WINDOW_CLASS (class);
 
   g_type_ensure (PAINTABLE_EDITOR_TYPE);
   g_type_ensure (BORDER_PAINTABLE_TYPE);
@@ -1302,45 +1302,45 @@ icon_editor_window_class_init (IconEditorWindowClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/icon-editor-window.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/icon-editor-window.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, main_stack);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, empty_logo);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_0);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_1);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_2);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_3);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_4);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_5);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_6);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_7);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_0);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_1);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_2);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_3);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_4);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_5);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_6);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_7);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_8);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_9);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_10);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_11);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_12);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_13);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_14);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_15);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, paintable_editor);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example1);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example2);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example3);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example4);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example5);
-  gtk_widget_class_bind_template_child (widget_class, IconEditorWindow, example6);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, main_stack);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, empty_logo);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_0);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_1);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_2);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_3);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_4);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_5);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_6);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image48_7);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_0);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_1);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_2);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_3);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_4);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_5);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_6);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_7);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_8);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_9);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_10);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_11);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_12);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_13);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_14);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, image24_15);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, paintable_editor);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example1);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example2);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example3);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example4);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example5);
+  sit_widget_class_bind_template_child (widget_class, IconEditorWindow, example6);
 
-  gtk_widget_class_bind_template_callback (widget_class, show_open_filechooser);
-  gtk_widget_class_bind_template_callback (widget_class, toggle_controls);
-  gtk_widget_class_bind_template_callback (widget_class, file_drop);
+  sit_widget_class_bind_template_callback (widget_class, show_open_filechooser);
+  sit_widget_class_bind_template_callback (widget_class, toggle_controls);
+  sit_widget_class_bind_template_callback (widget_class, file_drop);
 }
 
 /* }}} */
@@ -1366,7 +1366,7 @@ icon_editor_window_load (IconEditorWindow *self,
   g_set_object (&self->file, file);
 
   basename = g_file_get_basename (file);
-  gtk_window_set_title (GTK_WINDOW (self), basename);
+  sit_window_set_title (SIT_WINDOW (self), basename);
 
   return TRUE;
 }

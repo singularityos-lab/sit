@@ -7,16 +7,16 @@
  * be created.
  *
  * Paintables can be used in many places inside GTK widgets, but the
- * most common usage is inside GtkImage and that's what we're going
+ * most common usage is inside SitImage and that's what we're going
  * to do here.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "puzzlepiece.h"
 
 /* Declare the struct. */
-struct _GtkPuzzlePiece
+struct _SitPuzzlePiece
 {
   GObject parent_instance;
 
@@ -27,7 +27,7 @@ struct _GtkPuzzlePiece
   guint height;
 };
 
-struct _GtkPuzzlePieceClass
+struct _SitPuzzlePieceClass
 {
   GObjectClass parent_class;
 };
@@ -37,17 +37,17 @@ struct _GtkPuzzlePieceClass
  * away the rest.
  */
 static void
-gtk_puzzle_piece_snapshot (GdkPaintable *paintable,
+sit_puzzle_piece_snapshot (GdkPaintable *paintable,
                            GdkSnapshot  *snapshot,
                            double        width,
                            double        height)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (paintable);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (paintable);
 
-  gtk_snapshot_push_clip (snapshot,
+  sit_snapshot_push_clip (snapshot,
                           &GRAPHENE_RECT_INIT (0, 0, width, height));
 
-  gtk_snapshot_translate (snapshot,
+  sit_snapshot_translate (snapshot,
                           &GRAPHENE_POINT_INIT (
                               - width * self->x,
                               - height * self->y
@@ -57,13 +57,13 @@ gtk_puzzle_piece_snapshot (GdkPaintable *paintable,
                           width * self->width,
                           height * self->height);
 
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_pop (snapshot);
 }
 
 static GdkPaintableFlags
-gtk_puzzle_piece_get_flags (GdkPaintable *paintable)
+sit_puzzle_piece_get_flags (GdkPaintable *paintable)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (paintable);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (paintable);
 
   /* The flags are the same as the ones of the puzzle.
    * If the puzzle changes in some way, so do the pieces.
@@ -72,9 +72,9 @@ gtk_puzzle_piece_get_flags (GdkPaintable *paintable)
 }
 
 static int
-gtk_puzzle_piece_get_intrinsic_width (GdkPaintable *paintable)
+sit_puzzle_piece_get_intrinsic_width (GdkPaintable *paintable)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (paintable);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (paintable);
 
   /* We can compute our width relative to the puzzle.
    * This logic even works for the case where the puzzle
@@ -85,9 +85,9 @@ gtk_puzzle_piece_get_intrinsic_width (GdkPaintable *paintable)
 }
 
 static int
-gtk_puzzle_piece_get_intrinsic_height (GdkPaintable *paintable)
+sit_puzzle_piece_get_intrinsic_height (GdkPaintable *paintable)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (paintable);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (paintable);
 
   /* Do the same thing we did for the width with the height.
    */
@@ -95,9 +95,9 @@ gtk_puzzle_piece_get_intrinsic_height (GdkPaintable *paintable)
 }
 
 static double
-gtk_puzzle_piece_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+sit_puzzle_piece_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (paintable);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (paintable);
 
   /* We can compute our aspect ratio relative to the puzzle.
    * This logic again works for the case where the puzzle
@@ -107,27 +107,27 @@ gtk_puzzle_piece_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
 }
 
 static void
-gtk_puzzle_piece_paintable_init (GdkPaintableInterface *iface)
+sit_puzzle_piece_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_puzzle_piece_snapshot;
-  iface->get_flags = gtk_puzzle_piece_get_flags;
-  iface->get_intrinsic_width = gtk_puzzle_piece_get_intrinsic_width;
-  iface->get_intrinsic_height = gtk_puzzle_piece_get_intrinsic_height;
-  iface->get_intrinsic_aspect_ratio = gtk_puzzle_piece_get_intrinsic_aspect_ratio;
+  iface->snapshot = sit_puzzle_piece_snapshot;
+  iface->get_flags = sit_puzzle_piece_get_flags;
+  iface->get_intrinsic_width = sit_puzzle_piece_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_puzzle_piece_get_intrinsic_height;
+  iface->get_intrinsic_aspect_ratio = sit_puzzle_piece_get_intrinsic_aspect_ratio;
 }
 
 /* When defining the GType, we need to implement the GdkPaintable interface */
-G_DEFINE_TYPE_WITH_CODE (GtkPuzzlePiece, gtk_puzzle_piece, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitPuzzlePiece, sit_puzzle_piece, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_puzzle_piece_paintable_init))
+                                                sit_puzzle_piece_paintable_init))
 
 /* We need to declare a destructor to release our reference to the
  * puzzle paintable and disconnect our signal handlers.
  */
 static void
-gtk_puzzle_piece_dispose (GObject *object)
+sit_puzzle_piece_dispose (GObject *object)
 {
-  GtkPuzzlePiece *self = GTK_PUZZLE_PIECE (object);
+  SitPuzzlePiece *self = SIT_PUZZLE_PIECE (object);
 
   if (self->puzzle)
     {
@@ -136,21 +136,21 @@ gtk_puzzle_piece_dispose (GObject *object)
       g_clear_object (&self->puzzle);
     }
 
-  G_OBJECT_CLASS (gtk_puzzle_piece_parent_class)->dispose (object);
+  G_OBJECT_CLASS (sit_puzzle_piece_parent_class)->dispose (object);
 }
 
 /* Here's the boilerplate for the GObject declaration.
  */
 static void
-gtk_puzzle_piece_class_init (GtkPuzzlePieceClass *klass)
+sit_puzzle_piece_class_init (SitPuzzlePieceClass *klass)
 {
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  gobject_class->dispose = gtk_puzzle_piece_dispose;
+  gobject_class->dispose = sit_puzzle_piece_dispose;
 }
 
 static void
-gtk_puzzle_piece_init (GtkPuzzlePiece *self)
+sit_puzzle_piece_init (SitPuzzlePiece *self)
 {
 }
 
@@ -159,13 +159,13 @@ gtk_puzzle_piece_init (GtkPuzzlePiece *self)
  * can use it.
  */
 GdkPaintable *
-gtk_puzzle_piece_new (GdkPaintable *puzzle,
+sit_puzzle_piece_new (GdkPaintable *puzzle,
                       guint         x,
                       guint         y,
                       guint         width,
                       guint         height)
 {
-  GtkPuzzlePiece *self;
+  SitPuzzlePiece *self;
 
   /* These are sanity checks, so that we get warnings if we accidentally
    * do anything stupid. */
@@ -175,7 +175,7 @@ gtk_puzzle_piece_new (GdkPaintable *puzzle,
   g_return_val_if_fail (x < width, NULL);
   g_return_val_if_fail (y < height, NULL);
 
-  self = g_object_new (GTK_TYPE_PUZZLE_PIECE, NULL);
+  self = g_object_new (SIT_TYPE_PUZZLE_PIECE, NULL);
 
   self->puzzle = g_object_ref (puzzle);
   g_signal_connect_swapped (puzzle, "invalidate-contents", G_CALLBACK (gdk_paintable_invalidate_contents), self);
@@ -192,30 +192,30 @@ gtk_puzzle_piece_new (GdkPaintable *puzzle,
  * pieces in other code.
  */
 GdkPaintable *
-gtk_puzzle_piece_get_puzzle (GtkPuzzlePiece *self)
+sit_puzzle_piece_get_puzzle (SitPuzzlePiece *self)
 {
   /* Add sanity checks here, too.
    * If you make a habit out of this, you can always rely
    * on your code having sanity checks, which makes it
    * way easier to debug.
    */
-  g_return_val_if_fail (GTK_IS_PUZZLE_PIECE (self), NULL);
+  g_return_val_if_fail (SIT_IS_PUZZLE_PIECE (self), NULL);
 
   return self->puzzle;
 }
 
 guint
-gtk_puzzle_piece_get_x (GtkPuzzlePiece *self)
+sit_puzzle_piece_get_x (SitPuzzlePiece *self)
 {
-  g_return_val_if_fail (GTK_IS_PUZZLE_PIECE (self), 0);
+  g_return_val_if_fail (SIT_IS_PUZZLE_PIECE (self), 0);
 
   return self->x;
 }
 
 guint
-gtk_puzzle_piece_get_y (GtkPuzzlePiece *self)
+sit_puzzle_piece_get_y (SitPuzzlePiece *self)
 {
-  g_return_val_if_fail (GTK_IS_PUZZLE_PIECE (self), 0);
+  g_return_val_if_fail (SIT_IS_PUZZLE_PIECE (self), 0);
 
   return self->y;
 }

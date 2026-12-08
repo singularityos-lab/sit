@@ -2,18 +2,18 @@
 <interface>
   <object class="SweeperGame" id="game">
   </object>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">Minesweeper</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="start">
-          <object class="GtkButton">
+          <object class="SitButton">
             <property name="label">New Game</property>
             <signal name="clicked" handler="minesweeper_new_game_cb" object="game" swapped="no"/>
           </object>
         </child>
         <property name="title-widget">
-          <object class="GtkImage">
+          <object class="SitImage">
             <property name="icon-name">trophy-gold</property>
             <binding name="visible">
               <lookup name="win">game</lookup>
@@ -23,9 +23,9 @@
       </object>
     </property>
     <property name="child">
-      <object class="GtkGridView" id="view">
+      <object class="SitGridView" id="view">
         <property name="model">
-          <object class="GtkNoSelection">
+          <object class="SitNoSelection">
             <property name="model">game</property>
           </object>
         </property>
@@ -37,7 +37,7 @@
           <lookup name="width">game</lookup>
         </binding>
         <property name="factory">
-          <object class="GtkBuilderListItemFactory">
+          <object class="SitBuilderListItemFactory">
             <property name="resource">/listview_minesweeper/listview_minesweeper_cell.ui</property>
           </object>
         </property>

@@ -99,14 +99,14 @@ reaches the requested phase. However, in practice most things
 happen at higher levels:
 
 - If you are doing an animation, you can use
-  [method@Gtk.Widget.add_tick_callback] which will cause a regular
+  [method@Sit.Widget.add_tick_callback] which will cause a regular
   beating of the clock with a callback in the Update phase
   until you stop the tick.
 - If some state changes that causes the size of your widget to
-  change you call [method@Gtk.Widget.queue_resize] which will request
+  change you call [method@Sit.Widget.queue_resize] which will request
   a Layout phase and mark your widget as needing relayout.
 - If some state changes so you need to redraw your widget you
-  use [method@Gtk.Widget.queue_draw] to request a Paint phase for
+  use [method@Sit.Widget.queue_draw] to request a Paint phase for
   your widget.
 
 There are also a lot of implicit triggers of these from the
@@ -138,7 +138,7 @@ GSK has renderers for OpenGL, Vulkan and cairo.
 During the Paint phase GTK receives a single ::render signal on the
 toplevel surface. The signal handler will create a snapshot object
 (which is a helper for creating a scene graph) and call the
-GtkWidget snapshot() vfunc, which will propagate down the widget
+SitWidget snapshot() vfunc, which will propagate down the widget
 hierarchy. This lets each widget snapshot its content at the right
 place and time, correctly handling things like partial transparencies
 and overlapping widgets.
@@ -152,6 +152,6 @@ To avoid excessive work when generating scene graphs, GTK caches render
 nodes. Each widget keeps a reference to its render node (which in turn,
 will refer to the render nodes of children, and grandchildren, and so
 on), and will reuse that node during the Paint phase. Invalidating a
-widget (by calling gtk_widget_queue_draw()) discards the cached render
+widget (by calling sit_widget_queue_draw()) discards the cached render
 node, forcing the widget to regenerate it the next time it needs to
 produce a snapshot.

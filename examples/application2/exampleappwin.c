@@ -1,25 +1,25 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #include "exampleapp.h"
 #include "exampleappwin.h"
 
 struct _ExampleAppWindow
 {
-  GtkApplicationWindow parent;
+  SitApplicationWindow parent;
 };
 
-G_DEFINE_TYPE(ExampleAppWindow, example_app_window, GTK_TYPE_APPLICATION_WINDOW);
+G_DEFINE_TYPE(ExampleAppWindow, example_app_window, SIT_TYPE_APPLICATION_WINDOW);
 
 static void
 example_app_window_init (ExampleAppWindow *win)
 {
-  gtk_widget_init_template (GTK_WIDGET (win));
+  sit_widget_init_template (SIT_WIDGET (win));
 }
 
 static void
 example_app_window_class_init (ExampleAppWindowClass *class)
 {
-  gtk_widget_class_set_template_from_resource (GTK_WIDGET_CLASS (class),
+  sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
                                                "/org/gtk/exampleapp/window.ui");
 }
 

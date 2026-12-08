@@ -15,14 +15,14 @@
 
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 G_MODULE_EXPORT void
-statusbar_remove_all (GtkStatusbar *s)
+statusbar_remove_all (SitStatusbar *s)
 {
-  gtk_statusbar_push (s, 0, "One");
-  gtk_statusbar_push (s, 0, "Two");
-  gtk_statusbar_remove_all (s, 0);
+  sit_statusbar_push (s, 0, "One");
+  sit_statusbar_push (s, 0, "Two");
+  sit_statusbar_remove_all (s, 0);
 }

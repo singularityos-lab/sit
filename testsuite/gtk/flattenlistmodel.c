@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 static GQuark changes_quark;
@@ -212,15 +212,15 @@ free_changes (gpointer data)
   g_string_free (changes, TRUE);
 }
 
-static GtkFlattenListModel *
+static SitFlattenListModel *
 new_model (GListStore *store)
 {
-  GtkFlattenListModel *result;
+  SitFlattenListModel *result;
   GString *changes;
 
   if (store)
     g_object_ref (store);
-  result = gtk_flatten_list_model_new (G_LIST_MODEL (store));
+  result = sit_flatten_list_model_new (G_LIST_MODEL (store));
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT(result), changes_quark, changes, free_changes);
   g_signal_connect (result, "items-changed", G_CALLBACK (items_changed), changes);
@@ -232,7 +232,7 @@ new_model (GListStore *store)
 static void
 test_create_empty (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
 
   flat = new_model (NULL);
   assert_model (flat, "");
@@ -244,7 +244,7 @@ test_create_empty (void)
 static void
 test_create (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model;
   
   model = g_list_store_new (G_TYPE_LIST_MODEL);
@@ -266,7 +266,7 @@ test_create (void)
 static void
 test_model_add (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model;
   
   model = g_list_store_new (G_TYPE_LIST_MODEL);
@@ -289,7 +289,7 @@ test_model_add (void)
 static void
 test_submodel_add (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model, *store[4];
   
   model = g_list_store_new (G_TYPE_LIST_MODEL);
@@ -317,7 +317,7 @@ test_submodel_add (void)
 static void
 test_submodel_add2 (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model, *store[3];
 
   model = g_list_store_new (G_TYPE_LIST_MODEL);
@@ -355,7 +355,7 @@ test_submodel_add2 (void)
 static void
 test_model_remove (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model;
   
   model = g_list_store_new (G_TYPE_LIST_MODEL);
@@ -380,7 +380,7 @@ test_model_remove (void)
 static void
 test_submodel_remove (void)
 {
-  GtkFlattenListModel *flat;
+  SitFlattenListModel *flat;
   GListStore *model, *store[4];
   
   model = g_list_store_new (G_TYPE_LIST_MODEL);

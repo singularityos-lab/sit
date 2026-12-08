@@ -2,7 +2,7 @@
 
 struct _DemoLayout
 {
-  GtkLayoutManager parent_instance;
+  SitLayoutManager parent_instance;
 
   float position;
   int pos[16];
@@ -10,35 +10,35 @@ struct _DemoLayout
 
 struct _DemoLayoutClass
 {
-  GtkLayoutManagerClass parent_class;
+  SitLayoutManagerClass parent_class;
 };
 
-G_DEFINE_TYPE (DemoLayout, demo_layout, GTK_TYPE_LAYOUT_MANAGER)
+G_DEFINE_TYPE (DemoLayout, demo_layout, SIT_TYPE_LAYOUT_MANAGER)
 
 static void
-demo_layout_measure (GtkLayoutManager *layout_manager,
-                     GtkWidget        *widget,
-                     GtkOrientation    orientation,
+demo_layout_measure (SitLayoutManager *layout_manager,
+                     SitWidget        *widget,
+                     SitOrientation    orientation,
                      int               for_size,
                      int              *minimum,
                      int              *natural,
                      int              *minimum_baseline,
                      int              *natural_baseline)
 {
-  GtkWidget *child;
+  SitWidget *child;
   int minimum_size = 0;
   int natural_size = 0;
 
-  for (child = gtk_widget_get_first_child (widget);
+  for (child = sit_widget_get_first_child (widget);
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
       int child_min = 0, child_nat = 0;
 
-      if (!gtk_widget_should_layout (child))
+      if (!sit_widget_should_layout (child))
         continue;
 
-      gtk_widget_measure (child, orientation, -1,
+      sit_widget_measure (child, orientation, -1,
                           &child_min, &child_nat,
                           NULL, NULL);
       minimum_size = MAX (minimum_size, child_min);
@@ -53,14 +53,14 @@ demo_layout_measure (GtkLayoutManager *layout_manager,
 }
 
 static void
-demo_layout_allocate (GtkLayoutManager *layout_manager,
-                      GtkWidget        *widget,
+demo_layout_allocate (SitLayoutManager *layout_manager,
+                      SitWidget        *widget,
                       int               width,
                       int               height,
                       int               baseline)
 {
   DemoLayout *self = DEMO_LAYOUT (layout_manager);
-  GtkWidget *child;
+  SitWidget *child;
   int i;
   int child_width = 0;
   int child_height = 0;
@@ -70,16 +70,16 @@ demo_layout_allocate (GtkLayoutManager *layout_manager,
 
   t = self->position;
 
-  for (child = gtk_widget_get_first_child (widget);
+  for (child = sit_widget_get_first_child (widget);
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      GtkRequisition child_req;
+      SitRequisition child_req;
 
-      if (!gtk_widget_should_layout (child))
+      if (!sit_widget_should_layout (child))
         continue;
 
-      gtk_widget_get_preferred_size (child, &child_req, NULL);
+      sit_widget_get_preferred_size (child, &child_req, NULL);
 
       child_width = MAX (child_width, child_req.width);
       child_height = MAX (child_height, child_req.height);
@@ -92,20 +92,20 @@ demo_layout_allocate (GtkLayoutManager *layout_manager,
   /* the radius for our circle of children */
   r = 8 * child_width / G_PI;
 
-  for (child = gtk_widget_get_first_child (widget), i = 0;
+  for (child = sit_widget_get_first_child (widget), i = 0;
        child != NULL;
-       child = gtk_widget_get_next_sibling (child), i++)
+       child = sit_widget_get_next_sibling (child), i++)
     {
-      GtkRequisition child_req;
+      SitRequisition child_req;
       float a = self->pos[i] * G_PI / 8;
       int gx, gy;
       int cx, cy;
       int x, y;
 
-      if (!gtk_widget_should_layout (child))
+      if (!sit_widget_should_layout (child))
         continue;
 
-      gtk_widget_get_preferred_size (child, &child_req, NULL);
+      sit_widget_get_preferred_size (child, &child_req, NULL);
 
       /* The grid position of child. */
       gx = x0 + (i % 4 - 2) * child_width;
@@ -126,23 +126,23 @@ demo_layout_allocate (GtkLayoutManager *layout_manager,
       x = t * cx + (1 - t) * gx;
       y = t * cy + (1 - t) * gy;
 
-      gtk_widget_size_allocate (child,
-                                &(const GtkAllocation){ x, y, child_width, child_height},
+      sit_widget_size_allocate (child,
+                                &(const SitAllocation){ x, y, child_width, child_height},
                                 -1);
     }
 }
 
-static GtkSizeRequestMode
-demo_layout_get_request_mode (GtkLayoutManager *layout_manager,
-                              GtkWidget        *widget)
+static SitSizeRequestMode
+demo_layout_get_request_mode (SitLayoutManager *layout_manager,
+                              SitWidget        *widget)
 {
-  return GTK_SIZE_REQUEST_CONSTANT_SIZE;
+  return SIT_SIZE_REQUEST_CONSTANT_SIZE;
 }
 
 static void
 demo_layout_class_init (DemoLayoutClass *klass)
 {
-  GtkLayoutManagerClass *layout_class = GTK_LAYOUT_MANAGER_CLASS (klass);
+  SitLayoutManagerClass *layout_class = SIT_LAYOUT_MANAGER_CLASS (klass);
 
   layout_class->get_request_mode = demo_layout_get_request_mode;
   layout_class->measure = demo_layout_measure;
@@ -158,7 +158,7 @@ demo_layout_init (DemoLayout *self)
     self->pos[i] = i;
 }
 
-GtkLayoutManager *
+SitLayoutManager *
 demo_layout_new (void)
 {
   return g_object_new (DEMO_TYPE_LAYOUT, NULL);

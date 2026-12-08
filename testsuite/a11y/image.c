@@ -1,12 +1,12 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 image_role (void)
 {
-  GtkWidget *widget = gtk_image_new ();
+  SitWidget *widget = sit_image_new ();
   g_object_ref_sink (widget);
 
-  gtk_test_accessible_assert_role (widget, GTK_ACCESSIBLE_ROLE_IMG);
+  sit_test_accessible_assert_role (widget, SIT_ACCESSIBLE_ROLE_IMG);
 
   g_object_unref (widget);
 }
@@ -14,10 +14,10 @@ image_role (void)
 static void
 picture_role (void)
 {
-  GtkWidget *widget = gtk_picture_new ();
+  SitWidget *widget = sit_picture_new ();
   g_object_ref_sink (widget);
 
-  gtk_test_accessible_assert_role (widget, GTK_ACCESSIBLE_ROLE_IMG);
+  sit_test_accessible_assert_role (widget, SIT_ACCESSIBLE_ROLE_IMG);
 
   g_object_unref (widget);
 }
@@ -25,7 +25,7 @@ picture_role (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/image/role", image_role);
   g_test_add_func ("/a11y/picture/role", picture_role);

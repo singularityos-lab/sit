@@ -12,70 +12,70 @@ enum
 
 struct _ImageView
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GdkTexture *texture;
   float scale;
   float angle;
   GskScalingFilter filter;
 
-  GtkWidget *menu;
+  SitWidget *menu;
   float start_scale;
   float start_angle;
 };
 
 struct _ImageViewClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (ImageView, image_view, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (ImageView, image_view, SIT_TYPE_WIDGET)
 
 static gboolean
-query_tooltip (GtkWidget  *widget,
+query_tooltip (SitWidget  *widget,
                int         x,
                int         y,
                gboolean    keyboard_mode,
-               GtkTooltip *tooltip,
+               SitTooltip *tooltip,
                gpointer    data)
 {
   ImageView *self = IMAGE_VIEW (widget);
-  GtkWidget *grid;
-  GtkWidget *label;
+  SitWidget *grid;
+  SitWidget *label;
   char *s, *s2;
   const char *filter[] = { "Linear", "Nearest", "Trilinear" };
   int precision, l;
 
-  grid = gtk_grid_new ();
-  gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
-  gtk_grid_set_row_spacing (GTK_GRID (grid), 6);
-  label = gtk_label_new ("Texture");
-  gtk_label_set_xalign (GTK_LABEL (label), 0);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 0, 1, 1);
+  grid = sit_grid_new ();
+  sit_grid_set_column_spacing (SIT_GRID (grid), 12);
+  sit_grid_set_row_spacing (SIT_GRID (grid), 6);
+  label = sit_label_new ("Texture");
+  sit_label_set_xalign (SIT_LABEL (label), 0);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 0, 1, 1);
   s = g_strdup_printf ("%d\342\200\206\303\227\342\200\206%d",
                        gdk_texture_get_width (self->texture),
                        gdk_texture_get_height (self->texture));
-  label = gtk_label_new (s);
+  label = sit_label_new (s);
   g_free (s);
-  gtk_label_set_xalign (GTK_LABEL (label), 1);
-  gtk_grid_attach (GTK_GRID (grid), label, 1, 0, 1, 1);
+  sit_label_set_xalign (SIT_LABEL (label), 1);
+  sit_grid_attach (SIT_GRID (grid), label, 1, 0, 1, 1);
 
-  label = gtk_label_new ("Rotation");
-  gtk_label_set_xalign (GTK_LABEL (label), 0);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 1, 1, 1);
+  label = sit_label_new ("Rotation");
+  sit_label_set_xalign (SIT_LABEL (label), 0);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 1, 1, 1);
   s = g_strdup_printf ("%.1f", self->angle);
   if (g_str_has_suffix (s, ".0"))
     s[strlen (s) - 2] = '\0';
   s2 = g_strconcat (s, "\302\260", NULL);
-  label = gtk_label_new (s2);
+  label = sit_label_new (s2);
   g_free (s2);
   g_free (s);
-  gtk_label_set_xalign (GTK_LABEL (label), 1);
-  gtk_grid_attach (GTK_GRID (grid), label, 1, 1, 1, 1);
+  sit_label_set_xalign (SIT_LABEL (label), 1);
+  sit_grid_attach (SIT_GRID (grid), label, 1, 1, 1, 1);
 
-  label = gtk_label_new ("Scale");
-  gtk_label_set_xalign (GTK_LABEL (label), 0);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 2, 1, 1);
+  label = sit_label_new ("Scale");
+  sit_label_set_xalign (SIT_LABEL (label), 0);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 2, 1, 1);
 
   precision = 1;
   s = NULL;
@@ -90,19 +90,19 @@ query_tooltip (GtkWidget  *widget,
     precision++;
   } while (strcmp (s, "0") == 0);
 
-  label = gtk_label_new (s);
+  label = sit_label_new (s);
   g_free (s);
-  gtk_label_set_xalign (GTK_LABEL (label), 1);
-  gtk_grid_attach (GTK_GRID (grid), label, 1, 2, 1, 1);
+  sit_label_set_xalign (SIT_LABEL (label), 1);
+  sit_grid_attach (SIT_GRID (grid), label, 1, 2, 1, 1);
 
-  label = gtk_label_new ("Filter");
-  gtk_label_set_xalign (GTK_LABEL (label), 0);
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 3, 1, 1);
-  label = gtk_label_new (filter[self->filter]);
-  gtk_label_set_xalign (GTK_LABEL (label), 1);
-  gtk_grid_attach (GTK_GRID (grid), label, 1, 3, 1, 1);
+  label = sit_label_new ("Filter");
+  sit_label_set_xalign (SIT_LABEL (label), 0);
+  sit_grid_attach (SIT_GRID (grid), label, 0, 3, 1, 1);
+  label = sit_label_new (filter[self->filter]);
+  sit_label_set_xalign (SIT_LABEL (label), 1);
+  sit_grid_attach (SIT_GRID (grid), label, 1, 3, 1, 1);
 
-  gtk_tooltip_set_custom (tooltip, grid);
+  sit_tooltip_set_custom (tooltip, grid);
 
   return TRUE;
 }
@@ -113,7 +113,7 @@ image_view_init (ImageView *self)
   self->scale = 1.f;
   self->angle = 0.f;
   self->filter = GSK_SCALING_FILTER_LINEAR;
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 }
 
 static void
@@ -123,21 +123,21 @@ image_view_dispose (GObject *object)
 
   g_clear_object (&self->texture);
 
-  gtk_widget_dispose_template (GTK_WIDGET (self), IMAGE_TYPE_VIEW);
+  sit_widget_dispose_template (SIT_WIDGET (self), IMAGE_TYPE_VIEW);
 
   G_OBJECT_CLASS (image_view_parent_class)->dispose (object);
 }
 
 static void
-image_view_snapshot (GtkWidget   *widget,
-                     GtkSnapshot *snapshot)
+image_view_snapshot (SitWidget   *widget,
+                     SitSnapshot *snapshot)
 {
   ImageView *self = IMAGE_VIEW (widget);
   int x, y, width, height;
   double w, h, w2, h2;
 
-  width = gtk_widget_get_width (widget);
-  height = gtk_widget_get_height (widget);
+  width = sit_widget_get_width (widget);
+  height = sit_widget_get_height (widget);
 
   w2 = w = self->scale * gdk_texture_get_width (self->texture);
   h2 = h = self->scale * gdk_texture_get_height (self->texture);
@@ -153,23 +153,23 @@ image_view_snapshot (GtkWidget   *widget,
   x = (width - ceil (w2)) / 2;
   y = (height - ceil (h2)) / 2;
 
-  gtk_snapshot_push_clip (snapshot, &GRAPHENE_RECT_INIT (0, 0, width, height));
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (x, y));
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (w2 / 2, h2 / 2));
-  gtk_snapshot_rotate (snapshot, self->angle);
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- w / 2, - h / 2));
-  gtk_snapshot_append_scaled_texture (snapshot,
+  sit_snapshot_push_clip (snapshot, &GRAPHENE_RECT_INIT (0, 0, width, height));
+  sit_snapshot_save (snapshot);
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (x, y));
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (w2 / 2, h2 / 2));
+  sit_snapshot_rotate (snapshot, self->angle);
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (- w / 2, - h / 2));
+  sit_snapshot_append_scaled_texture (snapshot,
                                       self->texture,
                                       self->filter,
                                       &GRAPHENE_RECT_INIT (0, 0, w, h));
-  gtk_snapshot_restore (snapshot);
-  gtk_snapshot_pop (snapshot);
+  sit_snapshot_restore (snapshot);
+  sit_snapshot_pop (snapshot);
 }
 
 static void
-image_view_measure (GtkWidget      *widget,
-                    GtkOrientation  orientation,
+image_view_measure (SitWidget      *widget,
+                    SitOrientation  orientation,
                     int             for_size,
                     int            *minimum,
                     int            *natural,
@@ -191,7 +191,7 @@ image_view_measure (GtkWidget      *widget,
       height = s;
     }
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     size = width;
   else
     size = height;
@@ -200,7 +200,7 @@ image_view_measure (GtkWidget      *widget,
 }
 
 static void
-image_view_size_allocate (GtkWidget *widget,
+image_view_size_allocate (SitWidget *widget,
                           int        width,
                           int        height,
                           int        baseline)
@@ -209,9 +209,9 @@ image_view_size_allocate (GtkWidget *widget,
 
   /* Since we are not using a layout manager (who would do this
    * for us), we need to allocate a size for our menu by calling
-   * gtk_popover_present().
+   * sit_popover_present().
    */
-  gtk_popover_present (GTK_POPOVER (self->menu));
+  sit_popover_present (SIT_POPOVER (self->menu));
 }
 
 static void update_actions (ImageView *self);
@@ -233,7 +233,7 @@ image_view_set_property (GObject      *object,
       self->angle = 0.f;
       self->filter = GSK_SCALING_FILTER_LINEAR;
       update_actions (self);
-      gtk_widget_queue_resize (GTK_WIDGET (object));
+      sit_widget_queue_resize (SIT_WIDGET (object));
       g_object_notify (object, "scale");
       g_object_notify (object, "angle");
       g_object_notify (object, "filter");
@@ -242,17 +242,17 @@ image_view_set_property (GObject      *object,
     case PROP_SCALE:
       self->scale = g_value_get_float (value);
       update_actions (self);
-      gtk_widget_queue_resize (GTK_WIDGET (object));
+      sit_widget_queue_resize (SIT_WIDGET (object));
       break;
 
     case PROP_ANGLE:
       self->angle = fmodf (g_value_get_float (value), 360.f);
-      gtk_widget_queue_resize (GTK_WIDGET (object));
+      sit_widget_queue_resize (SIT_WIDGET (object));
       break;
 
     case PROP_FILTER:
       self->filter = g_value_get_enum (value);
-      gtk_widget_queue_resize (GTK_WIDGET (object));
+      sit_widget_queue_resize (SIT_WIDGET (object));
       break;
 
     default:
@@ -294,7 +294,7 @@ image_view_get_property (GObject     *object,
 }
 
 static void
-pressed_cb (GtkGestureClick *gesture,
+pressed_cb (SitGestureClick *gesture,
             guint            n_press,
             double           x,
             double           y,
@@ -303,21 +303,21 @@ pressed_cb (GtkGestureClick *gesture,
   /* We are placing our menu at the point where
    * the click happened, before popping it up.
    */
-  gtk_popover_set_pointing_to (GTK_POPOVER (self->menu),
+  sit_popover_set_pointing_to (SIT_POPOVER (self->menu),
                                &(const GdkRectangle){ x, y, 1, 1 });
-  gtk_popover_popup (GTK_POPOVER (self->menu));
+  sit_popover_popup (SIT_POPOVER (self->menu));
 }
 
 static void
 update_actions (ImageView *self)
 {
-  gtk_widget_action_set_enabled (GTK_WIDGET (self), "zoom.in", self->scale < 1024.);
-  gtk_widget_action_set_enabled (GTK_WIDGET (self), "zoom.out", self->scale > 1./1024.);
-  gtk_widget_action_set_enabled (GTK_WIDGET (self), "zoom.reset", self->scale != 1.);
+  sit_widget_action_set_enabled (SIT_WIDGET (self), "zoom.in", self->scale < 1024.);
+  sit_widget_action_set_enabled (SIT_WIDGET (self), "zoom.out", self->scale > 1./1024.);
+  sit_widget_action_set_enabled (SIT_WIDGET (self), "zoom.reset", self->scale != 1.);
 }
 
 static void
-zoom_cb (GtkWidget  *widget,
+zoom_cb (SitWidget  *widget,
          const char *action_name,
          GVariant   *parameter)
 {
@@ -337,7 +337,7 @@ zoom_cb (GtkWidget  *widget,
 }
 
 static void
-rotate_cb (GtkWidget  *widget,
+rotate_cb (SitWidget  *widget,
            const char *action_name,
            GVariant   *parameter)
 {
@@ -350,7 +350,7 @@ rotate_cb (GtkWidget  *widget,
 }
 
 static void
-scale_begin_cb (GtkGesture       *gesture,
+scale_begin_cb (SitGesture       *gesture,
                 GdkEventSequence *sequence,
 	        ImageView        *self)
 {
@@ -358,7 +358,7 @@ scale_begin_cb (GtkGesture       *gesture,
 }
 
 static void
-scale_changed_cb (GtkGestureZoom *gesture,
+scale_changed_cb (SitGestureZoom *gesture,
 		  double          scale,
 		  ImageView      *self)
 {
@@ -368,7 +368,7 @@ scale_changed_cb (GtkGestureZoom *gesture,
 #define RAD_TO_DEG(a) (180.0 * (a) / M_PI)
 
 static void
-rotate_begin_cb (GtkGesture       *gesture,
+rotate_begin_cb (SitGesture       *gesture,
 	         GdkEventSequence *sequence,
 	         ImageView        *self)
 {
@@ -376,7 +376,7 @@ rotate_begin_cb (GtkGesture       *gesture,
 }
 
 static void
-angle_changed_cb (GtkGestureRotate *gesture,
+angle_changed_cb (SitGestureRotate *gesture,
 		  double            angle,
 		  double            delta,
 		  ImageView        *self)
@@ -392,7 +392,7 @@ static void
 image_view_class_init (ImageViewClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = image_view_dispose;
   object_class->set_property = image_view_set_property;
@@ -423,24 +423,24 @@ image_view_class_init (ImageViewClass *class)
                          G_PARAM_READWRITE));
 
   /* These are the actions that we are using in the menu */
-  gtk_widget_class_install_action (widget_class, "zoom.in", NULL, zoom_cb);
-  gtk_widget_class_install_action (widget_class, "zoom.out", NULL, zoom_cb);
-  gtk_widget_class_install_action (widget_class, "zoom.reset", NULL, zoom_cb);
-  gtk_widget_class_install_action (widget_class, "rotate", "i", rotate_cb);
+  sit_widget_class_install_action (widget_class, "zoom.in", NULL, zoom_cb);
+  sit_widget_class_install_action (widget_class, "zoom.out", NULL, zoom_cb);
+  sit_widget_class_install_action (widget_class, "zoom.reset", NULL, zoom_cb);
+  sit_widget_class_install_action (widget_class, "rotate", "i", rotate_cb);
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/menu/imageview.ui");
-  gtk_widget_class_bind_template_child (widget_class, ImageView, menu);
-  gtk_widget_class_bind_template_callback (widget_class, pressed_cb);
-  gtk_widget_class_bind_template_callback (widget_class, scale_changed_cb);
-  gtk_widget_class_bind_template_callback (widget_class, scale_begin_cb);
-  gtk_widget_class_bind_template_callback (widget_class, angle_changed_cb);
-  gtk_widget_class_bind_template_callback (widget_class, rotate_begin_cb);
-  gtk_widget_class_bind_template_callback (widget_class, query_tooltip);
+  sit_widget_class_set_template_from_resource (widget_class, "/menu/imageview.ui");
+  sit_widget_class_bind_template_child (widget_class, ImageView, menu);
+  sit_widget_class_bind_template_callback (widget_class, pressed_cb);
+  sit_widget_class_bind_template_callback (widget_class, scale_changed_cb);
+  sit_widget_class_bind_template_callback (widget_class, scale_begin_cb);
+  sit_widget_class_bind_template_callback (widget_class, angle_changed_cb);
+  sit_widget_class_bind_template_callback (widget_class, rotate_begin_cb);
+  sit_widget_class_bind_template_callback (widget_class, query_tooltip);
 
-  gtk_widget_class_set_accessible_role (widget_class, GTK_ACCESSIBLE_ROLE_IMG);
+  sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_IMG);
 }
 
-GtkWidget *
+SitWidget *
 image_view_new (const char *resource)
 {
   ImageView *self;
@@ -454,5 +454,5 @@ image_view_new (const char *resource)
 
   g_object_unref (texture);
 
-  return GTK_WIDGET (self);
+  return SIT_WIDGET (self);
 }

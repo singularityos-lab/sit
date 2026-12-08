@@ -1415,7 +1415,7 @@ gdk_vulkan_context_get_queue_family_index (GdkVulkanContext *context)
 static char *
 gdk_vulkan_get_pipeline_cache_dirname (void)
 {
-  return g_build_filename (g_get_user_cache_dir (), "gtk-4.0", "vulkan-pipeline-cache", NULL);
+  return g_build_filename (g_get_user_cache_dir (), "sit-1", "vulkan-pipeline-cache", NULL);
 }
 
 static GFile *

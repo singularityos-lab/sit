@@ -1,27 +1,27 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 color_dialog_button_role (void)
 {
-  GtkWidget *window, *widget;
+  SitWidget *window, *widget;
 
-  widget = gtk_color_dialog_button_new (NULL);
-  window = gtk_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), widget);
-  gtk_window_present (GTK_WINDOW (window));
+  widget = sit_color_dialog_button_new (NULL);
+  window = sit_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), widget);
+  sit_window_present (SIT_WINDOW (window));
 
-  while (!gtk_widget_get_realized (widget))
+  while (!sit_widget_get_realized (widget))
     g_main_context_iteration (NULL, FALSE);
 
-  gtk_test_accessible_assert_role (widget, GTK_ACCESSIBLE_ROLE_GROUP);
+  sit_test_accessible_assert_role (widget, SIT_ACCESSIBLE_ROLE_GROUP);
 
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
 }
 
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/a11y/color-dialog-button/role", color_dialog_button_role);
 

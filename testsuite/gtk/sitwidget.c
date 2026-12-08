@@ -1,4 +1,4 @@
-#include <gtk/sit.h>
+#include <sit/sitextras.h>
 #include <math.h>
 
 static void
@@ -8,18 +8,18 @@ check_box (const char *css,
            float       bottom_right,
            float       bottom_left)
 {
-  GtkWidget *widget = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkCssProvider *provider = gtk_css_provider_new ();
+  SitWidget *widget = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitCssProvider *provider = sit_css_provider_new ();
   GskRoundedRect box, copy;
   float radii[] = { top_left, top_right, bottom_right, bottom_left };
 
   g_object_ref_sink (widget);
-  gtk_widget_add_css_class (widget, "shape");
-  gtk_css_provider_load_from_string (provider, css);
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_USER);
-  gtk_widget_allocate (widget, 200, 100, -1, NULL);
+  sit_widget_add_css_class (widget, "shape");
+  sit_css_provider_load_from_string (provider, css);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_USER);
+  sit_widget_allocate (widget, 200, 100, -1, NULL);
   sit_widget_get_border_box (widget, &box);
 
   g_assert_cmpfloat (box.bounds.origin.x, ==, -10);
@@ -36,8 +36,8 @@ check_box (const char *css,
   box.corner[0].width = 999;
   sit_widget_get_border_box (widget, &box);
   g_assert_cmpfloat (box.corner[0].width, ==, copy.corner[0].width);
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (),
-                                                 GTK_STYLE_PROVIDER (provider));
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
+                                                 SIT_STYLE_PROVIDER (provider));
   g_object_unref (provider);
   g_object_unref (widget);
 }
@@ -56,9 +56,9 @@ border_box (void)
 static void
 surface_region_for_window (gboolean decorated)
 {
-  GtkWidget *window = gtk_window_new ();
-  GtkWidget *widget = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  GtkCssProvider *provider = gtk_css_provider_new ();
+  SitWidget *window = sit_window_new ();
+  SitWidget *widget = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  SitCssProvider *provider = sit_css_provider_new ();
   GskRoundedRect box;
   graphene_point_t origin, zero = GRAPHENE_POINT_INIT (0, 0);
   graphene_point_t shift = GRAPHENE_POINT_INIT (0.25, 2.75);
@@ -76,26 +76,26 @@ surface_region_for_window (gboolean decorated)
   double offset_x, offset_y;
 
   g_assert_null (sit_widget_create_border_region (widget, NULL, NULL));
-  gtk_widget_add_css_class (widget, "shape");
-  gtk_css_provider_load_from_string (provider,
+  sit_widget_add_css_class (widget, "shape");
+  sit_css_provider_load_from_string (provider,
     ".shape { padding: 6px; border: 4px solid black; border-radius: 30px 12px 20px 5px; border-top-left-radius: 30px 10px; border-bottom-right-radius: 20px 6px; }");
-  gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                              GTK_STYLE_PROVIDER (provider),
-                                              GTK_STYLE_PROVIDER_PRIORITY_USER);
-  gtk_window_set_decorated (GTK_WINDOW (window), decorated);
+  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                              SIT_STYLE_PROVIDER (provider),
+                                              SIT_STYLE_PROVIDER_PRIORITY_USER);
+  sit_window_set_decorated (SIT_WINDOW (window), decorated);
   if (decorated)
     {
-      GtkWidget *titlebar = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_widget_set_visible (titlebar, FALSE);
-      gtk_window_set_titlebar (GTK_WINDOW (window), titlebar);
+      SitWidget *titlebar = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_widget_set_visible (titlebar, FALSE);
+      sit_window_set_titlebar (SIT_WINDOW (window), titlebar);
     }
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 100);
-  gtk_window_set_child (GTK_WINDOW (window), widget);
-  gtk_window_present (GTK_WINDOW (window));
-  gtk_test_widget_wait_for_draw (window);
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 100);
+  sit_window_set_child (SIT_WINDOW (window), widget);
+  sit_window_present (SIT_WINDOW (window));
+  sit_test_widget_wait_for_draw (window);
   sit_widget_get_border_box (widget, &box);
-  g_assert_true (gtk_widget_compute_point (widget, window, &zero, &origin));
-  gtk_native_get_surface_transform (GTK_NATIVE (window), &offset_x, &offset_y);
+  g_assert_true (sit_widget_compute_point (widget, window, &zero, &origin));
+  sit_native_get_surface_transform (SIT_NATIVE (window), &offset_x, &offset_y);
   g_test_message ("origin %g,%g surface offset %g,%g", origin.x, origin.y, offset_x, offset_y);
 
   if (decorated)
@@ -116,9 +116,9 @@ surface_region_for_window (gboolean decorated)
       y2 = y1 + box.bounds.size.height * yy;
       region = sit_widget_create_border_region (widget, widget, transforms[i]);
       g_assert_nonnull (region);
-      for (int y = 0; y < gdk_surface_get_height (gtk_native_get_surface (GTK_NATIVE (window))); y++)
+      for (int y = 0; y < gdk_surface_get_height (sit_native_get_surface (SIT_NATIVE (window))); y++)
         {
-          for (int x = 0; x < gdk_surface_get_width (gtk_native_get_surface (GTK_NATIVE (window))); x++)
+          for (int x = 0; x < gdk_surface_get_width (sit_native_get_surface (SIT_NATIVE (window))); x++)
             {
               graphene_point_t point = GRAPHENE_POINT_INIT ((x + 0.5 - offset_x - origin.x - dx) / xx,
                                                             (y + 0.5 - offset_y - origin.y - dy) / yy);
@@ -153,9 +153,9 @@ surface_region_for_window (gboolean decorated)
   transform = gsk_transform_rotate (NULL, 45);
   g_assert_null (sit_widget_create_border_region (widget, NULL, transform));
   gsk_transform_unref (transform);
-  gtk_window_destroy (GTK_WINDOW (window));
-  gtk_style_context_remove_provider_for_display (gdk_display_get_default (),
-                                                 GTK_STYLE_PROVIDER (provider));
+  sit_window_destroy (SIT_WINDOW (window));
+  sit_style_context_remove_provider_for_display (gdk_display_get_default (),
+                                                 SIT_STYLE_PROVIDER (provider));
   g_object_unref (provider);
 }
 
@@ -174,7 +174,7 @@ surface_region_csd (void)
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   g_test_add_func ("/sit/widget/border-box", border_box);
   g_test_add_func ("/sit/widget/surface-region", surface_region);
   g_test_add_func ("/sit/widget/surface-region-csd", surface_region_csd);

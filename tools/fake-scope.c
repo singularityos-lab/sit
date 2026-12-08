@@ -35,13 +35,13 @@
 
 struct _FakeScope
 {
-  GtkBuilderCScope parent;
+  SitBuilderCScope parent;
 
   GPtrArray *types;
   GPtrArray *callbacks;
 };
 
-static GtkBuilderScopeInterface *parent_scope_iface;
+static SitBuilderScopeInterface *parent_scope_iface;
 
 static void
 dummy_cb (void)
@@ -49,21 +49,21 @@ dummy_cb (void)
 }
 
 static GClosure *
-fake_scope_create_closure (GtkBuilderScope         *scope,
-                           GtkBuilder              *builder,
+fake_scope_create_closure (SitBuilderScope         *scope,
+                           SitBuilder              *builder,
                            const char              *function_name,
-                           GtkBuilderClosureFlags   flags,
+                           SitBuilderClosureFlags   flags,
                            GObject                 *object,
                            GError                 **error)
 {
   FakeScope *self = FAKE_SCOPE (scope);
   GClosure *closure;
-  gboolean swapped = flags & GTK_BUILDER_CLOSURE_SWAPPED;
+  gboolean swapped = flags & SIT_BUILDER_CLOSURE_SWAPPED;
 
   g_ptr_array_add (self->callbacks, g_strdup (function_name));
 
   if (object == NULL)
-    object = gtk_builder_get_current_object (builder);
+    object = sit_builder_get_current_object (builder);
 
   if (object)
     {
@@ -84,8 +84,8 @@ fake_scope_create_closure (GtkBuilderScope         *scope,
 }
 
 static GType
-fake_scope_get_type_from_name (GtkBuilderScope *scope,
-                               GtkBuilder      *builder,
+fake_scope_get_type_from_name (SitBuilderScope *scope,
+                               SitBuilder      *builder,
                                const char      *type_name)
 {
   FakeScope *self = FAKE_SCOPE (scope);
@@ -99,8 +99,8 @@ fake_scope_get_type_from_name (GtkBuilderScope *scope,
 }
 
 static GType
-fake_scope_get_type_from_function (GtkBuilderScope *scope,
-                                   GtkBuilder      *builder,
+fake_scope_get_type_from_function (SitBuilderScope *scope,
+                                   SitBuilder      *builder,
                                    const char      *function_name)
 {
   FakeScope *self = FAKE_SCOPE (scope);
@@ -115,7 +115,7 @@ fake_scope_get_type_from_function (GtkBuilderScope *scope,
 }
 
 static void
-fake_scope_scope_init (GtkBuilderScopeInterface *iface)
+fake_scope_scope_init (SitBuilderScopeInterface *iface)
 {
   parent_scope_iface = g_type_interface_peek_parent (iface);
 
@@ -124,8 +124,8 @@ fake_scope_scope_init (GtkBuilderScopeInterface *iface)
   iface->create_closure = fake_scope_create_closure;
 }
 
-G_DEFINE_TYPE_WITH_CODE (FakeScope, fake_scope, GTK_TYPE_BUILDER_CSCOPE,
-                         G_IMPLEMENT_INTERFACE (GTK_TYPE_BUILDER_SCOPE,
+G_DEFINE_TYPE_WITH_CODE (FakeScope, fake_scope, SIT_TYPE_BUILDER_CSCOPE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_BUILDER_SCOPE,
                                                 fake_scope_scope_init))
 
 static void

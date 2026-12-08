@@ -15,7 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static int serial = 0;
 
@@ -31,12 +31,12 @@ typedef struct {
 } EntryData;
 
 static void
-notify (GtkEditable *editable, GParamSpec *pspec, EntryData *data)
+notify (SitEditable *editable, GParamSpec *pspec, EntryData *data)
 {
   data->serial = serial++;
   data->count++;
-  data->text = gtk_editable_get_chars (editable, 0, -1);
-  gtk_editable_get_selection_bounds (editable, &data->start, &data->end);
+  data->text = sit_editable_get_chars (editable, 0, -1);
+  sit_editable_get_selection_bounds (editable, &data->start, &data->end);
 
 #if 0
   g_print ("notify::%s\n", pspec->name);
@@ -47,7 +47,7 @@ notify (GtkEditable *editable, GParamSpec *pspec, EntryData *data)
 }
 
 static void
-insert_text (GtkEditable *editable,
+insert_text (SitEditable *editable,
              const char *new_text,
              int          new_text_length,
              int         *position,
@@ -55,8 +55,8 @@ insert_text (GtkEditable *editable,
 {
   data->serial = serial++;
   data->count++;
-  data->text = gtk_editable_get_chars (editable, 0, -1);
-  gtk_editable_get_selection_bounds (editable, &data->start, &data->end);
+  data->text = sit_editable_get_chars (editable, 0, -1);
+  sit_editable_get_selection_bounds (editable, &data->start, &data->end);
   data->new_text = g_strdup (new_text);
   data->position = *position;
   data->length = new_text_length;
@@ -70,15 +70,15 @@ insert_text (GtkEditable *editable,
 }
 
 static void
-delete_text (GtkEditable *editable,
+delete_text (SitEditable *editable,
              int          start_pos,
              int          end_pos,
              EntryData   *data)
 {
   data->serial = serial++;
   data->count++;
-  data->text = gtk_editable_get_chars (editable, 0, -1);
-  gtk_editable_get_selection_bounds (editable, &data->start, &data->end);
+  data->text = sit_editable_get_chars (editable, 0, -1);
+  sit_editable_get_selection_bounds (editable, &data->start, &data->end);
   data->position = start_pos;
   data->length = end_pos - start_pos;
 
@@ -91,13 +91,13 @@ delete_text (GtkEditable *editable,
 }
 
 static void
-changed (GtkEditable *editable,
+changed (SitEditable *editable,
          EntryData   *data)
 {
   data->serial = serial++;
   data->count++;
-  data->text = gtk_editable_get_chars (editable, 0, -1);
-  gtk_editable_get_selection_bounds (editable, &data->start, &data->end);
+  data->text = sit_editable_get_chars (editable, 0, -1);
+  sit_editable_get_selection_bounds (editable, &data->start, &data->end);
 
 #if 0
   g_print ("changed\n");
@@ -110,7 +110,7 @@ changed (GtkEditable *editable,
 static void
 test_insert (void)
 {
-  GtkWidget *entry;
+  SitWidget *entry;
   int pos;
   EntryData data1;
   EntryData data2;
@@ -119,12 +119,12 @@ test_insert (void)
   EntryData data5;
   EntryData data6;
 
-  entry = gtk_entry_new ();
+  entry = sit_entry_new ();
   g_object_ref_sink (entry);
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), "bar");
-  gtk_editable_set_position (GTK_EDITABLE (entry), -1);
-  pos = gtk_editable_get_position (GTK_EDITABLE (entry));
+  sit_editable_set_text (SIT_EDITABLE (entry), "bar");
+  sit_editable_set_position (SIT_EDITABLE (entry), -1);
+  pos = sit_editable_get_position (SIT_EDITABLE (entry));
   g_assert_cmpint (pos, ==, 3);
 
   data1.count = 0;
@@ -147,10 +147,10 @@ test_insert (void)
                     G_CALLBACK (changed), &data6);
 
   pos = 0;
-  gtk_editable_insert_text (GTK_EDITABLE (entry), "foo", -1, &pos);
+  sit_editable_insert_text (SIT_EDITABLE (entry), "foo", -1, &pos);
   g_assert_cmpint (pos, ==, 3);
 
-  pos = gtk_editable_get_position (GTK_EDITABLE (entry));
+  pos = sit_editable_get_position (SIT_EDITABLE (entry));
   g_assert_cmpint (pos, ==, 6);
 
   /* Check that notification for ::text, ::cursor-position and
@@ -212,7 +212,7 @@ test_insert (void)
 static void
 test_delete (void)
 {
-  GtkWidget *entry;
+  SitWidget *entry;
   int pos;
   EntryData data1;
   EntryData data2;
@@ -221,12 +221,12 @@ test_delete (void)
   EntryData data5;
   EntryData data6;
 
-  entry = gtk_entry_new ();
+  entry = sit_entry_new ();
   g_object_ref_sink (entry);
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), "foobar");
-  gtk_editable_set_position (GTK_EDITABLE (entry), -1);
-  pos = gtk_editable_get_position (GTK_EDITABLE (entry));
+  sit_editable_set_text (SIT_EDITABLE (entry), "foobar");
+  sit_editable_set_position (SIT_EDITABLE (entry), -1);
+  pos = sit_editable_get_position (SIT_EDITABLE (entry));
   g_assert_cmpint (pos, ==, 6);
 
   data1.count = 0;
@@ -248,9 +248,9 @@ test_delete (void)
   g_signal_connect (entry, "changed",
                     G_CALLBACK (changed), &data6);
 
-  gtk_editable_delete_text (GTK_EDITABLE (entry), 0, 3);
+  sit_editable_delete_text (SIT_EDITABLE (entry), 0, 3);
 
-  pos = gtk_editable_get_position (GTK_EDITABLE (entry));
+  pos = sit_editable_get_position (SIT_EDITABLE (entry));
   g_assert_cmpint (pos, ==, 3);
 
   /* Check that notification for ::text, ::cursor-position and
@@ -309,32 +309,32 @@ test_delete (void)
 static void
 test_editable (void)
 {
-  GtkWidget *entry;
+  SitWidget *entry;
   int start, end;
   gboolean res;
   char *text;
 
-  entry = gtk_entry_new ();
+  entry = sit_entry_new ();
   g_object_ref_sink (entry);
 
-  res = gtk_editable_get_selection_bounds (GTK_EDITABLE (entry), &start, &end);
+  res = sit_editable_get_selection_bounds (SIT_EDITABLE (entry), &start, &end);
   g_assert_false (res);
   g_assert_cmpint (start, ==, end);
 
-  text = gtk_editable_get_chars (GTK_EDITABLE (entry), start, end);
+  text = sit_editable_get_chars (SIT_EDITABLE (entry), start, end);
   g_assert_nonnull (text);
   g_assert_cmpstr (text, ==, "");
   g_free (text);
 
-  gtk_editable_set_text (GTK_EDITABLE (entry), "ABC");
-  gtk_editable_select_region (GTK_EDITABLE (entry), 1, 2);
+  sit_editable_set_text (SIT_EDITABLE (entry), "ABC");
+  sit_editable_select_region (SIT_EDITABLE (entry), 1, 2);
 
-  res = gtk_editable_get_selection_bounds (GTK_EDITABLE (entry), &start, &end);
+  res = sit_editable_get_selection_bounds (SIT_EDITABLE (entry), &start, &end);
   g_assert_true (res);
   g_assert_cmpint (start, ==, 1);
   g_assert_cmpint (end, ==, 2);
 
-  text = gtk_editable_get_chars (GTK_EDITABLE (entry), start, end);
+  text = sit_editable_get_chars (SIT_EDITABLE (entry), start, end);
   g_assert_nonnull (text);
   g_assert_cmpstr (text, ==, "B");
   g_free (text);
@@ -346,38 +346,38 @@ test_editable (void)
 static void
 test_completion_prefix (gconstpointer data)
 {
-  GtkWidget *entry;
-  GtkEntryCompletion *completion;
-  GtkListStore *store;
+  SitWidget *entry;
+  SitEntryCompletion *completion;
+  SitListStore *store;
   char *prefix;
   int mode = GPOINTER_TO_INT (data);
 
-  entry = gtk_entry_new ();
+  entry = sit_entry_new ();
   g_object_ref_sink (entry);
-  completion = gtk_entry_completion_new ();
-  gtk_entry_completion_set_popup_completion (completion, FALSE);
-  gtk_entry_set_completion (GTK_ENTRY (entry), completion);
-  gtk_editable_set_text (GTK_EDITABLE (entry), "fo");
-  store = gtk_list_store_new (1, G_TYPE_STRING);
+  completion = sit_entry_completion_new ();
+  sit_entry_completion_set_popup_completion (completion, FALSE);
+  sit_entry_set_completion (SIT_ENTRY (entry), completion);
+  sit_editable_set_text (SIT_EDITABLE (entry), "fo");
+  store = sit_list_store_new (1, G_TYPE_STRING);
   if (mode != 0)
-    gtk_entry_completion_set_text_column (completion, 0);
+    sit_entry_completion_set_text_column (completion, 0);
   if (mode >= 2)
-    gtk_entry_completion_set_model (completion, GTK_TREE_MODEL (store));
+    sit_entry_completion_set_model (completion, SIT_TREE_MODEL (store));
   if (mode == 3)
-    gtk_entry_completion_set_model (completion, NULL);
+    sit_entry_completion_set_model (completion, NULL);
   if (mode == 4)
     {
-      gtk_list_store_insert_with_values (store, NULL, -1, 0, "foobar", -1);
-      gtk_list_store_insert_with_values (store, NULL, -1, 0, "foobaz", -1);
+      sit_list_store_insert_with_values (store, NULL, -1, 0, "foobar", -1);
+      sit_list_store_insert_with_values (store, NULL, -1, 0, "foobaz", -1);
     }
   if (mode == 5)
     {
-      gtk_list_store_insert_with_values (store, NULL, -1, 0, "fo\303\251", -1);
-      gtk_list_store_insert_with_values (store, NULL, -1, 0, "fo\303\252", -1);
+      sit_list_store_insert_with_values (store, NULL, -1, 0, "fo\303\251", -1);
+      sit_list_store_insert_with_values (store, NULL, -1, 0, "fo\303\252", -1);
     }
 
-  gtk_entry_completion_complete (completion);
-  prefix = gtk_entry_completion_compute_prefix (completion, "fo");
+  sit_entry_completion_complete (completion);
+  prefix = sit_entry_completion_compute_prefix (completion, "fo");
   g_assert_cmpstr (prefix, ==, mode == 4 ? "fooba" : mode == 5 ? "fo" : NULL);
   if (prefix != NULL)
     g_assert_true (g_utf8_validate (prefix, -1, NULL));
@@ -391,35 +391,35 @@ test_completion_prefix (gconstpointer data)
 static void
 test_completion_detached_idle (gconstpointer data)
 {
-  GtkWidget *entry;
-  GtkEntryCompletion *completion;
-  GtkListStore *store;
+  SitWidget *entry;
+  SitEntryCompletion *completion;
+  SitListStore *store;
   int pos = 0;
 
-  entry = gtk_entry_new ();
+  entry = sit_entry_new ();
   g_object_ref_sink (entry);
-  completion = gtk_entry_completion_new ();
-  store = gtk_list_store_new (1, G_TYPE_STRING);
-  gtk_list_store_insert_with_values (store, NULL, -1, 0, "foobar", -1);
-  gtk_entry_completion_set_text_column (completion, 0);
-  gtk_entry_completion_set_popup_completion (completion, FALSE);
-  gtk_entry_completion_set_inline_completion (completion, TRUE);
-  gtk_entry_set_completion (GTK_ENTRY (entry), completion);
+  completion = sit_entry_completion_new ();
+  store = sit_list_store_new (1, G_TYPE_STRING);
+  sit_list_store_insert_with_values (store, NULL, -1, 0, "foobar", -1);
+  sit_entry_completion_set_text_column (completion, 0);
+  sit_entry_completion_set_popup_completion (completion, FALSE);
+  sit_entry_completion_set_inline_completion (completion, TRUE);
+  sit_entry_set_completion (SIT_ENTRY (entry), completion);
   if (GPOINTER_TO_INT (data))
-    gtk_entry_completion_set_model (completion, GTK_TREE_MODEL (store));
+    sit_entry_completion_set_model (completion, SIT_TREE_MODEL (store));
 
-  gtk_editable_insert_text (GTK_EDITABLE (entry), "fo", -1, &pos);
-  gtk_entry_completion_set_model (completion, NULL);
+  sit_editable_insert_text (SIT_EDITABLE (entry), "fo", -1, &pos);
+  sit_entry_completion_set_model (completion, NULL);
   while (g_main_context_pending (NULL))
     g_main_context_iteration (NULL, FALSE);
-  g_assert_cmpstr (gtk_editable_get_text (GTK_EDITABLE (entry)), ==, "fo");
+  g_assert_cmpstr (sit_editable_get_text (SIT_EDITABLE (entry)), ==, "fo");
 
-  gtk_entry_completion_insert_prefix (completion);
-  g_assert_cmpstr (gtk_editable_get_text (GTK_EDITABLE (entry)), ==, "fo");
-  gtk_entry_completion_set_model (completion, GTK_TREE_MODEL (store));
-  gtk_entry_completion_complete (completion);
-  gtk_entry_completion_insert_prefix (completion);
-  g_assert_cmpstr (gtk_editable_get_text (GTK_EDITABLE (entry)), ==, "foobar");
+  sit_entry_completion_insert_prefix (completion);
+  g_assert_cmpstr (sit_editable_get_text (SIT_EDITABLE (entry)), ==, "fo");
+  sit_entry_completion_set_model (completion, SIT_TREE_MODEL (store));
+  sit_entry_completion_complete (completion);
+  sit_entry_completion_insert_prefix (completion);
+  g_assert_cmpstr (sit_editable_get_text (SIT_EDITABLE (entry)), ==, "foobar");
 
   g_object_unref (store);
   g_object_unref (completion);
@@ -430,7 +430,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/entry/delete", test_delete);
   g_test_add_func ("/entry/insert", test_insert);

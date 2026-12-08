@@ -26,13 +26,13 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 
 
 static void
-set_window_title (GtkWindow  *window,
+set_window_title (SitWindow  *window,
                   const char *filename,
                   const char *id)
 {
@@ -46,14 +46,14 @@ set_window_title (GtkWindow  *window,
   else
     title = g_strdup (name);
 
-  gtk_window_set_title (window, title);
+  sit_window_set_title (window, title);
 
   g_free (title);
   g_free (name);
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   user_data)
 {
   gboolean *is_done = user_data;
@@ -68,26 +68,26 @@ preview_file (const char *filename,
               const char *id,
               const char *cssfile)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
   GError *error = NULL;
   GObject *object;
-  GtkWidget *window;
+  SitWidget *window;
   gboolean done = FALSE;
 
   if (cssfile)
     {
-      GtkCssProvider *provider;
+      SitCssProvider *provider;
 
-      provider = gtk_css_provider_new ();
-      gtk_css_provider_load_from_path (provider, cssfile);
+      provider = sit_css_provider_new ();
+      sit_css_provider_load_from_path (provider, cssfile);
 
-      gtk_style_context_add_provider_for_display (gdk_display_get_default (),
-                                                  GTK_STYLE_PROVIDER (provider),
-                                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+      sit_style_context_add_provider_for_display (gdk_display_get_default (),
+                                                  SIT_STYLE_PROVIDER (provider),
+                                                  SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
     }
 
-  builder = gtk_builder_new ();
-  if (!gtk_builder_add_from_file (builder, filename, &error))
+  builder = sit_builder_new ();
+  if (!sit_builder_add_from_file (builder, filename, &error))
     {
       g_printerr ("%s\n", error->message);
       exit (1);
@@ -97,23 +97,23 @@ preview_file (const char *filename,
 
   if (id)
     {
-      object = gtk_builder_get_object (builder, id);
+      object = sit_builder_get_object (builder, id);
     }
   else
     {
       GSList *objects, *l;
 
-      objects = gtk_builder_get_objects (builder);
+      objects = sit_builder_get_objects (builder);
       for (l = objects; l; l = l->next)
         {
           GObject *obj = l->data;
 
-          if (GTK_IS_WINDOW (obj))
+          if (SIT_IS_WINDOW (obj))
             {
               object = obj;
               break;
             }
-          else if (GTK_IS_WIDGET (obj))
+          else if (SIT_IS_WIDGET (obj))
             {
               if (object == NULL)
                 object = obj;
@@ -131,33 +131,33 @@ preview_file (const char *filename,
       exit (1);
     }
 
-  if (!GTK_IS_WIDGET (object))
+  if (!SIT_IS_WIDGET (object))
     {
       g_printerr (_("Objects of type %s can't be previewed\n"), G_OBJECT_TYPE_NAME (object));
       exit (1);
     }
 
-  if (GTK_IS_WINDOW (object))
-    window = GTK_WIDGET (object);
+  if (SIT_IS_WINDOW (object))
+    window = SIT_WIDGET (object);
   else
     {
-      GtkWidget *widget = GTK_WIDGET (object);
+      SitWidget *widget = SIT_WIDGET (object);
 
-      window = gtk_window_new ();
+      window = sit_window_new ();
 
-      if (GTK_IS_BUILDABLE (object))
-        id = gtk_buildable_get_buildable_id (GTK_BUILDABLE (object));
+      if (SIT_IS_BUILDABLE (object))
+        id = sit_buildable_get_buildable_id (SIT_BUILDABLE (object));
 
-      set_window_title (GTK_WINDOW (window), filename, id);
+      set_window_title (SIT_WINDOW (window), filename, id);
 
       g_object_ref (widget);
-      if (gtk_widget_get_parent (widget) != NULL)
-        gtk_box_remove (GTK_BOX (gtk_widget_get_parent (widget)), widget);
-      gtk_window_set_child (GTK_WINDOW (window), widget);
+      if (sit_widget_get_parent (widget) != NULL)
+        sit_box_remove (SIT_BOX (sit_widget_get_parent (widget)), widget);
+      sit_window_set_child (SIT_WINDOW (window), widget);
       g_object_unref (widget);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 
   while (!done)

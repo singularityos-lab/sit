@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow" id="window">
+  <object class="SitWindow" id="window">
     <property name="title" translatable="yes">World Map</property>
     <property name="titlebar">
-      <object class="GtkHeaderBar">
+      <object class="SitHeaderBar">
         <child type="end">
-          <object class="GtkSpinButton">
+          <object class="SitSpinButton">
             <property name="adjustment">
-              <object class="GtkAdjustment" id="adjustment">
+              <object class="SitAdjustment" id="adjustment">
                 <property name="lower">0</property>
                 <property name="upper">5000</property>
                 <property name="value">500</property>
@@ -20,10 +20,10 @@
       </object>
     </property>
     <property name="child">
-      <object class="GtkBox">
+      <object class="SitBox">
         <property name="orientation">vertical</property>
         <child>
-          <object class="GtkPathWalk" id="view">
+          <object class="SitPathWalk" id="view">
             <property name="n-points" bind-source="adjustment" bind-property="value"/>
             <property name="hexpand">true</property>
             <property name="vexpand">true</property>

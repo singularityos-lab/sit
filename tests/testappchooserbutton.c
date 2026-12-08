@@ -19,43 +19,43 @@
 #include "config.h"
 
 #include <stdlib.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 #define CUSTOM_ITEM "custom-item"
 
-static GtkWidget *toplevel, *button, *box;
-static GtkWidget *sel_image, *sel_name;
+static SitWidget *toplevel, *button, *box;
+static SitWidget *sel_image, *sel_name;
 
 static void
-combo_changed_cb (GtkAppChooserButton *chooser_button,
+combo_changed_cb (SitAppChooserButton *chooser_button,
                   gpointer             user_data)
 {
   GAppInfo *app_info;
 
-  app_info = gtk_app_chooser_get_app_info (GTK_APP_CHOOSER (chooser_button));
+  app_info = sit_app_chooser_get_app_info (SIT_APP_CHOOSER (chooser_button));
 
   if (app_info == NULL)
     return;
 
-  gtk_image_set_from_gicon (GTK_IMAGE (sel_image), g_app_info_get_icon (app_info));
-  gtk_label_set_text (GTK_LABEL (sel_name), g_app_info_get_display_name (app_info));
+  sit_image_set_from_gicon (SIT_IMAGE (sel_image), g_app_info_get_icon (app_info));
+  sit_label_set_text (SIT_LABEL (sel_name), g_app_info_get_display_name (app_info));
 
   g_object_unref (app_info);
 }
 
 static void
-special_item_activated_cb (GtkAppChooserButton *b,
+special_item_activated_cb (SitAppChooserButton *b,
                            const char *item_name,
                            gpointer user_data)
 {
-  gtk_image_set_from_gicon (GTK_IMAGE (sel_image), g_themed_icon_new ("face-smile"));
-  gtk_label_set_text (GTK_LABEL (sel_name), "Special Item");
+  sit_image_set_from_gicon (SIT_IMAGE (sel_image), g_themed_icon_new ("face-smile"));
+  sit_label_set_text (SIT_LABEL (sel_name), "Special Item");
 }
 
 static void
-action_cb (GtkAppChooserButton *b,
+action_cb (SitAppChooserButton *b,
            const char *item_name,
            gpointer user_data)
 {
@@ -63,7 +63,7 @@ action_cb (GtkAppChooserButton *b,
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -77,59 +77,59 @@ int
 main (int argc,
       char **argv)
 {
-  GtkWidget *w;
+  SitWidget *w;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
-  toplevel = gtk_window_new ();
+  toplevel = sit_window_new ();
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_widget_set_margin_top (box, 12);
-  gtk_widget_set_margin_bottom (box, 12);
-  gtk_widget_set_margin_start (box, 12);
-  gtk_widget_set_margin_end (box, 12);
-  gtk_window_set_child (GTK_WINDOW (toplevel), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
+  sit_widget_set_margin_top (box, 12);
+  sit_widget_set_margin_bottom (box, 12);
+  sit_widget_set_margin_start (box, 12);
+  sit_widget_set_margin_end (box, 12);
+  sit_window_set_child (SIT_WINDOW (toplevel), box);
 
-  button = gtk_app_chooser_button_new ("image/jpeg");
-  gtk_widget_set_vexpand (button, TRUE);
-  gtk_box_append (GTK_BOX (box), button);
+  button = sit_app_chooser_button_new ("image/jpeg");
+  sit_widget_set_vexpand (button, TRUE);
+  sit_box_append (SIT_BOX (box), button);
 
   g_signal_connect (button, "changed",
                     G_CALLBACK (combo_changed_cb), NULL);
 
-  w = gtk_label_new (NULL);
-  gtk_label_set_markup (GTK_LABEL (w), "<b>Selected app info</b>");
-  gtk_widget_set_vexpand (w, TRUE);
-  gtk_box_append (GTK_BOX (box), w);
+  w = sit_label_new (NULL);
+  sit_label_set_markup (SIT_LABEL (w), "<b>Selected app info</b>");
+  sit_widget_set_vexpand (w, TRUE);
+  sit_box_append (SIT_BOX (box), w);
 
-  w = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 6);
-  gtk_widget_set_vexpand (w, TRUE);
-  gtk_box_append (GTK_BOX (box), w);
+  w = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 6);
+  sit_widget_set_vexpand (w, TRUE);
+  sit_box_append (SIT_BOX (box), w);
 
-  sel_image = gtk_image_new ();
-  gtk_widget_set_hexpand (sel_image, TRUE);
-  gtk_box_append (GTK_BOX (w), sel_image);
-  sel_name = gtk_label_new (NULL);
-  gtk_widget_set_hexpand (sel_name, TRUE);
-  gtk_box_append (GTK_BOX (w), sel_name);
+  sel_image = sit_image_new ();
+  sit_widget_set_hexpand (sel_image, TRUE);
+  sit_box_append (SIT_BOX (w), sel_image);
+  sel_name = sit_label_new (NULL);
+  sit_widget_set_hexpand (sel_name, TRUE);
+  sit_box_append (SIT_BOX (w), sel_name);
 
-  gtk_app_chooser_button_set_heading (GTK_APP_CHOOSER_BUTTON (button), "Choose one, <i>not</i> two");
-  gtk_app_chooser_button_append_separator (GTK_APP_CHOOSER_BUTTON (button));
-  gtk_app_chooser_button_append_custom_item (GTK_APP_CHOOSER_BUTTON (button),
+  sit_app_chooser_button_set_heading (SIT_APP_CHOOSER_BUTTON (button), "Choose one, <i>not</i> two");
+  sit_app_chooser_button_append_separator (SIT_APP_CHOOSER_BUTTON (button));
+  sit_app_chooser_button_append_custom_item (SIT_APP_CHOOSER_BUTTON (button),
                                              CUSTOM_ITEM,
                                              "Hey, I'm special!",
                                              g_themed_icon_new ("face-smile"));
 
   /* this one will trigger a warning, and will not be added */
-  gtk_app_chooser_button_append_custom_item (GTK_APP_CHOOSER_BUTTON (button),
+  sit_app_chooser_button_append_custom_item (SIT_APP_CHOOSER_BUTTON (button),
                                              CUSTOM_ITEM,
                                              "Hey, I'm fake!",
                                              g_themed_icon_new ("face-evil"));
 
-  gtk_app_chooser_button_set_show_dialog_item (GTK_APP_CHOOSER_BUTTON (button),
+  sit_app_chooser_button_set_show_dialog_item (SIT_APP_CHOOSER_BUTTON (button),
                                                TRUE);
-  gtk_app_chooser_button_set_show_default_item (GTK_APP_CHOOSER_BUTTON (button),
+  sit_app_chooser_button_set_show_default_item (SIT_APP_CHOOSER_BUTTON (button),
                                                 TRUE);
 
   /* connect to the detailed signal */
@@ -141,13 +141,13 @@ main (int argc,
                     G_CALLBACK (action_cb), NULL);
 
   /* test refresh on a combo */
-  gtk_app_chooser_refresh (GTK_APP_CHOOSER (button));
+  sit_app_chooser_refresh (SIT_APP_CHOOSER (button));
 
 #if 0
-  gtk_app_chooser_button_set_active_custom_item (GTK_APP_CHOOSER_BUTTON (button),
+  sit_app_chooser_button_set_active_custom_item (SIT_APP_CHOOSER_BUTTON (button),
                                                  CUSTOM_ITEM);
 #endif
-  gtk_window_present (GTK_WINDOW (toplevel));
+  sit_window_present (SIT_WINDOW (toplevel));
 
   g_signal_connect (toplevel, "destroy", G_CALLBACK (quit_cb), &done);
 

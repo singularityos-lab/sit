@@ -1,5 +1,5 @@
 /* Lists/Clocks
- * #Keywords: GtkGridView, GtkListItemFactory, GListModel
+ * #Keywords: SitGridView, SitListItemFactory, GListModel
  *
  * This demo displays the time in different timezones.
  *
@@ -8,19 +8,19 @@
  * clock object that updates its time every second and then use
  * various ways to display that time.
  *
- * Typically, this will be done using GtkBuilder .ui files with the
+ * Typically, this will be done using SitBuilder .ui files with the
  * help of the <binding> tag, but this demo shows the code that runs
  * behind that.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-#define GTK_TYPE_CLOCK (gtk_clock_get_type ())
-G_DECLARE_FINAL_TYPE (GtkClock, gtk_clock, GTK, CLOCK, GObject)
+#define SIT_TYPE_CLOCK (sit_clock_get_type ())
+G_DECLARE_FINAL_TYPE (SitClock, sit_clock, SIT, CLOCK, GObject)
 
 /* This is our object. It's just a timezone */
-typedef struct _GtkClock GtkClock;
-struct _GtkClock
+typedef struct _SitClock SitClock;
+struct _SitClock
 {
   GObject parent_instance;
 
@@ -44,7 +44,7 @@ enum {
  * remember to unref it after use.
  */
 static GDateTime *
-gtk_clock_get_time (GtkClock *clock)
+sit_clock_get_time (SitClock *clock)
 {
   if (clock->timezone)
     return g_date_time_new_now (clock->timezone);
@@ -58,12 +58,12 @@ gtk_clock_get_time (GtkClock *clock)
  * listview later by making this object do something interesting.
  */
 static void
-gtk_clock_snapshot (GdkPaintable *paintable,
+sit_clock_snapshot (GdkPaintable *paintable,
                     GdkSnapshot  *snapshot,
                     double        width,
                     double        height)
 {
-  GtkClock *self = GTK_CLOCK (paintable);
+  SitClock *self = SIT_CLOCK (paintable);
   GDateTime *time;
   GskRoundedRect outline;
 
@@ -72,12 +72,12 @@ gtk_clock_snapshot (GdkPaintable *paintable,
   /* save/restore() is necessary so we can undo the transforms we start
    * out with.
    */
-  gtk_snapshot_save (snapshot);
+  sit_snapshot_save (snapshot);
 
   /* First, we move the (0, 0) point to the center of the area so
    * we can draw everything relative to it.
    */
-  gtk_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2, height / 2));
+  sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (width / 2, height / 2));
 
   /* Next we scale it, so that we can pretend that the clock is
    * 100px in size. That way, we don't need to do any complicated
@@ -85,18 +85,18 @@ gtk_clock_snapshot (GdkPaintable *paintable,
    * dimension for sizing. That way we don't overdraw but keep
    * the aspect ratio.
    */
-  gtk_snapshot_scale (snapshot, MIN (width, height) / 100.0, MIN (width, height) / 100.0);
+  sit_snapshot_scale (snapshot, MIN (width, height) / 100.0, MIN (width, height) / 100.0);
 
   /* Now we have a circle with diameter 100px (and radius 50px) that
    * has its (0, 0) point at the center. Let's draw a simple clock into it.
    */
-  time = gtk_clock_get_time (self);
+  time = sit_clock_get_time (self);
 
   /* First, draw a circle. This is a neat little trick to draw a circle
    * without requiring Cairo.
    */
   gsk_rounded_rect_init_from_rect (&outline, &GRAPHENE_RECT_INIT(-50, -50, 100, 100), 50);
-  gtk_snapshot_append_border (snapshot,
+  sit_snapshot_append_border (snapshot,
                               &outline,
                               (float[4]) { 4, 4, 4, 4 },
                               (GdkRGBA [4]) { BLACK, BLACK, BLACK, BLACK });
@@ -107,51 +107,51 @@ gtk_clock_snapshot (GdkPaintable *paintable,
    * was :00. We don't even need to care about am/pm here because rotations
    * just work.
    */
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_rotate (snapshot, 30 * g_date_time_get_hour (time) + 0.5 * g_date_time_get_minute (time));
+  sit_snapshot_save (snapshot);
+  sit_snapshot_rotate (snapshot, 30 * g_date_time_get_hour (time) + 0.5 * g_date_time_get_minute (time));
   gsk_rounded_rect_init_from_rect (&outline, &GRAPHENE_RECT_INIT(-2, -23, 4, 25), 2);
-  gtk_snapshot_push_rounded_clip (snapshot, &outline);
-  gtk_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
-  gtk_snapshot_pop (snapshot);
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_push_rounded_clip (snapshot, &outline);
+  sit_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
+  sit_snapshot_pop (snapshot);
+  sit_snapshot_restore (snapshot);
 
   /* And the same as above for the minute hand. Just make this one longer
    * so people can tell the hands apart.
    */
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_rotate (snapshot, 6 * g_date_time_get_minute (time));
+  sit_snapshot_save (snapshot);
+  sit_snapshot_rotate (snapshot, 6 * g_date_time_get_minute (time));
   gsk_rounded_rect_init_from_rect (&outline, &GRAPHENE_RECT_INIT(-2, -43, 4, 45), 2);
-  gtk_snapshot_push_rounded_clip (snapshot, &outline);
-  gtk_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
-  gtk_snapshot_pop (snapshot);
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_push_rounded_clip (snapshot, &outline);
+  sit_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
+  sit_snapshot_pop (snapshot);
+  sit_snapshot_restore (snapshot);
 
   /* and finally, the second indicator. */
-  gtk_snapshot_save (snapshot);
-  gtk_snapshot_rotate (snapshot, 6 * g_date_time_get_second (time));
+  sit_snapshot_save (snapshot);
+  sit_snapshot_rotate (snapshot, 6 * g_date_time_get_second (time));
   gsk_rounded_rect_init_from_rect (&outline, &GRAPHENE_RECT_INIT(-2, -43, 4, 10), 2);
-  gtk_snapshot_push_rounded_clip (snapshot, &outline);
-  gtk_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
-  gtk_snapshot_pop (snapshot);
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_push_rounded_clip (snapshot, &outline);
+  sit_snapshot_append_color (snapshot, &BLACK, &outline.bounds);
+  sit_snapshot_pop (snapshot);
+  sit_snapshot_restore (snapshot);
 
   /* And finally, don't forget to restore the initial save() that
    * we did for the initial transformations.
    */
-  gtk_snapshot_restore (snapshot);
+  sit_snapshot_restore (snapshot);
 
   g_date_time_unref (time);
 }
 
 /* Our desired size is 100px. That sounds okay for an analog clock */
 static int
-gtk_clock_get_intrinsic_width (GdkPaintable *paintable)
+sit_clock_get_intrinsic_width (GdkPaintable *paintable)
 {
   return 100;
 }
 
 static int
-gtk_clock_get_intrinsic_height (GdkPaintable *paintable)
+sit_clock_get_intrinsic_height (GdkPaintable *paintable)
 {
   return 100;
 }
@@ -161,30 +161,30 @@ gtk_clock_get_intrinsic_height (GdkPaintable *paintable)
  * interface to define desired size, but this is enough.
  */
 static void
-gtk_clock_paintable_init (GdkPaintableInterface *iface)
+sit_clock_paintable_init (GdkPaintableInterface *iface)
 {
-  iface->snapshot = gtk_clock_snapshot;
-  iface->get_intrinsic_width = gtk_clock_get_intrinsic_width;
-  iface->get_intrinsic_height = gtk_clock_get_intrinsic_height;
+  iface->snapshot = sit_clock_snapshot;
+  iface->get_intrinsic_width = sit_clock_get_intrinsic_width;
+  iface->get_intrinsic_height = sit_clock_get_intrinsic_height;
 }
 
 /* Finally, we define the type. The important part is adding the
  * paintable interface, so GTK knows that this object can indeed
  * be drawn.
  */
-G_DEFINE_TYPE_WITH_CODE (GtkClock, gtk_clock, G_TYPE_OBJECT,
+G_DEFINE_TYPE_WITH_CODE (SitClock, sit_clock, G_TYPE_OBJECT,
                          G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
-                                                gtk_clock_paintable_init))
+                                                sit_clock_paintable_init))
 
 static GParamSpec *properties[N_PROPS] = { NULL, };
 
 static void
-gtk_clock_get_property (GObject    *object,
+sit_clock_get_property (GObject    *object,
                         guint       property_id,
                         GValue     *value,
                         GParamSpec *pspec)
 {
-  GtkClock *self = GTK_CLOCK (object);
+  SitClock *self = SIT_CLOCK (object);
 
   switch (property_id)
     {
@@ -193,7 +193,7 @@ gtk_clock_get_property (GObject    *object,
       break;
 
     case PROP_TIME:
-      g_value_take_boxed (value, gtk_clock_get_time (self));
+      g_value_take_boxed (value, sit_clock_get_time (self));
       break;
 
     case PROP_TIMEZONE:
@@ -207,12 +207,12 @@ gtk_clock_get_property (GObject    *object,
 }
 
 static void
-gtk_clock_set_property (GObject      *object,
+sit_clock_set_property (GObject      *object,
                         guint         property_id,
                         const GValue *value,
                         GParamSpec   *pspec)
 {
-  GtkClock *self = GTK_CLOCK (object);
+  SitClock *self = SIT_CLOCK (object);
 
   switch (property_id)
     {
@@ -242,13 +242,13 @@ static guint ticking_clock_id = 0;
  * the clocks are ticking.
  */
 static gboolean
-gtk_clock_tick (gpointer unused)
+sit_clock_tick (gpointer unused)
 {
   GSList *l;
 
   for (l = ticking_clocks; l; l = l->next)
     {
-      GtkClock *clock = l->data;
+      SitClock *clock = l->data;
 
       /* We will now return a different value for the time property,
        * so notify about that.
@@ -265,7 +265,7 @@ gtk_clock_tick (gpointer unused)
 }
 
 static void
-gtk_clock_stop_ticking (GtkClock *self)
+sit_clock_stop_ticking (SitClock *self)
 {
   ticking_clocks = g_slist_remove (ticking_clocks, self);
 
@@ -275,36 +275,36 @@ gtk_clock_stop_ticking (GtkClock *self)
 }
 
 static void
-gtk_clock_start_ticking (GtkClock *self)
+sit_clock_start_ticking (SitClock *self)
 {
   /* if no clock is ticking yet, start */
   if (ticking_clock_id == 0)
-    ticking_clock_id = g_timeout_add_seconds (1, gtk_clock_tick, NULL);
+    ticking_clock_id = g_timeout_add_seconds (1, sit_clock_tick, NULL);
 
   ticking_clocks = g_slist_prepend (ticking_clocks, self);
 }
 
 static void
-gtk_clock_finalize (GObject *object)
+sit_clock_finalize (GObject *object)
 {
-  GtkClock *self = GTK_CLOCK (object);
+  SitClock *self = SIT_CLOCK (object);
 
-  gtk_clock_stop_ticking (self);
+  sit_clock_stop_ticking (self);
 
   g_free (self->location);
   g_clear_pointer (&self->timezone, g_time_zone_unref);
 
-  G_OBJECT_CLASS (gtk_clock_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_clock_parent_class)->finalize (object);
 }
 
 static void
-gtk_clock_class_init (GtkClockClass *klass)
+sit_clock_class_init (SitClockClass *klass)
 {
   GObjectClass *gobject_class = G_OBJECT_CLASS (klass);
 
-  gobject_class->get_property = gtk_clock_get_property;
-  gobject_class->set_property = gtk_clock_set_property;
-  gobject_class->finalize = gtk_clock_finalize;
+  gobject_class->get_property = sit_clock_get_property;
+  gobject_class->set_property = sit_clock_set_property;
+  gobject_class->finalize = sit_clock_finalize;
 
   properties[PROP_LOCATION] =
     g_param_spec_string ("location", NULL, NULL, NULL, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY);
@@ -317,18 +317,18 @@ gtk_clock_class_init (GtkClockClass *klass)
 }
 
 static void
-gtk_clock_init (GtkClock *self)
+sit_clock_init (SitClock *self)
 {
-  gtk_clock_start_ticking (self);
+  sit_clock_start_ticking (self);
 }
 
-static GtkClock *
-gtk_clock_new (const char *location,
+static SitClock *
+sit_clock_new (const char *location,
                GTimeZone  *_tz)
 {
-  GtkClock *result;
+  SitClock *result;
 
-  result = g_object_new (GTK_TYPE_CLOCK,
+  result = g_object_new (SIT_TYPE_CLOCK,
                          "location", location,
                          "timezone", _tz,
                          NULL);
@@ -342,41 +342,41 @@ static GListModel *
 create_clocks_model (void)
 {
   GListStore *result;
-  GtkClock *clock;
+  SitClock *clock;
 
-  result = g_list_store_new (GTK_TYPE_CLOCK);
+  result = g_list_store_new (SIT_TYPE_CLOCK);
 
   /* local time */
-  clock = gtk_clock_new ("local", NULL);
+  clock = sit_clock_new ("local", NULL);
   g_list_store_append (result, clock);
   g_object_unref (clock);
   /* UTC time */
-  clock = gtk_clock_new ("UTC", g_time_zone_new_utc ());
+  clock = sit_clock_new ("UTC", g_time_zone_new_utc ());
   g_list_store_append (result, clock);
   g_object_unref (clock);
   /* A bunch of timezones with GTK hackers */
-  clock = gtk_clock_new ("San Francisco", g_time_zone_new_identifier ("America/Los_Angeles"));
+  clock = sit_clock_new ("San Francisco", g_time_zone_new_identifier ("America/Los_Angeles"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("Xalapa", g_time_zone_new_identifier ("America/Mexico_City"));
+  clock = sit_clock_new ("Xalapa", g_time_zone_new_identifier ("America/Mexico_City"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("Boston", g_time_zone_new_identifier ("America/New_York"));
+  clock = sit_clock_new ("Boston", g_time_zone_new_identifier ("America/New_York"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("London", g_time_zone_new_identifier ("Europe/London"));
+  clock = sit_clock_new ("London", g_time_zone_new_identifier ("Europe/London"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("Berlin", g_time_zone_new_identifier ("Europe/Berlin"));
+  clock = sit_clock_new ("Berlin", g_time_zone_new_identifier ("Europe/Berlin"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("Moscow", g_time_zone_new_identifier ("Europe/Moscow"));
+  clock = sit_clock_new ("Moscow", g_time_zone_new_identifier ("Europe/Moscow"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("New Delhi", g_time_zone_new_identifier ("Asia/Kolkata"));
+  clock = sit_clock_new ("New Delhi", g_time_zone_new_identifier ("Asia/Kolkata"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
-  clock = gtk_clock_new ("Shanghai", g_time_zone_new_identifier ("Asia/Shanghai"));
+  clock = sit_clock_new ("Shanghai", g_time_zone_new_identifier ("Asia/Shanghai"));
   g_list_store_append (result, clock);
   g_object_unref (clock);
 
@@ -395,44 +395,44 @@ convert_time_to_string (GObject   *image,
  * It shows how to use expressions to set up bindings.
  */
 static void
-setup_listitem_cb (GtkListItemFactory *factory,
-                   GtkListItem        *list_item)
+setup_listitem_cb (SitListItemFactory *factory,
+                   SitListItem        *list_item)
 {
-  GtkWidget *box, *picture, *location_label, *time_label;
-  GtkExpression *clock_expression, *expression;
+  SitWidget *box, *picture, *location_label, *time_label;
+  SitExpression *clock_expression, *expression;
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  gtk_list_item_set_child (list_item, box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  sit_list_item_set_child (list_item, box);
 
   /* First, we create an expression that gets us the clock from the listitem:
    * 1. Create an expression that gets the list item.
    * 2. Use that expression's "item" property to get the clock
    */
-  expression = gtk_constant_expression_new (GTK_TYPE_LIST_ITEM, list_item);
-  clock_expression = gtk_property_expression_new (GTK_TYPE_LIST_ITEM, expression, "item");
+  expression = sit_constant_expression_new (SIT_TYPE_LIST_ITEM, list_item);
+  clock_expression = sit_property_expression_new (SIT_TYPE_LIST_ITEM, expression, "item");
 
   /* Bind the clock's location to a label.
    * This is easy: We just get the "location" property of the clock.
    */
-  expression = gtk_property_expression_new (GTK_TYPE_CLOCK,
-                                            gtk_expression_ref (clock_expression),
+  expression = sit_property_expression_new (SIT_TYPE_CLOCK,
+                                            sit_expression_ref (clock_expression),
                                             "location");
   /* Now create the label and bind the expression to it. */
-  location_label = gtk_label_new (NULL);
-  gtk_expression_bind (expression, location_label, "label", location_label);
-  gtk_box_append (GTK_BOX (box), location_label);
+  location_label = sit_label_new (NULL);
+  sit_expression_bind (expression, location_label, "label", location_label);
+  sit_box_append (SIT_BOX (box), location_label);
 
 
   /* Here we bind the item itself to a GdkPicture.
    * This is simply done by using the clock expression itself.
    */
-  expression = gtk_expression_ref (clock_expression);
+  expression = sit_expression_ref (clock_expression);
   /* Now create the widget and bind the expression to it. */
-  picture = gtk_picture_new ();
-  gtk_expression_bind (expression, picture, "paintable", picture);
-  gtk_box_append (GTK_BOX (box), picture);
-  gtk_accessible_update_relation (GTK_ACCESSIBLE (picture),
-                                  GTK_ACCESSIBLE_RELATION_LABELLED_BY, location_label, NULL,
+  picture = sit_picture_new ();
+  sit_expression_bind (expression, picture, "paintable", picture);
+  sit_box_append (SIT_BOX (box), picture);
+  sit_accessible_update_relation (SIT_ACCESSIBLE (picture),
+                                  SIT_ACCESSIBLE_RELATION_LABELLED_BY, location_label, NULL,
                                   -1);
 
 
@@ -441,68 +441,68 @@ setup_listitem_cb (GtkListItemFactory *factory,
    * For that, we need to transform the "GDateTime" of the
    * time property into a string so that the label can display it.
    */
-  expression = gtk_property_expression_new (GTK_TYPE_CLOCK,
-                                            gtk_expression_ref (clock_expression),
+  expression = sit_property_expression_new (SIT_TYPE_CLOCK,
+                                            sit_expression_ref (clock_expression),
                                             "time");
-  expression = gtk_cclosure_expression_new (G_TYPE_STRING,
+  expression = sit_cclosure_expression_new (G_TYPE_STRING,
                                             NULL,
-                                            1, (GtkExpression *[1]) { expression },
+                                            1, (SitExpression *[1]) { expression },
                                             G_CALLBACK (convert_time_to_string),
                                             NULL, NULL);
   /* Now create the label and bind the expression to it. */
-  time_label = gtk_label_new (NULL);
-  gtk_expression_bind (expression, time_label, "label", time_label);
-  gtk_box_append (GTK_BOX (box), time_label);
+  time_label = sit_label_new (NULL);
+  sit_expression_bind (expression, time_label, "label", time_label);
+  sit_box_append (SIT_BOX (box), time_label);
 
-  gtk_expression_unref (clock_expression);
+  sit_expression_unref (clock_expression);
 }
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 
-GtkWidget *
-do_listview_clocks (GtkWidget *do_widget)
+SitWidget *
+do_listview_clocks (SitWidget *do_widget)
 {
   if (window == NULL)
     {
-      GtkWidget *gridview, *sw;
-      GtkListItemFactory *factory;
-      GtkSelectionModel *model;
+      SitWidget *gridview, *sw;
+      SitListItemFactory *factory;
+      SitSelectionModel *model;
 
       /* This is the normal window setup code every demo does */
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Clocks");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Clocks");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &window);
 
       /* List widgets go into a scrolled window. Always. */
-      sw = gtk_scrolled_window_new ();
-      gtk_window_set_child (GTK_WINDOW (window), sw);
+      sw = sit_scrolled_window_new ();
+      sit_window_set_child (SIT_WINDOW (window), sw);
 
       /* Create the factory that creates the listitems. Because we
        * used bindings above during setup, we only need to connect
        * to the setup signal.
        * The bindings take care of the bind step.
        */
-      factory = gtk_signal_list_item_factory_new ();
+      factory = sit_signal_list_item_factory_new ();
       g_signal_connect (factory, "setup", G_CALLBACK (setup_listitem_cb), NULL);
 
-      model = GTK_SELECTION_MODEL (gtk_no_selection_new (create_clocks_model ()));
-      gridview = gtk_grid_view_new (model, factory);
-      gtk_accessible_update_property (GTK_ACCESSIBLE (gridview),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Clocks",
+      model = SIT_SELECTION_MODEL (sit_no_selection_new (create_clocks_model ()));
+      gridview = sit_grid_view_new (model, factory);
+      sit_accessible_update_property (SIT_ACCESSIBLE (gridview),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Clocks",
                                       -1);
-      gtk_scrollable_set_hscroll_policy (GTK_SCROLLABLE (gridview), GTK_SCROLL_NATURAL);
-      gtk_scrollable_set_vscroll_policy (GTK_SCROLLABLE (gridview), GTK_SCROLL_NATURAL);
+      sit_scrollable_set_hscroll_policy (SIT_SCROLLABLE (gridview), SIT_SCROLL_NATURAL);
+      sit_scrollable_set_vscroll_policy (SIT_SCROLLABLE (gridview), SIT_SCROLL_NATURAL);
 
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), gridview);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), gridview);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

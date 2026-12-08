@@ -1,5 +1,5 @@
 /* Overlay/Interactive Overlay
- * #Keywords: GtkOverlay
+ * #Keywords: SitOverlay
  *
  * Shows widgets in static positions over a main widget.
  *
@@ -8,85 +8,85 @@
  * the big blue label.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
-do_number (GtkButton *button, GtkEntry *entry)
+do_number (SitButton *button, SitEntry *entry)
 {
-  gtk_editable_set_text (GTK_EDITABLE (entry), gtk_button_get_label (button));
+  sit_editable_set_text (SIT_EDITABLE (entry), sit_button_get_label (button));
 }
 
-GtkWidget *
-do_overlay (GtkWidget *do_widget)
+SitWidget *
+do_overlay (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *overlay;
-      GtkWidget *grid;
-      GtkWidget *button;
-      GtkWidget *vbox;
-      GtkWidget *label;
-      GtkWidget *entry;
+      SitWidget *overlay;
+      SitWidget *grid;
+      SitWidget *button;
+      SitWidget *vbox;
+      SitWidget *label;
+      SitWidget *entry;
       int i, j;
       char *text;
 
-      window = gtk_window_new ();
-      gtk_window_set_default_size (GTK_WINDOW (window), 500, 510);
-      gtk_window_set_title (GTK_WINDOW (window), "Interactive Overlay");
+      window = sit_window_new ();
+      sit_window_set_default_size (SIT_WINDOW (window), 500, 510);
+      sit_window_set_title (SIT_WINDOW (window), "Interactive Overlay");
 
-      overlay = gtk_overlay_new ();
-      grid = gtk_grid_new ();
-      gtk_overlay_set_child (GTK_OVERLAY (overlay), grid);
+      overlay = sit_overlay_new ();
+      grid = sit_grid_new ();
+      sit_overlay_set_child (SIT_OVERLAY (overlay), grid);
 
-      entry = gtk_entry_new ();
+      entry = sit_entry_new ();
 
       for (j = 0; j < 5; j++)
         {
           for (i = 0; i < 5; i++)
             {
               text = g_strdup_printf ("%d", 5*j + i);
-              button = gtk_button_new_with_label (text);
+              button = sit_button_new_with_label (text);
               g_free (text);
-              gtk_widget_set_hexpand (button, TRUE);
-              gtk_widget_set_vexpand (button, TRUE);
+              sit_widget_set_hexpand (button, TRUE);
+              sit_widget_set_vexpand (button, TRUE);
               g_signal_connect (button, "clicked", G_CALLBACK (do_number), entry);
-              gtk_grid_attach (GTK_GRID (grid), button, i, j, 1, 1);
+              sit_grid_attach (SIT_GRID (grid), button, i, j, 1, 1);
             }
         }
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_widget_set_can_target (vbox, FALSE);
-      gtk_overlay_add_overlay (GTK_OVERLAY (overlay), vbox);
-      gtk_widget_set_halign (vbox, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (vbox, GTK_ALIGN_START);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_widget_set_can_target (vbox, FALSE);
+      sit_overlay_add_overlay (SIT_OVERLAY (overlay), vbox);
+      sit_widget_set_halign (vbox, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (vbox, SIT_ALIGN_START);
 
-      label = gtk_label_new ("<span foreground='blue' weight='ultrabold' font='40'>Numbers</span>");
-      gtk_label_set_use_markup (GTK_LABEL (label), TRUE);
-      gtk_widget_set_can_target (label, FALSE);
-      gtk_widget_set_margin_top (label, 8);
-      gtk_widget_set_margin_bottom (label, 8);
-      gtk_box_append (GTK_BOX (vbox), label);
+      label = sit_label_new ("<span foreground='blue' weight='ultrabold' font='40'>Numbers</span>");
+      sit_label_set_use_markup (SIT_LABEL (label), TRUE);
+      sit_widget_set_can_target (label, FALSE);
+      sit_widget_set_margin_top (label, 8);
+      sit_widget_set_margin_bottom (label, 8);
+      sit_box_append (SIT_BOX (vbox), label);
 
-      vbox = gtk_box_new (GTK_ORIENTATION_VERTICAL, 10);
-      gtk_overlay_add_overlay (GTK_OVERLAY (overlay), vbox);
-      gtk_widget_set_halign (vbox, GTK_ALIGN_CENTER);
-      gtk_widget_set_valign (vbox, GTK_ALIGN_CENTER);
+      vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 10);
+      sit_overlay_add_overlay (SIT_OVERLAY (overlay), vbox);
+      sit_widget_set_halign (vbox, SIT_ALIGN_CENTER);
+      sit_widget_set_valign (vbox, SIT_ALIGN_CENTER);
 
-      gtk_entry_set_placeholder_text (GTK_ENTRY (entry), "Your Lucky Number");
-      gtk_widget_set_margin_top (entry, 8);
-      gtk_widget_set_margin_bottom (entry, 8);
-      gtk_box_append (GTK_BOX (vbox), entry);
+      sit_entry_set_placeholder_text (SIT_ENTRY (entry), "Your Lucky Number");
+      sit_widget_set_margin_top (entry, 8);
+      sit_widget_set_margin_bottom (entry, 8);
+      sit_box_append (SIT_BOX (vbox), entry);
 
-      gtk_window_set_child (GTK_WINDOW (window), overlay);
+      sit_window_set_child (SIT_WINDOW (window), overlay);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

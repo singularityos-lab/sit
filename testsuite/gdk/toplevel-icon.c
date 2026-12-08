@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/wayland/gdkwayland.h>
@@ -8,7 +8,7 @@ static void
 test_toplevel_icon (gconstpointer data)
 {
   GdkDisplay *display = gdk_display_get_default ();
-  GtkWidget *window;
+  SitWidget *window;
   GdkSurface *surface;
   GBytes *bytes;
   GdkTexture *texture;
@@ -25,12 +25,12 @@ test_toplevel_icon (gconstpointer data)
       return;
     }
 
-  window = gtk_window_new ();
-  gtk_window_set_child (GTK_WINDOW (window), gtk_label_new ("Toplevel icon"));
-  gtk_window_set_default_size (GTK_WINDOW (window), 200, 100);
-  gtk_window_present (GTK_WINDOW (window));
+  window = sit_window_new ();
+  sit_window_set_child (SIT_WINDOW (window), sit_label_new ("Toplevel icon"));
+  sit_window_set_default_size (SIT_WINDOW (window), 200, 100);
+  sit_window_present (SIT_WINDOW (window));
   gdk_display_sync (display);
-  surface = gtk_native_get_surface (GTK_NATIVE (window));
+  surface = sit_native_get_surface (SIT_NATIVE (window));
   g_assert_true (GDK_IS_TOPLEVEL (surface));
 
   for (guint i = 0; i < G_N_ELEMENTS (pixels); i++)
@@ -53,7 +53,7 @@ test_toplevel_icon (gconstpointer data)
       gdk_toplevel_set_icon_list (GDK_TOPLEVEL (surface), NULL);
       gdk_display_sync (display);
     }
-  gtk_window_destroy (GTK_WINDOW (window));
+  sit_window_destroy (SIT_WINDOW (window));
   g_object_unref (texture);
   gdk_display_sync (display);
   while (g_main_context_pending (NULL))
@@ -63,7 +63,7 @@ test_toplevel_icon (gconstpointer data)
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   g_test_add_data_func ("/toplevel-icon/destroy", GUINT_TO_POINTER (1), test_toplevel_icon);
   g_test_add_data_func ("/toplevel-icon/replace", GUINT_TO_POINTER (8), test_toplevel_icon);
   return g_test_run ();

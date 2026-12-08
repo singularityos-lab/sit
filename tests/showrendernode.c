@@ -1,4 +1,4 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static char *write_to_filename = NULL;
 static gboolean compare_node;
@@ -11,29 +11,29 @@ static GOptionEntry options[] = {
 
 
 
-typedef struct _GtkNodeView      GtkNodeView;
-typedef struct _GtkNodeViewClass GtkNodeViewClass;
+typedef struct _SitNodeView      SitNodeView;
+typedef struct _SitNodeViewClass SitNodeViewClass;
 
-#define GTK_TYPE_NODE_VIEW           (gtk_node_view_get_type ())
-#define GTK_NODE_VIEW(obj)           (G_TYPE_CHECK_INSTANCE_CAST(obj, GTK_TYPE_NODE_VIEW, GtkNodeView))
-#define GTK_NODE_VIEW_CLASS(cls)     (G_TYPE_CHECK_CLASS_CAST(cls, GTK_TYPE_NODE_VIEW, GtkNodeViewClass))
-struct _GtkNodeView
+#define SIT_TYPE_NODE_VIEW           (sit_node_view_get_type ())
+#define SIT_NODE_VIEW(obj)           (G_TYPE_CHECK_INSTANCE_CAST(obj, SIT_TYPE_NODE_VIEW, SitNodeView))
+#define SIT_NODE_VIEW_CLASS(cls)     (G_TYPE_CHECK_CLASS_CAST(cls, SIT_TYPE_NODE_VIEW, SitNodeViewClass))
+struct _SitNodeView
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   GskRenderNode *node;
   GFileMonitor *file_monitor;
 };
 
-struct _GtkNodeViewClass
+struct _SitNodeViewClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-GType gtk_node_view_get_type (void) G_GNUC_CONST;
+GType sit_node_view_get_type (void) G_GNUC_CONST;
 
 
-G_DEFINE_TYPE(GtkNodeView, gtk_node_view, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE(SitNodeView, sit_node_view, SIT_TYPE_WIDGET)
 
 static void
 deserialize_error_func (const GskParseLocation *start,
@@ -59,7 +59,7 @@ deserialize_error_func (const GskParseLocation *start,
 }
 
 static void
-load_file_contents (GtkNodeView *self,
+load_file_contents (SitNodeView *self,
                     GFile       *file)
 {
   GBytes *bytes;
@@ -84,7 +84,7 @@ load_file_contents (GtkNodeView *self,
       return;
     }
 
-  gtk_widget_queue_draw (GTK_WIDGET (self));
+  sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_bytes_unref (bytes);
 }
@@ -96,22 +96,22 @@ file_changed_cb (GFileMonitor      *monitor,
                  GFileMonitorEvent  event_type,
                  gpointer           user_data)
 {
-  GtkNodeView *self = user_data;
+  SitNodeView *self = user_data;
 
   if (event_type == G_FILE_MONITOR_EVENT_CHANGED)
     load_file_contents (self, file);
 }
 
 static void
-gtk_node_view_measure (GtkWidget      *widget,
-                       GtkOrientation  orientation,
+sit_node_view_measure (SitWidget      *widget,
+                       SitOrientation  orientation,
                        int             for_size,
                        int            *minimum,
                        int            *natural,
                        int            *minimum_baseline,
                        int            *natural_baseline)
 {
-  GtkNodeView *self = GTK_NODE_VIEW (widget);
+  SitNodeView *self = SIT_NODE_VIEW (widget);
   graphene_rect_t bounds;
 
 
@@ -120,7 +120,7 @@ gtk_node_view_measure (GtkWidget      *widget,
 
   gsk_render_node_get_bounds (self->node, &bounds);
 
-  if (orientation == GTK_ORIENTATION_HORIZONTAL)
+  if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
       *minimum = *natural = bounds.origin.x + bounds.size.width;
     }
@@ -131,46 +131,46 @@ gtk_node_view_measure (GtkWidget      *widget,
 }
 
 static void
-gtk_node_view_snapshot (GtkWidget   *widget,
-                        GtkSnapshot *snapshot)
+sit_node_view_snapshot (SitWidget   *widget,
+                        SitSnapshot *snapshot)
 {
-  GtkNodeView *self = GTK_NODE_VIEW (widget);
+  SitNodeView *self = SIT_NODE_VIEW (widget);
 
   if (self->node != NULL)
-    gtk_snapshot_append_node (snapshot, self->node);
+    sit_snapshot_append_node (snapshot, self->node);
 }
 
 static void
-gtk_node_view_finalize (GObject *object)
+sit_node_view_finalize (GObject *object)
 {
-  GtkNodeView *self = GTK_NODE_VIEW (object);
+  SitNodeView *self = SIT_NODE_VIEW (object);
 
   if (self->node)
     gsk_render_node_unref (self->node);
 
-  G_OBJECT_CLASS (gtk_node_view_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_node_view_parent_class)->finalize (object);
 }
 
 static void
-gtk_node_view_init (GtkNodeView *self)
+sit_node_view_init (SitNodeView *self)
 {
-  gtk_widget_set_overflow (GTK_WIDGET (self), GTK_OVERFLOW_HIDDEN);
+  sit_widget_set_overflow (SIT_WIDGET (self), SIT_OVERFLOW_HIDDEN);
 }
 
 static void
-gtk_node_view_class_init (GtkNodeViewClass *klass)
+sit_node_view_class_init (SitNodeViewClass *klass)
 {
   GObjectClass   *object_class = G_OBJECT_CLASS (klass);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (klass);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
 
-  object_class->finalize = gtk_node_view_finalize;
+  object_class->finalize = sit_node_view_finalize;
 
-  widget_class->measure = gtk_node_view_measure;
-  widget_class->snapshot = gtk_node_view_snapshot;
+  widget_class->measure = sit_node_view_measure;
+  widget_class->snapshot = sit_node_view_snapshot;
 }
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -183,8 +183,8 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char **argv)
 {
-  GtkWidget *window;
-  GtkWidget *nodeview;
+  SitWidget *window;
+  SitWidget *nodeview;
   graphene_rect_t node_bounds;
   GOptionContext *option_context;
   GError *error = NULL;
@@ -211,16 +211,16 @@ main (int argc, char **argv)
 
   g_message ("Compare: %d, write to filename: %s", compare_node, write_to_filename);
 
-  gtk_init ();
+  sit_init ();
 
-  window = gtk_window_new ();
-  nodeview = g_object_new (GTK_TYPE_NODE_VIEW, NULL);
+  window = sit_window_new ();
+  nodeview = g_object_new (SIT_TYPE_NODE_VIEW, NULL);
 
-  gtk_window_set_decorated (GTK_WINDOW (window), FALSE);
+  sit_window_set_decorated (SIT_WINDOW (window), FALSE);
 
   file = g_file_new_for_path (argv[1]);
-  load_file_contents (GTK_NODE_VIEW (nodeview), file);
-  GTK_NODE_VIEW (nodeview)->file_monitor = g_file_monitor_file (file, G_FILE_MONITOR_NONE, NULL, &error);
+  load_file_contents (SIT_NODE_VIEW (nodeview), file);
+  SIT_NODE_VIEW (nodeview)->file_monitor = g_file_monitor_file (file, G_FILE_MONITOR_NONE, NULL, &error);
   g_object_unref (file);
 
   if (error)
@@ -229,14 +229,14 @@ main (int argc, char **argv)
       return -1;
     }
 
-  g_signal_connect (GTK_NODE_VIEW (nodeview)->file_monitor,
+  g_signal_connect (SIT_NODE_VIEW (nodeview)->file_monitor,
                     "changed", G_CALLBACK (file_changed_cb), nodeview);
 
   if (write_to_filename != NULL)
     {
       GdkSurface *surface = gdk_surface_new_toplevel (gdk_display_get_default());
       GskRenderer *renderer = gsk_renderer_new_for_surface (surface);
-      GdkTexture *texture = gsk_renderer_render_texture (renderer, GTK_NODE_VIEW (nodeview)->node, NULL);
+      GdkTexture *texture = gsk_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
 
       g_message ("Writing .node file to .png using %s", G_OBJECT_TYPE_NAME (renderer));
 
@@ -253,19 +253,19 @@ main (int argc, char **argv)
 
   if (compare_node)
     {
-      GtkWidget *box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 12);
+      SitWidget *box = sit_box_new (SIT_ORIENTATION_VERTICAL, 12);
       GdkSurface *gdk_surface = gdk_surface_new_toplevel (gdk_display_get_default());
       GskRenderer *renderer = gsk_renderer_new_for_surface (gdk_surface);
-      GdkTexture *texture = gsk_renderer_render_texture (renderer, GTK_NODE_VIEW (nodeview)->node, NULL);
-      GtkWidget *image = gtk_image_new_from_paintable (GDK_PAINTABLE (texture));
+      GdkTexture *texture = gsk_renderer_render_texture (renderer, SIT_NODE_VIEW (nodeview)->node, NULL);
+      SitWidget *image = sit_image_new_from_paintable (GDK_PAINTABLE (texture));
 
-      gtk_widget_set_size_request (image,
+      sit_widget_set_size_request (image,
                                    gdk_texture_get_width (texture),
                                    gdk_texture_get_height (texture));
 
-      gtk_box_append (GTK_BOX (box), nodeview);
-      gtk_box_append (GTK_BOX (box), image);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      sit_box_append (SIT_BOX (box), nodeview);
+      sit_box_append (SIT_BOX (box), image);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
       gsk_renderer_unrealize (renderer);
       g_object_unref (texture);
@@ -274,16 +274,16 @@ main (int argc, char **argv)
     }
   else
     {
-      gtk_window_set_child (GTK_WINDOW (window), nodeview);
+      sit_window_set_child (SIT_WINDOW (window), nodeview);
     }
 
-  gsk_render_node_get_bounds (GTK_NODE_VIEW (nodeview)->node, &node_bounds);
-  gtk_window_set_default_size (GTK_WINDOW (window),
+  gsk_render_node_get_bounds (SIT_NODE_VIEW (nodeview)->node, &node_bounds);
+  sit_window_set_default_size (SIT_WINDOW (window),
                                MAX (600, node_bounds.size.width),
                                MAX (500, node_bounds.size.height));
 
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);

@@ -19,7 +19,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static GQuark number_quark;
 static GQuark changes_quark;
@@ -58,7 +58,7 @@ section_model_to_string (GListModel *model)
   GString *string;
   guint i, s, e;
 
-  if (!GTK_IS_SECTION_MODEL (model))
+  if (!SIT_IS_SECTION_MODEL (model))
     return model_to_string (model);
 
   string = g_string_new (NULL);
@@ -66,7 +66,7 @@ section_model_to_string (GListModel *model)
   i = 0;
   while (i < g_list_model_get_n_items (model))
     {
-      gtk_section_model_get_section (GTK_SECTION_MODEL (model), i, &s, &e);
+      sit_section_model_get_section (SIT_SECTION_MODEL (model), i, &s, &e);
       g_assert_true (s == i);
 
       if (i > 0)
@@ -258,15 +258,15 @@ map_multiply (gpointer item,
   return object;
 }
 
-static GtkMapListModel *
+static SitMapListModel *
 new_model (GListModel *store)
 {
-  GtkMapListModel *result;
+  SitMapListModel *result;
   GString *changes;
 
   if (store)
     g_object_ref (store);
-  result = gtk_map_list_model_new (store, map_multiply, GUINT_TO_POINTER (2), NULL);
+  result = sit_map_list_model_new (store, map_multiply, GUINT_TO_POINTER (2), NULL);
   changes = g_string_new ("");
   g_object_set_qdata_full (G_OBJECT(result), changes_quark, changes, free_changes);
   g_signal_connect (result, "items-changed", G_CALLBACK (items_changed), changes);
@@ -279,7 +279,7 @@ new_model (GListModel *store)
 static void
 test_create_empty (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
 
   map = new_model (NULL);
   assert_model (map, "");
@@ -291,7 +291,7 @@ test_create_empty (void)
 static void
 test_create (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
   
   store = new_store (1, 5, 1);
@@ -309,7 +309,7 @@ test_create (void)
 static void
 test_set_model (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
   
   map = new_model (NULL);
@@ -317,11 +317,11 @@ test_set_model (void)
   assert_changes (map, "");
 
   store = new_store (1, 5, 1);
-  gtk_map_list_model_set_model (map, G_LIST_MODEL (store));
+  sit_map_list_model_set_model (map, G_LIST_MODEL (store));
   assert_model (map, "2 4 6 8 10");
   assert_changes (map, "0+5*");
 
-  gtk_map_list_model_set_model (map, NULL);
+  sit_map_list_model_set_model (map, NULL);
   assert_model (map, "");
   assert_changes (map, "0-5*");
 
@@ -332,7 +332,7 @@ test_set_model (void)
 static void
 test_set_map_func (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
   
   store = new_store (1, 5, 1);
@@ -340,15 +340,15 @@ test_set_map_func (void)
   assert_model (map, "2 4 6 8 10");
   assert_changes (map, "");
 
-  gtk_map_list_model_set_map_func (map, map_multiply, GUINT_TO_POINTER (3), NULL);
+  sit_map_list_model_set_map_func (map, map_multiply, GUINT_TO_POINTER (3), NULL);
   assert_model (map, "3 6 9 12 15");
   assert_changes (map, "0-5+5");
 
-  gtk_map_list_model_set_map_func (map, NULL, NULL, NULL);
+  sit_map_list_model_set_map_func (map, NULL, NULL, NULL);
   assert_model (map, "1 2 3 4 5");
   assert_changes (map, "0-5+5");
 
-  gtk_map_list_model_set_map_func (map, map_multiply, GUINT_TO_POINTER (2), NULL);
+  sit_map_list_model_set_map_func (map, map_multiply, GUINT_TO_POINTER (2), NULL);
   assert_model (map, "2 4 6 8 10");
   assert_changes (map, "0-5+5");
 
@@ -359,7 +359,7 @@ test_set_map_func (void)
 static void
 test_add_items (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
 
   store = new_store (1, 5, 1);
@@ -375,7 +375,7 @@ test_add_items (void)
 static void
 test_remove_items (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
 
   store = new_store (1, 5, 1);
@@ -391,7 +391,7 @@ test_remove_items (void)
 static void
 test_splice (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
 
   store = new_store (1, 5, 1);
@@ -436,21 +436,21 @@ compare (gconstpointer first,
 static void
 test_sections (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
-  GtkSortListModel *sorted;
-  GtkSorter *sorter;
+  SitSortListModel *sorted;
+  SitSorter *sorter;
 
   store = new_store (1, 10, 1);
-  sorted = gtk_sort_list_model_new (G_LIST_MODEL (store),
-                                    GTK_SORTER (gtk_custom_sorter_new (compare, NULL, NULL)));
+  sorted = sit_sort_list_model_new (G_LIST_MODEL (store),
+                                    SIT_SORTER (sit_custom_sorter_new (compare, NULL, NULL)));
   map = new_model (G_LIST_MODEL (sorted));
   assert_model (map, "2 4 6 8 10 12 14 16 18 20");
   assert_section_model (map, "[2 4 6 8 10 12 14 16 18 20]");
   assert_changes (map, "");
 
-  sorter = GTK_SORTER (gtk_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
-  gtk_sort_list_model_set_section_sorter (sorted, sorter);
+  sorter = SIT_SORTER (sit_custom_sorter_new (by_n, GUINT_TO_POINTER (3), NULL));
+  sit_sort_list_model_set_section_sorter (sorted, sorter);
   g_object_unref (sorter);
 
   assert_section_model (map, "[2 4] [6 8 10] [12 14 16] [18 20]");
@@ -462,7 +462,7 @@ test_sections (void)
 static void
 test_changes (void)
 {
-  GtkMapListModel *map;
+  SitMapListModel *map;
   GListStore *store;
   GObject *object[2];
   GObject *item1;

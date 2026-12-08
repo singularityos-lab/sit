@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="GtkWindow">
+  <object class="SitWindow">
     <property name="decorated">0</property>
     <property name="child">
-      <object class="GtkListView">
+      <object class="SitListView">
         <property name="model">
-          <object class="GtkNoSelection">
+          <object class="SitNoSelection">
             <property name="model">
-              <object class="GtkStringList">
+              <object class="SitStringList">
                 <items>
                   <item translatable="yes">One</item>
                   <item translatable="yes">Two</item>
@@ -18,17 +18,17 @@
           </object>
         </property>
         <property name="factory">
-          <object class="GtkBuilderListItemFactory">
+          <object class="SitBuilderListItemFactory">
             <property name="bytes"><![CDATA[
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <template class="GtkListItem">
+  <template class="SitListItem">
     <property name="child">
-      <object class="GtkLabel">
+      <object class="SitLabel">
         <property name="xalign">1</property>
         <binding name="label">
-          <lookup name="string" type="GtkStringObject">
-            <lookup name="item">GtkListItem</lookup>
+          <lookup name="string" type="SitStringObject">
+            <lookup name="item">SitListItem</lookup>
           </lookup>
         </binding>
       </object>

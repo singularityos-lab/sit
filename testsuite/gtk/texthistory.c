@@ -1,4 +1,4 @@
-#include "gtktexthistoryprivate.h"
+#include "sittexthistoryprivate.h"
 
 #if 0
 # define DEBUG_COMMANDS
@@ -6,7 +6,7 @@
 
 typedef struct
 {
-  GtkTextHistory *history;
+  SitTextHistory *history;
   GString *buf;
   struct {
     int insert;
@@ -135,7 +135,7 @@ do_select (gpointer funcs_data,
   text->selection.bound = selection_bound;
 }
 
-static GtkTextHistoryFuncs funcs = {
+static SitTextHistoryFuncs funcs = {
   do_change_state,
   do_insert,
   do_delete,
@@ -147,7 +147,7 @@ text_new (void)
 {
   Text *text = g_new0 (Text, 1);
 
-  text->history = gtk_text_history_new (&funcs, text);
+  text->history = sit_text_history_new (&funcs, text);
   text->buf = g_string_new (NULL);
   text->selection.insert = -1;
   text->selection.bound = -1;
@@ -172,7 +172,7 @@ command_insert (const Command *cmd,
              cmd->location + g_utf8_strlen (cmd->text, -1),
              cmd->text,
              strlen (cmd->text));
-  gtk_text_history_text_inserted (text->history, cmd->location, cmd->text, -1);
+  sit_text_history_text_inserted (text->history, cmd->location, cmd->text, -1);
 }
 
 static void
@@ -184,7 +184,7 @@ command_delete_key (const Command *cmd,
              cmd->end_location,
              cmd->text,
              strlen (cmd->text));
-  gtk_text_history_text_deleted (text->history,
+  sit_text_history_text_deleted (text->history,
                                  cmd->location,
                                  cmd->end_location,
                                  cmd->text,
@@ -195,14 +195,14 @@ static void
 command_undo (const Command *cmd,
               Text          *text)
 {
-  gtk_text_history_undo (text->history);
+  sit_text_history_undo (text->history);
 }
 
 static void
 command_redo (const Command *cmd,
               Text          *text)
 {
-  gtk_text_history_redo (text->history);
+  sit_text_history_redo (text->history);
 }
 
 static void
@@ -210,7 +210,7 @@ set_selection (Text *text,
                int   begin,
                int   end)
 {
-  gtk_text_history_selection_changed (text->history, begin, end);
+  sit_text_history_selection_changed (text->history, begin, end);
 }
 
 static void
@@ -221,7 +221,7 @@ run_test (const Command *commands,
   Text *text = text_new ();
 
   if (max_undo)
-    gtk_text_history_set_max_undo_levels (text->history, max_undo);
+    sit_text_history_set_max_undo_levels (text->history, max_undo);
 
   for (guint i = 0; i < n_commands; i++)
     {
@@ -271,31 +271,31 @@ run_test (const Command *commands,
           break;
 
         case BEGIN_USER:
-          gtk_text_history_begin_user_action (text->history);
+          sit_text_history_begin_user_action (text->history);
           break;
 
         case END_USER:
-          gtk_text_history_end_user_action (text->history);
+          sit_text_history_end_user_action (text->history);
           break;
 
         case BEGIN_IRREVERSIBLE:
-          gtk_text_history_begin_irreversible_action (text->history);
+          sit_text_history_begin_irreversible_action (text->history);
           break;
 
         case END_IRREVERSIBLE:
-          gtk_text_history_end_irreversible_action (text->history);
+          sit_text_history_end_irreversible_action (text->history);
           break;
 
         case MODIFIED:
-          gtk_text_history_modified_changed (text->history, TRUE);
+          sit_text_history_modified_changed (text->history, TRUE);
           break;
 
         case UNMODIFIED:
-          gtk_text_history_modified_changed (text->history, FALSE);
+          sit_text_history_modified_changed (text->history, FALSE);
           break;
 
         case SELECT:
-          gtk_text_history_selection_changed (text->history,
+          sit_text_history_selection_changed (text->history,
                                               cmd->location,
                                               cmd->end_location);
           break;
@@ -307,7 +307,7 @@ run_test (const Command *commands,
 
         case SET_MAX_UNDO:
           /* Not ideal use of location, but fine */
-          gtk_text_history_set_max_undo_levels (text->history, cmd->location);
+          sit_text_history_set_max_undo_levels (text->history, cmd->location);
           break;
 
         default:
@@ -670,23 +670,23 @@ main (int   argc,
 {
   (g_test_init) (&argc, &argv, NULL);
 
-  g_test_add_func ("/Gtk/TextHistory/test1", test1);
-  g_test_add_func ("/Gtk/TextHistory/test2", test2);
-  g_test_add_func ("/Gtk/TextHistory/test3", test3);
-  g_test_add_func ("/Gtk/TextHistory/test4", test4);
-  g_test_add_func ("/Gtk/TextHistory/test5", test5);
-  g_test_add_func ("/Gtk/TextHistory/test6", test6);
-  g_test_add_func ("/Gtk/TextHistory/test7", test7);
-  g_test_add_func ("/Gtk/TextHistory/test8", test8);
-  g_test_add_func ("/Gtk/TextHistory/test9", test9);
-  g_test_add_func ("/Gtk/TextHistory/test10", test10);
-  g_test_add_func ("/Gtk/TextHistory/test11", test11);
-  g_test_add_func ("/Gtk/TextHistory/test12", test12);
-  g_test_add_func ("/Gtk/TextHistory/test13", test13);
-  g_test_add_func ("/Gtk/TextHistory/test14", test14);
-  g_test_add_func ("/Gtk/TextHistory/issue_4276", test_issue_4276);
-  g_test_add_func ("/Gtk/TextHistory/issue_4575", test_issue_4575);
-  g_test_add_func ("/Gtk/TextHistory/issue_5777", test_issue_5777);
+  g_test_add_func ("/Sit/TextHistory/test1", test1);
+  g_test_add_func ("/Sit/TextHistory/test2", test2);
+  g_test_add_func ("/Sit/TextHistory/test3", test3);
+  g_test_add_func ("/Sit/TextHistory/test4", test4);
+  g_test_add_func ("/Sit/TextHistory/test5", test5);
+  g_test_add_func ("/Sit/TextHistory/test6", test6);
+  g_test_add_func ("/Sit/TextHistory/test7", test7);
+  g_test_add_func ("/Sit/TextHistory/test8", test8);
+  g_test_add_func ("/Sit/TextHistory/test9", test9);
+  g_test_add_func ("/Sit/TextHistory/test10", test10);
+  g_test_add_func ("/Sit/TextHistory/test11", test11);
+  g_test_add_func ("/Sit/TextHistory/test12", test12);
+  g_test_add_func ("/Sit/TextHistory/test13", test13);
+  g_test_add_func ("/Sit/TextHistory/test14", test14);
+  g_test_add_func ("/Sit/TextHistory/issue_4276", test_issue_4276);
+  g_test_add_func ("/Sit/TextHistory/issue_4575", test_issue_4575);
+  g_test_add_func ("/Sit/TextHistory/issue_5777", test_issue_5777);
 
   return g_test_run ();
 }

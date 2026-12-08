@@ -1,7 +1,7 @@
 /* Image Scaling
  * #Keywords: zoom, scale, filter, action, menu
  *
- * The custom widget we create here is similar to a GtkPicture,
+ * The custom widget we create here is similar to a SitPicture,
  * but allows setting a zoom level and filtering mode for the
  * displayed paintable.
  *
@@ -11,11 +11,11 @@
  * The context menu has items to change the zoom level.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include "imageview.h"
 
 
-static GtkWidget *window = NULL;
+static SitWidget *window = NULL;
 static GCancellable *cancellable = NULL;
 
 static void
@@ -37,15 +37,15 @@ load_texture (GTask        *task,
 }
 
 static void
-set_wait_cursor (GtkWidget *widget)
+set_wait_cursor (SitWidget *widget)
 {
-  gtk_widget_set_cursor_from_name (GTK_WIDGET (gtk_widget_get_root (widget)), "wait");
+  sit_widget_set_cursor_from_name (SIT_WIDGET (sit_widget_get_root (widget)), "wait");
 }
 
 static void
-unset_wait_cursor (GtkWidget *widget)
+unset_wait_cursor (SitWidget *widget)
 {
-  gtk_widget_set_cursor (GTK_WIDGET (gtk_widget_get_root (widget)), NULL);
+  sit_widget_set_cursor (SIT_WIDGET (sit_widget_get_root (widget)), NULL);
 }
 
 static void
@@ -71,14 +71,14 @@ texture_loaded (GObject      *source,
       return;
     }
 
-  unset_wait_cursor (GTK_WIDGET (data));
+  unset_wait_cursor (SIT_WIDGET (data));
 
   g_object_set (G_OBJECT (data), "texture", texture, NULL);
 }
 
 static void
 open_file_async (GFile     *file,
-                 GtkWidget *demo)
+                 SitWidget *demo)
 {
   GTask *task;
 
@@ -91,8 +91,8 @@ open_file_async (GFile     *file,
 }
 
 static void
-open_portland_rose (GtkWidget *button,
-                    GtkWidget *demo)
+open_portland_rose (SitWidget *button,
+                    SitWidget *demo)
 {
   GFile *file;
 
@@ -102,8 +102,8 @@ open_portland_rose (GtkWidget *button,
 }
 
 static void
-open_large_image (GtkWidget *button,
-                  GtkWidget *demo)
+open_large_image (SitWidget *button,
+                  SitWidget *demo)
 {
   GFile *file;
 
@@ -120,7 +120,7 @@ file_opened (GObject      *source,
   GFile *file;
   GError *error = NULL;
 
-  file = gtk_file_dialog_open_finish (GTK_FILE_DIALOG (source), result, &error);
+  file = sit_file_dialog_open_finish (SIT_FILE_DIALOG (source), result, &error);
 
   if (!file)
     {
@@ -135,36 +135,36 @@ file_opened (GObject      *source,
 }
 
 static void
-open_file (GtkWidget *picker,
-           GtkWidget *demo)
+open_file (SitWidget *picker,
+           SitWidget *demo)
 {
-  GtkWindow *parent = GTK_WINDOW (gtk_widget_get_root (picker));
-  GtkFileDialog *dialog;
-  GtkFileFilter *filter;
+  SitWindow *parent = SIT_WINDOW (sit_widget_get_root (picker));
+  SitFileDialog *dialog;
+  SitFileFilter *filter;
   GListStore *filters;
 
-  dialog = gtk_file_dialog_new ();
+  dialog = sit_file_dialog_new ();
 
-  filter = gtk_file_filter_new ();
-  gtk_file_filter_set_name (filter, "Images");
+  filter = sit_file_filter_new ();
+  sit_file_filter_set_name (filter, "Images");
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gtk_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_pixbuf_formats (filter);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  filters = g_list_store_new (GTK_TYPE_FILE_FILTER);
+  filters = g_list_store_new (SIT_TYPE_FILE_FILTER);
   g_list_store_append (filters, filter);
   g_object_unref (filter);
 
-  gtk_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
+  sit_file_dialog_set_filters (dialog, G_LIST_MODEL (filters));
   g_object_unref (filters);
 
-  gtk_file_dialog_open (dialog, parent, NULL, file_opened, demo);
+  sit_file_dialog_open (dialog, parent, NULL, file_opened, demo);
 
   g_object_unref (dialog);
 }
 
 static void
-rotate (GtkWidget *button,
-        GtkWidget *demo)
+rotate (SitWidget *button,
+        SitWidget *demo)
 {
   float angle;
 
@@ -215,7 +215,7 @@ free_cancellable (gpointer data)
 }
 
 static gboolean
-cancel_load (GtkWidget *widget,
+cancel_load (SitWidget *widget,
              GVariant  *args,
              gpointer   data)
 {
@@ -224,105 +224,105 @@ cancel_load (GtkWidget *widget,
   return TRUE;
 }
 
-GtkWidget *
-do_image_scaling (GtkWidget *do_widget)
+SitWidget *
+do_image_scaling (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkWidget *box;
-      GtkWidget *box2;
-      GtkWidget *sw;
-      GtkWidget *vp;
-      GtkWidget *widget;
-      GtkWidget *scale;
-      GtkWidget *dropdown;
-      GtkWidget *button;
-      GtkEventController *controller;
+      SitWidget *box;
+      SitWidget *box2;
+      SitWidget *sw;
+      SitWidget *vp;
+      SitWidget *widget;
+      SitWidget *scale;
+      SitWidget *dropdown;
+      SitWidget *button;
+      SitEventController *controller;
 
-      window = gtk_window_new ();
-      gtk_window_set_title (GTK_WINDOW (window), "Image Scaling");
-      gtk_window_set_default_size (GTK_WINDOW (window), 600, 400);
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      window = sit_window_new ();
+      sit_window_set_title (SIT_WINDOW (window), "Image Scaling");
+      sit_window_set_default_size (SIT_WINDOW (window), 600, 400);
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
       cancellable = g_cancellable_new ();
       g_object_set_data_full (G_OBJECT (window), "cancellable",
                               cancellable, free_cancellable);
 
-      controller = gtk_shortcut_controller_new ();
-      gtk_shortcut_controller_add_shortcut (GTK_SHORTCUT_CONTROLLER (controller),
-                                            gtk_shortcut_new (
-                                                gtk_keyval_trigger_new (GDK_KEY_Escape, 0),
-                                                gtk_callback_action_new (cancel_load, cancellable, NULL)
+      controller = sit_shortcut_controller_new ();
+      sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller),
+                                            sit_shortcut_new (
+                                                sit_keyval_trigger_new (GDK_KEY_Escape, 0),
+                                                sit_callback_action_new (cancel_load, cancellable, NULL)
                                                 ));
-      gtk_shortcut_controller_set_scope (GTK_SHORTCUT_CONTROLLER (controller),
-                                         GTK_SHORTCUT_SCOPE_GLOBAL);
-      gtk_widget_add_controller (window, controller);
+      sit_shortcut_controller_set_scope (SIT_SHORTCUT_CONTROLLER (controller),
+                                         SIT_SHORTCUT_SCOPE_GLOBAL);
+      sit_widget_add_controller (window, controller);
 
-      box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      box = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
-      sw = gtk_scrolled_window_new ();
-      gtk_widget_set_vexpand (sw, TRUE);
-      gtk_box_append (GTK_BOX (box), sw);
+      sw = sit_scrolled_window_new ();
+      sit_widget_set_vexpand (sw, TRUE);
+      sit_box_append (SIT_BOX (box), sw);
 
       widget = image_view_new ("/transparent/portland-rose.jpg");
-      vp = gtk_viewport_new (NULL, NULL);
-      gtk_viewport_set_scroll_to_focus (GTK_VIEWPORT (vp), FALSE);
+      vp = sit_viewport_new (NULL, NULL);
+      sit_viewport_set_scroll_to_focus (SIT_VIEWPORT (vp), FALSE);
 
-      gtk_viewport_set_child (GTK_VIEWPORT (vp), widget);
-      gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), vp);
+      sit_viewport_set_child (SIT_VIEWPORT (vp), widget);
+      sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), vp);
 
-      box2 = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_append (GTK_BOX (box), box2);
+      box2 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_append (SIT_BOX (box), box2);
 
-      button = gtk_button_new_from_icon_name ("document-open-symbolic");
-      gtk_widget_set_tooltip_text (button, "Open File");
+      button = sit_button_new_from_icon_name ("document-open-symbolic");
+      sit_widget_set_tooltip_text (button, "Open File");
       g_signal_connect (button, "clicked", G_CALLBACK (open_file), widget);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_button_new ();
-      gtk_button_set_child (GTK_BUTTON (button),
-                            gtk_image_new_from_resource ("/org/gtk/Demo4/portland-rose-thumbnail.png"));
-      gtk_widget_add_css_class (button, "image-button");
-      gtk_widget_set_tooltip_text (button, "Portland Rose");
+      button = sit_button_new ();
+      sit_button_set_child (SIT_BUTTON (button),
+                            sit_image_new_from_resource ("/org/gtk/Demo4/portland-rose-thumbnail.png"));
+      sit_widget_add_css_class (button, "image-button");
+      sit_widget_set_tooltip_text (button, "Portland Rose");
       g_signal_connect (button, "clicked", G_CALLBACK (open_portland_rose), widget);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_button_new ();
-      gtk_button_set_child (GTK_BUTTON (button),
-                            gtk_image_new_from_resource ("/org/gtk/Demo4/large-image-thumbnail.png"));
-      gtk_widget_add_css_class (button, "image-button");
-      gtk_widget_set_tooltip_text (button, "Large image");
+      button = sit_button_new ();
+      sit_button_set_child (SIT_BUTTON (button),
+                            sit_image_new_from_resource ("/org/gtk/Demo4/large-image-thumbnail.png"));
+      sit_widget_add_css_class (button, "image-button");
+      sit_widget_set_tooltip_text (button, "Large image");
       g_signal_connect (button, "clicked", G_CALLBACK (open_large_image), widget);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      button = gtk_button_new_from_icon_name ("object-rotate-right-symbolic");
-      gtk_widget_set_tooltip_text (button, "Rotate");
+      button = sit_button_new_from_icon_name ("object-rotate-right-symbolic");
+      sit_widget_set_tooltip_text (button, "Rotate");
       g_signal_connect (button, "clicked", G_CALLBACK (rotate), widget);
-      gtk_box_append (GTK_BOX (box2), button);
+      sit_box_append (SIT_BOX (box2), button);
 
-      scale = gtk_scale_new_with_range (GTK_ORIENTATION_HORIZONTAL, -10., 10., 0.1);
-      gtk_scale_add_mark (GTK_SCALE (scale), 0., GTK_POS_TOP, NULL);
-      gtk_widget_set_tooltip_text (scale, "Zoom");
-      gtk_accessible_update_property (GTK_ACCESSIBLE (scale),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Zoom",
+      scale = sit_scale_new_with_range (SIT_ORIENTATION_HORIZONTAL, -10., 10., 0.1);
+      sit_scale_add_mark (SIT_SCALE (scale), 0., SIT_POS_TOP, NULL);
+      sit_widget_set_tooltip_text (scale, "Zoom");
+      sit_accessible_update_property (SIT_ACCESSIBLE (scale),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Zoom",
                                       -1);
-      gtk_range_set_value (GTK_RANGE (scale), 0.);
-      gtk_widget_set_hexpand (scale, TRUE);
-      gtk_box_append (GTK_BOX (box2), scale);
+      sit_range_set_value (SIT_RANGE (scale), 0.);
+      sit_widget_set_hexpand (scale, TRUE);
+      sit_box_append (SIT_BOX (box2), scale);
 
-      dropdown = gtk_drop_down_new (G_LIST_MODEL (gtk_string_list_new ((const char *[]){ "Linear", "Nearest", "Trilinear", NULL })), NULL);
-      gtk_widget_set_tooltip_text (dropdown, "Filter");
-      gtk_accessible_update_property (GTK_ACCESSIBLE (dropdown),
-                                      GTK_ACCESSIBLE_PROPERTY_LABEL, "Filter",
+      dropdown = sit_drop_down_new (G_LIST_MODEL (sit_string_list_new ((const char *[]){ "Linear", "Nearest", "Trilinear", NULL })), NULL);
+      sit_widget_set_tooltip_text (dropdown, "Filter");
+      sit_accessible_update_property (SIT_ACCESSIBLE (dropdown),
+                                      SIT_ACCESSIBLE_PROPERTY_LABEL, "Filter",
                                       -1);
-      gtk_box_append (GTK_BOX (box2), dropdown);
+      sit_box_append (SIT_BOX (box2), dropdown);
 
       g_object_bind_property (dropdown, "selected", widget, "filter", G_BINDING_DEFAULT);
 
-      g_object_bind_property_full (gtk_range_get_adjustment (GTK_RANGE (scale)), "value",
+      g_object_bind_property_full (sit_range_get_adjustment (SIT_RANGE (scale)), "value",
                                    widget, "scale",
                                    G_BINDING_BIDIRECTIONAL,
                                    transform_to,
@@ -330,11 +330,11 @@ do_image_scaling (GtkWidget *do_widget)
                                    NULL, NULL);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (window));
+      sit_window_destroy (SIT_WINDOW (window));
     }
 
   return window;

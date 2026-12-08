@@ -1,5 +1,5 @@
 #include "config.h"
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <gdk/wayland/gdkwayland.h>
 
 #include "gdk/gdkdisplayprivate.h"
@@ -235,7 +235,7 @@ test_pad_focus (gconstpointer data)
 int
 main (int argc, char **argv)
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
   g_test_add_data_func ("/wayland/pad/mode", GUINT_TO_POINTER (GDK_PAD_GROUP_MODE), test_pad_focus);
   g_test_add_data_func ("/wayland/pad/ring", GUINT_TO_POINTER (GDK_PAD_RING), test_pad_focus);
   g_test_add_data_func ("/wayland/pad/strip", GUINT_TO_POINTER (GDK_PAD_STRIP), test_pad_focus);

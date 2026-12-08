@@ -1,5 +1,5 @@
 /*
- * builderparser.c: Test GtkBuilder parser
+ * builderparser.c: Test SitBuilder parser
  *
  * Copyright (C) 2014 Red Hat, Inc
  *
@@ -20,7 +20,7 @@
  */
 
 #include <string.h>
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 static void
 test_file (const char *filename, GString *string)
@@ -29,7 +29,7 @@ test_file (const char *filename, GString *string)
   gsize  length;
   GError *error = NULL;
   gboolean ret;
-  GtkBuilder *builder;
+  SitBuilder *builder;
 
   if (!g_file_get_contents (filename, &contents, &length, &error))
     {
@@ -38,8 +38,8 @@ test_file (const char *filename, GString *string)
       return;
     }
 
-  builder = gtk_builder_new ();
-  ret = gtk_builder_add_from_string (builder, contents, length, &error);
+  builder = sit_builder_new ();
+  ret = sit_builder_add_from_string (builder, contents, length, &error);
   g_free (contents);
 
   if (ret)
@@ -111,7 +111,7 @@ main (int argc, char *argv[])
   const char *name;
   char *path;
 
-  gtk_test_init (&argc, &argv, NULL);
+  sit_test_init (&argc, &argv, NULL);
 
   /* allow to easily generate expected output for new test cases */
   if (argc > 1)

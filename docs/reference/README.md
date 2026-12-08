@@ -30,17 +30,17 @@ above the type or function declaration. For instance:
 
 ```c
 /**
- * gtk_foo_set_bar:
+ * sit_foo_set_bar:
  * @self: a foo widget
  * @bar: (nullable): the bar to set
  *
- * Sets the given `GtkBar` instance on a foo widget.
+ * Sets the given `SitBar` instance on a foo widget.
  *
  * Returns: `TRUE` if the bar was set
  */
 gboolean
-gtk_foo_set_bar (GtkFoo *self,
-                 GtkBar *bar)
+sit_foo_set_bar (SitFoo *self,
+                 SitBar *bar)
 {
   ...
 ```
@@ -49,14 +49,14 @@ Or, for types:
 
 ```c
 /**
- * GtkFoo:
+ * SitFoo:
  *
  * A foo widget instance.
  */
-struct _GtkFoo
+struct _SitFoo
 {
   /*< private >*/
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 };
 ```
 
@@ -125,7 +125,7 @@ what it does; typical use cases; and idiomatic examples of its use.
 For widget classes, the description should also contain:
 
   - special XML elements and attributes parsed by the class, in case of a
-    custom GtkBuildable implementation
+    custom SitBuildable implementation
   - the CSS element name to be used by selectors
   - the CSS selector hierarchy for children, in case of a composite widget
   - the accessible role of the class
@@ -155,8 +155,8 @@ Checks whether the widget is set to be visible or not.
    of a certain class. The instance argument for newly written code should be
    called `self`.
  - If a method is a setter or a getter for an object property
-   `GtkClassName:prop-name`, and if its name does not match the naming scheme
-   `gtk_class_name_{g,s}et_prop_name`, you should add a `(set-property
+   `SitClassName:prop-name`, and if its name does not match the naming scheme
+   `sit_class_name_{g,s}et_prop_name`, you should add a `(set-property
    prop-name)` or a `(get-property prop-name)` annotation to the method's
    identifier
  - If a method changes one or more properties as side effect, link those
@@ -179,7 +179,7 @@ Checks whether the widget is set to be visible or not.
 
 ```c
 /**
- * GtkFoo::signal-name:
+ * SitFoo::signal-name:
  * @arg1: ...
  * @arg2: ...
  *
@@ -196,15 +196,15 @@ Checks whether the widget is set to be visible or not.
    purposes.
  - Always note if setting a property has side effects, like causing another
    property to change state.
- - If a property `GtkClassName:prop-name` has a public getter or setter, and
-   they do not match the naming scheme `gtk_class_name_{g,s}et_prop_name` you
+ - If a property `SitClassName:prop-name` has a public getter or setter, and
+   they do not match the naming scheme `sit_class_name_{g,s}et_prop_name` you
    should annotate it with the `(setter setter_function)` and `(getter
    getter_function)`.
  - The syntax for property documentation is:
 
 ```c
 /**
- * GtkFoo:property-name:
+ * SitFoo:property-name:
  *
  * ...
 ```
@@ -217,7 +217,7 @@ Checks whether the widget is set to be visible or not.
 
 ```
 /**c
- * GtkFoo|action-name:
+ * SitFoo|action-name:
  * @arg1: ...
  * @arg2: ...
  *

@@ -1,97 +1,97 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-#define INITIAL_HALIGN          GTK_ALIGN_START
-#define INITIAL_VALIGN          GTK_ALIGN_START
+#define INITIAL_HALIGN          SIT_ALIGN_START
+#define INITIAL_VALIGN          SIT_ALIGN_START
 
 static GList *menubuttons = NULL;
 
 static void
-horizontal_alignment_changed (GtkComboBox *box)
+horizontal_alignment_changed (SitComboBox *box)
 {
-	GtkAlign alignment = gtk_combo_box_get_active (box);
+	SitAlign alignment = sit_combo_box_get_active (box);
 	GList *l;
 
 	for (l = menubuttons; l != NULL; l = l->next) {
-		GtkPopover *popup = gtk_menu_button_get_popover (GTK_MENU_BUTTON (l->data));
+		SitPopover *popup = sit_menu_button_get_popover (SIT_MENU_BUTTON (l->data));
 		if (popup != NULL)
-			gtk_widget_set_halign (GTK_WIDGET (popup), alignment);
+			sit_widget_set_halign (SIT_WIDGET (popup), alignment);
 	}
 }
 
 static void
-vertical_alignment_changed (GtkComboBox *box)
+vertical_alignment_changed (SitComboBox *box)
 {
-	GtkAlign alignment = gtk_combo_box_get_active (box);
+	SitAlign alignment = sit_combo_box_get_active (box);
 	GList *l;
 
 	for (l = menubuttons; l != NULL; l = l->next) {
-		GtkPopover *popup = gtk_menu_button_get_popover (GTK_MENU_BUTTON (l->data));
+		SitPopover *popup = sit_menu_button_get_popover (SIT_MENU_BUTTON (l->data));
 		if (popup != NULL)
-			gtk_widget_set_valign (GTK_WIDGET (popup), alignment);
+			sit_widget_set_valign (SIT_WIDGET (popup), alignment);
 	}
 }
 
 int main (int argc, char **argv)
 {
-	GtkWidget *window;
-	GtkWidget *button;
-	GtkWidget *grid;
-	GtkWidget *entry;
-	GtkWidget *label;
-	GtkWidget *combo;
+	SitWidget *window;
+	SitWidget *button;
+	SitWidget *grid;
+	SitWidget *entry;
+	SitWidget *label;
+	SitWidget *combo;
 	guint i;
 	guint row = 0;
 	GMenu *menu;
 
-	gtk_init ();
+	sit_init ();
 
-	window = gtk_window_new ();
-	gtk_window_set_default_size (GTK_WINDOW (window), 400, 300);
+	window = sit_window_new ();
+	sit_window_set_default_size (SIT_WINDOW (window), 400, 300);
 
-	grid = gtk_grid_new ();
-	gtk_grid_set_row_spacing (GTK_GRID (grid), 12);
-	gtk_grid_set_column_spacing (GTK_GRID (grid), 12);
-	gtk_window_set_child (GTK_WINDOW (window), grid);
+	grid = sit_grid_new ();
+	sit_grid_set_row_spacing (SIT_GRID (grid), 12);
+	sit_grid_set_column_spacing (SIT_GRID (grid), 12);
+	sit_window_set_child (SIT_WINDOW (window), grid);
 
 	/* horizontal alignment */
-	label = gtk_label_new ("Horizontal Alignment:");
-	gtk_grid_attach (GTK_GRID (grid), label, 0, row++, 1, 1);
+	label = sit_label_new ("Horizontal Alignment:");
+	sit_grid_attach (SIT_GRID (grid), label, 0, row++, 1, 1);
 
-	combo = gtk_combo_box_text_new ();
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Fill");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Start");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "End");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Center");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Baseline");
-	gtk_combo_box_set_active (GTK_COMBO_BOX (combo), INITIAL_HALIGN);
-	gtk_grid_attach_next_to (GTK_GRID (grid), combo, label, GTK_POS_RIGHT, 1, 1);
+	combo = sit_combo_box_text_new ();
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Fill");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Start");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "End");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Center");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Baseline");
+	sit_combo_box_set_active (SIT_COMBO_BOX (combo), INITIAL_HALIGN);
+	sit_grid_attach_next_to (SIT_GRID (grid), combo, label, SIT_POS_RIGHT, 1, 1);
 	g_signal_connect (G_OBJECT (combo), "changed",
 			  G_CALLBACK (horizontal_alignment_changed), menubuttons);
 
 	/* vertical alignment */
-	label = gtk_label_new ("Vertical Alignment:");
-	gtk_grid_attach (GTK_GRID (grid), label, 0, row++, 1, 1);
+	label = sit_label_new ("Vertical Alignment:");
+	sit_grid_attach (SIT_GRID (grid), label, 0, row++, 1, 1);
 
-	combo = gtk_combo_box_text_new ();
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Fill");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Start");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "End");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Center");
-	gtk_combo_box_text_append_text (GTK_COMBO_BOX_TEXT (combo), "Baseline");
-	gtk_combo_box_set_active (GTK_COMBO_BOX (combo), INITIAL_HALIGN);
-	gtk_grid_attach_next_to (GTK_GRID (grid), combo, label, GTK_POS_RIGHT, 1, 1);
+	combo = sit_combo_box_text_new ();
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Fill");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Start");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "End");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Center");
+	sit_combo_box_text_append_text (SIT_COMBO_BOX_TEXT (combo), "Baseline");
+	sit_combo_box_set_active (SIT_COMBO_BOX (combo), INITIAL_HALIGN);
+	sit_grid_attach_next_to (SIT_GRID (grid), combo, label, SIT_POS_RIGHT, 1, 1);
 	g_signal_connect (G_OBJECT (combo), "changed",
 			  G_CALLBACK (vertical_alignment_changed), menubuttons);
 
 	/* Button next to entry */
-	entry = gtk_entry_new ();
-	gtk_grid_attach (GTK_GRID (grid), entry, 0, row++, 1, 1);
-	button = gtk_menu_button_new ();
-	gtk_widget_set_halign (button, GTK_ALIGN_START);
+	entry = sit_entry_new ();
+	sit_grid_attach (SIT_GRID (grid), entry, 0, row++, 1, 1);
+	button = sit_menu_button_new ();
+	sit_widget_set_halign (button, SIT_ALIGN_START);
 
-	gtk_grid_attach_next_to (GTK_GRID (grid), button, entry, GTK_POS_RIGHT, 1, 1);
+	sit_grid_attach_next_to (SIT_GRID (grid), button, entry, SIT_POS_RIGHT, 1, 1);
 	menubuttons = g_list_prepend (menubuttons, button);
 
 	/* Button with GMenuModel */
@@ -108,14 +108,14 @@ int main (int argc, char **argv)
 		g_free (item_label);
 	}
 
-	button = gtk_menu_button_new ();
+	button = sit_menu_button_new ();
 
-	gtk_widget_set_halign (button, GTK_ALIGN_START);
+	sit_widget_set_halign (button, SIT_ALIGN_START);
 	menubuttons = g_list_prepend (menubuttons, button);
-	gtk_menu_button_set_menu_model (GTK_MENU_BUTTON (button), G_MENU_MODEL (menu));
-	gtk_grid_attach (GTK_GRID (grid), button, 1, row++, 1, 1);
+	sit_menu_button_set_menu_model (SIT_MENU_BUTTON (button), G_MENU_MODEL (menu));
+	sit_grid_attach (SIT_GRID (grid), button, 1, row++, 1, 1);
 
-	gtk_window_present (GTK_WINDOW (window));
+	sit_window_present (SIT_WINDOW (window));
 
         while (TRUE)
                 g_main_context_iteration (NULL, TRUE);

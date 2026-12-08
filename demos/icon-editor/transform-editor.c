@@ -23,23 +23,23 @@
 
 struct _TransformEditor
 {
-  GtkWidget parent_instance;
+  SitWidget parent_instance;
 
   SvgValue *value;
 
-  GtkWidget *box;
-  GtkDropDown *primitive_transform;
-  GtkSpinButton *transform_angle;
-  GtkWidget *center_row;
-  GtkSpinButton *transform_x;
-  GtkSpinButton *transform_y;
-  GtkWidget *transform_params;
-  GtkSpinButton *transform_param0;
-  GtkSpinButton *transform_param1;
-  GtkSpinButton *transform_param2;
-  GtkSpinButton *transform_param3;
-  GtkSpinButton *transform_param4;
-  GtkSpinButton *transform_param5;
+  SitWidget *box;
+  SitDropDown *primitive_transform;
+  SitSpinButton *transform_angle;
+  SitWidget *center_row;
+  SitSpinButton *transform_x;
+  SitSpinButton *transform_y;
+  SitWidget *transform_params;
+  SitSpinButton *transform_param0;
+  SitSpinButton *transform_param1;
+  SitSpinButton *transform_param2;
+  SitSpinButton *transform_param3;
+  SitSpinButton *transform_param4;
+  SitSpinButton *transform_param5;
 };
 
 enum
@@ -67,26 +67,26 @@ transform_get_icon (GObject      *object,
     "transform-symbolic",
   };
 
-  if (position == GTK_INVALID_LIST_POSITION)
+  if (position == SIT_INVALID_LIST_POSITION)
     return NULL;
 
   path = g_strdup_printf ("/org/gtk/Shaper/%s.svg", names[position]);
 
-  return g_object_new (GTK_TYPE_SVG,
+  return g_object_new (SIT_TYPE_SVG,
                        "resource", path,
                        "playing", 1,
                        NULL);
 }
 
-static GtkText *
-get_text (GtkSpinButton *spin)
+static SitText *
+get_text (SitSpinButton *spin)
 {
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (spin));
+  for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (spin));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      if (GTK_IS_TEXT (child))
-        return GTK_TEXT (child);
+      if (SIT_IS_TEXT (child))
+        return SIT_TEXT (child);
     }
 
   return NULL;
@@ -95,57 +95,57 @@ get_text (GtkSpinButton *spin)
 static void
 transform_type_changed (TransformEditor *self)
 {
-  gtk_widget_set_visible (GTK_WIDGET (self->center_row), FALSE);
-  gtk_widget_set_visible (GTK_WIDGET (self->transform_angle), FALSE);
-  gtk_widget_set_visible (GTK_WIDGET (self->transform_params), FALSE);
-  gtk_spin_button_set_value (self->transform_x, 0);
-  gtk_spin_button_set_value (self->transform_y, 0);
-  gtk_spin_button_set_value (self->transform_angle, 0);
-  gtk_spin_button_set_value (self->transform_param0, 0);
-  gtk_spin_button_set_value (self->transform_param1, 1);
-  gtk_spin_button_set_value (self->transform_param2, 1);
-  gtk_spin_button_set_value (self->transform_param3, 0);
-  gtk_spin_button_set_value (self->transform_param4, 0);
-  gtk_spin_button_set_value (self->transform_param5, 0);
+  sit_widget_set_visible (SIT_WIDGET (self->center_row), FALSE);
+  sit_widget_set_visible (SIT_WIDGET (self->transform_angle), FALSE);
+  sit_widget_set_visible (SIT_WIDGET (self->transform_params), FALSE);
+  sit_spin_button_set_value (self->transform_x, 0);
+  sit_spin_button_set_value (self->transform_y, 0);
+  sit_spin_button_set_value (self->transform_angle, 0);
+  sit_spin_button_set_value (self->transform_param0, 0);
+  sit_spin_button_set_value (self->transform_param1, 1);
+  sit_spin_button_set_value (self->transform_param2, 1);
+  sit_spin_button_set_value (self->transform_param3, 0);
+  sit_spin_button_set_value (self->transform_param4, 0);
+  sit_spin_button_set_value (self->transform_param5, 0);
 
-  switch (gtk_drop_down_get_selected (self->primitive_transform))
+  switch (sit_drop_down_get_selected (self->primitive_transform))
     {
     case TRANSFORM_NONE:
       break;
     case TRANSFORM_SKEW_X:
     case TRANSFORM_SKEW_Y:
-      gtk_widget_set_visible (GTK_WIDGET (self->transform_angle), TRUE);
-      gtk_text_set_placeholder_text (get_text (self->transform_angle), "Angle…");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_angle), "Angle");
+      sit_widget_set_visible (SIT_WIDGET (self->transform_angle), TRUE);
+      sit_text_set_placeholder_text (get_text (self->transform_angle), "Angle…");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_angle), "Angle");
       break;
     case TRANSFORM_ROTATE:
-      gtk_widget_set_visible (GTK_WIDGET (self->transform_angle), TRUE);
-      gtk_widget_set_visible (GTK_WIDGET (self->center_row), TRUE);
-      gtk_text_set_placeholder_text (get_text (self->transform_angle), "Angle…");
-      gtk_text_set_placeholder_text (get_text (self->transform_x), "Center X…");
-      gtk_text_set_placeholder_text (get_text (self->transform_y), "Center Y‥");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_angle), "Angle");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_x), "Center X");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_y), "Center X");
+      sit_widget_set_visible (SIT_WIDGET (self->transform_angle), TRUE);
+      sit_widget_set_visible (SIT_WIDGET (self->center_row), TRUE);
+      sit_text_set_placeholder_text (get_text (self->transform_angle), "Angle…");
+      sit_text_set_placeholder_text (get_text (self->transform_x), "Center X…");
+      sit_text_set_placeholder_text (get_text (self->transform_y), "Center Y‥");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_angle), "Angle");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_x), "Center X");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_y), "Center X");
       break;
     case TRANSFORM_TRANSLATE:
-      gtk_widget_set_visible (GTK_WIDGET (self->center_row), TRUE);
-      gtk_text_set_placeholder_text (get_text (self->transform_x), "X Shift…");
-      gtk_text_set_placeholder_text (get_text (self->transform_y), "Y Shift‥");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_x), "X Shift");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_y), "Y Shift");
+      sit_widget_set_visible (SIT_WIDGET (self->center_row), TRUE);
+      sit_text_set_placeholder_text (get_text (self->transform_x), "X Shift…");
+      sit_text_set_placeholder_text (get_text (self->transform_y), "Y Shift‥");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_x), "X Shift");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_y), "Y Shift");
       break;
     case TRANSFORM_SCALE:
-      gtk_spin_button_set_value (self->transform_x, 1);
-      gtk_spin_button_set_value (self->transform_y, 1);
-      gtk_widget_set_visible (GTK_WIDGET (self->center_row), TRUE);
-      gtk_text_set_placeholder_text (get_text (self->transform_x), "X Scale‥");
-      gtk_text_set_placeholder_text (get_text (self->transform_y), "Y Scale‥");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_x), "X Scale");
-      gtk_widget_set_tooltip_text (GTK_WIDGET (self->transform_y), "Y Scale");
+      sit_spin_button_set_value (self->transform_x, 1);
+      sit_spin_button_set_value (self->transform_y, 1);
+      sit_widget_set_visible (SIT_WIDGET (self->center_row), TRUE);
+      sit_text_set_placeholder_text (get_text (self->transform_x), "X Scale‥");
+      sit_text_set_placeholder_text (get_text (self->transform_y), "Y Scale‥");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_x), "X Scale");
+      sit_widget_set_tooltip_text (SIT_WIDGET (self->transform_y), "Y Scale");
       break;
     case TRANSFORM_MATRIX:
-      gtk_widget_set_visible (GTK_WIDGET (self->transform_params), TRUE);
+      sit_widget_set_visible (SIT_WIDGET (self->transform_params), TRUE);
       break;
     default:
       g_assert_not_reached ();
@@ -159,17 +159,17 @@ transform_changed (TransformEditor *self)
   double angle, x, y;
   double params[6];
 
-  angle = gtk_spin_button_get_value (self->transform_angle);
-  x = gtk_spin_button_get_value (self->transform_x);
-  y = gtk_spin_button_get_value (self->transform_y);
-  params[0] = gtk_spin_button_get_value (self->transform_param0);
-  params[1] = gtk_spin_button_get_value (self->transform_param1);
-  params[2] = gtk_spin_button_get_value (self->transform_param2);
-  params[3] = gtk_spin_button_get_value (self->transform_param3);
-  params[4] = gtk_spin_button_get_value (self->transform_param4);
-  params[5] = gtk_spin_button_get_value (self->transform_param5);
+  angle = sit_spin_button_get_value (self->transform_angle);
+  x = sit_spin_button_get_value (self->transform_x);
+  y = sit_spin_button_get_value (self->transform_y);
+  params[0] = sit_spin_button_get_value (self->transform_param0);
+  params[1] = sit_spin_button_get_value (self->transform_param1);
+  params[2] = sit_spin_button_get_value (self->transform_param2);
+  params[3] = sit_spin_button_get_value (self->transform_param3);
+  params[4] = sit_spin_button_get_value (self->transform_param4);
+  params[5] = sit_spin_button_get_value (self->transform_param5);
 
-  switch (gtk_drop_down_get_selected (self->primitive_transform))
+  switch (sit_drop_down_get_selected (self->primitive_transform))
     {
     case TRANSFORM_NONE:
       value = svg_transform_new_none ();
@@ -206,20 +206,20 @@ transform_changed (TransformEditor *self)
 
 struct _TransformEditorClass
 {
-  GtkWidgetClass parent_class;
+  SitWidgetClass parent_class;
 };
 
-G_DEFINE_TYPE (TransformEditor, transform_editor, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE (TransformEditor, transform_editor, SIT_TYPE_WIDGET)
 
 static void
-unbutton_spin (GtkSpinButton *spin)
+unbutton_spin (SitSpinButton *spin)
 {
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (spin));
+  for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (spin));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      if (GTK_IS_BUTTON (child))
-        gtk_widget_set_visible (child, FALSE);
+      if (SIT_IS_BUTTON (child))
+        sit_widget_set_visible (child, FALSE);
     }
 }
 
@@ -228,7 +228,7 @@ transform_editor_init (TransformEditor *self)
 {
   self->value = svg_transform_parse ("none");
 
-  gtk_widget_init_template (GTK_WIDGET (self));
+  sit_widget_init_template (SIT_WIDGET (self));
 
   /* We want numeric entries, but there's no space
    * for buttons, so...
@@ -243,25 +243,25 @@ transform_editor_init (TransformEditor *self)
   unbutton_spin (self->transform_param4);
   unbutton_spin (self->transform_param5);
 
-  for (GtkWidget *child = gtk_widget_get_first_child (GTK_WIDGET (self->primitive_transform));
+  for (SitWidget *child = sit_widget_get_first_child (SIT_WIDGET (self->primitive_transform));
        child != NULL;
-       child = gtk_widget_get_next_sibling (child))
+       child = sit_widget_get_next_sibling (child))
     {
-      if (GTK_IS_TOGGLE_BUTTON (child))
+      if (SIT_IS_TOGGLE_BUTTON (child))
         {
-          for (GtkWidget *grand_child = gtk_widget_get_first_child (child);
+          for (SitWidget *grand_child = sit_widget_get_first_child (child);
                grand_child != NULL;
-               grand_child = gtk_widget_get_next_sibling (grand_child))
+               grand_child = sit_widget_get_next_sibling (grand_child))
             {
-              if (GTK_IS_BOX (grand_child))
+              if (SIT_IS_BOX (grand_child))
                 {
-                  for (GtkWidget *gg_child = gtk_widget_get_first_child (grand_child);
+                  for (SitWidget *gg_child = sit_widget_get_first_child (grand_child);
                        gg_child != NULL;
-                       gg_child = gtk_widget_get_next_sibling (gg_child))
+                       gg_child = sit_widget_get_next_sibling (gg_child))
                     {
-                      if (strcmp (G_OBJECT_TYPE_NAME (gg_child), "GtkBuiltinIcon") == 0)
+                      if (strcmp (G_OBJECT_TYPE_NAME (gg_child), "SitBuiltinIcon") == 0)
                         {
-                          gtk_widget_set_visible (gg_child, FALSE);
+                          sit_widget_set_visible (gg_child, FALSE);
                           break;
                         }
                     }
@@ -320,7 +320,7 @@ transform_editor_dispose (GObject *object)
 {
   //TransformEditor *self = TRANSFORM_EDITOR (object);
 
-  gtk_widget_dispose_template (GTK_WIDGET (object), transform_editor_get_type ());
+  sit_widget_dispose_template (SIT_WIDGET (object), transform_editor_get_type ());
 
   G_OBJECT_CLASS (transform_editor_parent_class)->dispose (object);
 }
@@ -339,7 +339,7 @@ static void
 transform_editor_class_init (TransformEditorClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->set_property = transform_editor_set_property;
   object_class->get_property = transform_editor_get_property;
@@ -353,28 +353,28 @@ transform_editor_class_init (TransformEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/transform-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/transform-editor.ui");
 
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, box);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, primitive_transform);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, center_row);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_x);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_y);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_angle);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_params);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param0);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param1);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param2);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param3);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param4);
-  gtk_widget_class_bind_template_child (widget_class, TransformEditor, transform_param5);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, box);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, primitive_transform);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, center_row);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_x);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_y);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_angle);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_params);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param0);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param1);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param2);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param3);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param4);
+  sit_widget_class_bind_template_child (widget_class, TransformEditor, transform_param5);
 
-  gtk_widget_class_bind_template_callback (widget_class, transform_changed);
-  gtk_widget_class_bind_template_callback (widget_class, transform_type_changed);
-  gtk_widget_class_bind_template_callback (widget_class, transform_get_icon);
+  sit_widget_class_bind_template_callback (widget_class, transform_changed);
+  sit_widget_class_bind_template_callback (widget_class, transform_type_changed);
+  sit_widget_class_bind_template_callback (widget_class, transform_get_icon);
 
-  gtk_widget_class_set_css_name (widget_class, "TransformEditor");
-  gtk_widget_class_set_layout_manager_type (widget_class, GTK_TYPE_BIN_LAYOUT);
+  sit_widget_class_set_css_name (widget_class, "TransformEditor");
+  sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
 }
 
 /*  }}} */
@@ -403,32 +403,32 @@ transform_editor_set_transform (TransformEditor *self,
 
   type = svg_transform_get_primitive (value, 0, params);
 
-  gtk_drop_down_set_selected (self->primitive_transform, type);
+  sit_drop_down_set_selected (self->primitive_transform, type);
   switch (type)
     {
     case TRANSFORM_NONE:
       break;
     case TRANSFORM_TRANSLATE:
     case TRANSFORM_SCALE:
-      gtk_spin_button_set_value (self->transform_x, params[0]);
-      gtk_spin_button_set_value (self->transform_y, params[1]);
+      sit_spin_button_set_value (self->transform_x, params[0]);
+      sit_spin_button_set_value (self->transform_y, params[1]);
       break;
     case TRANSFORM_ROTATE:
-      gtk_spin_button_set_value (self->transform_angle, params[0]);
-      gtk_spin_button_set_value (self->transform_x, params[1]);
-      gtk_spin_button_set_value (self->transform_y, params[2]);
+      sit_spin_button_set_value (self->transform_angle, params[0]);
+      sit_spin_button_set_value (self->transform_x, params[1]);
+      sit_spin_button_set_value (self->transform_y, params[2]);
       break;
     case TRANSFORM_SKEW_X:
     case TRANSFORM_SKEW_Y:
-      gtk_spin_button_set_value (self->transform_angle, params[0]);
+      sit_spin_button_set_value (self->transform_angle, params[0]);
       break;
     case TRANSFORM_MATRIX:
-      gtk_spin_button_set_value (self->transform_param0, params[0]);
-      gtk_spin_button_set_value (self->transform_param1, params[1]);
-      gtk_spin_button_set_value (self->transform_param2, params[2]);
-      gtk_spin_button_set_value (self->transform_param3, params[3]);
-      gtk_spin_button_set_value (self->transform_param4, params[4]);
-      gtk_spin_button_set_value (self->transform_param5, params[5]);
+      sit_spin_button_set_value (self->transform_param0, params[0]);
+      sit_spin_button_set_value (self->transform_param1, params[1]);
+      sit_spin_button_set_value (self->transform_param2, params[2]);
+      sit_spin_button_set_value (self->transform_param3, params[3]);
+      sit_spin_button_set_value (self->transform_param4, params[4]);
+      sit_spin_button_set_value (self->transform_param5, params[5]);
       break;
     default:
       g_assert_not_reached ();

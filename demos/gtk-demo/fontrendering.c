@@ -8,22 +8,22 @@
  * shape and positioning of the glyphs.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-static GtkWidget *window = NULL;
-static GtkWidget *font_button = NULL;
-static GtkWidget *entry = NULL;
-static GtkWidget *image = NULL;
-static GtkWidget *hinting = NULL;
-static GtkWidget *anti_alias = NULL;
-static GtkWidget *hint_metrics = NULL;
-static GtkWidget *up_button = NULL;
-static GtkWidget *down_button = NULL;
-static GtkWidget *text_radio = NULL;
-static GtkWidget *show_grid = NULL;
-static GtkWidget *show_extents = NULL;
-static GtkWidget *show_pixels = NULL;
-static GtkWidget *show_outlines = NULL;
+static SitWidget *window = NULL;
+static SitWidget *font_button = NULL;
+static SitWidget *entry = NULL;
+static SitWidget *image = NULL;
+static SitWidget *hinting = NULL;
+static SitWidget *anti_alias = NULL;
+static SitWidget *hint_metrics = NULL;
+static SitWidget *up_button = NULL;
+static SitWidget *down_button = NULL;
+static SitWidget *text_radio = NULL;
+static SitWidget *show_grid = NULL;
+static SitWidget *show_extents = NULL;
+static SitWidget *show_pixels = NULL;
+static SitWidget *show_outlines = NULL;
 
 static PangoContext *context;
 
@@ -51,14 +51,14 @@ update_image (void)
   cairo_path_t *path;
 
   if (!context)
-    context = gtk_widget_create_pango_context (image);
+    context = sit_widget_create_pango_context (image);
 
-  text = gtk_editable_get_text (GTK_EDITABLE (entry));
-  desc = gtk_font_dialog_button_get_font_desc (GTK_FONT_DIALOG_BUTTON (font_button));
+  text = sit_editable_get_text (SIT_EDITABLE (entry));
+  desc = sit_font_dialog_button_get_font_desc (SIT_FONT_DIALOG_BUTTON (font_button));
 
   fopt = cairo_font_options_copy (pango_cairo_context_get_font_options (context));
 
-  switch (gtk_drop_down_get_selected (GTK_DROP_DOWN (hinting)))
+  switch (sit_drop_down_get_selected (SIT_DROP_DOWN (hinting)))
     {
     case 0:
       hintstyle = CAIRO_HINT_STYLE_NONE;
@@ -78,13 +78,13 @@ update_image (void)
     }
   cairo_font_options_set_hint_style (fopt, hintstyle);
 
-  if (gtk_check_button_get_active (GTK_CHECK_BUTTON (hint_metrics)))
+  if (sit_check_button_get_active (SIT_CHECK_BUTTON (hint_metrics)))
     hintmetrics = CAIRO_HINT_METRICS_ON;
   else
     hintmetrics = CAIRO_HINT_METRICS_OFF;
   cairo_font_options_set_hint_metrics (fopt, hintmetrics);
 
-  if (gtk_check_button_get_active (GTK_CHECK_BUTTON (anti_alias)))
+  if (sit_check_button_get_active (SIT_CHECK_BUTTON (anti_alias)))
     antialias = CAIRO_ANTIALIAS_GRAY;
   else
     antialias = CAIRO_ANTIALIAS_NONE;
@@ -95,7 +95,7 @@ update_image (void)
   cairo_font_options_destroy (fopt);
   pango_context_changed (context);
 
-  if (gtk_toggle_button_get_active (GTK_TOGGLE_BUTTON (text_radio)))
+  if (sit_toggle_button_get_active (SIT_TOGGLE_BUTTON (text_radio)))
     {
       layout = pango_layout_new (context);
       pango_layout_set_font_description (layout, desc);
@@ -145,7 +145,7 @@ update_image (void)
       cr = cairo_create (surface);
       cairo_set_line_width (cr, 1);
 
-      if (gtk_check_button_get_active (GTK_CHECK_BUTTON (show_grid)))
+      if (sit_check_button_get_active (SIT_CHECK_BUTTON (show_grid)))
         {
           int i;
           cairo_set_source_rgba (cr, 0.2, 0, 0, 0.2);
@@ -163,7 +163,7 @@ update_image (void)
             }
         }
 
-      if (gtk_check_button_get_active (GTK_CHECK_BUTTON (show_extents)))
+      if (sit_check_button_get_active (SIT_CHECK_BUTTON (show_extents)))
         {
           cairo_set_source_rgb (cr, 0, 0, 1);
 
@@ -306,7 +306,7 @@ retry:
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   texture = gdk_texture_new_for_pixbuf (pixbuf2);
 G_GNUC_END_IGNORE_DEPRECATIONS
-  gtk_picture_set_paintable (GTK_PICTURE (image), GDK_PAINTABLE (texture));
+  sit_picture_set_paintable (SIT_PICTURE (image), GDK_PAINTABLE (texture));
   g_object_unref (pixbuf2);
   g_object_unref (texture);
 }
@@ -327,7 +327,7 @@ ease_out_cubic (double t)
 }
 
 static gboolean
-change_alpha (GtkWidget     *widget,
+change_alpha (SitWidget     *widget,
               GdkFrameClock *clock,
               gpointer       user_data)
 {
@@ -359,8 +359,8 @@ start_alpha_fade (void)
   if (fading)
     return;
 
-  pixels = gtk_check_button_get_active (GTK_CHECK_BUTTON (show_pixels));
-  outlines = gtk_check_button_get_active (GTK_CHECK_BUTTON (show_outlines));
+  pixels = sit_check_button_get_active (SIT_CHECK_BUTTON (show_pixels));
+  outlines = sit_check_button_get_active (SIT_CHECK_BUTTON (show_outlines));
 
   start_pixel_alpha = pixel_alpha;
   if (pixels && outlines)
@@ -380,18 +380,18 @@ start_alpha_fade (void)
   end_time = start_time + G_TIME_SPAN_SECOND / 2;
 
   fading = TRUE;
-  gtk_widget_add_tick_callback (window, change_alpha, NULL, NULL);
+  sit_widget_add_tick_callback (window, change_alpha, NULL, NULL);
 }
 
 static void
 update_buttons (void)
 {
-  gtk_widget_set_sensitive (up_button, scale < 32);
-  gtk_widget_set_sensitive (down_button, scale > 1);
+  sit_widget_set_sensitive (up_button, scale < 32);
+  sit_widget_set_sensitive (down_button, scale > 1);
 }
 
 static gboolean
-scale_up (GtkWidget *widget,
+scale_up (SitWidget *widget,
           GVariant  *args,
           gpointer   user_data)
 {
@@ -402,7 +402,7 @@ scale_up (GtkWidget *widget,
 }
 
 static gboolean
-scale_down (GtkWidget *widget,
+scale_down (SitWidget *widget,
             GVariant  *args,
             gpointer   user_data)
 {
@@ -412,31 +412,31 @@ scale_down (GtkWidget *widget,
   return TRUE;
 }
 
-GtkWidget *
-do_fontrendering (GtkWidget *do_widget)
+SitWidget *
+do_fontrendering (SitWidget *do_widget)
 {
   if (!window)
     {
-      GtkBuilder *builder;
+      SitBuilder *builder;
 
-      builder = gtk_builder_new_from_resource ("/fontrendering/fontrendering.ui");
-      window = GTK_WIDGET (gtk_builder_get_object (builder, "window"));
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
+      builder = sit_builder_new_from_resource ("/fontrendering/fontrendering.ui");
+      window = SIT_WIDGET (sit_builder_get_object (builder, "window"));
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
-      font_button = GTK_WIDGET (gtk_builder_get_object (builder, "font_button"));
-      up_button = GTK_WIDGET (gtk_builder_get_object (builder, "up_button"));
-      down_button = GTK_WIDGET (gtk_builder_get_object (builder, "down_button"));
-      entry = GTK_WIDGET (gtk_builder_get_object (builder, "entry"));
-      image = GTK_WIDGET (gtk_builder_get_object (builder, "image"));
-      hinting = GTK_WIDGET (gtk_builder_get_object (builder, "hinting"));
-      anti_alias = GTK_WIDGET (gtk_builder_get_object (builder, "antialias"));
-      hint_metrics = GTK_WIDGET (gtk_builder_get_object (builder, "hint_metrics"));
-      text_radio = GTK_WIDGET (gtk_builder_get_object (builder, "text_radio"));
-      show_grid = GTK_WIDGET (gtk_builder_get_object (builder, "show_grid"));
-      show_extents = GTK_WIDGET (gtk_builder_get_object (builder, "show_extents"));
-      show_pixels = GTK_WIDGET (gtk_builder_get_object (builder, "show_pixels"));
-      show_outlines = GTK_WIDGET (gtk_builder_get_object (builder, "show_outlines"));
+      font_button = SIT_WIDGET (sit_builder_get_object (builder, "font_button"));
+      up_button = SIT_WIDGET (sit_builder_get_object (builder, "up_button"));
+      down_button = SIT_WIDGET (sit_builder_get_object (builder, "down_button"));
+      entry = SIT_WIDGET (sit_builder_get_object (builder, "entry"));
+      image = SIT_WIDGET (sit_builder_get_object (builder, "image"));
+      hinting = SIT_WIDGET (sit_builder_get_object (builder, "hinting"));
+      anti_alias = SIT_WIDGET (sit_builder_get_object (builder, "antialias"));
+      hint_metrics = SIT_WIDGET (sit_builder_get_object (builder, "hint_metrics"));
+      text_radio = SIT_WIDGET (sit_builder_get_object (builder, "text_radio"));
+      show_grid = SIT_WIDGET (sit_builder_get_object (builder, "show_grid"));
+      show_extents = SIT_WIDGET (sit_builder_get_object (builder, "show_extents"));
+      show_pixels = SIT_WIDGET (sit_builder_get_object (builder, "show_pixels"));
+      show_outlines = SIT_WIDGET (sit_builder_get_object (builder, "show_outlines"));
 
       g_signal_connect (up_button, "clicked", G_CALLBACK (scale_up), NULL);
       g_signal_connect (down_button, "clicked", G_CALLBACK (scale_down), NULL);
@@ -456,10 +456,10 @@ do_fontrendering (GtkWidget *do_widget)
       g_object_unref (builder);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

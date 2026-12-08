@@ -26,8 +26,8 @@
 #include <glib/gi18n-lib.h>
 #include <glib/gprintf.h>
 #include <glib/gstdio.h>
-#include <gtk/gtk.h>
-#include "gtkbuilderprivate.h"
+#include <sit/sit.h>
+#include "sitbuilderprivate.h"
 #include "gtk-builder-tool.h"
 
 typedef struct Element Element;
@@ -59,7 +59,7 @@ typedef struct {
   Element *root;
   Element *current;
   GString *value;
-  GtkBuilder *builder;
+  SitBuilder *builder;
   const char *input_filename;
   char *output_filename;
   FILE *output;
@@ -140,7 +140,7 @@ canonical_boolean_value (MyParserData *data,
   GValue value = G_VALUE_INIT;
   gboolean b = FALSE;
 
-  if (gtk_builder_value_from_string_type (data->builder, G_TYPE_BOOLEAN, string, &value, NULL))
+  if (sit_builder_value_from_string_type (data->builder, G_TYPE_BOOLEAN, string, &value, NULL))
     {
       b = g_value_get_boolean (&value);
       g_value_unset (&value);
@@ -185,16 +185,16 @@ needs_explicit_setting (GParamSpec *pspec,
     const char *property;
     PropKind kind;
   } props[] = {
-    { "GtkAboutDialog", "program-name", PROP_KIND_OBJECT },
-    { "GtkCalendar", "year", PROP_KIND_OBJECT },
-    { "GtkCalendar", "month", PROP_KIND_OBJECT },
-    { "GtkCalendar", "day", PROP_KIND_OBJECT },
-    { "GtkPlacesSidebar", "show-desktop", PROP_KIND_OBJECT },
-    { "GtkRadioButton", "draw-indicator", PROP_KIND_OBJECT },
-    { "GtkWidget", "hexpand", PROP_KIND_OBJECT },
-    { "GtkWidget", "vexpand", PROP_KIND_OBJECT },
-    { "GtkGridLayoutChild", "row", PROP_KIND_LAYOUT },
-    { "GtkGridLayoutChild", "column", PROP_KIND_LAYOUT },
+    { "SitAboutDialog", "program-name", PROP_KIND_OBJECT },
+    { "SitCalendar", "year", PROP_KIND_OBJECT },
+    { "SitCalendar", "month", PROP_KIND_OBJECT },
+    { "SitCalendar", "day", PROP_KIND_OBJECT },
+    { "SitPlacesSidebar", "show-desktop", PROP_KIND_OBJECT },
+    { "SitRadioButton", "draw-indicator", PROP_KIND_OBJECT },
+    { "SitWidget", "hexpand", PROP_KIND_OBJECT },
+    { "SitWidget", "vexpand", PROP_KIND_OBJECT },
+    { "SitGridLayoutChild", "row", PROP_KIND_LAYOUT },
+    { "SitGridLayoutChild", "column", PROP_KIND_LAYOUT },
   };
   gboolean found;
   int k;
@@ -241,7 +241,7 @@ is_cdata_property (Element *element)
       has_attribute (element, "name", "bytes") &&
       element->parent != NULL &&
       g_str_equal (element->parent->element_name, "object") &&
-      has_attribute (element->parent, "class", "GtkBuilderListItemFactory"))
+      has_attribute (element->parent, "class", "SitBuilderListItemFactory"))
     return TRUE;
 
   return FALSE;
@@ -326,12 +326,12 @@ static struct {
   const char *class;
   const char *layout_manager;
 } layout_managers[] = {
-  { "GtkBox", "GtkBoxLayout" },
-  { "GtkGrid", "GtkGridLayout" },
-  { "GtkFixed", "GtkFixedLayout" },
-  { "GtkFileChooserButton", "GtkBinLayout" },
-  { "GtkFileChooserWidget", "GtkBinLayout" },
-  { "GtkOverlay", "GtkOverlayLayout" }
+  { "SitBox", "SitBoxLayout" },
+  { "SitGrid", "SitGridLayout" },
+  { "SitFixed", "SitFixedLayout" },
+  { "SitFileChooserButton", "SitBinLayout" },
+  { "SitFileChooserWidget", "SitBinLayout" },
+  { "SitOverlay", "SitOverlayLayout" }
 };
 
 static GParamSpec *
@@ -348,7 +348,7 @@ get_property_pspec (MyParserData *data,
   type = g_type_from_name (class_name);
   if (type == G_TYPE_INVALID)
     {
-      type = gtk_builder_get_type_from_name (data->builder, class_name);
+      type = sit_builder_get_type_from_name (data->builder, class_name);
       if (type == G_TYPE_INVALID)
         return NULL;
     }
@@ -371,9 +371,9 @@ get_property_pspec (MyParserData *data,
         GObjectClass *cell_class;
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-        /* We're just assuming that the cell layout is using a GtkCellAreaBox. */
-        cell_class = g_type_class_ref (GTK_TYPE_CELL_AREA_BOX);
-        pspec = gtk_cell_area_class_find_cell_property (GTK_CELL_AREA_CLASS (cell_class), canonical_name);
+        /* We're just assuming that the cell layout is using a SitCellAreaBox. */
+        cell_class = g_type_class_ref (SIT_TYPE_CELL_AREA_BOX);
+        pspec = sit_cell_area_class_find_cell_property (SIT_CELL_AREA_CLASS (cell_class), canonical_name);
         g_type_class_unref (cell_class);
 G_GNUC_END_IGNORE_DEPRECATIONS
       }
@@ -397,9 +397,9 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
         if (layout_manager)
           {
-            GtkLayoutManagerClass *layout_manager_class;
+            SitLayoutManagerClass *layout_manager_class;
 
-            layout_manager_class = GTK_LAYOUT_MANAGER_CLASS (g_type_class_ref (g_type_from_name (layout_manager)));
+            layout_manager_class = SIT_LAYOUT_MANAGER_CLASS (g_type_class_ref (g_type_from_name (layout_manager)));
             if (layout_manager_class->layout_child_type != G_TYPE_INVALID)
               {
                 GObjectClass *layout_child_class;
@@ -442,7 +442,7 @@ value_is_default (Element      *element,
   if (!value_string)
     return FALSE;
 
-  if (!gtk_builder_value_from_string (data->builder, pspec, value_string, &value, &error))
+  if (!sit_builder_value_from_string (data->builder, pspec, value_string, &value, &error))
     {
       g_printerr (_("%s:%d: Couldn’t parse value for property '%s': %s\n"), data->input_filename, element->line_number, pspec->name, error->message);
       g_error_free (error);
@@ -450,23 +450,23 @@ value_is_default (Element      *element,
     }
   else
     {
-      /* GtkWidget::visible has a 'smart' default */
-      if (pspec->owner_type == GTK_TYPE_WIDGET &&
+      /* SitWidget::visible has a 'smart' default */
+      if (pspec->owner_type == SIT_TYPE_WIDGET &&
           g_str_equal (pspec->name, "visible"))
         {
           const char *class_name = get_class_name (element);
           GType type = g_type_from_name (class_name);
           gboolean default_value;
 
-          if (g_type_is_a (type, GTK_TYPE_ROOT) ||
-              g_type_is_a (type, GTK_TYPE_POPOVER))
+          if (g_type_is_a (type, SIT_TYPE_ROOT) ||
+              g_type_is_a (type, SIT_TYPE_POPOVER))
             default_value = FALSE;
           else
             default_value = TRUE;
 
           ret = g_value_get_boolean (&value) == default_value;
         }
-      else if (pspec->owner_type == GTK_TYPE_WINDOW &&
+      else if (pspec->owner_type == SIT_TYPE_WINDOW &&
                (g_str_equal (pspec->name, "default-width") ||
                 g_str_equal (pspec->name, "default-height")))
         {
@@ -630,7 +630,7 @@ canonical_enum_value (MyParserData *data,
 {
   GValue value = G_VALUE_INIT;
 
-  if (gtk_builder_value_from_string_type (data->builder, type, string, &value, NULL))
+  if (sit_builder_value_from_string_type (data->builder, type, string, &value, NULL))
     {
       char *strval;
       GEnumClass *eclass = g_type_class_ref (type);
@@ -744,14 +744,14 @@ property_has_been_removed (Element      *element,
     const char *property;
     PropKind kind;
   } props[] = {
-    { "GtkActionBar", "position", PROP_KIND_PACKING },
-    { "GtkButtonBox", "secondary", PROP_KIND_PACKING },
-    { "GtkButtonBox", "non-homogeneous", PROP_KIND_PACKING },
-    { "GtkBox", "position", PROP_KIND_PACKING },
-    { "GtkBox", "pack-type", PROP_KIND_PACKING },
-    { "GtkHeaderBar", "position", PROP_KIND_PACKING },
-    { "GtkPopoverMenu", "position",PROP_KIND_PACKING },
-    { "GtkCheckButton", "draw-indicator", PROP_KIND_OBJECT },
+    { "SitActionBar", "position", PROP_KIND_PACKING },
+    { "SitButtonBox", "secondary", PROP_KIND_PACKING },
+    { "SitButtonBox", "non-homogeneous", PROP_KIND_PACKING },
+    { "SitBox", "position", PROP_KIND_PACKING },
+    { "SitBox", "pack-type", PROP_KIND_PACKING },
+    { "SitHeaderBar", "position", PROP_KIND_PACKING },
+    { "SitPopoverMenu", "position",PROP_KIND_PACKING },
+    { "SitCheckButton", "draw-indicator", PROP_KIND_OBJECT },
   };
   char *canonical_name;
   gboolean found;
@@ -803,16 +803,16 @@ maybe_rename_property (Element *element, MyParserData *data)
     const char *alt_names[3];
   } props[] = {
     /* the "replacement" property is placed *after* the "added" properties */
-    { "GtkPopover", "modal", GTK_TYPE_POPOVER, PROP_KIND_OBJECT, "autohide", { NULL, NULL, NULL } },
-    { "GtkWidget", "expand", GTK_TYPE_WIDGET, PROP_KIND_OBJECT, "vexpand", { "hexpand", NULL, NULL } },
-    { "GtkWidget", "margin", GTK_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-bottom", { "margin-start", "margin-end", "margin-top" } },
-    { "GtkWidget", "margin-left", GTK_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-start", { NULL, NULL, NULL } },
-    { "GtkWidget", "margin-right", GTK_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-end", { NULL, NULL, NULL } },
-    { "GtkHeaderBar", "show-close-button", GTK_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "show-title-buttons", { NULL, NULL, NULL } },
-    { "GtkHeaderBar", "custom-title", GTK_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "title-widget", { NULL, NULL, NULL } },
-    { "GtkStack", "homogeneous", GTK_TYPE_STACK, PROP_KIND_OBJECT, "hhomogeneous", { "vhomogeneous", NULL, NULL } },
-    { "GtkImage", "pixbuf", GTK_TYPE_IMAGE, PROP_KIND_OBJECT, "file", { NULL, NULL, NULL } },
-    { "GtkWidget", "can-focus", GTK_TYPE_WIDGET, PROP_KIND_OBJECT, "focusable", { NULL, NULL, NULL } },
+    { "SitPopover", "modal", SIT_TYPE_POPOVER, PROP_KIND_OBJECT, "autohide", { NULL, NULL, NULL } },
+    { "SitWidget", "expand", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "vexpand", { "hexpand", NULL, NULL } },
+    { "SitWidget", "margin", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-bottom", { "margin-start", "margin-end", "margin-top" } },
+    { "SitWidget", "margin-left", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-start", { NULL, NULL, NULL } },
+    { "SitWidget", "margin-right", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "margin-end", { NULL, NULL, NULL } },
+    { "SitHeaderBar", "show-close-button", SIT_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "show-title-buttons", { NULL, NULL, NULL } },
+    { "SitHeaderBar", "custom-title", SIT_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "title-widget", { NULL, NULL, NULL } },
+    { "SitStack", "homogeneous", SIT_TYPE_STACK, PROP_KIND_OBJECT, "hhomogeneous", { "vhomogeneous", NULL, NULL } },
+    { "SitImage", "pixbuf", SIT_TYPE_IMAGE, PROP_KIND_OBJECT, "file", { NULL, NULL, NULL } },
+    { "SitWidget", "can-focus", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "focusable", { NULL, NULL, NULL } },
   };
   int i, k, l;
   PropKind kind;
@@ -906,7 +906,7 @@ rewrite_stack_child (Element *child, MyParserData *data)
   new_object->attribute_names = g_new0 (char *, 2);
   new_object->attribute_names[0] = g_strdup ("class");
   new_object->attribute_values = g_new0 (char *, 2);
-  new_object->attribute_values[0] = g_strdup ("GtkStackPage");
+  new_object->attribute_values[0] = g_strdup ("SitStackPage");
   new_object->children = packing->children;
   new_object->parent = child;
   packing->children = NULL;
@@ -973,7 +973,7 @@ rewrite_assistant_child (Element *child, MyParserData *data)
   new_object->attribute_names = g_new0 (char *, 2);
   new_object->attribute_names[0] = g_strdup ("class");
   new_object->attribute_values = g_new0 (char *, 2);
-  new_object->attribute_values[0] = g_strdup ("GtkAssistantPage");
+  new_object->attribute_values[0] = g_strdup ("SitAssistantPage");
   new_object->children = packing->children;
   new_object->parent = child;
   packing->children = NULL;
@@ -1058,7 +1058,7 @@ rewrite_notebook_page (Element *child, Element *tab, MyParserData *data)
   new_object->attribute_names = g_new0 (char *, 2);
   new_object->attribute_names[0] = g_strdup ("class");
   new_object->attribute_values = g_new0 (char *, 2);
-  new_object->attribute_values[0] = g_strdup ("GtkNotebookPage");
+  new_object->attribute_values[0] = g_strdup ("SitNotebookPage");
   new_object->parent = child;
   if (packing)
     {
@@ -1602,7 +1602,7 @@ write_box_prop (Element *element,
 static Element *
 rewrite_start_end_box_children (Element *element,
                                 const char *type,
-                                GtkOrientation orientation,
+                                SitOrientation orientation,
                                 GList *children)
 {
   Element *child;
@@ -1612,8 +1612,8 @@ rewrite_start_end_box_children (Element *element,
   set_attribute_value (child, "type", type);
 
   object = add_element (child, "object");
-  set_attribute_value (object, "class", "GtkBox");
-  if (orientation == GTK_ORIENTATION_VERTICAL)
+  set_attribute_value (object, "class", "SitBox");
+  if (orientation == SIT_ORIENTATION_VERTICAL)
     write_box_prop (NULL, object, "orientation", "vertical");
   object->children = g_list_concat (object->children, children);
 
@@ -1627,13 +1627,13 @@ rewrite_box (Element *element,
   GList *start_children = NULL, *end_children = NULL, *other_children = NULL;
   Element *center_child = NULL;
   GList *l, *ll;
-  GtkOrientation orientation = GTK_ORIENTATION_HORIZONTAL;
+  SitOrientation orientation = SIT_ORIENTATION_HORIZONTAL;
 
-  if (g_str_equal (get_class_name (element), "GtkVBox"))
+  if (g_str_equal (get_class_name (element), "SitVBox"))
     write_box_prop (NULL, element, "orientation", "vertical");
 
-  if (!g_str_equal (get_class_name (element), "GtkBox"))
-    set_attribute_value (element, "class", "GtkBox");
+  if (!g_str_equal (get_class_name (element), "SitBox"))
+    set_attribute_value (element, "class", "SitBox");
 
   for (l = element->children; l; l = l->next)
     {
@@ -1645,8 +1645,8 @@ rewrite_box (Element *element,
             {
               GValue value = G_VALUE_INIT;
 
-              if (gtk_builder_value_from_string_type (data->builder,
-                                                      GTK_TYPE_ORIENTATION,
+              if (sit_builder_value_from_string_type (data->builder,
+                                                      SIT_TYPE_ORIENTATION,
                                                       child->data,
                                                       &value,
                                                       NULL))
@@ -1666,7 +1666,7 @@ rewrite_box (Element *element,
           Element *object = NULL;
           Element *packing = NULL;
 
-          GtkPackType pack_type = GTK_PACK_START;
+          SitPackType pack_type = SIT_PACK_START;
           gint position = G_MAXINT;
 
           for (ll = child->children; ll; ll = ll->next)
@@ -1714,7 +1714,7 @@ rewrite_box (Element *element,
                     {
                       GValue value = G_VALUE_INIT;
 
-                      if (gtk_builder_value_from_string_type (data->builder,
+                      if (sit_builder_value_from_string_type (data->builder,
                                                               G_TYPE_BOOLEAN,
                                                               elt->data,
                                                               &value,
@@ -1729,7 +1729,7 @@ rewrite_box (Element *element,
                     {
                       GValue value = G_VALUE_INIT;
 
-                      if (gtk_builder_value_from_string_type (data->builder,
+                      if (sit_builder_value_from_string_type (data->builder,
                                                               G_TYPE_BOOLEAN,
                                                               elt->data,
                                                               &value,
@@ -1744,7 +1744,7 @@ rewrite_box (Element *element,
                     {
                       GValue value = G_VALUE_INIT;
 
-                      if (gtk_builder_value_from_string_type (data->builder,
+                      if (sit_builder_value_from_string_type (data->builder,
                                                               G_TYPE_INT,
                                                               elt->data,
                                                               &value,
@@ -1759,8 +1759,8 @@ rewrite_box (Element *element,
                     {
                       GValue value = G_VALUE_INIT;
 
-                      if (gtk_builder_value_from_string_type (data->builder,
-                                                              GTK_TYPE_PACK_TYPE,
+                      if (sit_builder_value_from_string_type (data->builder,
+                                                              SIT_TYPE_PACK_TYPE,
                                                               elt->data,
                                                               &value,
                                                               NULL))
@@ -1771,14 +1771,14 @@ rewrite_box (Element *element,
                     }
                 }
 
-              if (orientation == GTK_ORIENTATION_HORIZONTAL)
+              if (orientation == SIT_ORIENTATION_HORIZONTAL)
                 {
                   if (expand)
                     write_box_prop (hexpand, object, "hexpand", "1");
                   if (!fill)
                     write_box_prop (halign, object, "halign", "center");
                 }
-              else if (orientation == GTK_ORIENTATION_VERTICAL)
+              else if (orientation == SIT_ORIENTATION_VERTICAL)
                 {
                   if (expand)
                     write_box_prop (vexpand, object, "vexpand", "1");
@@ -1796,7 +1796,7 @@ rewrite_box (Element *element,
                 g_warning (_ ("%s only accepts one center child"), get_class_name (element));
               center_child = child;
             }
-          else if (pack_type == GTK_PACK_START)
+          else if (pack_type == SIT_PACK_START)
             start_children = g_list_insert (start_children, child, position);
           else
             end_children = g_list_insert (end_children, child, position);
@@ -1809,7 +1809,7 @@ rewrite_box (Element *element,
 
   if (center_child || end_children)
     {
-      set_attribute_value (element, "class", "GtkCenterBox");
+      set_attribute_value (element, "class", "SitCenterBox");
 
       l = NULL;
       if (start_children)
@@ -1863,7 +1863,7 @@ rewrite_bin_child (Element      *element,
             continue;
 
           type = g_type_from_name (class_name);
-          if (!g_type_is_a (type, GTK_TYPE_WIDGET))
+          if (!g_type_is_a (type, SIT_TYPE_WIDGET))
             continue;
 
           object = elem;
@@ -1919,9 +1919,9 @@ rewrite_radio_button (Element      *element,
     remove_boolean_prop (element, data, "draw_indicator", &draw_indicator);
 
   if (draw_indicator)
-    set_attribute_value (element, "class", "GtkCheckButton");
+    set_attribute_value (element, "class", "SitCheckButton");
   else
-    set_attribute_value (element, "class", "GtkToggleButton");
+    set_attribute_value (element, "class", "SitToggleButton");
 
 }
 
@@ -1981,11 +1981,11 @@ static void
 rewrite_separator (Element *element,
                    MyParserData *data)
 {
-  if (g_str_equal (get_class_name (element), "GtkVSeparator"))
+  if (g_str_equal (get_class_name (element), "SitVSeparator"))
     write_separator_prop (NULL, element, "orientation", "vertical");
 
-  if (!g_str_equal (get_class_name (element), "GtkSeparator"))
-    set_attribute_value (element, "class", "GtkSeparator");
+  if (!g_str_equal (get_class_name (element), "SitSeparator"))
+    set_attribute_value (element, "class", "SitSeparator");
 }
 
 static void
@@ -2062,7 +2062,7 @@ rewrite_toolbar (Element      *element,
 {
   GList *l, *ll;
 
-  set_attribute_value (element, "class", "GtkBox");
+  set_attribute_value (element, "class", "SitBox");
 
   for (l = element->children; l; l = l->next)
     {
@@ -2104,20 +2104,20 @@ rewrite_toolbar (Element      *element,
 
           class_name = get_class_name (object);
 
-          if (g_str_equal (class_name, "GtkToolButton"))
+          if (g_str_equal (class_name, "SitToolButton"))
             {
-              set_attribute_value (object, "class", "GtkButton");
+              set_attribute_value (object, "class", "SitButton");
             }
-          else if (g_str_equal (class_name, "GtkToggleToolButton") ||
-                   g_str_equal (class_name, "GtkRadioToolButton"))
+          else if (g_str_equal (class_name, "SitToggleToolButton") ||
+                   g_str_equal (class_name, "SitRadioToolButton"))
             {
-              set_attribute_value (object, "class", "GtkToggleButton");
+              set_attribute_value (object, "class", "SitToggleButton");
             }
-          else if (g_str_equal (class_name, "GtkSeparatorToolItem"))
+          else if (g_str_equal (class_name, "SitSeparatorToolItem"))
             {
               Element *prop;
 
-              set_attribute_value (object, "class", "GtkSeparator");
+              set_attribute_value (object, "class", "SitSeparator");
               prop = add_element (object, "property");
               set_attribute_value (prop, "name", "orientation");
               prop->data = g_strdup ("vertical");
@@ -2178,7 +2178,7 @@ rewrite_fixed (Element      *element,
 
                   if (has_attribute (elt2, "name", "x"))
                     {
-                      if (gtk_builder_value_from_string_type (data->builder, G_TYPE_INT, elt2->data, &value, NULL))
+                      if (sit_builder_value_from_string_type (data->builder, G_TYPE_INT, elt2->data, &value, NULL))
                         {
                           x = g_value_get_int (&value);
                           g_value_unset (&value);
@@ -2186,7 +2186,7 @@ rewrite_fixed (Element      *element,
                     }
                   else if (has_attribute (elt2, "name", "y"))
                     {
-                      if (gtk_builder_value_from_string_type (data->builder, G_TYPE_INT, elt2->data, &value, NULL))
+                      if (sit_builder_value_from_string_type (data->builder, G_TYPE_INT, elt2->data, &value, NULL))
                         {
                           y = g_value_get_int (&value);
                           g_value_unset (&value);
@@ -2292,63 +2292,63 @@ rewrite_element_3to4 (Element      *element,
   GList *l;
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkStack"))
+      g_str_equal (get_class_name (element), "SitStack"))
     rewrite_stack (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkAssistant"))
+      g_str_equal (get_class_name (element), "SitAssistant"))
     rewrite_assistant (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkNotebook"))
+      g_str_equal (get_class_name (element), "SitNotebook"))
     rewrite_notebook (element, data);
 
   if (element_is_object_or_template (element) &&
-      (g_str_equal (get_class_name (element), "GtkActionBar") ||
-       g_str_equal (get_class_name (element), "GtkHeaderBar")))
+      (g_str_equal (get_class_name (element), "SitActionBar") ||
+       g_str_equal (get_class_name (element), "SitHeaderBar")))
     rewrite_pack_type (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkToolbar"))
+      g_str_equal (get_class_name (element), "SitToolbar"))
     rewrite_toolbar (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkPaned"))
+      g_str_equal (get_class_name (element), "SitPaned"))
     rewrite_paned (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkDialog"))
+      g_str_equal (get_class_name (element), "SitDialog"))
     rewrite_dialog (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkOverlay"))
+      g_str_equal (get_class_name (element), "SitOverlay"))
     rewrite_overlay (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkGrid"))
+      g_str_equal (get_class_name (element), "SitGrid"))
     rewrite_grid_layout (element, data);
 
   if (element_is_object_or_template (element) &&
-      (g_str_equal (get_class_name (element), "GtkHBox") ||
-       g_str_equal (get_class_name (element), "GtkVBox") ||
-       g_str_equal (get_class_name (element), "GtkBox")))
+      (g_str_equal (get_class_name (element), "SitHBox") ||
+       g_str_equal (get_class_name (element), "SitVBox") ||
+       g_str_equal (get_class_name (element), "SitBox")))
     rewrite_box (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkFixed"))
+      g_str_equal (get_class_name (element), "SitFixed"))
     rewrite_fixed (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkRadioButton"))
+      g_str_equal (get_class_name (element), "SitRadioButton"))
     rewrite_radio_button (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkScale"))
+      g_str_equal (get_class_name (element), "SitScale"))
     rewrite_scale (element, data);
 
   if (element_is_object_or_template (element) &&
-      (g_str_equal (get_class_name (element), "GtkHSeparator") ||
-       g_str_equal (get_class_name (element), "GtkVSeparator")))
+      (g_str_equal (get_class_name (element), "SitHSeparator") ||
+       g_str_equal (get_class_name (element), "SitVSeparator")))
     rewrite_separator(element, data);
 
   if (g_str_equal (element->element_name, "property"))
@@ -2403,28 +2403,28 @@ rewrite_element (Element      *element,
     }
 
   if (element_is_object_or_template (element) &&
-      (g_str_equal (get_class_name (element), "GtkAspectFrame") ||
-       g_str_equal (get_class_name (element), "GtkComboBox") ||
-       g_str_equal (get_class_name (element), "GtkComboBoxText") ||
-       g_str_equal (get_class_name (element), "GtkFlowBoxChild") ||
-       g_str_equal (get_class_name (element), "GtkFrame") ||
-       g_str_equal (get_class_name (element), "GtkListBoxRow") ||
-       g_str_equal (get_class_name (element), "GtkOverlay") ||
-       g_str_equal (get_class_name (element), "GtkPopover") ||
-       g_str_equal (get_class_name (element), "GtkPopoverMenu") ||
-       g_str_equal (get_class_name (element), "GtkRevealer") ||
-       g_str_equal (get_class_name (element), "GtkScrolledWindow") ||
-       g_str_equal (get_class_name (element), "GtkSearchBar") ||
-       g_str_equal (get_class_name (element), "GtkViewport") ||
-       g_str_equal (get_class_name (element), "GtkWindow")))
+      (g_str_equal (get_class_name (element), "SitAspectFrame") ||
+       g_str_equal (get_class_name (element), "SitComboBox") ||
+       g_str_equal (get_class_name (element), "SitComboBoxText") ||
+       g_str_equal (get_class_name (element), "SitFlowBoxChild") ||
+       g_str_equal (get_class_name (element), "SitFrame") ||
+       g_str_equal (get_class_name (element), "SitListBoxRow") ||
+       g_str_equal (get_class_name (element), "SitOverlay") ||
+       g_str_equal (get_class_name (element), "SitPopover") ||
+       g_str_equal (get_class_name (element), "SitPopoverMenu") ||
+       g_str_equal (get_class_name (element), "SitRevealer") ||
+       g_str_equal (get_class_name (element), "SitScrolledWindow") ||
+       g_str_equal (get_class_name (element), "SitSearchBar") ||
+       g_str_equal (get_class_name (element), "SitViewport") ||
+       g_str_equal (get_class_name (element), "SitWindow")))
     rewrite_bin_child (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkPaned"))
+      g_str_equal (get_class_name (element), "SitPaned"))
     rewrite_start_end_children (element, data);
 
   if (element_is_object_or_template (element) &&
-      g_str_equal (get_class_name (element), "GtkCenterBox"))
+      g_str_equal (get_class_name (element), "SitCenterBox"))
     rewrite_start_center_end_children (element, data);
 
   return FALSE;
@@ -2441,7 +2441,7 @@ rewrite_tree (MyParserData *data)
  * old default value is present in the tree before
  * simplifying it.
  *
- * So far, this is just GtkWidget::visible,
+ * So far, this is just SitWidget::visible,
  * changing its default from 0 to 1.
  */
 static void
@@ -2456,7 +2456,7 @@ add_old_default_properties (Element      *element,
 
   class_name = get_class_name (element);
   type = g_type_from_name (class_name);
-  if (g_type_is_a (type, GTK_TYPE_WIDGET))
+  if (g_type_is_a (type, SIT_TYPE_WIDGET))
     {
       GList *l;
       gboolean has_visible = FALSE;
@@ -2652,7 +2652,7 @@ simplify_file (const char *filename,
       return FALSE;
     }
 
-  data.builder = gtk_builder_new ();
+  data.builder = sit_builder_new ();
 
   if (data.convert3to4)
     {

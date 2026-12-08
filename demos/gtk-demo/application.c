@@ -1,38 +1,38 @@
 #include "config.h"
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
-typedef GtkApplication DemoApplication;
-typedef GtkApplicationClass DemoApplicationClass;
+typedef SitApplication DemoApplication;
+typedef SitApplicationClass DemoApplicationClass;
 
 static GType demo_application_get_type (void);
-G_DEFINE_TYPE (DemoApplication, demo_application, GTK_TYPE_APPLICATION)
+G_DEFINE_TYPE (DemoApplication, demo_application, SIT_TYPE_APPLICATION)
 
 typedef struct {
-  GtkApplicationWindow parent_instance;
+  SitApplicationWindow parent_instance;
 
-  GtkWidget *message;
-  GtkWidget *infobar;
-  GtkWidget *status;
-  GtkWidget *menubutton;
+  SitWidget *message;
+  SitWidget *infobar;
+  SitWidget *status;
+  SitWidget *menubutton;
   GMenuModel *toolmenu;
-  GtkTextBuffer *buffer;
+  SitTextBuffer *buffer;
 } DemoApplicationWindow;
-typedef GtkApplicationWindowClass DemoApplicationWindowClass;
+typedef SitApplicationWindowClass DemoApplicationWindowClass;
 
 static GType demo_application_window_get_type (void);
-G_DEFINE_TYPE (DemoApplicationWindow, demo_application_window, GTK_TYPE_APPLICATION_WINDOW)
+G_DEFINE_TYPE (DemoApplicationWindow, demo_application_window, SIT_TYPE_APPLICATION_WINDOW)
 
 static DemoApplicationWindow *create_demo_window (GApplication *app, const char *contents);
 
 static void
 show_action_dialog (GSimpleAction *action)
 {
-  GtkAlertDialog *dialog;
+  SitAlertDialog *dialog;
 
-  dialog = gtk_alert_dialog_new ("You activated action: \"%s\"",
+  dialog = sit_alert_dialog_new ("You activated action: \"%s\"",
                                  g_action_get_name (G_ACTION (action)));
-  gtk_alert_dialog_show (dialog, NULL);
+  sit_alert_dialog_show (dialog, NULL);
   g_object_unref (dialog);
 }
 
@@ -51,8 +51,8 @@ show_action_infobar (GSimpleAction *action,
 
   text = g_strdup_printf ("You activated radio action: \"%s\".\n"
                           "Current value: %s", name, value);
-  gtk_label_set_text (GTK_LABEL (window->message), text);
-  gtk_widget_set_visible (window->infobar, TRUE);
+  sit_label_set_text (SIT_LABEL (window->message), text);
+  sit_widget_set_visible (window->infobar, TRUE);
   g_free (text);
 }
 
@@ -74,7 +74,7 @@ activate_new (GSimpleAction *action,
 
   window = create_demo_window (app, NULL);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void
@@ -82,12 +82,12 @@ open_response_cb (GObject *source,
                   GAsyncResult *result,
                   gpointer user_data)
 {
-  GtkFileDialog *dialog = GTK_FILE_DIALOG (source);
+  SitFileDialog *dialog = SIT_FILE_DIALOG (source);
   GApplication *app = G_APPLICATION (user_data);
   GFile *file;
   GError *error = NULL;
 
-  file = gtk_file_dialog_open_finish (dialog, result, &error);
+  file = sit_file_dialog_open_finish (dialog, result, &error);
   if (file)
     {
       char *contents;
@@ -97,17 +97,17 @@ open_response_cb (GObject *source,
           DemoApplicationWindow *window;
 
           window = create_demo_window (app, contents);
-          gtk_window_present (GTK_WINDOW (window));
+          sit_window_present (SIT_WINDOW (window));
           g_free (contents);
         }
     }
 
   if (error)
     {
-      GtkAlertDialog *alert;
+      SitAlertDialog *alert;
 
-      alert = gtk_alert_dialog_new ("Error loading file: \"%s\"", error->message);
-      gtk_alert_dialog_show (alert, NULL);
+      alert = sit_alert_dialog_new ("Error loading file: \"%s\"", error->message);
+      sit_alert_dialog_show (alert, NULL);
       g_object_unref (alert);
       g_error_free (error);
     }
@@ -122,10 +122,10 @@ activate_open (GSimpleAction *action,
                gpointer       user_data)
 {
   GApplication *app = user_data;
-  GtkFileDialog *dialog;
+  SitFileDialog *dialog;
 
-  dialog = gtk_file_dialog_new ();
-  gtk_file_dialog_open (dialog, NULL, NULL, open_response_cb, g_object_ref (app));
+  dialog = sit_file_dialog_new ();
+  sit_file_dialog_open (dialog, NULL, NULL, open_response_cb, g_object_ref (app));
   g_object_unref (dialog);
 }
 
@@ -158,7 +158,7 @@ activate_about (GSimpleAction *action,
                 GVariant      *parameter,
                 gpointer       user_data)
 {
-  GtkWidget *window = user_data;
+  SitWidget *window = user_data;
 
   const char *authors[] = {
     "Peter Mattis",
@@ -176,15 +176,15 @@ activate_about (GSimpleAction *action,
     NULL
   };
 
-  gtk_show_about_dialog (GTK_WINDOW (window),
+  sit_show_about_dialog (SIT_WINDOW (window),
                          "program-name", "GTK Code Demos",
                          "version", g_strdup_printf ("%s,\nRunning against GTK %d.%d.%d",
                                                      PACKAGE_VERSION,
-                                                     gtk_get_major_version (),
-                                                     gtk_get_minor_version (),
-                                                     gtk_get_micro_version ()),
+                                                     sit_get_major_version (),
+                                                     sit_get_minor_version (),
+                                                     sit_get_micro_version ()),
                          "copyright", "(C) 1997-2013 The GTK Team",
-                         "license-type", GTK_LICENSE_LGPL_2_1,
+                         "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
                          "comments", "Program to demonstrate GTK functions.",
                          "authors", authors,
@@ -199,17 +199,17 @@ activate_quit (GSimpleAction *action,
                GVariant      *parameter,
                gpointer       user_data)
 {
-  GtkApplication *app = user_data;
-  GtkWidget *win;
+  SitApplication *app = user_data;
+  SitWidget *win;
   GList *list, *next;
 
-  list = gtk_application_get_windows (app);
+  list = sit_application_get_windows (app);
   while (list)
     {
       win = list->data;
       next = list->next;
 
-      gtk_window_destroy (GTK_WINDOW (win));
+      sit_window_destroy (SIT_WINDOW (win));
 
       list = next;
     }
@@ -222,7 +222,7 @@ delete_messages (gpointer data)
 }
 
 static void
-pop_message (GtkWidget *status)
+pop_message (SitWidget *status)
 {
   GList *messages = (GList *) g_object_steal_data (G_OBJECT (status), "messages");
 
@@ -234,42 +234,42 @@ pop_message (GtkWidget *status)
       g_object_set_data_full (G_OBJECT (status), "messages",
                               messages, delete_messages);
 
-      gtk_label_set_label (GTK_LABEL (status), message);
+      sit_label_set_label (SIT_LABEL (status), message);
     }
 }
 
 static void
-push_message (GtkWidget  *status,
+push_message (SitWidget  *status,
               const char *message)
 {
   GList *messages = (GList *) g_object_steal_data (G_OBJECT (status), "messages");
 
-  gtk_label_set_label (GTK_LABEL (status), message);
+  sit_label_set_label (SIT_LABEL (status), message);
   messages = g_list_prepend (messages, g_strdup (message));
   g_object_set_data_full (G_OBJECT (status), "messages",
                           messages, delete_messages);
 }
 
 static void
-update_statusbar (GtkTextBuffer         *buffer,
+update_statusbar (SitTextBuffer         *buffer,
                   DemoApplicationWindow *window)
 {
   char *msg;
   int row, col;
   int count;
-  GtkTextIter iter;
+  SitTextIter iter;
 
   /* clear any previous message, underflow is allowed */
   pop_message (window->status);
 
-  count = gtk_text_buffer_get_char_count (buffer);
+  count = sit_text_buffer_get_char_count (buffer);
 
-  gtk_text_buffer_get_iter_at_mark (buffer,
+  sit_text_buffer_get_iter_at_mark (buffer,
                                     &iter,
-                                    gtk_text_buffer_get_insert (buffer));
+                                    sit_text_buffer_get_insert (buffer));
 
-  row = gtk_text_iter_get_line (&iter);
-  col = gtk_text_iter_get_line_offset (&iter);
+  row = sit_text_iter_get_line (&iter);
+  col = sit_text_iter_get_line_offset (&iter);
 
   msg = g_strdup_printf ("Cursor at row %d column %d - %d chars in document",
                          row, col, count);
@@ -280,9 +280,9 @@ update_statusbar (GtkTextBuffer         *buffer,
 }
 
 static void
-mark_set_callback (GtkTextBuffer         *buffer,
-                   const GtkTextIter     *new_location,
-                   GtkTextMark           *mark,
+mark_set_callback (SitTextBuffer         *buffer,
+                   const SitTextIter     *new_location,
+                   SitTextMark           *mark,
                    DemoApplicationWindow *window)
 {
   update_statusbar (buffer, window);
@@ -293,7 +293,7 @@ change_theme_state (GSimpleAction *action,
                     GVariant      *state,
                     gpointer       user_data)
 {
-  GtkSettings *settings = gtk_settings_get_default ();
+  SitSettings *settings = sit_settings_get_default ();
 
   g_object_set (G_OBJECT (settings),
                 "gtk-application-prefer-dark-theme",
@@ -329,23 +329,23 @@ static GActionEntry win_entries[] = {
 };
 
 static void
-clicked_cb (GtkWidget *widget, DemoApplicationWindow *window)
+clicked_cb (SitWidget *widget, DemoApplicationWindow *window)
 {
-  gtk_widget_set_visible (window->infobar, FALSE);
+  sit_widget_set_visible (window->infobar, FALSE);
 }
 
 static void
 startup (GApplication *app)
 {
-  GtkBuilder *builder;
+  SitBuilder *builder;
 
   G_APPLICATION_CLASS (demo_application_parent_class)->startup (app);
 
-  builder = gtk_builder_new ();
-  gtk_builder_add_from_resource (builder, "/application_demo/menus.ui", NULL);
+  builder = sit_builder_new ();
+  sit_builder_add_from_resource (builder, "/application_demo/menus.ui", NULL);
 
-  gtk_application_set_menubar (GTK_APPLICATION (app),
-                               G_MENU_MODEL (gtk_builder_get_object (builder, "menubar")));
+  sit_application_set_menubar (SIT_APPLICATION (app),
+                               G_MENU_MODEL (sit_builder_get_object (builder, "menubar")));
 
   g_object_unref (builder);
 }
@@ -361,7 +361,7 @@ create_demo_window (GApplication *app,
                                                   "show-menubar", TRUE,
                                                   NULL);
   if (content)
-    gtk_text_buffer_set_text (window->buffer, content, -1);
+    sit_text_buffer_set_text (window->buffer, content, -1);
 
   return window;
 }
@@ -403,12 +403,12 @@ demo_application_class_init (DemoApplicationClass *class)
 static void
 demo_application_window_init (DemoApplicationWindow *window)
 {
-  GtkWidget *popover;
+  SitWidget *popover;
 
-  gtk_widget_init_template (GTK_WIDGET (window));
+  sit_widget_init_template (SIT_WIDGET (window));
 
-  popover = gtk_popover_menu_new_from_model (window->toolmenu);
-  gtk_menu_button_set_popover (GTK_MENU_BUTTON (window->menubutton), popover);
+  popover = sit_popover_menu_new_from_model (window->toolmenu);
+  sit_menu_button_set_popover (SIT_MENU_BUTTON (window->menubutton), popover);
 
   g_action_map_add_action_entries (G_ACTION_MAP (window),
                                    win_entries, G_N_ELEMENTS (win_entries),
@@ -420,7 +420,7 @@ demo_application_window_dispose (GObject *object)
 {
   DemoApplicationWindow *window = (DemoApplicationWindow *)object;
 
-  gtk_widget_dispose_template (GTK_WIDGET (window), demo_application_window_get_type ());
+  sit_widget_dispose_template (SIT_WIDGET (window), demo_application_window_get_type ());
 
   G_OBJECT_CLASS (demo_application_window_parent_class)->dispose (object);
 }
@@ -429,28 +429,28 @@ static void
 demo_application_window_class_init (DemoApplicationWindowClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
-  GtkWidgetClass *widget_class = GTK_WIDGET_CLASS (class);
+  SitWidgetClass *widget_class = SIT_WIDGET_CLASS (class);
 
   object_class->dispose = demo_application_window_dispose;
 
-  gtk_widget_class_set_template_from_resource (widget_class, "/application_demo/application.ui");
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, message);
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, infobar);
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, status);
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, buffer);
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, menubutton);
-  gtk_widget_class_bind_template_child (widget_class, DemoApplicationWindow, toolmenu);
-  gtk_widget_class_bind_template_callback (widget_class, clicked_cb);
-  gtk_widget_class_bind_template_callback (widget_class, update_statusbar);
-  gtk_widget_class_bind_template_callback (widget_class, mark_set_callback);
+  sit_widget_class_set_template_from_resource (widget_class, "/application_demo/application.ui");
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, message);
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, infobar);
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, status);
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, buffer);
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, menubutton);
+  sit_widget_class_bind_template_child (widget_class, DemoApplicationWindow, toolmenu);
+  sit_widget_class_bind_template_callback (widget_class, clicked_cb);
+  sit_widget_class_bind_template_callback (widget_class, update_statusbar);
+  sit_widget_class_bind_template_callback (widget_class, mark_set_callback);
 }
 
 int
 main (int argc, char *argv[])
 {
-  GtkApplication *app;
+  SitApplication *app;
 
-  app = GTK_APPLICATION (g_object_new (demo_application_get_type (),
+  app = SIT_APPLICATION (g_object_new (demo_application_get_type (),
                                        "application-id", "org.gtk.Demo4.App",
                                        "flags", G_APPLICATION_HANDLES_OPEN,
                                        "register-session", TRUE,

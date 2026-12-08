@@ -1,16 +1,16 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 typedef struct
 {
-  GtkApplication parent_instance;
+  SitApplication parent_instance;
 } TestApp;
 
-typedef GtkApplicationClass TestAppClass;
+typedef SitApplicationClass TestAppClass;
 
 static GType test_app_get_type (void);
-G_DEFINE_TYPE (TestApp, test_app, GTK_TYPE_APPLICATION)
+G_DEFINE_TYPE (TestApp, test_app, SIT_TYPE_APPLICATION)
 
-static GtkWidget *create_row (const char *label);
+static SitWidget *create_row (const char *label);
 
 static void
 activate_first_row (GSimpleAction *simple,
@@ -20,7 +20,7 @@ activate_first_row (GSimpleAction *simple,
   const char *text = "First row activated (no parameter action)";
 
   g_print ("%s\n", text);
-  gtk_label_set_label (GTK_LABEL (user_data), text);
+  sit_label_set_label (SIT_LABEL (user_data), text);
 }
 
 static void
@@ -31,7 +31,7 @@ activate_print_string (GSimpleAction *simple,
   const char *text = g_variant_get_string (parameter, NULL);
 
   g_print ("%s\n", text);
-  gtk_label_set_label (GTK_LABEL (user_data), text);
+  sit_label_set_label (SIT_LABEL (user_data), text);
 }
 
 static void
@@ -45,41 +45,41 @@ activate_print_int (GSimpleAction *simple,
   text = g_strdup_printf ("Row %d activated (int action)", value);
 
   g_print ("%s\n", text);
-  gtk_label_set_label (GTK_LABEL (user_data), text);
+  sit_label_set_label (SIT_LABEL (user_data), text);
 }
 
 static void
-row_without_gaction_activated_cb (GtkListBox    *list,
-                                  GtkListBoxRow *row,
+row_without_gaction_activated_cb (SitListBox    *list,
+                                  SitListBoxRow *row,
                                   gpointer       user_data)
 {
-  int index = gtk_list_box_row_get_index (row);
+  int index = sit_list_box_row_get_index (row);
   char *text;
 
   text = g_strdup_printf ("Row %d activated (signal based)", index);
 
   g_print ("%s\n", text);
-  gtk_label_set_label (GTK_LABEL (user_data), text);
+  sit_label_set_label (SIT_LABEL (user_data), text);
 }
 
 static void
-add_separator (GtkListBoxRow *row, GtkListBoxRow *before, gpointer data)
+add_separator (SitListBoxRow *row, SitListBoxRow *before, gpointer data)
 {
   if (!before)
     return;
 
-  gtk_list_box_row_set_header (row, gtk_separator_new (GTK_ORIENTATION_HORIZONTAL));
+  sit_list_box_row_set_header (row, sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
 }
 
-static GtkWidget *
+static SitWidget *
 create_row (const char *text)
 {
-  GtkWidget *row_content, *label;
+  SitWidget *row_content, *label;
 
-  row_content = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 10);
+  row_content = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 10);
 
-  label = gtk_label_new (text);
-  gtk_box_append (GTK_BOX (row_content), label);
+  label = sit_label_new (text);
+  sit_box_append (SIT_BOX (row_content), label);
 
   return row_content;
 }
@@ -87,43 +87,43 @@ create_row (const char *text)
 static void
 new_window (GApplication *app)
 {
-  GtkWidget *window, *grid, *sw, *list, *label;
+  SitWidget *window, *grid, *sw, *list, *label;
   GSimpleAction *action;
 
-  GtkWidget *row_content;
-  GtkListBoxRow *row;
+  SitWidget *row_content;
+  SitListBoxRow *row;
 
   int i;
   char *text, *text2;
 
-  window = gtk_application_window_new (GTK_APPLICATION (app));
-  gtk_window_set_default_size (GTK_WINDOW (window), 300, 300);
+  window = sit_application_window_new (SIT_APPLICATION (app));
+  sit_window_set_default_size (SIT_WINDOW (window), 300, 300);
 
   /* widget creation */
-  grid = gtk_grid_new ();
-  gtk_window_set_child (GTK_WINDOW (window), grid);
-  sw = gtk_scrolled_window_new ();
-  gtk_widget_set_hexpand (GTK_WIDGET (sw), true);
-  gtk_widget_set_vexpand (GTK_WIDGET (sw), true);
-  gtk_grid_attach (GTK_GRID (grid), sw, 0, 0, 1, 1);
+  grid = sit_grid_new ();
+  sit_window_set_child (SIT_WINDOW (window), grid);
+  sw = sit_scrolled_window_new ();
+  sit_widget_set_hexpand (SIT_WIDGET (sw), true);
+  sit_widget_set_vexpand (SIT_WIDGET (sw), true);
+  sit_grid_attach (SIT_GRID (grid), sw, 0, 0, 1, 1);
 
-  list = gtk_list_box_new ();
-  gtk_list_box_set_selection_mode (GTK_LIST_BOX (list), GTK_SELECTION_NONE);
-  gtk_list_box_set_header_func (GTK_LIST_BOX (list), add_separator, NULL, NULL);
-  gtk_scrolled_window_set_child (GTK_SCROLLED_WINDOW (sw), list);
+  list = sit_list_box_new ();
+  sit_list_box_set_selection_mode (SIT_LIST_BOX (list), SIT_SELECTION_NONE);
+  sit_list_box_set_header_func (SIT_LIST_BOX (list), add_separator, NULL, NULL);
+  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (sw), list);
 
-  label = gtk_label_new ("No row activated");
-  gtk_grid_attach (GTK_GRID (grid), label, 0, 1, 1, 1);
+  label = sit_label_new ("No row activated");
+  sit_grid_attach (SIT_GRID (grid), label, 0, 1, 1, 1);
 
   /* no parameter action row */
   action = g_simple_action_new ("first-row-action", NULL);
   g_action_map_add_action (G_ACTION_MAP (window), G_ACTION (action));
 
   row_content = create_row ("First row (no parameter action)");
-  gtk_list_box_insert (GTK_LIST_BOX (list), row_content, -1);
+  sit_list_box_insert (SIT_LIST_BOX (list), row_content, -1);
 
-  row = gtk_list_box_get_row_at_index (GTK_LIST_BOX (list), 0);
-  gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "win.first-row-action");
+  row = sit_list_box_get_row_at_index (SIT_LIST_BOX (list), 0);
+  sit_actionable_set_action_name (SIT_ACTIONABLE (row), "win.first-row-action");
 
   g_signal_connect (action, "activate", (GCallback) activate_first_row, label);
 
@@ -135,12 +135,12 @@ new_window (GApplication *app)
     {
       text = g_strdup_printf ("Row %d (string action)", i);
       row_content = create_row (text);
-      gtk_list_box_insert (GTK_LIST_BOX (list), row_content, -1);
+      sit_list_box_insert (SIT_LIST_BOX (list), row_content, -1);
 
-      row = gtk_list_box_get_row_at_index (GTK_LIST_BOX (list), i);
+      row = sit_list_box_get_row_at_index (SIT_LIST_BOX (list), i);
       text2 = g_strdup_printf ("Row %d activated (string action)", i);
-      gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "s", text2);
-      gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "win.print-string");
+      sit_actionable_set_action_target (SIT_ACTIONABLE (row), "s", text2);
+      sit_actionable_set_action_name (SIT_ACTIONABLE (row), "win.print-string");
     }
 
   g_signal_connect (action, "activate", (GCallback) activate_print_string, label);
@@ -153,11 +153,11 @@ new_window (GApplication *app)
     {
       text = g_strdup_printf ("Row %d (int action)", i);
       row_content = create_row (text);
-      gtk_list_box_insert (GTK_LIST_BOX (list), row_content, -1);
+      sit_list_box_insert (SIT_LIST_BOX (list), row_content, -1);
 
-      row = gtk_list_box_get_row_at_index (GTK_LIST_BOX (list), i);
-      gtk_actionable_set_action_target (GTK_ACTIONABLE (row), "i", i);
-      gtk_actionable_set_action_name (GTK_ACTIONABLE (row), "win.print-int");
+      row = sit_list_box_get_row_at_index (SIT_LIST_BOX (list), i);
+      sit_actionable_set_action_target (SIT_ACTIONABLE (row), "i", i);
+      sit_actionable_set_action_name (SIT_ACTIONABLE (row), "win.print-int");
     }
 
   g_signal_connect (action, "activate", (GCallback) activate_print_int, label);
@@ -167,14 +167,14 @@ new_window (GApplication *app)
     {
       text = g_strdup_printf ("Row %d (signal based)", i);
       row_content = create_row (text);
-      gtk_list_box_insert (GTK_LIST_BOX (list), row_content, -1);
+      sit_list_box_insert (SIT_LIST_BOX (list), row_content, -1);
     }
 
   g_signal_connect (list, "row-activated",
                     G_CALLBACK (row_without_gaction_activated_cb), label);
 
   /* let the show begin */
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 }
 
 static void

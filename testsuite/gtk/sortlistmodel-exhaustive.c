@@ -17,7 +17,7 @@
 
 #include <locale.h>
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 #define ensure_updated() G_STMT_START{ \
   while (g_main_context_pending (NULL)) \
@@ -53,7 +53,7 @@
   _end = 0; \
   for (_i = 0; _i < G_MAXUINT; _i = _end) \
     { \
-      gtk_section_model_get_section (GTK_SECTION_MODEL (model), _i, &_start, &_end); \
+      sit_section_model_get_section (SIT_SECTION_MODEL (model), _i, &_start, &_end); \
 \
       g_assert_cmpint (_start, ==, _i); \
       g_assert_cmpint (_end, >, _i); \
@@ -73,8 +73,8 @@ model_to_string (GListModel *model)
   for (i = 0; i < n; i++)
     {
       gpointer item, model_item = g_list_model_get_item (model, i);
-      if (GTK_IS_TREE_LIST_ROW (model_item))
-        item = gtk_tree_list_row_get_item (model_item);
+      if (SIT_IS_TREE_LIST_ROW (model_item))
+        item = sit_tree_list_row_get_item (model_item);
       else
         item = model_item;
 
@@ -83,7 +83,7 @@ model_to_string (GListModel *model)
       if (G_IS_LIST_MODEL (item))
         g_string_append (string, "*");
       else
-        g_string_append (string, gtk_string_object_get_string (item));
+        g_string_append (string, sit_string_object_get_string (item));
       g_object_unref (model_item);
     }
 
@@ -172,15 +172,15 @@ assert_n_items_notified_properly (GListModel *model,
                      GUINT_TO_POINTER (g_list_model_get_n_items (model)));
 }
 
-static GtkSortListModel *
+static SitSortListModel *
 sort_list_model_new (GListModel *source,
-                     GtkSorter  *sorter)
+                     SitSorter  *sorter)
 {
-  GtkSortListModel *model;
+  SitSortListModel *model;
   GListStore *check;
   guint i;
 
-  model = gtk_sort_list_model_new (source, sorter);
+  model = sit_sort_list_model_new (source, sorter);
   check = g_list_store_new (G_TYPE_OBJECT);
   for (i = 0; i < g_list_model_get_n_items (G_LIST_MODEL (model)); i++)
     {
@@ -233,19 +233,19 @@ create_test_name (guint id)
   return g_string_free (s, FALSE);
 }
 
-static GtkSortListModel *
+static SitSortListModel *
 create_sort_list_model (gconstpointer  model_id,
                         gboolean       track_changes,
                         GListModel    *source,
-                        GtkSorter     *sorter)
+                        SitSorter     *sorter)
 {
-  GtkSortListModel *model;
+  SitSortListModel *model;
   guint id = GPOINTER_TO_UINT (model_id);
 
   if (track_changes)
     model = sort_list_model_new (((id & 1) || !source) ? NULL : g_object_ref (source), ((id & 2) || !sorter) ? NULL : g_object_ref (sorter));
   else
-    model = gtk_sort_list_model_new (((id & 1) || !source) ? NULL : g_object_ref (source), ((id & 2) || !sorter) ? NULL : g_object_ref (sorter));
+    model = sit_sort_list_model_new (((id & 1) || !source) ? NULL : g_object_ref (source), ((id & 2) || !sorter) ? NULL : g_object_ref (sorter));
 
   switch (id >> 2)
   {
@@ -253,7 +253,7 @@ create_sort_list_model (gconstpointer  model_id,
       break;
 
     case 1:
-      gtk_sort_list_model_set_incremental (model, TRUE);
+      sit_sort_list_model_set_incremental (model, TRUE);
       break;
 
     default:
@@ -262,9 +262,9 @@ create_sort_list_model (gconstpointer  model_id,
   }
 
   if (id & 1)
-    gtk_sort_list_model_set_model (model, source);
+    sit_sort_list_model_set_model (model, source);
   if (id & 2)
-    gtk_sort_list_model_set_sorter (model, sorter);
+    sit_sort_list_model_set_sorter (model, sorter);
 
   return model;
 }
@@ -273,36 +273,36 @@ static GListModel *
 create_source_model (guint min_size, guint max_size)
 {
   const char *strings[] = { "A", "a", "B", "b" };
-  GtkStringList *list;
+  SitStringList *list;
   guint i, size;
 
   size = g_test_rand_int_range (min_size, max_size + 1);
-  list = gtk_string_list_new (NULL);
+  list = sit_string_list_new (NULL);
 
   for (i = 0; i < size; i++)
-    gtk_string_list_append (list, strings[g_test_rand_int_range (0, G_N_ELEMENTS (strings))]);
+    sit_string_list_append (list, strings[g_test_rand_int_range (0, G_N_ELEMENTS (strings))]);
 
   return G_LIST_MODEL (list);
 }
 
 #define N_SORTERS 3
 
-static GtkSorter *
+static SitSorter *
 create_sorter (gsize id)
 {
-  GtkSorter *sorter;
+  SitSorter *sorter;
 
   switch (id)
   {
     case 0:
-      return GTK_SORTER (gtk_string_sorter_new (NULL));
+      return SIT_SORTER (sit_string_sorter_new (NULL));
 
     case 1:
     case 2:
       /* match all As, Bs and nothing */
-      sorter = GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string")));
+      sorter = SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string")));
       if (id == 1)
-        gtk_string_sorter_set_ignore_case (GTK_STRING_SORTER (sorter), FALSE);
+        sit_string_sorter_set_ignore_case (SIT_STRING_SORTER (sorter), FALSE);
       return sorter;
 
     default:
@@ -311,7 +311,7 @@ create_sorter (gsize id)
   }
 }
 
-static GtkSorter *
+static SitSorter *
 create_random_sorter (gboolean allow_null)
 {
   guint n;
@@ -337,17 +337,17 @@ create_random_sorter (gboolean allow_null)
 static void
 test_two_sorters (gconstpointer model_id)
 {
-  GtkSortListModel *compare;
-  GtkSortListModel *model1, *model2;
+  SitSortListModel *compare;
+  SitSortListModel *model1, *model2;
   GListModel *source;
-  GtkSorter *every, *sorter;
+  SitSorter *every, *sorter;
   guint i, j, k;
 
   source = create_source_model (10, 10);
   model2 = create_sort_list_model (model_id, TRUE, source, NULL);
   /* can't track changes from a sortmodel, where the same items get reordered */
   model1 = create_sort_list_model (model_id, FALSE, G_LIST_MODEL (model2), NULL);
-  every = GTK_SORTER (gtk_multi_sorter_new ());
+  every = SIT_SORTER (sit_multi_sorter_new ());
   compare = create_sort_list_model (model_id, TRUE, source, every);
   g_object_unref (every);
   g_object_unref (source);
@@ -355,14 +355,14 @@ test_two_sorters (gconstpointer model_id)
   for (i = 0; i < N_SORTERS; i++)
     {
       sorter = create_sorter (i);
-      gtk_sort_list_model_set_sorter (model1, sorter);
-      gtk_multi_sorter_append (GTK_MULTI_SORTER (every), sorter);
+      sit_sort_list_model_set_sorter (model1, sorter);
+      sit_multi_sorter_append (SIT_MULTI_SORTER (every), sorter);
 
       for (j = 0; j < N_SORTERS; j++)
         {
           sorter = create_sorter (i);
-          gtk_sort_list_model_set_sorter (model2, sorter);
-          gtk_multi_sorter_append (GTK_MULTI_SORTER (every), sorter);
+          sit_sort_list_model_set_sorter (model2, sorter);
+          sit_multi_sorter_append (SIT_MULTI_SORTER (every), sorter);
 
           ensure_updated ();
           assert_model_equal (G_LIST_MODEL (model2), G_LIST_MODEL (compare));
@@ -370,18 +370,18 @@ test_two_sorters (gconstpointer model_id)
           for (k = 0; k < 10; k++)
             {
               source = create_source_model (0, 1000);
-              gtk_sort_list_model_set_model (compare, source);
-              gtk_sort_list_model_set_model (model2, source);
+              sit_sort_list_model_set_model (compare, source);
+              sit_sort_list_model_set_model (model2, source);
               g_object_unref (source);
 
               ensure_updated ();
               assert_model_equal (G_LIST_MODEL (model1), G_LIST_MODEL (compare));
             }
 
-          gtk_multi_sorter_remove (GTK_MULTI_SORTER (every), 1);
+          sit_multi_sorter_remove (SIT_MULTI_SORTER (every), 1);
         }
 
-      gtk_multi_sorter_remove (GTK_MULTI_SORTER (every), 0);
+      sit_multi_sorter_remove (SIT_MULTI_SORTER (every), 0);
     }
 
   g_object_unref (compare);
@@ -398,15 +398,15 @@ static void
 test_stability (gconstpointer model_id)
 {
   GListStore *store;
-  GtkFlattenListModel *flatten;
-  GtkSortListModel *sort1, *sort2;
-  GtkSorter *sorter;
+  SitFlattenListModel *flatten;
+  SitSortListModel *sort1, *sort2;
+  SitSorter *sorter;
   gsize i;
 
   sorter = create_random_sorter (TRUE);
 
   store = g_list_store_new (G_TYPE_OBJECT);
-  flatten = gtk_flatten_list_model_new (G_LIST_MODEL (store));
+  flatten = sit_flatten_list_model_new (G_LIST_MODEL (store));
   sort1 = create_sort_list_model (model_id, TRUE, G_LIST_MODEL (flatten), sorter);
   sort2 = create_sort_list_model (model_id, FALSE, G_LIST_MODEL (sort1), sorter);
   g_clear_object (&sorter);
@@ -421,8 +421,8 @@ test_stability (gconstpointer model_id)
         case 0:
           /* change the sorter */
           sorter = create_random_sorter (TRUE);
-          gtk_sort_list_model_set_sorter (sort1, sorter);
-          gtk_sort_list_model_set_sorter (sort2, sorter);
+          sit_sort_list_model_set_sorter (sort1, sorter);
+          sit_sort_list_model_set_sorter (sort2, sorter);
           g_clear_object (&sorter);
           break;
 
@@ -479,9 +479,9 @@ test_stability (gconstpointer model_id)
 }
 
 static gboolean
-string_is_lowercase (GtkStringObject *o)
+string_is_lowercase (SitStringObject *o)
 {
-  return g_ascii_islower (*gtk_string_object_get_string (o));
+  return g_ascii_islower (*sit_string_object_get_string (o));
 }
 
 /* Run:
@@ -497,13 +497,13 @@ static void
 test_section_sorters (gconstpointer model_id)
 {
   GListStore *store;
-  GtkFlattenListModel *flatten;
-  GtkSortListModel *sort1, *sort2;
-  GtkSorter *sorter;
+  SitFlattenListModel *flatten;
+  SitSortListModel *sort1, *sort2;
+  SitSorter *sorter;
   gsize i;
 
   store = g_list_store_new (G_TYPE_OBJECT);
-  flatten = gtk_flatten_list_model_new (G_LIST_MODEL (store));
+  flatten = sit_flatten_list_model_new (G_LIST_MODEL (store));
   sort1 = create_sort_list_model (model_id, FALSE, G_LIST_MODEL (flatten), NULL);
   sort2 = create_sort_list_model (model_id, FALSE, G_LIST_MODEL (flatten), NULL);
 
@@ -517,21 +517,21 @@ test_section_sorters (gconstpointer model_id)
         case 0:
           /* set the same sorter, once as section sorter, once as sorter */
           sorter = create_random_sorter (TRUE);
-          gtk_sort_list_model_set_section_sorter (sort1, sorter);
-          gtk_sort_list_model_set_sorter (sort1, NULL);
-          gtk_sort_list_model_set_sorter (sort2, sorter);
+          sit_sort_list_model_set_section_sorter (sort1, sorter);
+          sit_sort_list_model_set_sorter (sort1, NULL);
+          sit_sort_list_model_set_sorter (sort2, sorter);
           g_clear_object (&sorter);
           break;
 
         case 1:
           /* use a section sorter that is a more generic version of the sorter */
-          sorter = GTK_SORTER (gtk_string_sorter_new (gtk_property_expression_new (GTK_TYPE_STRING_OBJECT, NULL, "string")));
-          gtk_string_sorter_set_ignore_case (GTK_STRING_SORTER (sorter), FALSE);
-          gtk_sort_list_model_set_sorter (sort1, sorter);
-          gtk_sort_list_model_set_sorter (sort2, sorter);
+          sorter = SIT_SORTER (sit_string_sorter_new (sit_property_expression_new (SIT_TYPE_STRING_OBJECT, NULL, "string")));
+          sit_string_sorter_set_ignore_case (SIT_STRING_SORTER (sorter), FALSE);
+          sit_sort_list_model_set_sorter (sort1, sorter);
+          sit_sort_list_model_set_sorter (sort2, sorter);
           g_clear_object (&sorter);
-          sorter = GTK_SORTER (gtk_numeric_sorter_new (gtk_cclosure_expression_new (G_TYPE_BOOLEAN, NULL, 0, NULL, G_CALLBACK (string_is_lowercase), NULL, NULL)));
-          gtk_sort_list_model_set_section_sorter (sort1, sorter);
+          sorter = SIT_SORTER (sit_numeric_sorter_new (sit_cclosure_expression_new (G_TYPE_BOOLEAN, NULL, 0, NULL, G_CALLBACK (string_is_lowercase), NULL, NULL)));
+          sit_sort_list_model_set_section_sorter (sort1, sorter);
           g_clear_object (&sorter);
           break;
 
@@ -599,13 +599,13 @@ static void
 test_sections (gconstpointer model_id)
 {
   GListStore *store;
-  GtkFlattenListModel *flatten;
-  GtkSortListModel *sort;
-  GtkSorter *sorter;
+  SitFlattenListModel *flatten;
+  SitSortListModel *sort;
+  SitSorter *sorter;
   gsize i;
 
   store = g_list_store_new (G_TYPE_OBJECT);
-  flatten = gtk_flatten_list_model_new (G_LIST_MODEL (store));
+  flatten = sit_flatten_list_model_new (G_LIST_MODEL (store));
   sort = create_sort_list_model (model_id, FALSE, G_LIST_MODEL (flatten), NULL);
 
   for (i = 0; i < 500; i++)
@@ -618,14 +618,14 @@ test_sections (gconstpointer model_id)
         case 0:
           /* set the same sorter, once as section sorter, once as sorter */
           sorter = create_random_sorter (TRUE);
-          gtk_sort_list_model_set_sorter (sort, sorter);
+          sit_sort_list_model_set_sorter (sort, sorter);
           g_clear_object (&sorter);
           break;
 
         case 1:
           /* set the same sorter, once as section sorter, once as sorter */
           sorter = create_random_sorter (TRUE);
-          gtk_sort_list_model_set_section_sorter (sort, sorter);
+          sit_sort_list_model_set_section_sorter (sort, sorter);
           g_clear_object (&sorter);
           break;
 
@@ -678,13 +678,13 @@ test_sections (gconstpointer model_id)
           gpointer prev_item, item;
 
           n = g_list_model_get_n_items (G_LIST_MODEL (sort));
-          sorter = gtk_sort_list_model_get_section_sorter (sort);
+          sorter = sit_sort_list_model_get_section_sorter (sort);
           start = end = 0;
           prev_item = item = NULL;
 
           for (pos = 0; pos < n; pos++)
             {
-              gtk_section_model_get_section (GTK_SECTION_MODEL (sort), pos, &sec_start, &sec_end);
+              sit_section_model_get_section (SIT_SECTION_MODEL (sort), pos, &sec_start, &sec_end);
               prev_item = item;
               item = g_list_model_get_item (G_LIST_MODEL (sort), pos);
               if (end <= pos)
@@ -699,7 +699,7 @@ test_sections (gconstpointer model_id)
                   if (prev_item)
                     {
                       g_assert_nonnull (sorter);
-                      g_assert_cmpint (gtk_sorter_compare (sorter, prev_item, item), !=, GTK_ORDERING_EQUAL);
+                      g_assert_cmpint (sit_sorter_compare (sorter, prev_item, item), !=, SIT_ORDERING_EQUAL);
                     }
                 }
               else
@@ -708,7 +708,7 @@ test_sections (gconstpointer model_id)
                   g_assert_cmpint (sec_start, ==, start);
                   g_assert_cmpint (sec_end, ==, end);
                   if (prev_item && sorter)
-                    g_assert_cmpint (gtk_sorter_compare (sorter, prev_item, item), ==, GTK_ORDERING_EQUAL);
+                    g_assert_cmpint (sit_sorter_compare (sorter, prev_item, item), ==, SIT_ORDERING_EQUAL);
                 }
               g_clear_object (&prev_item);
             }
@@ -718,7 +718,7 @@ test_sections (gconstpointer model_id)
           /* for good measure, check the error condition */
           if (n < G_MAXINT32)
             {
-              gtk_section_model_get_section (GTK_SECTION_MODEL (sort), g_test_rand_int_range (n, G_MAXINT32), &sec_start, &sec_end);
+              sit_section_model_get_section (SIT_SECTION_MODEL (sort), g_test_rand_int_range (n, G_MAXINT32), &sec_start, &sec_end);
               g_assert_cmpint (sec_start, ==, n);
               g_assert_cmpint (sec_end, ==, G_MAXUINT);
             }

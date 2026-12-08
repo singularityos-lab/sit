@@ -1,14 +1,14 @@
 /* Pango/Rotated Text
  *
  * This demo shows how to use PangoCairo to draw rotated and transformed
- * text. The right pane shows a rotated GtkLabel widget.
+ * text. The right pane shows a rotated SitLabel widget.
  *
  * In both cases, a custom PangoCairo shape renderer is installed to draw
  * a red heart using cairo drawing operations instead of the Unicode heart
  * character.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <string.h>
 
 #define HEART "♥"
@@ -86,7 +86,7 @@ create_fancy_attr_list_for_layout (PangoLayout *layout)
 }
 
 static void
-rotated_text_draw (GtkDrawingArea *da,
+rotated_text_draw (SitDrawingArea *da,
                    cairo_t        *cr,
                    int             width,
                    int             height,
@@ -124,7 +124,7 @@ rotated_text_draw (GtkDrawingArea *da,
   cairo_set_source (cr, pattern);
 
   /* Create a PangoContext and set up our shape renderer */
-  context = gtk_widget_create_pango_context (GTK_WIDGET (da));
+  context = sit_widget_create_pango_context (SIT_WIDGET (da));
   pango_cairo_context_set_shape_renderer (context,
                                           fancy_shape_renderer,
                                           NULL, NULL);
@@ -162,57 +162,57 @@ rotated_text_draw (GtkDrawingArea *da,
   cairo_pattern_destroy (pattern);
 }
 
-GtkWidget *
-do_rotated_text (GtkWidget *do_widget)
+SitWidget *
+do_rotated_text (SitWidget *do_widget)
 {
-  static GtkWidget *window = NULL;
+  static SitWidget *window = NULL;
 
   if (!window)
     {
-      GtkWidget *box;
-      GtkWidget *drawing_area;
-      GtkWidget *label;
+      SitWidget *box;
+      SitWidget *drawing_area;
+      SitWidget *label;
       PangoLayout *layout;
       PangoAttrList *attrs;
 
-      window = gtk_window_new ();
-      gtk_window_set_display (GTK_WINDOW (window),
-                              gtk_widget_get_display (do_widget));
-      gtk_window_set_title (GTK_WINDOW (window), "Rotated Text");
-      gtk_window_set_default_size (GTK_WINDOW (window), 4 * RADIUS, 2 * RADIUS);
+      window = sit_window_new ();
+      sit_window_set_display (SIT_WINDOW (window),
+                              sit_widget_get_display (do_widget));
+      sit_window_set_title (SIT_WINDOW (window), "Rotated Text");
+      sit_window_set_default_size (SIT_WINDOW (window), 4 * RADIUS, 2 * RADIUS);
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      box = gtk_box_new (GTK_ORIENTATION_HORIZONTAL, 0);
-      gtk_box_set_homogeneous (GTK_BOX (box), TRUE);
-      gtk_window_set_child (GTK_WINDOW (window), box);
+      box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
+      sit_box_set_homogeneous (SIT_BOX (box), TRUE);
+      sit_window_set_child (SIT_WINDOW (window), box);
 
       /* Add a drawing area */
-      drawing_area = gtk_drawing_area_new ();
-      gtk_box_append (GTK_BOX (box), drawing_area);
-      gtk_widget_add_css_class (drawing_area, "view");
+      drawing_area = sit_drawing_area_new ();
+      sit_box_append (SIT_BOX (box), drawing_area);
+      sit_widget_add_css_class (drawing_area, "view");
 
-      gtk_drawing_area_set_draw_func (GTK_DRAWING_AREA (drawing_area),
+      sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (drawing_area),
                                       rotated_text_draw,
                                       NULL, NULL);
 
       /* And a label */
-      label = gtk_label_new (text);
-      gtk_box_append (GTK_BOX (box), label);
+      label = sit_label_new (text);
+      sit_box_append (SIT_BOX (box), label);
 
       /* Set up fancy stuff on the label */
-      layout = gtk_label_get_layout (GTK_LABEL (label));
+      layout = sit_label_get_layout (SIT_LABEL (label));
       pango_cairo_context_set_shape_renderer (pango_layout_get_context (layout),
                                               fancy_shape_renderer,
                                               NULL, NULL);
       attrs = create_fancy_attr_list_for_layout (layout);
-      gtk_label_set_attributes (GTK_LABEL (label), attrs);
+      sit_label_set_attributes (SIT_LABEL (label), attrs);
       pango_attr_list_unref (attrs);
     }
 
-  if (!gtk_widget_get_visible (window))
-    gtk_widget_set_visible (window, TRUE);
+  if (!sit_widget_get_visible (window))
+    sit_widget_set_visible (window, TRUE);
   else
-    gtk_window_destroy (GTK_WINDOW (window));
+    sit_window_destroy (SIT_WINDOW (window));
 
   return window;
 }

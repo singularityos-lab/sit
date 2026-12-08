@@ -1,11 +1,11 @@
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <locale.h>
 #include "gdk/gdkeventsprivate.h"
 
 static gboolean
 pop_up (gpointer data)
 {
-  gtk_popover_popup (GTK_POPOVER (data));
+  sit_popover_popup (SIT_POPOVER (data));
 
   return G_SOURCE_REMOVE;
 }
@@ -13,10 +13,10 @@ pop_up (gpointer data)
 static gboolean
 tickle (gpointer data)
 {
-  GtkWidget *label;
+  SitWidget *label;
 
-  label = gtk_widget_get_first_child (GTK_WIDGET (data));
-  gtk_widget_set_valign (label, GTK_ALIGN_START);
+  label = sit_widget_get_first_child (SIT_WIDGET (data));
+  sit_widget_set_valign (label, SIT_ALIGN_START);
 
   return G_SOURCE_REMOVE;
 }
@@ -36,19 +36,19 @@ stop (gpointer data)
 static void
 test_show_popover (void)
 {
-  GtkWidget *window;
-  GtkWidget *button;
-  GtkWidget *popover;
+  SitWidget *window;
+  SitWidget *button;
+  SitWidget *popover;
   gboolean done;
 
-  window = gtk_window_new ();
-  button = gtk_menu_button_new ();
-  popover = gtk_popover_new ();
-  gtk_popover_set_child (GTK_POPOVER (popover), gtk_label_new ("Nu?"));
-  gtk_menu_button_set_popover (GTK_MENU_BUTTON (button), popover);
-  gtk_window_set_child (GTK_WINDOW (window), button);
+  window = sit_window_new ();
+  button = sit_menu_button_new ();
+  popover = sit_popover_new ();
+  sit_popover_set_child (SIT_POPOVER (popover), sit_label_new ("Nu?"));
+  sit_menu_button_set_popover (SIT_MENU_BUTTON (button), popover);
+  sit_window_set_child (SIT_WINDOW (window), button);
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   g_timeout_add (1000, pop_up, popover);
   g_timeout_add (2000, tickle, popover);
@@ -62,7 +62,7 @@ test_show_popover (void)
 int
 main (int argc, char *argv[])
 {
-  gtk_test_init (&argc, &argv);
+  sit_test_init (&argc, &argv);
 
   g_test_add_func ("/popover/show", test_show_popover);
 

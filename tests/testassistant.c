@@ -21,108 +21,108 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-static GtkWidget*
+static SitWidget*
 get_test_page (const char *text)
 {
-  return gtk_label_new (text);
+  return sit_label_new (text);
 }
 
 typedef struct {
-  GtkAssistant *assistant;
-  GtkWidget    *page;
+  SitAssistant *assistant;
+  SitWidget    *page;
 } PageData;
 
 static void
-complete_cb (GtkWidget *check, 
+complete_cb (SitWidget *check, 
 	     gpointer   data)
 {
   PageData *pdata = data;
   gboolean complete;
 
-  complete = gtk_check_button_get_active (GTK_CHECK_BUTTON (check));
+  complete = sit_check_button_get_active (SIT_CHECK_BUTTON (check));
 
-  gtk_assistant_set_page_complete (pdata->assistant,
+  sit_assistant_set_page_complete (pdata->assistant,
 				   pdata->page,
 				   complete);
 }
 	     
-static GtkWidget *
-add_completion_test_page (GtkWidget   *assistant,
+static SitWidget *
+add_completion_test_page (SitWidget   *assistant,
 			  const char *text, 
 			  gboolean     visible,
 			  gboolean     complete)
 {
-  GtkWidget *page;
-  GtkWidget *check;
+  SitWidget *page;
+  SitWidget *check;
   PageData *pdata;
 
-  page = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-  check = gtk_check_button_new_with_label ("Complete");
+  page = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+  check = sit_check_button_new_with_label ("Complete");
 
-  gtk_box_append (GTK_BOX (page), gtk_label_new (text));
-  gtk_box_append (GTK_BOX (page), check);
+  sit_box_append (SIT_BOX (page), sit_label_new (text));
+  sit_box_append (SIT_BOX (page), check);
   
-  gtk_check_button_set_active (GTK_CHECK_BUTTON (check), complete);
+  sit_check_button_set_active (SIT_CHECK_BUTTON (check), complete);
 
   pdata = g_new (PageData, 1);
-  pdata->assistant = GTK_ASSISTANT (assistant);
+  pdata->assistant = SIT_ASSISTANT (assistant);
   pdata->page = page;
   g_signal_connect (G_OBJECT (check), "toggled", 
 		    G_CALLBACK (complete_cb), pdata);
 
 
-  gtk_widget_set_visible (page, visible);
+  sit_widget_set_visible (page, visible);
 
-  gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-  gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, text);
-  gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, complete);
+  sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+  sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, text);
+  sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, complete);
 
   return page;
 }
 
 static void
-cancel_callback (GtkWidget *widget)
+cancel_callback (SitWidget *widget)
 {
   g_print ("cancel\n");
 
-  gtk_widget_hide (widget);
+  sit_widget_hide (widget);
 }
 
 static void
-close_callback (GtkWidget *widget)
+close_callback (SitWidget *widget)
 {
   g_print ("close\n");
 
-  gtk_widget_hide (widget);
+  sit_widget_hide (widget);
 }
 
 static void
-apply_callback (GtkWidget *widget)
+apply_callback (SitWidget *widget)
 {
   g_print ("apply\n");
 }
 
 static gboolean
-progress_timeout (GtkWidget *assistant)
+progress_timeout (SitWidget *assistant)
 {
-  GtkWidget *progress;
+  SitWidget *progress;
   int current_page;
   double value;
 
-  current_page = gtk_assistant_get_current_page (GTK_ASSISTANT (assistant));
-  progress = gtk_assistant_get_nth_page (GTK_ASSISTANT (assistant), current_page);
+  current_page = sit_assistant_get_current_page (SIT_ASSISTANT (assistant));
+  progress = sit_assistant_get_nth_page (SIT_ASSISTANT (assistant), current_page);
 
-  value  = gtk_progress_bar_get_fraction (GTK_PROGRESS_BAR (progress));
+  value  = sit_progress_bar_get_fraction (SIT_PROGRESS_BAR (progress));
   value += 0.1;
-  gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR (progress), value);
+  sit_progress_bar_set_fraction (SIT_PROGRESS_BAR (progress), value);
 
   if (value >= 1.0)
     {
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), progress, TRUE);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), progress, TRUE);
       return FALSE;
     }
 
@@ -130,31 +130,31 @@ progress_timeout (GtkWidget *assistant)
 }
 
 static void
-prepare_callback (GtkWidget *widget, GtkWidget *page)
+prepare_callback (SitWidget *widget, SitWidget *page)
 {
-  if (GTK_IS_LABEL (page))
-    g_print ("prepare: %s\n", gtk_label_get_text (GTK_LABEL (page)));
-  else if (gtk_assistant_get_page_type (GTK_ASSISTANT (widget), page) == GTK_ASSISTANT_PAGE_PROGRESS)
+  if (SIT_IS_LABEL (page))
+    g_print ("prepare: %s\n", sit_label_get_text (SIT_LABEL (page)));
+  else if (sit_assistant_get_page_type (SIT_ASSISTANT (widget), page) == SIT_ASSISTANT_PAGE_PROGRESS)
     {
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (widget), page, FALSE);
-      gtk_progress_bar_set_fraction (GTK_PROGRESS_BAR (page), 0.0);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (widget), page, FALSE);
+      sit_progress_bar_set_fraction (SIT_PROGRESS_BAR (page), 0.0);
       g_timeout_add (300, (GSourceFunc) progress_timeout, widget);
     }
   else
-    g_print ("prepare: %d\n", gtk_assistant_get_current_page (GTK_ASSISTANT (widget)));
+    g_print ("prepare: %d\n", sit_assistant_get_current_page (SIT_ASSISTANT (widget)));
 }
 
 static void
-create_simple_assistant (GtkWidget *widget)
+create_simple_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page;
+      SitWidget *page;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
       g_signal_connect (G_OBJECT (assistant), "cancel",
 			G_CALLBACK (cancel_callback), NULL);
@@ -166,37 +166,37 @@ create_simple_assistant (GtkWidget *widget)
 			G_CALLBACK (prepare_callback), NULL);
 
       page = get_test_page ("Page 1");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 1");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 1");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 2");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 2");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 2");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_window_present (GTK_WINDOW (assistant));
+  if (!sit_widget_get_visible (assistant))
+    sit_window_present (SIT_WINDOW (assistant));
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
 
 static void
-create_anonymous_assistant (GtkWidget *widget)
+create_anonymous_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page;
+      SitWidget *page;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
       g_signal_connect (G_OBJECT (assistant), "cancel",
 			G_CALLBACK (cancel_callback), NULL);
@@ -208,48 +208,48 @@ create_anonymous_assistant (GtkWidget *widget)
 			G_CALLBACK (prepare_callback), NULL);
 
       page = get_test_page ("Page 1");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 2");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
 
 static void
-visible_cb (GtkWidget *check, 
+visible_cb (SitWidget *check, 
 	    gpointer   data)
 {
-  GtkWidget *page = data;
+  SitWidget *page = data;
   gboolean visible;
 
-  visible = gtk_check_button_get_active (GTK_CHECK_BUTTON (check));
+  visible = sit_check_button_get_active (SIT_CHECK_BUTTON (check));
 
   g_object_set (G_OBJECT (page), "visible", visible, NULL);
 }
 
 static void
-create_generous_assistant (GtkWidget *widget)
+create_generous_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page, *next, *check;
+      SitWidget *page, *next, *check;
       PageData  *pdata;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
       g_signal_connect (G_OBJECT (assistant), "cancel",
 			G_CALLBACK (cancel_callback), NULL);
@@ -261,58 +261,58 @@ create_generous_assistant (GtkWidget *widget)
 			G_CALLBACK (prepare_callback), NULL);
 
       page = get_test_page ("Introduction");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Introduction");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_INTRO);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Introduction");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_INTRO);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = add_completion_test_page (assistant, "Content", TRUE, FALSE);
       next = add_completion_test_page (assistant, "More Content", TRUE, TRUE);
 
-      check = gtk_check_button_new_with_label ("Next page visible");
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (check), TRUE);
+      check = sit_check_button_new_with_label ("Next page visible");
+      sit_check_button_set_active (SIT_CHECK_BUTTON (check), TRUE);
       g_signal_connect (G_OBJECT (check), "toggled", 
                         G_CALLBACK (visible_cb), next);
-      gtk_box_append (GTK_BOX (page), check);
+      sit_box_append (SIT_BOX (page), check);
       
       add_completion_test_page (assistant, "Even More Content", TRUE, TRUE);
 
       page = get_test_page ("Confirmation");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Confirmation");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Confirmation");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
-      page = gtk_progress_bar_new ();
-      gtk_widget_set_halign (page, GTK_ALIGN_FILL);
-      gtk_widget_set_valign (page, GTK_ALIGN_CENTER);
-      gtk_widget_set_margin_start (page, 20);
-      gtk_widget_set_margin_end (page, 20);
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Progress");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_PROGRESS);
+      page = sit_progress_bar_new ();
+      sit_widget_set_halign (page, SIT_ALIGN_FILL);
+      sit_widget_set_valign (page, SIT_ALIGN_CENTER);
+      sit_widget_set_margin_start (page, 20);
+      sit_widget_set_margin_end (page, 20);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Progress");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_PROGRESS);
 
-      page = gtk_check_button_new_with_label ("Summary complete");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Summary");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_SUMMARY);
+      page = sit_check_button_new_with_label ("Summary complete");
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Summary");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_SUMMARY);
 
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (page),
-                                   gtk_assistant_get_page_complete (GTK_ASSISTANT (assistant),
+      sit_check_button_set_active (SIT_CHECK_BUTTON (page),
+                                   sit_assistant_get_page_complete (SIT_ASSISTANT (assistant),
                                                                     page));
 
       pdata = g_new (PageData, 1);
-      pdata->assistant = GTK_ASSISTANT (assistant);
+      pdata->assistant = SIT_ASSISTANT (assistant);
       pdata->page = page;
       g_signal_connect (page, "toggled",
                       G_CALLBACK (complete_cb), pdata);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
@@ -320,7 +320,7 @@ create_generous_assistant (GtkWidget *widget)
 static char selected_branch = 'A';
 
 static void
-select_branch (GtkWidget *widget, char branch)
+select_branch (SitWidget *widget, char branch)
 {
   selected_branch = branch;
 }
@@ -344,16 +344,16 @@ nonlinear_assistant_forward_page (int current_page, gpointer data)
 }
 
 static void
-create_nonlinear_assistant (GtkWidget *widget)
+create_nonlinear_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page, *button, *group;
+      SitWidget *page, *button, *group;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
       g_signal_connect (G_OBJECT (assistant), "cancel",
 			G_CALLBACK (cancel_callback), NULL);
@@ -364,49 +364,49 @@ create_nonlinear_assistant (GtkWidget *widget)
       g_signal_connect (G_OBJECT (assistant), "prepare",
 			G_CALLBACK (prepare_callback), NULL);
 
-      gtk_assistant_set_forward_page_func (GTK_ASSISTANT (assistant),
+      sit_assistant_set_forward_page_func (SIT_ASSISTANT (assistant),
 					   nonlinear_assistant_forward_page,
 					   NULL, NULL);
 
-      page = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
+      page = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
 
-      button = gtk_check_button_new_with_label ("branch A");
-      gtk_box_append (GTK_BOX (page), button);
+      button = sit_check_button_new_with_label ("branch A");
+      sit_box_append (SIT_BOX (page), button);
       g_signal_connect (G_OBJECT (button), "toggled", G_CALLBACK (select_branch), GINT_TO_POINTER ('A'));
-      gtk_check_button_set_active (GTK_CHECK_BUTTON (button), TRUE);
+      sit_check_button_set_active (SIT_CHECK_BUTTON (button), TRUE);
       group = button;
 
-      button = gtk_check_button_new_with_label ("branch B");
-      gtk_check_button_set_group (GTK_CHECK_BUTTON (button), GTK_CHECK_BUTTON (group));
-      gtk_box_append (GTK_BOX (page), button);
+      button = sit_check_button_new_with_label ("branch B");
+      sit_check_button_set_group (SIT_CHECK_BUTTON (button), SIT_CHECK_BUTTON (group));
+      sit_box_append (SIT_BOX (page), button);
       g_signal_connect (G_OBJECT (button), "toggled", G_CALLBACK (select_branch), GINT_TO_POINTER ('B'));
 
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 1");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 1");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 2A");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 2");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 2");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 2B");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 2");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 2");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Confirmation");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Confirmation");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Confirmation");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
@@ -424,13 +424,13 @@ looping_assistant_forward_page (int current_page, gpointer data)
       return 3;
     case 3:
       {
-	GtkAssistant *assistant;
-	GtkWidget *page;
+	SitAssistant *assistant;
+	SitWidget *page;
 
-	assistant = (GtkAssistant*) data;
-	page = gtk_assistant_get_nth_page (assistant, current_page);
+	assistant = (SitAssistant*) data;
+	page = sit_assistant_get_nth_page (assistant, current_page);
 
-	if (gtk_check_button_get_active (GTK_CHECK_BUTTON (page)))
+	if (sit_check_button_get_active (SIT_CHECK_BUTTON (page)))
 	  return 0;
 	else
 	  return 4;
@@ -442,16 +442,16 @@ looping_assistant_forward_page (int current_page, gpointer data)
 }
 
 static void
-create_looping_assistant (GtkWidget *widget)
+create_looping_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page;
+      SitWidget *page;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
       g_signal_connect (G_OBJECT (assistant), "cancel",
 			G_CALLBACK (cancel_callback), NULL);
@@ -462,72 +462,72 @@ create_looping_assistant (GtkWidget *widget)
       g_signal_connect (G_OBJECT (assistant), "prepare",
 			G_CALLBACK (prepare_callback), NULL);
 
-      gtk_assistant_set_forward_page_func (GTK_ASSISTANT (assistant),
+      sit_assistant_set_forward_page_func (SIT_ASSISTANT (assistant),
 					   looping_assistant_forward_page,
 					   assistant, NULL);
 
       page = get_test_page ("Introduction");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Introduction");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_INTRO);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Introduction");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_INTRO);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Content");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Content");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Content");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("More content");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "More content");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "More content");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
-      page = gtk_check_button_new_with_label ("Loop?");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Loop?");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      page = sit_check_button_new_with_label ("Loop?");
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Loop?");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
       
       page = get_test_page ("Confirmation");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Confirmation");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Confirmation");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
 
 static void
-toggle_invisible (GtkButton *button, GtkAssistant *assistant)
+toggle_invisible (SitButton *button, SitAssistant *assistant)
 {
-  GtkWidget *page;
+  SitWidget *page;
 
-  page = gtk_assistant_get_nth_page (assistant, 1);
+  page = sit_assistant_get_nth_page (assistant, 1);
 
-  gtk_widget_set_visible (page, !gtk_widget_get_visible (page));
+  sit_widget_set_visible (page, !sit_widget_get_visible (page));
 }
 
 static void
-create_full_featured_assistant (GtkWidget *widget)
+create_full_featured_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page, *button;
+      SitWidget *page, *button;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
-      button = gtk_button_new_with_label ("_Stop");
-      gtk_button_set_use_underline (GTK_BUTTON (button), TRUE);
-      gtk_assistant_add_action_widget (GTK_ASSISTANT (assistant), button);
+      button = sit_button_new_with_label ("_Stop");
+      sit_button_set_use_underline (SIT_BUTTON (button), TRUE);
+      sit_assistant_add_action_widget (SIT_ASSISTANT (assistant), button);
       g_signal_connect (button, "clicked",
                         G_CALLBACK (toggle_invisible), assistant);
 
@@ -541,53 +541,53 @@ create_full_featured_assistant (GtkWidget *widget)
 			G_CALLBACK (prepare_callback), NULL);
 
       page = get_test_page ("Page 1");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 1");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 1");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Invisible page");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 2");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 2");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
-      page = gtk_file_chooser_widget_new (GTK_FILE_CHOOSER_ACTION_OPEN);
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Filechooser");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      page = sit_file_chooser_widget_new (SIT_FILE_CHOOSER_ACTION_OPEN);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Filechooser");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 3");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 3");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_CONFIRM);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 3");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_CONFIRM);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
 
 static void
-flip_pages (GtkButton *button, GtkAssistant *assistant)
+flip_pages (SitButton *button, SitAssistant *assistant)
 {
-  GtkWidget *page;
+  SitWidget *page;
   char *title;
 
-  page = gtk_assistant_get_nth_page (assistant, 1);
+  page = sit_assistant_get_nth_page (assistant, 1);
 
   g_object_ref (page);
 
-  title = g_strdup (gtk_assistant_get_page_title (assistant, page));
+  title = g_strdup (sit_assistant_get_page_title (assistant, page));
 
-  gtk_assistant_remove_page (assistant, 1);
-  gtk_assistant_insert_page (assistant, page, 2);
+  sit_assistant_remove_page (assistant, 1);
+  sit_assistant_insert_page (assistant, page, 2);
 
-  gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, title);
-  gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+  sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, title);
+  sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
   g_object_unref (page);
   g_free (title);
@@ -595,20 +595,20 @@ flip_pages (GtkButton *button, GtkAssistant *assistant)
 
 
 static void
-create_page_flipping_assistant (GtkWidget *widget)
+create_page_flipping_assistant (SitWidget *widget)
 {
-  static GtkWidget *assistant = NULL;
+  static SitWidget *assistant = NULL;
 
   if (!assistant)
     {
-      GtkWidget *page, *button;
+      SitWidget *page, *button;
 
-      assistant = gtk_assistant_new ();
-      gtk_window_set_default_size (GTK_WINDOW (assistant), 400, 300);
+      assistant = sit_assistant_new ();
+      sit_window_set_default_size (SIT_WINDOW (assistant), 400, 300);
 
-      button = gtk_button_new_with_label ("_Flip");
-      gtk_button_set_use_underline (GTK_BUTTON (button), TRUE);
-      gtk_assistant_add_action_widget (GTK_ASSISTANT (assistant), button);
+      button = sit_button_new_with_label ("_Flip");
+      sit_button_set_use_underline (SIT_BUTTON (button), TRUE);
+      sit_assistant_add_action_widget (SIT_ASSISTANT (assistant), button);
       g_signal_connect (button, "clicked",
                         G_CALLBACK (flip_pages), assistant);
 
@@ -622,41 +622,41 @@ create_page_flipping_assistant (GtkWidget *widget)
 			G_CALLBACK (prepare_callback), NULL);
 
       page = get_test_page ("Page 1");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 1");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 1");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
-      page = gtk_box_new (GTK_ORIENTATION_VERTICAL, 0);
-      gtk_box_append (GTK_BOX (page),
+      page = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
+      sit_box_append (SIT_BOX (page),
                           get_test_page ("Page 2"));
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 2");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 2");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Page 3");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Page 3");
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Page 3");
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
 
       page = get_test_page ("Summary");
-      gtk_assistant_append_page (GTK_ASSISTANT (assistant), page);
-      gtk_assistant_set_page_title (GTK_ASSISTANT (assistant), page, "Summary");
-      gtk_assistant_set_page_type  (GTK_ASSISTANT (assistant), page, GTK_ASSISTANT_PAGE_SUMMARY);
-      gtk_assistant_set_page_complete (GTK_ASSISTANT (assistant), page, TRUE);
+      sit_assistant_append_page (SIT_ASSISTANT (assistant), page);
+      sit_assistant_set_page_title (SIT_ASSISTANT (assistant), page, "Summary");
+      sit_assistant_set_page_type  (SIT_ASSISTANT (assistant), page, SIT_ASSISTANT_PAGE_SUMMARY);
+      sit_assistant_set_page_complete (SIT_ASSISTANT (assistant), page, TRUE);
     }
 
-  if (!gtk_widget_get_visible (assistant))
-    gtk_widget_show (assistant);
+  if (!sit_widget_get_visible (assistant))
+    sit_widget_show (assistant);
   else
     {
-      gtk_window_destroy (GTK_WINDOW (assistant));
+      sit_window_destroy (SIT_WINDOW (assistant));
       assistant = NULL;
     }
 }
 
 struct {
   const char *text;
-  void  (*func) (GtkWidget *widget);
+  void  (*func) (SitWidget *widget);
 } buttons[] =
   {
     { "simple assistant",        create_simple_assistant },
@@ -669,7 +669,7 @@ struct {
   };
 
 static void
-quit_cb (GtkWidget *widget,
+quit_cb (SitWidget *widget,
          gpointer   data)
 {
   gboolean *done = data;
@@ -682,35 +682,35 @@ quit_cb (GtkWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GtkWidget *window, *box, *button;
+  SitWidget *window, *box, *button;
   int i;
   gboolean done = FALSE;
 
-  gtk_init ();
+  sit_init ();
 
   if (g_getenv ("RTL"))
-    gtk_widget_set_default_direction (GTK_TEXT_DIR_RTL);
+    sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
 
-  window = gtk_window_new ();
-  gtk_window_set_hide_on_close (GTK_WINDOW (window), TRUE);
+  window = sit_window_new ();
+  sit_window_set_hide_on_close (SIT_WINDOW (window), TRUE);
 
   g_signal_connect (G_OBJECT (window), "destroy", G_CALLBACK (quit_cb), &done);
 
-  box = gtk_box_new (GTK_ORIENTATION_VERTICAL, 6);
-  gtk_window_set_child (GTK_WINDOW (window), box);
+  box = sit_box_new (SIT_ORIENTATION_VERTICAL, 6);
+  sit_window_set_child (SIT_WINDOW (window), box);
 
   for (i = 0; i < G_N_ELEMENTS (buttons); i++)
     {
-      button = gtk_button_new_with_label (buttons[i].text);
+      button = sit_button_new_with_label (buttons[i].text);
 
       if (buttons[i].func)
 	g_signal_connect (G_OBJECT (button), "clicked",
 			  G_CALLBACK (buttons[i].func), NULL);
 
-      gtk_box_append (GTK_BOX (box), button);
+      sit_box_append (SIT_BOX (box), button);
     }
 
-  gtk_window_present (GTK_WINDOW (window));
+  sit_window_present (SIT_WINDOW (window));
 
   while (!done)
     g_main_context_iteration (NULL, TRUE);
