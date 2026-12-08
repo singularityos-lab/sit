@@ -7,8 +7,6 @@ extern c fn nativeMalloc0(size usize) *u8 as g_malloc0
 
 extern c fn nativeFree(pointer *void) void as g_free
 
-extern c fn nativeLength(pointer *const u8) usize as strlen
-
 extern c fn nativeErrorFree(error *void) void as g_error_free
 
 extern c fn nativeIteration(
@@ -81,6 +79,20 @@ fn NewCTextOrNull(value String) CText {
     }
 }
 
+// Counts the bytes before the terminating NUL.
+//
+// SAFETY: the pointer must be a valid NUL-terminated string.
+fn terminatedLength(pointer *const u8) usize {
+    var length usize = 0
+    // SAFETY: every byte up to the terminator belongs to the string.
+    unsafe {
+        while *(pointer + length) != 0 {
+            length += 1
+        }
+    }
+    length
+}
+
 // Copies a NUL-terminated native string; null gives an empty String.
 //
 // SAFETY: the pointer must be null or a valid NUL-terminated string.
@@ -88,7 +100,7 @@ fn TextFromPointer(pointer *const u8) String {
     if isNull(pointer) return ""
     // SAFETY: the caller passes a valid NUL-terminated string.
     unsafe {
-        const length = u64.From(nativeLength(pointer))
+        const length = u64.From(terminatedLength(pointer))
         const copied = bytes.CopyFromRaw(pointer, length) else {
             return ""
         }

@@ -1,0 +1,18 @@
+package sit.glib
+
+test "native text keeps every byte before the terminator" {
+    const native = NewCText("héllo, wörld")
+    expect(TextFromPointer(native.Pointer()) == "héllo, wörld")
+}
+
+test "an empty native text gives an empty string" {
+    const native = NewCText("")
+    expect(TextFromPointer(native.Pointer()) == "")
+}
+
+test "a null pointer gives an empty string" {
+    // SAFETY: a null pointer is a valid argument and is never read.
+    unsafe {
+        expect(TextFromPointer(null<*const u8>()) == "")
+    }
+}
