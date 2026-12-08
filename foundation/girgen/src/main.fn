@@ -87,17 +87,30 @@ fn emitPackage(
 
 fn importsFor(world universe, home String, body String) String {
     var lines = texts.NewList()
+    var last = ""
+    while true {
+        const next = nextImport(world, home, body, last)
+        if next == "" break
+        lines.Append("import sit." + next)
+        last = next
+    }
+    if lines.Len() == 0 return ""
+    "\n" + texts.Join(lines, "\n") + "\n"
+}
+
+fn nextImport(world universe, home String, body String, after String) String {
+    var best = ""
     var index = 0
     while index < world.packages.Len() {
         const name = world.packages.At(index)
         index += 1
-        if name == home continue
-        if text.Contains(body, name + ".") {
-            lines.Append("import sit." + name)
+        if name == home || !text.Contains(body, name + ".") continue
+        if after != "" && text.Compare(name, after) <= 0 continue
+        if best == "" || text.Compare(name, best) < 0 {
+            best = name
         }
     }
-    if lines.Len() == 0 return ""
-    "\n" + texts.Join(lines, "\n") + "\n"
+    best
 }
 
 fn emitTypes(&out output, world universe, home String) void {
