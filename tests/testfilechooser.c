@@ -27,13 +27,6 @@
 #endif
 #include <sit/sit.h>
 
-#ifdef G_OS_WIN32
-#  include <io.h>
-#  define localtime_r(t,b) *(b) = *localtime (t)
-#  ifndef S_ISREG
-#    define S_ISREG(m) ((m) & _S_IFREG)
-#  endif
-#endif
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 

@@ -27,19 +27,7 @@
 #include "sitprivate.h"
 #include <glib/gi18n-lib.h>
 
-#ifdef G_OS_WIN32
-#include "sitshowwin32.h"
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-#include "sitnative.h"
-
-#include "android/gdkandroidcontentfile.h"
-#include "android/gdkandroidtoplevel.h"
-
-#include "android/gdkandroidinit-private.h"
-#include "android/gdkandroidutils-private.h"
-#endif // GDK_WINDOWING_ANDROID
 
 /**
  * SitFileLauncher:
@@ -354,7 +342,6 @@ sit_file_launcher_set_writable (SitFileLauncher *self,
 /* }}} */
 /* {{{ Async implementation */
 
-#ifndef GDK_WINDOWING_ANDROID
 static void
 open_done (GObject      *source,
            GAsyncResult *result,
@@ -363,11 +350,7 @@ open_done (GObject      *source,
   GTask *task = G_TASK (data);
   GError *error = NULL;
 
-#ifndef G_OS_WIN32
   if (!sit_openuri_portal_open_finish (result, &error))
-#else
-  if (!sit_open_containing_folder_win32_finish (result, &error))
-#endif
     g_task_return_error (task, error);
   else
     g_task_return_boolean (task, TRUE);
@@ -375,7 +358,6 @@ open_done (GObject      *source,
   g_object_unref (task);
 }
 
-#ifndef G_OS_WIN32
 static void
 show_item_done (GObject      *source,
                 GAsyncResult *result,
@@ -443,7 +425,6 @@ show_item (SitWindow    *parent,
                           show_item_done,
                           task);
 }
-#endif /* G_OS_WIN32 */
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 static void
@@ -455,11 +436,7 @@ show_uri_done (GObject      *source,
   GTask *task = G_TASK (data);
   GError *error = NULL;
 
-#ifndef G_OS_WIN32
   if (!sit_show_uri_full_finish (parent, result, &error))
-#else
-  if (!sit_show_uri_win32_finish (parent, result, &error))
-#endif
     {
       if (g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
         g_task_return_new_error (task, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_CANCELLED, "Cancelled by user");
@@ -473,63 +450,7 @@ show_uri_done (GObject      *source,
   g_object_unref (task);
 }
 G_GNUC_END_IGNORE_DEPRECATIONS
-#endif // not GDK_WINDOWING_ANDROID
 
-#ifdef GDK_WINDOWING_ANDROID
-static gboolean
-sit_show_file_android (GFile               *file,
-                       GdkAndroidToplevel  *toplevel,
-                       gboolean             writable,
-                       gboolean             always_ask,
-                       GError             **error)
-{
-  JNIEnv *env = gdk_android_get_env ();
-
-  (*env)->PushLocalFrame (env, 7);
-
-  jobject uri;
-  if (GDK_IS_ANDROID_CONTENT_FILE (file))
-    uri = gdk_android_content_file_get_uri_object ((GdkAndroidContentFile *)file);
-  else
-    {
-      gchar *curi = g_file_get_uri (file);
-      uri = (*env)->CallStaticObjectMethod (env, gdk_android_get_java_cache ()->a_uri.klass,
-                                            gdk_android_get_java_cache ()->a_uri.parse,
-                                            gdk_android_utf8_to_java (uri));
-      g_free (curi);
-      if (gdk_android_check_exception (error))
-        {
-          (*env)->PopLocalFrame (env, NULL);
-          return FALSE;
-        }
-    }
-
-  jobject intent = (*env)->NewObject (env, gdk_android_get_java_cache ()->a_intent.klass,
-                                      gdk_android_get_java_cache ()->a_intent.constructor_action,
-                                      writable ?
-                                        gdk_android_get_java_cache ()->a_intent.action_edit :
-                                        gdk_android_get_java_cache ()->a_intent.action_view);
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.set_data_norm,
-                            uri);
-
-  jint flags = gdk_android_get_java_cache ()->a_intent.flag_grant_read_perm;
-  if (writable)
-    flags |= gdk_android_get_java_cache ()->a_intent.flag_grant_write_perm;
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.add_flags,
-                            flags);
-
-  if (always_ask)
-    intent = (*env)->CallStaticObjectMethod (env, gdk_android_get_java_cache ()->a_intent.klass,
-                                             gdk_android_get_java_cache ()->a_intent.create_chooser,
-                                             intent, NULL);
-
-  gboolean launched = gdk_android_toplevel_launch_activity (toplevel, intent, error);
-  (*env)->PopLocalFrame (env, NULL);
-  return launched;
-}
-#endif // GDK_WINDOWING_ANDROID
  /* }}} */
 /* {{{ Async API */
 
@@ -556,9 +477,7 @@ sit_file_launcher_launch (SitFileLauncher     *self,
                           gpointer             user_data)
 {
   GTask *task;
-#if !defined (G_OS_WIN32) && !defined (GDK_WINDOWING_ANDROID)
   GdkDisplay *display;
-#endif
 
   g_return_if_fail (SIT_IS_FILE_LAUNCHER (self));
 
@@ -575,19 +494,6 @@ sit_file_launcher_launch (SitFileLauncher     *self,
       return;
     }
 
-#if defined (G_OS_WIN32)
-  char *path = g_file_get_path (self->file);
-  sit_show_uri_win32 (parent, path, self->always_ask, cancellable, show_uri_done, task);
-  g_free (path);
-#elif defined (GDK_WINDOWING_ANDROID)
-  GError *err = NULL;
-  GdkAndroidToplevel* toplevel = GDK_ANDROID_TOPLEVEL (sit_native_get_surface (SIT_NATIVE (parent)));
-  if (sit_show_file_android (self->file, toplevel, self->writable, self->always_ask, &err))
-    g_task_return_boolean (task, TRUE);
-  else
-    g_task_return_error (task, err);
-  g_object_unref (task);
-#else
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
@@ -615,7 +521,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
       g_free (uri);
     }
-#endif
 }
 
 /**
@@ -692,15 +597,6 @@ sit_file_launcher_open_containing_folder (SitFileLauncher     *self,
       return;
     }
 
-#if defined (G_OS_WIN32)
-  const char *path = g_file_peek_path (self->file);
-  sit_open_containing_folder_win32 (path, cancellable, open_done, task);
-#elif defined (GDK_WINDOWING_ANDROID)
-  g_task_return_new_error (task,
-                           SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_FAILED,
-                           "Operation not supported");
-  g_object_unref (task);
-#else
   if (sit_openuri_portal_is_available ())
     {
       SitOpenuriFlags flags = 0;
@@ -715,7 +611,6 @@ sit_file_launcher_open_containing_folder (SitFileLauncher     *self,
 
       g_free (uri);
     }
-#endif
 }
 
 /**

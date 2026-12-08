@@ -33,9 +33,7 @@
 #include "sitprintoperation.h"  /* for SitPrintError */
 
 /* _sit_load_custom_papers() only on Unix so far  */
-#ifdef G_OS_UNIX
 #include "sitcustompaperunixdialog.h"
-#endif
 
 #include "paper_names_offsets.c"
 
@@ -581,7 +579,6 @@ sit_paper_size_get_paper_sizes (gboolean include_custom)
   GList *list = NULL;
   guint i;
 /* _sit_load_custom_papers() only on Unix so far  */
-#ifdef G_OS_UNIX
   if (include_custom)
     {
       GList *page_setups, *l;
@@ -598,7 +595,6 @@ sit_paper_size_get_paper_sizes (gboolean include_custom)
 
       g_list_free_full (page_setups, g_object_unref);
     }
-#endif
   for (i = 0; i < G_N_ELEMENTS (standard_names_offsets); ++i)
     {
        SitPaperSize *size;
@@ -784,9 +780,7 @@ sit_paper_size_get_default (void)
   }
 #endif
 
-#ifdef G_OS_WIN32
-  freeme = locale = g_win32_getlocale ();
-#elif defined(LC_PAPER)
+#if   defined(LC_PAPER)
   locale = setlocale(LC_PAPER, NULL);
 #else
   locale = setlocale(LC_MESSAGES, NULL);

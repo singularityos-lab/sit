@@ -89,9 +89,6 @@
 
 #include <glib/gi18n-lib.h>
 
-#ifdef GDK_WINDOWING_WIN32
-# include "gdk/win32/gdkwin32.h"
-#endif
 
 #include <epoxy/gl.h>
 #ifdef HAVE_EGL
@@ -2215,10 +2212,6 @@ gdk_gl_context_use_es_bgra (GdkGLContext *context)
   if (!gdk_gl_context_get_use_es (context))
     return FALSE;
 
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_WIN32_IS_GL_CONTEXT (context))
-    return TRUE;
-#endif
 
   return FALSE;
 }

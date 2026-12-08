@@ -1,14 +1,4 @@
-sit_tests_export_dynamic_ldflag = []
-
-if cc.get_id() != 'msvc'
-  if os_darwin
-    sit_tests_export_dynamic_ldflag = ['-Wl,-export_dynamic']
-  elif os_win32
-    sit_tests_export_dynamic_ldflag = ['-Wl,--export-all-symbols']
-  else
-    sit_tests_export_dynamic_ldflag = ['-Wl,--export-dynamic']
-  endif
-endif
+sit_tests_export_dynamic_ldflag = ['-Wl,--export-dynamic']
 
 # Available keys for each test:
 #

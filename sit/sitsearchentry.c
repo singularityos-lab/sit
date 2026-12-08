@@ -673,16 +673,6 @@ sit_search_entry_class_init (SitSearchEntryClass *klass)
                   NULL,
                   G_TYPE_NONE, 0);
 
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_g, GDK_META_MASK,
-                                       "next-match",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_g, GDK_SHIFT_MASK | GDK_META_MASK,
-                                       "previous-match",
-                                       NULL);
-#else
   sit_widget_class_add_binding_signal (widget_class,
                                        GDK_KEY_g, GDK_CONTROL_MASK,
                                        "next-match",
@@ -691,7 +681,6 @@ sit_search_entry_class_init (SitSearchEntryClass *klass)
                                        GDK_KEY_g, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
                                        "previous-match",
                                        NULL);
-#endif
 
   sit_widget_class_add_binding_signal (widget_class,
                                        GDK_KEY_Escape, 0,

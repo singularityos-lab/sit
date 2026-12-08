@@ -1,9 +1,7 @@
 #include <sit/sit.h>
 #include "sit/sitprivate.h"
 
-#if !defined(G_OS_WIN32) && !defined(G_WITH_CYGWIN)
 #define DO_ESCAPE 1
-#endif
 
 typedef struct {
   const char *pat;

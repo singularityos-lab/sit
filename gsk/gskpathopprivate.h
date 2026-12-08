@@ -56,8 +56,6 @@ typedef union
    * try harder. */
 #ifdef __GNUC__
   __attribute__((aligned(8))) guint64 really_aligned;
-#elif defined(_MSC_VER)
-  __declspec(align(8)) guint64 really_aligned;
 #endif
 } GskAlignedPoint;
 

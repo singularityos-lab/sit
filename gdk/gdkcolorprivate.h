@@ -57,12 +57,10 @@ G_STATIC_ASSERT (G_STRUCT_OFFSET (GdkColor, a) == G_STRUCT_OFFSET (GdkColor, alp
  * this may well not be a defect at all.
  * https://open-std.org/JTC1/SC22/WG14/www/docs/n2396.htm#dr_496
  */
-#ifndef _MSC_VER
 G_STATIC_ASSERT (G_STRUCT_OFFSET (GdkColor, r) == G_STRUCT_OFFSET (GdkColor, values[0]));
 G_STATIC_ASSERT (G_STRUCT_OFFSET (GdkColor, g) == G_STRUCT_OFFSET (GdkColor, values[1]));
 G_STATIC_ASSERT (G_STRUCT_OFFSET (GdkColor, b) == G_STRUCT_OFFSET (GdkColor, values[2]));
 G_STATIC_ASSERT (G_STRUCT_OFFSET (GdkColor, a) == G_STRUCT_OFFSET (GdkColor, values[3]));
-#endif
 
 #define GDK_COLOR_SRGB(r,g,b,a) (GdkColor) { \
   .color_state = GDK_COLOR_STATE_SRGB, \

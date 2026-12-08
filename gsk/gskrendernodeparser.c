@@ -85,11 +85,6 @@
 #include "sit/css/sitcssserializerprivate.h"
 #include "sit/sitpopcountprivate.h"
 
-#ifdef GDK_WINDOWING_WIN32
-#include "gdk/win32/gdkd3d12texturebuilder.h"
-#include "gdk/win32/gdkd3d12textureprivate.h"
-#include "gdk/win32/gdkd3d12utilsprivate.h"
-#endif
 
 #ifdef CAIRO_HAS_SCRIPT_SURFACE
 #include <cairo-script.h>
@@ -937,15 +932,6 @@ parse_dxgi_format (SitCssParser *parser,
   return TRUE;
 }
 
-#ifdef GDK_WINDOWING_WIN32
-static void
-destroy_d3d12_resource (gpointer data)
-{
-  ID3D12Resource *resource = data;
-
-  ID3D12Resource_Release (resource);
-}
-#endif
 
 static GdkTexture *
 parse_d3d12_texture (SitCssParser *parser,
@@ -961,10 +947,6 @@ parse_d3d12_texture (SitCssParser *parser,
   gboolean premultiplied = FALSE;
   GdkColorState *color_state = NULL;
   GdkMemoryLayout layout;
-#ifdef GDK_WINDOWING_WIN32
-  ID3D12Resource *resource;
-  GdkD3D12TextureBuilder *builder;
-#endif
   const Declaration declarations[] = {
     { "data", parse_texture_data, clear_bytes, &bytes },
     { "width", parse_unsigned, NULL, &width },
@@ -1052,45 +1034,11 @@ parse_d3d12_texture (SitCssParser *parser,
   if (color_state == NULL)
     color_state = gdk_color_state_ref (gdk_color_state_get_srgb ());
 
-#ifdef GDK_WINDOWING_WIN32
-  resource = gdk_d3d12_resource_new_from_bytes (g_bytes_get_data (bytes, NULL),
-                                                &layout,
-                                                &error);
-  if (resource == NULL)
-    {
-      sit_css_parser_emit_error (parser,
-                                &start_location,
-                                sit_css_parser_get_end_location (parser),
-                                error);
-      g_bytes_unref (bytes);
-      gdk_color_state_unref (color_state);
-      return FALSE;
-    }
-
-  builder = gdk_d3d12_texture_builder_new();
-  gdk_d3d12_texture_builder_set_resource (builder, resource);
-  gdk_d3d12_texture_builder_set_premultiplied (builder, premultiplied);
-  gdk_d3d12_texture_builder_set_color_state (builder, color_state);
-  texture = gdk_d3d12_texture_builder_build (builder, destroy_d3d12_resource, resource, &error);
-  if (texture)
-    {
-      g_clear_pointer (&bytes, g_bytes_unref);
-      g_clear_pointer (&color_state, gdk_color_state_unref);
-      return texture;
-    }
-
-  sit_css_parser_emit_error (parser,
-                            &start_location,
-                            sit_css_parser_get_end_location (parser),
-                            error);
-  g_clear_error (&error);
-#else
   sit_css_parser_warn (parser,
                        SIT_CSS_PARSER_WARNING_UNIMPLEMENTED,
                        &start_location,
                        sit_css_parser_get_end_location (parser),
                        "No D3D12 support available. Using fallback.");
-#endif
 
   texture = gdk_memory_texture_new_from_layout (bytes, &layout, color_state, NULL, NULL);
   g_bytes_unref (bytes);
@@ -5530,43 +5478,6 @@ append_dmabuf_texture (Printer    *p,
   g_bytes_unref (bytes);
 }
 
-#ifdef GDK_WINDOWING_WIN32
-static void
-append_d3d12_texture (Printer    *p,
-                      GdkTexture *texture)
-{
-  GdkMemoryLayout layout;
-  GBytes *bytes;
-  D3D12_RESOURCE_DESC desc;
-
-  gdk_memory_layout_init (&layout,
-                          gdk_texture_get_format (texture),
-                          gdk_texture_get_width (texture),
-                          gdk_texture_get_height (texture),
-                          gdk_memory_format_alignment (gdk_texture_get_format (texture)));
-
-  bytes = gdk_texture_download_bytes (texture, &layout);
-
-  g_string_append_printf (p->str, "d3d12 {\n");
-  p->indentation_level ++;
-
-  ID3D12Resource_GetDesc (gdk_d3d12_texture_get_resource (GDK_D3D12_TEXTURE (texture)), &desc);
-  append_unsigned_param (p, "format", desc.Format);
-  append_unsigned_param (p, "width", layout.width);
-  append_unsigned_param (p, "height", layout.height);
-  if (gdk_memory_format_alpha (gdk_texture_get_format (texture)) == GDK_MEMORY_ALPHA_STRAIGHT)
-    append_boolean_param (p, "premultiplied", FALSE);
-
-  append_color_state_param (p, "color-state", gdk_texture_get_color_state (texture), GDK_COLOR_STATE_SRGB);
-  append_compressed_bytes_param (p, "data", bytes);
-
-  p->indentation_level --;
-  _indent (p);
-  g_string_append_printf (p->str, "}\n");
-
-  g_bytes_unref (bytes);
-}
-#endif
 
 static void
 append_texture_param (Printer    *p,
@@ -5609,12 +5520,6 @@ append_texture_param (Printer    *p,
     {
       append_dmabuf_texture (p, texture);
     }
-#ifdef GDK_WINDOWING_WIN32
-  else if (GDK_IS_D3D12_TEXTURE (texture))
-    {
-      append_d3d12_texture (p, texture);
-    }
-#endif
   else
     {
       switch (gdk_texture_get_depth (texture))

@@ -52,18 +52,7 @@
 #include <epoxy/egl.h>
 #endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#include "gdkglcontextprivate.h"
-#include <epoxy/wgl.h>
-#ifdef GDK_WIN32_ENABLE_EGL
-#include <epoxy/egl.h>
-#endif
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacos.h"
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkwayland.h"
@@ -297,16 +286,6 @@ get_display_kind (GdkDisplay *display)
 #ifdef GDK_WINDOWING_BROADWAY
   if (GDK_IS_BROADWAY_DISPLAY (display))
     return "Broadway";
-  else
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    return "Windows";
-  else
-#endif
-#ifdef GDK_WINDOWING_MACOS
-  if (GDK_IS_MACOS_DISPLAY (display))
-    return "MacOS";
   else
 #endif
     return "Unknown";
@@ -606,7 +585,7 @@ append_extensions (SitStringList *list,
   g_strfreev (items);
 }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
 static EGLDisplay
 get_egl_display (GdkDisplay *display)
 {
@@ -621,11 +600,6 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
     return gdk_x11_display_get_egl_display (display);
   else
 G_GNUC_END_IGNORE_DEPRECATIONS
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    return gdk_win32_display_get_egl_display (display);
-  else
 #endif
    return NULL;
 }
@@ -669,7 +643,7 @@ init_gl (SitInspectorGeneral *gen)
       sit_string_list_append (SIT_STRING_LIST (gen->gl_extensions_list), gl_ext);
     }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (gen->display);
   if (egl_display)
     {
@@ -715,29 +689,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 G_GNUC_END_IGNORE_DEPRECATIONS
 
 #endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (gen->display) &&
-      gdk_gl_backend_can_be_used (GDK_GL_WGL, NULL))
-    {
-      PFNWGLGETEXTENSIONSSTRINGARBPROC my_wglGetExtensionsStringARB;
-
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_vendor), "Microsoft WGL");
-      sit_widget_set_visible (gen->gl_backend_version, FALSE);
-
-      my_wglGetExtensionsStringARB = (PFNWGLGETEXTENSIONSSTRINGARBPROC) wglGetProcAddress("wglGetExtensionsStringARB");
-
-      if (my_wglGetExtensionsStringARB)
-        {
-          sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "WGL extensions");
-          append_extensions (gen->egl_extensions_list, my_wglGetExtensionsStringARB (wglGetCurrentDC ()));
-        }
-      else
-        {
-          sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "WGL extensions: none");
-        }
-    }
-  else
-#endif
     {
       sit_label_set_text (SIT_LABEL (gen->gl_backend_version), C_("GL version", "Unknown"));
       sit_widget_set_visible (gen->egl_extensions_row, FALSE);
@@ -782,7 +733,7 @@ dump_gl (GdkDisplay *display,
 
   ext = g_string_new ("");
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (display);
   if (egl_display)
     {
@@ -840,35 +791,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display) &&
-      gdk_gl_backend_can_be_used (GDK_GL_WGL, NULL))
-    {
-      PFNWGLGETEXTENSIONSSTRINGARBPROC my_wglGetExtensionsStringARB;
-
-      g_string_append (string, "| GL Backend Vendor | Microsoft WGL |\n");
-
-      my_wglGetExtensionsStringARB = (PFNWGLGETEXTENSIONSSTRINGARBPROC) wglGetProcAddress("wglGetExtensionsStringARB");
-
-      if (my_wglGetExtensionsStringARB)
-        {
-          guint count;
-          char *prefix;
-
-          g_string_assign (ext, my_wglGetExtensionsStringARB (wglGetCurrentDC ()));
-          count = g_string_replace (ext, " ", "<br>", 0);
-          prefix = g_strdup_printf ("| WGL Extensions | <details><summary>%u Extensions</summary>", count + 1);
-          g_string_prepend (ext, prefix);
-          g_string_append (ext, "</details> |\n");
-          g_free (prefix);
-        }
-      else
-        {
-          g_string_append (ext, "| WGL Extensions | None |\n");
-        }
-    }
-  else
 #endif
     {
       g_string_append (string, "| GL Backend Version | Unknown |\n");

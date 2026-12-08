@@ -2,11 +2,6 @@
 
 #include "gdkconfig.h"
 
-#ifdef GDK_WINDOWING_WIN32
-
-#include <directx/d3d12.h>
-
-#else
 
 typedef enum {
   DXGI_FORMAT_UNKNOWN = 0,
@@ -156,4 +151,3 @@ typedef enum {
     ((D3D12_SHADER_COMPONENT_MAPPING)(Mapping >> (D3D12_SHADER_COMPONENT_MAPPING_SHIFT*ComponentToExtract) & D3D12_SHADER_COMPONENT_MAPPING_MASK))
 #define D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0,1,2,3)
 
-#endif

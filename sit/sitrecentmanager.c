@@ -2252,10 +2252,6 @@ get_method_string (const char   *substring,
     ;
 
   if (*p == ':'
-#ifdef G_OS_WIN32
-                &&
-      !(p == substring + 1 && g_ascii_isalpha (*substring))
-#endif
                                                            )
     {
       /* Found toplevel method specification.  */

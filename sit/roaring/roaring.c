@@ -55,11 +55,6 @@ _Pragma ("clang diagnostic ignored \"-Wnull-dereference\"")
 #endif  // #ifdef __has_include
 
 // Visual Studio 2019 and up support AVX-512
-#ifdef _MSC_VER
-#if _MSC_VER >= 1920
-#define CROARING_COMPILER_SUPPORTS_AVX512 1
-#endif  // #if _MSC_VER >= 1920
-#endif  // #ifdef _MSC_VER
 #endif  // #ifndef CROARING_COMPILER_SUPPORTS_AVX512
 
 #ifdef __cplusplus
@@ -19494,11 +19489,6 @@ POSSIBILITY OF SUCH DAMAGE.
 // on these systems. It seems that ClangCL is not affected.
 // https://github.com/RoaringBitmap/CRoaring/pull/603
 #ifndef __clang__
-#ifdef _MSC_VER
-#if _MSC_VER == 1938
-#define ROARING_DISABLE_AVX 1
-#endif  // _MSC_VER == 1938
-#endif
 #endif  // __clang__
 
 // We need portability.h to be included first, see
@@ -19569,13 +19559,9 @@ static inline void cpuid(uint32_t *eax, uint32_t *ebx, uint32_t *ecx,
 }
 
 static inline uint64_t xgetbv(void) {
-#if defined(_MSC_VER)
-    return _xgetbv(0);
-#else
     uint32_t xcr0_lo, xcr0_hi;
     __asm__("xgetbv\n\t" : "=a"(xcr0_lo), "=d"(xcr0_hi) : "c"(0));
     return xcr0_lo | ((uint64_t)xcr0_hi << 32);
-#endif
 }
 
 /**
@@ -19790,9 +19776,7 @@ extern int posix_memalign(void** __memptr, size_t __alignment, size_t __size);
 // portable version of  posix_memalign
 static void* roaring_bitmap_aligned_malloc(size_t alignment, size_t size) {
     void* p;
-#ifdef _MSC_VER
-    p = _aligned_malloc(size, alignment);
-#elif defined(__MINGW32__) || defined(__MINGW64__)
+#if   defined(__MINGW32__) || defined(__MINGW64__)
     p = __mingw_aligned_malloc(size, alignment);
 #else
     // somehow, if this is used before including "x86intrin.h", it creates an
@@ -19803,9 +19787,7 @@ static void* roaring_bitmap_aligned_malloc(size_t alignment, size_t size) {
 }
 
 static void roaring_bitmap_aligned_free(void* memblock) {
-#ifdef _MSC_VER
-    _aligned_free(memblock);
-#elif defined(__MINGW32__) || defined(__MINGW64__)
+#if   defined(__MINGW32__) || defined(__MINGW64__)
     __mingw_aligned_free(memblock);
 #else
     free(memblock);

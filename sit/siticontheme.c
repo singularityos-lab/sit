@@ -28,16 +28,6 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#ifdef G_OS_WIN32
-#ifndef S_ISDIR
-#define S_ISDIR(mode) ((mode)&_S_IFDIR)
-#endif
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <shellapi.h>
-#include "win32/gdkwin32.h"
-#include "win32/gdkprivate-win32.h"
-#endif /* G_OS_WIN32 */
 
 #include "siticonthemeprivate.h"
 #include "sitcsspalettevalueprivate.h"
@@ -2156,37 +2146,6 @@ real_choose_icon (SitIconTheme      *self,
         }
     }
 
-#ifdef G_OS_WIN32
-  /* Still not found an icon, check if reference to a Win32 resource */
-  {
-      char **resources;
-      HICON hIcon = NULL;
-
-      resources = g_strsplit (icon_names[0], ",", 0);
-      if (resources[0])
-        {
-          wchar_t *wfile = g_utf8_to_utf16 (resources[0], -1, NULL, NULL, NULL);
-          ExtractIconExW (wfile, resources[1] ? atoi (resources[1]) : 0, &hIcon, NULL, 1);
-          g_free (wfile);
-        }
-
-      if (hIcon)
-        {
-          GdkPixbuf *win32_icon;
-          GdkTexture *texture;
-          win32_icon = gdk_win32_icon_to_pixbuf_libgtk_only (hIcon, NULL, NULL);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-          texture = gdk_texture_new_for_pixbuf (win32_icon);
-G_GNUC_END_IGNORE_DEPRECATIONS
-          icon = sit_icon_paintable_new_for_texture (texture, size, scale);
-          g_object_unref (texture);
-          g_object_unref (win32_icon);
-          DestroyIcon (hIcon);
-          goto out;
-        }
-      g_strfreev (resources);
-    }
-#endif
 
 
   /* Fall back to missing icon */

@@ -20,15 +20,7 @@
 
 #pragma once
 
-#if (defined(_MSC_VER) && !_M_ARM && !_M_ARM64) && (__AVX__ || __SSE4_2__ || __POPCNT__)
-#include <intrin.h>
-
-static inline guint
-sit_popcount (guint32 value)
-{
-  return __popcnt (value);
-}
-#elif defined(__GNUC__) || defined(__clang__)
+#if   defined(__GNUC__) || defined(__clang__)
 #define sit_popcount(v) __builtin_popcount (v)
 #else
 static inline guint

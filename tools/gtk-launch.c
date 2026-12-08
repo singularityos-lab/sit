@@ -28,7 +28,7 @@
 #include <glib.h>
 #include <glib/gi18n.h>
 #include <gio/gio.h>
-#if defined(HAVE_GIO_UNIX) && !defined(__APPLE__)
+#if defined(HAVE_GIO_UNIX)
 #include <gio/gdesktopappinfo.h>
 #endif
 #include <sit.h>
@@ -49,12 +49,10 @@ main (int argc, char *argv[])
   GOptionContext *context = NULL;
   char *summary;
   char *app_name;
-#if defined(HAVE_GIO_UNIX) && !defined(__APPLE__)
+#if defined(HAVE_GIO_UNIX)
   char *desktop_file_name;
 #endif
-#ifdef G_OS_UNIX
   char *bus_name = NULL;
-#endif
   GAppInfo *info = NULL;
   GAppLaunchContext *launch_context;
   GList *l;
@@ -117,7 +115,7 @@ main (int argc, char *argv[])
   sit_init ();
 
   app_name = *args;
-#if defined(HAVE_GIO_UNIX) && !defined(__APPLE__)
+#if defined(HAVE_GIO_UNIX)
   bus_name = g_strdup (app_name);
   if (g_str_has_suffix (app_name, ".desktop"))
     {
@@ -167,7 +165,6 @@ main (int argc, char *argv[])
   g_object_unref (info);
   g_object_unref (launch_context);
 
-#ifdef G_OS_UNIX
   if (bus_name != NULL)
     {
       GDBusConnection *connection;
@@ -192,7 +189,6 @@ main (int argc, char *argv[])
       g_clear_object (&connection);
       g_clear_pointer (&bus_name, g_free);
     }
-#endif
   g_list_free_full (l, g_object_unref);
 
   return 0;

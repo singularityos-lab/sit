@@ -1050,9 +1050,7 @@ gdk_content_init_serializers (void)
                                    NULL,
                                    NULL);
 
-#if defined(G_OS_UNIX) && !defined(__APPLE__)
   file_transfer_portal_register ();
-#endif
 
   /* Strings */
 

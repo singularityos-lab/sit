@@ -95,17 +95,12 @@
 #include "sitexpression.h"
 #include "sitactionbar.h"
 
-#ifndef G_OS_WIN32
 #include "sitopenuriportal.h"
-#endif
 
 #include <cairo-gobject.h>
 
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
-#endif
-#ifdef G_OS_WIN32
-#include <io.h>
 #endif
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS

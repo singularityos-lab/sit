@@ -36,22 +36,12 @@
 #include "x11/gdkprivate-x11.h"
 #endif
 
-#ifdef GDK_WINDOWING_ANDROID
-#include "android/gdkandroiddisplay-private.h"
-#endif
 
 #ifdef GDK_WINDOWING_BROADWAY
 #include "broadway/gdkprivate-broadway.h"
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacosdisplay-private.h"
-#endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#include "win32/gdkprivate-win32.h"
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkdisplay-wayland.h"
@@ -81,7 +71,7 @@
  *
  * When writing backend-specific code that is supposed to work with
  * multiple GDK backends, you have to consider both compile time and
- * runtime. At compile time, use the `GDK_WINDOWING_X11`, `GDK_WINDOWING_WIN32`
+ * runtime. At compile time, use the `GDK_WINDOWING_WAYLAND`
  * macros, etc. to find out which backends are present in the GDK library
  * you are building your application against. At runtime, use type-check
  * macros like GDK_IS_X11_DISPLAY() to find out which backend is in use:
@@ -92,13 +82,6 @@
  *     {
  *       // make X11-specific calls here
  *     }
- *   else
- * #endif
- * #ifdef GDK_WINDOWING_MACOS
- *   if (GDK_IS_MACOS_DISPLAY (display))
- *     {
- *       // make Quartz-specific calls here
-*     }
  *   else
  * #endif
  *   g_error ("Unsupported GDK backend");
@@ -263,15 +246,6 @@ struct _GdkBackend {
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 static GdkBackend gdk_backends[] = {
-#ifdef GDK_WINDOWING_ANDROID
-  { "android", _gdk_android_display_open },
-#endif
-#ifdef GDK_WINDOWING_MACOS
-  { "macos",   _gdk_macos_display_open },
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  { "win32",    _gdk_win32_display_open },
-#endif
 #ifdef GDK_WINDOWING_WAYLAND
   { "wayland",  _gdk_wayland_display_open },
 #endif

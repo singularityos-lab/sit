@@ -27,10 +27,6 @@
 #include "gdkkeys.h"
 #include "gdktypes.h"
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#include "win32/gdkprivate-win32.h"
-#endif
 
 /* Thanks to Markus G. Kuhn <mkuhn@acm.org> for the ksysym<->Unicode
  * mapping functions, from the xterm sources.

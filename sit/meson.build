@@ -644,18 +644,6 @@ if os_unix
   sit_sources += sit_unix_print_sources
 endif
 
-if os_win32
-  sit_sources += sit_win32_print_sources
-  sit_sources += [
-    'sitapplication-win32.c',
-    'sitcolorpickerwin32.c',
-    'sitimcontextime.c',
-    'sitfilechoosernativewin32.c',
-    'sitwin32.c',
-    'sitshowwin32.c',
-  ]
-endif
-
 if x11_enabled
   sit_sources += ['sitapplication-x11.c', 'sitmountoperation-x11.c']
 endif
@@ -673,40 +661,11 @@ if x11_enabled or wayland_enabled
   sit_sources += ['sitapplication-dbus.c']
 endif
 
-if win32_enabled
-  sit_sources += ['sitmountoperation-stub.c']
-endif
-
-if macos_enabled
-  sit_sources += files([
-    'sitsearchenginequartz.c',
-    'sitapplication-quartz.c',
-    'sitapplication-quartz-menu.c',
-    'sitcolorpickerquartz.c',
-    'sitfilechoosernativequartz.c',
-    'sitimcontextquartz.c',
-    'sitquartz.c',
-    'sitwindowbuttonsquartz.c',
-  ])
-
-  sit_cargs += ['-xobjective-c']  # FIXME? maybe add_languages() instead?
-endif
-
-if android_enabled
-  sit_sources += files([
-    'sitapplication-android.c',
-    'sitfilechoosernativeandroid.c',
-    'sitimcontextandroid.c',
-  ])
-endif
-
-if not (x11_enabled or win32_enabled)
+if not x11_enabled
   sit_sources += ['sitmountoperation-stub.c', ]
 endif
 
-if not os_win32
-  sit_sources += ['sitopenuriportal.c', ]
-endif
+sit_sources += ['sitopenuriportal.c', ]
 
 gen_gtk_gresources_xml = find_program('gen-gtk-gresources-xml.py')
 sit_gresources_xml = configure_file(output: 'gtk.gresources.xml',
@@ -848,15 +807,11 @@ typefuncs = custom_target('sittypefuncs.inc',
   install: false,
 )
 
-if os_win32
-  xdp_dbus_generated = []
-else
-  xdp_dbus_generated = gnome.gdbus_codegen('xdp-dbus',
-    sources : 'org.freedesktop.portal.OpenURI.xml',
-    interface_prefix : 'org.freedesktop.portal.',
-    namespace : 'SitXdp',
-  )
-endif
+xdp_dbus_generated = gnome.gdbus_codegen('xdp-dbus',
+  sources : 'org.freedesktop.portal.OpenURI.xml',
+  interface_prefix : 'org.freedesktop.portal.',
+  namespace : 'SitXdp',
+)
 
 gtkconfig_cdata = configuration_data()
 gtkconfig_cdata.set('SIT_ACCESSIBILITY_ATSPI', sit_a11y_backends.contains('atspi'))
@@ -876,12 +831,6 @@ gtkversion_cdata.set('SIT_BINARY_AGE', sit_binary_age)
 gtkversion_cdata.set('SIT_INTERFACE_AGE', sit_interface_age)
 gtkversion_cdata.set('SIT_VERSION', sit_version)
 gtkversion_cdata.set('SIT_API_VERSION', sit_api_version)
-
-if host_machine.system() == 'windows'
-  v = sit_binary_version.split('.')
-  sit_manifest_version = '.'.join(v.get(0, '0'), v.get(1, '0'), v.get(2, '0'), v.get(3, '0'))
-  gtkversion_cdata.set('SIT_MANIFEST_VERSION', sit_manifest_version)
-endif
 
 sitversion = configure_file(input: 'sitversion.h.in',
   output: 'sitversion.h',
@@ -950,34 +899,6 @@ if broadway_enabled
   sit_sources += ['sitimcontextbroadway.c']
 endif
 
-if win32_enabled
-  sit_cargs += ['-DSIT_PRINT_BACKENDS="file,lpr"']
-  sit_deps += [ giowin32_dep, pangowin32_dep ]
-
-  sit_deps += [
-    cc.find_library('advapi32'),
-    cc.find_library('comctl32'),
-    cc.find_library('crypt32'), # For CryptProtectMemory()
-    cc.find_library('dwmapi'),
-    cc.find_library('imm32'),
-    cc.find_library('setupapi'),
-    cc.find_library('winmm'),
-  ]
-
-  gtkwin32rc = configure_file(input: 'gtk-win32.rc.body.in',
-    output: 'gtk-win32.rc.body',
-    configuration: gtkversion_cdata,
-  )
-
-  win32_manifest = configure_file(input: 'libgtk.manifest.in',
-    output: 'libgtk.manifest',
-    configuration: gtkversion_cdata,
-  )
-
-  win32res = import('windows').compile_resources(gtkwin32rc, include_directories: win32rcinc)
-  sit_sources += win32res
-endif
-
 # So we don't add these twice
 if x11_enabled or wayland_enabled
   sit_sources += sit_use_wayland_or_x11_c_sources
@@ -985,13 +906,6 @@ endif
 
 if pangoft_dep.found()
   sit_deps += pangoft_dep
-endif
-
-if macos_enabled
-  sit_macos_frameworks = [
-    'AppKit',
-  ]
-  sit_deps += [dependency('appleframeworks', modules: sit_macos_frameworks)]
 endif
 
 sit_deps += cloudproviders_dep
@@ -1033,14 +947,6 @@ if cc.has_header('langinfo.h')
     cdata.set('HAVE_' + nl_enum, cc.has_header_symbol('langinfo.h', nl_enum))
   endforeach
 endif
-
-# Generate versions for macOS dylib
-darwin_versions = [
-  # compatibility version
-  1 + '@0@'.format(sit_binary_age - sit_interface_age).to_int(),
-  # current version
-  '@0@.@1@'.format(1 + '@0@'.format(sit_binary_age - sit_interface_age).to_int(), sit_interface_age),
-]
 
 foundationc = find_program('foundationc-selfhost', 'foundationc')
 foundation_native = custom_target('sit-foundation',
@@ -1090,7 +996,6 @@ libgtk = shared_library('sit-1',
   link_args: common_ldflags,
   soversion: sit_soversion,
   version: sit_library_version,
-  darwin_versions: darwin_versions,
   gnu_symbol_visibility: 'hidden',
   install: true,
 )
@@ -1159,61 +1064,6 @@ if build_gir
     sit_dep_sources += gdk_wayland_gir
   endif
 
-  if win32_enabled
-    gdk_win32_gir = gnome.generate_gir(libgtk,
-      sources: gdk_win32_public_headers + gdk_win32_public_sources,
-      namespace: 'GdkWin32',
-      nsversion: sit_api_version,
-      identifier_prefix: 'Gdk',
-      symbol_prefix: 'gdk',
-      export_packages: 'gtk4-win32',
-      includes: [ gdk_gir[0], 'win32-1.0', ],
-      install: true,
-      dependencies: libgdk_dep,
-      header: 'gdk/win32/gdkwin32.h',
-      extra_args: gir_args,
-      # https://gitlab.gnome.org/GNOME/gobject-introspection/-/issues/574
-      fatal_warnings: false,
-    )
-    sit_dep_sources += gdk_win32_gir
-  endif
-
-  if macos_enabled
-    gdk_macos_gir = gnome.generate_gir(libgtk,
-      sources: gdk_macos_public_headers + gdk_macos_public_sources,
-      namespace: 'GdkMacos',
-      nsversion: sit_api_version,
-      identifier_prefix: 'Gdk',
-      symbol_prefix: 'gdk',
-      export_packages: 'gtk4-macos',
-      includes: [ gdk_gir[0], ],
-      install: true,
-      dependencies: libgdk_dep,
-      header: 'gdk/macos/gdkmacos.h',
-      extra_args: gir_args,
-      fatal_warnings: get_option('werror'),
-    )
-    sit_dep_sources += gdk_macos_gir
-  endif
-
-  if android_enabled
-    gdk_android_gir = gnome.generate_gir(libgtk,
-      sources: gdk_android_public_headers + gdk_android_sources,
-      namespace: 'GdkAndroid',
-      nsversion: sit_api_version,
-      identifier_prefix: 'Gdk',
-      symbol_prefix: 'gdk',
-      export_packages: 'gtk4-android',
-      includes: [ gdk_gir[0], ],
-      install: true,
-      dependencies: libgdk_dep,
-      header: 'gdk/android/gdkandroid.h',
-      extra_args: gir_args,
-      fatal_warnings: get_option('werror'),
-    )
-    sit_dep_sources += gdk_android_gir
-  endif
-
   gsk_gir_inc = [ gdk_gir[0], 'Graphene-1.0' ]
 
   gsk_gir = gnome.generate_gir(libgtk,
@@ -1247,10 +1097,6 @@ if build_gir
 
   if os_unix
     sit_introspection_sources += [ sit_unix_print_headers + sit_unix_print_main_header, sit_unix_print_sources ]
-  endif
-
-  if os_win32
-    sit_introspection_sources += [ sit_win32_print_headers, sit_win32_print_sources ]
   endif
 
   sitx_sources = sitx_public_headers + sitx_gtk_sources

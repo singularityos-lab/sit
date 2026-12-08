@@ -34,11 +34,7 @@ common_env = [
 ]
 exclude_unstable = ['flaky', 'failing']
 
-if os_win32
-  common_env += [ 'GIO_USE_VOLUME_MONITOR=win32' ]
-else
-  common_env += [ 'GIO_USE_VOLUME_MONITOR=unix' ]
-endif
+common_env += [ 'GIO_USE_VOLUME_MONITOR=unix' ]
 
 
 setups = [
@@ -55,7 +51,6 @@ setups = [
              'GDK_VULKAN_DISABLE=all:dual-source-blend'
     ],
   },
-  { 'backend': 'win32', 'if': os_win32 },
   { 'backend': 'broadway', 'if': broadway_enabled, },
 ]
 

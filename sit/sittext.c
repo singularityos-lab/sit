@@ -1469,51 +1469,8 @@ sit_text_class_init (SitTextClass *class)
   add_move_binding (widget_class, GDK_KEY_KP_End, GDK_CONTROL_MASK,
                     SIT_MOVEMENT_BUFFER_ENDS, 1);
 
-#ifdef __APPLE__
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Up, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Down, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, 1);
-#endif
 
   /* Select all */
-#ifdef __APPLE__
-  sit_widget_class_add_binding (widget_class,
-                                GDK_KEY_a, GDK_META_MASK,
-                                (SitShortcutFunc) sit_text_select_all,
-                                NULL);
-#else
   sit_widget_class_add_binding (widget_class,
                                 GDK_KEY_a, GDK_CONTROL_MASK,
                                 (SitShortcutFunc) sit_text_select_all,
@@ -1523,15 +1480,8 @@ sit_text_class_init (SitTextClass *class)
                                 GDK_KEY_slash, GDK_CONTROL_MASK,
                                 (SitShortcutFunc) sit_text_select_all,
                                 NULL);
-#endif
 
   /* Unselect all */
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_SHIFT_MASK | GDK_META_MASK,
-                                       "move-cursor",
-                                       "(iib)", SIT_MOVEMENT_VISUAL_POSITIONS, 0, FALSE);
-#else
   sit_widget_class_add_binding_signal (widget_class,
                                        GDK_KEY_backslash, GDK_CONTROL_MASK,
                                        "move-cursor",
@@ -1540,7 +1490,6 @@ sit_text_class_init (SitTextClass *class)
                                        GDK_KEY_a, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
                                        "move-cursor",
                                        "(iib)", SIT_MOVEMENT_VISUAL_POSITIONS, 0, FALSE);
-#endif
 
   /* Activate
    */
@@ -1581,17 +1530,6 @@ sit_text_class_init (SitTextClass *class)
                                        "backspace",
                                        NULL);
 
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, GDK_ALT_MASK,
-                                       "delete-from-cursor",
-                                       "(ii)", SIT_DELETE_WORD_ENDS, 1);
-
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, GDK_ALT_MASK,
-                                       "delete-from-cursor",
-                                       "(ii)", SIT_DELETE_WORD_ENDS, -1);
-#else
   sit_widget_class_add_binding_signal (widget_class,
                                        GDK_KEY_Delete, GDK_CONTROL_MASK,
                                        "delete-from-cursor",
@@ -1606,7 +1544,6 @@ sit_text_class_init (SitTextClass *class)
                                        GDK_KEY_BackSpace, GDK_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_WORD_ENDS, -1);
-#endif
 
   /* Cut/copy/paste */
   sit_widget_class_add_binding_signal (widget_class,
@@ -1621,20 +1558,6 @@ sit_text_class_init (SitTextClass *class)
                                        GDK_KEY_Paste, GDK_NO_MODIFIER_MASK,
                                        "paste-clipboard",
                                        NULL);
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_x, GDK_META_MASK,
-                                       "cut-clipboard",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_c, GDK_META_MASK,
-                                       "copy-clipboard",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_v, GDK_META_MASK,
-                                       "paste-clipboard",
-                                       NULL);
-#else
   sit_widget_class_add_binding_signal (widget_class,
                                        GDK_KEY_x, GDK_CONTROL_MASK,
                                        "cut-clipboard",
@@ -1673,7 +1596,6 @@ sit_text_class_init (SitTextClass *class)
                                        GDK_KEY_KP_Insert, GDK_SHIFT_MASK,
                                        "paste-clipboard",
                                        NULL);
-#endif
 
   /* Overwrite */
   sit_widget_class_add_binding_signal (widget_class,
@@ -1702,14 +1624,6 @@ sit_text_class_init (SitTextClass *class)
   sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_Redo, GDK_NO_MODIFIER_MASK,
                                        "text.redo", NULL);
-#ifdef __APPLE__
-  sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_META_MASK,
-                                       "text.undo", NULL);
-  sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_META_MASK | GDK_SHIFT_MASK,
-                                       "text.redo", NULL);
-#else
   sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_z, GDK_CONTROL_MASK,
                                        "text.undo", NULL);
@@ -1719,7 +1633,6 @@ sit_text_class_init (SitTextClass *class)
   sit_widget_class_add_binding_action (widget_class,
                                        GDK_KEY_z, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
                                        "text.redo", NULL);
-#endif
 
   sit_widget_class_set_css_name (widget_class, I_("text"));
   sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_NONE);

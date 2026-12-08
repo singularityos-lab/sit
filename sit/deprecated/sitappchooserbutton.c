@@ -359,10 +359,8 @@ sit_app_chooser_button_populate (SitAppChooserButton *self)
   SitTreeIter iter, iter2;
   gboolean cycled_recommended;
 
-#ifndef G_OS_WIN32
   if (self->content_type)
     recommended_apps = g_app_info_get_recommended_for_type (self->content_type);
-#endif
   cycled_recommended = FALSE;
 
   if (self->show_default_item)

@@ -62,71 +62,6 @@ half_to_float_c (const guint16 *h,
 
 #ifdef HAVE_F16C
 
-#if defined(_MSC_VER) && !defined(__clang__)
-/* based on info from https://walbourn.github.io/directxmath-f16c-and-fma/ */
-static gboolean
-have_f16c_msvc (void)
-{
-  static gboolean result = FALSE;
-  static gsize inited = 0;
-
-  if (g_once_init_enter (&inited))
-    {
-      int cpuinfo[4] = { -1 };
-
-      __cpuid (cpuinfo, 0);
-
-      if (cpuinfo[0] > 0)
-        {
-          __cpuid (cpuinfo, 1);
-
-          if ((cpuinfo[2] & 0x8000000) != 0)
-            result = (cpuinfo[2] & 0x20000000) != 0;
-        }
-
-      g_once_init_leave (&inited, 1);
-    }
-
-  return result;
-}
-
-void
-float_to_half4 (const float f[4], guint16 h[4])
-{
-  if (have_f16c_msvc ())
-    float_to_half4_f16c (f, h);
-  else
-    float_to_half4_c (f, h);
-}
-
-void
-half_to_float4 (const guint16 h[4], float f[4])
-{
-  if (have_f16c_msvc ())
-    half_to_float4_f16c (h, f);
-  else
-    half_to_float4_c (h, f);
-}
-
-void
-float_to_half (const float *f, guint16 *h, int n)
-{
-  if (have_f16c_msvc ())
-    float_to_half_f16c (f, h, n);
-  else
-    float_to_half_c (f, h, n);
-}
-
-void
-half_to_float (const guint16 *h, float *f, int n)
-{
-  if (have_f16c_msvc ())
-    half_to_float_f16c (h, f, n);
-  else
-    half_to_float_c (h, f, n);
-}
-
-#else
 
 void float_to_half4 (const float f[4], guint16 h[4]) __attribute__((ifunc ("resolve_float_to_half4")));
 void half_to_float4 (const guint16 h[4], float f[4]) __attribute__((ifunc ("resolve_half_to_float4")));
@@ -173,50 +108,14 @@ resolve_half_to_float (void)
     return half_to_float_c;
 }
 
-#endif
 
 #else /* ! HAVE_F16C */
 
-#if defined(__APPLE__) || (defined(_MSC_VER) && !defined(__clang__))
-// turns out aliases don't work on Darwin nor Visual Studio
-
-void
-float_to_half4 (const float f[4],
-                guint16     h[4])
-{
-  float_to_half4_c (f, h);
-}
-
-void
-half_to_float4 (const guint16 h[4],
-                float         f[4])
-{
-  half_to_float4_c (h, f);
-}
-
-void
-float_to_half (const float *f,
-               guint16     *h,
-               int          n)
-{
-  float_to_half_c (f, h, n);
-}
-
-void
-half_to_float (const guint16 *h,
-               float         *f,
-               int            n)
-{
-  half_to_float_c (h, f, n);
-}
-
-#else
 
 void float_to_half4 (const float f[4], guint16 h[4]) __attribute__((alias ("float_to_half4_c")));
 void half_to_float4 (const guint16 h[4], float f[4]) __attribute__((alias ("half_to_float4_c")));
 void float_to_half (const float *f, guint16 *h, int n) __attribute__((alias ("float_to_half_c")));
 void half_to_float (const guint16 *h, float *f, int n) __attribute__((alias ("half_to_float_c")));
 
-#endif
 
 #endif  /* HAVE_F16C */

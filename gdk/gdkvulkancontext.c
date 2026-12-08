@@ -20,9 +20,6 @@
 
 #include "config.h"
 
-#ifdef __APPLE__
-#define VK_ENABLE_BETA_EXTENSIONS
-#endif
 
 #include "gdkvulkancontext.h"
 
@@ -670,14 +667,6 @@ physical_device_check_features (VkPhysicalDevice device)
       physical_device_supports_extension (device, VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME))
     features |= GDK_VULKAN_FEATURE_TIMELINE_SEMAPHORE;
 
-#ifdef GDK_WINDOWING_WIN32
-  if (physical_device_supports_extension (device, VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME))
-    features |= GDK_VULKAN_FEATURE_WIN32;
-
-  if ((features & GDK_VULKAN_FEATURE_TIMELINE_SEMAPHORE) &&
-      physical_device_supports_extension (device, VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME))
-    features |= GDK_VULKAN_FEATURE_WIN32_SEMAPHORE;
-#endif
 
   if (physical_device_supports_extension (device, VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME))
     {
@@ -1858,18 +1847,6 @@ gdk_display_create_vulkan_device (GdkDisplay  *display,
                   g_ptr_array_add (device_extensions, (gpointer) VK_KHR_EXTERNAL_SEMAPHORE_EXTENSION_NAME);
                   g_ptr_array_add (device_extensions, (gpointer) VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME);
                 }
-#ifdef GDK_WINDOWING_WIN32
-              if (features & GDK_VULKAN_FEATURE_WIN32)
-                {
-                  if (!(features & GDK_VULKAN_FEATURE_DMABUF))
-                    g_ptr_array_add (device_extensions, (gpointer) VK_KHR_EXTERNAL_MEMORY_EXTENSION_NAME);
-                  g_ptr_array_add (device_extensions, (gpointer) VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
-                }
-              if (features & GDK_VULKAN_FEATURE_WIN32_SEMAPHORE)
-                {
-                  g_ptr_array_add (device_extensions, (gpointer) VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME);
-                }
-#endif
               if (features & (GDK_VULKAN_FEATURE_SEMAPHORE_IMPORT | GDK_VULKAN_FEATURE_SEMAPHORE_EXPORT))
                 {
                   if (!(features & GDK_VULKAN_FEATURE_TIMELINE_SEMAPHORE))

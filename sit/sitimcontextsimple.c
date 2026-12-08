@@ -924,19 +924,6 @@ sit_im_context_simple_filter_keypress (SitIMContext *context,
 
       no_text_input_mask = GDK_ALT_MASK|GDK_CONTROL_MASK;
 
-#ifdef G_OS_WIN32
-     /* On Win32, even Ctrl + Alt could be text input because AltGr = Ctrl
-      * + Alt. For example, Ctrl + Alt + e = € on a German keyboard. The
-      * GdkEvent's state, however, reports *all* modifiers that were
-      * active at the time the key was pressed, including the ones that
-      * were consumed to generate the keyval. So we cannot just assume
-      * that any key event containing Ctrl or Alt is a keybinding. We have
-      * to first check if those modifiers were actually used to generate
-      * the keyval. If so, then the keypress is regular input and we
-      * should not exit here.
-      */
-      consumed_modifiers = gdk_key_event_get_consumed_modifiers (event);
-#endif
 
       if (priv->in_hex_sequence && priv->modifiers_dropped &&
           (keyval == GDK_KEY_Return ||

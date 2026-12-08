@@ -348,7 +348,6 @@ sit_app_chooser_widget_real_add_items (SitAppChooserWidget *self)
         }
     }
 
-#ifndef G_OS_WIN32
   if ((self->content_type && self->show_recommended) || self->show_all)
     {
       if (self->content_type)
@@ -375,7 +374,6 @@ sit_app_chooser_widget_real_add_items (SitAppChooserWidget *self)
       exclude_apps = g_list_concat (exclude_apps,
                                     g_list_copy (fallback_apps));
     }
-#endif
 
   if (self->show_other || self->show_all)
     {

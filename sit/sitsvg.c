@@ -235,9 +235,7 @@
 
 #define DEFAULT_FONT_SIZE 13.333
 
-#ifndef _MSC_VER
 #define DEBUG
-#endif /* _MSC_VER */
 
 #define ALIGN_XY(x,y) ((x) | ((y) << 2))
 

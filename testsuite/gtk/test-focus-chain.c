@@ -23,9 +23,6 @@
 #include <sit/sit.h>
 #include "testsuite/testutils.h"
 
-#ifdef G_OS_WIN32
-# include <io.h>
-#endif
 
 struct {
   SitDirectionType dir;

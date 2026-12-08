@@ -61,24 +61,6 @@ gboolean sit_init_check           (void);
 GDK_AVAILABLE_IN_ALL
 gboolean sit_is_initialized       (void);
 
-#ifdef G_OS_WIN32
-
-/* Variants that are used to check for correct struct packing
- * when building GTK+-using code.
- */
-GDK_AVAILABLE_IN_ALL
-void     sit_init_abi_check       (int     num_checks,
-                                   size_t  sizeof_GtkWindow,
-                                   size_t  sizeof_GtkBox);
-GDK_AVAILABLE_IN_ALL
-gboolean sit_init_check_abi_check (int     num_checks,
-                                   size_t  sizeof_GtkWindow,
-                                   size_t  sizeof_GtkBox);
-
-#define sit_init() sit_init_abi_check (2, sizeof (SitWindow), sizeof (SitBox))
-#define sit_init_check() sit_init_check_abi_check (2, sizeof (SitWindow), sizeof (SitBox))
-
-#endif
 
 GDK_AVAILABLE_IN_ALL
 void              sit_disable_setlocale    (void);

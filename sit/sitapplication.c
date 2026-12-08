@@ -42,18 +42,6 @@
  * be abstracted via SitApplicationImpl.
  */
 
-#ifdef GDK_WINDOWING_ANDROID
-/* Unfortunatly, we'll have to include this here, as we want to force
- * applications running as Android applications to run as service that
- * never exists.
- *
- * It is not possible to move this into SitApplicationImpl, as
- * sit_application_startup has yet to be called, which means that
- * sit_init hasn't been called yet and it is impossible to determine the
- * the correct SitApplicationImpl to use.
- */
-#include "android/gdkandroidinit-private.h"
-#endif // GDK_WINDOWING_ANDROID
 
 /**
  * SitApplication:
@@ -280,11 +268,7 @@ sit_application_load_resources (SitApplication *application)
     path = g_strconcat (base_path, optional_slash, "sit/help-overlay.ui", NULL);
     if (g_resources_get_info (path, G_RESOURCE_LOOKUP_FLAGS_NONE, NULL, NULL, NULL))
       {
-#ifdef __APPLE__
-        const char * const accels[] = { "<Meta>question", NULL };
-#else
         const char * const accels[] = { "<Control>question", NULL };
-#endif
 
         priv->help_overlay_path = path;
         sit_application_set_accels_for_action (application, "win.show-help-overlay", accels);
@@ -374,14 +358,6 @@ sit_application_local_command_line (GApplication   *application,
   /* We need to call setlocale() here so --help output works */
   setlocale_initialization ();
 
-#ifdef GDK_WINDOWING_ANDROID
-  if (gdk_android_get_activity ())
-    {
-      g_application_set_flags (application, g_application_get_flags (application) | G_APPLICATION_IS_SERVICE);
-      // This should get the application service to never exit on Android
-      g_application_hold (application);
-    }
-#endif // GDK_WINDOWING_ANDROID
 
   return G_APPLICATION_CLASS (sit_application_parent_class)->local_command_line (application, arguments, exit_status);
 }

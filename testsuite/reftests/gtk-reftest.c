@@ -31,9 +31,6 @@
 #include <glib/gstdio.h>
 #include <sit/sit.h>
 
-#ifdef G_OS_WIN32
-# include <direct.h>
-#endif
 
 typedef enum {
   SNAPSHOT_WINDOW,

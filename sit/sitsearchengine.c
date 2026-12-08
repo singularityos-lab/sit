@@ -22,11 +22,9 @@
 #include "config.h"
 #include "sitsearchengineprivate.h"
 #include "sitsearchenginemodelprivate.h"
-#include "sitsearchenginequartzprivate.h"
 #include <glib/gi18n-lib.h>
 #include "sitprivate.h"
 
-#include <gdk/gdk.h> /* for GDK_WINDOWING_MACOS */
 
 #if defined(HAVE_TRACKER3)
 #include "sitsearchenginetracker3private.h"
@@ -342,14 +340,6 @@ _sit_search_engine_new (void)
     }
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-  engine->priv->native = _sit_search_engine_quartz_new ();
-  if (engine->priv->native)
-    {
-      g_debug ("Using Quartz search engine");
-      connect_engine_signals (engine->priv->native, engine);
-    }
-#endif
 
   if (engine->priv->native == NULL)
     {

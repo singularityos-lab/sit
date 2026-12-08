@@ -74,14 +74,6 @@ add_project_arguments('-DSIT_VERSION="@0@"'.format(sit_version), language: 'c')
 
 add_project_arguments('-D_GNU_SOURCE', language: 'c')
 
-if host_machine.system() == 'windows'
-  add_project_arguments(['-DUNICODE',
-                         '-D_UNICODE',
-                         '-DCOBJMACROS',
-                         '-DWINVER=_WIN32_WINNT_WIN10',
-                         '-D_WIN32_WINNT=_WIN32_WINNT_WIN10'], language: 'c')
-endif
-
 # Use debug/optimization flags to determine whether to enable debug or disable
 # cast checks
 sit_debug_cflags = []
@@ -115,66 +107,16 @@ sit_api_version = '4.0'
 x11_enabled      = get_option('x11-backend')
 wayland_enabled  = get_option('wayland-backend')
 broadway_enabled = get_option('broadway-backend')
-macos_enabled    = get_option('macos-backend')
-win32_enabled    = get_option('win32-backend')
-android_enabled  = get_option('android-backend')
 vulkan_enabled   = get_option('vulkan')
 
-os_unix   = false
-os_linux  = false
-os_win32  = false
-os_darwin = false
-os_android = false
+if host_machine.system() != 'linux'
+  error('SIT builds only for Linux')
+endif
+
+os_unix  = true
+os_linux = true
 
 cc = meson.get_compiler('c')
-
-# Some windowing system backends depend on the platform we're
-# building for, so we need to ensure they are disabled; in other
-# cases, they are the only windowing system available, so we need
-# to ensure they are enabled
-if host_machine.system() == 'darwin'
-
-  if not cc.compiles('''
-    #include <Availability.h>
-    #if __MAC_OS_X_VERSION_MIN_REQUIRED < 101500L
-    # error message "Minimal macOS SDK version not met"
-    #endif
-    ''',
-    name: 'macOS SDK version >= 10.15',
-  )
-    error('macOS SDK 10.15 or newer is required to build GTK')
-  endif
-
-  os_darwin = true
-elif host_machine.system() == 'windows'
-  os_win32 = true
-elif host_machine.system() == 'android'
-  os_android = true
-elif host_machine.system() == 'linux'
-  os_linux = true
-endif
-os_unix = not os_win32
-
-if os_darwin
-  wayland_enabled = false
-  x11_enabled = false
-else
-  macos_enabled = false
-endif
-
-if os_win32
-  wayland_enabled = false
-  x11_enabled = false
-else
-  win32_enabled = false
-endif
-
-if os_android
-  wayland_enabled = false
-  x11_enabled = false
-else
-  android_enabled = false
-endif
 
 sit_prefix = get_option('prefix')
 sit_includedir = join_paths(sit_prefix, get_option('includedir'))
@@ -278,56 +220,7 @@ if sit_minor_version.is_even()
 endif
 
 # Compiler flags
-if cc.get_id() == 'msvc'
-  required_cflags = []
-  required_debug_cflags = '-Zc:preprocessor'
-  test_cflags = [
-    '-FI@0@/build-aux/msvc/msvc_recommended_pragmas.h'.format(meson.project_source_root()),
-    '-D_USE_MATH_DEFINES',
-    required_debug_cflags
-  ]
-  # Extra warning flags and those that should be disabled because they are too common or
-  # break features.
-  test_cflags += [
-    '/wd4018', # signed/unsigned mismatch, gcc/clang don't warn about it so the codes littered with it
-    '/wd4068', # unknown pragma, triggers for all gcc/clang pragmas
-    '/wd4090', # VC2017 is way too aggressive with this
-    '/wd4100', # same as -Wunused-parameter
-    '/wd4116', # breaks G_ALIGNOF()
-    '/wd4127', # conditional expression is constant - also triggers in macros...
-    '/wd4146', # unary minus operator applied to unsigned type, result still unsigned
-    '/wd4152', # nonstandard function to data covnversion - g_task_set_source_tag() uses it
-    '/wd4189', # MSVC can't handle G_GNUC_UNUSED
-    '/wd4200', # zero-sized array in struct/union
-    '/wd4201', # nameless struct/union is required with GTK
-    '/wd4206', # empty file - gdkkeys-win32-impl-wow64.c qualifies
-    '/wd4232', # non-static DLL imports - we do that in lots of places with functions, particularly get_type()
-    '/wd4245', # conversion from signed to unsigned (no gcc warning, so GTK's littered with it)
-    '/wd4267', # conversion from $64BIT to $32BIT, possible loss of data (no gcc warning, so GTK's littered with it)
-    '/wd4324', # structure was padded due to alignment specifier - why are you warning about doing what I told you?!
-    '/wd4334', # '<<': result of 32-bit shift implicitly converted to 64 bits (was 64-bit shift intended?)
-    '/wd4389', # comparison between signed and unsigned (no gcc warning, so GTK's littered with it)
-    '/wd4701', # potentially uninitialized variable - triggers all the time in debug builds
-    '/wd4702', # unreachable code, triggers after assert_not_reached() which can be compiled out
-  ]
-
-  msvc_supported_cflags = cc.get_supported_arguments(test_cflags)
-  if debug
-    required_cflags += required_debug_cflags
-  endif
-  foreach f : required_cflags
-    if not msvc_supported_cflags.contains(f)
-      error('@0@ required for this build'.format(f))
-    endif
-  endforeach
-  add_project_arguments(msvc_supported_cflags, language: 'c')
-
-  add_languages('cpp')
-  cxx = meson.get_compiler('cpp')
-  if cxx.get_id() == 'msvc'
-    add_project_arguments(cxx.get_supported_arguments(test_cflags), language: 'cpp')
-  endif
-elif cc.get_id() == 'gcc' or cc.get_id() == 'clang'
+if cc.get_id() == 'gcc' or cc.get_id() == 'clang'
   test_cflags = [
     '-fno-strict-aliasing',
     '-Wno-c++11-extensions',
@@ -407,11 +300,7 @@ endif
 
 # Symbol visibility
 if get_option('default_library') != 'static'
-  if os_win32
-    cdata.set('DLL_EXPORT', true)
-  else
-    test_cflags += ['-fvisibility=hidden']
-  endif
+  test_cflags += ['-fvisibility=hidden']
 endif
 
 common_cflags = cc.get_supported_arguments(test_cflags)
@@ -451,12 +340,7 @@ glib_dep       = dependency('glib-2.0', version: glib_req)
 gio_dep        = dependency('gio-2.0', version: glib_req)
 gi_dep         = dependency('gobject-introspection-1.0', version: gi_req, required: get_option('introspection').enabled())
 gobject_dep    = dependency('gobject-2.0', version: glib_req)
-if os_win32
-  giowin32_dep = dependency('gio-windows-2.0', version: glib_req, required: win32_enabled)
-endif
-if os_unix
-  giounix_dep  = dependency('gio-unix-2.0', version: glib_req, required: false)
-endif
+giounix_dep    = dependency('gio-unix-2.0', version: glib_req, required: false)
 gmodule_dep    = dependency('gmodule-2.0', version: glib_req)
 pango_dep      = dependency('pango', version: pango_req)
 cairo_dep      = dependency('cairo', version: cairo_req,
@@ -471,11 +355,6 @@ hb_subset_dep  = dependency('harfbuzz-subset', version: harfbuzz_req)
 # Require PangoFT2 if on X11 or wayland
 pangoft_dep    = dependency('pangoft2', version: pango_req,
                             required: wayland_enabled or x11_enabled)
-
-if win32_enabled
-  # for SIT_IM_CONTEXT_IME
-  pangowin32_dep = dependency('pangowin32')
-endif
 
 pangocairo_dep    = dependency('pangocairo', version: pango_req)
 pixbuf_dep        = dependency('gdk-pixbuf-2.0', version: gdk_pixbuf_req,
@@ -497,22 +376,12 @@ gstgl_dep         = dependency('gstreamer-gl-1.0', version: gstreamer_req,
                                required: get_option('media-gstreamer'))
 gstallocators_dep = dependency('gstreamer-allocators-1.0', version: gstreamer_req,
                                required: get_option('media-gstreamer'))
-if os_win32
-  gstd3d12_dep    = dependency('gstreamer-d3d12-1.0', version: gstreamer_req,
-                               required: get_option('media-gstreamer'))
-else
-  gstd3d12_dep = dependency('', required: false)
-endif
+gstd3d12_dep = dependency('', required: false)
 
 
 fontconfig_dep = [] # only used in x11 backend
 
-if os_win32
-  platform_gio_dep = giowin32_dep
-endif
-if os_unix
-  platform_gio_dep = giounix_dep
-endif
+platform_gio_dep = giounix_dep
 
 iride_dep = cc.find_library('iride',
                             has_headers: 'libiride.h',
@@ -525,18 +394,14 @@ cdata.set('HAVE_TRACKER3', tracker3_dep.found())
 colord_dep = dependency('colord', version: '>= 0.1.9', required: get_option('colord'))
 cdata.set('HAVE_COLORD', colord_dep.found())
 
-if not os_win32
-  if iso_codes_dep.found()
-    cdata.set_quoted('ISO_CODES_PREFIX', iso_codes_dep.get_variable(pkgconfig: 'prefix'))
-  else
-    cdata.set_quoted('ISO_CODES_PREFIX', '/usr')
-  endif
+if iso_codes_dep.found()
+  cdata.set_quoted('ISO_CODES_PREFIX', iso_codes_dep.get_variable(pkgconfig: 'prefix'))
+else
+  cdata.set_quoted('ISO_CODES_PREFIX', '/usr')
 endif
 
 cairo_backends = []
 foreach backend: [ ['cairo-xlib', cairo_req, x11_enabled],
-                   ['cairo-win32', cairo_req, win32_enabled],
-                   ['cairo-quartz', cairo_req, macos_enabled],
                    ['cairo', cairo_req, broadway_enabled or wayland_enabled], ]
  backend_enabled = backend.get(2)
  cairo_backend_req = backend.get(1)
@@ -574,10 +439,6 @@ if have_egl
 endif
 cdata.set('HAVE_HARFBUZZ', harfbuzz_dep.found())
 cdata.set('HAVE_PANGOFT', pangoft_dep.found())
-if win32_enabled
-  cdata.set('HAVE_PANGOWIN32', pangowin32_dep.found())
-  cdata.set('CONST_VTABLE', 1)
-endif
 
 wayland_pkgs = []
 if wayland_enabled
@@ -665,16 +526,6 @@ if x11_enabled
 endif
 
 extra_demo_ldflags = []
-if win32_enabled
-  if cc.get_id() == 'msvc'
-    # Since the demo programs are now built as pure GUI programs, we
-    # need to pass in /entry:mainCRTStartup so that they will properly
-    # link on Visual Studio builds
-    extra_demo_ldflags = ['/entry:mainCRTStartup']
-  endif
-
-  # Check whether libepoxy is built with EGL support on Windows
-endif
 
 # Check for bind_textdomain_codeset, including -lintl if GLib brings it in by
 # doing the same check as glib. We can't check that by linking to glib because
@@ -727,7 +578,7 @@ libdrm_dep = libdrm_dep.partial_dependency(includes: true, compile_args: true)
 cdata.set('HAVE_DRM_FOURCC_H', libdrm_dep.found())
 
 if not libdrm_dep.found()
-  have_drm_fourcc = cc.has_header('drm/drm_fourcc.h', required: os_android)
+  have_drm_fourcc = cc.has_header('drm/drm_fourcc.h', required: false)
   cdata.set('HAVE_DRM_DRM_FOURCC_H', have_drm_fourcc)
 endif
 
@@ -780,10 +631,6 @@ endif
 
 if graphene_has_sse2 or graphene_has_gcc
   message('Need aligned memory due to the use of SSE2 or GCC vector instructions')
-
-  if os_win32 and cc.get_id() == 'gcc'
-    add_project_arguments(['-mstackrealign'], language: 'c')
-  endif
 endif
 
 f16c_cflags = []
@@ -825,11 +672,7 @@ int main () {
 
     return ifunc_test ();
 }'''
-  if cc.get_id() != 'msvc'
-    test_f16c_cflags = [ '-mf16c' ]
-  else
-    test_f16c_cflags = []
-  endif
+  test_f16c_cflags = [ '-mf16c' ]
 
   if cc.compiles(f16c_prog, args: test_f16c_cflags, name: 'F16C intrinsics')
     cdata.set('HAVE_F16C', 1)
@@ -951,7 +794,7 @@ configure_file(output: 'config.h',
                configuration: cdata)
 
 # Requires
-pango_pkgname = win32_enabled ? 'pangowin32' : 'pango'
+pango_pkgname = 'pango'
 gdk_packages = [
   '@0@ @1@'.format(pango_pkgname, pango_req),
   'pangocairo @0@'.format(pango_req),
@@ -973,7 +816,7 @@ gsk_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
 sit_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
 
 enabled_backends = []
-foreach backend: [ 'android', 'broadway', 'macos', 'wayland', 'win32', 'x11', ]
+foreach backend: [ 'broadway', 'wayland', 'x11', ]
   if get_variable('@0@_enabled'.format(backend))
     enabled_backends += backend
   endif
@@ -1046,12 +889,8 @@ if not meson.is_subproject()
   meson.add_dist_script('build-aux/meson/dist-data.py')
 endif
 
-if host_machine.system() != 'windows'
-  # Install Valgrind suppression files (except on Windows,
-  # as Valgrind is currently not supported on Windows)
-  install_data('gtk.supp',
-    install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
-endif
+install_data('gtk.supp',
+  install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
 
 
 #### Summary ####

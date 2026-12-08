@@ -21,11 +21,7 @@
 #include <glib/gstdio.h>
 #include <gio/gio.h>
 
-#ifdef G_OS_WIN32
-#include <io.h>
-#else
 #include <unistd.h>
-#endif
 
 #include "testsuite/testutils.h"
 #include "testsuite/diff/diff.h"

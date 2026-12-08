@@ -15,7 +15,6 @@ executable('gtk4-node-editor',
   dependencies: [ libgtk_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
   c_args: common_cflags,
-  win_subsystem: 'windows',
   link_args: extra_demo_ldflags,
   install: true,
   kwargs: demo_kwargs

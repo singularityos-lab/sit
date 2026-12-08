@@ -22,13 +22,7 @@
 #include "sitcolorpickershellprivate.h"
 #include "sitcolorpickerkwinprivate.h"
 
-#ifdef __APPLE__
-#include "sitcolorpickerquartzprivate.h"
-#endif
 
-#ifdef G_OS_WIN32
-#include "sitcolorpickerwin32private.h"
-#endif
 
 #include <gio/gio.h>
 
@@ -62,20 +56,12 @@ sit_color_picker_new (void)
 {
   SitColorPicker *picker = NULL;
 
-#if defined (G_OS_UNIX) && !defined(__APPLE__)
   if (!picker)
     picker = sit_color_picker_portal_new ();
   if (!picker)
     picker = sit_color_picker_shell_new ();
   if (!picker)
     picker = sit_color_picker_kwin_new ();
-#elif defined (__APPLE__)
-  if (!picker)
-    picker = sit_color_picker_quartz_new ();
-#elif defined (G_OS_WIN32)
-  if (!picker)
-    picker = sit_color_picker_win32_new ();
-#endif
 
   if (!picker)
     g_debug ("No suitable SitColorPicker implementation");

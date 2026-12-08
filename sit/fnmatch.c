@@ -48,11 +48,7 @@ get_char (const char **str,
   return c;
 }
 
-#if defined(G_OS_WIN32) || defined(G_WITH_CYGWIN)
-#define DO_ESCAPE 0
-#else  
 #define DO_ESCAPE 1
-#endif  
 
 static gunichar
 get_unescaped_char (const char **str,

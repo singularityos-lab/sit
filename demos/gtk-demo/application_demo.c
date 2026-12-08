@@ -34,11 +34,7 @@ on_name_vanished (GDBusConnection *connection,
   g_clear_object (&placeholder);
 }
 
-#ifdef G_OS_WIN32
-#define APP_EXTENSION ".exe"
-#else
 #define APP_EXTENSION
-#endif
 
 SitWidget *
 do_application_demo (SitWidget *toplevel)

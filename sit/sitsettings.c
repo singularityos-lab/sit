@@ -47,19 +47,9 @@
 #include "broadway/gdkbroadway.h"
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacos.h"
-#endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-#define PRINT_PREVIEW_COMMAND "open -b com.apple.Preview %f"
-#else
 #define PRINT_PREVIEW_COMMAND "evince --unlink-tempfile --preview --print-settings %s %f"
-#endif
 
 /**
  * SitSettings:
@@ -1203,14 +1193,6 @@ sit_settings_create_for_display (GdkDisplay *display)
 {
   SitSettings *settings;
 
-#ifdef GDK_WINDOWING_MACOS
-  if (GDK_IS_MACOS_DISPLAY (display))
-    settings = g_object_new (SIT_TYPE_SETTINGS,
-                             "gtk-shell-shows-app-menu", TRUE,
-                             "gtk-shell-shows-menubar", TRUE,
-                             NULL);
-  else
-#endif
     settings = g_object_new (SIT_TYPE_SETTINGS, NULL);
 
   settings->display = display;

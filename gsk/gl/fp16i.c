@@ -25,11 +25,7 @@
 #ifdef HAVE_F16C
 #include <immintrin.h>
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#define CAST_M128I_P(a) (__m128i const *) a
-#else
 #define CAST_M128I_P(a) (__m128i_u const *) a
-#endif
 void
 float_to_half4_f16c (const float f[4],
                      guint16     h[4])

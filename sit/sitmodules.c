@@ -69,7 +69,6 @@ split_file_list (const char *str)
           continue;
         }
 
-#ifndef G_OS_WIN32
       /* '~' is a quite normal and common character in file names on
        * Windows, especially in the 8.3 versions of long file names, which
        * still occur now and then. Also, few Windows user are aware of the
@@ -87,7 +86,6 @@ split_file_list (const char *str)
           g_free (file);
           file = g_strdup (g_get_home_dir ());
         }
-#endif
 
       g_free (files[i]);
       files[i] = file;

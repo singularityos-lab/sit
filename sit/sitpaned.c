@@ -1933,13 +1933,6 @@ sit_paned_set_position (SitPaned *paned,
 
   g_object_thaw_notify (G_OBJECT (paned));
 
-#ifdef G_OS_WIN32
-  /* Hacky work-around for bug #144269 */
-  if (paned->end_child != NULL)
-    {
-      sit_widget_queue_draw (paned->end_child);
-    }
-#endif
 }
 
 static void

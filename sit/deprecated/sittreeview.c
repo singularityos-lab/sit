@@ -1478,16 +1478,11 @@ sit_tree_view_class_init (SitTreeViewClass *class)
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, GDK_CONTROL_MASK, "toggle-cursor-row", NULL);
 
 
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_a, GDK_META_MASK, "select-all", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_A, GDK_META_MASK | GDK_SHIFT_MASK, "unselect-all", NULL);
-#else
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_a, GDK_CONTROL_MASK, "select-all", NULL);
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_slash, GDK_CONTROL_MASK, "select-all", NULL);
 
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_A, GDK_CONTROL_MASK | GDK_SHIFT_MASK, "unselect-all", NULL);
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_backslash, GDK_CONTROL_MASK, "unselect-all", NULL);
-#endif
 
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, GDK_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
   sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, GDK_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
@@ -2723,9 +2718,6 @@ get_current_selection_modifiers (SitEventController *controller,
 
   state = sit_event_controller_get_current_event_state (controller);
   *modify = (state & GDK_CONTROL_MASK) != 0;
-#ifdef __APPLE__
-  *modify = *modify | ((state & GDK_META_MASK) != 0);
-#endif
   *extend = (state & GDK_SHIFT_MASK) != 0;
 }
 
@@ -13840,11 +13832,7 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitWidget *widget = priv->search_entry;
-#ifdef __APPLE__
-  GdkModifierType default_accel = GDK_META_MASK;
-#else
   GdkModifierType default_accel = GDK_CONTROL_MASK;
-#endif
   gboolean retval = FALSE;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), FALSE);

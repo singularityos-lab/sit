@@ -38,18 +38,11 @@
 #include <gst/gl/wayland/gstgldisplay_wayland.h>
 #endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include <gdk/win32/gdkwin32.h>
-#include <gst/d3d12/gstd3d12.h>
-#endif
 
 #if GST_GL_HAVE_PLATFORM_EGL && (GST_GL_HAVE_WINDOW_WIN32 || GST_GL_HAVE_WINDOW_X11)
 #include <gst/gl/egl/gstgldisplay_egl.h>
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include <gdk/macos/gdkmacos.h>
-#endif
 
 #include <gst/gl/gstglfuncs.h>
 
@@ -80,15 +73,7 @@ GST_DEBUG_CATEGORY (sit_debug_gst_sink);
 
 #define MEMORY_TEXTURE_CAPS GST_VIDEO_CAPS_MAKE (FORMATS)
 
-#ifdef GDK_WINDOWING_WIN32
-#define D3D12_TEXTURE_CAPS \
-                     "video/x-raw(" GST_CAPS_FEATURE_MEMORY_D3D12_MEMORY "), " \
-                     "width = " GST_VIDEO_SIZE_RANGE ", " \
-                     "height = " GST_VIDEO_SIZE_RANGE ", " \
-                     "framerate = " GST_VIDEO_FPS_RANGE "; "
-#else
 #define D3D12_TEXTURE_CAPS ""
-#endif
 
 #define GL_TEXTURE_CAPS \
                      "video/x-raw(" GST_CAPS_FEATURE_MEMORY_GL_MEMORY "), " \
@@ -230,10 +215,6 @@ sit_gst_sink_get_caps (GstBaseSink *bsink,
 
   unfiltered = gst_caps_new_empty ();
 
-#ifdef GDK_WINDOWING_WIN32
-  tmp = gst_caps_from_string (D3D12_TEXTURE_CAPS);
-  gst_caps_append (unfiltered, tmp);
-#endif
 
   if (self->gdk_display)
     {
@@ -285,18 +266,6 @@ sit_gst_sink_set_caps (GstBaseSink *bsink,
 
   GST_INFO_OBJECT (self, "set caps with %" GST_PTR_FORMAT, caps);
 
-#ifdef GDK_WINDOWING_WIN32
-  if (gst_caps_features_contains (gst_caps_get_features (caps, 0), GST_CAPS_FEATURE_MEMORY_D3D12_MEMORY))
-    {
-      GST_DEBUG_OBJECT (self, "using D3D12");
-
-      gst_video_info_dma_drm_init (&self->drm_info);
-
-      if (!gst_video_info_from_caps (&self->v_info, caps))
-        return FALSE;
-    }
-  else
-#endif
   if (gst_video_is_dma_drm_caps (caps))
     {
       if (!gst_video_info_dma_drm_from_caps (&self->drm_info, caps))
@@ -359,46 +328,6 @@ sit_gst_sink_propose_allocation (GstBaseSink *bsink,
 
   gst_query_add_allocation_meta (query, GST_VIDEO_META_API_TYPE, 0);
 
-#ifdef GDK_WINDOWING_WIN32
-  if (gst_caps_features_contains (gst_caps_get_features (caps, 0), GST_CAPS_FEATURE_MEMORY_D3D12_MEMORY))
-    {
-      GstD3D12Device *device;
-
-      if (!gst_video_info_from_caps (&info, caps))
-        {
-          GST_DEBUG_OBJECT (self, "invalid caps specified");
-          return FALSE;
-        }
-
-      /* the normal size of a frame */
-      size = info.size;
-
-      if (need_pool &&
-          (device = gst_d3d12_device_new (0)))
-        {
-          pool = gst_d3d12_buffer_pool_new (device);
-
-          config = gst_buffer_pool_get_config (pool);
-          gst_buffer_pool_config_set_params (config, caps, size, 2, 0);
-          gst_buffer_pool_config_add_option (config, GST_BUFFER_POOL_OPTION_VIDEO_META);
-
-          g_clear_object (&device);
-
-          if (!gst_buffer_pool_set_config (pool, config))
-            {
-              GST_DEBUG_OBJECT (bsink, "failed setting config");
-              gst_object_unref (pool);
-              return FALSE;
-            }
-        }
-
-      /* we need at least 2 buffer because we hold on to the last one */
-      gst_query_add_allocation_pool (query, pool, size, 2, 0);
-      g_clear_object (&pool);
-
-      return TRUE;
-    }
-#endif
 
   if (gst_caps_features_contains (gst_caps_get_features (caps, 0), GST_CAPS_FEATURE_MEMORY_GL_MEMORY))
     {
@@ -667,43 +596,6 @@ sit_gst_sink_texture_from_buffer (SitGstSink      *self,
 
   mem = gst_buffer_peek_memory (buffer, 0);
 
-#ifdef GDK_WINDOWING_WIN32
-  if (gst_is_d3d12_memory (mem) &&
-      gst_video_frame_map (frame, &self->v_info, buffer, GST_MAP_READ_D3D12))
-    {
-      GstD3D12Memory *dmem = GST_D3D12_MEMORY_CAST (mem);
-      GdkD3D12TextureBuilder *builder;
-      ID3D12Fence *fence;
-      guint64 fence_wait;
-      GError *error = NULL;
-
-      builder = gdk_d3d12_texture_builder_new ();
-      gdk_d3d12_texture_builder_set_resource (builder, gst_d3d12_memory_get_resource_handle (dmem));
-      if (gst_d3d12_memory_get_fence (dmem, &fence, &fence_wait))
-        {
-          gdk_d3d12_texture_builder_set_fence (builder, fence);
-          ID3D12Fence_Release (fence);
-          gdk_d3d12_texture_builder_set_fence_wait (builder, fence_wait);
-        }
-      gdk_d3d12_texture_builder_set_color_state (builder, self->color_state);
-
-      texture = gdk_d3d12_texture_builder_build (builder,
-                                                 (GDestroyNotify) video_frame_free,
-                                                 frame,
-                                                 &error);
-      g_object_unref (builder);
-
-      if (!texture)
-        {
-          GST_ERROR_OBJECT (self, "Failed to create d3d12 texture: %s", error->message);
-          g_error_free (error);
-        }
-
-      *pixel_aspect_ratio = ((double) GST_VIDEO_INFO_PAR_N (&self->v_info) /
-                             (double) GST_VIDEO_INFO_PAR_D (&self->v_info));
-    }
-  else
-#endif
   if (gst_is_dmabuf_memory (mem) &&
       self->drm_info.drm_fourcc != DRM_FORMAT_INVALID)
     {
@@ -953,76 +845,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         {
           GST_ERROR_OBJECT (self, "Failed to get handle from GdkGLContext, not using Wayland EGL");
           return FALSE;
-        }
-    }
-  else
-#endif
-#if defined(GST_GL_HAVE_PLATFORM_CGL) && defined(GDK_WINDOWING_MACOS)
-  if (GDK_IS_MACOS_DISPLAY (display))
-    {
-      platform = GST_GL_PLATFORM_CGL;
-
-      GST_DEBUG_OBJECT (self, "got CGL on macOS!");
-
-      gl_api = gst_gl_context_get_current_gl_api (platform, NULL, NULL);
-      gl_handle = gst_gl_context_get_current_gl_context (platform);
-
-      if (gl_handle)
-        {
-          self->gst_display = gst_gl_display_new ();
-          self->gst_gdk_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
-        }
-      else
-        {
-          GST_ERROR_OBJECT (self, "Failed to get handle from GdkGLContext, not using macOS CGL");
-          return FALSE;
-        }
-    }
-  else
-#endif
-#if GST_GL_HAVE_WINDOW_WIN32 && (GST_GL_HAVE_PLATFORM_WGL || GST_GL_HAVE_PLATFORM_EGL) && defined (GDK_WINDOWING_WIN32)
-  if (GDK_IS_WIN32_DISPLAY (display))
-    {
-      gboolean is_gles = gdk_gl_context_get_use_es (self->gdk_context);
-      const char *gl_type = is_gles ? "EGL" : "WGL";
-
-      platform = is_gles ? GST_GL_PLATFORM_EGL : GST_GL_PLATFORM_WGL;
-      gl_api = gst_gl_context_get_current_gl_api (platform, NULL, NULL);
-
-      GST_DEBUG_OBJECT (self, "got %s on Win32!", gl_type);
-
-      gl_handle = gst_gl_context_get_current_gl_context (platform);
-
-      if (gl_handle)
-        {
-          /*
-           * We must force a win32 GstGL display type and if using desktop GL, the GL_Platform to be WGL
-           * and an appropriate GstGL API depending on the gl_api we receive.  We also ensure that we use
-           * an EGL GstGL API if we are using EGL in GDK.  Envvars are required, unless
-           * gst_gl_display_new_with_type() is available, unfortunately, so that gst_gl_display_new() does
-           * things correctly if we have GstGL built with both EGL and WGL support for the WGL case,
-           * otherwise gst_gl_display_new() will assume an EGL display, which won't work for us
-           */
-
-          if (gl_api & (GST_GL_API_OPENGL3 | GST_GL_API_OPENGL))
-            {
-              self->gst_display = gst_gl_display_new_with_type (GST_GL_DISPLAY_TYPE_WIN32);
-            }
-#if GST_GL_HAVE_PLATFORM_EGL
-          else
-            {
-              gpointer display_ptr = gdk_win32_display_get_egl_display (display);
-              self->gst_display = GST_GL_DISPLAY (gst_gl_display_egl_new_with_egl_display (display_ptr));
-            }
-#endif
-
-          gst_gl_display_filter_gl_api (self->gst_display, gl_api);
-          self->gst_gdk_context = gst_gl_context_new_wrapped (self->gst_display, gl_handle, platform, gl_api);
-        }
-      else
-        {
-          GST_ERROR_OBJECT (self, "Failed to get handle from GdkGLContext, not using %s", gl_type);
-	      return FALSE;
         }
     }
   else

@@ -927,8 +927,6 @@ readhash(GInputStream *f, int flags)
 				/* FALLTHROUGH */
 #if defined(__GNUC__) || defined(__clang__)
 				__attribute__((fallthrough));
-#elif defined(_MSC_VER)
-				__fallthrough;
 #endif
 			case '\n':
 				break;

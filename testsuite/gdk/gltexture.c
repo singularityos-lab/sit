@@ -1,8 +1,4 @@
 #include <sit/sit.h>
-#ifdef GDK_WINDOWING_WIN32
-/* epoxy needs this, see https://github.com/anholt/libepoxy/issues/299 */
-#include <windows.h>
-#endif
 #include <epoxy/gl.h>
 #include "gdk/gdktextureprivate.h"
 #include "gdk/gdkglcontextprivate.h"

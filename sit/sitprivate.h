@@ -159,11 +159,6 @@ void sit_synthesize_crossing_events (SitRoot         *toplevel,
                                      GdkCrossingMode  mode,
                                      GdkDrop         *drop);
 
-#ifdef G_OS_WIN32
-
-void _sit_load_dll_with_libgtk3_manifest (const wchar_t *dllname);
-
-#endif /* G_OS_WIN32 */
 
 G_END_DECLS
 

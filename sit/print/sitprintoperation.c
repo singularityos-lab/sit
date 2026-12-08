@@ -3159,7 +3159,6 @@ sit_print_operation_run (SitPrintOperation        *op,
       do_print = TRUE;
       result = priv->is_sync ? SIT_PRINT_OPERATION_RESULT_APPLY : SIT_PRINT_OPERATION_RESULT_IN_PROGRESS;
     }
-#ifndef G_OS_WIN32
   else if (priv->allow_async)
     {
       priv->is_sync = FALSE;
@@ -3170,7 +3169,6 @@ sit_print_operation_run (SitPrintOperation        *op,
       result = SIT_PRINT_OPERATION_RESULT_IN_PROGRESS;
       run_print_pages = FALSE; /* print_pages is called asynchronously from dialog */
     }
-#endif
   else
     {
       priv->is_sync = TRUE;

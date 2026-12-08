@@ -22,14 +22,8 @@
 #include <errno.h>
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
-#elif defined (G_OS_WIN32)
-#include <io.h>
-#define ftruncate _chsize_s
 #endif
 #include <sys/types.h>
-#ifdef G_OS_WIN32
-#include <windows.h>
-#endif
 #include <glib/gi18n-lib.h>
 
 typedef struct BroadwayInput BroadwayInput;

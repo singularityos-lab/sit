@@ -63,24 +63,6 @@ G_STATIC_ASSERT (G_ALIGNOF (gsize) == G_ALIGNOF (void *));
  */
 
 /**
- * GDK_WINDOWING_WIN32:
- *
- * The `GDK_WINDOWING_WIN32` macro is defined if the Win32 backend
- * is supported.
- *
- * Use this macro to guard code that is specific to the Win32 backend.
- */
-
-/**
- * GDK_WINDOWING_MACOS:
- *
- * The `GDK_WINDOWING_MACOS` macro is defined if the MacOS backend
- * is supported.
- *
- * Use this macro to guard code that is specific to the MacOS backend.
- */
-
-/**
  * GDK_WINDOWING_WAYLAND:
  *
  * The `GDK_WINDOWING_WAYLAND` macro is defined if the Wayland backend

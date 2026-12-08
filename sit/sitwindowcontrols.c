@@ -32,9 +32,6 @@
 #include "sittypebuiltins.h"
 #include "sitwindowprivate.h"
 
-#ifdef GDK_WINDOWING_MACOS
-#include "sitwindowbuttonsquartzprivate.h"
-#endif
 
 /**
  * SitWindowControls:
@@ -269,35 +266,6 @@ update_window_buttons (SitWindowControls *self)
       return;
     }
 
-#ifdef GDK_WINDOWING_MACOS
-  if (self->use_native_controls)
-    {
-      if (SIT_IS_WINDOW_BUTTONS_QUARTZ (sit_widget_get_first_child (widget)))
-        return;
-
-      clear_controls (self);
-
-      if (self->side == SIT_PACK_START)
-        {
-          SitWidget *controls = g_object_new (SIT_TYPE_WINDOW_BUTTONS_QUARTZ, NULL);
-          g_object_bind_property (self, "decoration-layout",
-                                  controls, "decoration-layout",
-                                  G_BINDING_SYNC_CREATE);
-          sit_widget_set_parent (controls, SIT_WIDGET (self));
-
-          sit_widget_add_css_class (SIT_WIDGET (self), "native");
-          empty = FALSE;
-        }
-
-      set_empty (self, empty);
-
-      return;
-    }
-  else
-    {
-      sit_widget_remove_css_class (SIT_WIDGET (self), "native");
-    }
-#endif
 
   clear_controls (self);
 

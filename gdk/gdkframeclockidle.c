@@ -33,9 +33,6 @@
 #include "gdkprofilerprivate.h"
 #include "sitframestatsprivate.h"
 
-#ifdef G_OS_WIN32
-#include <windows.h>
-#endif
 
 #define FRAME_INTERVAL 16667 /* microseconds */
 
@@ -71,9 +68,6 @@ struct _GdkFrameClockIdlePrivate
 
   guint in_paint_idle : 1;
   guint paint_is_thaw : 1;
-#ifdef G_OS_WIN32
-  guint begin_period : 1;
-#endif
 };
 
 static gboolean gdk_frame_clock_flush_idle (void *data);
@@ -163,13 +157,6 @@ gdk_frame_clock_idle_dispose (GObject *object)
       priv->paint_idle_id = 0;
     }
 
-#ifdef G_OS_WIN32
-  if (priv->begin_period) 
-    {
-      timeEndPeriod(1);
-      priv->begin_period = FALSE;
-    }
-#endif
 
   G_OBJECT_CLASS (gdk_frame_clock_idle_parent_class)->dispose (object);
 }
@@ -729,14 +716,6 @@ gdk_frame_clock_idle_begin_updating (GdkFrameClock *clock)
   GdkFrameClockIdle *clock_idle = GDK_FRAME_CLOCK_IDLE (clock);
   GdkFrameClockIdlePrivate *priv = clock_idle->priv;
 
-#ifdef G_OS_WIN32
-  /* We need a higher resolution timer while doing animations */
-  if (priv->updating_count == 0 && !priv->begin_period)
-    {
-      timeBeginPeriod(1);
-      priv->begin_period = TRUE;
-    }
-#endif
 
   if (priv->updating_count == 0)
     {
@@ -763,13 +742,6 @@ gdk_frame_clock_idle_end_updating (GdkFrameClock *clock)
       priv->smooth_phase_state = SMOOTH_PHASE_STATE_VALID;
     }
 
-#ifdef G_OS_WIN32
-  if (priv->updating_count == 0 && priv->begin_period)
-    {
-      timeEndPeriod(1);
-      priv->begin_period = FALSE;
-    }
-#endif
 }
 
 static void

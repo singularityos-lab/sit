@@ -51,16 +51,3 @@ if os_unix
   ])
 endif
 
-sit_win32_print_headers = []
-sit_win32_print_sources = []
-
-if os_win32
-  sit_win32_print_sources += files([
-    'sitprint-win32.c',
-    'sitprintoperation-win32.c',
-  ])
-
-  if cc.has_header_symbol('windows.h', 'IPrintDialogCallback')
-    cdata.set('HAVE_IPRINTDIALOGCALLBACK', 1)
-  endif
-endif

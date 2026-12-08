@@ -5,9 +5,6 @@
 
 #include "gdk/gdkdmabufprivate.h"
 
-#ifdef GDK_WINDOWING_WIN32
-#include <gdk/win32/gdkwin32.h>
-#endif
 
 G_BEGIN_DECLS
 
@@ -51,15 +48,6 @@ GskGpuImage *           gsk_vulkan_image_new_for_dmabuf                 (GskVulk
                                                                          GskGpuConversion        conv);
 GdkTexture *            gsk_vulkan_image_to_dmabuf_texture              (GskVulkanImage         *self,
                                                                          GdkColorState          *color_state);
-#endif
-#ifdef GDK_WINDOWING_WIN32
-GskGpuImage *           gsk_vulkan_image_new_for_d3d12resource          (GskVulkanDevice        *device,
-                                                                         ID3D12Resource         *resource,
-                                                                         HANDLE                  resource_handle,
-                                                                         ID3D12Fence            *fence,
-                                                                         HANDLE                  fence_handle,
-                                                                         guint64                 fence_wait,
-                                                                         gboolean                premultiplied);
 #endif
 
 guchar *                gsk_vulkan_image_get_data                       (GskVulkanImage         *self,

@@ -24,9 +24,6 @@
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
 #endif
-#ifdef G_OS_WIN32
-#include <io.h>
-#endif
 #include <errno.h>
 #include <stdlib.h>
 #include <locale.h>
@@ -95,9 +92,6 @@ main (int argc, char **argv)
     }
 
   path = argv[1];
-#ifdef G_OS_WIN32
-  path = g_locale_to_utf8 (path, -1, NULL, NULL, NULL);
-#endif
 
   basename = g_path_get_basename (path);
 

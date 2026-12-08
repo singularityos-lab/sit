@@ -14,8 +14,6 @@
 
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
-#elif defined (G_OS_WIN32)
-#include <io.h>
 #endif
 #ifdef HAVE_SYS_MMAN_H
 #include <sys/mman.h>
@@ -23,17 +21,11 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <sys/types.h>
-#ifdef G_OS_UNIX
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
-#endif
 #ifdef HAVE_GIO_UNIX
 #include <gio/gunixsocketaddress.h>
-#endif
-#ifdef G_OS_WIN32
-#include <windows.h>
-#include <string.h>
 #endif
 
 typedef struct {

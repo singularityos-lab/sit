@@ -26,9 +26,6 @@
 #include "sitcssprovider.h"
 
 #include <errno.h>
-#if defined(_MSC_VER) && _MSC_VER >= 1500
-# include <intrin.h>
-#endif
 
 /*
  * @SIT_CSS_SELECTOR_CATEGORY_SIMPLE: A simple selector

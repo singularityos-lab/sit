@@ -27,11 +27,7 @@
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-#ifdef G_OS_WIN32
-# define _BUILDER_TEST_EXPORT __declspec(dllexport)
-#else
 # define _BUILDER_TEST_EXPORT __attribute__((visibility("default")))
-#endif
 
 /* exported for SitBuilder */
 _BUILDER_TEST_EXPORT void signal_normal (SitWindow *window, GParamSpec *spec);

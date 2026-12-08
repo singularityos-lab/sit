@@ -212,7 +212,6 @@ sit_uri_launcher_set_uri (SitUriLauncher *self,
 /* }}} */
 /* {{{ Async implementation */
 
-#ifndef G_OS_WIN32
 static void
 open_done (GObject      *source,
            GAsyncResult *result,
@@ -228,7 +227,6 @@ open_done (GObject      *source,
 
   g_object_unref (task);
 }
-#endif
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 static void
@@ -310,9 +308,7 @@ sit_uri_launcher_launch (SitUriLauncher      *self,
                          gpointer             user_data)
 {
   GTask *task;
-#ifndef G_OS_WIN32
   GdkDisplay *display;
-#endif
   GError *error = NULL;
 
   g_return_if_fail (SIT_IS_URI_LAUNCHER (self));
@@ -340,7 +336,6 @@ sit_uri_launcher_launch (SitUriLauncher      *self,
       return;
     }
 
-#ifndef G_OS_WIN32
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
@@ -351,7 +346,6 @@ sit_uri_launcher_launch (SitUriLauncher      *self,
       sit_openuri_portal_open_uri_async (self->uri, parent, cancellable, open_done, task);
     }
   else
-#endif
     {
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
       sit_show_uri_full (parent, self->uri, GDK_CURRENT_TIME, cancellable, show_uri_done, task);
@@ -407,9 +401,7 @@ gboolean
 sit_uri_launcher_can_launch (SitUriLauncher *self,
                              SitWindow      *parent)
 {
-#ifndef G_OS_WIN32
   GdkDisplay *display;
-#endif
 
   if (self->uri == NULL)
     return FALSE;
@@ -417,7 +409,6 @@ sit_uri_launcher_can_launch (SitUriLauncher *self,
   if (!g_uri_is_valid (self->uri, G_URI_FLAGS_NONE, NULL))
     return FALSE;
 
-#ifndef G_OS_WIN32
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
@@ -425,7 +416,6 @@ sit_uri_launcher_can_launch (SitUriLauncher *self,
 
   if (gdk_display_should_use_portal (display, PORTAL_OPENURI_INTERFACE, 3))
     return sit_openuri_portal_can_open (self->uri);
-#endif
 
   return sit_can_show_uri (self->uri);
 }

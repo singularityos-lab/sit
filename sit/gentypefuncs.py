@@ -67,14 +67,6 @@ for f in funcs:
     file_output += ['#ifdef GDK_WINDOWING_WAYLAND']
     file_output += ['*tp++ = {0}();'.format(f)]
     file_output += ['#endif']
-  elif f.startswith('gdk_win32'):
-    file_output += ['#ifdef GDK_WINDOWING_WIN32']
-    file_output += ['*tp++ = {0}();'.format(f)]
-    file_output += ['#endif']
-  elif f.startswith('gdk_macos'):
-    file_output += ['#ifdef GDK_WINDOWING_MACOS']
-    file_output += ['*tp++ = {0}();'.format(f)]
-    file_output += ['#endif']
   elif f.startswith('gsk_vulkan'):
     file_output += ['#ifdef GDK_RENDERING_VULKAN']
     file_output += ['*tp++ = {0}();'.format(f)]

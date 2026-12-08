@@ -27,7 +27,6 @@ executable('gtk4-icon-editor',
   c_args: common_cflags + ['-DSIT_COMPILATION'],
   dependencies: [ libgtk_static_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
-  win_subsystem: 'windows',
   link_args: extra_demo_ldflags,
   install: true,
 )

@@ -42,9 +42,6 @@
 #endif
 #include <sys/types.h>          /* For uid_t, gid_t */
 
-#ifdef G_OS_WIN32
-#include <windows.h>
-#endif
 
 #include <hb-glib.h>
 
@@ -218,7 +215,6 @@ static gboolean
 check_setugid (void)
 {
 /* this isn't at all relevant on MS Windows and doesn't compile ... --hb */
-#ifndef G_OS_WIN32
   uid_t ruid, euid, suid; /* Real, effective and saved user ID's */
   gid_t rgid, egid, sgid; /* Real, effective and saved group ID's */
 
@@ -243,7 +239,6 @@ check_setugid (void)
                  "Refusing to initialize GTK.");
       exit (1);
     }
-#endif
   return TRUE;
 }
 
@@ -314,99 +309,6 @@ sit_disable_portal_interfaces (const char **portal_interfaces)
 #undef sit_init_check
 #endif
 
-#ifdef G_OS_WIN32
-
-static char *iso639_to_check = NULL;
-static char *iso3166_to_check = NULL;
-static char *script_to_check = NULL;
-static gboolean setlocale_called = FALSE;
-
-static BOOL CALLBACK
-enum_locale_proc (LPSTR locale)
-{
-  LCID lcid;
-  char iso639[10];
-  char iso3166[10];
-  char *endptr;
-
-
-  lcid = strtoul (locale, &endptr, 16);
-  if (*endptr == '\0' &&
-      GetLocaleInfoA (lcid, LOCALE_SISO639LANGNAME, iso639, sizeof (iso639)) &&
-      GetLocaleInfoA (lcid, LOCALE_SISO3166CTRYNAME, iso3166, sizeof (iso3166)))
-    {
-      if (strcmp (iso639, iso639_to_check) == 0 &&
-          ((iso3166_to_check != NULL &&
-            strcmp (iso3166, iso3166_to_check) == 0) ||
-           (iso3166_to_check == NULL &&
-            SUBLANGID (LANGIDFROMLCID (lcid)) == SUBLANG_DEFAULT)))
-        {
-          char language[100], country[100];
-
-          if (script_to_check != NULL)
-            {
-              /* If lcid is the "other" script for this language,
-               * return TRUE, i.e. continue looking.
-               */
-              if (strcmp (script_to_check, "Latn") == 0)
-                {
-                  switch (LANGIDFROMLCID (lcid))
-                    {
-                    case MAKELANGID (LANG_AZERI, SUBLANG_AZERI_CYRILLIC):
-                      return TRUE;
-                    case MAKELANGID (LANG_UZBEK, SUBLANG_UZBEK_CYRILLIC):
-                      return TRUE;
-                    case MAKELANGID (LANG_SERBIAN, SUBLANG_SERBIAN_CYRILLIC):
-                      return TRUE;
-                    case MAKELANGID (LANG_SERBIAN, 0x07):
-                      /* Serbian in Bosnia and Herzegovina, Cyrillic */
-                      return TRUE;
-                    default:
-                      break;
-                    }
-                }
-              else if (strcmp (script_to_check, "Cyrl") == 0)
-                {
-                  switch (LANGIDFROMLCID (lcid))
-                    {
-                    case MAKELANGID (LANG_AZERI, SUBLANG_AZERI_LATIN):
-                      return TRUE;
-                    case MAKELANGID (LANG_UZBEK, SUBLANG_UZBEK_LATIN):
-                      return TRUE;
-                    case MAKELANGID (LANG_SERBIAN, SUBLANG_SERBIAN_LATIN):
-                      return TRUE;
-                    case MAKELANGID (LANG_SERBIAN, 0x06):
-                      /* Serbian in Bosnia and Herzegovina, Latin */
-                      return TRUE;
-                    default:
-                      break;
-                    }
-                }
-            }
-
-          SetThreadLocale (lcid);
-
-          if (GetLocaleInfoA (lcid, LOCALE_SENGLANGUAGE, language, sizeof (language)) &&
-              GetLocaleInfoA (lcid, LOCALE_SENGCOUNTRY, country, sizeof (country)))
-            {
-              char str[300];
-
-              strcpy (str, language);
-              strcat (str, "_");
-              strcat (str, country);
-
-              if (setlocale (LC_ALL, str) != NULL)
-                setlocale_called = TRUE;
-            }
-
-          return FALSE;
-        }
-    }
-
-  return TRUE;
-}
-
-#endif
 
 void
 setlocale_initialization (void)
@@ -419,66 +321,8 @@ setlocale_initialization (void)
 
   if (do_setlocale)
     {
-#ifdef G_OS_WIN32
-      /* If some of the POSIXish environment variables are set, set
-       * the Win32 thread locale correspondingly.
-       */
-      char *p = getenv ("LC_ALL");
-      if (p == NULL)
-        p = getenv ("LANG");
-
-      if (p != NULL)
-        {
-          p = g_strdup (p);
-          if (strcmp (p, "C") == 0)
-            SetThreadLocale (LOCALE_SYSTEM_DEFAULT);
-          else
-            {
-              /* Check if one of the supported locales match the
-               * environment variable. If so, use that locale.
-               */
-              iso639_to_check = p;
-              iso3166_to_check = strchr (iso639_to_check, '_');
-              if (iso3166_to_check != NULL)
-                {
-                  *iso3166_to_check++ = '\0';
-
-                  script_to_check = strchr (iso3166_to_check, '@');
-                  if (script_to_check != NULL)
-                    *script_to_check++ = '\0';
-
-                  /* Handle special cases. */
-
-                  /* The standard code for Serbia and Montenegro was
-                   * "CS", but MSFT uses for some reason "SP". By now
-                   * (October 2006), SP has split into two, "RS" and
-                   * "ME", but don't bother trying to handle those
-                   * yet. Do handle the even older "YU", though.
-                   */
-                  if (strcmp (iso3166_to_check, "CS") == 0 ||
-                      strcmp (iso3166_to_check, "YU") == 0)
-                    iso3166_to_check = (char *) "SP";
-                }
-              else
-                {
-                  script_to_check = strchr (iso639_to_check, '@');
-                  if (script_to_check != NULL)
-                    *script_to_check++ = '\0';
-                  /* LANG_SERBIAN == LANG_CROATIAN, recognize just "sr" */
-                  if (strcmp (iso639_to_check, "sr") == 0)
-                    iso3166_to_check = (char *) "SP";
-                }
-
-              EnumSystemLocalesA (enum_locale_proc, LCID_SUPPORTED);
-            }
-          g_free (p);
-        }
-      if (!setlocale_called)
-        setlocale (LC_ALL, "");
-#else
       if (!setlocale (LC_ALL, ""))
         g_warning ("Locale not supported by C library.\n\tUsing the fallback 'C' locale.");
-#endif
     }
 }
 
@@ -632,9 +476,7 @@ do_post_parse_initialization (void)
   sit_initialized = TRUE;
 
   before = GDK_PROFILER_CURRENT_TIME;
-#ifdef G_OS_UNIX
   sit_print_backends_init ();
-#endif
   sit_im_modules_init ();
   sit_media_file_extension_init ();
   gdk_profiler_end_mark (before, "Init modules", NULL);
@@ -739,67 +581,6 @@ sit_init (void)
     }
 }
 
-#ifdef G_OS_WIN32
-
-/* This is relevant when building with gcc for Windows (MinGW),
- * where we want to be struct packing compatible with MSVC,
- * i.e. use the -mms-bitfields switch.
- * For Cygwin there should be no need to be compatible with MSVC,
- * so no need to use G_PLATFORM_WIN32.
- */
-
-static void
-check_sizeof_GtkWindow (size_t sizeof_GtkWindow)
-{
-  if (sizeof_GtkWindow != sizeof (SitWindow))
-    g_error ("Incompatible build!\n"
-             "The code using GTK thinks SitWindow is of different\n"
-             "size than it actually is in this build of GTK.\n"
-             "On Windows, this probably means that you have compiled\n"
-             "your code with gcc without the -mms-bitfields switch,\n"
-             "or that you are using an unsupported compiler.");
-}
-
-/* In GTK 2.0 the SitWindow struct actually is the same size in
- * gcc-compiled code on Win32 whether compiled with -fnative-struct or
- * not. Unfortunately this wasn’t noticed until after GTK 2.0.1. So,
- * from GTK 2.0.2 on, check some other struct, too, where the use of
- * -fnative-struct still matters. SitBox is one such.
- */
-static void
-check_sizeof_GtkBox (size_t sizeof_GtkBox)
-{
-  if (sizeof_GtkBox != sizeof (SitBox))
-    g_error ("Incompatible build!\n"
-             "The code using GTK thinks SitBox is of different\n"
-             "size than it actually is in this build of GTK.\n"
-             "On Windows, this probably means that you have compiled\n"
-             "your code with gcc without the -mms-bitfields switch,\n"
-             "or that you are using an unsupported compiler.");
-}
-
-/* These two functions might get more checks added later, thus pass
- * in the number of extra args.
- */
-void
-sit_init_abi_check (int num_checks, size_t sizeof_GtkWindow, size_t sizeof_GtkBox)
-{
-  check_sizeof_GtkWindow (sizeof_GtkWindow);
-  if (num_checks >= 2)
-    check_sizeof_GtkBox (sizeof_GtkBox);
-  sit_init ();
-}
-
-gboolean
-sit_init_check_abi_check (int num_checks, size_t sizeof_GtkWindow, size_t sizeof_GtkBox)
-{
-  check_sizeof_GtkWindow (sizeof_GtkWindow);
-  if (num_checks >= 2)
-    check_sizeof_GtkBox (sizeof_GtkBox);
-  return sit_init_check ();
-}
-
-#endif
 
 /**
  * sit_is_initialized:

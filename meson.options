@@ -19,21 +19,6 @@ option('broadway-backend',
        value: false,
        description : 'Enable the broadway (HTML5) gdk backend')
 
-option('win32-backend',
-       type: 'boolean',
-       value: true,
-       description : 'Enable the Windows gdk backend (only when building on Windows)')
-
-option('macos-backend',
-       type: 'boolean',
-       value: true,
-       description : 'Enable the macOS gdk backend (only when building on macOS)')
-
-option('android-backend',
-       type: 'boolean',
-       value: true,
-       description : 'Enable the Android gdk backend (only when building on Android)')
-
 # Media backends
 # For distros: GTK guarantees support for WebM video (VP8 and VP9), so a supported build
 # should provide that.
@@ -96,11 +81,6 @@ option('accesskit',
        type: 'feature',
        value: 'disabled',
        description: 'Enable the AccessKit backend for accessibility')
-
-option('android-runtime',
-       type: 'feature',
-       value: 'enabled',
-       description : 'Enable the runtime for running native applications on Android')
 
 # Introspection
 

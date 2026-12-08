@@ -58,9 +58,6 @@
 #include "wayland/gdkwayland.h"
 #include "wayland/gdkdisplay-wayland.h"
 #endif
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacos.h"
-#endif
 #ifdef GDK_WINDOWING_BROADWAY
 #include "broadway/gdkbroadway.h"
 #endif
@@ -193,10 +190,6 @@ redraw_everything (void)
 static double
 get_dpi_ratio (SitInspectorVisual *vis)
 {
-#ifdef GDK_WINDOWING_MACOS
-  if (GDK_IS_MACOS_DISPLAY (vis->display))
-    return 72.0 * 1024.0;
-#endif
 
   return 96.0 * 1024.0;
 }
@@ -583,11 +576,7 @@ static char *
 get_data_path (const char *subdir)
 {
   char *base_datadir, *full_datadir;
-#if defined (GDK_WINDOWING_WIN32) || defined (GDK_WINDOWING_MACOS)
-  base_datadir = g_strdup (_sit_get_datadir ());
-#else
   base_datadir = g_strdup (SIT_DATADIR);
-#endif
   full_datadir = g_build_filename (base_datadir, subdir, NULL);
   g_free (base_datadir);
   return full_datadir;

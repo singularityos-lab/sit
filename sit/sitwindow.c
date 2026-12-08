@@ -86,18 +86,12 @@
 #include "x11/gdkx.h"
 #endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 #include "wayland/gdkwayland.h"
 #include "wayland/gdkdisplay-wayland.h"
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacos.h"
-#endif
 
 #ifdef GDK_WINDOWING_BROADWAY
 #include "broadway/gdkbroadway.h"
@@ -4027,11 +4021,6 @@ sit_window_should_use_csd (SitWindow *window)
     }
 #endif
 
-#ifdef GDK_WINDOWING_WIN32
-  if (g_strcmp0 (csd_env, "0") != 0 &&
-      GDK_IS_WIN32_DISPLAY (sit_widget_get_display (SIT_WIDGET (window))))
-    return TRUE;
-#endif
 
   return (g_strcmp0 (csd_env, "1") == 0);
 }
