@@ -1,0 +1,135 @@
+package sit.layout
+
+fn line(minimum i32, natural i32, empty u8, expand u8) GridLine {
+    GridLine {
+        Minimum = minimum
+        Natural = natural
+        MinimumAbove = -1
+        MinimumBelow = 0
+        NaturalAbove = 0
+        NaturalBelow = 0
+        Position = 0
+        Allocation = 0
+        AllocatedBaseline = -1
+        NeedExpand = 0
+        Expand = expand
+        Empty = empty
+    }
+}
+
+fn summed(&lines [GridLine], baseline i32) GridTotals {
+    var totals = [
+        GridTotals {
+        Minimum = 0
+        Natural = 0
+        MinimumBaseline = 0
+        NaturalBaseline = 0
+        HasBaseline = 0
+    }
+    ]
+    sumInto(&lines, baseline, &totals)
+    totals[0]
+}
+
+fn sumInto(&lines [GridLine], baseline i32, &totals [GridTotals]) void {
+    // SAFETY: three live lines and one totals slot during the call.
+    unsafe {
+        GridSum(lines.pointer, 3, 4, 2, baseline, totals.pointer)
+    }
+}
+
+fn shared(&lines [GridLine], size i32) void {
+    var requests [2]RequestedSize = [
+        RequestedSize { Data = 0 Minimum = 0 Natural = 0 },
+        RequestedSize { Data = 0 Minimum = 0 Natural = 0 }
+    ]
+    var work [4]u32 = [0, 0, 0, 0]
+    runShare(&lines, size, &requests, &work)
+}
+
+fn runShare(
+    &lines [GridLine],
+    size i32,
+    &requests [RequestedSize],
+    &work [u32]
+) void {
+    // SAFETY: three live lines, two request slots and four work slots.
+    unsafe {
+        const at = work.pointer
+        GridShare(lines.pointer, 0, 3, 2, 1, size, requests.pointer, at,
+            at + 2)
+    }
+}
+
+fn spreadLines(&lines [GridLine], size i32, following u32, after i32) void {
+    // SAFETY: the view holds three live lines during the call.
+    unsafe {
+        GridSpread(lines.pointer, 3, 2, size, following, after)
+    }
+}
+
+fn positioned(&lines [GridLine], baseline i32, allocated i32) void {
+    // SAFETY: the view holds three live lines during the call.
+    unsafe {
+        GridPosition(lines.pointer, 3, 4, baseline, allocated)
+    }
+}
+
+test "sums skip the spacing of empty lines" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    const totals = summed(&lines, -1)
+    expect(totals.Minimum == 19 && totals.Natural == 31)
+    expect(totals.HasBaseline == 0)
+}
+
+test "the baseline line gives the grid its baseline" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    lines[2].MinimumAbove = 3
+    lines[2].NaturalAbove = 4
+    const totals = summed(&lines, 2)
+    expect(totals.HasBaseline == 1)
+    expect(totals.MinimumBaseline == 17 && totals.NaturalBaseline == 28)
+}
+
+test "sharing grows lines toward natural then expands" {
+    var lines = [line(10, 20, 0, 1), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    shared(&lines, 50)
+    expect(lines[0].Allocation == 43 && lines[2].Allocation == 7)
+    expect(lines[1].Allocation == 0)
+}
+
+test "sharing too little keeps the minimum" {
+    var lines = [line(10, 20, 0, 1), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    shared(&lines, 9)
+    expect(lines[0].Allocation == 10 && lines[2].Allocation == 5)
+}
+
+test "homogeneous lines take equal shares with the rest first" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    spreadLines(&lines, 41, 0, 0)
+    expect(lines[0].Allocation == 21 && lines[2].Allocation == 20)
+}
+
+test "the smaller side of a baseline split wins" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    spreadLines(&lines, 41, 1, 9)
+    expect(lines[0].Allocation == 9 && lines[2].Allocation == 9)
+}
+
+test "lines follow each other with spacing" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    lines[0].Allocation = 12
+    lines[2].Allocation = 6
+    positioned(&lines, -1, -1)
+    expect(lines[0].Position == 0 && lines[2].Position == 16)
+}
+
+test "the baseline line moves earlier lines with it" {
+    var lines = [line(10, 20, 0, 0), line(0, 0, 1, 0), line(5, 7, 0, 0)]
+    lines[0].Allocation = 12
+    lines[2].Allocation = 6
+    lines[2].MinimumAbove = 3
+    positioned(&lines, 2, 30)
+    expect(lines[2].Position == 27 && lines[0].Position == 11)
+    expect(lines[2].AllocatedBaseline == 3)
+}
