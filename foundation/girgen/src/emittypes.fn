@@ -147,11 +147,7 @@ fn emitContract(&out output, world universe, home String, index i32) void {
         world.typeDocs.At(index),
         "Operations of " + name + "."
     )
-    var head = "contract Is" + name
-    if parents.Len() > 0 {
-        head = head + " extends " + texts.Join(parents, ", ")
-    }
-    out.lines.Append(head + " {")
+    contractHead(&out.lines, "contract Is" + name, parents)
     if parents.Len() == 0 {
         out.lines.Append("    // Returns the native instance.")
         out.lines.Append("    fn Pointer(self) *void")
@@ -159,6 +155,25 @@ fn emitContract(&out output, world universe, home String, index i32) void {
     emitMembers(&out, world, home, fq)
     out.lines.Append("}")
     emitWrapper(&out, world, home, name)
+}
+
+fn contractHead(&lines texts.List, head String, parents texts.List) void {
+    if parents.Len() == 0 {
+        lines.Append(head + " {")
+        return
+    }
+    const joined = texts.Join(parents, ", ")
+    if text.ByteLen(head) + text.ByteLen(joined) + 11 <= 80 {
+        lines.Append(head + " extends " + joined + " {")
+        return
+    }
+    lines.Append(head + " extends")
+    var at = 0
+    while at < parents.Len() {
+        const last = at + 1 == parents.Len()
+        lines.Append("    " + parents.At(at) + (if last { " {" } else { "," }))
+        at += 1
+    }
 }
 
 fn emitMembers(&out output, world universe, home String, fq String) void {
