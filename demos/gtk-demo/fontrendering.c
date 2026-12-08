@@ -31,6 +31,47 @@ static int scale = 7;
 static double pixel_alpha = 1.0;
 static double outline_alpha = 0.0;
 
+static cairo_surface_t *
+scale_surface (cairo_surface_t *surface,
+               int              factor)
+{
+  cairo_surface_t *scaled;
+  cairo_t *cr;
+
+  scaled = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
+                                       cairo_image_surface_get_width (surface) * factor,
+                                       cairo_image_surface_get_height (surface) * factor);
+  cr = cairo_create (scaled);
+  cairo_scale (cr, factor, factor);
+  cairo_set_source_surface (cr, surface, 0, 0);
+  cairo_pattern_set_filter (cairo_get_source (cr), CAIRO_FILTER_NEAREST);
+  cairo_paint (cr);
+  cairo_destroy (cr);
+
+  return scaled;
+}
+
+static GdkTexture *
+texture_for_surface (cairo_surface_t *surface)
+{
+  GdkTexture *texture;
+  GBytes *bytes;
+  int stride;
+
+  cairo_surface_flush (surface);
+  stride = cairo_image_surface_get_stride (surface);
+  bytes = g_bytes_new (cairo_image_surface_get_data (surface),
+                       stride * cairo_image_surface_get_height (surface));
+  texture = gdk_memory_texture_new (cairo_image_surface_get_width (surface),
+                                    cairo_image_surface_get_height (surface),
+                                    GDK_MEMORY_DEFAULT,
+                                    bytes,
+                                    stride);
+  g_bytes_unref (bytes);
+
+  return texture;
+}
+
 static void
 update_image (void)
 {
@@ -40,9 +81,8 @@ update_image (void)
   PangoRectangle ink, logical;
   int baseline;
   cairo_surface_t *surface;
+  cairo_surface_t *scaled;
   cairo_t *cr;
-  GdkPixbuf *pixbuf;
-  GdkPixbuf *pixbuf2;
   GdkTexture *texture;
   cairo_font_options_t *fopt;
   cairo_hint_style_t hintstyle;
@@ -121,28 +161,10 @@ update_image (void)
       cairo_destroy (cr);
       g_object_unref (layout);
 
-      pixbuf = gdk_pixbuf_new_from_data (cairo_image_surface_get_data (surface),
-                                         GDK_COLORSPACE_RGB, TRUE, 8,
-                                         cairo_image_surface_get_width (surface),
-                                         cairo_image_surface_get_height (surface),
-                                         cairo_image_surface_get_stride (surface),
-                                         NULL, NULL);
-
-      pixbuf2 = gdk_pixbuf_scale_simple (pixbuf,
-                                         gdk_pixbuf_get_width (pixbuf) * scale,
-                                         gdk_pixbuf_get_height (pixbuf) * scale,
-                                         GDK_INTERP_NEAREST);
-
-      g_object_unref (pixbuf);
+      scaled = scale_surface (surface, scale);
       cairo_surface_destroy (surface);
 
-      surface = cairo_image_surface_create_for_data (gdk_pixbuf_get_pixels (pixbuf2),
-                                                     CAIRO_FORMAT_ARGB32,
-                                                     gdk_pixbuf_get_width (pixbuf2),
-                                                     gdk_pixbuf_get_height (pixbuf2),
-                                                     gdk_pixbuf_get_rowstride (pixbuf2));
-
-      cr = cairo_create (surface);
+      cr = cairo_create (scaled);
       cairo_set_line_width (cr, 1);
 
       if (sit_check_button_get_active (SIT_CHECK_BUTTON (show_grid)))
@@ -213,7 +235,6 @@ update_image (void)
       cairo_append_path (cr, path);
       cairo_stroke (cr);
 
-      cairo_surface_destroy (surface);
       cairo_destroy (cr);
 
       cairo_path_destroy (path);
@@ -288,26 +309,13 @@ retry:
       pango_layout_iter_free (iter);
       g_object_unref (layout);
 
-      pixbuf = gdk_pixbuf_new_from_data (cairo_image_surface_get_data (surface),
-                                         GDK_COLORSPACE_RGB, TRUE, 8,
-                                         cairo_image_surface_get_width (surface),
-                                         cairo_image_surface_get_height (surface),
-                                         cairo_image_surface_get_stride (surface),
-                                         NULL, NULL);
-
-      pixbuf2 = gdk_pixbuf_scale_simple (pixbuf,
-                                         gdk_pixbuf_get_width (pixbuf) * scale,
-                                         gdk_pixbuf_get_height (pixbuf) * scale,
-                                         GDK_INTERP_NEAREST);
-      g_object_unref (pixbuf);
+      scaled = scale_surface (surface, scale);
       cairo_surface_destroy (surface);
     }
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf2);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  texture = texture_for_surface (scaled);
   sit_picture_set_paintable (SIT_PICTURE (image), GDK_PAINTABLE (texture));
-  g_object_unref (pixbuf2);
+  cairo_surface_destroy (scaled);
   g_object_unref (texture);
 }
 

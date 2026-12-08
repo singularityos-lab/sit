@@ -18,6 +18,7 @@ static const GdkDebugKey gsk_debug_keys[] = {
   { "profile", GSK_DEBUG_PROFILE, "Enable profiling (Vulkan only)" },
   { "snapshot", GSK_DEBUG_SNAPSHOT, "Generate debug render nodes" },
   { "icontheme", GSK_DEBUG_ICONTHEME, "Information about icon loading" },
+  { "iconfallback", GSK_DEBUG_ICONFALLBACK, "Information about icon fallback" },
 };
 
 static guint gsk_debug_flags;

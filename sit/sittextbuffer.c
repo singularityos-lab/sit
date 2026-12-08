@@ -2363,7 +2363,7 @@ sit_text_buffer_get_slice (SitTextBuffer     *buffer,
 }
 
 /*
- * Pixbufs
+ * Paintables
  */
 
 static void

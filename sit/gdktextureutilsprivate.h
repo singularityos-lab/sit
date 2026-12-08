@@ -19,58 +19,9 @@
 
 #include <gdk/gdk.h>
 #include <gsk/gsk.h>
-#include "gsk/loaders/svg/gsksvgsymbolicprivate.h"
+#include "gsk/loaders/gskimageloaderprivate.h"
 
 G_BEGIN_DECLS
-
-GdkTexture *gdk_texture_new_from_filename_with_fg   (const char    *filename,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_resource_with_fg   (const char    *path,
-                                                     gboolean      *only_fg);
-GdkTexture *gdk_texture_new_from_stream_with_fg     (GInputStream  *stream,
-                                                     gboolean      *only_fg,
-                                                     GCancellable  *cancellable,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_stream_at_scale    (GInputStream  *stream,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GCancellable  *cancellable,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_stream_at_scale_full (GInputStream  *stream,
-                                                       int            width,
-                                                       int            height,
-                                                       gboolean      *only_fg,
-                                                       gboolean      *vector,
-                                                       GCancellable  *cancellable,
-                                                       GError       **error);
-GdkTexture *gdk_texture_new_from_resource_at_scale  (const char    *path,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_filename_at_scale  (const char    *filename,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
-
-GdkTexture *gdk_texture_new_from_filename_symbolic  (const char    *path,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_file_symbolic      (GFile         *file,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
-GdkTexture *gdk_texture_new_from_resource_symbolic  (const char    *path,
-                                                     int            width,
-                                                     int            height,
-                                                     gboolean      *only_fg,
-                                                     GError       **error);
 
 GdkPaintable *gdk_paintable_new_from_filename_scaled (const char    *filename,
                                                       double         scale);

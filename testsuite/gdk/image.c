@@ -51,7 +51,7 @@ test_load_image (gconstpointer data)
   bytes = g_file_load_bytes (file, NULL, NULL, &error);
   g_assert_no_error (error);
 
-  /* use the internal api, we want to avoid pixbuf fallback here */
+  /* use the internal api, we want to test each decoder directly */
   if (g_str_has_suffix (filename, ".png"))
     texture = gdk_load_png (bytes, NULL, &error);
   else if (g_str_has_suffix (filename, ".tiff"))

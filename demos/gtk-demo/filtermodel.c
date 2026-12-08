@@ -162,7 +162,7 @@ do_filtermodel (SitWidget *do_widget)
                                                format_number, GINT_TO_POINTER (AREA_COLUMN), NULL);
 
       column = (SitTreeViewColumn*)sit_builder_get_object (builder, "treeviewcolumn6");
-      cell = (SitCellRenderer*)sit_builder_get_object (builder, "cellrendererpixbuf1");
+      cell = (SitCellRenderer*)sit_builder_get_object (builder, "cellrendererimage1");
       sit_tree_view_column_add_attribute (column, cell, "visible", SQUARE_COLUMN);
 
       tree = (SitWidget*)sit_builder_get_object (builder, "treeview2");

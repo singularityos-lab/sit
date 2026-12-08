@@ -24,9 +24,8 @@
  * It is primarily meant for pixel data that will not change over
  * multiple frames, and will be used for a long time.
  *
- * There are various ways to create `GdkTexture` objects from a
- * [class@GdkPixbuf.Pixbuf], or from bytes stored in memory, a file, or a
- * [struct@Gio.Resource].
+ * There are various ways to create `GdkTexture` objects from bytes
+ * stored in memory, a file, or a [struct@Gio.Resource].
  *
  * The ownership of the pixel data is transferred to the `GdkTexture`
  * instance; you can only make a copy of it, via [method@Gdk.Texture.download].
@@ -39,8 +38,7 @@
  * [ctor@Gdk.Texture.new_from_resource],
  * [ctor@Gdk.Texture.new_from_bytes],
  * [ctor@Gdk.Texture.new_from_file],
- * [ctor@Gdk.Texture.new_from_filename],
- * [ctor@Gdk.Texture.new_for_pixbuf]. Note that these are meant for loading
+ * [ctor@Gdk.Texture.new_from_filename]. Note that these are meant for loading
  * icons and resources that are shipped with the toolkit or application. It
  * is recommended that you use a dedicated image loading framework such as
  * [glycin](https://lib.rs/crates/glycin), if you need to load untrusted image
@@ -525,137 +523,6 @@ gdk_texture_new_for_surface (cairo_surface_t *surface)
   return texture;
 }
 
-/**
- * gdk_texture_new_for_pixbuf:
- * @pixbuf: a `GdkPixbuf`
- *
- * Creates a new texture object representing the `GdkPixbuf`.
- *
- * This function is threadsafe, so that you can e.g. use GTask
- * and [method@Gio.Task.run_in_thread] to avoid blocking the main
- * thread while loading a big image.
- *
- * Returns: a new `GdkTexture`
- *
- * Deprecated: 4.20: Use e.g. libglycin, which can load many image
- *   formats into a `GdkTexture`
- */
-GdkTexture *
-gdk_texture_new_for_pixbuf (GdkPixbuf *pixbuf)
-{
-  GdkTexture *texture;
-  GBytes *bytes;
-
-  g_return_val_if_fail (GDK_IS_PIXBUF (pixbuf), NULL);
-
-  bytes = g_bytes_new_with_free_func (gdk_pixbuf_read_pixels (pixbuf),
-                                      gdk_pixbuf_get_height (pixbuf)
-                                      * (gsize) gdk_pixbuf_get_rowstride (pixbuf),
-                                      g_object_unref,
-                                      g_object_ref (pixbuf));
-  texture = gdk_memory_texture_new (gdk_pixbuf_get_width (pixbuf),
-                                    gdk_pixbuf_get_height (pixbuf),
-                                    gdk_pixbuf_get_has_alpha (pixbuf)
-                                    ? GDK_MEMORY_GDK_PIXBUF_ALPHA
-                                    : GDK_MEMORY_GDK_PIXBUF_OPAQUE,
-                                    bytes,
-                                    gdk_pixbuf_get_rowstride (pixbuf));
-
-  g_bytes_unref (bytes);
-
-  return texture;
-}
-
-/**
- * gdk_texture_new_from_resource:
- * @resource_path: the path of the resource file
- *
- * Creates a new texture by loading an image from a resource.
- *
- * The file format is detected automatically. The supported formats
- * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
- * be available.
- *
- * It is a fatal error if @resource_path does not specify a valid
- * image resource and the program will abort if that happens.
- * If you are unsure about the validity of a resource, use
- * [ctor@Gdk.Texture.new_from_file] to load it.
- *
- * This function is threadsafe, so that you can e.g. use GTask
- * and [method@Gio.Task.run_in_thread] to avoid blocking the main thread
- * while loading a big image.
- *
- * Return value: A newly-created `GdkTexture`
- */
-GdkTexture *
-gdk_texture_new_from_resource (const char *resource_path)
-{
-  GBytes *bytes;
-  GdkTexture *texture;
-  GError *error = NULL;
-
-  g_return_val_if_fail (resource_path != NULL, NULL);
-
-  bytes = g_resources_lookup_data (resource_path, 0, &error);
-  if (bytes != NULL)
-    {
-      texture = gdk_texture_new_from_bytes (bytes, &error);
-      g_bytes_unref (bytes);
-    }
-  else
-    texture = NULL;
-
-  if (texture == NULL)
-    g_error ("Resource path %s is not a valid image: %s", resource_path, error->message);
-
-  return texture;
-}
-
-/**
- * gdk_texture_new_from_file:
- * @file: `GFile` to load
- * @error: Return location for an error
- *
- * Creates a new texture by loading an image from a file.
- *
- * The file format is detected automatically. The supported formats
- * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
- * be available.
- *
- * If `NULL` is returned, then @error will be set.
- *
- * This function is threadsafe, so that you can e.g. use GTask
- * and [method@Gio.Task.run_in_thread] to avoid blocking the main thread
- * while loading a big image.
- *
- * ::: warning
- *     Note that this function should not be used with untrusted data.
- *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`.
- *
- * Return value: A newly-created `GdkTexture`
- */
-GdkTexture *
-gdk_texture_new_from_file (GFile   *file,
-                           GError **error)
-{
-  GBytes *bytes;
-  GdkTexture *texture;
-
-  g_return_val_if_fail (G_IS_FILE (file), NULL);
-  g_return_val_if_fail (error == NULL || *error == NULL, NULL);
-
-  bytes = g_file_load_bytes (file, NULL, NULL, error);
-  if (bytes == NULL)
-    return NULL;
-
-  texture = gdk_texture_new_from_bytes (bytes, error);
-
-  g_bytes_unref (bytes);
-
-  return texture;
-}
-
 gboolean
 gdk_texture_can_load (GBytes *bytes)
 {
@@ -668,10 +535,16 @@ gdk_texture_can_load (GBytes *bytes)
          gdk_is_ico (bytes);
 }
 
-static GdkTexture *
-gdk_texture_new_from_bytes_internal (GBytes  *bytes,
-                                     GError **error)
+GdkTexture *
+gdk_texture_new_from_raster_bytes (GBytes  *bytes,
+                                   GError **error)
 {
+  GdkTexture *texture;
+
+  texture = gdk_deferred_texture_try_new (bytes);
+  if (texture)
+    return texture;
+
   if (gdk_is_png (bytes))
     {
       return gdk_load_png (bytes, NULL, error);
@@ -707,130 +580,6 @@ gdk_texture_new_from_bytes_internal (GBytes  *bytes,
                            _("Unknown image format."));
       return NULL;
     }
-}
-
-static GdkTexture *
-gdk_texture_new_from_bytes_pixbuf (GBytes  *bytes,
-                                   GError **error)
-{
-  GInputStream *stream;
-  GdkPixbuf *pixbuf;
-  GdkTexture *texture;
-
-  stream = g_memory_input_stream_new_from_bytes (bytes);
-  pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, error);
-  g_object_unref (stream);
-  if (pixbuf == NULL)
-    return NULL;
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-  g_object_unref (pixbuf);
-
-  return texture;
-}
-
-
-/**
- * gdk_texture_new_from_bytes:
- * @bytes: a `GBytes` containing the data to load
- * @error: Return location for an error
- *
- * Creates a new texture by loading an image from memory,
- *
- * The file format is detected automatically. The supported formats
- * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
- * be available.
- *
- * If `NULL` is returned, then @error will be set.
- *
- * This function is threadsafe, so that you can e.g. use GTask
- * and [method@Gio.Task.run_in_thread] to avoid blocking the main thread
- * while loading a big image.
- *
- * ::: warning
- *     Note that this function should not be used with untrusted data.
- *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`.
- *
- * Return value: A newly-created `GdkTexture`
- *
- * Since: 4.6
- */
-GdkTexture *
-gdk_texture_new_from_bytes (GBytes  *bytes,
-                            GError **error)
-{
-  GdkTexture *texture;
-  GError *internal_error = NULL;
-
-  g_return_val_if_fail (bytes != NULL, NULL);
-  g_return_val_if_fail (error == NULL || *error == NULL, NULL);
-
-  texture = gdk_deferred_texture_try_new (bytes);
-  if (texture)
-    return texture;
-
-  texture = gdk_texture_new_from_bytes_internal (bytes, &internal_error);
-  if (texture)
-    return texture;
-
-  if (!g_error_matches (internal_error, GDK_TEXTURE_ERROR, GDK_TEXTURE_ERROR_UNSUPPORTED_CONTENT) &&
-      !g_error_matches (internal_error, GDK_TEXTURE_ERROR, GDK_TEXTURE_ERROR_UNSUPPORTED_FORMAT))
-    {
-      g_propagate_error (error, internal_error);
-      return NULL;
-    }
-
-  g_clear_error (&internal_error);
-
-  return gdk_texture_new_from_bytes_pixbuf (bytes, error);
-}
-
-/**
- * gdk_texture_new_from_filename:
- * @path: (type filename): the filename to load
- * @error: Return location for an error
- *
- * Creates a new texture by loading an image from a file.
- *
- * The file format is detected automatically. The supported formats
- * are PNG, JPEG, TIFF, WebP, GIF, BMP and ICO, though more formats might
- * be available.
- *
- * If `NULL` is returned, then @error will be set.
- *
- * This function is threadsafe, so that you can e.g. use GTask
- * and [method@Gio.Task.run_in_thread] to avoid blocking the main thread
- * while loading a big image.
- *
- * ::: warning
- *     Note that this function should not be used with untrusted data.
- *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`.
- *
- * Return value: A newly-created `GdkTexture`
- *
- * Since: 4.6
- */
-GdkTexture *
-gdk_texture_new_from_filename (const char  *path,
-                               GError     **error)
-{
-  GdkTexture *texture;
-  GFile *file;
-
-  g_return_val_if_fail (path, NULL);
-  g_return_val_if_fail (error == NULL || *error == NULL, NULL);
-
-  file = g_file_new_for_path (path);
-
-  texture = gdk_texture_new_from_file (file, error);
-
-  g_object_unref (file);
-
-  return texture;
 }
 
 /**

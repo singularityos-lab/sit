@@ -62,6 +62,7 @@ gsk_public_sources = files([
 gsk_private_sources = files([
   'gskallocatedbitmask.c',
   'loaders/svg/gsksvgsymbolic.c',
+  'loaders/gskimagecontent.c',
   'gskrendernodepaintable.c',
   'gskcairoblur.c',
   'gskcairogradient.c',
@@ -163,6 +164,10 @@ gsk_sit_public_sources = files([
   'gsksnapshot.c',
   'gsksymbolicpaintable.c',
   'loaders/svg/gsksvg.c',
+])
+
+gsk_gdk_public_sources = files([
+  'loaders/gskimageloader.c',
 ])
 
 gsk_sit_public_headers = files([
@@ -287,6 +292,7 @@ libgsk = static_library('gsk',
     gsk_public_sources,
     gsk_private_sources,
     gsk_sit_public_sources,
+    gsk_gdk_public_sources,
     gsk_enums,
     gsk_sit_enums,
     gskresources,

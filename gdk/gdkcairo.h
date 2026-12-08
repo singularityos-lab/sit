@@ -22,7 +22,6 @@
 #endif
 
 #include <gdk/gdktypes.h>
-#include <gdk/deprecated/gdkpixbuf.h>
 #include <pango/pangocairo.h>
 
 G_BEGIN_DECLS
@@ -30,12 +29,6 @@ G_BEGIN_DECLS
 GDK_AVAILABLE_IN_ALL
 void       gdk_cairo_set_source_rgba    (cairo_t              *cr,
                                          const GdkRGBA        *rgba);
-GDK_DEPRECATED_IN_4_20
-void       gdk_cairo_set_source_pixbuf  (cairo_t              *cr,
-                                         const GdkPixbuf      *pixbuf,
-                                         double                pixbuf_x,
-                                         double                pixbuf_y);
-
 GDK_AVAILABLE_IN_ALL
 void       gdk_cairo_rectangle          (cairo_t              *cr,
                                          const GdkRectangle   *rectangle);

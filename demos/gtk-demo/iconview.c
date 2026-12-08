@@ -20,29 +20,29 @@ enum
 {
   COL_PATH,
   COL_DISPLAY_NAME,
-  COL_PIXBUF,
+  COL_TEXTURE,
   COL_IS_DIRECTORY,
   NUM_COLS
 };
 
 
-static GdkPixbuf *file_pixbuf, *folder_pixbuf;
+static GdkTexture *file_texture, *folder_texture;
 char *parent;
 SitWidget *up_button;
 
 /* Loads the images for the demo and returns whether the operation succeeded */
 static void
-load_pixbufs (void)
+load_textures (void)
 {
-  if (file_pixbuf)
+  if (file_texture)
     return; /* already loaded earlier */
 
-  file_pixbuf = gdk_pixbuf_new_from_resource (FILE_NAME, NULL);
+  file_texture = gdk_texture_new_from_resource (FILE_NAME);
   /* resources must load successfully */
-  g_assert (file_pixbuf);
+  g_assert (file_texture);
 
-  folder_pixbuf = gdk_pixbuf_new_from_resource (FOLDER_NAME, NULL);
-  g_assert (folder_pixbuf);
+  folder_texture = gdk_texture_new_from_resource (FOLDER_NAME);
+  g_assert (folder_texture);
 }
 
 static void
@@ -81,7 +81,7 @@ fill_store (SitListStore *store)
                               COL_PATH, path,
                               COL_DISPLAY_NAME, display_name,
                               COL_IS_DIRECTORY, is_dir,
-                              COL_PIXBUF, is_dir ? folder_pixbuf : file_pixbuf,
+                              COL_TEXTURE, is_dir ? folder_texture : file_texture,
                               -1);
           g_free (path);
           g_free (display_name);
@@ -140,7 +140,7 @@ create_store (void)
   store = sit_list_store_new (NUM_COLS,
                               G_TYPE_STRING,
                               G_TYPE_STRING,
-                              GDK_TYPE_PIXBUF,
+                              GDK_TYPE_TEXTURE,
                               G_TYPE_BOOLEAN);
 
   /* Set sort column and function */
@@ -233,11 +233,11 @@ static void close_window(void)
   sit_window_destroy (SIT_WINDOW (window));
   window = NULL;
 
-  g_object_unref (file_pixbuf);
-  file_pixbuf = NULL;
+  g_object_unref (file_texture);
+  file_texture = NULL;
 
-  g_object_unref (folder_pixbuf);
-  folder_pixbuf = NULL;
+  g_object_unref (folder_texture);
+  folder_texture = NULL;
 }
 
 SitWidget *
@@ -262,7 +262,7 @@ do_iconview (SitWidget *do_widget)
       g_signal_connect (window, "destroy",
                         G_CALLBACK (close_window), NULL);
 
-      load_pixbufs ();
+      load_textures ();
 
       vbox = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
       sit_window_set_child (SIT_WINDOW (window), vbox);
@@ -306,10 +306,10 @@ do_iconview (SitWidget *do_widget)
                         G_CALLBACK (home_clicked), store);
 
       /* We now set which model columns that correspond to the text
-       * and pixbuf of each item
+       * and texture of each item
        */
       sit_icon_view_set_text_column (SIT_ICON_VIEW (icon_view), COL_DISPLAY_NAME);
-      sit_icon_view_set_pixbuf_column (SIT_ICON_VIEW (icon_view), COL_PIXBUF);
+      sit_icon_view_set_texture_column (SIT_ICON_VIEW (icon_view), COL_TEXTURE);
 
       /* Connect to the "item-activated" signal */
       g_signal_connect (icon_view, "item-activated",

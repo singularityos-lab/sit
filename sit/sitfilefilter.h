@@ -60,8 +60,8 @@ GDK_AVAILABLE_IN_4_4
 void            sit_file_filter_add_suffix         (SitFileFilter *filter,
                                                     const char    *suffix);
 
-GDK_DEPRECATED_IN_4_20
-void            sit_file_filter_add_pixbuf_formats (SitFileFilter *filter);
+GDK_AVAILABLE_IN_ALL
+void            sit_file_filter_add_image_formats  (SitFileFilter *filter);
 
 GDK_AVAILABLE_IN_ALL
 const char **   sit_file_filter_get_attributes     (SitFileFilter *filter);

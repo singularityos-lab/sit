@@ -461,42 +461,6 @@ sit_image_new_from_resource (const char *resource_path)
 }
 
 /**
- * sit_image_new_from_pixbuf:
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Creates a new `SitImage` displaying @pixbuf.
- *
- * The `SitImage` does not assume a reference to the pixbuf; you still
- * need to unref it if you own references. `SitImage` will add its own
- * reference rather than adopting yours.
- *
- * This is a helper for [ctor@Sit.Image.new_from_paintable], and you can't
- * get back the exact pixbuf once this is called, only a texture.
- *
- * Note that this function just creates an `SitImage` from the pixbuf.
- * The `SitImage` created will not react to state changes. Should you
- * want that, you should use [ctor@Sit.Image.new_from_icon_name].
- *
- * Returns: a new `SitImage`
- *
- * Deprecated: 4.12: Use [ctor@Sit.Image.new_from_paintable] and
- *   [ctor@Gdk.Texture.new_for_pixbuf] instead
- */
-SitWidget*
-sit_image_new_from_pixbuf (GdkPixbuf *pixbuf)
-{
-  SitImage *image;
-
-  image = g_object_new (SIT_TYPE_IMAGE, NULL);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_image_set_from_pixbuf (image, pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  return SIT_WIDGET (image);
-}
-
-/**
  * sit_image_new_from_paintable:
  * @paintable: (nullable): a `GdkPaintable`
  *
@@ -632,36 +596,6 @@ sit_image_set_from_file (SitImage    *image,
   g_object_thaw_notify (G_OBJECT (image));
 }
 
-#ifndef GDK_PIXBUF_MAGIC_NUMBER
-#define GDK_PIXBUF_MAGIC_NUMBER (0x47646b50)    /* 'GdkP' */
-#endif
-
-static gboolean
-resource_is_pixdata (const char *resource_path)
-{
-  const guint8 *stream;
-  guint32 magic;
-  gsize data_size;
-  GBytes *bytes;
-  gboolean ret = FALSE;
-
-  bytes = g_resources_lookup_data (resource_path, 0, NULL);
-  if (bytes == NULL)
-    return FALSE;
-
-  stream = g_bytes_get_data (bytes, &data_size);
-  if (data_size < sizeof(guint32))
-    goto out;
-
-  magic = (((guint32)(stream[0])) << 24) | (((guint32)(stream[1])) << 16) | (((guint32)(stream[2])) << 8) | (guint32)(stream[3]);
-  if (magic == GDK_PIXBUF_MAGIC_NUMBER)
-    ret = TRUE;
-
-out:
-  g_bytes_unref (bytes);
-  return ret;
-}
-
 /**
  * sit_image_set_from_resource: (set-property resource)
  * @image: a `SitImage`
@@ -690,16 +624,8 @@ sit_image_set_from_resource (SitImage   *image,
       return;
     }
 
-  if (resource_is_pixdata (resource_path))
-    {
-      g_warning ("GdkPixdata format images are not supported, remove the \"to-pixdata\" option from your GResource files");
-      paintable = NULL;
-    }
-  else
-    {
-      scale_factor = sit_widget_get_scale_factor (SIT_WIDGET (image));
-      paintable = gdk_paintable_new_from_resource_scaled (resource_path, scale_factor);
-    }
+  scale_factor = sit_widget_get_scale_factor (SIT_WIDGET (image));
+  paintable = gdk_paintable_new_from_resource_scaled (resource_path, scale_factor);
 
   if (paintable == NULL)
     {
@@ -719,43 +645,6 @@ sit_image_set_from_resource (SitImage   *image,
   g_object_thaw_notify (G_OBJECT (image));
 }
 
-
-/**
- * sit_image_set_from_pixbuf:
- * @image: a `SitImage`
- * @pixbuf: (nullable): a `GdkPixbuf` or `NULL`
- *
- * Sets a `SitImage` to show a `GdkPixbuf`.
- *
- * See [ctor@Sit.Image.new_from_pixbuf] for details.
- *
- * Note: This is a helper for [method@Sit.Image.set_from_paintable],
- * and you can't get back the exact pixbuf once this is called,
- * only a paintable.
- *
- * Deprecated: 4.12: Use [method@Sit.Image.set_from_paintable] instead
- */
-void
-sit_image_set_from_pixbuf (SitImage  *image,
-                           GdkPixbuf *pixbuf)
-{
-  GdkTexture *texture;
-
-  g_return_if_fail (SIT_IS_IMAGE (image));
-  g_return_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    texture = gdk_texture_new_for_pixbuf (pixbuf);
-  else
-    texture = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  sit_image_set_from_paintable (image, GDK_PAINTABLE (texture));
-
-  if (texture)
-    g_object_unref (texture);
-}
 
 /**
  * sit_image_set_from_icon_name: (set-property icon-name)

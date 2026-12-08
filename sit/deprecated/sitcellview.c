@@ -22,7 +22,7 @@
 #include "sitbuildable.h"
 #include "sitcelllayout.h"
 #include "sitcellareabox.h"
-#include "sitcellrendererpixbuf.h"
+#include "sitcellrendererimage.h"
 #include "sitcellrenderertext.h"
 #include "sitorientable.h"
 #include "sitprivate.h"
@@ -924,7 +924,7 @@ sit_cell_view_new_with_markup (const char *markup)
  * sit_cell_view_new_with_texture:
  * @texture: the image to display in the cell view
  *
- * Creates a new `SitCellView` widget, adds a `SitCellRendererPixbuf`
+ * Creates a new `SitCellView` widget, adds a `SitCellRendererImage`
  * to it, and makes it show @texture.
  *
  * Returns: A newly created `SitCellView` widget.
@@ -940,7 +940,7 @@ sit_cell_view_new_with_texture (GdkTexture *texture)
 
   cellview = SIT_CELL_VIEW (sit_cell_view_new ());
 
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (cellview),
 			      renderer, TRUE);
 

@@ -123,6 +123,54 @@ test_mime_type (void)
 }
 
 static void
+test_image_formats (void)
+{
+  const char *accepted[] = { "image/png", "image/jpeg", "image/tiff", "image/webp",
+                             "image/gif", "image/bmp", "image/vnd.microsoft.icon",
+                             "image/svg+xml" };
+  const char *rejected[] = { "text/plain", "application/pdf", "image/x-xpixmap" };
+  SitFileFilter *filter;
+  char *content_type;
+  GFileInfo *info;
+  GVariant *variant;
+  char *name;
+
+  filter = sit_file_filter_new ();
+  sit_file_filter_add_image_formats (filter);
+
+  g_assert_true (g_strv_contains (sit_file_filter_get_attributes (filter),
+                                  G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE));
+
+  info = g_file_info_new ();
+  g_file_info_set_display_name (info, "picture");
+
+  for (gsize i = 0; i < G_N_ELEMENTS (accepted); i++)
+    {
+      content_type = g_content_type_from_mime_type (accepted[i]);
+      g_file_info_set_content_type (info, content_type);
+      g_free (content_type);
+      g_assert_true (sit_filter_match (SIT_FILTER (filter), info));
+    }
+
+  for (gsize i = 0; i < G_N_ELEMENTS (rejected); i++)
+    {
+      content_type = g_content_type_from_mime_type (rejected[i]);
+      g_file_info_set_content_type (info, content_type);
+      g_free (content_type);
+      g_assert_false (sit_filter_match (SIT_FILTER (filter), info));
+    }
+
+  variant = sit_file_filter_to_gvariant (filter);
+  g_variant_get_child (variant, 0, "s", &name);
+  g_assert_cmpstr (name, ==, "Image");
+  g_free (name);
+  g_variant_unref (variant);
+
+  g_object_unref (info);
+  g_object_unref (filter);
+}
+
+static void
 test_buildable (void)
 {
   SitBuilder *builder;
@@ -253,18 +301,14 @@ test_variant_no_name (void)
   g_object_unref (filter);
 
   filter = sit_file_filter_new ();
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_file_filter_add_pixbuf_formats (filter);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  sit_file_filter_add_image_formats (filter);
   variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
 
   filter = sit_file_filter_new ();
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_file_filter_add_pixbuf_formats (filter);
-  sit_file_filter_add_pixbuf_formats (filter);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  sit_file_filter_add_image_formats (filter);
+  sit_file_filter_add_image_formats (filter);
   variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
@@ -289,9 +333,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
   filter = sit_file_filter_new ();
   sit_file_filter_add_mime_type (filter, "image/png");
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_file_filter_add_pixbuf_formats (filter);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  sit_file_filter_add_image_formats (filter);
   sit_file_filter_add_suffix (filter, "txt");
   sit_file_filter_add_pattern (filter, "*.*");
   variant = sit_file_filter_to_gvariant (filter);
@@ -299,9 +341,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   g_object_unref (filter);
 
   filter = sit_file_filter_new ();
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_file_filter_add_pixbuf_formats (filter);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  sit_file_filter_add_image_formats (filter);
   sit_file_filter_add_suffix (filter, "txt");
   sit_file_filter_add_pattern (filter, "*.*");
   sit_file_filter_add_mime_type (filter, "image/png");
@@ -313,9 +353,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   sit_file_filter_add_suffix (filter, "txt");
   sit_file_filter_add_pattern (filter, "*.*");
   sit_file_filter_add_mime_type (filter, "image/png");
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_file_filter_add_pixbuf_formats (filter);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  sit_file_filter_add_image_formats (filter);
   variant = sit_file_filter_to_gvariant (filter);
   g_variant_unref (variant);
   g_object_unref (filter);
@@ -331,6 +369,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/filefilter/pattern", test_pattern);
   g_test_add_func ("/filefilter/suffix", test_suffix);
   g_test_add_func ("/filefilter/mimetype", test_mime_type);
+  g_test_add_func ("/filefilter/image-formats", test_image_formats);
   g_test_add_func ("/filefilter/buildable", test_buildable);
   g_test_add_func ("/filefilter/builder", test_builder);
   g_test_add_func ("/filefilter/variant-no-name", test_variant_no_name);

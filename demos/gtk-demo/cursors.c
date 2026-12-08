@@ -25,29 +25,33 @@ cursor_callback (GdkCursor *cursor,
                  int       *hotspot_y,
                  gpointer   data)
 {
-  GdkPixbuf *pixbuf;
+  GskRenderer *renderer;
+  SitSnapshot *snapshot;
+  GskRenderNode *node;
   GdkTexture *texture;
-  GError *error = NULL;
+  SitSvg *svg;
   int scaled_size;
 
   scaled_size = ceil (cursor_size * scale);
 
-  pixbuf = gdk_pixbuf_new_from_resource_at_scale ("/cursors/images/gtk-logo.svg",
-                                                  scaled_size, scaled_size,
-                                                  TRUE,
-                                                  &error);
-  if (!pixbuf)
-    {
-      g_print ("%s\n", error->message);
-      g_error_free (error);
-      return NULL;
-    }
+  svg = sit_svg_new_from_resource ("/cursors/images/gtk-logo.svg");
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  snapshot = sit_snapshot_new ();
+  gdk_paintable_snapshot (GDK_PAINTABLE (svg), snapshot, scaled_size, scaled_size);
+  node = sit_snapshot_free_to_node (snapshot);
+  g_object_unref (svg);
 
-  g_object_unref (pixbuf);
+  if (!node)
+    return NULL;
+
+  renderer = gsk_cairo_renderer_new ();
+  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
+  texture = gsk_renderer_render_texture (renderer, node,
+                                         &GRAPHENE_RECT_INIT (0, 0, scaled_size, scaled_size));
+  gsk_renderer_unrealize (renderer);
+
+  g_object_unref (renderer);
+  gsk_render_node_unref (node);
 
   *width = cursor_size;
   *height = cursor_size;

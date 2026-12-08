@@ -23,7 +23,6 @@ pango_req          = '>= @0@.@1@'.format(pango_major_req, pango_minor_req)
 harfbuzz_req       = '>= 8.4.0'
 fribidi_req        = '>= 1.0.6'
 cairo_req          = '>= 1.18.2'
-gdk_pixbuf_req     = '>= 2.30.0'
 wayland_proto_req  = '>= 1.44'
 wayland_req        = '>= 1.24.0'
 graphene_req       = '>= 1.10.0'
@@ -355,8 +354,6 @@ pangoft_dep    = dependency('pangoft2', version: pango_req,
                             required: wayland_enabled)
 
 pangocairo_dep    = dependency('pangocairo', version: pango_req)
-pixbuf_dep        = dependency('gdk-pixbuf-2.0', version: gdk_pixbuf_req,
-                               default_options: ['png=enabled', 'jpeg=enabled', 'gif=enabled', 'glycin=disabled', 'builtin_loaders=all', 'man=false', 'documentation=false'])
 png_dep           = dependency('libpng', 'png')
 tiff_dep          = dependency('libtiff-4', 'tiff')
 jpeg_dep          = dependency('libjpeg', 'jpeg')
@@ -724,7 +721,6 @@ pango_pkgname = 'pango'
 gdk_packages = [
   '@0@ @1@'.format(pango_pkgname, pango_req),
   'pangocairo @0@'.format(pango_req),
-  'gdk-pixbuf-2.0 @0@'.format(gdk_pixbuf_req),
 ]
 
 if cairo_pkg_found

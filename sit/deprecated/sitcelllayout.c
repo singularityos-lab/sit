@@ -105,7 +105,7 @@
  * {
  *   SitCellRenderer *cell;
  *
- *   cell = sit_cell_renderer_pixbuf_new ();
+ *   cell = sit_cell_renderer_image_new ();
  *
  *   // The following call causes the default cell area for combo boxes,
  *   // a SitCellAreaBox, to be instantiated

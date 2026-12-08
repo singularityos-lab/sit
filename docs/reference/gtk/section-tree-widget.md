@@ -143,7 +143,7 @@ to display the model. It does this with columns and cell renderers.
 
 Cell renderers are used to draw the data in the tree model in a
 way. There are a number of cell renderers that come with GTK,
-including the `SitCellRendererText`, `SitCellRendererPixbuf` and
+including the `SitCellRendererText`, `SitCellRendererImage` and
 the `SitCellRendererToggle`. It is relatively easy to write a
 custom renderer.
 

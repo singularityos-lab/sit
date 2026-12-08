@@ -1,4 +1,4 @@
-/* sitcellrendererpixbuf.h
+/* sitcellrendererimage.h
  * Copyright (C) 2000  Red Hat, Inc.,  Jonathan Blandford <jrb@redhat.com>
  *
  * This library is free software; you can redistribute it and/or
@@ -27,18 +27,18 @@
 G_BEGIN_DECLS
 
 
-#define SIT_TYPE_CELL_RENDERER_PIXBUF			(sit_cell_renderer_pixbuf_get_type ())
-#define SIT_CELL_RENDERER_PIXBUF(obj)			(G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_CELL_RENDERER_PIXBUF, SitCellRendererPixbuf))
-#define SIT_IS_CELL_RENDERER_PIXBUF(obj)		(G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_CELL_RENDERER_PIXBUF))
+#define SIT_TYPE_CELL_RENDERER_IMAGE			(sit_cell_renderer_image_get_type ())
+#define SIT_CELL_RENDERER_IMAGE(obj)			(G_TYPE_CHECK_INSTANCE_CAST ((obj), SIT_TYPE_CELL_RENDERER_IMAGE, SitCellRendererImage))
+#define SIT_IS_CELL_RENDERER_IMAGE(obj)		(G_TYPE_CHECK_INSTANCE_TYPE ((obj), SIT_TYPE_CELL_RENDERER_IMAGE))
 
-typedef struct _SitCellRendererPixbuf              SitCellRendererPixbuf;
+typedef struct _SitCellRendererImage              SitCellRendererImage;
 
 GDK_AVAILABLE_IN_ALL
-GType            sit_cell_renderer_pixbuf_get_type (void) G_GNUC_CONST;
+GType            sit_cell_renderer_image_get_type (void) G_GNUC_CONST;
 GDK_DEPRECATED_IN_4_10
-SitCellRenderer *sit_cell_renderer_pixbuf_new      (void);
+SitCellRenderer *sit_cell_renderer_image_new      (void);
 
-G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellRendererPixbuf, g_object_unref)
+G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellRendererImage, g_object_unref)
 
 G_END_DECLS
 

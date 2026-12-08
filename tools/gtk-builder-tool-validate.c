@@ -74,7 +74,7 @@ is_deprecated (const char *name)
     "SitCellRendererAccel",
     "SitCellRenderer",
     "SitCellRendererCombo",
-    "SitCellRendererPixbuf",
+    "SitCellRendererImage",
     "SitCellRendererProgress",
     "SitCellRendererSpin",
     "SitCellRendererSpinner",

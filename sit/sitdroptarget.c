@@ -59,8 +59,8 @@
  *   // that we received
  *   if (G_VALUE_HOLDS (value, G_TYPE_FILE))
  *     my_widget_set_file (self, g_value_get_object (value));
- *   else if (G_VALUE_HOLDS (value, GDK_TYPE_PIXBUF))
- *     my_widget_set_pixbuf (self, g_value_get_object (value));
+ *   else if (G_VALUE_HOLDS (value, GDK_TYPE_TEXTURE))
+ *     my_widget_set_texture (self, g_value_get_object (value));
  *   else
  *     return FALSE;
  *
@@ -74,10 +74,10 @@
  *     sit_drop_target_new (G_TYPE_INVALID, GDK_ACTION_COPY);
  *
  *   // This widget accepts two types of drop types: GFile objects
- *   // and GdkPixbuf objects
+ *   // and GdkTexture objects
  *   sit_drop_target_set_gtypes (target, (GType [2]) {
  *     G_TYPE_FILE,
- *     GDK_TYPE_PIXBUF,
+ *     GDK_TYPE_TEXTURE,
  *   }, 2);
  *
  *   g_signal_connect (target, "drop", G_CALLBACK (on_drop), self);

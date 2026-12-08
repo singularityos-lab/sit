@@ -22,9 +22,7 @@ typedef enum {
   TEXTURE_METHOD_GL_RELEASED,
   TEXTURE_METHOD_VULKAN,
   TEXTURE_METHOD_PNG,
-  TEXTURE_METHOD_PNG_PIXBUF,
   TEXTURE_METHOD_TIFF,
-  TEXTURE_METHOD_TIFF_PIXBUF,
 
   N_TEXTURE_METHODS
 } TextureMethod;
@@ -257,28 +255,6 @@ create_texture (GdkMemoryFormat  format,
       }
       break;
 
-    case TEXTURE_METHOD_PNG_PIXBUF:
-      {
-        GInputStream *stream;
-        GdkPixbuf *pixbuf;
-        GBytes *bytes;
-
-        bytes = gdk_texture_save_to_png_bytes (texture);
-        g_assert_nonnull (bytes);
-        g_object_unref (texture);
-        stream = g_memory_input_stream_new_from_bytes (bytes);
-        pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, NULL);
-        g_object_unref (stream);
-        g_assert_nonnull (pixbuf);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-        texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-        g_assert_nonnull (texture);
-        g_object_unref (pixbuf);
-        g_bytes_unref (bytes);
-      }
-      break;
-
     case TEXTURE_METHOD_TIFF:
       {
         GBytes *bytes = gdk_texture_save_to_tiff_bytes (texture);
@@ -286,28 +262,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         g_object_unref (texture);
         texture = gdk_texture_new_from_bytes (bytes, NULL);
         g_assert_nonnull (texture);
-        g_bytes_unref (bytes);
-      }
-      break;
-
-    case TEXTURE_METHOD_TIFF_PIXBUF:
-      {
-        GInputStream *stream;
-        GdkPixbuf *pixbuf;
-        GBytes *bytes;
-
-        bytes = gdk_texture_save_to_tiff_bytes (texture);
-        g_assert_nonnull (bytes);
-        g_object_unref (texture);
-        stream = g_memory_input_stream_new_from_bytes (bytes);
-        pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, NULL);
-        g_object_unref (stream);
-        g_assert_nonnull (pixbuf);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-        texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-        g_assert_nonnull (texture);
-        g_object_unref (pixbuf);
         g_bytes_unref (bytes);
       }
       break;
@@ -335,8 +289,6 @@ texture_method_is_accurate (TextureMethod method)
     case TEXTURE_METHOD_GL_RELEASED:
     case TEXTURE_METHOD_VULKAN:
     case TEXTURE_METHOD_PNG:
-    case TEXTURE_METHOD_PNG_PIXBUF:
-    case TEXTURE_METHOD_TIFF_PIXBUF:
       return FALSE;
 
     case N_TEXTURE_METHODS:
@@ -452,14 +404,6 @@ should_skip_download_test (GdkMemoryFormat format,
           return TRUE;
         }
       return FALSE;
-
-    case TEXTURE_METHOD_PNG_PIXBUF:
-      g_test_skip ("the glypin-based pixbuf png loader mis-rounds (glycin#261)");
-      return TRUE;
-
-    case TEXTURE_METHOD_TIFF_PIXBUF:
-      g_test_skip ("the pixbuf tiff loader is broken (gdk-pixbuf#100)");
-      return TRUE;
 
     case N_TEXTURE_METHODS:
     default:
@@ -646,9 +590,7 @@ add_test (const char    *name,
             [TEXTURE_METHOD_GL_RELEASED] = "gl-released",
             [TEXTURE_METHOD_VULKAN] = "vulkan",
             [TEXTURE_METHOD_PNG] = "png",
-            [TEXTURE_METHOD_PNG_PIXBUF] = "png-pixbuf",
             [TEXTURE_METHOD_TIFF] = "tiff",
-            [TEXTURE_METHOD_TIFF_PIXBUF] = "tiff-pixbuf"
           };
 
           char *test_name = g_strdup_printf ("%s/%s/%s",

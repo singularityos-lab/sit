@@ -460,7 +460,7 @@ the question you have, this list is a good place to start.
 
     You can pack more than one [class@Sit.CellRenderer] into a single [class@Sit.TreeViewColumn]
     using [method@Sit.TreeViewColumn.pack_start] or [method@Sit.TreeViewColumn.pack_end].
-    So pack both a [class@Sit.CellRendererPixbuf] and a [class@Sit.CellRendererText] into the
+    So pack both a [class@Sit.CellRendererImage] and a [class@Sit.CellRendererText] into the
     column.
 
 *  I can set data easily on my [class@Sit.TreeStore] or [class@Sit.ListStore] models using
@@ -570,9 +570,7 @@ the question you have, this list is a good place to start.
 
     If you are interested in using GL for your own drawing, see [class@Sit.GLArea].
 
-*  Can I use cairo to draw on a `GdkPixbuf`?
+*  How do I turn cairo drawing into a texture?
 
-    No. The cairo image surface does not support the pixel format used by `GdkPixbuf`.
-
-    If you need to get cairo drawing into a format that can be displayed efficiently
-    by GTK, you may want to use an image surface and [ctor@Gdk.MemoryTexture.new].
+    Draw into a cairo image surface and wrap its data with [ctor@Gdk.MemoryTexture.new],
+    using `GDK_MEMORY_DEFAULT` as the format.

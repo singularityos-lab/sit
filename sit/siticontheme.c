@@ -3336,14 +3336,6 @@ sit_icon_theme_lookup_by_gicon (SitIconTheme       *self,
     {
       paintable = sit_icon_paintable_new_for_texture (GDK_TEXTURE (gicon), size, scale);
     }
-  else if (GDK_IS_PIXBUF (gicon))
-    {
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      GdkTexture *texture = gdk_texture_new_for_pixbuf (GDK_PIXBUF (gicon));
-      paintable = sit_icon_paintable_new_for_texture (texture, size, scale);
-      g_object_unref (texture);
-G_GNUC_END_IGNORE_DEPRECATIONS
-    }
   else if (G_IS_FILE_ICON (gicon))
     {
       GFile *file = g_file_icon_get_file (G_FILE_ICON (gicon));

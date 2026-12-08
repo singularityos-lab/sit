@@ -23,7 +23,6 @@
 #include "sitprivate.h"
 
 #include <glib/gstdio.h>
-#include <gdk-pixbuf/gdk-pixdata.h>
 
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>

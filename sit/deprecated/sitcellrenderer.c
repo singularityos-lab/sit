@@ -1250,7 +1250,7 @@ sit_cell_renderer_real_get_preferred_width_for_height (SitCellRenderer *cell,
 
 
 /* Default implementation assumes that a cell renderer will never use more
- * space than its natural size (this is fine for toggles and pixbufs etc
+ * space than its natural size (this is fine for toggles and images etc
  * but needs to be overridden from wrapping/ellipsizing text renderers) */
 static void
 sit_cell_renderer_real_get_aligned_area (SitCellRenderer         *cell,

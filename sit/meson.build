@@ -851,7 +851,6 @@ sit_deps = [
   hb_subset_dep,
   fribidi_dep,
   cairogobj_dep,
-  pixbuf_dep,
   epoxy_dep,
   media_deps,
   libm,
@@ -978,10 +977,10 @@ if build_gir
      '--doc-format=gi-docgen',
   ]
 
-  gdk_gir_inc = [ 'cairo-1.0', 'Gio-2.0', 'GdkPixbuf-2.0', 'Pango-1.0', 'PangoCairo-1.0' ]
+  gdk_gir_inc = [ 'cairo-1.0', 'Gio-2.0', 'Pango-1.0', 'PangoCairo-1.0' ]
 
   gdk_gir = gnome.generate_gir(libgtk,
-    sources: gdk_public_headers + gdk_deprecated_headers + gdk_public_sources + gdk_deprecated_sources + [ gdkenum_h ],
+    sources: gdk_public_headers + gdk_public_sources + gsk_gdk_public_sources + [ gdkenum_h ],
     namespace: 'Gdk',
     nsversion: sit_api_version,
     identifier_prefix: 'Gdk',

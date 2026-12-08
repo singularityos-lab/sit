@@ -886,7 +886,7 @@ gdk_clipboard_read_value_finish (GdkClipboard  *clipboard,
  * @callback: (scope async) (closure user_data): callback to call when the request is satisfied
  * @user_data: the data to pass to callback function
  *
- * Asynchronously request the @clipboard contents converted to a `GdkPixbuf`.
+ * Asynchronously request the @clipboard contents converted to a `GdkTexture`.
  *
  * This is a simple wrapper around [method@Gdk.Clipboard.read_value_async].
  * Use that function or [method@Gdk.Clipboard.read_async] directly if you

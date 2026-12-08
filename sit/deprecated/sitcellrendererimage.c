@@ -1,4 +1,4 @@
-/* sitcellrendererpixbuf.c
+/* sitcellrendererimage.c
  * Copyright (C) 2000  Red Hat, Inc.,  Jonathan Blandford <jrb@redhat.com>
  *
  * This library is free software; you can redistribute it and/or
@@ -17,7 +17,7 @@
 
 #include "config.h"
 
-#include "sitcellrendererpixbuf.h"
+#include "sitcellrendererimage.h"
 
 #include "siticonhelperprivate.h"
 #include "sitprivate.h"
@@ -31,44 +31,45 @@
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 /**
- * SitCellRendererPixbuf:
+ * SitCellRendererImage:
  *
- * Renders a pixbuf in a cell
+ * Renders an image in a cell
  *
- * A `SitCellRendererPixbuf` can be used to render an image in a cell. It allows
- * to render either a given `GdkPixbuf` (set via the
- * `SitCellRendererPixbuf:pixbuf` property) or a named icon (set via the
- * `SitCellRendererPixbuf:icon-name` property).
+ * A `SitCellRendererImage` can be used to render an image in a cell. It allows
+ * to render either a given `GdkTexture` (set via the
+ * `SitCellRendererImage:texture` property), a named icon (set via the
+ * `SitCellRendererImage:icon-name` property) or a `GIcon` (set via the
+ * `SitCellRendererImage:gicon` property).
  *
- * To support the tree view, `SitCellRendererPixbuf` also supports rendering two
- * alternative pixbufs, when the `SitCellRenderer:is-expander` property is %TRUE.
+ * To support the tree view, `SitCellRendererImage` also supports rendering two
+ * alternative textures, when the `SitCellRenderer:is-expander` property is %TRUE.
  * If the `SitCellRenderer:is-expanded property` is %TRUE and the
- * `SitCellRendererPixbuf:pixbuf-expander-open` property is set to a pixbuf, it
- * renders that pixbuf, if the `SitCellRenderer:is-expanded` property is %FALSE
- * and the `SitCellRendererPixbuf:pixbuf-expander-closed` property is set to a
- * pixbuf, it renders that one.
+ * `SitCellRendererImage:texture-expander-open` property is set to a texture, it
+ * renders that texture, if the `SitCellRenderer:is-expanded` property is %FALSE
+ * and the `SitCellRendererImage:texture-expander-closed` property is set to a
+ * texture, it renders that one.
  *
  * Deprecated: 4.10: List views use widgets to display their contents. You
  *   should use [class@Sit.Image] for icons, and [class@Sit.Picture] for images
  */
 
 
-static void sit_cell_renderer_pixbuf_get_property  (GObject                    *object,
+static void sit_cell_renderer_image_get_property  (GObject                    *object,
 						    guint                       param_id,
 						    GValue                     *value,
 						    GParamSpec                 *pspec);
-static void sit_cell_renderer_pixbuf_set_property  (GObject                    *object,
+static void sit_cell_renderer_image_set_property  (GObject                    *object,
 						    guint                       param_id,
 						    const GValue               *value,
 						    GParamSpec                 *pspec);
-static void sit_cell_renderer_pixbuf_get_size   (SitCellRendererPixbuf      *self,
+static void sit_cell_renderer_image_get_size   (SitCellRendererImage      *self,
 						 SitWidget                  *widget,
 						 const GdkRectangle         *rectangle,
 						 int                        *x_offset,
 						 int                        *y_offset,
 						 int                        *width,
 						 int                        *height);
-static void sit_cell_renderer_pixbuf_snapshot   (SitCellRenderer            *cell,
+static void sit_cell_renderer_image_snapshot   (SitCellRenderer            *cell,
 						 SitSnapshot                *snapshot,
 						 SitWidget                  *widget,
 						 const GdkRectangle         *background_area,
@@ -78,80 +79,75 @@ static void sit_cell_renderer_pixbuf_snapshot   (SitCellRenderer            *cel
 
 enum {
   PROP_0,
-  PROP_PIXBUF,
-  PROP_PIXBUF_EXPANDER_OPEN,
-  PROP_PIXBUF_EXPANDER_CLOSED,
   PROP_TEXTURE,
+  PROP_TEXTURE_EXPANDER_OPEN,
+  PROP_TEXTURE_EXPANDER_CLOSED,
   PROP_ICON_SIZE,
   PROP_ICON_NAME,
   PROP_GICON
 };
 
-typedef struct _SitCellRendererPixbufPrivate       SitCellRendererPixbufPrivate;
-typedef struct _SitCellRendererPixbufClass         SitCellRendererPixbufClass;
+typedef struct _SitCellRendererImagePrivate       SitCellRendererImagePrivate;
+typedef struct _SitCellRendererImageClass         SitCellRendererImageClass;
 
-struct _SitCellRendererPixbuf
+struct _SitCellRendererImage
 {
   SitCellRenderer parent;
 };
 
-struct _SitCellRendererPixbufClass
+struct _SitCellRendererImageClass
 {
   SitCellRendererClass parent_class;
 };
 
-struct _SitCellRendererPixbufPrivate
+struct _SitCellRendererImagePrivate
 {
   SitImageDefinition *image_def;
   SitIconSize         icon_size;
 
-  GdkPixbuf *pixbuf_expander_open;
-  GdkPixbuf *pixbuf_expander_closed;
   GdkTexture *texture_expander_open;
   GdkTexture *texture_expander_closed;
 };
 
-G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererPixbuf, sit_cell_renderer_pixbuf, SIT_TYPE_CELL_RENDERER)
+G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererImage, sit_cell_renderer_image, SIT_TYPE_CELL_RENDERER)
 
 static void
-sit_cell_renderer_pixbuf_init (SitCellRendererPixbuf *cellpixbuf)
+sit_cell_renderer_image_init (SitCellRendererImage *cellimage)
 {
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
 
   priv->image_def = sit_image_definition_new_empty ();
 }
 
 static void
-sit_cell_renderer_pixbuf_finalize (GObject *object)
+sit_cell_renderer_image_finalize (GObject *object)
 {
-  SitCellRendererPixbuf *cellpixbuf = SIT_CELL_RENDERER_PIXBUF (object);
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImage *cellimage = SIT_CELL_RENDERER_IMAGE (object);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
 
   sit_image_definition_unref (priv->image_def);
 
-  g_clear_object (&priv->pixbuf_expander_open);
-  g_clear_object (&priv->pixbuf_expander_closed);
   g_clear_object (&priv->texture_expander_open);
   g_clear_object (&priv->texture_expander_closed);
 
-  G_OBJECT_CLASS (sit_cell_renderer_pixbuf_parent_class)->finalize (object);
+  G_OBJECT_CLASS (sit_cell_renderer_image_parent_class)->finalize (object);
 }
 
 static SitSizeRequestMode
-sit_cell_renderer_pixbuf_get_request_mode (SitCellRenderer *cell)
+sit_cell_renderer_image_get_request_mode (SitCellRenderer *cell)
 {
   return SIT_SIZE_REQUEST_CONSTANT_SIZE;
 }
 
 static void
-sit_cell_renderer_pixbuf_get_preferred_width (SitCellRenderer *cell,
+sit_cell_renderer_image_get_preferred_width (SitCellRenderer *cell,
                                               SitWidget       *widget,
                                               int             *minimum,
                                               int             *natural)
 {
   int size = 0;
 
-  sit_cell_renderer_pixbuf_get_size (SIT_CELL_RENDERER_PIXBUF (cell), widget, NULL,
+  sit_cell_renderer_image_get_size (SIT_CELL_RENDERER_IMAGE (cell), widget, NULL,
                                      NULL, NULL, &size, NULL);
 
   if (minimum != NULL)
@@ -162,14 +158,14 @@ sit_cell_renderer_pixbuf_get_preferred_width (SitCellRenderer *cell,
 }
 
 static void
-sit_cell_renderer_pixbuf_get_preferred_height (SitCellRenderer *cell,
+sit_cell_renderer_image_get_preferred_height (SitCellRenderer *cell,
                                                SitWidget       *widget,
                                                int             *minimum,
                                                int             *natural)
 {
   int size = 0;
 
-  sit_cell_renderer_pixbuf_get_size (SIT_CELL_RENDERER_PIXBUF (cell), widget, NULL,
+  sit_cell_renderer_image_get_size (SIT_CELL_RENDERER_IMAGE (cell), widget, NULL,
                                      NULL, NULL, NULL, &size);
 
   if (minimum != NULL)
@@ -180,41 +176,25 @@ sit_cell_renderer_pixbuf_get_preferred_height (SitCellRenderer *cell,
 }
 
 static void
-sit_cell_renderer_pixbuf_class_init (SitCellRendererPixbufClass *class)
+sit_cell_renderer_image_class_init (SitCellRendererImageClass *class)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (class);
   SitCellRendererClass *cell_class = SIT_CELL_RENDERER_CLASS (class);
 
-  object_class->finalize = sit_cell_renderer_pixbuf_finalize;
+  object_class->finalize = sit_cell_renderer_image_finalize;
 
-  object_class->get_property = sit_cell_renderer_pixbuf_get_property;
-  object_class->set_property = sit_cell_renderer_pixbuf_set_property;
+  object_class->get_property = sit_cell_renderer_image_get_property;
+  object_class->set_property = sit_cell_renderer_image_set_property;
 
-  cell_class->get_request_mode = sit_cell_renderer_pixbuf_get_request_mode;
-  cell_class->get_preferred_width = sit_cell_renderer_pixbuf_get_preferred_width;
-  cell_class->get_preferred_height = sit_cell_renderer_pixbuf_get_preferred_height;
-  cell_class->snapshot = sit_cell_renderer_pixbuf_snapshot;
-
-  g_object_class_install_property (object_class,
-				   PROP_PIXBUF,
-				   g_param_spec_object ("pixbuf", NULL, NULL,
-							GDK_TYPE_PIXBUF,
-							SIT_PARAM_WRITABLE));
-
-  g_object_class_install_property (object_class,
-				   PROP_PIXBUF_EXPANDER_OPEN,
-				   g_param_spec_object ("pixbuf-expander-open", NULL, NULL,
-							GDK_TYPE_PIXBUF,
-							SIT_PARAM_READWRITE));
-
-  g_object_class_install_property (object_class,
-				   PROP_PIXBUF_EXPANDER_CLOSED,
-				   g_param_spec_object ("pixbuf-expander-closed", NULL, NULL,
-							GDK_TYPE_PIXBUF,
-							SIT_PARAM_READWRITE));
+  cell_class->get_request_mode = sit_cell_renderer_image_get_request_mode;
+  cell_class->get_preferred_width = sit_cell_renderer_image_get_preferred_width;
+  cell_class->get_preferred_height = sit_cell_renderer_image_get_preferred_height;
+  cell_class->snapshot = sit_cell_renderer_image_snapshot;
 
   /**
-   * SitCellRendererPixbuf:texture:
+   * SitCellRendererImage:texture:
+   *
+   * The texture to render.
    */
   g_object_class_install_property (object_class,
 				   PROP_TEXTURE,
@@ -223,7 +203,29 @@ sit_cell_renderer_pixbuf_class_init (SitCellRendererPixbufClass *class)
 						        SIT_PARAM_READWRITE));
 
   /**
-   * SitCellRendererPixbuf:icon-size:
+   * SitCellRendererImage:texture-expander-open:
+   *
+   * The texture to render for an expanded expander row.
+   */
+  g_object_class_install_property (object_class,
+				   PROP_TEXTURE_EXPANDER_OPEN,
+				   g_param_spec_object ("texture-expander-open", NULL, NULL,
+							GDK_TYPE_TEXTURE,
+							SIT_PARAM_READWRITE));
+
+  /**
+   * SitCellRendererImage:texture-expander-closed:
+   *
+   * The texture to render for a collapsed expander row.
+   */
+  g_object_class_install_property (object_class,
+				   PROP_TEXTURE_EXPANDER_CLOSED,
+				   g_param_spec_object ("texture-expander-closed", NULL, NULL,
+							GDK_TYPE_TEXTURE,
+							SIT_PARAM_READWRITE));
+
+  /**
+   * SitCellRendererImage:icon-size:
    *
    * The `SitIconSize` value that specifies the size of the rendered icon.
    */
@@ -235,10 +237,10 @@ sit_cell_renderer_pixbuf_class_init (SitCellRendererPixbufClass *class)
 						      SIT_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY));
 
   /**
-   * SitCellRendererPixbuf:icon-name:
+   * SitCellRendererImage:icon-name:
    *
    * The name of the themed icon to display.
-   * This property only has an effect if not overridden by the "pixbuf" property.
+   * This property only has an effect if not overridden by the "texture" property.
    */
   g_object_class_install_property (object_class,
 				   PROP_ICON_NAME,
@@ -247,7 +249,7 @@ sit_cell_renderer_pixbuf_class_init (SitCellRendererPixbufClass *class)
 							SIT_PARAM_READWRITE));
 
   /**
-   * SitCellRendererPixbuf:gicon:
+   * SitCellRendererImage:gicon:
    *
    * The GIcon representing the icon to display.
    * If the icon theme is changed, the image will be updated
@@ -261,21 +263,21 @@ sit_cell_renderer_pixbuf_class_init (SitCellRendererPixbufClass *class)
 }
 
 static void
-sit_cell_renderer_pixbuf_get_property (GObject        *object,
+sit_cell_renderer_image_get_property (GObject        *object,
 				       guint           param_id,
 				       GValue         *value,
 				       GParamSpec     *pspec)
 {
-  SitCellRendererPixbuf *cellpixbuf = SIT_CELL_RENDERER_PIXBUF (object);
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImage *cellimage = SIT_CELL_RENDERER_IMAGE (object);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
 
   switch (param_id)
     {
-    case PROP_PIXBUF_EXPANDER_OPEN:
-      g_value_set_object (value, priv->pixbuf_expander_open);
+    case PROP_TEXTURE_EXPANDER_OPEN:
+      g_value_set_object (value, priv->texture_expander_open);
       break;
-    case PROP_PIXBUF_EXPANDER_CLOSED:
-      g_value_set_object (value, priv->pixbuf_expander_closed);
+    case PROP_TEXTURE_EXPANDER_CLOSED:
+      g_value_set_object (value, priv->texture_expander_closed);
       break;
     case PROP_TEXTURE:
       g_value_set_object (value, sit_image_definition_get_paintable (priv->image_def));
@@ -296,19 +298,19 @@ sit_cell_renderer_pixbuf_get_property (GObject        *object,
 }
 
 static void
-notify_storage_type (SitCellRendererPixbuf *cellpixbuf,
+notify_storage_type (SitCellRendererImage *cellimage,
                      SitImageType           storage_type)
 {
   switch (storage_type)
     {
     case SIT_IMAGE_PAINTABLE:
-      g_object_notify (G_OBJECT (cellpixbuf), "texture");
+      g_object_notify (G_OBJECT (cellimage), "texture");
       break;
     case SIT_IMAGE_ICON_NAME:
-      g_object_notify (G_OBJECT (cellpixbuf), "icon-name");
+      g_object_notify (G_OBJECT (cellimage), "icon-name");
       break;
     case SIT_IMAGE_GICON:
-      g_object_notify (G_OBJECT (cellpixbuf), "gicon");
+      g_object_notify (G_OBJECT (cellimage), "gicon");
       break;
     default:
       g_assert_not_reached ();
@@ -318,10 +320,10 @@ notify_storage_type (SitCellRendererPixbuf *cellpixbuf,
 }
 
 static void
-take_image_definition (SitCellRendererPixbuf *cellpixbuf,
+take_image_definition (SitCellRendererImage *cellimage,
                        SitImageDefinition    *def)
 {
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
   SitImageType old_storage_type, new_storage_type;
 
   if (def == NULL)
@@ -331,70 +333,52 @@ take_image_definition (SitCellRendererPixbuf *cellpixbuf,
   new_storage_type = sit_image_definition_get_storage_type (def);
 
   if (new_storage_type != old_storage_type)
-    notify_storage_type (cellpixbuf, old_storage_type);
+    notify_storage_type (cellimage, old_storage_type);
 
   sit_image_definition_unref (priv->image_def);
   priv->image_def = def;
 }
 
 static void
-sit_cell_renderer_pixbuf_set_icon_size (SitCellRendererPixbuf *cellpixbuf,
+sit_cell_renderer_image_set_icon_size (SitCellRendererImage *cellimage,
                                         SitIconSize            icon_size)
 {
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
 
   if (priv->icon_size == icon_size)
     return;
 
   priv->icon_size = icon_size;
-  g_object_notify (G_OBJECT (cellpixbuf), "icon-size");
+  g_object_notify (G_OBJECT (cellimage), "icon-size");
 }
 
 static void
-sit_cell_renderer_pixbuf_set_property (GObject      *object,
+sit_cell_renderer_image_set_property (GObject      *object,
 				       guint         param_id,
 				       const GValue *value,
 				       GParamSpec   *pspec)
 {
-  SitCellRendererPixbuf *cellpixbuf = SIT_CELL_RENDERER_PIXBUF (object);
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
-  GdkTexture *texture;
-  GdkPixbuf *pixbuf;
-
+  SitCellRendererImage *cellimage = SIT_CELL_RENDERER_IMAGE (object);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
   switch (param_id)
     {
-    case PROP_PIXBUF:
-      pixbuf = g_value_get_object (value);
-      if (pixbuf)
-        texture = gdk_texture_new_for_pixbuf (pixbuf);
-      else
-        texture = NULL;
-      take_image_definition (cellpixbuf, sit_image_definition_new_paintable (GDK_PAINTABLE (texture)));
-      g_clear_object (&texture);
+    case PROP_TEXTURE_EXPANDER_OPEN:
+      g_set_object (&priv->texture_expander_open, g_value_get_object (value));
       break;
-    case PROP_PIXBUF_EXPANDER_OPEN:
-      g_clear_object (&priv->pixbuf_expander_open);
-      g_clear_object (&priv->texture_expander_open);
-      priv->pixbuf_expander_open = (GdkPixbuf*) g_value_dup_object (value);
-      priv->texture_expander_open = gdk_texture_new_for_pixbuf (priv->pixbuf_expander_open);
-      break;
-    case PROP_PIXBUF_EXPANDER_CLOSED:
-      g_clear_object (&priv->pixbuf_expander_closed);
-      g_clear_object (&priv->texture_expander_closed);
-      priv->pixbuf_expander_closed = (GdkPixbuf*) g_value_dup_object (value);
-      priv->texture_expander_closed = gdk_texture_new_for_pixbuf (priv->pixbuf_expander_open);
+    case PROP_TEXTURE_EXPANDER_CLOSED:
+      g_set_object (&priv->texture_expander_closed, g_value_get_object (value));
       break;
     case PROP_TEXTURE:
-      take_image_definition (cellpixbuf, sit_image_definition_new_paintable (g_value_get_object (value)));
+      take_image_definition (cellimage, sit_image_definition_new_paintable (g_value_get_object (value)));
       break;
     case PROP_ICON_SIZE:
-      sit_cell_renderer_pixbuf_set_icon_size (cellpixbuf, g_value_get_enum (value));
+      sit_cell_renderer_image_set_icon_size (cellimage, g_value_get_enum (value));
       break;
     case PROP_ICON_NAME:
-      take_image_definition (cellpixbuf, sit_image_definition_new_icon_name (g_value_get_string (value)));
+      take_image_definition (cellimage, sit_image_definition_new_icon_name (g_value_get_string (value)));
       break;
     case PROP_GICON:
-      take_image_definition (cellpixbuf, sit_image_definition_new_gicon (g_value_get_object (value)));
+      take_image_definition (cellimage, sit_image_definition_new_gicon (g_value_get_object (value)));
       break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, param_id, pspec);
@@ -403,13 +387,13 @@ sit_cell_renderer_pixbuf_set_property (GObject      *object,
 }
 
 /**
- * sit_cell_renderer_pixbuf_new:
+ * sit_cell_renderer_image_new:
  *
- * Creates a new `SitCellRendererPixbuf`. Adjust rendering
+ * Creates a new `SitCellRendererImage`. Adjust rendering
  * parameters using object properties. Object properties can be set
  * globally (with g_object_set()). Also, with `SitTreeViewColumn`, you
  * can bind a property to a value in a `SitTreeModel`. For example, you
- * can bind the “pixbuf” property on the cell renderer to a pixbuf value
+ * can bind the “texture” property on the cell renderer to a texture value
  * in the model, thus rendering a different image in each row of the
  * `SitTreeView`.
  *
@@ -418,16 +402,16 @@ sit_cell_renderer_pixbuf_set_property (GObject      *object,
  * Deprecated: 4.10
  **/
 SitCellRenderer *
-sit_cell_renderer_pixbuf_new (void)
+sit_cell_renderer_image_new (void)
 {
-  return g_object_new (SIT_TYPE_CELL_RENDERER_PIXBUF, NULL);
+  return g_object_new (SIT_TYPE_CELL_RENDERER_IMAGE, NULL);
 }
 
 static SitIconHelper *
-create_icon_helper (SitCellRendererPixbuf *cellpixbuf,
+create_icon_helper (SitCellRendererImage *cellimage,
                     SitWidget             *widget)
 {
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
   SitIconHelper *icon_helper;
 
   icon_helper = sit_icon_helper_new (sit_style_context_get_node (sit_widget_get_style_context (widget)),
@@ -439,7 +423,7 @@ create_icon_helper (SitCellRendererPixbuf *cellpixbuf,
 }
 
 static void
-sit_cell_renderer_pixbuf_get_size (SitCellRendererPixbuf *self,
+sit_cell_renderer_image_get_size (SitCellRendererImage *self,
 				   SitWidget             *widget,
 				   const GdkRectangle    *cell_area,
 				   int                   *x_offset,
@@ -447,10 +431,10 @@ sit_cell_renderer_pixbuf_get_size (SitCellRendererPixbuf *self,
 				   int                   *width,
 				   int                   *height)
 {
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (self);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (self);
   SitCellRenderer *cell = SIT_CELL_RENDERER (self);
-  int pixbuf_width;
-  int pixbuf_height;
+  int image_width;
+  int image_height;
   int calc_width;
   int calc_height;
   int xpad, ypad;
@@ -464,35 +448,35 @@ sit_cell_renderer_pixbuf_get_size (SitCellRendererPixbuf *self,
   icon_helper = create_icon_helper (self, widget);
 
   if (_sit_icon_helper_get_is_empty (icon_helper))
-    pixbuf_width = pixbuf_height = 0;
+    image_width = image_height = 0;
   else if (sit_image_definition_get_paintable (priv->image_def))
     {
       GdkPaintable *paintable = sit_image_definition_get_paintable (priv->image_def);
-      pixbuf_width = gdk_paintable_get_intrinsic_width (paintable);
-      pixbuf_height = gdk_paintable_get_intrinsic_height (paintable);
+      image_width = gdk_paintable_get_intrinsic_width (paintable);
+      image_height = gdk_paintable_get_intrinsic_height (paintable);
     }
   else
-    pixbuf_width = pixbuf_height = sit_icon_helper_get_size (icon_helper);
+    image_width = image_height = sit_icon_helper_get_size (icon_helper);
 
   g_object_unref (icon_helper);
   sit_style_context_restore (context);
 
-  if (priv->pixbuf_expander_open)
+  if (priv->texture_expander_open)
     {
-      pixbuf_width  = MAX (pixbuf_width, gdk_pixbuf_get_width (priv->pixbuf_expander_open));
-      pixbuf_height = MAX (pixbuf_height, gdk_pixbuf_get_height (priv->pixbuf_expander_open));
+      image_width  = MAX (image_width, gdk_texture_get_width (priv->texture_expander_open));
+      image_height = MAX (image_height, gdk_texture_get_height (priv->texture_expander_open));
     }
-  if (priv->pixbuf_expander_closed)
+  if (priv->texture_expander_closed)
     {
-      pixbuf_width  = MAX (pixbuf_width, gdk_pixbuf_get_width (priv->pixbuf_expander_closed));
-      pixbuf_height = MAX (pixbuf_height, gdk_pixbuf_get_height (priv->pixbuf_expander_closed));
+      image_width  = MAX (image_width, gdk_texture_get_width (priv->texture_expander_closed));
+      image_height = MAX (image_height, gdk_texture_get_height (priv->texture_expander_closed));
     }
 
   sit_cell_renderer_get_padding (cell, &xpad, &ypad);
-  calc_width  = (int) xpad * 2 + pixbuf_width;
-  calc_height = (int) ypad * 2 + pixbuf_height;
+  calc_width  = (int) xpad * 2 + image_width;
+  calc_height = (int) ypad * 2 + image_height;
 
-  if (cell_area && pixbuf_width > 0 && pixbuf_height > 0)
+  if (cell_area && image_width > 0 && image_height > 0)
     {
       float xalign, yalign;
 
@@ -525,7 +509,7 @@ sit_cell_renderer_pixbuf_get_size (SitCellRendererPixbuf *self,
 }
 
 static void
-sit_cell_renderer_pixbuf_snapshot (SitCellRenderer      *cell,
+sit_cell_renderer_image_snapshot (SitCellRenderer      *cell,
                                    SitSnapshot          *snapshot,
                                    SitWidget            *widget,
                                    const GdkRectangle   *background_area,
@@ -533,15 +517,15 @@ sit_cell_renderer_pixbuf_snapshot (SitCellRenderer      *cell,
                                    SitCellRendererState  flags)
 
 {
-  SitCellRendererPixbuf *cellpixbuf = SIT_CELL_RENDERER_PIXBUF (cell);
-  SitCellRendererPixbufPrivate *priv = sit_cell_renderer_pixbuf_get_instance_private (cellpixbuf);
+  SitCellRendererImage *cellimage = SIT_CELL_RENDERER_IMAGE (cell);
+  SitCellRendererImagePrivate *priv = sit_cell_renderer_image_get_instance_private (cellimage);
   SitStyleContext *context;
   GdkRectangle pix_rect;
   gboolean is_expander;
   int xpad, ypad;
   SitIconHelper *icon_helper;
 
-  sit_cell_renderer_pixbuf_get_size (cellpixbuf, widget,
+  sit_cell_renderer_image_get_size (cellimage, widget,
                                      cell_area,
 				     &pix_rect.x,
                                      &pix_rect.y,
@@ -568,24 +552,24 @@ sit_cell_renderer_pixbuf_snapshot (SitCellRenderer      *cell,
     {
       gboolean is_expanded = sit_cell_renderer_get_is_expanded (cell);;
 
-      if (is_expanded && priv->pixbuf_expander_open != NULL)
+      if (is_expanded && priv->texture_expander_open != NULL)
         {
           icon_helper = sit_icon_helper_new (sit_style_context_get_node (context), widget);
           _sit_icon_helper_set_paintable (icon_helper, GDK_PAINTABLE (priv->texture_expander_open));
         }
-      else if (!is_expanded && priv->pixbuf_expander_closed != NULL)
+      else if (!is_expanded && priv->texture_expander_closed != NULL)
         {
           icon_helper = sit_icon_helper_new (sit_style_context_get_node (context), widget);
           _sit_icon_helper_set_paintable (icon_helper, GDK_PAINTABLE (priv->texture_expander_closed));
         }
       else
         {
-          icon_helper = create_icon_helper (cellpixbuf, widget);
+          icon_helper = create_icon_helper (cellimage, widget);
         }
     }
   else
     {
-      icon_helper = create_icon_helper (cellpixbuf, widget);
+      icon_helper = create_icon_helper (cellimage, widget);
     }
 
   sit_snapshot_save (snapshot);

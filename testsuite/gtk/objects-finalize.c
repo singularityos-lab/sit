@@ -172,9 +172,6 @@ main (int argc, char **argv)
       if (g_type_is_a (all_types[i], G_TYPE_OBJECT) &&
 	  G_TYPE_IS_INSTANTIATABLE (all_types[i]) &&
 	  !G_TYPE_IS_ABSTRACT (all_types[i]) &&
-	  /* Not allowed to finalize a GdkPixbufLoader without calling gdk_pixbuf_loader_close() */
-	  all_types[i] != GDK_TYPE_PIXBUF_LOADER &&
-	  all_types[i] != gdk_pixbuf_simple_anim_iter_get_type() &&
           !g_type_is_a (all_types[i], SIT_TYPE_SHORTCUT_TRIGGER) &&
           !g_type_is_a (all_types[i], SIT_TYPE_SHORTCUT_ACTION) &&
           /* can't instantiate empty stack pages */

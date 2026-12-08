@@ -53,29 +53,35 @@ set_cell_color (SitCellLayout   *cell_layout,
                 gpointer         data)
 {
   char *text;
-  GdkRGBA color;
-  guint32 pixel = 0;
-  GdkPixbuf *pixbuf;
+  GdkRGBA color = { 0, };
+  guchar *pixels;
+  GBytes *bytes;
+  GdkTexture *texture;
 
   sit_tree_model_get (tree_model, iter, COL_TEXT, &text, -1);
   if (!text)
     return;
 
-  if (gdk_rgba_parse (&color, text))
-    pixel =
-      ((int)(color.red * 255)) << 24 |
-      ((int)(color.green * 255)) << 16 |
-      ((int)(color.blue  * 255)) << 8 |
-      ((int)(color.alpha * 255));
+  gdk_rgba_parse (&color, text);
 
   g_free (text);
 
-  pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, 24, 24);
-  gdk_pixbuf_fill (pixbuf, pixel);
+  pixels = g_malloc (24 * 24 * 4);
+  for (int i = 0; i < 24 * 24; i++)
+    {
+      pixels[4 * i + 0] = color.red * 255;
+      pixels[4 * i + 1] = color.green * 255;
+      pixels[4 * i + 2] = color.blue * 255;
+      pixels[4 * i + 3] = color.alpha * 255;
+    }
 
-  g_object_set (cell, "pixbuf", pixbuf, NULL);
+  bytes = g_bytes_new_take (pixels, 24 * 24 * 4);
+  texture = gdk_memory_texture_new (24, 24, GDK_MEMORY_R8G8B8A8, bytes, 24 * 4);
 
-  g_object_unref (pixbuf);
+  g_object_set (cell, "texture", texture, NULL);
+
+  g_object_unref (texture);
+  g_bytes_unref (bytes);
 }
 
 static void
@@ -129,7 +135,7 @@ do_iconview_edit (SitWidget *do_widget)
       sit_icon_view_set_columns (SIT_ICON_VIEW (icon_view), 2);
       sit_icon_view_set_reorderable (SIT_ICON_VIEW (icon_view), TRUE);
 
-      renderer = sit_cell_renderer_pixbuf_new ();
+      renderer = sit_cell_renderer_image_new ();
       sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_view),
                                   renderer, TRUE);
       sit_cell_layout_set_cell_data_func (SIT_CELL_LAYOUT (icon_view),

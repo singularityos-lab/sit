@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <interface>
-  <object class="SitCellRendererPixbuf" id="just-creating-a-pixbuf">
-    <property name="pixbuf-expander-open">resource:///org/gtk/libgtk/icons/16x16/status/image-missing.png</property>
+  <object class="SitCellRendererImage" id="just-creating-a-texture">
+    <property name="texture-expander-open">resource:///org/gtk/libgtk/icons/16x16/status/image-missing.png</property>
   </object>
   <object class="SitWindow" id="window1">
     <property name="width_request">10</property>
@@ -9,7 +9,7 @@
     <property name="decorated">0</property>
     <child>
       <object class="SitImage">
-        <property name="gicon" bind-source="just-creating-a-pixbuf" bind-property="pixbuf-expander-open" bind-flags="sync-create"/>
+        <property name="gicon" bind-source="just-creating-a-texture" bind-property="texture-expander-open" bind-flags="sync-create"/>
       </object>
     </child>
   </object>

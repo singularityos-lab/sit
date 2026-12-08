@@ -232,8 +232,25 @@ replacement, but the previously mentioned alternatives can be used for it too.
 
 The function `sit_widget_get_allocated_baseline()` has been renamed to [method@Sit.Widget.get_baseline].
 
-## Stop using GdkPixbuf
+## GdkPixbuf is gone
 
-GTK is moving away from `GdkPixbuf` as the primary API for transporting image data, in favor
-of [class@Gdk.Texture]. APIs that are accepting or returning `GdkPixbuf`s are being replaced by equivalent
-APIs using `GdkTexture` or [iface@Gdk.Paintable] objects.
+SIT does not depend on gdk-pixbuf. Image data is carried by [class@Gdk.Texture]
+and displayed through [iface@Gdk.Paintable]. PNG, JPEG, TIFF, WebP, GIF, BMP, ICO
+and SVG are decoded natively.
+
+| Removed API | Replacement |
+| ----------- | ----------- |
+| `gdk_texture_new_for_pixbuf()` | [ctor@Gdk.Texture.new_from_file], [ctor@Gdk.Texture.new_from_bytes] or [ctor@Gdk.Texture.new_from_resource]; [ctor@Gdk.MemoryTexture.new] for pixels in memory |
+| `gdk_pixbuf_get_from_texture()`, `gdk_pixbuf_get_from_surface()` | use the texture directly; read pixels with [class@Gdk.TextureDownloader], save with [method@Gdk.Texture.save_to_png_bytes] |
+| `gdk_cairo_set_source_pixbuf()` | download the texture into a cairo image surface with [method@Gdk.Texture.download], or draw it with [method@Sit.Snapshot.append_texture] |
+| `SitCellRendererPixbuf` | [class@Sit.CellRendererImage] |
+| `SitCellRendererPixbuf:pixbuf` | [property@Sit.CellRendererImage:texture] |
+| `SitCellRendererPixbuf:pixbuf-expander-open`, `:pixbuf-expander-closed` | [property@Sit.CellRendererImage:texture-expander-open], [property@Sit.CellRendererImage:texture-expander-closed] |
+| `SitIconView:pixbuf-column`, `sit_icon_view_set_pixbuf_column()` | [property@Sit.IconView:texture-column], [method@Sit.IconView.set_texture_column], with a `GDK_TYPE_TEXTURE` model column |
+| `sit_image_new_from_pixbuf()`, `sit_image_set_from_pixbuf()` | [ctor@Sit.Image.new_from_paintable], [method@Sit.Image.set_from_paintable] |
+| `sit_picture_new_for_pixbuf()`, `sit_picture_set_pixbuf()` | [ctor@Sit.Picture.new_for_paintable], [method@Sit.Picture.set_paintable] |
+| `sit_file_filter_add_pixbuf_formats()` | [method@Sit.FileFilter.add_image_formats] |
+
+Clipboard and drag-and-drop images are exchanged as `GDK_TYPE_TEXTURE`. Builder
+files set image properties of type `GdkTexture` from a file name or resource path.
+`sit-update-icon-cache` no longer embeds pixel data in icon caches.

@@ -29,7 +29,6 @@
 #include "loaders/gdkpngprivate.h"
 #include "loaders/gdktiffprivate.h"
 
-#include <gdk-pixbuf/gdk-pixbuf.h>
 
 
 /**
@@ -613,102 +612,6 @@ gdk_content_deserialize_finish (GAsyncResult  *result,
 /*** DESERIALIZERS ***/
 
 static void
-pixbuf_deserializer_finish (GObject      *source,
-                            GAsyncResult *res,
-                            gpointer      deserializer)
-{
-  GdkPixbuf *pixbuf;
-  GValue *value;
-  GError *error = NULL;
-
-  pixbuf = gdk_pixbuf_new_from_stream_finish (res, &error);
-  if (pixbuf == NULL)
-    {
-      gdk_content_deserializer_return_error (deserializer, error);
-      return;
-    }
-
-  value = gdk_content_deserializer_get_value (deserializer);
-  if (G_VALUE_HOLDS (value, GDK_TYPE_PIXBUF))
-    {
-      g_value_take_object (value, pixbuf);
-    }
-  else if (G_VALUE_HOLDS (value, GDK_TYPE_TEXTURE))
-    {
-      GdkTexture *texture;
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-      g_object_unref (pixbuf);
-      g_value_take_object (value, texture);
-    }
-  else
-    {
-      g_assert_not_reached ();
-    }
-  gdk_content_deserializer_return_success (deserializer);
-}
-
-static void
-pixbuf_deserializer (GdkContentDeserializer *deserializer)
-{
-  gdk_pixbuf_new_from_stream_async (gdk_content_deserializer_get_input_stream (deserializer),
-				    gdk_content_deserializer_get_cancellable (deserializer),
-                                    pixbuf_deserializer_finish,
-                                    deserializer);
-}
-
-static void
-texture_deserializer_finish (GObject      *source,
-                             GAsyncResult *result,
-                             gpointer      deserializer)
-{
-  GOutputStream *stream = G_OUTPUT_STREAM (source);
-  GBytes *bytes;
-  GError *error = NULL;
-  GdkTexture *texture = NULL;
-  gssize written;
-
-  written = g_output_stream_splice_finish (stream, result, &error);
-  if (written < 0)
-    {
-      gdk_content_deserializer_return_error (deserializer, error);
-      return;
-    }
-
-  bytes = g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (stream));
-
-  texture = gdk_texture_new_from_bytes (bytes, &error);
-  g_bytes_unref (bytes);
-  if (texture == NULL)
-    {
-      gdk_content_deserializer_return_error (deserializer, error);
-      return;
-    }
-
-  g_value_take_object (gdk_content_deserializer_get_value (deserializer), texture);
-  gdk_content_deserializer_return_success (deserializer);
-}
-
-static void
-texture_deserializer (GdkContentDeserializer *deserializer)
-{
-  GOutputStream *output;
-
-  output = g_memory_output_stream_new_resizable ();
-
-  g_output_stream_splice_async (output,
-                                gdk_content_deserializer_get_input_stream (deserializer),
-                                G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE
-                                | G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET,
-                                gdk_content_deserializer_get_priority (deserializer),
-                                gdk_content_deserializer_get_cancellable (deserializer),
-                                texture_deserializer_finish,
-                                deserializer);
-  g_object_unref (output);
-}
-
-static void
 string_deserializer_finish (GObject      *source,
                             GAsyncResult *result,
                             gpointer      deserializer)
@@ -908,65 +811,12 @@ void
 gdk_content_init_deserializers (void)
 {
   static gboolean initialized = FALSE;
-  GSList *formats, *f;
   const char *charset;
 
   if (initialized)
     return;
 
   initialized = TRUE;
-
-  /* Textures */
-
-  gdk_content_register_deserializer ("image/png",
-                                     GDK_TYPE_TEXTURE,
-                                     texture_deserializer,
-                                     NULL,
-                                     NULL);
-  gdk_content_register_deserializer ("image/tiff",
-                                     GDK_TYPE_TEXTURE,
-                                     texture_deserializer,
-                                     NULL,
-                                     NULL);
-  gdk_content_register_deserializer ("image/jpeg",
-                                     GDK_TYPE_TEXTURE,
-                                     texture_deserializer,
-                                     NULL,
-                                     NULL);
-
-
-  formats = gdk_pixbuf_get_formats ();
-
-  for (f = formats; f; f = f->next)
-    {
-      GdkPixbufFormat *fmt = f->data;
-      char **mimes, **m;
-      char *name;
-
-      name = gdk_pixbuf_format_get_name (fmt);
-      mimes = gdk_pixbuf_format_get_mime_types (fmt);
-      for (m = mimes; *m; m++)
-        {
-          /* Turning pngs, jpegs and tiffs into textures is handled above */
-          if (!g_str_equal (name, "png") &&
-              !g_str_equal (name, "jpeg") &&
-              !g_str_equal (name, "tiff"))
-            gdk_content_register_deserializer (*m,
-                                               GDK_TYPE_TEXTURE,
-                                               pixbuf_deserializer,
-                                               NULL,
-                                               NULL);
-          gdk_content_register_deserializer (*m,
-                                             GDK_TYPE_PIXBUF,
-                                             pixbuf_deserializer,
-                                             NULL,
-                                             NULL);
-        }
-      g_strfreev (mimes);
-      g_free (name);
-    }
-
-  g_slist_free (formats);
 
   /* Files */
 

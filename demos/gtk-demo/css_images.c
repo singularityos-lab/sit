@@ -1,8 +1,6 @@
 /* Theming/Animated Backgrounds
  *
- * This demo is in honour of a classic Pixbufs demo.
- *
- * It is done exclusively with CSS as the background of the window.
+ * This demo is done exclusively with CSS as the background of the window.
  */
 
 #include <sit/sit.h>
@@ -69,7 +67,7 @@ apply_css (SitWidget *widget, SitStyleProvider *provider)
 }
 
 SitWidget *
-do_css_pixbufs (SitWidget *do_widget)
+do_css_images (SitWidget *do_widget)
 {
   static SitWidget *window = NULL;
 
@@ -113,7 +111,7 @@ do_css_pixbufs (SitWidget *do_widget)
       g_signal_connect (text, "changed",
                         G_CALLBACK (css_text_changed), provider);
 
-      bytes = g_resources_lookup_data ("/css_pixbufs/gtk.css", 0, NULL);
+      bytes = g_resources_lookup_data ("/css_images/gtk.css", 0, NULL);
       sit_text_buffer_set_text (text, g_bytes_get_data (bytes, NULL), g_bytes_get_size (bytes));
       g_bytes_unref (bytes);
 

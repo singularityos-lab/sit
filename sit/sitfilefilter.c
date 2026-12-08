@@ -75,10 +75,10 @@
 #include "sitbuilderprivate.h"
 #include "sitfilter.h"
 #include "sitprivate.h"
+#include "gsk/loaders/gskimageloaderprivate.h"
 
 
 #include <glib/gi18n-lib.h>
-#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <string.h>
 
 typedef struct _SitFileFilterClass SitFileFilterClass;
@@ -92,7 +92,7 @@ typedef enum {
   FILTER_RULE_PATTERN,
   FILTER_RULE_MIME_TYPE,
   FILTER_RULE_SUFFIX,
-  FILTER_RULE_PIXBUF_FORMATS
+  FILTER_RULE_IMAGE_FORMATS
 } FilterRuleType;
 
 struct _SitFileFilterClass
@@ -219,7 +219,7 @@ filter_rule_free (FilterRule *rule)
       g_free (rule->u.pattern);
       break;
     case FILTER_RULE_MIME_TYPE:
-    case FILTER_RULE_PIXBUF_FORMATS:
+    case FILTER_RULE_IMAGE_FORMATS:
       g_strfreev (rule->u.content_types);
       break;
     default:
@@ -522,7 +522,7 @@ sit_file_filter_buildable_init (SitBuildableIface *iface)
  * [method@Sit.FileFilter.add_mime_type],
  * [method@Sit.FileFilter.add_pattern],
  * [method@Sit.FileFilter.add_suffix] or
- * [method@Sit.FileFilter.add_pixbuf_formats].
+ * [method@Sit.FileFilter.add_image_formats].
  *
  * To create a filter that accepts any file, use:
  * ```c
@@ -732,45 +732,31 @@ sit_file_filter_add_suffix (SitFileFilter *filter,
 }
 
 /**
- * sit_file_filter_add_pixbuf_formats:
+ * sit_file_filter_add_image_formats:
  * @filter: a file filter
  *
- * Adds a rule allowing image files in the formats supported by `GdkPixbuf`.
+ * Adds a rule allowing image files in the formats that SIT can load.
  *
  * This is equivalent to calling [method@Sit.FileFilter.add_mime_type]
  * for all the supported mime types.
- *
- * Deprecated: 4.20: Use the api of your image loading framework (e.g. glycin)
- *   to enumerate supported formats
  */
 void
-sit_file_filter_add_pixbuf_formats (SitFileFilter *filter)
+sit_file_filter_add_image_formats (SitFileFilter *filter)
 {
+  const char * const *mime_types;
   FilterRule *rule;
   GPtrArray *array;
-  GSList *formats, *l;
 
   g_return_if_fail (SIT_IS_FILE_FILTER (filter));
 
   rule = g_new (FilterRule, 1);
-  rule->type = FILTER_RULE_PIXBUF_FORMATS;
+  rule->type = FILTER_RULE_IMAGE_FORMATS;
 
   array = g_ptr_array_new ();
 
-  formats = gdk_pixbuf_get_formats ();
-  for (l = formats; l; l = l->next)
-    {
-      int i;
-      char **mime_types;
-
-      mime_types = gdk_pixbuf_format_get_mime_types (l->data);
-
-      for (i = 0; mime_types[i] != NULL; i++)
-        g_ptr_array_add (array, g_content_type_from_mime_type (mime_types[i]));
-
-      g_strfreev (mime_types);
-    }
-  g_slist_free (formats);
+  mime_types = gsk_image_get_mime_types ();
+  for (gsize i = 0; mime_types[i] != NULL; i++)
+    g_ptr_array_add (array, g_content_type_from_mime_type (mime_types[i]));
 
   g_ptr_array_add (array, NULL);
 
@@ -860,7 +846,7 @@ sit_file_filter_match (SitFilter *filter,
           break;
 
         case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
+        case FILTER_RULE_IMAGE_FORMATS:
           {
             const char *filter_content_type;
 
@@ -935,13 +921,13 @@ sit_file_filter_to_gvariant (SitFileFilter *filter)
           break;
 
         case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
+        case FILTER_RULE_IMAGE_FORMATS:
           for (i = 0; rule->u.content_types[i]; i++)
             {
               g_variant_builder_add (&builder, "(us)", 1, rule->u.content_types[i]);
               if (name == NULL)
                 {
-                  if (rule->type == FILTER_RULE_PIXBUF_FORMATS)
+                  if (rule->type == FILTER_RULE_IMAGE_FORMATS)
                     name = g_strdup (_("Image"));
                   else
                     name = g_content_type_get_description (rule->u.content_types[i]);

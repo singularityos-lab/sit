@@ -131,8 +131,7 @@ static guint signals[LAST_SIGNAL] = { 0, };
  *
  * The available routines for drawing are documented in the
  * [Cairo documentation](https://www.cairographics.org/manual/); GDK
- * offers additional API to integrate with Cairo, like [func@Gdk.cairo_set_source_rgba]
- * or [func@Gdk.cairo_set_source_pixbuf].
+ * offers additional API to integrate with Cairo, like [func@Gdk.cairo_set_source_rgba].
  *
  * To receive mouse events on a drawing area, you will need to use
  * event controllers. To receive keyboard events, you will need to set

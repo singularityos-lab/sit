@@ -32,7 +32,6 @@
 
 #include <glib.h>
 #include <glib/gstdio.h>
-#include <gdk-pixbuf/gdk-pixdata.h>
 #include <glib/gi18n.h>
 #include "siticoncachevalidatorprivate.h"
 
@@ -153,14 +152,6 @@ has_theme_index (const char *path)
 
 typedef struct
 {
-  GdkPixdata pixdata;
-  gboolean has_pixdata;
-  guint32 offset;
-  guint size;
-} ImageData;
-
-typedef struct
-{
   int has_embedded_rect;
   int x0, y0, x1, y1;
 
@@ -174,16 +165,12 @@ typedef struct
   int size;
 } IconData;
 
-static GHashTable *image_data_hash = NULL;
 static GHashTable *icon_data_hash = NULL;
 
 typedef struct
 {
   int flags;
   int dir_index;
-
-  ImageData *image_data;
-  guint pixel_data_size;
 
   IconData *icon_data;
   guint icon_data_size;
@@ -453,70 +440,6 @@ follow_links (const char *path)
 }
 
 static void
-maybe_cache_image_data (Image       *image,
-			const char *path)
-{
-  if (!index_only && !image->image_data &&
-      (g_str_has_suffix (path, ".png") || g_str_has_suffix (path, ".xpm")))
-    {
-      GdkPixbuf *pixbuf;
-      ImageData *idata;
-      char *path2;
-
-      idata = g_hash_table_lookup (image_data_hash, path);
-      path2 = follow_links (path);
-
-      if (path2)
-	{
-	  ImageData *idata2;
-
-	  canonicalize_filename (path2);
-
-	  idata2 = g_hash_table_lookup (image_data_hash, path2);
-
-	  if (idata && idata2 && idata != idata2)
-	    g_error ("different idatas found for symlinked '%s' and '%s'\n",
-		     path, path2);
-
-	  if (idata && !idata2)
-	    g_hash_table_insert (image_data_hash, g_strdup (path2), idata);
-
-	  if (!idata && idata2)
-	    {
-	      g_hash_table_insert (image_data_hash, g_strdup (path), idata2);
-	      idata = idata2;
-	    }
-	}
-
-      if (!idata)
-	{
-	  idata = g_new0 (ImageData, 1);
-	  g_hash_table_insert (image_data_hash, g_strdup (path), idata);
-	  if (path2)
-	    g_hash_table_insert (image_data_hash, g_strdup (path2), idata);
-	}
-
-      if (!idata->has_pixdata)
-	{
-	  pixbuf = gdk_pixbuf_new_from_file (path, NULL);
-
-	  if (pixbuf)
-	    {
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS;
-	      gdk_pixdata_from_pixbuf (&idata->pixdata, pixbuf, FALSE);
-G_GNUC_END_IGNORE_DEPRECATIONS;
-	      idata->size = idata->pixdata.length + 8;
-	      idata->has_pixdata = TRUE;
-	    }
-	}
-
-      image->image_data = idata;
-
-      g_free (path2);
-    }
-}
-
-static void
 maybe_cache_icon_data (Image       *image,
                        const char *path)
 {
@@ -694,7 +617,6 @@ scan_directory (const char *base_path,
 
 	  image->flags |= flags;
 
-	  maybe_cache_image_data (image, path);
           maybe_cache_icon_data (image, path);
 
 	  g_free (basename);
@@ -822,35 +744,6 @@ write_card32 (FILE *cache, guint32 n)
   return i == 1;
 }
 
-
-static gboolean
-write_image_data (FILE *cache, ImageData *image_data, int offset)
-{
-  guint8 *s;
-  guint len;
-  int i;
-  GdkPixdata *pixdata = &image_data->pixdata;
-
-  /* Type 0 is GdkPixdata */
-  if (!write_card32 (cache, 0))
-    return FALSE;
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS;
-  s = gdk_pixdata_serialize (pixdata, &len);
-G_GNUC_END_IGNORE_DEPRECATIONS;
-
-  if (!write_card32 (cache, len))
-    {
-      g_free (s);
-      return FALSE;
-    }
-
-  i = fwrite (s, len, 1, cache);
-
-  g_free (s);
-
-  return i == 1;
-}
 
 static gboolean
 write_icon_data (FILE *cache, IconData *icon_data, int offset)
@@ -1038,46 +931,19 @@ get_image_meta_data_size (Image *image)
 }
 
 static int
-get_image_pixel_data_size (Image *image)
-{
-  /* The complication with storing the size in both
-   * ImageData and Image is necessary since we attribute
-   * the size of the ImageData only to the first Image
-   * using it (at which time it is written out in the
-   * cache). Later Images just refer to the written out
-   * ImageData via the offset.
-   */
-  if (image->pixel_data_size == 0)
-    {
-      if (image->image_data &&
-	  image->image_data->has_pixdata)
-	{
-	  image->pixel_data_size = image->image_data->size;
-	  image->image_data->size = 0;
-	}
-    }
-
-  g_assert (image->pixel_data_size % 4 == 0);
-
-  return image->pixel_data_size;
-}
-
-static int
 get_image_data_size (Image *image)
 {
   int len;
 
   len = 0;
 
-  len += get_image_pixel_data_size (image);
   len += get_image_meta_data_size (image);
 
   /* Even if len is zero, we need to reserve space to
-   * write the ImageData, unless this is an .svg without
-   * .icon, in which case both image_data and icon_data
-   * are NULL.
+   * write the image data, unless this is an .svg without
+   * .icon, in which case icon_data is NULL.
    */
-  if (len > 0 || image->image_data || image->icon_data)
+  if (len > 0 || image->icon_data)
     len += 8;
 
   return len;
@@ -1209,28 +1075,18 @@ write_bucket (FILE *cache, HashNode *node, int *offset)
       for (i = 0; i < len; i++, list = list->next)
         {
           Image *image = list->data;
-          int pixel_data_size = get_image_pixel_data_size (image);
           int meta_data_size = get_image_meta_data_size (image);
 
           if (get_image_data_size (image) == 0)
             continue;
 
-          /* Pixel data */
-          if (pixel_data_size > 0)
-            {
-              image->image_data->offset = image_data_offset + 8;
-              if (!write_card32 (cache, image->image_data->offset))
-                return FALSE;
-            }
-          else
-            {
-              if (!write_card32 (cache, (guint32) (image->image_data ? image->image_data->offset : 0)))
-                return FALSE;
-            }
+          /* Pixel data is never embedded */
+          if (!write_card32 (cache, 0))
+            return FALSE;
 
           if (meta_data_size > 0)
             {
-              image->icon_data->offset = image_data_offset + pixel_data_size + 8;
+              image->icon_data->offset = image_data_offset + 8;
               if (!write_card32 (cache, image->icon_data->offset))
                 return FALSE;
             }
@@ -1240,19 +1096,13 @@ write_bucket (FILE *cache, HashNode *node, int *offset)
                 return FALSE;
             }
 
-          if (pixel_data_size > 0)
-            {
-              if (!write_image_data (cache, image->image_data, image->image_data->offset))
-                return FALSE;
-            }
-
           if (meta_data_size > 0)
             {
               if (!write_icon_data (cache, image->icon_data, image->icon_data->offset))
                 return FALSE;
             }
 
-          image_data_offset += pixel_data_size + meta_data_size + 8;
+          image_data_offset += meta_data_size + 8;
         }
 
       *offset = next_offset;
@@ -1434,7 +1284,7 @@ validate_file (const char *file)
   info.cache = g_mapped_file_get_contents (map);
   info.cache_size = g_mapped_file_get_length (map);
   info.n_directories = 0;
-  info.flags = CHECK_OFFSETS|CHECK_STRINGS|CHECK_PIXBUFS;
+  info.flags = CHECK_OFFSETS|CHECK_STRINGS;
 
   if (!sit_icon_cache_validate (&info))
     {
@@ -1512,7 +1362,6 @@ opentmp:
     }
 
   files = g_hash_table_new (g_str_hash, g_str_equal);
-  image_data_hash = g_hash_table_new (g_str_hash, g_str_equal);
   icon_data_hash = g_hash_table_new (g_str_hash, g_str_equal);
   string_pool = g_hash_table_new (g_str_hash, g_str_equal);
 
@@ -1617,7 +1466,6 @@ static GOptionEntry args[] = {
   { "force", 'f', 0, G_OPTION_ARG_NONE, &force_update, N_("Overwrite an existing cache, even if up to date"), NULL },
   { "ignore-theme-index", 't', 0, G_OPTION_ARG_NONE, &ignore_theme_index, N_("Don’t check for the existence of index.theme"), NULL },
   { "index-only", 'i', 0, G_OPTION_ARG_NONE, &index_only, N_("Don’t include image data in the cache"), NULL },
-  { "include-image-data", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &index_only, N_("Include image data in the cache"), NULL },
   { "source", 'c', 0, G_OPTION_ARG_STRING, &var_name, N_("Output a C header file"), "NAME" },
   { "quiet", 'q', 0, G_OPTION_ARG_NONE, &quiet, N_("Turn off verbose output"), NULL },
   { "validate", 'v', 0, G_OPTION_ARG_NONE, &validate, N_("Validate existing icon cache"), NULL },

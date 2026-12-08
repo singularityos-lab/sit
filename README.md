@@ -70,7 +70,6 @@ You will also need various dependencies, based on the platform you are
 building for:
 
   - [GLib](https://download.gnome.org/sources/glib/)
-  - [GdkPixbuf](https://download.gnome.org/sources/gdk-pixbuf/)
   - [GObject-Introspection](https://download.gnome.org/sources/gobject-introspection/)
   - [Cairo](https://www.cairographics.org/)
   - [Pango](https://download.gnome.org/sources/pango/)

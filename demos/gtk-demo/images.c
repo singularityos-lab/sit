@@ -17,7 +17,6 @@
 #include <glib/gstdio.h>
 #include <stdio.h>
 #include <errno.h>
-#include "pixbufpaintable.h"
 
 static SitWidget *window = NULL;
 
@@ -90,9 +89,9 @@ do_images (SitWidget *do_widget)
       sit_frame_set_child (SIT_FRAME (frame), image);
 
 
-      /* Animation */
+      /* GIF */
 
-      label = sit_label_new ("Animation from a resource");
+      label = sit_label_new ("GIF from a resource");
       sit_widget_add_css_class (label, "heading");
       sit_box_append (SIT_BOX (vbox), label);
 
@@ -101,9 +100,7 @@ do_images (SitWidget *do_widget)
       sit_widget_set_valign (frame, SIT_ALIGN_CENTER);
       sit_box_append (SIT_BOX (vbox), frame);
 
-      paintable = pixbuf_paintable_new_from_resource ("/images/floppybuddy.gif");
-      picture = sit_picture_new_for_paintable (paintable);
-      g_object_unref (paintable);
+      picture = sit_picture_new_for_resource ("/images/floppybuddy.gif");
 
       sit_frame_set_child (SIT_FRAME (frame), picture);
 

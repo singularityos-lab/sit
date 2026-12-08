@@ -23,24 +23,38 @@
  */
 
 static void
-test_gdk_cairo_set_source_pixbuf (void)
+test_gdk_texture_png_roundtrip (void)
 {
-  cairo_surface_t *surface;
-  cairo_t *cr;
-  GdkPixbuf *pixbuf;
+  static const guchar pixels[] = {
+    0xff, 0x00, 0x00, 0xff,  0x00, 0xff, 0x00, 0xff,
+    0x00, 0x00, 0xff, 0xff,  0x80, 0x80, 0x80, 0x80,
+  };
+  GdkTextureDownloader *downloader;
+  GdkTexture *texture, *loaded;
+  guchar data[sizeof (pixels)];
+  GError *error = NULL;
+  GBytes *bytes, *png;
 
-  pixbuf = gdk_pixbuf_new (GDK_COLORSPACE_RGB, FALSE, 8, 5, 5);
-  surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 10, 10);
-  cr = cairo_create (surface);
+  bytes = g_bytes_new_static (pixels, sizeof (pixels));
+  texture = gdk_memory_texture_new (2, 2, GDK_MEMORY_R8G8B8A8, bytes, 8);
+  png = gdk_texture_save_to_png_bytes (texture);
+  g_assert_nonnull (png);
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gdk_cairo_set_source_pixbuf (cr, pixbuf, 0, 0);
-G_GNUC_END_IGNORE_DEPRECATIONS
-  cairo_paint (cr);
+  loaded = gdk_texture_new_from_bytes (png, &error);
+  g_assert_no_error (error);
+  g_assert_cmpint (gdk_texture_get_width (loaded), ==, 2);
+  g_assert_cmpint (gdk_texture_get_height (loaded), ==, 2);
 
-  cairo_destroy (cr);
-  cairo_surface_destroy (surface);
-  g_object_unref (pixbuf);
+  downloader = gdk_texture_downloader_new (loaded);
+  gdk_texture_downloader_set_format (downloader, GDK_MEMORY_R8G8B8A8);
+  gdk_texture_downloader_download_into (downloader, data, 8);
+  g_assert_cmpmem (data, sizeof (data), pixels, sizeof (pixels));
+
+  gdk_texture_downloader_free (downloader);
+  g_object_unref (loaded);
+  g_bytes_unref (png);
+  g_object_unref (texture);
+  g_bytes_unref (bytes);
 }
 
 int
@@ -52,7 +66,7 @@ main (int   argc,
   setlocale (LC_ALL, "C");
 
 
-  g_test_add_func ("/no_gtk_init/gdk_cairo_set_source_pixbuf", test_gdk_cairo_set_source_pixbuf);
+  g_test_add_func ("/no_gtk_init/gdk_texture_png_roundtrip", test_gdk_texture_png_roundtrip);
 
 
   return g_test_run();

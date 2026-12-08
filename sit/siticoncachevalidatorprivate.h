@@ -22,8 +22,7 @@ G_BEGIN_DECLS
 
 enum {
   CHECK_OFFSETS = 1,
-  CHECK_STRINGS = 2,
-  CHECK_PIXBUFS = 4
+  CHECK_STRINGS = 2
 };
 
 typedef struct {

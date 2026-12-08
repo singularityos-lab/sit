@@ -274,7 +274,7 @@ main (int argc, char **argv)
   sit_tree_view_column_set_title (column, "String");
   area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (column));
 
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   sit_tree_view_column_pack_start (column, renderer, FALSE);
   sit_tree_view_column_set_attributes (column, renderer,
 				       "icon-name", ICON_NAME_COLUMN, 
@@ -313,7 +313,7 @@ main (int argc, char **argv)
                 "placeholder-text", "Type here too",
                 NULL);
 
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   g_object_set (renderer,
 		"xalign", 0.0,
 		NULL);

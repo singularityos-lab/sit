@@ -595,45 +595,6 @@ sit_picture_new_for_paintable (GdkPaintable *paintable)
 }
 
 /**
- * sit_picture_new_for_pixbuf:
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Creates a new `SitPicture` displaying @pixbuf.
- *
- * This is a utility function that calls [ctor@Sit.Picture.new_for_paintable],
- * See that function for details.
- *
- * The pixbuf must not be modified after passing it to this function.
- *
- * Returns: a new `SitPicture`
- *
- * Deprecated: 4.12: Use [ctor@Sit.Picture.new_for_paintable] and
- *   [ctor@Gdk.Texture.new_for_pixbuf] instead
- */
-SitWidget*
-sit_picture_new_for_pixbuf (GdkPixbuf *pixbuf)
-{
-  SitWidget *result;
-  GdkPaintable *paintable;
-
-  g_return_val_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf), NULL);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    paintable = GDK_PAINTABLE (gdk_texture_new_for_pixbuf (pixbuf));
-  else
-    paintable = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  result = sit_picture_new_for_paintable (paintable);
-
-  if (paintable)
-    g_object_unref (paintable);
-
-  return result;
-}
-
-/**
  * sit_picture_new_for_file:
  * @file: (nullable): a `GFile`
  *
@@ -865,41 +826,6 @@ sit_picture_set_resource (SitPicture *self,
 
   if (file)
     g_object_unref (file);
-}
-
-/**
- * sit_picture_set_pixbuf:
- * @self: a `SitPicture`
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Sets a `SitPicture` to show a `GdkPixbuf`.
- *
- * See [ctor@Sit.Picture.new_for_pixbuf] for details.
- *
- * This is a utility function that calls [method@Sit.Picture.set_paintable].
- *
- * Deprecated: 4.12: Use [method@Sit.Picture.set_paintable] instead
- */
-void
-sit_picture_set_pixbuf (SitPicture *self,
-                        GdkPixbuf  *pixbuf)
-{
-  GdkTexture *texture;
-
-  g_return_if_fail (SIT_IS_PICTURE (self));
-  g_return_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    texture = gdk_texture_new_for_pixbuf (pixbuf);
-  else
-    texture = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  sit_picture_set_paintable (self, GDK_PAINTABLE (texture));
-
-  if (texture)
-    g_object_unref (texture);
 }
 
 static gboolean

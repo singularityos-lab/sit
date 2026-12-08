@@ -259,14 +259,6 @@ sit_data_viewer_load_value (SitDataViewer *self,
       sit_widget_set_size_request (self->contents, 256, 256);
       sit_widget_set_parent (self->contents, SIT_WIDGET (self));
     }
-  else if (g_type_is_a (G_VALUE_TYPE (value), GDK_TYPE_PIXBUF))
-    {
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      self->contents = sit_picture_new_for_pixbuf (g_value_get_object (value));
-G_GNUC_END_IGNORE_DEPRECATIONS
-      sit_widget_set_size_request (self->contents, 256, 256);
-      sit_widget_set_parent (self->contents, SIT_WIDGET (self));
-    }
   else if (g_type_is_a (G_VALUE_TYPE (value), GDK_TYPE_RGBA))
     {
       const GdkRGBA *color = g_value_get_boxed (value);

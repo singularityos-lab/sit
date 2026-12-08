@@ -139,7 +139,7 @@ or `sit_style_context_get_color()` only accept the context's current
 state for their state argument. You should update all callers to pass
 the current state.
 
-### Stop using `gdk_pixbuf_get_from_window()` and `gdk_cairo_set_source_window()`
+### Stop using `gdk_cairo_set_source_window()`
 
 These functions are not supported in GTK 4. Instead, either use
 backend-specific APIs, or render your widgets using
@@ -548,15 +548,14 @@ replaced by their corresponding GType:
 | ----------------------------------- | ---------------------- |
 | `sit_clipboard_request_text()`      | `G_TYPE_STRING`        |
 | `sit_clipboard_request_rich_text()` | `SIT_TYPE_TEXT_BUFFER` |
-| `sit_clipboard_request_image()`     | `GDK_TYPE_PIXBUF`      |
+| `sit_clipboard_request_image()`     | `GDK_TYPE_TEXTURE`     |
 | `sit_clipboard_request_uris()`      |` GDK_TYPE_FILE_LIST`   |
 
 **Note**: Support for rich text serialization across different processes
 for `SitTextBuffer` is not available any more.
 
-If you are copying the contents of an image, it is recommended to use
-`GDK_TYPE_PAINTABLE` instead of `GDK_TYPE_PIXBUF`, to minimize the amount of
-potential copies.
+If you only display the contents of an image, `GDK_TYPE_PAINTABLE` works as
+well as `GDK_TYPE_TEXTURE`.
 
 ### Stop using `sit_get_current_...` APIs
 
@@ -1026,12 +1025,9 @@ functions that were purely related to commandline argument handling, such as
 The APIs to initialize GDK separately are also gone, but it is very unlikely
 that you are affected by that.
 
-### GdkPixbuf is deemphasized
+### Images are textures
 
-A number of `GdkPixbuf`-based APIs have been removed. The available replacements
-are either using `GIcon`, or the newly introduced [class@Gdk.Texture] or
-[iface@Gdk.Paintable] classes instead. If you are dealing with pixbufs, you can use
-[ctor@Gdk.Texture.new_for_pixbuf] to convert them to texture objects where needed.
+Image APIs use `GIcon`, [class@Gdk.Texture] or [iface@Gdk.Paintable].
 
 ### SitWidget event signals are removed
 
@@ -1096,8 +1092,8 @@ SitImage setters like [method@Sit.Image.set_from_icon_name] no longer take a `Si
 argument. You can use the separate [method@Sit.Image.set_icon_size] setter if you need
 to override the icon size.
 
-The :stock-size property of SitCellRendererPixbuf has been renamed to
-[property@Sit.CellRendererPixbuf:icon-size].
+The :stock-size property of SitCellRendererImage has been renamed to
+[property@Sit.CellRendererImage:icon-size].
 
 ### Adapt to changes in the SitAssistant API
 

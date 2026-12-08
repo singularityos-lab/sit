@@ -217,24 +217,55 @@ gdk_memory_convert (guchar          *dest_data,
 /* End of copied code */
 
 static GdkTexture *
+render_scaled (GdkTexture *texture,
+               int         width,
+               int         height,
+               float       opacity)
+{
+  GskRenderer *renderer;
+  SitSnapshot *snapshot;
+  GskRenderNode *node;
+  GdkTexture *result;
+
+  snapshot = sit_snapshot_new ();
+  sit_snapshot_push_opacity (snapshot, opacity);
+  sit_snapshot_append_scaled_texture (snapshot, texture,
+                                      GSK_SCALING_FILTER_LINEAR,
+                                      &GRAPHENE_RECT_INIT (0, 0, width, height));
+  sit_snapshot_pop (snapshot);
+  node = sit_snapshot_free_to_node (snapshot);
+
+  renderer = gsk_cairo_renderer_new ();
+  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
+  result = gsk_renderer_render_texture (renderer, node,
+                                        &GRAPHENE_RECT_INIT (0, 0, width, height));
+  gsk_renderer_unrealize (renderer);
+
+  g_object_unref (renderer);
+  gsk_render_node_unref (node);
+
+  return result;
+}
+
+static GdkTexture *
 make_texture (GdkMemoryFormat  format,
               int              padding,
               int             *out_stride,
               int             *out_bpp)
 {
-  GdkPixbuf *source;
+  GdkTextureDownloader *downloader;
+  GdkTexture *source, *scaled;
   GdkMemoryFormat source_format;
   int width, height, stride, bpp;
+  gsize source_stride;
   guchar *data;
-  GBytes *bytes;
+  GBytes *bytes, *source_bytes;
   GdkTexture *texture;
   GError *error = NULL;
 
   width = height = 200;
 
-  source = gdk_pixbuf_new_from_file_at_scale ("tests/portland-rose.jpg",
-                                              width, height, TRUE,
-                                              &error);
+  source = gdk_texture_new_from_filename ("tests/portland-rose.jpg", &error);
   if (!source)
     g_error ("%s", error->message);
 
@@ -244,26 +275,29 @@ make_texture (GdkMemoryFormat  format,
   if (format != GDK_MEMORY_R8G8B8 && format != GDK_MEMORY_B8G8R8)
     {
       bpp = 4;
-
-      /* add an alpha channel with 50% alpha */
-      GdkPixbuf *pb = gdk_pixbuf_new (GDK_COLORSPACE_RGB, TRUE, 8, width, height);
-      gdk_pixbuf_composite (source, pb, 0, 0, width, height, 0, 0, 1, 1, GDK_INTERP_BILINEAR, 128);
-      g_object_unref (source);
-      source = pb;
-
       source_format = GDK_MEMORY_R8G8B8A8;
     }
+
+  /* add an alpha channel with 50% alpha */
+  scaled = render_scaled (source, width, height, bpp == 4 ? 0.5 : 1.0);
+  g_object_unref (source);
+
+  downloader = gdk_texture_downloader_new (scaled);
+  gdk_texture_downloader_set_format (downloader, source_format);
+  source_bytes = gdk_texture_downloader_download_bytes (downloader, &source_stride);
+  gdk_texture_downloader_free (downloader);
+  g_object_unref (scaled);
 
   stride = bpp * width + padding;
   data = g_new0 (guchar, stride * height);
 
   gdk_memory_convert (data, stride, format,
-                      gdk_pixbuf_get_pixels (source),
-                      gdk_pixbuf_get_rowstride (source),
+                      g_bytes_get_data (source_bytes, NULL),
+                      source_stride,
                       source_format,
                       width, height);
 
-  g_object_unref (source);
+  g_bytes_unref (source_bytes);
 
   bytes = g_bytes_new_take (data, stride * height);
   texture = gdk_memory_texture_new (width, height, format, bytes, stride);

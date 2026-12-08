@@ -69,7 +69,7 @@
 #include <sit/deprecated/sitcellrenderer.h>
 #include <sit/deprecated/sitcellrendereraccel.h>
 #include <sit/deprecated/sitcellrenderercombo.h>
-#include <sit/deprecated/sitcellrendererpixbuf.h>
+#include <sit/deprecated/sitcellrendererimage.h>
 #include <sit/deprecated/sitcellrendererprogress.h>
 #include <sit/deprecated/sitcellrendererspin.h>
 #include <sit/deprecated/sitcellrendererspinner.h>

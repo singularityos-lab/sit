@@ -44,6 +44,7 @@
 
 #include <tgmath.h>
 #include <stdint.h>
+#include <string.h>
 
 #ifdef HAVE_PANGOFT
 #include <pango/pangofc-fontmap.h>
@@ -19161,12 +19162,16 @@ compute_update_order (Shape  *shape,
 
 /* }}} */
 
-static void
-sit_svg_init_from_bytes (SitSvg *self,
-                         GBytes *bytes)
+static gboolean
+sit_svg_init_from_bytes (SitSvg  *self,
+                         GBytes  *bytes,
+                         GError **error)
 {
   ParserData data;
   GMarkupParseContext *context;
+  const char *text;
+  gsize size;
+  gboolean parsed;
   GMarkupParser parser = {
     start_element_cb,
     end_element_cb,
@@ -19197,12 +19202,17 @@ sit_svg_init_from_bytes (SitSvg *self,
   data.collect_text = FALSE;
   data.num_loaded_elements = 0;
 
+  text = g_bytes_get_data (bytes, &size);
+  if (size >= 3 && memcmp (text, "\xef\xbb\xbf", 3) == 0)
+    {
+      text += 3;
+      size -= 3;
+    }
+
   context = g_markup_parse_context_new (&parser, G_MARKUP_PREFIX_ERROR_POSITION, &data, NULL);
-  if (!g_markup_parse_context_parse (context,
-                                     g_bytes_get_data (bytes, NULL),
-                                     g_bytes_get_size (bytes),
-                                     NULL) ||
-      !g_markup_parse_context_end_parse (context, NULL))
+  parsed = g_markup_parse_context_parse (context, text, size, error) &&
+           g_markup_parse_context_end_parse (context, error);
+  if (!parsed)
     {
       sit_svg_clear_content (self);
       g_slist_free (data.shape_stack);
@@ -19308,6 +19318,8 @@ sit_svg_init_from_bytes (SitSvg *self,
   if (self->gpa_version > 0 &&
       (self->features & SIT_SVG_ANIMATIONS) == 0)
     apply_state (self, self->state);
+
+  return parsed;
 }
 
 static void
@@ -19319,7 +19331,7 @@ sit_svg_init_from_resource (SitSvg     *self,
   bytes = g_resources_lookup_data (path, 0, NULL);
   if (bytes)
     {
-      sit_svg_init_from_bytes (self, bytes);
+      sit_svg_init_from_bytes (self, bytes, NULL);
       g_bytes_unref (bytes);
     }
 }
@@ -26075,7 +26087,7 @@ sit_svg_new_from_bytes (GBytes *bytes)
 {
   SitSvg *self = g_object_new (SIT_TYPE_SVG, NULL);
 
-  sit_svg_init_from_bytes (self, bytes);
+  sit_svg_init_from_bytes (self, bytes, NULL);
 
   return self;
 }
@@ -26123,13 +26135,25 @@ sit_svg_load_from_bytes (SitSvg *self,
 {
   g_return_if_fail (SIT_IS_SVG (self));
 
+  sit_svg_load_from_bytes_checked (self, bytes, NULL);
+}
+
+gboolean
+sit_svg_load_from_bytes_checked (SitSvg  *self,
+                                 GBytes  *bytes,
+                                 GError **error)
+{
+  gboolean parsed;
+
   sit_svg_set_playing (self, FALSE);
   sit_svg_clear_content (self);
 
-  sit_svg_init_from_bytes (self, bytes);
+  parsed = sit_svg_init_from_bytes (self, bytes, error);
 
   gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
   gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+
+  return parsed;
 }
 
 /**

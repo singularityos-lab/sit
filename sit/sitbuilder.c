@@ -736,7 +736,6 @@ sit_builder_get_parameters (SitBuilder         *builder,
           continue;
         }
       else if (G_IS_PARAM_SPEC_OBJECT (prop->pspec) &&
-               (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != GDK_TYPE_PIXBUF) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != GDK_TYPE_TEXTURE) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != SIT_TYPE_SHORTCUT_TRIGGER) &&
                (G_PARAM_SPEC_VALUE_TYPE (prop->pspec) != SIT_TYPE_SHORTCUT_ACTION) &&
@@ -2668,64 +2667,6 @@ sit_builder_value_from_string_type (SitBuilder   *builder,
             }
 
           g_value_take_object (value, texture);
-
-          ret = TRUE;
-        }
-      else if (G_VALUE_HOLDS (value, GDK_TYPE_PIXBUF))
-        {
-          char *filename;
-          GError *tmp_error = NULL;
-          GdkPixbuf *pixbuf = NULL;
-          GObject *object;
-
-          object = g_hash_table_lookup (priv->objects, string);
-
-          if (object)
-            {
-              if (g_type_is_a (G_OBJECT_TYPE (object), G_VALUE_TYPE (value)))
-                {
-                  g_value_set_object (value, object);
-                  return TRUE;
-                }
-              else
-                {
-                  g_set_error (error,
-                               SIT_BUILDER_ERROR,
-                               SIT_BUILDER_ERROR_INVALID_VALUE,
-                               "Could not load image '%s': "
-                               " '%s' is already used as object id for a %s",
-                               string, string, G_OBJECT_TYPE_NAME (object));
-                  return FALSE;
-                }
-            }
-
-          filename = _sit_builder_get_resource_path (builder, string);
-          if (filename != NULL)
-            {
-              GInputStream *stream = g_resources_open_stream (filename, 0, &tmp_error);
-              if (stream != NULL)
-                {
-                  pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, &tmp_error);
-                  g_object_unref (stream);
-                }
-            }
-          else
-            {
-              filename = _sit_builder_get_absolute_filename (builder, string);
-              pixbuf = gdk_pixbuf_new_from_file (filename, &tmp_error);
-            }
-
-          if (pixbuf == NULL)
-            {
-              g_warning ("Could not load image '%s': %s", string, tmp_error->message);
-              g_error_free (tmp_error);
-
-              pixbuf = gdk_pixbuf_new_from_resource (IMAGE_MISSING_RESOURCE_PATH, NULL);
-            }
-
-          g_value_take_object (value, pixbuf);
-
-          g_free (filename);
 
           ret = TRUE;
         }

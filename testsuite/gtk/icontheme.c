@@ -55,7 +55,7 @@ assert_icon_lookup_size (const char         *icon_name,
                          SitIconLookupFlags  flags,
                          gboolean            fallbacks,
                          const char         *filename,
-                         int                 pixbuf_size)
+                         int                 image_size)
 {
   SitIconPaintable *info;
   GFile *file;

@@ -12,7 +12,7 @@ to draw on a [class@Gdk.Surface]. You can either use a
 for drawing with cairo in a GTK4 application.
 
 Additional functions allow use [struct@Gdk.Rectangle]s with Cairo
-and to use [struct@Gdk.RGBA], `GdkPixbuf`, and [class@Gdk.Surface]
+and to use [struct@Gdk.RGBA] and [class@Gdk.Surface]
 instances as sources for drawing operations.
 
 For more information on Cairo, please see the

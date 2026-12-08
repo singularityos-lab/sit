@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <math.h>
 #include <stdlib.h>
 
 #include <glib/gi18n.h>
@@ -1244,17 +1245,95 @@ add_background (SitWidget  *flowbox,
     g_object_set_data (G_OBJECT (child), "is-resource", GINT_TO_POINTER (1));
 }
 
+static GdkTexture *
+make_thumbnail (GdkTexture *texture)
+{
+  cairo_surface_t *source, *thumbnail;
+  int width, height, thumb_width, thumb_height;
+  GdkTexture *result;
+  GBytes *bytes;
+  double factor;
+  cairo_t *cr;
+
+  width = gdk_texture_get_width (texture);
+  height = gdk_texture_get_height (texture);
+  factor = MIN (110.0 / width, 110.0 / height);
+  thumb_width = MAX (1, (int) round (width * factor));
+  thumb_height = MAX (1, (int) round (height * factor));
+
+  source = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
+  gdk_texture_download (texture,
+                        cairo_image_surface_get_data (source),
+                        cairo_image_surface_get_stride (source));
+  cairo_surface_mark_dirty (source);
+
+  thumbnail = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, thumb_width, thumb_height);
+  cr = cairo_create (thumbnail);
+  cairo_scale (cr, factor, factor);
+  cairo_set_source_surface (cr, source, 0, 0);
+  cairo_pattern_set_filter (cairo_get_source (cr), CAIRO_FILTER_GOOD);
+  cairo_paint (cr);
+  cairo_destroy (cr);
+  cairo_surface_destroy (source);
+
+  cairo_surface_flush (thumbnail);
+  bytes = g_bytes_new (cairo_image_surface_get_data (thumbnail),
+                       cairo_image_surface_get_stride (thumbnail) * thumb_height);
+  result = gdk_memory_texture_new (thumb_width, thumb_height,
+                                   GDK_MEMORY_DEFAULT,
+                                   bytes,
+                                   cairo_image_surface_get_stride (thumbnail));
+  g_bytes_unref (bytes);
+  cairo_surface_destroy (thumbnail);
+
+  return result;
+}
+
+static void
+load_background_thread (GTask        *task,
+                        gpointer      source_object,
+                        gpointer      task_data,
+                        GCancellable *cancellable)
+{
+  BackgroundData *bd = task_data;
+  GdkTexture *texture, *thumbnail;
+  GError *error = NULL;
+  GBytes *bytes;
+  GFile *file;
+
+  file = g_file_new_for_path (bd->filename);
+  bytes = g_file_load_bytes (file, cancellable, NULL, &error);
+  g_object_unref (file);
+  if (bytes == NULL)
+    {
+      g_task_return_error (task, error);
+      return;
+    }
+
+  texture = gdk_texture_new_from_bytes (bytes, &error);
+  g_bytes_unref (bytes);
+  if (texture == NULL)
+    {
+      g_task_return_error (task, error);
+      return;
+    }
+
+  thumbnail = make_thumbnail (texture);
+  g_object_unref (texture);
+
+  g_task_return_pointer (task, thumbnail, g_object_unref);
+}
+
 static void
 background_loaded_cb (GObject      *source,
                       GAsyncResult *res,
                       gpointer      data)
 {
-  BackgroundData *bd = data;
-  GdkPixbuf *pixbuf;
+  BackgroundData *bd = g_task_get_task_data (G_TASK (res));
   GdkTexture *texture;
   GError *error = NULL;
 
-  pixbuf = gdk_pixbuf_new_from_stream_finish (res, &error);
+  texture = g_task_propagate_pointer (G_TASK (res), &error);
   if (error)
     {
       g_warning ("Error loading '%s': %s", bd->filename, error->message);
@@ -1262,13 +1341,16 @@ background_loaded_cb (GObject      *source,
       return;
     }
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
   add_background (bd->flowbox, bd->filename, texture, FALSE);
 
   g_object_unref (texture);
-  g_object_unref (pixbuf);
+}
+
+static void
+background_data_free (gpointer data)
+{
+  BackgroundData *bd = data;
+
   g_free (bd->filename);
   g_free (bd);
 }
@@ -1281,11 +1363,9 @@ populate_flowbox (SitWidget *flowbox)
   GError *error = NULL;
   const char *name;
   char *filename;
-  GFile *file;
-  GInputStream *stream;
   BackgroundData *bd;
-  GdkPixbuf *pixbuf;
-  GdkTexture *texture;
+  GdkTexture *texture, *thumbnail;
+  GTask *task;
   SitWidget *child;
   guchar *data;
   GBytes *bytes;
@@ -1313,13 +1393,12 @@ populate_flowbox (SitWidget *flowbox)
   for (i = 0; i < G_N_ELEMENTS (resources); i++)
     {
       filename = g_strconcat ("/org/gtk/WidgetFactory4/", resources[i], NULL);
-      pixbuf = gdk_pixbuf_new_from_resource_at_scale (filename, 110, 110, TRUE, NULL);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-      add_background (flowbox, filename, texture, TRUE);
+      texture = gdk_texture_new_from_resource (filename);
+      thumbnail = make_thumbnail (texture);
+      add_background (flowbox, filename, thumbnail, TRUE);
+      g_object_unref (thumbnail);
       g_object_unref (texture);
-      g_object_unref (pixbuf);
+      g_free (filename);
     }
 
   location = "/usr/share/backgrounds/gnome";
@@ -1336,26 +1415,14 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       if (g_str_has_suffix (name, ".xml"))
         continue;
 
-      filename = g_build_filename (location, name, NULL);
-      file = g_file_new_for_path (filename);
-      stream = G_INPUT_STREAM (g_file_read (file, NULL, &error));
-      if (error)
-        {
-          g_warning ("%s", error->message);
-          g_clear_error (&error);
-          g_free (filename);
-        }
-      else
-        {
-          bd = g_new (BackgroundData, 1);
-          bd->flowbox = flowbox;
-          bd->filename = filename;
-          gdk_pixbuf_new_from_stream_at_scale_async (stream, 110, 110, TRUE, NULL,
-                                                     background_loaded_cb, bd);
-        }
+      bd = g_new (BackgroundData, 1);
+      bd->flowbox = flowbox;
+      bd->filename = g_build_filename (location, name, NULL);
 
-      g_object_unref (file);
-      g_object_unref (stream);
+      task = g_task_new (NULL, NULL, background_loaded_cb, NULL);
+      g_task_set_task_data (task, bd, background_data_free);
+      g_task_run_in_thread (task, load_background_thread);
+      g_object_unref (task);
     }
 
   g_dir_close (dir);
@@ -1904,7 +1971,7 @@ static void
 increase_icon_size (SitWidget *iv)
 {
   GList *cells;
-  SitCellRendererPixbuf *cell;
+  SitCellRendererImage *cell;
 
   cells = sit_cell_layout_get_cells (SIT_CELL_LAYOUT (iv));
   cell = cells->data;
@@ -1921,7 +1988,7 @@ static void
 decrease_icon_size (SitWidget *iv)
 {
   GList *cells;
-  SitCellRendererPixbuf *cell;
+  SitCellRendererImage *cell;
 
   cells = sit_cell_layout_get_cells (SIT_CELL_LAYOUT (iv));
   cell = cells->data;
@@ -1938,7 +2005,7 @@ static void
 reset_icon_size (SitWidget *iv)
 {
   GList *cells;
-  SitCellRendererPixbuf *cell;
+  SitCellRendererImage *cell;
 
   cells = sit_cell_layout_get_cells (SIT_CELL_LAYOUT (iv));
   cell = cells->data;

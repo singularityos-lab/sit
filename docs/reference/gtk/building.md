@@ -127,16 +127,18 @@ compilation flags needed for that library along with version number
 information.)
 
 Some of the libraries that GTK depends on are maintained by the
-GTK team: GLib, GdkPixbuf, Pango, and GObject Introspection.
+GTK team: GLib, Pango, and GObject Introspection.
 Other libraries are maintained separately.
 
 - The GLib library provides core non-graphical functionality
   such as high level data types, Unicode manipulation, and
   an object and type system to C programs. It is available
   from [here](https://download.gnome.org/sources/glib/).
-- The [GdkPixbuf](https://git.gnome.org/browse/gdk-pixbuf/)
-  library provides facilities for loading images in a variety of
-  file formats. It is available [here](https://download.gnome.org/sources/gdk-pixbuf/).
+- [libpng](http://www.libpng.org/pub/png/libpng.html), libjpeg,
+  [libtiff](https://libtiff.gitlab.io/libtiff/),
+  [libwebp](https://developers.google.com/speed/webp) and
+  [giflib](https://giflib.sourceforge.net/) decode the raster
+  image formats that SIT loads.
 - [Pango](http://www.pango.org) is a library for internationalized
   text handling. It is available [here](https://download.gnome.org/sources/pango/).
 - [GObject Introspection](https://gitlab.gnome.org/GNOME/gobject-introspection)
@@ -172,10 +174,6 @@ Other libraries are maintained separately.
 - The [shared-mime-info](https://www.freedesktop.org/wiki/Software/shared-mime-info)
   package is not a hard dependency of GTK, but it contains definitions
   for mime types that are used by GIO and, indirectly, by GTK.
-  gdk-pixbuf will use GIO for mime type detection if possible.
-  For this to work, shared-mime-info needs to be installed and
-  `XDG_DATA_DIRS` set accordingly at configure time. Otherwise,
-  gdk-pixbuf falls back to its built-in mime type detection.
 
 ## Building and testing GTK
 

@@ -345,7 +345,7 @@ do_combobox (SitWidget *do_widget)
     g_object_unref (model);
     sit_box_append (SIT_BOX (box), combo);
 
-    renderer = sit_cell_renderer_pixbuf_new ();
+    renderer = sit_cell_renderer_image_new ();
     sit_cell_layout_pack_start (SIT_CELL_LAYOUT (combo), renderer, FALSE);
     sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (combo), renderer,
                                     "icon-name", ICON_NAME_COL,

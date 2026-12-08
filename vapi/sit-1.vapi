@@ -5355,8 +5355,6 @@ namespace Gdk {
 		[CCode (has_construct_function = false)]
 		protected Texture ();
 		public void download ([CCode (array_length = false)] uint8[] data, size_t stride);
-		[CCode (cname = "gdk_texture_new_for_pixbuf")]
-		public static Gdk.Texture for_pixbuf (Gdk.Pixbuf pixbuf);
 		[CCode (cname = "gdk_texture_new_from_bytes")]
 		[Version (since = "4.6")]
 		public static Gdk.Texture from_bytes (GLib.Bytes bytes) throws GLib.Error;
@@ -5957,8 +5955,6 @@ namespace Gdk {
 	[CCode (cheader_filename = "gdk/gdk.h")]
 	public static Cairo.Region cairo_region_create_from_surface (Cairo.Surface surface);
 	[CCode (cheader_filename = "gdk/gdk.h")]
-	public static void cairo_set_source_pixbuf (Cairo.Context cr, Gdk.Pixbuf pixbuf, double pixbuf_x, double pixbuf_y);
-	[CCode (cheader_filename = "gdk/gdk.h")]
 	public static void cairo_set_source_rgba (Cairo.Context cr, Gdk.RGBA rgba);
 	[CCode (cheader_filename = "gdk/gdk.h")]
 	public static async bool content_deserialize_async (GLib.InputStream stream, string mime_type, GLib.Type type, int io_priority, GLib.Cancellable? cancellable, out GLib.Value value) throws GLib.Error;
@@ -6000,12 +5996,6 @@ namespace Gdk {
 	public static uint keyval_to_upper (uint keyval);
 	[CCode (cheader_filename = "gdk/gdk.h")]
 	public static Cairo.Region pango_layout_get_clip_region (Pango.Layout layout, int x_origin, int y_origin, [CCode (array_length_cname = "n_ranges", array_length_pos = 4.1, type = "const int*")] int[] index_ranges);
-	[CCode (cheader_filename = "gdk/gdk.h")]
-	[Version (deprecated = true, deprecated_since = "4.12")]
-	public static Gdk.Pixbuf? pixbuf_get_from_surface (Cairo.Surface surface, int src_x, int src_y, int width, int height);
-	[CCode (cheader_filename = "gdk/gdk.h")]
-	[Version (deprecated = true, deprecated_since = "4.12")]
-	public static Gdk.Pixbuf? pixbuf_get_from_texture (Gdk.Texture texture);
 	[CCode (cheader_filename = "gdk/gdk.h")]
 	public static void set_allowed_backends (string backends);
 	[CCode (cheader_filename = "gdk/gdk.h")]
@@ -7543,11 +7533,11 @@ namespace Sit {
 		public int text_column { get; set; }
 		public signal void changed (string path_string, Sit.TreeIter new_iter);
 	}
-	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_cell_renderer_pixbuf_get_type ()")]
+	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_cell_renderer_image_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
-	public class CellRendererPixbuf : Sit.CellRenderer {
+	public class CellRendererImage : Sit.CellRenderer {
 		[CCode (has_construct_function = false, type = "SitCellRenderer*")]
-		public CellRendererPixbuf ();
+		public CellRendererImage ();
 		[NoAccessorMethod]
 		public GLib.Icon gicon { owned get; set; }
 		[NoAccessorMethod]
@@ -7555,13 +7545,11 @@ namespace Sit {
 		[NoAccessorMethod]
 		public Sit.IconSize icon_size { get; set; }
 		[NoAccessorMethod]
-		public Gdk.Pixbuf pixbuf { set; }
-		[NoAccessorMethod]
-		public Gdk.Pixbuf pixbuf_expander_closed { owned get; set; }
-		[NoAccessorMethod]
-		public Gdk.Pixbuf pixbuf_expander_open { owned get; set; }
-		[NoAccessorMethod]
 		public Gdk.Texture texture { owned get; set; }
+		[NoAccessorMethod]
+		public Gdk.Texture texture_expander_closed { owned get; set; }
+		[NoAccessorMethod]
+		public Gdk.Texture texture_expander_open { owned get; set; }
 	}
 	[CCode (cheader_filename = "sit/sit.h", type_id = "sit_cell_renderer_progress_get_type ()")]
 	[Version (deprecated = true, deprecated_since = "4.10")]
@@ -8773,7 +8761,7 @@ namespace Sit {
 		public FileFilter ();
 		public void add_mime_type (string mime_type);
 		public void add_pattern (string pattern);
-		public void add_pixbuf_formats ();
+		public void add_image_formats ();
 		[Version (since = "4.4")]
 		public void add_suffix (string suffix);
 		[CCode (has_construct_function = false)]
@@ -9474,13 +9462,13 @@ namespace Sit {
 		public int get_markup_column ();
 		public unowned Sit.TreeModel? get_model ();
 		public Sit.TreePath? get_path_at_pos (int x, int y);
-		public int get_pixbuf_column ();
 		public bool get_reorderable ();
 		public int get_row_spacing ();
 		public GLib.List<Sit.TreePath> get_selected_items ();
 		public Sit.SelectionMode get_selection_mode ();
 		public int get_spacing ();
 		public int get_text_column ();
+		public int get_texture_column ();
 		public int get_tooltip_column ();
 		public bool get_tooltip_context (int x, int y, bool keyboard_tip, out unowned Sit.TreeModel model, out Sit.TreePath path, out Sit.TreeIter iter);
 		public bool get_visible_range (out Sit.TreePath start_path, out Sit.TreePath end_path);
@@ -9499,12 +9487,12 @@ namespace Sit {
 		public void set_margin (int margin);
 		public void set_markup_column (int column);
 		public void set_model (Sit.TreeModel? model);
-		public void set_pixbuf_column (int column);
 		public void set_reorderable (bool reorderable);
 		public void set_row_spacing (int row_spacing);
 		public void set_selection_mode (Sit.SelectionMode mode);
 		public void set_spacing (int spacing);
 		public void set_text_column (int column);
+		public void set_texture_column (int column);
 		public void set_tooltip_cell (Sit.Tooltip tooltip, Sit.TreePath path, Sit.CellRenderer? cell);
 		public void set_tooltip_column (int column);
 		public void set_tooltip_item (Sit.Tooltip tooltip, Sit.TreePath path);
@@ -9526,12 +9514,12 @@ namespace Sit {
 		public int margin { get; set; }
 		public int markup_column { get; set; }
 		public Sit.TreeModel model { get; set; }
-		public int pixbuf_column { get; set; }
 		public bool reorderable { get; set; }
 		public int row_spacing { get; set; }
 		public Sit.SelectionMode selection_mode { get; set; }
 		public int spacing { get; set; }
 		public int text_column { get; set; }
+		public int texture_column { get; set; }
 		public int tooltip_column { get; set; }
 		public signal bool activate_cursor_item ();
 		[HasEmitter]
@@ -9559,9 +9547,6 @@ namespace Sit {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Image.from_paintable (Gdk.Paintable? paintable);
 		[CCode (has_construct_function = false, type = "SitWidget*")]
-		[Version (deprecated = true, deprecated_since = "4.12")]
-		public Image.from_pixbuf (Gdk.Pixbuf? pixbuf);
-		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Image.from_resource (string resource_path);
 		public unowned GLib.Icon? get_gicon ();
 		public unowned string? get_icon_name ();
@@ -9573,8 +9558,6 @@ namespace Sit {
 		public void set_from_gicon (GLib.Icon icon);
 		public void set_from_icon_name (string? icon_name);
 		public void set_from_paintable (Gdk.Paintable? paintable);
-		[Version (deprecated = true, deprecated_since = "4.12")]
-		public void set_from_pixbuf (Gdk.Pixbuf? pixbuf);
 		public void set_from_resource (string? resource_path);
 		public void set_icon_size (Sit.IconSize icon_size);
 		public void set_pixel_size (int pixel_size);
@@ -10641,9 +10624,6 @@ namespace Sit {
 		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Picture.for_paintable (Gdk.Paintable? paintable);
 		[CCode (has_construct_function = false, type = "SitWidget*")]
-		[Version (deprecated = true, deprecated_since = "4.12")]
-		public Picture.for_pixbuf (Gdk.Pixbuf? pixbuf);
-		[CCode (has_construct_function = false, type = "SitWidget*")]
 		public Picture.for_resource (string? resource_path);
 		public unowned string? get_alternative_text ();
 		public bool get_can_shrink ();
@@ -10662,8 +10642,6 @@ namespace Sit {
 		[Version (deprecated = true, deprecated_since = "4.8")]
 		public void set_keep_aspect_ratio (bool keep_aspect_ratio);
 		public void set_paintable (Gdk.Paintable? paintable);
-		[Version (deprecated = true, deprecated_since = "4.12")]
-		public void set_pixbuf (Gdk.Pixbuf? pixbuf);
 		public void set_resource (string? resource_path);
 		public string alternative_text { get; set; }
 		public bool can_shrink { get; set; }

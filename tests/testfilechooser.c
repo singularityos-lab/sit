@@ -330,7 +330,7 @@ main (int argc, char **argv)
 
   filter = sit_file_filter_new ();
   sit_file_filter_set_name (filter, "Images");
-  sit_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_image_formats (filter);
   sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 

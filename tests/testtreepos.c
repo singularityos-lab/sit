@@ -40,7 +40,7 @@ clicked_icon (SitTreeView  *tv,
           if (cell_pos + indent <= cell_x && cell_x <= cell_pos + indent + cell_width)
             {
               g_print ("clicked in %s\n", g_type_name_from_instance (l->data));
-              if (SIT_IS_CELL_RENDERER_PIXBUF (l->data))
+              if (SIT_IS_CELL_RENDERER_IMAGE (l->data))
                 {
                   g_list_free (cells);
                   return TRUE;
@@ -114,7 +114,7 @@ int main (int argc, char *argv[])
   sit_tree_view_column_pack_start (col, cell, TRUE);
   sit_tree_view_column_add_attribute (col, cell, "text", 0);
 
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_tree_view_column_pack_start (col, cell, FALSE);
   sit_tree_view_column_add_attribute (col, cell, "icon-name", 2);
 

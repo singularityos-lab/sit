@@ -24,14 +24,13 @@
 
 #include "config.h"
 
-#define GDK_PIXBUF_ENABLE_BACKEND
-
 #include <string.h>
 
 #include "gdkcursor-wayland.h"
 #include "gdkcursorprivate.h"
 #include "gdkdisplay-wayland.h"
 #include "gdkshm-private.h"
+#include "loaders/gdkpngprivate.h"
 
 
 typedef struct
@@ -93,10 +92,15 @@ get_cursor_texture (const char *name,
           if (textures[i].texture == NULL)
             {
               char path[256];
+              GBytes *bytes;
 
               g_snprintf (path, sizeof (path), "/org/gtk/libgdk/cursor/%s", name);
-              if (g_resources_get_info (path, 0, NULL, NULL, NULL))
-                textures[i].texture = gdk_texture_new_from_resource (path);
+              bytes = g_resources_lookup_data (path, 0, NULL);
+              if (bytes)
+                {
+                  textures[i].texture = gdk_load_png (bytes, NULL, NULL);
+                  g_bytes_unref (bytes);
+                }
             }
 
           *hotspot_x = textures[i].hotspot_x;

@@ -24,7 +24,7 @@
 #include "sitcellareacontext.h"
 #include "sitcelllayout.h"
 #include "sitcellrenderer.h"
-#include "sitcellrendererpixbuf.h"
+#include "sitcellrendererimage.h"
 #include "sitcellrenderertext.h"
 #include "sitdragsourceprivate.h"
 #include "sitentry.h"
@@ -113,7 +113,7 @@ enum
 enum
 {
   PROP_0,
-  PROP_PIXBUF_COLUMN,
+  PROP_TEXTURE_COLUMN,
   PROP_TEXT_COLUMN,
   PROP_MARKUP_COLUMN,
   PROP_SELECTION_MODE,
@@ -273,7 +273,7 @@ static void                 sit_icon_view_remove_editable                (SitCel
 									  SitCellEditable        *editable,
 									  SitIconView            *icon_view);
 static void                 update_text_cell                             (SitIconView            *icon_view);
-static void                 update_pixbuf_cell                           (SitIconView            *icon_view);
+static void                 update_image_cell                           (SitIconView            *icon_view);
 
 /* Source side drag signals */
 static void     sit_icon_view_dnd_finished_cb   (GdkDrag         *drag,
@@ -372,16 +372,16 @@ sit_icon_view_class_init (SitIconViewClass *klass)
 						      SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
   /**
-   * SitIconView:pixbuf-column:
+   * SitIconView:texture-column:
    *
-   * The ::pixbuf-column property contains the number of the model column
-   * containing the pixbufs which are displayed. The pixbuf column must be
-   * of type `GDK_TYPE_PIXBUF`. Setting this property to -1 turns off the
-   * display of pixbufs.
+   * The ::texture-column property contains the number of the model column
+   * containing the textures which are displayed. The texture column must be
+   * of type `GDK_TYPE_TEXTURE`. Setting this property to -1 turns off the
+   * display of textures.
    */
   g_object_class_install_property (gobject_class,
-				   PROP_PIXBUF_COLUMN,
-				   g_param_spec_int ("pixbuf-column", NULL, NULL,
+				   PROP_TEXTURE_COLUMN,
+				   g_param_spec_int ("texture-column", NULL, NULL,
 						     -1, G_MAXINT, -1,
 						     SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
@@ -917,9 +917,9 @@ sit_icon_view_init (SitIconView *icon_view)
   icon_view->priv->press_start_y = -1;
   icon_view->priv->text_column = -1;
   icon_view->priv->markup_column = -1;
-  icon_view->priv->pixbuf_column = -1;
+  icon_view->priv->texture_column = -1;
   icon_view->priv->text_cell = NULL;
-  icon_view->priv->pixbuf_cell = NULL;
+  icon_view->priv->image_cell = NULL;
   icon_view->priv->tooltip_column = -1;
   icon_view->priv->mouse_x = -1;
   icon_view->priv->mouse_y = -1;
@@ -1054,8 +1054,8 @@ sit_icon_view_set_property (GObject      *object,
     case PROP_SELECTION_MODE:
       sit_icon_view_set_selection_mode (icon_view, g_value_get_enum (value));
       break;
-    case PROP_PIXBUF_COLUMN:
-      sit_icon_view_set_pixbuf_column (icon_view, g_value_get_int (value));
+    case PROP_TEXTURE_COLUMN:
+      sit_icon_view_set_texture_column (icon_view, g_value_get_int (value));
       break;
     case PROP_TEXT_COLUMN:
       sit_icon_view_set_text_column (icon_view, g_value_get_int (value));
@@ -1163,8 +1163,8 @@ sit_icon_view_get_property (GObject      *object,
     case PROP_SELECTION_MODE:
       g_value_set_enum (value, icon_view->priv->selection_mode);
       break;
-    case PROP_PIXBUF_COLUMN:
-      g_value_set_int (value, icon_view->priv->pixbuf_column);
+    case PROP_TEXTURE_COLUMN:
+      g_value_set_int (value, icon_view->priv->texture_column);
       break;
     case PROP_TEXT_COLUMN:
       g_value_set_int (value, icon_view->priv->text_column);
@@ -1252,17 +1252,17 @@ adjust_wrap_width (SitIconView *icon_view)
 {
   if (icon_view->priv->text_cell)
     {
-      int pixbuf_width, wrap_width;
+      int image_width, wrap_width;
 
-      if (icon_view->priv->items && icon_view->priv->pixbuf_cell)
+      if (icon_view->priv->items && icon_view->priv->image_cell)
         {
-          sit_cell_renderer_get_preferred_width (icon_view->priv->pixbuf_cell,
+          sit_cell_renderer_get_preferred_width (icon_view->priv->image_cell,
                                                  SIT_WIDGET (icon_view),
-                                                 &pixbuf_width, NULL);
+                                                 &image_width, NULL);
         }
       else
         {
-          pixbuf_width = 0;
+          image_width = 0;
         }
 
       if (icon_view->priv->item_width >= 0)
@@ -1273,17 +1273,17 @@ adjust_wrap_width (SitIconView *icon_view)
             }
           else
             {
-              wrap_width = icon_view->priv->item_width - pixbuf_width;
+              wrap_width = icon_view->priv->item_width - image_width;
             }
 
           wrap_width -= 2 * icon_view->priv->item_padding * 2;
         }
       else
         {
-          wrap_width = MAX (pixbuf_width * 2, 50);
+          wrap_width = MAX (image_width * 2, 50);
         }
 
-      if (icon_view->priv->items && icon_view->priv->pixbuf_cell)
+      if (icon_view->priv->items && icon_view->priv->image_cell)
 	{
           /* Here we go with the same old guess, try the icon size and set double
            * the size of the first icon found in the list, naive but works much
@@ -3996,7 +3996,7 @@ sit_icon_view_ensure_cell_area (SitIconView *icon_view,
                       G_CALLBACK (sit_icon_view_remove_editable), icon_view);
 
   update_text_cell (icon_view);
-  update_pixbuf_cell (icon_view);
+  update_image_cell (icon_view);
 }
 
 static SitCellArea *
@@ -4614,9 +4614,9 @@ sit_icon_view_set_model (SitIconView *icon_view,
 
   if (model)
     {
-      if (icon_view->priv->pixbuf_column != -1)
+      if (icon_view->priv->texture_column != -1)
 	{
-	  g_return_if_fail (sit_tree_model_get_column_type (model, icon_view->priv->pixbuf_column) == GDK_TYPE_PIXBUF);
+	  g_return_if_fail (sit_tree_model_get_column_type (model, icon_view->priv->texture_column) == GDK_TYPE_TEXTURE);
 	}
 
       if (icon_view->priv->text_column != -1)
@@ -4764,42 +4764,42 @@ update_text_cell (SitIconView *icon_view)
 }
 
 static void
-update_pixbuf_cell (SitIconView *icon_view)
+update_image_cell (SitIconView *icon_view)
 {
   if (!icon_view->priv->cell_area)
     return;
 
-  if (icon_view->priv->pixbuf_column == -1)
+  if (icon_view->priv->texture_column == -1)
     {
-      if (icon_view->priv->pixbuf_cell != NULL)
+      if (icon_view->priv->image_cell != NULL)
 	{
 	  sit_cell_area_remove (icon_view->priv->cell_area,
-				icon_view->priv->pixbuf_cell);
+				icon_view->priv->image_cell);
 
-	  icon_view->priv->pixbuf_cell = NULL;
+	  icon_view->priv->image_cell = NULL;
 	}
     }
   else
     {
-      if (icon_view->priv->pixbuf_cell == NULL)
+      if (icon_view->priv->image_cell == NULL)
 	{
-	  icon_view->priv->pixbuf_cell = sit_cell_renderer_pixbuf_new ();
+	  icon_view->priv->image_cell = sit_cell_renderer_image_new ();
 
-	  sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_view), icon_view->priv->pixbuf_cell, FALSE);
+	  sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_view), icon_view->priv->image_cell, FALSE);
 	}
 
       sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (icon_view),
-				      icon_view->priv->pixbuf_cell,
-				      "pixbuf", icon_view->priv->pixbuf_column,
+				      icon_view->priv->image_cell,
+				      "texture", icon_view->priv->texture_column,
 				      NULL);
 
       if (icon_view->priv->item_orientation == SIT_ORIENTATION_VERTICAL)
-	g_object_set (icon_view->priv->pixbuf_cell,
+	g_object_set (icon_view->priv->image_cell,
 		      "xalign", 0.5,
 		      "yalign", 1.0,
 		      NULL);
       else
-	g_object_set (icon_view->priv->pixbuf_cell,
+	g_object_set (icon_view->priv->image_cell,
 		      "xalign", 0.0,
 		      "yalign", 0.0,
 		      NULL);
@@ -4923,61 +4923,61 @@ sit_icon_view_get_markup_column (SitIconView  *icon_view)
 }
 
 /**
- * sit_icon_view_set_pixbuf_column:
+ * sit_icon_view_set_texture_column:
  * @icon_view: A `SitIconView`.
  * @column: A column in the currently used model, or -1 to disable
  *
- * Sets the column with pixbufs for @icon_view to be @column. The pixbuf
- * column must be of type `GDK_TYPE_PIXBUF`
+ * Sets the column with textures for @icon_view to be @column. The texture
+ * column must be of type `GDK_TYPE_TEXTURE`
  *
  * Deprecated: 4.10: Use [class@Sit.GridView] instead
  **/
 void
-sit_icon_view_set_pixbuf_column (SitIconView *icon_view,
+sit_icon_view_set_texture_column (SitIconView *icon_view,
 				 int          column)
 {
-  if (column == icon_view->priv->pixbuf_column)
+  if (column == icon_view->priv->texture_column)
     return;
 
   if (column == -1)
-    icon_view->priv->pixbuf_column = -1;
+    icon_view->priv->texture_column = -1;
   else
     {
       if (icon_view->priv->model != NULL)
 	{
-	  g_return_if_fail (sit_tree_model_get_column_type (icon_view->priv->model, column) == GDK_TYPE_PIXBUF);
+	  g_return_if_fail (sit_tree_model_get_column_type (icon_view->priv->model, column) == GDK_TYPE_TEXTURE);
 	}
 
-      icon_view->priv->pixbuf_column = column;
+      icon_view->priv->texture_column = column;
     }
 
   if (icon_view->priv->cell_area)
     sit_cell_area_stop_editing (icon_view->priv->cell_area, TRUE);
 
-  update_pixbuf_cell (icon_view);
+  update_image_cell (icon_view);
 
   sit_icon_view_invalidate_sizes (icon_view);
 
-  g_object_notify (G_OBJECT (icon_view), "pixbuf-column");
+  g_object_notify (G_OBJECT (icon_view), "texture-column");
 
 }
 
 /**
- * sit_icon_view_get_pixbuf_column:
+ * sit_icon_view_get_texture_column:
  * @icon_view: A `SitIconView`.
  *
- * Returns the column with pixbufs for @icon_view.
+ * Returns the column with textures for @icon_view.
  *
- * Returns: the pixbuf column, or -1 if it’s unset.
+ * Returns: the texture column, or -1 if it’s unset.
  *
  * Deprecated: 4.10: Use [class@Sit.GridView] instead
  */
 int
-sit_icon_view_get_pixbuf_column (SitIconView  *icon_view)
+sit_icon_view_get_texture_column (SitIconView  *icon_view)
 {
   g_return_val_if_fail (SIT_IS_ICON_VIEW (icon_view), -1);
 
-  return icon_view->priv->pixbuf_column;
+  return icon_view->priv->texture_column;
 }
 
 /**
@@ -5288,7 +5288,7 @@ sit_icon_view_set_item_orientation (SitIconView    *icon_view,
       sit_icon_view_invalidate_sizes (icon_view);
 
       update_text_cell (icon_view);
-      update_pixbuf_cell (icon_view);
+      update_image_cell (icon_view);
 
       g_object_notify (G_OBJECT (icon_view), "item-orientation");
     }

@@ -39,8 +39,6 @@ GDK_AVAILABLE_IN_ALL
 SitWidget*      sit_picture_new                         (void);
 GDK_AVAILABLE_IN_ALL
 SitWidget*      sit_picture_new_for_paintable           (GdkPaintable           *paintable);
-GDK_DEPRECATED_IN_4_12_FOR(sit_pixbuf_new_for_paintable)
-SitWidget*      sit_picture_new_for_pixbuf              (GdkPixbuf              *pixbuf);
 GDK_AVAILABLE_IN_ALL
 SitWidget*      sit_picture_new_for_file                (GFile                  *file);
 GDK_AVAILABLE_IN_ALL
@@ -64,9 +62,6 @@ void            sit_picture_set_filename                (SitPicture             
 GDK_AVAILABLE_IN_ALL
 void            sit_picture_set_resource                (SitPicture             *self,
                                                          const char             *resource_path);
-GDK_DEPRECATED_IN_4_12_FOR(sit_picture_set_paintable)
-void            sit_picture_set_pixbuf                  (SitPicture             *self,
-                                                         GdkPixbuf              *pixbuf);
 
 GDK_DEPRECATED_IN_4_8_FOR(sit_picture_set_content_fit)
 void            sit_picture_set_keep_aspect_ratio       (SitPicture             *self,

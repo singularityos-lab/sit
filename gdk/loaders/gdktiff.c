@@ -34,8 +34,7 @@
  *
  * The loader isn't meant to be a very versatile. It just aims
  * to load the subset that we're saving ourselves. For anything
- * else, we fall back to TIFFRGBAImage, which is the same api
- * that gdk-pixbuf uses.
+ * else, we fall back to TIFFRGBAImage.
  */
 
 /* {{{ IO handling */

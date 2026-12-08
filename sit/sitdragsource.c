@@ -85,14 +85,14 @@
  *                  MyWidget      *self)
  * {
  *   // This widget supports two types of content: GFile objects
- *   // and GdkPixbuf objects; GTK will handle the serialization
+ *   // and GdkTexture objects; SIT will handle the serialization
  *   // of these types automatically
  *   GFile *file = my_widget_get_file (self);
- *   GdkPixbuf *pixbuf = my_widget_get_pixbuf (self);
+ *   GdkTexture *texture = my_widget_get_texture (self);
  *
  *   return gdk_content_provider_new_union ((GdkContentProvider *[2]) {
  *       gdk_content_provider_new_typed (G_TYPE_FILE, file),
- *       gdk_content_provider_new_typed (GDK_TYPE_PIXBUF, pixbuf),
+ *       gdk_content_provider_new_typed (GDK_TYPE_TEXTURE, texture),
  *     }, 2);
  * }
  * ```

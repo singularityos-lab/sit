@@ -216,7 +216,7 @@ add_columns (SitTreeView *treeview)
   sit_tree_view_append_column (treeview, column);
 
   /* column for symbolic icon */
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   column = sit_tree_view_column_new_with_attributes ("Symbolic icon",
                                                      renderer,
                                                      "icon-name",

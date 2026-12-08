@@ -44,7 +44,6 @@
 #include "gdk/gdkkeysyms.h"
 
 
-#include "test.xpm"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -598,28 +597,6 @@ create_radio_buttons (SitWidget *widget)
  * SitToolBar
  */
 
-static SitWidget*
-new_pixbuf (const char *filename,
-            GdkSurface *window)
-{
-  SitWidget *widget;
-  GdkPixbuf *pixbuf;
-
-  if (strcmp (filename, "test.xpm") == 0)
-    pixbuf = NULL;
-  else
-    pixbuf = gdk_pixbuf_new_from_file (filename, NULL);
-
-  if (pixbuf == NULL)
-    pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
-  
-  widget = sit_image_new_from_pixbuf (pixbuf);
-
-  g_object_unref (pixbuf);
-
-  return widget;
-}
-
 /*
  * SitStatusBar
  */
@@ -1075,7 +1052,7 @@ on_rotated_text_draw (SitDrawingArea *drawing_area,
                       cairo_t        *cr,
                       int             width,
                       int             height,
-                      gpointer        tile_pixbuf)
+                      gpointer        tile)
 {
   static const char *words[] = { "The", "grand", "old", "Duke", "of", "York",
                                   "had", "10,000", "men" };
@@ -1089,9 +1066,9 @@ on_rotated_text_draw (SitDrawingArea *drawing_area,
   cairo_set_source_rgb (cr, 1, 1, 1);
   cairo_paint (cr);
 
-  if (tile_pixbuf)
+  if (tile)
     {
-      gdk_cairo_set_source_pixbuf (cr, tile_pixbuf, 0, 0);
+      cairo_set_source_surface (cr, tile, 0, 0);
       cairo_pattern_set_extend (cairo_get_source (cr), CAIRO_EXTEND_REPEAT);
     }
   else
@@ -1141,7 +1118,8 @@ create_rotated_text (SitWidget *widget)
     {
       SitWidget *content_area;
       SitWidget *drawing_area;
-      GdkPixbuf *tile_pixbuf;
+      cairo_surface_t *tile = NULL;
+      GdkTexture *texture;
 
       window = sit_dialog_new_with_buttons ("Rotated Text",
 					    SIT_WINDOW (sit_widget_get_root (widget)), 0,
@@ -1164,12 +1142,23 @@ create_rotated_text (SitWidget *widget)
       sit_widget_set_vexpand (drawing_area, TRUE);
       sit_box_append (SIT_BOX (content_area), drawing_area);
 
-      tile_pixbuf = gdk_pixbuf_new_from_file ("marble.xpm", NULL);
+      texture = gdk_texture_new_from_filename ("marble.png", NULL);
+      if (texture)
+        {
+          tile = cairo_image_surface_create (CAIRO_FORMAT_ARGB32,
+                                             gdk_texture_get_width (texture),
+                                             gdk_texture_get_height (texture));
+          gdk_texture_download (texture,
+                                cairo_image_surface_get_data (tile),
+                                cairo_image_surface_get_stride (tile));
+          cairo_surface_mark_dirty (tile);
+          g_object_unref (texture);
+        }
 
       sit_drawing_area_set_draw_func (SIT_DRAWING_AREA (drawing_area),
 			              on_rotated_text_draw,
-                                      tile_pixbuf,
-                                      g_object_unref);
+                                      tile,
+                                      (GDestroyNotify) cairo_surface_destroy);
       g_signal_connect (drawing_area, "unrealize",
 			G_CALLBACK (on_rotated_text_unrealize), NULL);
 
@@ -1185,11 +1174,11 @@ create_rotated_text (SitWidget *widget)
 
 
 /*
- * SitPixmap
+ * Image buttons
  */
 
 static void
-create_pixbuf (SitWidget *widget)
+create_image_buttons (SitWidget *widget)
 {
   static SitWidget *window = NULL;
   SitWidget *box1;
@@ -1198,8 +1187,7 @@ create_pixbuf (SitWidget *widget)
   SitWidget *button;
   SitWidget *label;
   SitWidget *separator;
-  SitWidget *pixbufwid;
-  GdkSurface *gdk_surface;
+  SitWidget *image;
 
   if (!window)
     {
@@ -1209,7 +1197,7 @@ create_pixbuf (SitWidget *widget)
                               sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      sit_window_set_title (SIT_WINDOW (window), "SitPixmap");
+      sit_window_set_title (SIT_WINDOW (window), "Image buttons");
       sit_widget_realize(window);
 
       box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
@@ -1221,24 +1209,22 @@ create_pixbuf (SitWidget *widget)
       button = sit_button_new ();
       sit_box_append (SIT_BOX (box2), button);
 
-      gdk_surface = sit_native_get_surface (SIT_NATIVE (window));
+      image = sit_image_new_from_icon_name ("document-open");
 
-      pixbufwid = new_pixbuf ("test.xpm", gdk_surface);
-
-      label = sit_label_new ("Pixbuf\ntest");
+      label = sit_label_new ("Image\ntest");
       box3 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
-      sit_box_append (SIT_BOX (box3), pixbufwid);
+      sit_box_append (SIT_BOX (box3), image);
       sit_box_append (SIT_BOX (box3), label);
       sit_button_set_child (SIT_BUTTON (button), box3);
 
       button = sit_button_new ();
       sit_box_append (SIT_BOX (box2), button);
 
-      pixbufwid = new_pixbuf ("test.xpm", gdk_surface);
+      image = sit_image_new_from_icon_name ("document-open");
 
-      label = sit_label_new ("Pixbuf\ntest");
+      label = sit_label_new ("Image\ntest");
       box3 = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
-      sit_box_append (SIT_BOX (box3), pixbufwid);
+      sit_box_append (SIT_BOX (box3), image);
       sit_box_append (SIT_BOX (box3), label);
       sit_button_set_child (SIT_BUTTON (button), box3);
 
@@ -1378,7 +1364,7 @@ create_image (SitWidget *widget)
   if (window == NULL)
     {
       SitWidget *vbox;
-      GdkPixbuf *pixbuf;
+      GdkTexture *texture;
         
       window = sit_window_new ();
       
@@ -1398,12 +1384,12 @@ create_image (SitWidget *widget)
 
       pack_image (vbox, "Stock Warning Dialog", sit_image_new_from_icon_name ("dialog-warning"));
 
-      pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
-      
-      pack_image (vbox, "Pixbuf",
-                  sit_image_new_from_pixbuf (pixbuf));
+      texture = gdk_texture_new_from_filename ("apple-red.png", NULL);
 
-      g_object_unref (pixbuf);
+      pack_image (vbox, "Texture",
+                  sit_image_new_from_paintable (GDK_PAINTABLE (texture)));
+
+      g_clear_object (&texture);
     }
 
   if (!sit_widget_get_visible (window))
@@ -3519,60 +3505,10 @@ create_range_controls (SitWidget *widget)
  * SitNotebook
  */
 
-static const char * book_open_xpm[] = {
-"16 16 4 1",
-"       c None s None",
-".      c black",
-"X      c #808080",
-"o      c white",
-"                ",
-"  ..            ",
-" .Xo.    ...    ",
-" .Xoo. ..oo.    ",
-" .Xooo.Xooo...  ",
-" .Xooo.oooo.X.  ",
-" .Xooo.Xooo.X.  ",
-" .Xooo.oooo.X.  ",
-" .Xooo.Xooo.X.  ",
-" .Xooo.oooo.X.  ",
-"  .Xoo.Xoo..X.  ",
-"   .Xo.o..ooX.  ",
-"    .X..XXXXX.  ",
-"    ..X.......  ",
-"     ..         ",
-"                "};
-
-static const char * book_closed_xpm[] = {
-"16 16 6 1",
-"       c None s None",
-".      c black",
-"X      c red",
-"o      c yellow",
-"O      c #808080",
-"#      c white",
-"                ",
-"       ..       ",
-"     ..XX.      ",
-"   ..XXXXX.     ",
-" ..XXXXXXXX.    ",
-".ooXXXXXXXXX.   ",
-"..ooXXXXXXXXX.  ",
-".X.ooXXXXXXXXX. ",
-".XX.ooXXXXXX..  ",
-" .XX.ooXXX..#O  ",
-"  .XX.oo..##OO. ",
-"   .XX..##OO..  ",
-"    .X.#OO..    ",
-"     ..O..      ",
-"      ..        ",
-"                "};
-
-GdkPixbuf *book_open;
-GdkPixbuf *book_closed;
 SitWidget *sample_notebook;
 
 static void
-set_page_image (SitNotebook *notebook, int page_num, GdkPixbuf *pixbuf)
+set_page_image (SitNotebook *notebook, int page_num, const char *icon_name)
 {
   SitWidget *page_widget;
   SitWidget *pixwid;
@@ -3580,10 +3516,10 @@ set_page_image (SitNotebook *notebook, int page_num, GdkPixbuf *pixbuf)
   page_widget = sit_notebook_get_nth_page (notebook, page_num);
 
   pixwid = g_object_get_data (G_OBJECT (page_widget), "tab_pixmap");
-  sit_image_set_from_pixbuf (SIT_IMAGE (pixwid), pixbuf);
+  sit_image_set_from_icon_name (SIT_IMAGE (pixwid), icon_name);
   
   pixwid = g_object_get_data (G_OBJECT (page_widget), "menu_pixmap");
-  sit_image_set_from_pixbuf (SIT_IMAGE (pixwid), pixbuf);
+  sit_image_set_from_icon_name (SIT_IMAGE (pixwid), icon_name);
 }
 
 static void
@@ -3595,10 +3531,10 @@ page_switch (SitWidget *widget, gpointer *page, int page_num)
   if (page_num == old_page_num)
     return;
 
-  set_page_image (notebook, page_num, book_open);
+  set_page_image (notebook, page_num, "folder-open");
 
   if (old_page_num != -1)
-    set_page_image (notebook, old_page_num, book_closed);
+    set_page_image (notebook, old_page_num, "folder");
 }
 
 static void
@@ -3662,7 +3598,7 @@ create_pages (SitNotebook *notebook, int start, int end)
 				child);
 
       label_box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
-      pixwid = sit_image_new_from_pixbuf (book_closed);
+      pixwid = sit_image_new_from_icon_name ("folder");
       g_object_set_data (G_OBJECT (child), "tab_pixmap", pixwid);
 
       sit_box_append (SIT_BOX (label_box), pixwid);
@@ -3675,7 +3611,7 @@ create_pages (SitNotebook *notebook, int start, int end)
 
 
       menu_box = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 0);
-      pixwid = sit_image_new_from_pixbuf (book_closed);
+      pixwid = sit_image_new_from_icon_name ("folder");
       g_object_set_data (G_OBJECT (child), "menu_pixmap", pixwid);
 
       sit_box_append (SIT_BOX (menu_box), pixwid);
@@ -3814,12 +3750,6 @@ create_notebook (SitWidget *widget)
       sit_box_append (SIT_BOX (box1), sample_notebook);
 
       sit_widget_realize (sample_notebook);
-
-      if (!book_open)
-	book_open = gdk_pixbuf_new_from_xpm_data (book_open_xpm);
-
-      if (!book_closed)
-	book_closed = gdk_pixbuf_new_from_xpm_data (book_closed_xpm);
 
       create_pages (SIT_NOTEBOOK (sample_notebook), 1, 5);
 
@@ -4457,9 +4387,6 @@ create_wmhints (SitWidget *widget)
   SitWidget *button;
   SitWidget *box1;
   SitWidget *box2;
-  GdkPixbuf *pixbuf;
-  GdkTexture *texture;
-  GList *list;
 
   if (!window)
     {
@@ -4472,15 +4399,6 @@ create_wmhints (SitWidget *widget)
       sit_window_set_title (SIT_WINDOW (window), "WM Hints");
 
       sit_widget_realize (window);
-
-      pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) openfile);
-      texture = gdk_texture_new_for_pixbuf (pixbuf);
-
-      list = g_list_prepend (NULL, texture);
-
-      g_list_free (list);
-      g_object_unref (texture);
-      g_object_unref (pixbuf);
 
       box1 = sit_box_new (SIT_ORIENTATION_VERTICAL, 0);
       sit_window_set_child (SIT_WINDOW (window), box1);
@@ -5582,7 +5500,7 @@ native_filter_changed (SitWidget *combo,
 
       filter = sit_file_filter_new ();
       sit_file_filter_set_name (filter, "Images");
-      sit_file_filter_add_pixbuf_formats (filter);
+      sit_file_filter_add_image_formats (filter);
       sit_file_chooser_add_filter (SIT_FILE_CHOOSER (native), filter);
       sit_file_chooser_set_filter (SIT_FILE_CHOOSER (native), filter);
       g_object_unref (filter);
@@ -5750,6 +5668,7 @@ struct {
   { "flipping", create_flipping },
   { "font selection", create_font_selection },
   { "image", create_image },
+  { "image buttons", create_image_buttons },
   { "labels", create_labels },
   { "listbox", create_listbox },
   { "message dialog", create_message_dialog },
@@ -5758,7 +5677,6 @@ struct {
   { "notebook", create_notebook },
   { "panes", create_panes },
   { "paned keyboard", create_paned_keyboard_navigation },
-  { "pixbuf", create_pixbuf },
   { "progress bar", create_progress_bar },
   { "radio buttons", create_radio_buttons },
   { "range controls", create_range_controls },

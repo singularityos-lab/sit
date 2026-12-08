@@ -173,7 +173,7 @@ create_tree (gboolean rtl)
   SitListStore *list_store;
   SitTreeViewColumn *column;
   SitCellRenderer *renderer;
-  GdkPixbuf *pixbuf;
+  GdkTexture *texture;
 
   sw = sit_scrolled_window_new ();
   sit_scrolled_window_set_has_frame (SIT_SCROLLED_WINDOW (sw), TRUE);
@@ -232,14 +232,15 @@ create_tree (gboolean rtl)
 
   /* Empty column */
 
-  pixbuf = gdk_pixbuf_new_from_file ("apple-red.png", NULL);
+  texture = gdk_texture_new_from_filename ("apple-red.png", NULL);
 
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   g_object_set (renderer,
-		"pixbuf", pixbuf,
+		"texture", texture,
 		"xpad", 10,
 		"ypad", 10,
 		NULL);
+  g_clear_object (&texture);
   column = sit_tree_view_column_new_with_attributes ("Empty",
 						     renderer,
 						     NULL);

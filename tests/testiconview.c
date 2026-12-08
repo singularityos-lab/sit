@@ -26,24 +26,52 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 #define SOME_ITEMS       100
 #define MANY_ITEMS     10000
 
+static GdkTexture *
+scale_texture (GdkTexture *texture,
+               int         width,
+               int         height)
+{
+  GskRenderer *renderer;
+  SitSnapshot *snapshot;
+  GskRenderNode *node;
+  GdkTexture *result;
+
+  snapshot = sit_snapshot_new ();
+  sit_snapshot_append_scaled_texture (snapshot, texture,
+                                      GSK_SCALING_FILTER_LINEAR,
+                                      &GRAPHENE_RECT_INIT (0, 0, width, height));
+  node = sit_snapshot_free_to_node (snapshot);
+
+  renderer = gsk_cairo_renderer_new ();
+  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
+  result = gsk_renderer_render_texture (renderer, node,
+                                        &GRAPHENE_RECT_INIT (0, 0, width, height));
+  gsk_renderer_unrealize (renderer);
+
+  g_object_unref (renderer);
+  gsk_render_node_unref (node);
+
+  return result;
+}
+
 static void
 fill_model (SitTreeModel *model)
 {
-  GdkPixbuf *pixbuf;
+  GdkTexture *texture;
   int i;
   char *str, *str2;
   SitTreeIter iter;
   SitListStore *store = SIT_LIST_STORE (model);
   gint32 size;
   
-  pixbuf = gdk_pixbuf_new_from_file ("gnome-textfile.png", NULL);
+  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
 
   i = 0;
   
   sit_list_store_prepend (store, &iter);
 
   sit_list_store_set (store, &iter,
-		      0, pixbuf,
+		      0, texture,
 		      1, "Really really\nreally really loooooooooong item name",
 		      2, 0,
 		      3, "This is a <b>Test</b> of <i>markup</i>",
@@ -52,24 +80,27 @@ fill_model (SitTreeModel *model)
 
   while (i < NUMBER_OF_ITEMS - 1)
     {
-      GdkPixbuf *pb;
+      GdkTexture *scaled;
       size = g_random_int_range (20, 70);
-      pb = gdk_pixbuf_scale_simple (pixbuf, size, size, GDK_INTERP_NEAREST);
+      scaled = texture ? scale_texture (texture, size, size) : NULL;
 
       str = g_strdup_printf ("Icon %d", i);
       str2 = g_strdup_printf ("Icon <b>%d</b>", i);	
       sit_list_store_prepend (store, &iter);
       sit_list_store_set (store, &iter,
-			  0, pb,
+			  0, scaled,
 			  1, str,
 			  2, i,
 			  3, str2,
 			  4, TRUE,
 			  -1);
+      g_clear_object (&scaled);
       g_free (str);
       g_free (str2);
       i++;
     }
+
+  g_clear_object (&texture);
   
   //  sit_tree_sortable_set_sort_column_id (SIT_TREE_SORTABLE (store), 2, SIT_SORT_ASCENDING);
 }
@@ -79,7 +110,7 @@ create_model (void)
 {
   SitListStore *store;
   
-  store = sit_list_store_new (5, GDK_TYPE_PIXBUF, G_TYPE_STRING, G_TYPE_INT, G_TYPE_STRING, G_TYPE_BOOLEAN);
+  store = sit_list_store_new (5, GDK_TYPE_TEXTURE, G_TYPE_STRING, G_TYPE_INT, G_TYPE_STRING, G_TYPE_BOOLEAN);
 
   return SIT_TREE_MODEL (store);
 }
@@ -132,12 +163,12 @@ add_n_items (SitIconView *icon_list, int n)
 
   SitTreeIter iter;
   SitListStore *store;
-  GdkPixbuf *pixbuf;
+  GdkTexture *texture;
   char *str, *str2;
   int i;
 
   store = SIT_LIST_STORE (sit_icon_view_get_model (icon_list));
-  pixbuf = gdk_pixbuf_new_from_file ("gnome-textfile.png", NULL);
+  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
 
 
   for (i = 0; i < n; i++)
@@ -146,7 +177,7 @@ add_n_items (SitIconView *icon_list, int n)
       str2 = g_strdup_printf ("Icon <b>%d</b>", count);	
       sit_list_store_prepend (store, &iter);
       sit_list_store_set (store, &iter,
-			  0, pixbuf,
+			  0, texture,
 			  1, str,
 			  2, i,
 			  3, str2,
@@ -155,6 +186,8 @@ add_n_items (SitIconView *icon_list, int n)
       g_free (str2);
       count++;
     }
+
+  g_clear_object (&texture);
 }
 
 static void
@@ -175,16 +208,17 @@ add_large (SitWidget *button, SitIconView *icon_list)
   SitListStore *store;
   SitTreeIter iter;
 
-  GdkPixbuf *pixbuf, *pb;
+  GdkTexture *texture, *pb;
   char *str;
 
   store = SIT_LIST_STORE (sit_icon_view_get_model (icon_list));
-  pixbuf = gdk_pixbuf_new_from_file ("gnome-textfile.png", NULL);
+  texture = gdk_texture_new_from_filename ("gnome-textfile.png", NULL);
+  if (texture == NULL)
+    return;
 
-  pb = gdk_pixbuf_scale_simple (pixbuf, 
-				2 * gdk_pixbuf_get_width (pixbuf),
-				2 * gdk_pixbuf_get_height (pixbuf),
-				GDK_INTERP_BILINEAR);
+  pb = scale_texture (texture,
+		      2 * gdk_texture_get_width (texture),
+		      2 * gdk_texture_get_height (texture));
 
   str = g_strdup_printf ("Some really long text");
   sit_list_store_append (store, &iter);
@@ -197,10 +231,9 @@ add_large (SitWidget *button, SitIconView *icon_list)
   g_object_unref (pb);
   g_free (str);
   
-  pb = gdk_pixbuf_scale_simple (pixbuf, 
-				3 * gdk_pixbuf_get_width (pixbuf),
-				3 * gdk_pixbuf_get_height (pixbuf),
-				GDK_INTERP_BILINEAR);
+  pb = scale_texture (texture,
+		      3 * gdk_texture_get_width (texture),
+		      3 * gdk_texture_get_height (texture));
 
   str = g_strdup ("see how long text behaves when placed underneath "
 		  "an oversized icon which would allow for long lines");
@@ -214,10 +247,9 @@ add_large (SitWidget *button, SitIconView *icon_list)
   g_object_unref (pb);
   g_free (str);
 
-  pb = gdk_pixbuf_scale_simple (pixbuf, 
-				3 * gdk_pixbuf_get_width (pixbuf),
-				3 * gdk_pixbuf_get_height (pixbuf),
-				GDK_INTERP_BILINEAR);
+  pb = scale_texture (texture,
+		      3 * gdk_texture_get_width (texture),
+		      3 * gdk_texture_get_height (texture));
 
   str = g_strdup ("short text");
   sit_list_store_append (store, &iter);
@@ -230,7 +262,7 @@ add_large (SitWidget *button, SitIconView *icon_list)
   g_object_unref (pb);
   g_free (str);
 
-  g_object_unref (pixbuf);
+  g_object_unref (texture);
 }
 
 static void
@@ -454,7 +486,7 @@ main (int argc, char **argv)
 
 #if 0
 
-  sit_icon_view_set_pixbuf_column (SIT_ICON_VIEW (icon_list), 0);
+  sit_icon_view_set_texture_column (SIT_ICON_VIEW (icon_list), 0);
   sit_icon_view_set_text_column (SIT_ICON_VIEW (icon_list), 1);
 
 #else
@@ -466,10 +498,10 @@ main (int argc, char **argv)
 				  cell, "active", 4, NULL);
   g_signal_connect (cell, "toggled", G_CALLBACK (toggled), model);
 
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_list), cell, FALSE);
   sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (icon_list),
-				  cell, "pixbuf", 0, NULL);
+				  cell, "texture", 0, NULL);
 
   cell = sit_cell_renderer_text_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (icon_list), cell, FALSE);
@@ -491,10 +523,10 @@ main (int argc, char **argv)
 				  cell, "active", 4, NULL);
   g_signal_connect (cell, "toggled", G_CALLBACK (toggled), model);
 
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (tvc), cell, FALSE);
   sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (tvc),
-				  cell, "pixbuf", 0, NULL);
+				  cell, "texture", 0, NULL);
 
   cell = sit_cell_renderer_text_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (tvc), cell, FALSE);

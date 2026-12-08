@@ -29,6 +29,7 @@
 #include "gdk/gdkprofilerprivate.h"
 #include "gdk/gdkdebugprivate.h"
 #include "gsk/gskdebugprivate.h"
+#include "gsk/loaders/gskimageloaderprivate.h"
 #include "gsk/gskprivate.h"
 #include "gsk/gskrendernodeprivate.h"
 #include "sitnative.h"
@@ -133,6 +134,7 @@ static const struct {
 } render_debug_flags[] = {
   { SIT_DEBUG_SNAPSHOT, GSK_DEBUG_SNAPSHOT },
   { SIT_DEBUG_ICONTHEME, GSK_DEBUG_ICONTHEME },
+  { SIT_DEBUG_ICONFALLBACK, GSK_DEBUG_ICONFALLBACK },
 };
 
 static void
@@ -501,6 +503,7 @@ do_post_parse_initialization (void)
   gdk_event_init_types ();
 
   gsk_ensure_resources ();
+  gsk_image_content_init ();
   gsk_render_node_init_types ();
   _sit_ensure_resources ();
 

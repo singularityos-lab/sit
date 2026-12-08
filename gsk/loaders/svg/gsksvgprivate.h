@@ -564,6 +564,9 @@ void           sit_svg_set_playing     (SitSvg                *self,
                                         gboolean               playing);
 
 void           sit_svg_clear_content   (SitSvg                *self);
+gboolean       sit_svg_load_from_bytes_checked (SitSvg        *self,
+                                                GBytes        *bytes,
+                                                GError       **error);
 
 void           sit_svg_advance         (SitSvg                *self,
                                         int64_t                current_time);

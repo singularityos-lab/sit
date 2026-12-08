@@ -1,4 +1,3 @@
-subdir('deprecated')
 
 gdk_public_sources = files([
   'gdk.c',
@@ -141,9 +140,8 @@ gdk_public_headers = files([
   'gdkdragsurface.h',
 ])
 install_headers(gdk_public_headers, subdir: 'sit-1/gdk/')
-install_headers(gdk_deprecated_headers, subdir: 'sit-1/gdk/deprecated')
 
-gdk_sources = gdk_public_sources + gdk_deprecated_sources
+gdk_sources = gdk_public_sources
 
 gdk_private_h_sources = files([
   'gdkdevicetoolprivate.h',
@@ -225,7 +223,6 @@ gdk_gen_headers = [
 
 gdk_deps = [
   libm,
-  pixbuf_dep,
   cairo_dep,
   pango_dep,
   fribidi_dep,

@@ -94,58 +94,6 @@ compare_textures (GdkTexture *texture1,
 }
 
 static void
-test_texture_from_pixbuf (void)
-{
-  GdkPixbuf *pixbuf;
-  GdkTexture *texture;
-  GError *error = NULL;
-  guchar *data;
-  int width, height;
-  gsize stride;
-  cairo_surface_t *surface;
-  cairo_t *cr;
-
-  pixbuf = gdk_pixbuf_new_from_resource ("/org/gtk/libgdk/cursor/text", &error);
-  g_assert_no_error (error);
-  g_assert_nonnull (pixbuf);
-  g_assert_true (gdk_pixbuf_get_has_alpha (pixbuf));
-
-  width = gdk_pixbuf_get_width (pixbuf);
-  height = gdk_pixbuf_get_height (pixbuf);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  g_assert_nonnull (texture);
-  g_assert_cmpint (gdk_texture_get_width (texture), ==, width);
-  g_assert_cmpint (gdk_texture_get_height (texture), ==, height);
-
-  stride = 4 * width;
-  data = g_new0 (guchar, stride * height);
-  gdk_texture_download (texture, data, stride);
-
-  surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
-  cr = cairo_create (surface);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  gdk_cairo_set_source_pixbuf (cr, pixbuf, 0, 0);
-G_GNUC_END_IGNORE_DEPRECATIONS
-  cairo_paint (cr);
-  cairo_destroy (cr);
-
-  compare_pixels (width, height,
-                  data, stride,
-                  cairo_image_surface_get_data (surface),
-                  cairo_image_surface_get_stride (surface));
-
-  g_free (data);
-
-  g_object_unref (pixbuf);
-  g_object_unref (texture);
-  cairo_surface_destroy (surface);
-}
-
-static void
 test_texture_from_resource (void)
 {
   GdkTexture *texture;
@@ -268,13 +216,35 @@ test_texture_subtexture (void)
   g_object_unref (texture);
 }
 
+static GdkTexture *
+texture_from_stream (GInputStream *stream)
+{
+  GOutputStream *output;
+  GdkTexture *texture;
+  GError *error = NULL;
+  GBytes *bytes;
+
+  output = g_memory_output_stream_new_resizable ();
+  g_output_stream_splice (output, stream, G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET, NULL, &error);
+  g_assert_no_error (error);
+
+  bytes = g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (output));
+  texture = gdk_texture_new_from_bytes (bytes, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (texture);
+
+  g_bytes_unref (bytes);
+  g_object_unref (output);
+
+  return texture;
+}
+
 static void
 test_texture_icon (void)
 {
   GdkTexture *texture;
   GdkTexture *texture2;
   GInputStream *stream;
-  GdkPixbuf *pixbuf;
   GError *error = NULL;
 
   texture = gdk_texture_new_from_resource ("/org/gtk/libgdk/cursor/text");
@@ -283,18 +253,11 @@ test_texture_icon (void)
   g_assert_no_error (error);
   g_assert_nonnull (stream);
 
-  pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, &error);
-  g_assert_no_error (error);
-  g_assert_nonnull (pixbuf);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture2 = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  texture2 = texture_from_stream (stream);
 
   compare_textures (texture, texture2);
 
   g_object_unref (texture2);
-  g_object_unref (pixbuf);
   g_object_unref (stream);
   g_object_unref (texture);
 }
@@ -307,7 +270,6 @@ icon_loaded (GObject *source,
   GdkTexture *texture = GDK_TEXTURE (source);
   GError *error = NULL;
   GdkTexture *texture2;
-  GdkPixbuf *pixbuf;
   GInputStream *stream;
   gboolean *done = (gboolean *)data;
 
@@ -315,18 +277,11 @@ icon_loaded (GObject *source,
   g_assert_no_error (error);
   g_assert_nonnull (stream);
 
-  pixbuf = gdk_pixbuf_new_from_stream (stream, NULL, &error);
-  g_assert_no_error (error);
-  g_assert_nonnull (pixbuf);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture2 = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  texture2 = texture_from_stream (stream);
 
   compare_textures (texture, texture2);
 
   g_object_unref (texture2);
-  g_object_unref (pixbuf);
   g_object_unref (stream);
   g_object_unref (texture);
 
@@ -465,7 +420,6 @@ main (int argc, char *argv[])
   /* We want to use resources from libgtk, so we need gtk initialized */
   sit_test_init (&argc, &argv, NULL);
 
-  g_test_add_func ("/texture/from-pixbuf", test_texture_from_pixbuf);
   g_test_add_func ("/texture/from-resource", test_texture_from_resource);
   g_test_add_func ("/texture/save-to-png", test_texture_save_to_png);
   g_test_add_func ("/texture/save-to-tiff", test_texture_save_to_tiff);

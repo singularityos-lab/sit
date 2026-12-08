@@ -100,10 +100,10 @@ void           sit_icon_view_set_markup_column (SitIconView    *icon_view,
 GDK_DEPRECATED_IN_4_10_FOR(SitGridView)
 int            sit_icon_view_get_markup_column (SitIconView    *icon_view);
 GDK_DEPRECATED_IN_4_10_FOR(SitGridView)
-void           sit_icon_view_set_pixbuf_column (SitIconView    *icon_view,
+void           sit_icon_view_set_texture_column (SitIconView    *icon_view,
                                                 int             column);
 GDK_DEPRECATED_IN_4_10_FOR(SitGridView)
-int            sit_icon_view_get_pixbuf_column (SitIconView    *icon_view);
+int            sit_icon_view_get_texture_column (SitIconView    *icon_view);
 
 GDK_DEPRECATED_IN_4_10_FOR(SitGridView)
 void           sit_icon_view_set_item_orientation (SitIconView    *icon_view,

@@ -811,7 +811,6 @@ maybe_rename_property (Element *element, MyParserData *data)
     { "SitHeaderBar", "show-close-button", SIT_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "show-title-buttons", { NULL, NULL, NULL } },
     { "SitHeaderBar", "custom-title", SIT_TYPE_HEADER_BAR, PROP_KIND_OBJECT, "title-widget", { NULL, NULL, NULL } },
     { "SitStack", "homogeneous", SIT_TYPE_STACK, PROP_KIND_OBJECT, "hhomogeneous", { "vhomogeneous", NULL, NULL } },
-    { "SitImage", "pixbuf", SIT_TYPE_IMAGE, PROP_KIND_OBJECT, "file", { NULL, NULL, NULL } },
     { "SitWidget", "can-focus", SIT_TYPE_WIDGET, PROP_KIND_OBJECT, "focusable", { NULL, NULL, NULL } },
   };
   int i, k, l;

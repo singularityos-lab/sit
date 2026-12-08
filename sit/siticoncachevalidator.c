@@ -18,7 +18,6 @@
 #include "siticoncachevalidatorprivate.h"
 
 #include <glib.h>
-#include <gdk-pixbuf/gdk-pixdata.h>
 
 #define VERBOSE(x)
 
@@ -157,17 +156,6 @@ check_pixel_data (CacheInfo *info,
 
   check ("pixel data type", type == 0);
   check ("pixel data length", offset + 8 + length < info->cache_size);
-
-  if (info->flags & CHECK_PIXBUFS)
-    {
-      GdkPixdata data;
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS;
-      check ("pixel data", gdk_pixdata_deserialize (&data, length,
-                                                    (const guint8*)info->cache + offset + 8,
-                                                    NULL));
-G_GNUC_END_IGNORE_DEPRECATIONS;
-    }
 
   return TRUE;
 }
@@ -374,9 +362,8 @@ check_hash (CacheInfo *info,
  * Validates the icon cache passed in the @cache and
  * @cache_size fields of the @info structure. The
  * validator checks that offsets specified in the
- * cache do not point outside the mapped area, that
- * strings look reasonable, and that pixbufs can
- * be deserialized. The amount of validation can
+ * cache do not point outside the mapped area and that
+ * strings look reasonable. The amount of validation can
  * be controlled with the @flags field.
  *
  * Returns: %TRUE if the cache is valid

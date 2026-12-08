@@ -64,7 +64,7 @@
 #include "sitappchooserdialog.h"
 #include "sitappchooserprivate.h"
 #include "sitcelllayout.h"
-#include "sitcellrendererpixbuf.h"
+#include "sitcellrendererimage.h"
 #include "sitcellrenderertext.h"
 #include "sitcombobox.h"
 #include "sitwidgetprivate.h"
@@ -425,7 +425,7 @@ sit_app_chooser_button_build_ui (SitAppChooserButton *self)
   sit_combo_box_set_row_separator_func (SIT_COMBO_BOX (self->combobox),
                                         row_separator_func, NULL, NULL);
 
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_cell_area_add_with_properties (area, cell,
                                      "align", FALSE,
                                      "expand", FALSE,

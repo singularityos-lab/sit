@@ -29,10 +29,9 @@
 #include <png.h>
 #include <stdio.h>
 
-/* The main difference between the png load/save code here and
- * gdk-pixbuf is that we can support loading 16-bit data in the
- * future, and we can extract gamma and colorspace information
- * to produce linear, color-corrected data.
+/* The png load/save code here supports 16-bit data and extracts
+ * gamma and colorspace information to produce linear,
+ * color-corrected data.
  */
 
 /* {{{ Callbacks */

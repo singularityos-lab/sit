@@ -36,11 +36,6 @@ GTK depends on the following libraries:
    text.  Pango provides the engine for `SitTextView`, `SitLabel`,
    `SitEntry`, and all GTK widgets that display text. More information
    available on the [Pango website][pango].
- - **gdk-pixbuf**: A small, portable library which allows you to create
-   `GdkPixbuf` ("pixel buffer") objects from image data or image files. You
-   can use `GdkPixbuf` in combination with widgets like `SitImage` to
-   display images. More information available on the
-   [gdk-pixbuf website][gdkpixbuf].
  - **graphene**: A small library which provides vector and matrix
    datatypes and operations. Graphene provides optimized implementations
    using various SIMD instruction sets such as SSE and ARM NEON. More
@@ -65,5 +60,4 @@ GTK is divided into three parts:
 [opengl]: https://www.opengl.org/about/
 [vulkan]: https://www.vulkan.org/
 [pango]: https://docs.gtk.org/Pango/
-[gdkpixbuf]: https://docs.gtk.org/gdk-pixbuf/
 [graphene]: https://ebassi.github.io/graphene/

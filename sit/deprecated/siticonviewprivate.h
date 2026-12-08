@@ -123,10 +123,10 @@ struct _SitIconViewPrivate
 
   int text_column;
   int markup_column;
-  int pixbuf_column;
+  int texture_column;
   int tooltip_column;
 
-  SitCellRenderer *pixbuf_cell;
+  SitCellRenderer *image_cell;
   SitCellRenderer *text_cell;
 
   /* Drag-and-drop. */

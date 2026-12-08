@@ -124,7 +124,6 @@ The core dependencies for GTK are:
  - [GLib, GObject, and GIO](https://gitlab.gnome.org/GNOME/glib)
  - [Cairo](http://cairographics.org)
  - [Pango](https://gitlab.gnome.org/GNOME/pango)
- - [GdkPixbuf](https://gitlab.gnome.org/GNOME/gdk-pixbuf)
  - [Epoxy](https://github.com/anholt/libepoxy)
  - [ATK](https://gitlab.gnome.org/GNOME/atk)
  - [Graphene](https://github.com/ebassi/graphene)

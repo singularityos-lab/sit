@@ -28,8 +28,10 @@ cursor_callback (GdkCursor *cursor,
                  int       *hotspot_y,
                  gpointer   data)
 {
-  GdkPixbuf *pixbuf;
-  GdkTexture *texture;
+  GdkTexture *source, *texture;
+  GskRenderer *renderer;
+  SitSnapshot *snapshot;
+  GskRenderNode *node;
   GError *error = NULL;
   int scaled_size;
 
@@ -38,21 +40,29 @@ cursor_callback (GdkCursor *cursor,
   g_print ("cursor size %d scale %g\n", cursor_size, scale);
   g_print ("resulting pixels %d x %d\n", scaled_size, scaled_size);
 
-  pixbuf = gdk_pixbuf_new_from_file_at_size ((const char *)data,
-                                             scaled_size, scaled_size,
-                                             &error);
-  if (!pixbuf)
+  source = gdk_texture_new_from_filename ((const char *)data, &error);
+  if (!source)
     {
       g_print ("%s\n", error->message);
       g_error_free (error);
       return NULL;
     }
 
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  texture = gdk_texture_new_for_pixbuf (pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
+  snapshot = sit_snapshot_new ();
+  sit_snapshot_append_scaled_texture (snapshot, source,
+                                      GSK_SCALING_FILTER_TRILINEAR,
+                                      &GRAPHENE_RECT_INIT (0, 0, scaled_size, scaled_size));
+  node = sit_snapshot_free_to_node (snapshot);
 
-  g_object_unref (pixbuf);
+  renderer = gsk_cairo_renderer_new ();
+  gsk_renderer_realize_for_display (renderer, gdk_display_get_default (), NULL);
+  texture = gsk_renderer_render_texture (renderer, node,
+                                         &GRAPHENE_RECT_INIT (0, 0, scaled_size, scaled_size));
+  gsk_renderer_unrealize (renderer);
+
+  g_object_unref (renderer);
+  gsk_render_node_unref (node);
+  g_object_unref (source);
 
   *width = cursor_size;
   *height = cursor_size;
