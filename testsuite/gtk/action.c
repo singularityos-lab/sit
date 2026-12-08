@@ -720,7 +720,7 @@ test_enabled (void)
 }
 
 #define MY_TYPE_GTK_ACTIONABLE (my_gtk_actionable_get_type ())
-G_DECLARE_FINAL_TYPE          (MyGtkActionable, my_gtk_actionable, MY, SIT_ACTIONABLE, SitButton)
+G_DECLARE_FINAL_TYPE          (MyGtkActionable, my_gtk_actionable, MY, GTK_ACTIONABLE, SitButton)
 
 struct _MyGtkActionable
 {

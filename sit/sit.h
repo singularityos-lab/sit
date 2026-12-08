@@ -51,7 +51,6 @@
 #include <sit/sitatcontext.h>
 #include <sit/sitbinlayout.h>
 #include <sit/sitbitset.h>
-#include <sit/sitbookmarklist.h>
 #include <sit/sitboolfilter.h>
 #include <sit/sitborder.h>
 #include <sit/sitboxlayout.h>
@@ -80,7 +79,6 @@
 #include <sit/sitcenterbox.h>
 #include <sit/sitcenterlayout.h>
 #include <sit/sitcheckbutton.h>
-#include <sit/deprecated/sitcolorbutton.h>
 #include <sit/deprecated/sitcolorchooser.h>
 #include <sit/deprecated/sitcolorchooserdialog.h>
 #include <sit/deprecated/sitcolorchooserwidget.h>
@@ -95,15 +93,12 @@
 #include <sit/deprecated/sitcombobox.h>
 #include <sit/deprecated/sitcomboboxtext.h>
 #include <sit/sitconfig.h>
-#include <sit/sitconstraintlayout.h>
-#include <sit/sitconstraint.h>
 #include <sit/sitcssprovider.h>
 #include <sit/sitcustomlayout.h>
 #include <sit/sitcustomsorter.h>
 #include <sit/sitdebug.h>
 #include <sit/deprecated/sitdialog.h>
 #include <sit/sitdialogerror.h>
-#include <sit/sitdirectorylist.h>
 #include <sit/sitdragicon.h>
 #include <sit/sitdragsource.h>
 #include <sit/sitdrawingarea.h>
@@ -140,7 +135,6 @@
 #include <sit/sitcustomfilter.h>
 #include <sit/sitflattenlistmodel.h>
 #include <sit/sitflowbox.h>
-#include <sit/deprecated/sitfontbutton.h>
 #include <sit/deprecated/sitfontchooser.h>
 #include <sit/deprecated/sitfontchooserdialog.h>
 #include <sit/deprecated/sitfontchooserwidget.h>
@@ -187,7 +181,6 @@
 #include <sit/sitlistview.h>
 #include <sit/deprecated/sitlockbutton.h>
 #include <sit/sitmain.h>
-#include <sit/sitmaplistmodel.h>
 #include <sit/sitmediacontrols.h>
 #include <sit/sitmediafile.h>
 #include <sit/sitmediastream.h>
@@ -205,7 +198,6 @@
 #include <sit/sitorientable.h>
 #include <sit/sitoverlay.h>
 #include <sit/sitoverlaylayout.h>
-#include <sit/sitpadcontroller.h>
 #include <sit/print/sitpagesetup.h>
 #include <sit/sitpaned.h>
 #include <sit/print/sitpapersize.h>
@@ -213,10 +205,8 @@
 #include <sit/sitpasswordentrybuffer.h>
 #include <sit/sitpicture.h>
 #include <sit/sitpopover.h>
-#include <sit/sitpopoverbin.h>
 #include <sit/sitpopovermenu.h>
 #include <sit/sitpopovermenubar.h>
-#include <sit/sitprintdialog.h>
 #include <sit/print/sitprintcontext.h>
 #include <sit/print/sitprintoperation.h>
 #include <sit/print/sitprintoperationpreview.h>
@@ -236,7 +226,6 @@
 #include <sit/sitsearchbar.h>
 #include <sit/sitsearchentry.h>
 #include <sit/sitsectionmodel.h>
-#include <sit/sitselectionfiltermodel.h>
 #include <sit/sitselectionmodel.h>
 #include <sit/sitseparator.h>
 #include <sit/sitsettings.h>

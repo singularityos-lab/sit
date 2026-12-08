@@ -79,8 +79,6 @@ ui_files = [
   'windowcontrols.ui',
 ]
 
-sit_builder_tool = find_program('gtk4-builder-tool')
-
 if get_option('screenshots')
   foreach ui_file: ui_files
     png_file = ui_file.replace('.ui', '.png')

@@ -337,16 +337,6 @@ test_file_chooser_dialog_show (void)
 }
 
 static void
-test_font_button_basic (void)
-{
-  SitWidget *widget;
-
-  widget = sit_font_button_new ();
-  g_assert_true (SIT_IS_FONT_BUTTON (widget));
-  g_object_unref (g_object_ref_sink (widget));
-}
-
-static void
 test_font_chooser_widget_basic (void)
 {
   SitWidget *widget;
@@ -457,7 +447,6 @@ main (int argc, char **argv)
   g_test_add_func ("/template/SitFileChooserWidget/basic", test_file_chooser_widget_basic);
   g_test_add_func ("/template/SitFileChooserDialog/basic", test_file_chooser_dialog_basic);
   g_test_add_func ("/template/SitFileChooserDialog/show", test_file_chooser_dialog_show);
-  g_test_add_func ("/template/SitFontButton/basic", test_font_button_basic);
   g_test_add_func ("/template/SitFontChooserWidget/basic", test_font_chooser_widget_basic);
   g_test_add_func ("/template/SitFontChooserDialog/basic", test_font_chooser_dialog_basic);
   g_test_add_func ("/template/SitFontChooserDialog/show", test_font_chooser_dialog_show);

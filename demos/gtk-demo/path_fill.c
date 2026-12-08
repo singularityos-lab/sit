@@ -2,16 +2,10 @@
  *
  * This demo shows how to use GskPath to draw shapes that are (a bit)
  * more complex than a rounded rectangle.
- *
- * It also demonstrates printing to a stream with SitPrintDialog.
- *
- * Finally, it shows how to use SitPopoverBin to add a context menu
- * to a widget that does not have one.
  */
 
 #include <glib/gi18n.h>
 #include <sit/sit.h>
-#include <cairo-pdf.h>
 
 #include "paintable.h"
 
@@ -171,128 +165,6 @@ sit_logo_paintable_new (void)
   return GDK_PAINTABLE (self);
 }
 
-static cairo_status_t
-write_cairo (void                *closure,
-             const unsigned char *data,
-             unsigned int         length)
-{
-  GOutputStream *stream = closure;
-  gsize written;
-  GError *error = NULL;
-
-  if (!g_output_stream_write_all (stream, data, length, &written, NULL, &error))
-    {
-      g_print ("Error writing pdf stream: %s\n", error->message);
-      g_error_free (error);
-      return CAIRO_STATUS_WRITE_ERROR;
-    }
-
-  return CAIRO_STATUS_SUCCESS;
-}
-
-static void
-print_ready (GObject      *source,
-             GAsyncResult *result,
-             gpointer      data)
-{
-  SitPrintDialog *dialog = SIT_PRINT_DIALOG (source);
-  GError *error = NULL;
-  GOutputStream *stream;
-  SitSnapshot *snapshot;
-  GdkPaintable *paintable;
-  GskRenderNode *node;
-  cairo_surface_t *surface;
-  cairo_t *cr;
-
-  stream = sit_print_dialog_print_finish (dialog, result, &error);
-  if (stream == NULL)
-    {
-      g_print ("Failed to get output stream: %s\n", error->message);
-      g_error_free (error);
-      return;
-    }
-
-  snapshot = sit_snapshot_new ();
-  paintable = sit_picture_get_paintable (SIT_PICTURE (data));
-  gdk_paintable_snapshot (paintable, snapshot, 100, 100);
-  node = sit_snapshot_free_to_node (snapshot);
-
-  surface = cairo_pdf_surface_create_for_stream (write_cairo, stream, 100, 100);
-  cr = cairo_create (surface);
-
-  gsk_render_node_draw (node, cr);
-
-  cairo_destroy (cr);
-  cairo_surface_destroy (surface);
-  gsk_render_node_unref (node);
-
-  if (!g_output_stream_close (stream, NULL, &error))
-    {
-      if (!g_error_matches (error, SIT_DIALOG_ERROR, SIT_DIALOG_ERROR_DISMISSED))
-        g_print ("Error from close: %s\n", error->message);
-      g_error_free (error);
-    }
-
-  g_object_unref (stream);
-}
-
-static void
-print (SitWidget *picture)
-{
-  SitPrintDialog *dialog;
-
-  dialog = sit_print_dialog_new ();
-
-  sit_print_dialog_print (dialog,
-                          SIT_WINDOW (sit_widget_get_root (picture)),
-                          NULL,
-                          NULL,
-                          print_ready,
-                          picture);
-
-  g_object_unref (dialog);
-}
-
-static GMenuModel *
-get_menu (void)
-{
-  GMenu *menu;
-  GMenuItem *item;
-
-  menu = g_menu_new ();
-  item = g_menu_item_new ("Print", "widget.print");
-  g_menu_append_item (menu, item);
-  item = g_menu_item_new ("About", "app.about");
-  g_menu_append_item (menu, item);
-  g_object_unref (item);
-
-  return G_MENU_MODEL (menu);
-}
-
-static void
-activate_print (GSimpleAction *action,
-                GVariant      *parameter,
-                gpointer       user_data)
-{
-  print (SIT_WIDGET (user_data));
-}
-
-static GActionGroup *
-get_actions (SitWidget *widget)
-{
-  GSimpleActionGroup *actions;
-  GActionEntry entries[] = {
-    { "print", activate_print, NULL, NULL, NULL, },
-  };
-
-  actions = g_simple_action_group_new ();
-  g_action_map_add_action_entries (G_ACTION_MAP (actions),
-                                   entries, G_N_ELEMENTS (entries),
-                                   widget);
-
-  return G_ACTION_GROUP (actions);
-}
-
 SitWidget *
 do_path_fill (SitWidget *do_widget)
 {
@@ -300,12 +172,9 @@ do_path_fill (SitWidget *do_widget)
 
   if (!window)
     {
-      SitWidget *header, *button, *label;
+      SitWidget *header, *label;
       SitWidget *picture;
       GdkPaintable *paintable;
-      SitWidget *bin;
-      GMenuModel *menu;
-      GActionGroup *actions;
 
       window = sit_window_new ();
       sit_window_set_resizable (SIT_WINDOW (window), FALSE);
@@ -315,8 +184,6 @@ do_path_fill (SitWidget *do_widget)
       sit_window_set_application (SIT_WINDOW (window), SIT_APPLICATION (g_application_get_default ()));
 
       header = sit_header_bar_new ();
-      button = sit_button_new_from_icon_name ("printer-symbolic");
-      sit_header_bar_pack_start (SIT_HEADER_BAR (header), button);
       label = sit_label_new ("Fill and Stroke");
       sit_widget_add_css_class (label, "title");
       sit_header_bar_set_title_widget (SIT_HEADER_BAR (header), label);
@@ -329,23 +196,7 @@ do_path_fill (SitWidget *do_widget)
       sit_picture_set_can_shrink (SIT_PICTURE (picture), FALSE);
       g_object_unref (paintable);
 
-      bin = sit_popover_bin_new ();
-
-      actions = get_actions (picture);
-      sit_widget_insert_action_group (bin, "widget", actions);
-      g_object_unref (actions);
-
-      sit_popover_bin_set_child (SIT_POPOVER_BIN (bin), picture);
-
-      menu = get_menu ();
-      sit_popover_bin_set_menu_model (SIT_POPOVER_BIN (bin), menu);
-      g_object_unref (menu);
-
-      sit_popover_bin_set_handle_input (SIT_POPOVER_BIN (bin), TRUE);
-
-      g_signal_connect_swapped (button, "clicked", G_CALLBACK (print), picture);
-
-      sit_window_set_child (SIT_WINDOW (window), bin);
+      sit_window_set_child (SIT_WINDOW (window), picture);
     }
 
   if (!sit_widget_get_visible (window))

@@ -31,7 +31,6 @@ sit_tests = [
   ['testbaseline2'],
   ['testcalendar'],
   ['testcombo'],
-  ['testcolumnview'],
   ['testcombochange'],
   ['testcellrenderertext'],
   ['testdialog'],
@@ -61,7 +60,6 @@ sit_tests = [
   ['testlist3'],
   ['testlist4'],
   ['testlistdnd'],
-  ['testlistview'],
   ['testlistview-animating'],
   ['testlevelbar'],
   ['testlockbutton'],
@@ -131,9 +129,7 @@ sit_tests = [
 
 if os_unix
   sit_tests += [
-    ['testfontchooserdialog'],
     ['parallel', [], [ libgtk_static_dep, libm ] ],
-    ['testsymbolic', [], [ libgtk_static_dep ] ],
   ]
 endif
 

@@ -87,7 +87,6 @@
 #include "sitimage.h"
 #include "sitlabel.h"
 #include "sitlistlistmodelprivate.h"
-#include "sitmaplistmodel.h"
 #include "sitprivate.h"
 #include "sitsettings.h"
 #include "sitsizegroup.h"

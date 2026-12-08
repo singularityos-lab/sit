@@ -57,12 +57,6 @@ sit_root_default_get_display (SitRoot *self)
 }
 
 
-static SitConstraintSolver *
-sit_root_default_get_constraint_solver (SitRoot *self)
-{
-  return NULL;
-}
-
 static SitWidget *
 sit_root_default_get_focus (SitRoot *self)
 {
@@ -79,7 +73,6 @@ static void
 sit_root_default_init (SitRootInterface *iface)
 {
   iface->get_display = sit_root_default_get_display;
-  iface->get_constraint_solver = sit_root_default_get_constraint_solver;
   iface->get_focus = sit_root_default_get_focus;
   iface->set_focus = sit_root_default_set_focus;
 }
@@ -101,17 +94,6 @@ sit_root_get_display (SitRoot *self)
 
   iface = SIT_ROOT_GET_IFACE (self);
   return iface->get_display (self);
-}
-
-SitConstraintSolver *
-sit_root_get_constraint_solver (SitRoot *self)
-{
-  SitRootInterface *iface;
-
-  g_return_val_if_fail (SIT_IS_ROOT (self), NULL);
-
-  iface = SIT_ROOT_GET_IFACE (self);
-  return iface->get_constraint_solver (self);
 }
 
 /**

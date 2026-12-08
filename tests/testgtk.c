@@ -3009,6 +3009,7 @@ create_color_selection (SitWidget *widget)
 
   if (!window)
     {
+      SitColorDialog *dialog;
       SitWidget *picker;
       SitWidget *hbox;
       SitWidget *label;
@@ -3018,7 +3019,7 @@ create_color_selection (SitWidget *widget)
                               sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      sit_window_set_title (SIT_WINDOW (window), "SitColorButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitColorDialogButton");
 
       hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 8);
       sit_widget_set_margin_top (hbox, 5);
@@ -3030,8 +3031,9 @@ create_color_selection (SitWidget *widget)
       label = sit_label_new ("Pick a color");
       sit_box_append (SIT_BOX (hbox), label);
 
-      picker = sit_color_button_new ();
-      sit_color_chooser_set_use_alpha (SIT_COLOR_CHOOSER (picker), TRUE);
+      dialog = sit_color_dialog_new ();
+      sit_color_dialog_set_with_alpha (dialog, TRUE);
+      picker = sit_color_dialog_button_new (dialog);
       sit_box_append (SIT_BOX (hbox), picker);
     }
 
@@ -3188,7 +3190,7 @@ create_font_selection (SitWidget *widget)
                               sit_widget_get_display (widget));
       g_object_add_weak_pointer (G_OBJECT (window), (gpointer *)&window);
 
-      sit_window_set_title (SIT_WINDOW (window), "SitFontButton");
+      sit_window_set_title (SIT_WINDOW (window), "SitFontDialogButton");
 
       hbox = sit_box_new (SIT_ORIENTATION_HORIZONTAL, 8);
       sit_widget_set_margin_top (hbox, 8);
@@ -3200,8 +3202,8 @@ create_font_selection (SitWidget *widget)
       label = sit_label_new ("Pick a font");
       sit_box_append (SIT_BOX (hbox), label);
 
-      picker = sit_font_button_new ();
-      sit_font_button_set_use_font (SIT_FONT_BUTTON (picker), TRUE);
+      picker = sit_font_dialog_button_new (sit_font_dialog_new ());
+      sit_font_dialog_button_set_use_font (SIT_FONT_DIALOG_BUTTON (picker), TRUE);
       sit_box_append (SIT_BOX (hbox), picker);
     }
   

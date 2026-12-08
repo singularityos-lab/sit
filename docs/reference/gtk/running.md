@@ -65,9 +65,6 @@ print out different types of debugging information.
 `tree`
 : Tree widget internals
 
-`constraints`
-: Constraints and the constraint solver
-
 `layout`
 : Layout managers
 

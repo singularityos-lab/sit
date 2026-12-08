@@ -20,7 +20,6 @@ typedef struct
   cairo_surface_t *surface;
   cairo_t *cr;
   GdkRGBA draw_color;
-  SitPadController *pad_controller;
   double brush_size;
   SitGesture *gesture;
 } DrawingArea;
@@ -29,26 +28,6 @@ typedef struct
 {
   SitWidgetClass parent_class;
 } DrawingAreaClass;
-
-static SitPadActionEntry pad_actions[] = {
-  { SIT_PAD_ACTION_BUTTON, 1, -1, N_("Black"), "pad.black" },
-  { SIT_PAD_ACTION_BUTTON, 2, -1, N_("Pink"), "pad.pink" },
-  { SIT_PAD_ACTION_BUTTON, 3, -1, N_("Green"), "pad.green" },
-  { SIT_PAD_ACTION_BUTTON, 4, -1, N_("Red"), "pad.red" },
-  { SIT_PAD_ACTION_BUTTON, 5, -1, N_("Purple"), "pad.purple" },
-  { SIT_PAD_ACTION_BUTTON, 6, -1, N_("Orange"), "pad.orange" },
-  { SIT_PAD_ACTION_STRIP, -1, -1, N_("Brush size"), "pad.brush_size" },
-  { SIT_PAD_ACTION_DIAL,  -1, -1, N_("Brush size"), "pad.change_brush_size" },
-};
-
-static const char *pad_colors[] = {
-  "black",
-  "pink",
-  "green",
-  "red",
-  "purple",
-  "orange"
-};
 
 static GType drawing_area_get_type (void);
 G_DEFINE_TYPE (DrawingArea, drawing_area, SIT_TYPE_WIDGET)
@@ -148,106 +127,6 @@ drawing_area_snapshot (SitWidget   *widget,
 }
 
 static void
-on_pad_button_activate (GSimpleAction *action,
-                        GVariant      *parameter,
-                        DrawingArea   *area)
-{
-  const char *color = g_object_get_data (G_OBJECT (action), "color");
-  GdkRGBA rgba;
-
-  gdk_rgba_parse (&rgba, color);
-  drawing_area_set_color (area, &rgba);
-}
-
-static void
-on_pad_knob_change (GSimpleAction *action,
-                    GVariant      *parameter,
-                    DrawingArea   *area)
-{
-  double value = g_variant_get_double (parameter);
-
-  area->brush_size = value;
-}
-
-static void
-on_pad_dial_change (GSimpleAction *action,
-                    GVariant      *parameter,
-                    DrawingArea   *area)
-{
-  double value = g_variant_get_double (parameter);
-
-  area->brush_size += value / 120.0;
-}
-
-static void
-drawing_area_unroot (SitWidget *widget)
-{
-  DrawingArea *area = (DrawingArea *) widget;
-  SitWidget *toplevel;
-
-  toplevel = SIT_WIDGET (sit_widget_get_root (widget));
-
-  if (area->pad_controller)
-    {
-      sit_widget_remove_controller (toplevel, SIT_EVENT_CONTROLLER (area->pad_controller));
-      area->pad_controller = NULL;
-    }
-
-  SIT_WIDGET_CLASS (drawing_area_parent_class)->unroot (widget);
-}
-
-static void
-drawing_area_root (SitWidget *widget)
-{
-  DrawingArea *area = (DrawingArea *) widget;
-  GSimpleActionGroup *action_group;
-  GSimpleAction *action;
-  SitWidget *toplevel;
-  int i;
-
-  SIT_WIDGET_CLASS (drawing_area_parent_class)->root (widget);
-
-  toplevel = SIT_WIDGET (sit_widget_get_root (SIT_WIDGET (area)));
-
-  action_group = g_simple_action_group_new ();
-  area->pad_controller = sit_pad_controller_new (G_ACTION_GROUP (action_group), NULL);
-
-  for (i = 0; i < G_N_ELEMENTS (pad_actions); i++)
-    {
-      if (pad_actions[i].type == SIT_PAD_ACTION_BUTTON)
-        {
-          action = g_simple_action_new (pad_actions[i].action_name, NULL);
-          g_object_set_data (G_OBJECT (action), "color",
-                             (gpointer) pad_colors[i]);
-          g_signal_connect (action, "activate",
-                            G_CALLBACK (on_pad_button_activate), area);
-        }
-      else if (pad_actions[i].type == SIT_PAD_ACTION_DIAL)
-        {
-          action = g_simple_action_new_stateful (pad_actions[i].action_name,
-                                                 G_VARIANT_TYPE_DOUBLE, NULL);
-          g_signal_connect (action, "activate",
-                            G_CALLBACK (on_pad_dial_change), area);
-        }
-      else
-        {
-          action = g_simple_action_new_stateful (pad_actions[i].action_name,
-                                                 G_VARIANT_TYPE_DOUBLE, NULL);
-          g_signal_connect (action, "activate",
-                            G_CALLBACK (on_pad_knob_change), area);
-        }
-
-      g_action_map_add_action (G_ACTION_MAP (action_group), G_ACTION (action));
-      g_object_unref (action);
-    }
-
-  sit_pad_controller_set_action_entries (area->pad_controller, pad_actions,
-                                         G_N_ELEMENTS (pad_actions));
-
-  sit_widget_add_controller (toplevel, SIT_EVENT_CONTROLLER (area->pad_controller));
-}
-
-static void
 drawing_area_class_init (DrawingAreaClass *klass)
 {
   SitWidgetClass *widget_class = SIT_WIDGET_CLASS (klass);
@@ -256,8 +135,6 @@ drawing_area_class_init (DrawingAreaClass *klass)
   widget_class->snapshot = drawing_area_snapshot;
   widget_class->map = drawing_area_map;
   widget_class->unmap = drawing_area_unmap;
-  widget_class->root = drawing_area_root;
-  widget_class->unroot = drawing_area_unroot;
 
   area_signals[COLOR_SET] =
     g_signal_new ("color-set",

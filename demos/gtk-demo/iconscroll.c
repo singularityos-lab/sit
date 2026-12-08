@@ -13,7 +13,7 @@ static SitWidget *window = NULL;
 static SitWidget *scrolledwindow;
 static int selected;
 
-#define N_WIDGET_TYPES 12
+#define N_WIDGET_TYPES 11
 
 
 static int hincrement = 5;
@@ -225,30 +225,6 @@ populate_list (void)
 
   hincrement = 5;
   vincrement = 0;
-
-  sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
-                                  SIT_POLICY_AUTOMATIC,
-                                  SIT_POLICY_AUTOMATIC);
-  sit_scrolled_window_set_child (SIT_SCROLLED_WINDOW (scrolledwindow), list);
-}
-
-extern SitWidget *create_color_grid (void);
-extern GListModel *sit_color_list_new (guint size);
-
-static void
-populate_grid (void)
-{
-  SitWidget *list;
-  SitNoSelection *selection;
-
-  list = create_color_grid ();
-
-  selection = sit_no_selection_new (sit_color_list_new (2097152));
-  sit_grid_view_set_model (SIT_GRID_VIEW (list), SIT_SELECTION_MODEL (selection));
-  g_object_unref (selection);
-
-  hincrement = 0;
-  vincrement = 5;
 
   sit_scrolled_window_set_policy (SIT_SCROLLED_WINDOW (scrolledwindow),
                                   SIT_POLICY_AUTOMATIC,
@@ -631,21 +607,16 @@ set_widget_type (int type)
       break;
 
     case 8:
-      sit_window_set_title (SIT_WINDOW (window), "Scrolling a grid");
-      populate_grid ();
-      break;
-
-    case 9:
       sit_window_set_title (SIT_WINDOW (window), "Scrolling symbolics");
       populate_symbolics ();
       break;
 
-    case 10:
+    case 9:
       sit_window_set_title (SIT_WINDOW (window), "Scrolling SVG");
       populate_svg ();
       break;
 
-    case 11:
+    case 10:
       sit_window_set_title (SIT_WINDOW (window), "Scrolling squiggles");
       populate_squiggles ();
       break;
