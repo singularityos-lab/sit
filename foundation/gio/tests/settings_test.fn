@@ -1,0 +1,189 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn writeFile(
+    path *const u8,
+    contents *const u8,
+    length isize,
+    error **void
+) i32 as g_file_set_contents
+
+extern c fn runCommand(
+    command *const u8,
+    output *void,
+    errors *void,
+    status *i32,
+    error **void
+) i32 as g_spawn_command_line_sync
+
+extern c fn removePath(path *const u8) i32 as g_remove
+
+extern c fn parseVariant(
+    kind *void,
+    value *const u8,
+    limit *void,
+    end *void,
+    error **void
+) *void as g_variant_parse
+
+extern c fn variantChildren(value *void) usize as g_variant_n_children
+
+extern c fn variantType(value *void) *const u8 as g_variant_get_type_string
+
+extern c fn variantUnref(value *void) void as g_variant_unref
+
+fn schemaId() String {
+    "org.sinty.sit.gio.test"
+}
+
+fn schemaText() String {
+    "<schemalist><schema id='org.sinty.sit.gio.test' " +
+        "path='/org/sinty/sit/gio/test/'>" +
+        "<key name='title' type='s'><default>'untitled'</default></key>" +
+        "<key name='count' type='i'><default>3</default></key>" +
+        "<key name='enabled' type='b'><default>true</default></key>" +
+        "<key name='ratio' type='d'><default>0.5</default></key>" +
+        "<key name='tags' type='as'><default>['a', 'b']</default></key>" +
+        "</schema></schemalist>"
+}
+
+fn writeText(path String, value String) void {
+    const pathText = glib.NewCText(path)
+    const valueText = glib.NewCText(value)
+    var error = nothing()
+    // SAFETY: both texts outlive the call and error is checked.
+    unsafe {
+        const written = writeFile(
+            pathText.Pointer(),
+            valueText.Pointer(),
+            -1,
+            addressOf(error)
+        )
+        expect(written != 0 && isNull(error))
+    }
+}
+
+fn compileSchemas(directory String) void {
+    const command = glib.NewCText(
+        "glib-compile-schemas " + glib.ShellQuote(directory)
+    )
+    var status i32 = -1
+    var error = nothing()
+    // SAFETY: the command outlives the call and no output is captured.
+    unsafe {
+        const ran = runCommand(
+            command.Pointer(),
+            null<*void>(),
+            null<*void>(),
+            addressOf(status),
+            addressOf(error)
+        )
+        expect(ran != 0 && isNull(error) && status == 0)
+    }
+}
+
+fn removeText(path String) void {
+    const pathText = glib.NewCText(path)
+    // SAFETY: the path is NUL-terminated.
+    unsafe {
+        expect(removePath(pathText.Pointer()) == 0)
+    }
+}
+
+fn useTestSchema() void {
+    if glib.Getenv("SIT_GIO_TEST_SCHEMA") != "" return
+    const directory = temporaryDirectory()
+    const source = directory + "/org.sinty.sit.gio.test.gschema.xml"
+    writeText(source, schemaText())
+    compileSchemas(directory)
+    expect(glib.Setenv("GSETTINGS_SCHEMA_DIR", directory, true))
+    expect(glib.Setenv("GSETTINGS_BACKEND", "memory", true))
+    expect(glib.Setenv("SIT_GIO_TEST_SCHEMA", directory, true))
+    expect(SchemaHasKey(schemaId(), "title"))
+    removeText(source)
+    removeText(directory + "/gschemas.compiled")
+    removeTemporaryDirectory(directory)
+}
+
+fn parsed(value String) *void {
+    const valueText = glib.NewCText(value)
+    // SAFETY: the text outlives the call; the result is owned here.
+    unsafe {
+        return parseVariant(
+            null<*void>(),
+            valueText.Pointer(),
+            null<*void>(),
+            null<*void>(),
+            null<**void>()
+        )
+    }
+}
+
+fn tagCount(settings Settings) usize {
+    const value = SettingsValue(settings, "tags")
+    // SAFETY: the value is owned here and released once.
+    unsafe {
+        expect(glib.TextFromPointer(variantType(value)) == "as")
+        const count = variantChildren(value)
+        variantUnref(value)
+        return count
+    }
+}
+
+test "settings start from the schema defaults" {
+    useTestSchema()
+    const settings = NewSettings(schemaId())
+    expect(settings.GetString("title") == "untitled")
+    expect(settings.GetInt("count") == 3)
+    expect(settings.GetBoolean("enabled"))
+    expect(settings.GetDouble("ratio") == 0.5)
+    expect(tagCount(settings) == 2)
+}
+
+test "settings keep written values and reset to defaults" {
+    useTestSchema()
+    const settings = NewSettings(schemaId())
+    expect(settings.SetString("title", "città"))
+    expect(settings.SetInt("count", -7))
+    expect(settings.SetBoolean("enabled", false))
+    expect(SettingsSetDouble(settings, "ratio", 0.25))
+    SettingsSync()
+    const other = NewSettings(schemaId())
+    expect(other.GetString("title") == "città")
+    expect(other.GetInt("count") == -7)
+    expect(!other.GetBoolean("enabled"))
+    expect(other.GetDouble("ratio") == 0.25)
+    settings.Reset("title")
+    settings.Reset("count")
+    settings.Reset("enabled")
+    settings.Reset("ratio")
+    expect(other.GetString("title") == "untitled")
+    expect(other.GetInt("count") == 3)
+    expect(other.GetBoolean("enabled"))
+    expect(other.GetDouble("ratio") == 0.5)
+}
+
+test "settings take values of the key type only" {
+    useTestSchema()
+    const settings = NewSettings(schemaId())
+    const tags = parsed("['x', 'y', 'z']")
+    expect(SetSettingsValue(settings, "tags", tags))
+    expect(tagCount(settings) == 3)
+    // SAFETY: the parsed value is held here and released once.
+    unsafe {
+        variantUnref(tags)
+    }
+    settings.Reset("tags")
+    expect(tagCount(settings) == 2)
+}
+
+test "schemas describe their keys" {
+    useTestSchema()
+    expect(SchemaHasKey(schemaId(), "tags"))
+    expect(!SchemaHasKey(schemaId(), "missing"))
+    expect(!SchemaHasKey("org.sinty.sit.gio.absent", "tags"))
+    expect(SchemaKeyType(schemaId(), "tags") == "as")
+    expect(SchemaKeyType(schemaId(), "ratio") == "d")
+    expect(SchemaKeyType(schemaId(), "title") == "s")
+}

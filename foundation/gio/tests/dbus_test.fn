@@ -1,0 +1,260 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+import std.text
+
+extern c fn newTestBus(flags i32) *void as g_test_dbus_new
+
+extern c fn testBusUp(bus *void) void as g_test_dbus_up
+
+extern c fn testBusDown(bus *void) void as g_test_dbus_down
+
+extern c fn testBusAddress(bus *void) *const u8 as g_test_dbus_get_bus_address
+
+extern c fn connectAddress(
+    address *const u8,
+    flags i32,
+    observer *void,
+    cancellable *void,
+    error **void
+) *void as g_dbus_connection_new_for_address_sync
+
+extern c fn callMethod(
+    connection *void,
+    name *const u8,
+    path *const u8,
+    iface *const u8,
+    method *const u8,
+    parameters *void,
+    replyType *void,
+    flags i32,
+    limit i32,
+    cancellable *void,
+    callback *void,
+    data *void
+) void as g_dbus_connection_call
+
+extern c fn newApplication(id *const u8, flags u32) *void as g_application_new
+
+extern c fn newSimpleAction(
+    name *const u8,
+    parameterType *void
+) *void as g_simple_action_new
+
+extern c fn activateAction(
+    group *void,
+    name *const u8,
+    parameter *void
+) void as g_action_group_activate_action
+
+extern c fn newTuple(children **void, count usize) *void as g_variant_new_tuple
+
+extern c fn closeConnection(
+    connection *void,
+    cancellable *void,
+    error **void
+) i32 as g_dbus_connection_close_sync
+
+fn startBus() *void {
+    // SAFETY: the bus is owned by the test and stopped before release.
+    unsafe {
+        const bus = newTestBus(0)
+        testBusUp(bus)
+        return bus
+    }
+}
+
+fn stopBus(bus *void) void {
+    // SAFETY: the bus was started by startBus and is released once.
+    unsafe {
+        testBusDown(bus)
+    }
+    gobject.Unref(bus)
+}
+
+fn client(bus *void) *void {
+    var error = nothing()
+    // SAFETY: the address belongs to the live bus and error is checked.
+    unsafe {
+        const connection = connectAddress(
+            testBusAddress(bus),
+            9,
+            nothing(),
+            nothing(),
+            addressOf(error)
+        )
+        expect(!isNull(connection) && isNull(error))
+        return connection
+    }
+}
+
+fn disconnect(connection *void) void {
+    // SAFETY: the connection is owned here and released once.
+    unsafe {
+        discard closeConnection(connection, nothing(), null<**void>())
+    }
+    gobject.Unref(connection)
+}
+
+fn actionAdded(application Application, cell glib.CellRef) void {
+    const name = glib.NewCText("ping")
+    // SAFETY: the action is handed to the application, which holds it.
+    unsafe {
+        const raw = newSimpleAction(name.Pointer(), nothing())
+        const ping = SimpleActionFrom(raw, true)
+        const counted = fn() void capture(cell) {
+            cell.Set(cell.Get() + 1)
+        }
+        discard gobject.ConnectNotice(ping.Pointer(), "activate", $counted)
+        application.AddAction(ping)
+    }
+}
+
+fn activateLocally(application Application) void {
+    const name = glib.NewCText("ping")
+    // SAFETY: the application is live and the action takes no parameter.
+    unsafe {
+        activateAction(application.Pointer(), name.Pointer(), nothing())
+    }
+}
+
+fn activationRequest() *void {
+    // SAFETY: the parsed parameters are floating and consumed by the call.
+    unsafe {
+        return parsed("('ping', @av [], @a{sv} {})")
+    }
+}
+
+fn activateRemotely(connection *void) void {
+    const name = glib.NewCText("org.sinty.SitGioTest")
+    const path = glib.NewCText("/org/sinty/SitGioTest")
+    const iface = glib.NewCText("org.gtk.Actions")
+    const method = glib.NewCText("Activate")
+    // SAFETY: the texts outlive the call; no reply callback is needed.
+    unsafe {
+        callMethod(
+            connection,
+            name.Pointer(),
+            path.Pointer(),
+            iface.Pointer(),
+            method.Pointer(),
+            activationRequest(),
+            nothing(),
+            0,
+            -1,
+            nothing(),
+            nothing(),
+            nothing()
+        )
+    }
+}
+
+fn waitFor(cell glib.Cell, wanted u32) bool {
+    const deadline = glib.GetMonotonicTime() + 5000000
+    while cell.Get() < wanted && glib.GetMonotonicTime() < deadline {
+        discard glib.Iterate(false)
+    }
+    cell.Get() == wanted
+}
+
+fn registered(application Application) void {
+    match application.Register(NewCancellable()) {
+        Ok(done): expect(done)
+        Err(error): fail(error.Message)
+    }
+}
+
+fn handleTuple() *void {
+    var handle = glib.VariantHandle(0)
+    // SAFETY: the tuple takes the floating handle and is floating itself.
+    unsafe {
+        return newTuple(addressOf(handle), 1)
+    }
+}
+
+test "an application registers on the bus and runs actions sent over it" {
+    const bus = startBus()
+    const started = glib.NewCell()
+    const activated = glib.NewCell()
+    const pinged = glib.NewCell()
+    const id = glib.NewCText("org.sinty.SitGioTest")
+    // SAFETY: the application is wrapped with its full reference.
+    unsafe {
+        const raw = newApplication(id.Pointer(), 0)
+        const application = ApplicationFrom(raw, true)
+        const startedRef = started.Ref()
+        const activatedRef = activated.Ref()
+        discard application.ConnectStartup(fn() void capture(startedRef) {
+            startedRef.Set(startedRef.Get() + 1)
+        })
+        discard application.ConnectActivate(fn() void capture(activatedRef) {
+            activatedRef.Set(activatedRef.Get() + 1)
+        })
+        expect(application.GetApplicationId() == "org.sinty.SitGioTest")
+        actionAdded(application, pinged.Ref())
+        registered(application)
+        expect(started.Get() == 1)
+        expect(!application.GetIsRemote())
+        expect(application.GetDbusObjectPath() == "/org/sinty/SitGioTest")
+        match application.GetDbusConnection() {
+            Some(connection): expect(!connection.IsNull())
+            None: fail("a registered application has no connection")
+        }
+        application.Activate()
+        expect(activated.Get() == 1)
+        activateLocally(application)
+        expect(pinged.Get() == 1)
+        const remote = client(bus)
+        activateRemotely(remote)
+        expect(waitFor(pinged, 2))
+        disconnect(remote)
+    }
+    stopBus(bus)
+}
+
+test "a file call over the bus reports what went wrong" {
+    const bus = startBus()
+    const remote = client(bus)
+    const directory = temporaryDirectory()
+    const present = directory + "/payload"
+    const missing = CallWithFileSync(
+        remote,
+        "org.sinty.SitGioNobody",
+        "/org/sinty/SitGioNobody",
+        "org.sinty.SitGioNobody",
+        "Take",
+        handleTuple(),
+        directory + "/absent",
+        1000
+    )
+    match missing {
+        Ok(reply): {
+            discard reply
+            fail("a missing file was sent")
+        }
+        Err(message): expect(message == "cannot open " + directory + "/absent")
+    }
+    writeText(present, "payload")
+    const unknown = CallWithFileSync(
+        remote,
+        "org.sinty.SitGioNobody",
+        "/org/sinty/SitGioNobody",
+        "org.sinty.SitGioNobody",
+        "Take",
+        handleTuple(),
+        present,
+        1000
+    )
+    match unknown {
+        Ok(reply): {
+            discard reply
+            fail("a call to a missing name was answered")
+        }
+        Err(message): expect(text.Contains(message, "SitGioNobody"))
+    }
+    removeText(present)
+    removeTemporaryDirectory(directory)
+    disconnect(remote)
+    stopBus(bus)
+}
