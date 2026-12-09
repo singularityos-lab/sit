@@ -94,6 +94,8 @@ deps_layer = re.compile(r'^gtk4-layer-shell-0\n?', re.M)
 pc_requires = re.compile(r'(?<![\w-])gtk4(-wayland|-unix-print|-x11|-broadway)?(?![\w-])')
 cheader = re.compile(r'cheader_filename\s*=\s*"([^"]*)"')
 ccode_name = re.compile(r'\b(cname|type_id|cprefix|lower_case_cprefix|ref_function|unref_function|free_function|copy_function|type_cname)\s*=\s*"([^"]*)"')
+cmake_pkg = re.compile(r'(?<![\w.+/-])gtk4(-wayland|-unix-print|-x11|-broadway)?(?![\w.+/-])')
+cmake_gir = re.compile(r'(?<![\w-])(?:Gtk|Gdk|Gsk)-4\.0(?![\w.])')
 ui_class = re.compile(r'((?:class|parent|type-func)=")((?:Gtk|Gdk|Gsk)\w+)(")')
 
 
@@ -333,6 +335,11 @@ def migrate_pc(text):
     return '\n'.join(lines)
 
 
+def migrate_cmake(text):
+    text = cmake_gir.sub('Sit-1', text)
+    return cmake_pkg.sub(lambda m: 'sit-1' + (m.group(1) or ''), text)
+
+
 def migrator(path):
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1]
@@ -350,6 +357,8 @@ def migrator(path):
         return migrate_ui
     if name == 'meson.build':
         return migrate_meson
+    if name == 'CMakeLists.txt' or ext == '.cmake':
+        return migrate_cmake
     if ext == '.deps':
         return migrate_deps
     if ext == '.pc' or name.endswith('.pc.in'):
