@@ -288,9 +288,15 @@ def migrate_zig(text):
     return c_token.sub(c_name, text)
 
 
+def foundation_name(match):
+    if match.group(0) in ('Gtk', 'Gdk', 'Gsk'):
+        return match.group(0)
+    return c_name(match)
+
+
 def migrate_foundation(text):
     text = common(text)
-    return c_token.sub(c_name, text)
+    return c_token.sub(foundation_name, text)
 
 
 def migrate_css(text):
@@ -381,7 +387,7 @@ def tracked(root):
 
 declared = {}
 here = os.path.dirname(os.path.realpath(__file__))
-vapidirs = args.vapidir + glob.glob('/usr/share/vala*/vapi') + [os.path.join(here, '..', 'share', 'vala', 'vapi')]
+vapidirs = args.vapidir + glob.glob(os.path.join(here, '..', 'share', 'vala*', 'vapi')) + glob.glob('/usr/share/vala*/vapi')
 for directory in vapidirs:
     for path in glob.glob(os.path.join(directory, '*.vapi')):
         if not os.path.basename(path).startswith('sit-1'):
