@@ -7,9 +7,13 @@ work=$2
 mkdir "$work"
 
 build() {
-    meson setup "$work/$1-build" "$2" --prefix=/usr --libdir=lib --buildtype=debug \
+    if ! meson setup "$work/$1-build" "$2" --prefix=/usr --libdir=lib --buildtype=debug \
         -Dintrospection=disabled -Ddocumentation=false -Dman-pages=false -Dscreenshots=false \
-        -Dbuild-demos=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-tests=false >/dev/null
+        -Dbuild-demos=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-tests=false \
+        >"$work/$1-setup.log" 2>&1; then
+        tail -n 30 "$work/$1-setup.log"
+        return 1
+    fi
     meson compile -C "$work/$1-build"
     meson install -C "$work/$1-build" --destdir "$work/$1-stage" >/dev/null
 }
