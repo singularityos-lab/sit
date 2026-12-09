@@ -19,7 +19,20 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get build-dep -y gtk4
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            abigail-tools binutils ca-certificates git meson ninja-build
+            abigail-tools binutils ca-certificates curl git meson ninja-build
+
+      - name: Install Foundation
+        env:
+          FOUNDATION_VERSION: 1.4.1
+          FOUNDATION_SHA256: 70dd702eda58de717423546a9d937df816469190954b34a1d019e3cb8388b0dc
+        run: |
+          archive="foundation-$FOUNDATION_VERSION-linux-x86_64.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/mirkobrombin/foundation-lang/releases/download/v$FOUNDATION_VERSION/$archive"
+          echo "$FOUNDATION_SHA256  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/foundation"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/foundation" --strip-components=1
+          echo "$RUNNER_TEMP/foundation/bin" >> "$GITHUB_PATH"
 
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
