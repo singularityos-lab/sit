@@ -1,0 +1,1109 @@
+package sit.peas
+
+import sit.gio
+import sit.glib
+import sit.gobject
+import std.collections
+
+// The #PeasEngine is the object which manages the plugins.
+contract IsEngine extends gobject.IsObject, gio.IsListModel {
+
+    // Appends a search path to the list of paths where to look for plugins.
+    fn AddSearchPath(self, moduleDir String, dataDir String) void {
+        const moduleDirText = glib.NewCText(moduleDir)
+        const dataDirText = glib.NewCTextOrNull(dataDir)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasEngineAddSearchPath(
+                self.Pointer(),
+                moduleDirText.Pointer(),
+                dataDirText.Pointer()
+            )
+        }
+    }
+
+    // If the plugin identified by @info implements the @extension_type, then
+    // this function will return a new instance of this implementation.
+    fn CreateExtensionWithProperties(
+        self,
+        info IsPluginInfo,
+        extensionType usize,
+        propNames [String],
+        propValues [gobject.Value]
+    ) gobject.Object {
+        const propNamesCount = u32.From(len(propNames)) else {
+            panic("too many items in propNames")
+        }
+        const propNamesList = glib.NewCTextList(propNames)
+        const propValuesCount = u32.From(len(propValues)) else {
+            panic("too many items in propValues")
+        }
+        if propValuesCount != propNamesCount {
+            panic("the arrays differ in length")
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineCreateExtensionWithProperties(
+                self.Pointer(),
+                info.Pointer(),
+                extensionType,
+                propNamesCount,
+                propNamesList.Pointer(),
+                propValues.pointer
+            )
+            return gobject.ObjectFrom(raw, true)
+        }
+    }
+
+    // Returns the list of the names of all the loaded plugins.
+    fn DupLoadedPlugins(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineDupLoadedPlugins(self.Pointer())
+            return glib.TextListFromFull(raw)
+        }
+    }
+
+    // Enable a loader, enables a loader for plugins.
+    fn EnableLoader(self, loaderName String) void {
+        const loaderNameText = glib.NewCText(loaderName)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasEngineEnableLoader(
+                self.Pointer(),
+                loaderNameText.Pointer()
+            )
+        }
+    }
+
+    // Triggers garbage collection on all the loaders currently owned by the
+    // #PeasEngine.
+    fn GarbageCollect(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasEngineGarbageCollect(self.Pointer())
+        }
+    }
+
+    // Gets the [class@PluginInfo] corresponding with @plugin_name, or null if
+    // @plugin_name was not found.
+    fn GetPluginInfo(self, pluginName String) PluginInfo {
+        const pluginNameText = glib.NewCText(pluginName)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineGetPluginInfo(
+                self.Pointer(),
+                pluginNameText.Pointer()
+            )
+            return PluginInfoFrom(raw, false)
+        }
+    }
+
+    // Loads the plugin corresponding to @info if it's not currently loaded.
+    fn LoadPlugin(self, info IsPluginInfo) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineLoadPlugin(
+                self.Pointer(),
+                info.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Returns if @info provides an extension for @extension_type.
+    fn ProvidesExtension(self, info IsPluginInfo, extensionType usize) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineProvidesExtension(
+                self.Pointer(),
+                info.Pointer(),
+                extensionType
+            )
+            return raw != 0
+        }
+    }
+
+    // Rescan all the registered directories to find new or updated plugins.
+    fn RescanPlugins(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasEngineRescanPlugins(self.Pointer())
+        }
+    }
+
+    // Sets the list of loaded plugins for @engine.
+    fn SetLoadedPlugins(self, pluginNames [String]) void {
+        const pluginNamesList = glib.NewCTextList(pluginNames)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasEngineSetLoadedPlugins(
+                self.Pointer(),
+                pluginNamesList.Pointer()
+            )
+        }
+    }
+
+    // Unloads the plugin corresponding to @info.
+    fn UnloadPlugin(self, info IsPluginInfo) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasEngineUnloadPlugin(
+                self.Pointer(),
+                info.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // The load-plugin signal is emitted when a plugin is being loaded.
+    fn ConnectLoadPlugin(
+        self,
+        $handler fn(PluginInfo) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(instance *void, a0 *void) void capture($handler) {
+                handler(PluginInfoFrom(a0, false))
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "load-plugin",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // The unload-plugin signal is emitted when a plugin is being unloaded.
+    fn ConnectUnloadPlugin(
+        self,
+        $handler fn(PluginInfo) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(instance *void, a0 *void) void capture($handler) {
+                handler(PluginInfoFrom(a0, false))
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "unload-plugin",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native Engine.
+struct Engine implements IsEngine {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Engine, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Engine instance.
+fn EngineFrom(pointer *void, full bool) Engine {
+    Engine { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Engine that may be null.
+//
+// SAFETY: the pointer must be null or a live Engine.
+fn EngineFromOptional(pointer *void, full bool) Option<Engine> {
+    if isNull(pointer) return .None
+    .Some(EngineFrom(pointer, full))
+}
+
+// Wraps a borrowed native Engine that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Engine.
+fn EngineFromNullable(pointer *void) Engine {
+    if isNull(pointer) return Engine { handle = pointer }
+    EngineFrom(pointer, false)
+}
+
+// Returns the registered type of Engine.
+fn EngineType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfEngine()
+    }
+}
+
+// Base class for C extensions.
+contract IsExtensionBase extends gobject.IsObject {
+
+    // Get the path of the directory where the plugin should look for its data
+    // files.
+    fn GetDataDir(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasExtensionBaseGetDataDir(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Get information relative to @extbase.
+    fn GetPluginInfo(self) PluginInfo {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasExtensionBaseGetPluginInfo(self.Pointer())
+            return PluginInfoFrom(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native ExtensionBase.
+struct ExtensionBase implements IsExtensionBase {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ExtensionBase, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ExtensionBase instance.
+fn ExtensionBaseFrom(pointer *void, full bool) ExtensionBase {
+    ExtensionBase { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ExtensionBase that may be null.
+//
+// SAFETY: the pointer must be null or a live ExtensionBase.
+fn ExtensionBaseFromOptional(pointer *void, full bool) Option<ExtensionBase> {
+    if isNull(pointer) return .None
+    .Some(ExtensionBaseFrom(pointer, full))
+}
+
+// Wraps a borrowed native ExtensionBase that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ExtensionBase.
+fn ExtensionBaseFromNullable(pointer *void) ExtensionBase {
+    if isNull(pointer) return ExtensionBase { handle = pointer }
+    ExtensionBaseFrom(pointer, false)
+}
+
+// Returns the registered type of ExtensionBase.
+fn ExtensionBaseType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfExtensionBase()
+    }
+}
+
+// Proxy for a set of extensions of the same type.
+contract IsExtensionSet extends gobject.IsObject, gio.IsListModel {
+
+    // Calls @func for each [class@GObject.Object].
+    fn Foreach(
+        self,
+        $func fn(ExtensionSet, PluginInfo, gobject.Object) void
+    ) void {
+        const callback1 = cCallback<
+        extern c fn(*void, *void, *void, *void) void
+        >(
+            fn(a0 *void, a1 *void, a2 *void) void capture($func) {
+                func(
+                    ExtensionSetFrom(a0, false),
+                    PluginInfoFrom(a1, false),
+                    gobject.ObjectFrom(a2, false)
+                )
+            },
+            userData = 4
+        )
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasExtensionSetForeach(
+                self.Pointer(),
+                callback1.Function,
+                callback1.Data
+            )
+        }
+    }
+
+    // Returns the [class@GObject.Object] object corresponding to @info.
+    fn GetExtension(self, info IsPluginInfo) Option<gobject.Object> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasExtensionSetGetExtension(
+                self.Pointer(),
+                info.Pointer()
+            )
+            return gobject.ObjectFromOptional(raw, false)
+        }
+    }
+
+    // Emitted when a new extension has been added to the #PeasExtensionSet.
+    fn ConnectExtensionAdded(
+        self,
+        $handler fn(PluginInfo, gobject.Object) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void, *void) void
+        >(
+            fn(instance *void, a0 *void, a1 *void) void capture($handler) {
+                handler(
+                    PluginInfoFrom(a0, false),
+                    gobject.ObjectFrom(a1, false)
+                )
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "extension-added",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted when a new extension is about to be removed from the
+    // #PeasExtensionSet.
+    fn ConnectExtensionRemoved(
+        self,
+        $handler fn(PluginInfo, gobject.Object) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void, *void) void
+        >(
+            fn(instance *void, a0 *void, a1 *void) void capture($handler) {
+                handler(
+                    PluginInfoFrom(a0, false),
+                    gobject.ObjectFrom(a1, false)
+                )
+            },
+            userData = 4
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "extension-removed",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native ExtensionSet.
+struct ExtensionSet implements IsExtensionSet {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ExtensionSet, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ExtensionSet instance.
+fn ExtensionSetFrom(pointer *void, full bool) ExtensionSet {
+    ExtensionSet { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ExtensionSet that may be null.
+//
+// SAFETY: the pointer must be null or a live ExtensionSet.
+fn ExtensionSetFromOptional(pointer *void, full bool) Option<ExtensionSet> {
+    if isNull(pointer) return .None
+    .Some(ExtensionSetFrom(pointer, full))
+}
+
+// Wraps a borrowed native ExtensionSet that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ExtensionSet.
+fn ExtensionSetFromNullable(pointer *void) ExtensionSet {
+    if isNull(pointer) return ExtensionSet { handle = pointer }
+    ExtensionSetFrom(pointer, false)
+}
+
+// Returns the registered type of ExtensionSet.
+fn ExtensionSetType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfExtensionSet()
+    }
+}
+
+// Type module which allows extension registration.
+contract IsObjectModule {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Register @impl_type as an extension which implements @extension_type.
+    fn RegisterExtensionType(self, extenType usize, implType usize) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativePeasObjectModuleRegisterExtensionType(
+                self.Pointer(),
+                extenType,
+                implType
+            )
+        }
+    }
+}
+
+// Holds one reference to a native ObjectModule.
+struct ObjectModule implements IsObjectModule {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ObjectModule, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ObjectModule instance.
+fn ObjectModuleFrom(pointer *void, full bool) ObjectModule {
+    ObjectModule { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ObjectModule that may be null.
+//
+// SAFETY: the pointer must be null or a live ObjectModule.
+fn ObjectModuleFromOptional(pointer *void, full bool) Option<ObjectModule> {
+    if isNull(pointer) return .None
+    .Some(ObjectModuleFrom(pointer, full))
+}
+
+// Wraps a borrowed native ObjectModule that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ObjectModule.
+fn ObjectModuleFromNullable(pointer *void) ObjectModule {
+    if isNull(pointer) return ObjectModule { handle = pointer }
+    ObjectModuleFrom(pointer, false)
+}
+
+// Returns the registered type of ObjectModule.
+fn ObjectModuleType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfObjectModule()
+    }
+}
+
+// A #PeasPluginInfo contains all the information available about a plugin.
+contract IsPluginInfo extends gobject.IsObject {
+
+    // Gets a null-terminated array of strings with the authors of the plugin.
+    fn GetAuthors(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetAuthors(self.Pointer())
+            return glib.TextListFromPointer(raw)
+        }
+    }
+
+    // Gets the copyright of the plugin.
+    fn GetCopyright(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetCopyright(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the data dir of the plugin.
+    fn GetDataDir(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetDataDir(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the dependencies of the plugin.
+    fn GetDependencies(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetDependencies(self.Pointer())
+            return glib.TextListFromPointer(raw)
+        }
+    }
+
+    // Gets the description of the plugin.
+    fn GetDescription(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetDescription(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets external data specified for the plugin.
+    fn GetExternalData(self, key String) String {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetExternalData(
+                self.Pointer(),
+                keyText.Pointer()
+            )
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the help URI of the plugin.
+    fn GetHelpUri(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetHelpUri(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the icon name of the plugin.
+    fn GetIconName(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetIconName(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the module directory.
+    fn GetModuleDir(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetModuleDir(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the module name.
+    fn GetModuleName(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetModuleName(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the name of the plugin.
+    fn GetName(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetName(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Creates a new [class@Gio.Settings] for the given @schema_id and if
+    // gschemas.compiled is not in the module directory an attempt will be made
+    // to create it.
+    fn GetSettings(self, schemaId String) Option<gio.Settings> {
+        const schemaIdText = glib.NewCTextOrNull(schemaId)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetSettings(
+                self.Pointer(),
+                schemaIdText.Pointer()
+            )
+            return gio.SettingsFromOptional(raw, true)
+        }
+    }
+
+    // Gets the version of the plugin.
+    fn GetVersion(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetVersion(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the website of the plugin.
+    fn GetWebsite(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoGetWebsite(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Check if the plugin depends on another plugin.
+    fn HasDependency(self, moduleName String) bool {
+        const moduleNameText = glib.NewCText(moduleName)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoHasDependency(
+                self.Pointer(),
+                moduleNameText.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Check if the plugin is available.
+    fn IsAvailable(self) Result<bool, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativePeasPluginInfoIsAvailable(
+                self.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(raw != 0)
+        }
+    }
+
+    // Check if the plugin is a builtin plugin.
+    fn IsBuiltin(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoIsBuiltin(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Check if the plugin is a hidden plugin.
+    fn IsHidden(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoIsHidden(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Check if the plugin is loaded.
+    fn IsLoaded(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativePeasPluginInfoIsLoaded(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Loads the resource using peas_plugin_info_get_resource() and registers
+    // it.
+    fn LoadResource(self, filename String) Result<void, glib.Error> {
+        const filenameText = glib.NewCTextOrNull(filename)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            nativePeasPluginInfoLoadResource(
+                self.Pointer(),
+                filenameText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok
+        }
+    }
+}
+
+// Holds one reference to a native PluginInfo.
+struct PluginInfo implements IsPluginInfo {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native PluginInfo, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PluginInfo instance.
+fn PluginInfoFrom(pointer *void, full bool) PluginInfo {
+    PluginInfo { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native PluginInfo that may be null.
+//
+// SAFETY: the pointer must be null or a live PluginInfo.
+fn PluginInfoFromOptional(pointer *void, full bool) Option<PluginInfo> {
+    if isNull(pointer) return .None
+    .Some(PluginInfoFrom(pointer, full))
+}
+
+// Wraps a borrowed native PluginInfo that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PluginInfo.
+fn PluginInfoFromNullable(pointer *void) PluginInfo {
+    if isNull(pointer) return PluginInfo { handle = pointer }
+    PluginInfoFrom(pointer, false)
+}
+
+// Returns the registered type of PluginInfo.
+fn PluginInfoType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPluginInfo()
+    }
+}
+
+// These identify the various errors that can occur while loading a plugin.
+enum PluginInfoError {
+    // The LoadingFailed value.
+    LoadingFailed
+    // The LoaderNotFound value.
+    LoaderNotFound
+    // The DepNotFound value.
+    DepNotFound
+    // The DepLoadingFailed value.
+    DepLoadingFailed
+}
+
+// Returns the native value of a PluginInfoError.
+fn PluginInfoErrorValue(value PluginInfoError) i32 {
+    match value {
+        LoadingFailed: 0
+        LoaderNotFound: 1
+        DepNotFound: 2
+        DepLoadingFailed: 3
+    }
+}
+
+// Returns the PluginInfoError for a native value.
+fn PluginInfoErrorFrom(value i32) PluginInfoError {
+    if value == 1 return .LoaderNotFound
+    if value == 2 return .DepNotFound
+    if value == 3 return .DepLoadingFailed
+    .LoadingFailed
+}
+
+// Return a new instance of #PeasEngine.
+fn NewEngine() Engine {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativePeasEngineNew()
+        return EngineFrom(raw, true)
+    }
+}
+
+// Return a new instance of #PeasEngine which will use non-global plugin loaders
+// instead of the default global ones.
+fn NewEngineWithNonglobalLoaders() Engine {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativePeasEngineNewWithNonglobalLoaders()
+        return EngineFrom(raw, true)
+    }
+}
+
+// Return the existing instance of #PeasEngine or a subclass of it.
+fn EngineGetDefault() Engine {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativePeasEngineGetDefault()
+        return EngineFrom(raw, false)
+    }
+}
+
+// Create a new #PeasExtensionSet for the @exten_type extension type.
+fn NewExtensionSetWithProperties(
+    engine IsEngine,
+    extenType usize,
+    propNames [String],
+    propValues [gobject.Value]
+) ExtensionSet {
+    const propNamesCount = u32.From(len(propNames)) else {
+        panic("too many items in propNames")
+    }
+    const propNamesList = glib.NewCTextList(propNames)
+    const propValuesCount = u32.From(len(propValues)) else {
+        panic("too many items in propValues")
+    }
+    if propValuesCount != propNamesCount {
+        panic("the arrays differ in length")
+    }
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativePeasExtensionSetNewWithProperties(
+            engine.Pointer(),
+            extenType,
+            propNamesCount,
+            propNamesList.Pointer(),
+            propValues.pointer
+        )
+        return ExtensionSetFrom(raw, true)
+    }
+}
+
+
+extern c fn nativePeasEngineAddSearchPath(
+    p0 *void,
+    p1 *const u8,
+    p2 *const u8
+) void as peas_engine_add_search_path
+
+extern c fn nativePeasEngineCreateExtensionWithProperties(
+    p0 *void,
+    p1 *void,
+    p2 usize,
+    p3 u32,
+    p4 **u8,
+    p5 *const gobject.Value
+) *void as peas_engine_create_extension_with_properties
+
+extern c fn nativePeasEngineDupLoadedPlugins(
+    p0 *void
+) **u8 as peas_engine_dup_loaded_plugins
+
+extern c fn nativePeasEngineEnableLoader(
+    p0 *void,
+    p1 *const u8
+) void as peas_engine_enable_loader
+
+extern c fn nativePeasEngineGarbageCollect(
+    p0 *void
+) void as peas_engine_garbage_collect
+
+extern c fn nativePeasEngineGetPluginInfo(
+    p0 *void,
+    p1 *const u8
+) *void as peas_engine_get_plugin_info
+
+extern c fn nativePeasEngineLoadPlugin(
+    p0 *void,
+    p1 *void
+) i32 as peas_engine_load_plugin
+
+extern c fn nativePeasEngineProvidesExtension(
+    p0 *void,
+    p1 *void,
+    p2 usize
+) i32 as peas_engine_provides_extension
+
+extern c fn nativePeasEngineRescanPlugins(
+    p0 *void
+) void as peas_engine_rescan_plugins
+
+extern c fn nativePeasEngineSetLoadedPlugins(
+    p0 *void,
+    p1 **u8
+) void as peas_engine_set_loaded_plugins
+
+extern c fn nativePeasEngineUnloadPlugin(
+    p0 *void,
+    p1 *void
+) i32 as peas_engine_unload_plugin
+
+extern c fn nativeTypeOfEngine() usize as peas_engine_get_type
+
+extern c fn nativePeasExtensionBaseGetDataDir(
+    p0 *void
+) *u8 as peas_extension_base_get_data_dir
+
+extern c fn nativePeasExtensionBaseGetPluginInfo(
+    p0 *void
+) *void as peas_extension_base_get_plugin_info
+
+extern c fn nativeTypeOfExtensionBase() usize as peas_extension_base_get_type
+
+extern c fn nativePeasExtensionSetForeach(
+    p0 *void,
+    p1 extern c fn(*void, *void, *void, *void) void,
+    p2 *void
+) void as peas_extension_set_foreach
+
+extern c fn nativePeasExtensionSetGetExtension(
+    p0 *void,
+    p1 *void
+) *void as peas_extension_set_get_extension
+
+extern c fn nativeTypeOfExtensionSet() usize as peas_extension_set_get_type
+
+extern c fn nativePeasObjectModuleRegisterExtensionType(
+    p0 *void,
+    p1 usize,
+    p2 usize
+) void as peas_object_module_register_extension_type
+
+extern c fn nativeTypeOfObjectModule() usize as peas_object_module_get_type
+
+extern c fn nativePeasPluginInfoGetAuthors(
+    p0 *void
+) **const u8 as peas_plugin_info_get_authors
+
+extern c fn nativePeasPluginInfoGetCopyright(
+    p0 *void
+) *const u8 as peas_plugin_info_get_copyright
+
+extern c fn nativePeasPluginInfoGetDataDir(
+    p0 *void
+) *const u8 as peas_plugin_info_get_data_dir
+
+extern c fn nativePeasPluginInfoGetDependencies(
+    p0 *void
+) **const u8 as peas_plugin_info_get_dependencies
+
+extern c fn nativePeasPluginInfoGetDescription(
+    p0 *void
+) *const u8 as peas_plugin_info_get_description
+
+extern c fn nativePeasPluginInfoGetExternalData(
+    p0 *void,
+    p1 *const u8
+) *const u8 as peas_plugin_info_get_external_data
+
+extern c fn nativePeasPluginInfoGetHelpUri(
+    p0 *void
+) *const u8 as peas_plugin_info_get_help_uri
+
+extern c fn nativePeasPluginInfoGetIconName(
+    p0 *void
+) *const u8 as peas_plugin_info_get_icon_name
+
+extern c fn nativePeasPluginInfoGetModuleDir(
+    p0 *void
+) *const u8 as peas_plugin_info_get_module_dir
+
+extern c fn nativePeasPluginInfoGetModuleName(
+    p0 *void
+) *const u8 as peas_plugin_info_get_module_name
+
+extern c fn nativePeasPluginInfoGetName(
+    p0 *void
+) *const u8 as peas_plugin_info_get_name
+
+extern c fn nativePeasPluginInfoGetSettings(
+    p0 *void,
+    p1 *const u8
+) *void as peas_plugin_info_get_settings
+
+extern c fn nativePeasPluginInfoGetVersion(
+    p0 *void
+) *const u8 as peas_plugin_info_get_version
+
+extern c fn nativePeasPluginInfoGetWebsite(
+    p0 *void
+) *const u8 as peas_plugin_info_get_website
+
+extern c fn nativePeasPluginInfoHasDependency(
+    p0 *void,
+    p1 *const u8
+) i32 as peas_plugin_info_has_dependency
+
+extern c fn nativePeasPluginInfoIsAvailable(
+    p0 *void,
+    error **void
+) i32 as peas_plugin_info_is_available
+
+extern c fn nativePeasPluginInfoIsBuiltin(
+    p0 *void
+) i32 as peas_plugin_info_is_builtin
+
+extern c fn nativePeasPluginInfoIsHidden(
+    p0 *void
+) i32 as peas_plugin_info_is_hidden
+
+extern c fn nativePeasPluginInfoIsLoaded(
+    p0 *void
+) i32 as peas_plugin_info_is_loaded
+
+extern c fn nativePeasPluginInfoLoadResource(
+    p0 *void,
+    p1 *const u8,
+    error **void
+) void as peas_plugin_info_load_resource
+
+extern c fn nativeTypeOfPluginInfo() usize as peas_plugin_info_get_type
+
+extern c fn nativePeasEngineNew() *void as peas_engine_new
+
+extern c fn nativePeasEngineNewWithNonglobalLoaders(
+) *void as peas_engine_new_with_nonglobal_loaders
+
+extern c fn nativePeasEngineGetDefault() *void as peas_engine_get_default
+
+extern c fn nativePeasExtensionSetNewWithProperties(
+    p0 *void,
+    p1 usize,
+    p2 u32,
+    p3 **u8,
+    p4 *const gobject.Value
+) *void as peas_extension_set_new_with_properties

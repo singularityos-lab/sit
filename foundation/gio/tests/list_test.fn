@@ -1,0 +1,85 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+
+extern c fn plainObjectType() usize as g_object_get_type
+
+extern c fn newPlainObject(
+    kind usize,
+    count u32,
+    names *void,
+    values *void
+) *void as g_object_new_with_properties
+
+fn plainObject() gobject.Object {
+    // SAFETY: a plain GObject takes no properties and null arrays.
+    unsafe {
+        return gobject.ObjectFrom(
+            newPlainObject(plainObjectType(), 0, null<*void>(), null<*void>()),
+            true
+        )
+    }
+}
+
+fn objectKind() usize {
+    // SAFETY: the type getter has no preconditions.
+    unsafe {
+        return plainObjectType()
+    }
+}
+
+test "a list store reports its items and their changes" {
+    const store = NewListStore(objectKind())
+    const changes = glib.NewCell()
+    const seen = changes.Ref()
+    discard store.ConnectItemsChanged(
+        fn(position u32, removed u32, added u32) void capture(seen) {
+            seen.Set(seen.Get() * 10 + position + removed + added)
+        }
+    )
+    const first = plainObject()
+    const second = plainObject()
+    store.Append(first)
+    store.Insert(0, second)
+    expect(store.GetNItems() == 2)
+    expect(store.GetItemType() == objectKind())
+    match store.GetObject(0) {
+        Some(found): {
+            expect(found.Pointer() == second.Pointer())
+        }
+        None: {
+            fail("the first item is missing")
+        }
+    }
+    match store.GetObject(2) {
+        Some(found): {
+            discard found
+            fail("an item past the end was returned")
+        }
+        None: {}
+    }
+    match store.Find(first) {
+        Some(position): {
+            expect(position == 1)
+        }
+        None: {
+            fail("the appended item was not found")
+        }
+    }
+    store.Remove(0)
+    expect(store.GetNItems() == 1)
+    store.RemoveAll()
+    expect(store.GetNItems() == 0)
+    expect(changes.Get() == 1111)
+}
+
+fn countItems(model IsListModel) u32 {
+    model.GetNItems()
+}
+
+test "a list store passes as a list model" {
+    const store = NewListStore(objectKind())
+    store.Append(plainObject())
+    expect(countItems(store) == 1)
+}

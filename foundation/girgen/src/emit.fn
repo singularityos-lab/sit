@@ -48,6 +48,10 @@ fn resultAbi(item callable) String {
     if item.result.typeName == "gboolean" return "i32"
     const scalar = scalarType(item.result.typeName)
     if scalar != "" return scalar
+    if isTextListResult(item.result) && item.result.transfer == "full" {
+        return "**u8"
+    }
+    if isTextListResult(item.result) return "**const u8"
     if isText(item.result) && item.result.transfer == "full" return "*u8"
     if isText(item.result) return "*const u8"
     "*void"
@@ -61,6 +65,9 @@ fn resultAbiFor(world universe, item callable) String {
 
 fn apiResult(world universe, home String, item callable) String {
     var result = apiType(world, home, item.result, false)
+    if isTextListResult(item.result) {
+        result = "own collections.List<String>"
+    }
     if item.kind == "constructor" {
         result = reference(world, home, item.owner)
     }

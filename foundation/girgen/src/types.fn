@@ -24,6 +24,24 @@ fn isText(item param) bool {
     item.typeName == "utf8" || item.typeName == "filename"
 }
 
+fn isTextListResult(item param) bool {
+    if !item.array || !item.terminated || item.varargs return false
+    isText(item) && (item.transfer == "none" || item.transfer == "full")
+}
+
+fn textListResult(
+    world universe,
+    home String,
+    item param,
+    call String
+) String {
+    var function = "TextListFromPointer"
+    if item.transfer == "full" {
+        function = "TextListFromFull"
+    }
+    helper(world, home, "GLib", function) + "(" + call + ")"
+}
+
 fn supportedValue(world universe, item param) bool {
     if item.array || item.varargs return false
     if item.typeName == "none" return true
@@ -87,6 +105,7 @@ fn resultExpression(
     item param,
     call String
 ) String {
+    if isTextListResult(item) return textListResult(world, home, item, call)
     if item.typeName == "gboolean" return call + " != 0"
     if scalarType(item.typeName) != "" return text.Copy(call)
     if isFlagsType(world, item.typeName) return text.Copy(call)

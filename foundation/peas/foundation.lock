@@ -1,0 +1,13 @@
+format foundation.lock/v1
+root sit.peas 0.1.0
+target linux
+native c sit_peas - sha256:649a57084e96e6906e62432dbc9b03b62c9aa60a4f940ac2a15a58ad7d4fd652
+package sit.gio 0.1.2 sha256:553c2c623206dedf17981fdfd70d1c4632ad8c1641afaf801c8540669e7e4cac registry foundation
+package sit.glib 0.1.5 sha256:9e1a29f2e0504c970b7529faabfe41991161a096523741e97cc99a62694b360f registry foundation
+package sit.gobject 0.1.4 sha256:95cb7ac03143a6966cbafae1f044bc50ad37a353531ebdb87f148025a46d046e registry foundation
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib
+edge sit.peas sit.gio
+edge sit.peas sit.glib
+edge sit.peas sit.gobject

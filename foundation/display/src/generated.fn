@@ -4,6 +4,7 @@ import sit.cairo
 import sit.gio
 import sit.glib
 import sit.gobject
+import std.collections
 
 // The FlipX flag of AnchorHints.
 fn AnchorHintsFlipX() u32 {
@@ -2306,6 +2307,15 @@ contract IsDevice extends gobject.IsObject {
         }
     }
 
+    // Retrieves the names of the layouts of the keyboard.
+    fn GetLayoutNames(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDeviceGetLayoutNames(self.Pointer())
+            return glib.TextListFromFull(raw)
+        }
+    }
+
     // Retrieves the current modifier state of the keyboard.
     fn GetModifierState(self) u32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2528,7 +2538,7 @@ fn DeviceType() usize {
 }
 
 // An interface for tablet pad devices.
-contract IsDevicePad extends gobject.IsObject {
+contract IsDevicePad extends gobject.IsObject, IsDevice {
 
     // Returns the group the given @feature and @idx belong to.
     fn GetFeatureGroup(self, feature DevicePadFeature, featureIdx i32) i32 {
@@ -4170,7 +4180,7 @@ fn DragOperationType() usize {
 }
 
 // A surface that is used during DND.
-contract IsDragSurface extends gobject.IsObject {
+contract IsDragSurface extends gobject.IsObject, IsSurface {
 
     // Present @drag_surface.
     fn Present(self, width i32, height i32) bool {
@@ -7615,7 +7625,7 @@ fn PaintableFlagsStaticContents() u32 {
 }
 
 // A surface that is attached to another surface.
-contract IsPopup extends gobject.IsObject {
+contract IsPopup extends gobject.IsObject, IsSurface {
 
     // Returns whether this popup is set to hide on outside clicks.
     fn GetAutohide(self) bool {
@@ -9371,7 +9381,7 @@ fn TitlebarGestureFrom(value i32) TitlebarGesture {
 }
 
 // A freestanding toplevel surface.
-contract IsToplevel extends gobject.IsObject {
+contract IsToplevel extends gobject.IsObject, IsSurface {
 
     // Begins an interactive move operation.
     fn BeginMove(
@@ -10309,6 +10319,22 @@ fn ColorStateGetSrgbLinear() ColorState {
     unsafe {
         const raw = nativeSitColorStateGetSrgbLinear()
         return ColorStateFrom(raw, true)
+    }
+}
+
+// Creates a new `SitContentFormats` from an array of mime types.
+fn NewContentFormats(mimeTypes [String]) ContentFormats {
+    const mimeTypesCount = u32.From(len(mimeTypes)) else {
+        panic("too many items in mimeTypes")
+    }
+    const mimeTypesList = glib.NewCTextList(mimeTypes)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitContentFormatsNew(
+            mimeTypesList.Pointer(),
+            mimeTypesCount
+        )
+        return ContentFormatsFrom(raw, true)
     }
 }
 
@@ -11321,6 +11347,10 @@ extern c fn nativeSitDeviceGetDisplay(p0 *void) *void as sit_device_get_display
 extern c fn nativeSitDeviceGetHasCursor(
     p0 *void
 ) i32 as sit_device_get_has_cursor
+
+extern c fn nativeSitDeviceGetLayoutNames(
+    p0 *void
+) **u8 as sit_device_get_layout_names
 
 extern c fn nativeSitDeviceGetModifierState(
     p0 *void
@@ -12814,6 +12844,11 @@ extern c fn nativeSitColorStateGetSrgb() *void as sit_color_state_get_srgb
 
 extern c fn nativeSitColorStateGetSrgbLinear(
 ) *void as sit_color_state_get_srgb_linear
+
+extern c fn nativeSitContentFormatsNew(
+    p0 **u8,
+    p1 u32
+) *void as sit_content_formats_new
 
 extern c fn nativeSitContentFormatsNewForGtype(
     p0 usize

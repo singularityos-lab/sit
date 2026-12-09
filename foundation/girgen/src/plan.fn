@@ -55,9 +55,21 @@ fn roles(world universe, item callable) texts.List {
             markRole(&out, entry.closure + offset(item), "data")
             markRole(&out, entry.destroy + offset(item), "destroy")
         }
+        if countedInput(item, entry) {
+            markRole(&out, entry.length + offset(item), "length")
+        }
         index += 1
     }
     out
+}
+
+fn countedInput(item callable, entry param) bool {
+    if !entry.array || entry.length < 0 || entry.direction != "in" {
+        return false
+    }
+    const position = entry.length + offset(item)
+    if position >= item.params.Len() return false
+    paramAt(item, position).direction == "in"
 }
 
 fn markRole(&out texts.List, index i32, role String) void {
@@ -96,6 +108,9 @@ fn planCallable(
     if item.throws && target.outs.Len() > 0 {
         fail(&target, "out values of a call that throws")
     }
+    if isTextListResult(item.result) && target.outs.Len() > 0 {
+        fail(&target, "out values next to a text list result")
+    }
     if !supportedResult(world, item) {
         fail(&target, "result " + item.result.typeName)
     }
@@ -121,12 +136,12 @@ fn planParam(
         target.arguments.Set(0, "self.Pointer()")
         return
     }
-    if role == "data" {
-        target.externParams.Append(slot + " *void")
+    if role != "" {
+        target.externParams.Append(slot + " " + roleType(world, entry, role))
         return
     }
-    if role == "destroy" {
-        target.externParams.Append(slot + " extern c fn(*void) void")
+    if countedInput(item, entry) {
+        planCounted(&target, world, home, item, entry, index)
         return
     }
     if entry.direction == "out" && outSupported(world, entry) {
@@ -263,6 +278,7 @@ fn planRecord(
 
 fn supportedResult(world universe, item callable) bool {
     if supportedValue(world, item.result) return true
+    if isTextListResult(item.result) return true
     recordResult(world, item.result)
 }
 
@@ -303,4 +319,73 @@ fn textPrelude(
     }
     "const " + name + "Text = " + helper(world, home, "GLib", function) +
         "(" + name + ")"
+}
+
+fn roleType(world universe, entry param, role String) String {
+    if role == "data" return "*void"
+    if role == "destroy" return "extern c fn(*void) void"
+    abiType(world, entry)
+}
+
+fn planCounted(
+    &target plan,
+    world universe,
+    home String,
+    item callable,
+    entry param,
+    index i32
+) void {
+    const element = countedElement(world, home, entry)
+    if element == "" || entry.transfer != "none" {
+        fail(&target, "array of " + entry.typeName)
+        return
+    }
+    const name = parameterName(world, entry.name)
+    const position = entry.length + offset(item)
+    const width = abiType(world, paramAt(item, position))
+    const count = name + "Count"
+    target.apiParams.Append(name + " [" + element + "]")
+    countLength(&target, count, width, name)
+    const shared = target.arguments.At(position)
+    if shared == "" {
+        target.arguments.Set(position, text.Copy(count))
+    } else {
+        target.prelude.Append("if " + count + " != " + shared + " {")
+        target.prelude.Append("    panic(\"the arrays differ in length\")")
+        target.prelude.Append("}")
+    }
+    if isText(entry) {
+        const list = helper(world, home, "GLib", "NewCTextList")
+        target.externParams.Append(externName(index) + " **u8")
+        target.prelude.Append(
+            "const " + name + "List = " + list + "(" + name + ")"
+        )
+        target.arguments.Set(index, name + "List.Pointer()")
+        return
+    }
+    target.externParams.Append(externName(index) + " *const " + element)
+    target.arguments.Set(index, name + ".pointer")
+}
+
+fn countedElement(world universe, home String, entry param) String {
+    if isText(entry) return "String"
+    if entry.typeName == "gboolean" return ""
+    const scalar = scalarType(entry.typeName)
+    if scalar != "" return scalar
+    if isValueRecord(world, entry.typeName) {
+        return reference(world, home, entry.typeName)
+    }
+    ""
+}
+
+fn countLength(&target plan, count String, width String, name String) void {
+    if width == "usize" {
+        target.prelude.Append("const " + count + " = len(" + name + ")")
+        return
+    }
+    target.prelude.Append(
+        "const " + count + " = " + width + ".From(len(" + name + ")) else {"
+    )
+    target.prelude.Append("    panic(\"too many items in " + name + "\")")
+    target.prelude.Append("}")
 }

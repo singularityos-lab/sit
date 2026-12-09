@@ -7,6 +7,7 @@ import sit.glib
 import sit.gobject
 import sit.pango
 import sit.render
+import std.collections
 
 // Communicates with platform-specific assistive technologies API.
 contract IsATContext extends gobject.IsObject {
@@ -131,6 +132,24 @@ IsShortcutManager {
         }
     }
 
+    // Returns the names of the artists which are displayed in the credits page.
+    fn GetArtists(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitAboutDialogGetArtists(self.Pointer())
+            return glib.TextListFromPointer(raw)
+        }
+    }
+
+    // Returns the names of the authors which are displayed in the credits page.
+    fn GetAuthors(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitAboutDialogGetAuthors(self.Pointer())
+            return glib.TextListFromPointer(raw)
+        }
+    }
+
     // Returns the comments string.
     fn GetComments(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -146,6 +165,16 @@ IsShortcutManager {
         unsafe {
             const raw = nativeSitAboutDialogGetCopyright(self.Pointer())
             return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Returns the name of the documenters which are displayed in the credits
+    // page.
+    fn GetDocumenters(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitAboutDialogGetDocumenters(self.Pointer())
+            return glib.TextListFromPointer(raw)
         }
     }
 
@@ -922,7 +951,7 @@ fn AccessibleHyperlinkType() usize {
 }
 
 // An interface for accessible objects containing links.
-contract IsAccessibleHypertext extends gobject.IsObject {
+contract IsAccessibleHypertext extends gobject.IsObject, IsAccessible {
 }
 
 // Holds one reference to a native AccessibleHypertext.
@@ -1146,7 +1175,7 @@ fn accessiblePropertyFrom4(value i32) AccessibleProperty {
 }
 
 // An interface for accessible objects containing a numeric value.
-contract IsAccessibleRange extends gobject.IsObject {
+contract IsAccessibleRange extends gobject.IsObject, IsAccessible {
 }
 
 // Holds one reference to a native AccessibleRange.
@@ -1820,7 +1849,7 @@ fn accessibleStateFrom2(value i32) AccessibleState {
 }
 
 // An interface for accessible objects containing formatted text.
-contract IsAccessibleText extends gobject.IsObject {
+contract IsAccessibleText extends gobject.IsObject, IsAccessible {
 
     // Updates the position of the caret.
     fn UpdateCaretPosition(self) void {
@@ -2136,7 +2165,7 @@ fn ActionBarType() usize {
 }
 
 // Provides a way to associate widgets with actions.
-contract IsActionable extends gobject.IsObject {
+contract IsActionable extends gobject.IsObject, IsWidget {
 
     // Gets the action name for @actionable.
     fn GetActionName(self) String {
@@ -2589,6 +2618,15 @@ contract IsAlertDialog extends gobject.IsObject {
         }
     }
 
+    // Returns the button labels for the alert.
+    fn GetButtons(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitAlertDialogGetButtons(self.Pointer())
+            return glib.TextListFromPointer(raw)
+        }
+    }
+
     // Returns the index of the cancel button.
     fn GetCancelButton(self) i32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2874,7 +2912,7 @@ fn AlternativeTriggerType() usize {
 }
 
 // Matches an item when at least one of its filters matches.
-contract IsAnyFilter extends IsMultiFilter, IsBuildable {
+contract IsAnyFilter extends IsMultiFilter, gio.IsListModel, IsBuildable {
 }
 
 // Holds one reference to a native AnyFilter.
@@ -2945,6 +2983,37 @@ gio.IsActionMap {
         }
     }
 
+    // Gets the accelerators that are currently associated with the given
+    // action.
+    fn GetAccelsForAction(
+        self,
+        detailedActionName String
+    ) own collections.List<String> {
+        const detailedActionNameText = glib.NewCText(detailedActionName)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitApplicationGetAccelsForAction(
+                self.Pointer(),
+                detailedActionNameText.Pointer()
+            )
+            return glib.TextListFromFull(raw)
+        }
+    }
+
+    // Returns the list of actions (possibly empty) that the accelerator maps
+    // to.
+    fn GetActionsForAccel(self, accel String) own collections.List<String> {
+        const accelText = glib.NewCText(accel)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitApplicationGetActionsForAccel(
+                self.Pointer(),
+                accelText.Pointer()
+            )
+            return glib.TextListFromFull(raw)
+        }
+    }
+
     // Gets the “active” window for the application.
     fn GetActiveWindow(self) Option<Window> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2998,6 +3067,17 @@ gio.IsActionMap {
                 reasonText.Pointer()
             )
             return raw
+        }
+    }
+
+    // Lists the detailed action names which have associated accelerators.
+    fn ListActionDescriptions(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitApplicationListActionDescriptions(
+                self.Pointer()
+            )
+            return glib.TextListFromFull(raw)
         }
     }
 
@@ -6913,6 +6993,15 @@ IsScrollable {
         }
     }
 
+    // Gets the list of columns in this column view.
+    fn GetColumns(self) gio.ListModel {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColumnViewGetColumns(self.Pointer())
+            return gio.ListModelFrom(raw, false)
+        }
+    }
+
     // Returns whether rows can be selected by dragging with the mouse.
     fn GetEnableRubberband(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -9498,6 +9587,15 @@ contract IsDropDown extends IsWidget, IsAccessible, IsBuildable {
         }
     }
 
+    // Gets the model that provides the displayed items.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDropDownGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
     // Returns the match mode that the search filter is using.
     fn GetSearchMatchMode(self) StringFilterMatchMode {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -9611,6 +9709,22 @@ contract IsDropDown extends IsWidget, IsAccessible, IsBuildable {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitDropDownSetListFactory(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets the `GListModel` to use.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDropDownSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the `GListModel` to use.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDropDownSetModel(self.Pointer(), null<*void>())
         }
     }
 
@@ -9774,6 +9888,19 @@ contract IsDropTarget extends IsEventController {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitDropTargetSetActions(self.Pointer(), actions)
+        }
+    }
+
+    // Sets the supported `GType`s for this drop target.
+    fn SetGtypes(self, types [usize]) void {
+        const typesCount = len(types)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDropTargetSetGtypes(
+                self.Pointer(),
+                types.pointer,
+                typesCount
+            )
         }
     }
 
@@ -10086,7 +10213,7 @@ fn DropTargetAsyncType() usize {
 }
 
 // Interface for single-line text editing widgets.
-contract IsEditable extends gobject.IsObject {
+contract IsEditable extends gobject.IsObject, IsWidget {
 
     // Retrieves the accessible platform state from the editable delegate.
     fn DelegateGetAccessiblePlatformState(
@@ -12669,7 +12796,7 @@ fn EventSequenceStateFrom(value i32) EventSequenceState {
 }
 
 // Matches an item when each of its filters matches.
-contract IsEveryFilter extends IsMultiFilter, IsBuildable {
+contract IsEveryFilter extends IsMultiFilter, gio.IsListModel, IsBuildable {
 }
 
 // Holds one reference to a native EveryFilter.
@@ -13259,6 +13386,16 @@ contract IsFileDialog extends gobject.IsObject {
         }
     }
 
+    // Gets the filters that will be offered to the user in the file chooser
+    // dialog.
+    fn GetFilters(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFileDialogGetFilters(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
     // Gets the file that will be initially selected in the file chooser dialog.
     fn GetInitialFile(self) Option<gio.File> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -13385,6 +13522,26 @@ contract IsFileDialog extends gobject.IsObject {
                 callback3Native.Function,
                 callback3Native.Data
             )
+        }
+    }
+
+    // Finishes the [method@Sit.FileDialog.open] call.
+    fn OpenMultipleFinish(
+        self,
+        resultValue gio.IsAsyncResult
+    ) Result<gio.ListModel, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitFileDialogOpenMultipleFinish(
+                self.Pointer(),
+                resultValue.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(gio.ListModelFrom(raw, true))
         }
     }
 
@@ -13616,6 +13773,26 @@ contract IsFileDialog extends gobject.IsObject {
         }
     }
 
+    // Finishes the [method@Sit.FileDialog.select_multiple_folders] call.
+    fn SelectMultipleFoldersFinish(
+        self,
+        resultValue gio.IsAsyncResult
+    ) Result<gio.ListModel, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitFileDialogSelectMultipleFoldersFinish(
+                self.Pointer(),
+                resultValue.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(gio.ListModelFrom(raw, true))
+        }
+    }
+
     // Sets the label shown on the file chooser's accept button.
     fn SetAcceptLabel(self, acceptLabel String) void {
         const acceptLabelText = glib.NewCTextOrNull(acceptLabel)
@@ -13646,6 +13823,24 @@ contract IsFileDialog extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitFileDialogSetDefaultFilter(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Sets the filters that will be offered to the user in the file chooser
+    // dialog.
+    fn SetFilters(self, filters gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFileDialogSetFilters(self.Pointer(), filters.Pointer())
+        }
+    }
+
+    // Sets the filters that will be offered to the user in the file chooser
+    // dialog.
+    fn UnsetFilters(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFileDialogSetFilters(self.Pointer(), null<*void>())
         }
     }
 
@@ -13821,6 +14016,16 @@ contract IsFileFilter extends IsFilter, IsBuildable {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitFileFilterAddSuffix(self.Pointer(), suffixText.Pointer())
+        }
+    }
+
+    // Gets the attributes that need to be filled in for the `GFileInfo` passed
+    // to this filter.
+    fn GetAttributes(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFileFilterGetAttributes(self.Pointer())
+            return glib.TextListFromPointer(raw)
         }
     }
 
@@ -14271,7 +14476,10 @@ fn FilterChangeFrom(value i32) FilterChange {
 }
 
 // A list model that filters the elements of another model.
-contract IsFilterListModel extends gobject.IsObject, IsSectionModel {
+contract IsFilterListModel extends
+gobject.IsObject,
+gio.IsListModel,
+IsSectionModel {
 
     // Gets the `SitFilter` currently set on @self.
     fn GetFilter(self) Option<Filter> {
@@ -14288,6 +14496,15 @@ contract IsFilterListModel extends gobject.IsObject, IsSectionModel {
         unsafe {
             const raw = nativeSitFilterListModelGetIncremental(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Gets the model currently filtered or null if none.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFilterListModelGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
         }
     }
 
@@ -14333,6 +14550,22 @@ contract IsFilterListModel extends gobject.IsObject, IsSectionModel {
                 self.Pointer(),
                 glib.FromBool(incremental)
             )
+        }
+    }
+
+    // Sets the model to be filtered.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFilterListModelSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model to be filtered.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFilterListModelSetModel(self.Pointer(), null<*void>())
         }
     }
 
@@ -14715,7 +14948,47 @@ fn FixedLayoutChildType() usize {
 }
 
 // A list model that concatenates other list models.
-contract IsFlattenListModel extends gobject.IsObject, IsSectionModel {
+contract IsFlattenListModel extends
+gobject.IsObject,
+gio.IsListModel,
+IsSectionModel {
+
+    // Gets the model set via sit_flatten_list_model_set_model().
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFlattenListModelGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
+    // Returns the model containing the item at the given position.
+    fn GetModelForItem(self, position u32) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFlattenListModelGetModelForItem(
+                self.Pointer(),
+                position
+            )
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
+    // Sets a new model to be flattened.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFlattenListModelSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets a new model to be flattened.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFlattenListModelSetModel(self.Pointer(), null<*void>())
+        }
+    }
 }
 
 // Holds one reference to a native FlattenListModel.
@@ -19508,6 +19781,33 @@ contract IsIconTheme extends gobject.IsObject {
         unsafe {
             const raw = nativeSitIconThemeGetDisplay(self.Pointer())
             return display.DisplayFromOptional(raw, false)
+        }
+    }
+
+    // Lists the names of icons in the current icon theme.
+    fn GetIconNames(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitIconThemeGetIconNames(self.Pointer())
+            return glib.TextListFromFull(raw)
+        }
+    }
+
+    // Gets the current resource path.
+    fn GetResourcePath(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitIconThemeGetResourcePath(self.Pointer())
+            return glib.TextListFromFull(raw)
+        }
+    }
+
+    // Gets the current search path.
+    fn GetSearchPath(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitIconThemeGetSearchPath(self.Pointer())
+            return glib.TextListFromFull(raw)
         }
     }
 
@@ -24693,7 +24993,7 @@ fn movementStepFrom2(value i32) MovementStep {
 }
 
 // Base class for filters that combine multiple filters.
-contract IsMultiFilter extends IsFilter, IsBuildable {
+contract IsMultiFilter extends IsFilter, gio.IsListModel, IsBuildable {
 
     // Adds a filter.
     fn Append(self, filter IsFilter) void {
@@ -24772,8 +25072,34 @@ fn MultiFilterType() usize {
 // A selection model that allows selecting multiple elements.
 contract IsMultiSelection extends
 gobject.IsObject,
+gio.IsListModel,
 IsSectionModel,
 IsSelectionModel {
+
+    // Returns the underlying model of @self.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMultiSelectionGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMultiSelectionSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMultiSelectionSetModel(self.Pointer(), null<*void>())
+        }
+    }
 }
 
 // Holds one reference to a native MultiSelection.
@@ -24831,7 +25157,7 @@ fn MultiSelectionType() usize {
 }
 
 // Combines multiple sorters by trying them in turn.
-contract IsMultiSorter extends IsSorter, IsBuildable {
+contract IsMultiSorter extends IsSorter, gio.IsListModel, IsBuildable {
 
     // Add @sorter to @self to use for sorting at the end.
     fn Append(self, sorter IsSorter) void {
@@ -24976,7 +25302,7 @@ fn NamedActionType() usize {
 }
 
 // An interface for widgets that have their own [class@Sit.Surface].
-contract IsNative extends gobject.IsObject {
+contract IsNative extends gobject.IsObject, IsWidget {
 
     // Returns the renderer that is used for this `SitNative`.
     fn GetRenderer(self) Option<render.Renderer> {
@@ -25351,8 +25677,34 @@ fn NeverTriggerType() usize {
 // A selection model that does not allow selecting anything.
 contract IsNoSelection extends
 gobject.IsObject,
+gio.IsListModel,
 IsSectionModel,
 IsSelectionModel {
+
+    // Gets the model that @self is wrapping.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitNoSelectionGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitNoSelectionSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitNoSelectionSetModel(self.Pointer(), null<*void>())
+        }
+    }
 }
 
 // Holds one reference to a native NoSelection.
@@ -25534,6 +25886,15 @@ contract IsNotebook extends IsWidget, IsAccessible, IsBuildable {
                 child.Pointer()
             )
             return NotebookPageFrom(raw, false)
+        }
+    }
+
+    // Returns a `GListModel` that contains the pages of the notebook.
+    fn GetPages(self) gio.ListModel {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitNotebookGetPages(self.Pointer())
+            return gio.ListModelFrom(raw, true)
         }
     }
 
@@ -31389,6 +31750,21 @@ contract IsPrintSettings extends gobject.IsObject {
         }
     }
 
+    // Sets the value of %SIT_PRINT_SETTINGS_PAGE_RANGES.
+    fn SetPageRanges(self, pageRanges [PageRange]) void {
+        const pageRangesCount = i32.From(len(pageRanges)) else {
+            panic("too many items in pageRanges")
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPrintSettingsSetPageRanges(
+                self.Pointer(),
+                pageRanges.pointer,
+                pageRangesCount
+            )
+        }
+    }
+
     // Sets the value of %SIT_PRINT_SETTINGS_PAGE_SET.
     fn SetPageSet(self, pageSet PageSet) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -33672,7 +34048,7 @@ fn revealerTransitionTypeFrom3(value i32) RevealerTransitionType {
 }
 
 // An interface for widgets that can act as the root of a widget hierarchy.
-contract IsRoot extends gobject.IsObject {
+contract IsRoot extends gobject.IsObject, IsNative, IsWidget {
 
     // Returns the display that this `SitRoot` is on.
     fn RootGetDisplay(self) display.Display {
@@ -35769,7 +36145,7 @@ fn SearchEntryType() usize {
 }
 
 // An interface that adds support for sections to list models.
-contract IsSectionModel extends gobject.IsObject {
+contract IsSectionModel extends gobject.IsObject, gio.IsListModel {
 
     // Query the section that covers the given position.
     fn GetSection(self, position u32) SectionModelGetSectionResult {
@@ -35913,7 +36289,7 @@ fn SelectionModeFrom(value i32) SelectionMode {
 }
 
 // An interface that adds support for selection to list models.
-contract IsSelectionModel extends gobject.IsObject {
+contract IsSelectionModel extends gobject.IsObject, gio.IsListModel {
 
     // Gets the set containing all currently selected items in the model.
     fn GetSelection(self) Bitset {
@@ -36462,7 +36838,10 @@ fn ShortcutActionFlagsExclusive() u32 {
 }
 
 // Manages keyboard shortcuts and their activation.
-contract IsShortcutController extends IsEventController, IsBuildable {
+contract IsShortcutController extends
+IsEventController,
+gio.IsListModel,
+IsBuildable {
 
     // Adds @shortcut to the list of shortcuts handled by @self.
     fn AddShortcut(self, shortcut IsShortcut) void {
@@ -37089,6 +37468,7 @@ fn SignalListItemFactoryType() usize {
 // A selection model that allows selecting a single item.
 contract IsSingleSelection extends
 gobject.IsObject,
+gio.IsListModel,
 IsSectionModel,
 IsSelectionModel {
 
@@ -37109,6 +37489,15 @@ IsSelectionModel {
         unsafe {
             const raw = nativeSitSingleSelectionGetCanUnselect(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Gets the model that @self is wrapping.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSingleSelectionGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
         }
     }
 
@@ -37150,6 +37539,22 @@ IsSelectionModel {
                 self.Pointer(),
                 glib.FromBool(canUnselect)
             )
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSingleSelectionSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model that @self should wrap.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSingleSelectionSetModel(self.Pointer(), null<*void>())
         }
     }
 
@@ -37369,7 +37774,19 @@ fn SizeRequestModeFrom(value i32) SizeRequestMode {
 }
 
 // A list model that presents a slice of another model.
-contract IsSliceListModel extends gobject.IsObject, IsSectionModel {
+contract IsSliceListModel extends
+gobject.IsObject,
+gio.IsListModel,
+IsSectionModel {
+
+    // Gets the model that is currently being used or null if none.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSliceListModelGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
+        }
+    }
 
     // Gets the offset set via sit_slice_list_model_set_offset().
     fn GetOffset(self) u32 {
@@ -37386,6 +37803,22 @@ contract IsSliceListModel extends gobject.IsObject, IsSectionModel {
         unsafe {
             const raw = nativeSitSliceListModelGetSize(self.Pointer())
             return raw
+        }
+    }
+
+    // Sets the model to show a slice of.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSliceListModelSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model to show a slice of.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSliceListModelSetModel(self.Pointer(), null<*void>())
         }
     }
 
@@ -37461,7 +37894,10 @@ fn SliceListModelType() usize {
 }
 
 // A list model that sorts the elements of another model.
-contract IsSortListModel extends gobject.IsObject, IsSectionModel {
+contract IsSortListModel extends
+gobject.IsObject,
+gio.IsListModel,
+IsSectionModel {
 
     // Returns whether incremental sorting is enabled.
     fn GetIncremental(self) bool {
@@ -37469,6 +37905,15 @@ contract IsSortListModel extends gobject.IsObject, IsSectionModel {
         unsafe {
             const raw = nativeSitSortListModelGetIncremental(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Gets the model currently sorted or null if none.
+    fn GetModel(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSortListModelGetModel(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
         }
     }
 
@@ -37508,6 +37953,22 @@ contract IsSortListModel extends gobject.IsObject, IsSectionModel {
                 self.Pointer(),
                 glib.FromBool(incremental)
             )
+        }
+    }
+
+    // Sets the model to be sorted.
+    fn SetModel(self, model gio.IsListModel) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSortListModelSetModel(self.Pointer(), model.Pointer())
+        }
+    }
+
+    // Sets the model to be sorted.
+    fn UnsetModel(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSortListModelSetModel(self.Pointer(), null<*void>())
         }
     }
 
@@ -39493,7 +39954,7 @@ fn StringFilterMatchModeFrom(value i32) StringFilterMatchMode {
 }
 
 // A list model that wraps an array of strings.
-contract IsStringList extends gobject.IsObject, IsBuildable {
+contract IsStringList extends gobject.IsObject, gio.IsListModel, IsBuildable {
 
     // Appends @string to @self.
     fn Append(self, string String) void {
@@ -43401,7 +43862,7 @@ fn TreeExpanderType() usize {
 }
 
 // A list model that can create child models on demand.
-contract IsTreeListModel extends gobject.IsObject {
+contract IsTreeListModel extends gobject.IsObject, gio.IsListModel {
 
     // Gets whether the model is set to automatically expand new rows that get
     // added.
@@ -43423,6 +43884,15 @@ contract IsTreeListModel extends gobject.IsObject {
                 position
             )
             return TreeListRowFromOptional(raw, true)
+        }
+    }
+
+    // Gets the root model that @self was created with.
+    fn GetModel(self) gio.ListModel {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTreeListModelGetModel(self.Pointer())
+            return gio.ListModelFrom(raw, false)
         }
     }
 
@@ -43523,6 +43993,15 @@ contract IsTreeListRow extends gobject.IsObject {
                 position
             )
             return TreeListRowFromOptional(raw, true)
+        }
+    }
+
+    // If the row is expanded, gets the model holding the children of @self.
+    fn GetChildren(self) Option<gio.ListModel> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTreeListRowGetChildren(self.Pointer())
+            return gio.ListModelFromOptional(raw, false)
         }
     }
 
@@ -44505,6 +44984,15 @@ IsBuildable {
         }
     }
 
+    // Returns the list of style classes applied to the widget.
+    fn GetCssClasses(self) own collections.List<String> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitWidgetGetCssClasses(self.Pointer())
+            return glib.TextListFromFull(raw)
+        }
+    }
+
     // Returns the CSS name of the widget.
     fn GetCssName(self) String {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -45157,6 +45645,24 @@ IsBuildable {
                 glib.FromBool(groupCycling)
             )
             return raw != 0
+        }
+    }
+
+    // Returns a list model to track the children of the widget.
+    fn ObserveChildren(self) gio.ListModel {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitWidgetObserveChildren(self.Pointer())
+            return gio.ListModelFrom(raw, true)
+        }
+    }
+
+    // Returns a list model to track the event controllers of the widget.
+    fn ObserveControllers(self) gio.ListModel {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitWidgetObserveControllers(self.Pointer())
+            return gio.ListModelFrom(raw, true)
         }
     }
 
@@ -47813,6 +48319,18 @@ fn NewDropControllerMotion() DropControllerMotion {
     }
 }
 
+// Creates a new `SitDropDown`.
+fn NewDropDown(model gio.IsListModel, expression IsExpression) DropDown {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitDropDownNew(
+            gobject.Ref(model.Pointer()),
+            RetainExpression(expression.Pointer())
+        )
+        return DropDownFrom(raw, false)
+    }
+}
+
 // Creates a new `SitDropDown` that is populated with the strings.
 fn NewDropDownFromStrings(strings [String]) DropDown {
     const stringsList = glib.NewCTextList(strings)
@@ -47998,6 +48516,19 @@ fn NewFileLauncher(file gio.IsFile) FileLauncher {
     }
 }
 
+// Creates a new `SitFilterListModel` that will filter @model using the given
+// @filter.
+fn NewFilterListModel(model gio.IsListModel, filter IsFilter) FilterListModel {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitFilterListModelNew(
+            gobject.Ref(model.Pointer()),
+            gobject.Ref(filter.Pointer())
+        )
+        return FilterListModelFrom(raw, true)
+    }
+}
+
 // Creates a new `SitFixed`.
 fn NewFixed() Fixed {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -48013,6 +48544,15 @@ fn NewFixedLayout() FixedLayout {
     unsafe {
         const raw = nativeSitFixedLayoutNew()
         return FixedLayoutFrom(raw, true)
+    }
+}
+
+// Creates a new `SitFlattenListModel` that flattens @list.
+fn NewFlattenListModel(model gio.IsListModel) FlattenListModel {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitFlattenListModelNew(gobject.Ref(model.Pointer()))
+        return FlattenListModelFrom(raw, true)
     }
 }
 
@@ -48537,6 +49077,15 @@ fn NewMnemonicTrigger(keyval u32) MnemonicTrigger {
     }
 }
 
+// Creates a new selection to handle @model.
+fn NewMultiSelection(model gio.IsListModel) MultiSelection {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitMultiSelectionNew(gobject.Ref(model.Pointer()))
+        return MultiSelectionFrom(raw, true)
+    }
+}
+
 // Creates a new multi sorter.
 fn NewMultiSorter() MultiSorter {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -48572,6 +49121,15 @@ fn NeverTriggerGet() NeverTrigger {
     unsafe {
         const raw = nativeSitNeverTriggerGet()
         return NeverTriggerFrom(raw, false)
+    }
+}
+
+// Creates a new selection to handle @model.
+fn NewNoSelection(model gio.IsListModel) NoSelection {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitNoSelectionNew(gobject.Ref(model.Pointer()))
+        return NoSelectionFrom(raw, true)
     }
 }
 
@@ -49142,6 +49700,16 @@ fn NewShortcutController() ShortcutController {
     }
 }
 
+// Creates a new shortcut controller that takes its shortcuts from the given
+// list model.
+fn NewShortcutControllerForModel(model gio.IsListModel) ShortcutController {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitShortcutControllerNewForModel(model.Pointer())
+        return ShortcutControllerFrom(raw, true)
+    }
+}
+
 // Tries to parse the given string into a trigger.
 fn NewShortcutTriggerParseString(string String) ShortcutTrigger {
     const stringText = glib.NewCText(string)
@@ -49172,12 +49740,50 @@ fn NewSignalListItemFactory() SignalListItemFactory {
     }
 }
 
+// Creates a new selection to handle @model.
+fn NewSingleSelection(model gio.IsListModel) SingleSelection {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSingleSelectionNew(gobject.Ref(model.Pointer()))
+        return SingleSelectionFrom(raw, true)
+    }
+}
+
 // Create a new `SitSizeGroup`.
 fn NewSizeGroup(mode SizeGroupMode) SizeGroup {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
     unsafe {
         const raw = nativeSitSizeGroupNew(SizeGroupModeValue(mode))
         return SizeGroupFrom(raw, true)
+    }
+}
+
+// Creates a new slice model.
+fn NewSliceListModel(
+    model gio.IsListModel,
+    offset u32,
+    size u32
+) SliceListModel {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSliceListModelNew(
+            gobject.Ref(model.Pointer()),
+            offset,
+            size
+        )
+        return SliceListModelFrom(raw, true)
+    }
+}
+
+// Creates a new sort list model that uses the @sorter to sort @model.
+fn NewSortListModel(model gio.IsListModel, sorter IsSorter) SortListModel {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitSortListModelNew(
+            gobject.Ref(model.Pointer()),
+            gobject.Ref(sorter.Pointer())
+        )
+        return SortListModelFrom(raw, true)
     }
 }
 
@@ -49624,6 +50230,15 @@ fn WindowGetDefaultIconName() String {
     unsafe {
         const raw = nativeSitWindowGetDefaultIconName()
         return glib.TextFromPointer(raw)
+    }
+}
+
+// Returns the list of all existing toplevel windows.
+fn WindowGetToplevels() gio.ListModel {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitWindowGetToplevels()
+        return gio.ListModelFrom(raw, false)
     }
 }
 
@@ -50690,6 +51305,14 @@ extern c fn nativeSitAboutDialogAddCreditSection(
     p2 **u8
 ) void as sit_about_dialog_add_credit_section
 
+extern c fn nativeSitAboutDialogGetArtists(
+    p0 *void
+) **const u8 as sit_about_dialog_get_artists
+
+extern c fn nativeSitAboutDialogGetAuthors(
+    p0 *void
+) **const u8 as sit_about_dialog_get_authors
+
 extern c fn nativeSitAboutDialogGetComments(
     p0 *void
 ) *const u8 as sit_about_dialog_get_comments
@@ -50697,6 +51320,10 @@ extern c fn nativeSitAboutDialogGetComments(
 extern c fn nativeSitAboutDialogGetCopyright(
     p0 *void
 ) *const u8 as sit_about_dialog_get_copyright
+
+extern c fn nativeSitAboutDialogGetDocumenters(
+    p0 *void
+) **const u8 as sit_about_dialog_get_documenters
 
 extern c fn nativeSitAboutDialogGetLicense(
     p0 *void
@@ -51074,6 +51701,10 @@ extern c fn nativeSitAlertDialogChooseFinish(
     error **void
 ) i32 as sit_alert_dialog_choose_finish
 
+extern c fn nativeSitAlertDialogGetButtons(
+    p0 *void
+) **const u8 as sit_alert_dialog_get_buttons
+
 extern c fn nativeSitAlertDialogGetCancelButton(
     p0 *void
 ) i32 as sit_alert_dialog_get_cancel_button
@@ -51149,6 +51780,16 @@ extern c fn nativeSitApplicationAddWindow(
     p1 *void
 ) void as sit_application_add_window
 
+extern c fn nativeSitApplicationGetAccelsForAction(
+    p0 *void,
+    p1 *const u8
+) **u8 as sit_application_get_accels_for_action
+
+extern c fn nativeSitApplicationGetActionsForAccel(
+    p0 *void,
+    p1 *const u8
+) **u8 as sit_application_get_actions_for_accel
+
 extern c fn nativeSitApplicationGetActiveWindow(
     p0 *void
 ) *void as sit_application_get_active_window
@@ -51173,6 +51814,10 @@ extern c fn nativeSitApplicationInhibit(
     p2 u32,
     p3 *const u8
 ) u32 as sit_application_inhibit
+
+extern c fn nativeSitApplicationListActionDescriptions(
+    p0 *void
+) **u8 as sit_application_list_action_descriptions
 
 extern c fn nativeSitApplicationRemoveWindow(
     p0 *void,
@@ -51960,6 +52605,10 @@ extern c fn nativeSitColumnViewAppendColumn(
     p1 *void
 ) void as sit_column_view_append_column
 
+extern c fn nativeSitColumnViewGetColumns(
+    p0 *void
+) *void as sit_column_view_get_columns
+
 extern c fn nativeSitColumnViewGetEnableRubberband(
     p0 *void
 ) i32 as sit_column_view_get_enable_rubberband
@@ -52445,6 +53094,8 @@ extern c fn nativeSitDropDownGetListFactory(
     p0 *void
 ) *void as sit_drop_down_get_list_factory
 
+extern c fn nativeSitDropDownGetModel(p0 *void) *void as sit_drop_down_get_model
+
 extern c fn nativeSitDropDownGetSearchMatchMode(
     p0 *void
 ) i32 as sit_drop_down_get_search_match_mode
@@ -52486,6 +53137,11 @@ extern c fn nativeSitDropDownSetListFactory(
     p1 *void
 ) void as sit_drop_down_set_list_factory
 
+extern c fn nativeSitDropDownSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_drop_down_set_model
+
 extern c fn nativeSitDropDownSetSearchMatchMode(
     p0 *void,
     p1 i32
@@ -52525,6 +53181,12 @@ extern c fn nativeSitDropTargetSetActions(
     p0 *void,
     p1 u32
 ) void as sit_drop_target_set_actions
+
+extern c fn nativeSitDropTargetSetGtypes(
+    p0 *void,
+    p1 *const usize,
+    p2 usize
+) void as sit_drop_target_set_gtypes
 
 extern c fn nativeSitDropTargetSetPreload(
     p0 *void,
@@ -53237,6 +53899,10 @@ extern c fn nativeSitFileDialogGetDefaultFilter(
     p0 *void
 ) *void as sit_file_dialog_get_default_filter
 
+extern c fn nativeSitFileDialogGetFilters(
+    p0 *void
+) *void as sit_file_dialog_get_filters
+
 extern c fn nativeSitFileDialogGetInitialFile(
     p0 *void
 ) *void as sit_file_dialog_get_initial_file
@@ -53278,6 +53944,12 @@ extern c fn nativeSitFileDialogOpenMultiple(
     p3 extern c fn(*void, *void, *void) void,
     p4 *void
 ) void as sit_file_dialog_open_multiple
+
+extern c fn nativeSitFileDialogOpenMultipleFinish(
+    p0 *void,
+    p1 *void,
+    error **void
+) *void as sit_file_dialog_open_multiple_finish
 
 extern c fn nativeSitFileDialogOpenMultipleTextFiles(
     p0 *void,
@@ -53339,6 +54011,12 @@ extern c fn nativeSitFileDialogSelectMultipleFolders(
     p4 *void
 ) void as sit_file_dialog_select_multiple_folders
 
+extern c fn nativeSitFileDialogSelectMultipleFoldersFinish(
+    p0 *void,
+    p1 *void,
+    error **void
+) *void as sit_file_dialog_select_multiple_folders_finish
+
 extern c fn nativeSitFileDialogSetAcceptLabel(
     p0 *void,
     p1 *const u8
@@ -53348,6 +54026,11 @@ extern c fn nativeSitFileDialogSetDefaultFilter(
     p0 *void,
     p1 *void
 ) void as sit_file_dialog_set_default_filter
+
+extern c fn nativeSitFileDialogSetFilters(
+    p0 *void,
+    p1 *void
+) void as sit_file_dialog_set_filters
 
 extern c fn nativeSitFileDialogSetInitialFile(
     p0 *void,
@@ -53399,6 +54082,10 @@ extern c fn nativeSitFileFilterAddSuffix(
     p0 *void,
     p1 *const u8
 ) void as sit_file_filter_add_suffix
+
+extern c fn nativeSitFileFilterGetAttributes(
+    p0 *void
+) **const u8 as sit_file_filter_get_attributes
 
 extern c fn nativeSitFileFilterGetName(
     p0 *void
@@ -53486,6 +54173,10 @@ extern c fn nativeSitFilterListModelGetIncremental(
     p0 *void
 ) i32 as sit_filter_list_model_get_incremental
 
+extern c fn nativeSitFilterListModelGetModel(
+    p0 *void
+) *void as sit_filter_list_model_get_model
+
 extern c fn nativeSitFilterListModelGetPending(
     p0 *void
 ) u32 as sit_filter_list_model_get_pending
@@ -53503,6 +54194,11 @@ extern c fn nativeSitFilterListModelSetIncremental(
     p0 *void,
     p1 i32
 ) void as sit_filter_list_model_set_incremental
+
+extern c fn nativeSitFilterListModelSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_filter_list_model_set_model
 
 extern c fn nativeSitFilterListModelSetWatchItems(
     p0 *void,
@@ -53561,6 +54257,20 @@ extern c fn nativeSitFixedLayoutChildSetTransform(
 
 extern c fn nativeTypeOfFixedLayoutChild(
 ) usize as sit_fixed_layout_child_get_type
+
+extern c fn nativeSitFlattenListModelGetModel(
+    p0 *void
+) *void as sit_flatten_list_model_get_model
+
+extern c fn nativeSitFlattenListModelGetModelForItem(
+    p0 *void,
+    p1 u32
+) *void as sit_flatten_list_model_get_model_for_item
+
+extern c fn nativeSitFlattenListModelSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_flatten_list_model_set_model
 
 extern c fn nativeTypeOfFlattenListModel(
 ) usize as sit_flatten_list_model_get_type
@@ -54539,6 +55249,18 @@ extern c fn nativeSitIconThemeAddSearchPath(
 extern c fn nativeSitIconThemeGetDisplay(
     p0 *void
 ) *void as sit_icon_theme_get_display
+
+extern c fn nativeSitIconThemeGetIconNames(
+    p0 *void
+) **u8 as sit_icon_theme_get_icon_names
+
+extern c fn nativeSitIconThemeGetResourcePath(
+    p0 *void
+) **u8 as sit_icon_theme_get_resource_path
+
+extern c fn nativeSitIconThemeGetSearchPath(
+    p0 *void
+) **u8 as sit_icon_theme_get_search_path
 
 extern c fn nativeSitIconThemeGetThemeName(
     p0 *void
@@ -55734,6 +56456,15 @@ extern c fn nativeSitMultiFilterRemove(
 
 extern c fn nativeTypeOfMultiFilter() usize as sit_multi_filter_get_type
 
+extern c fn nativeSitMultiSelectionGetModel(
+    p0 *void
+) *void as sit_multi_selection_get_model
+
+extern c fn nativeSitMultiSelectionSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_multi_selection_set_model
+
 extern c fn nativeTypeOfMultiSelection() usize as sit_multi_selection_get_type
 
 extern c fn nativeSitMultiSorterAppend(
@@ -55815,6 +56546,15 @@ extern c fn nativeTypeOfNativeDialog() usize as sit_native_dialog_get_type
 
 extern c fn nativeTypeOfNeverTrigger() usize as sit_never_trigger_get_type
 
+extern c fn nativeSitNoSelectionGetModel(
+    p0 *void
+) *void as sit_no_selection_get_model
+
+extern c fn nativeSitNoSelectionSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_no_selection_set_model
+
 extern c fn nativeTypeOfNoSelection() usize as sit_no_selection_get_type
 
 extern c fn nativeSitNotebookAppendPage(
@@ -55869,6 +56609,8 @@ extern c fn nativeSitNotebookGetPage(
     p0 *void,
     p1 *void
 ) *void as sit_notebook_get_page
+
+extern c fn nativeSitNotebookGetPages(p0 *void) *void as sit_notebook_get_pages
 
 extern c fn nativeSitNotebookGetScrollable(
     p0 *void
@@ -57180,6 +57922,12 @@ extern c fn nativeSitPrintSettingsSetOutputBin(
     p1 *const u8
 ) void as sit_print_settings_set_output_bin
 
+extern c fn nativeSitPrintSettingsSetPageRanges(
+    p0 *void,
+    p1 *const PageRange,
+    p2 i32
+) void as sit_print_settings_set_page_ranges
+
 extern c fn nativeSitPrintSettingsSetPageSet(
     p0 *void,
     p1 i32
@@ -58338,6 +59086,10 @@ extern c fn nativeSitSingleSelectionGetCanUnselect(
     p0 *void
 ) i32 as sit_single_selection_get_can_unselect
 
+extern c fn nativeSitSingleSelectionGetModel(
+    p0 *void
+) *void as sit_single_selection_get_model
+
 extern c fn nativeSitSingleSelectionGetSelected(
     p0 *void
 ) u32 as sit_single_selection_get_selected
@@ -58355,6 +59107,11 @@ extern c fn nativeSitSingleSelectionSetCanUnselect(
     p0 *void,
     p1 i32
 ) void as sit_single_selection_set_can_unselect
+
+extern c fn nativeSitSingleSelectionSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_single_selection_set_model
 
 extern c fn nativeSitSingleSelectionSetSelected(
     p0 *void,
@@ -58382,6 +59139,10 @@ extern c fn nativeSitSizeGroupSetMode(
 
 extern c fn nativeTypeOfSizeGroup() usize as sit_size_group_get_type
 
+extern c fn nativeSitSliceListModelGetModel(
+    p0 *void
+) *void as sit_slice_list_model_get_model
+
 extern c fn nativeSitSliceListModelGetOffset(
     p0 *void
 ) u32 as sit_slice_list_model_get_offset
@@ -58389,6 +59150,11 @@ extern c fn nativeSitSliceListModelGetOffset(
 extern c fn nativeSitSliceListModelGetSize(
     p0 *void
 ) u32 as sit_slice_list_model_get_size
+
+extern c fn nativeSitSliceListModelSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_slice_list_model_set_model
 
 extern c fn nativeSitSliceListModelSetOffset(
     p0 *void,
@@ -58406,6 +59172,10 @@ extern c fn nativeSitSortListModelGetIncremental(
     p0 *void
 ) i32 as sit_sort_list_model_get_incremental
 
+extern c fn nativeSitSortListModelGetModel(
+    p0 *void
+) *void as sit_sort_list_model_get_model
+
 extern c fn nativeSitSortListModelGetPending(
     p0 *void
 ) u32 as sit_sort_list_model_get_pending
@@ -58422,6 +59192,11 @@ extern c fn nativeSitSortListModelSetIncremental(
     p0 *void,
     p1 i32
 ) void as sit_sort_list_model_set_incremental
+
+extern c fn nativeSitSortListModelSetModel(
+    p0 *void,
+    p1 *void
+) void as sit_sort_list_model_set_model
 
 extern c fn nativeSitSortListModelSetSectionSorter(
     p0 *void,
@@ -59635,6 +60410,10 @@ extern c fn nativeSitTreeListModelGetChildRow(
     p1 u32
 ) *void as sit_tree_list_model_get_child_row
 
+extern c fn nativeSitTreeListModelGetModel(
+    p0 *void
+) *void as sit_tree_list_model_get_model
+
 extern c fn nativeSitTreeListModelGetPassthrough(
     p0 *void
 ) i32 as sit_tree_list_model_get_passthrough
@@ -59655,6 +60434,10 @@ extern c fn nativeSitTreeListRowGetChildRow(
     p0 *void,
     p1 u32
 ) *void as sit_tree_list_row_get_child_row
+
+extern c fn nativeSitTreeListRowGetChildren(
+    p0 *void
+) *void as sit_tree_list_row_get_children
 
 extern c fn nativeSitTreeListRowGetDepth(
     p0 *void
@@ -59893,6 +60676,10 @@ extern c fn nativeSitWidgetGetClipboard(
     p0 *void
 ) *void as sit_widget_get_clipboard
 
+extern c fn nativeSitWidgetGetCssClasses(
+    p0 *void
+) **u8 as sit_widget_get_css_classes
+
 extern c fn nativeSitWidgetGetCssName(
     p0 *void
 ) *const u8 as sit_widget_get_css_name
@@ -60118,6 +60905,14 @@ extern c fn nativeSitWidgetMnemonicActivate(
     p0 *void,
     p1 i32
 ) i32 as sit_widget_mnemonic_activate
+
+extern c fn nativeSitWidgetObserveChildren(
+    p0 *void
+) *void as sit_widget_observe_children
+
+extern c fn nativeSitWidgetObserveControllers(
+    p0 *void
+) *void as sit_widget_observe_controllers
 
 extern c fn nativeSitWidgetPick(
     p0 *void,
@@ -60806,6 +61601,8 @@ extern c fn nativeSitDrawingAreaNew() *void as sit_drawing_area_new
 extern c fn nativeSitDropControllerMotionNew(
 ) *void as sit_drop_controller_motion_new
 
+extern c fn nativeSitDropDownNew(p0 *void, p1 *void) *void as sit_drop_down_new
+
 extern c fn nativeSitDropDownNewFromStrings(
     p0 **u8
 ) *void as sit_drop_down_new_from_strings
@@ -60867,9 +61664,18 @@ extern c fn nativeSitFileFilterNew() *void as sit_file_filter_new
 
 extern c fn nativeSitFileLauncherNew(p0 *void) *void as sit_file_launcher_new
 
+extern c fn nativeSitFilterListModelNew(
+    p0 *void,
+    p1 *void
+) *void as sit_filter_list_model_new
+
 extern c fn nativeSitFixedNew() *void as sit_fixed_new
 
 extern c fn nativeSitFixedLayoutNew() *void as sit_fixed_layout_new
+
+extern c fn nativeSitFlattenListModelNew(
+    p0 *void
+) *void as sit_flatten_list_model_new
 
 extern c fn nativeSitFlowBoxNew() *void as sit_flow_box_new
 
@@ -61023,6 +61829,10 @@ extern c fn nativeSitMnemonicTriggerNew(
     p0 u32
 ) *void as sit_mnemonic_trigger_new
 
+extern c fn nativeSitMultiSelectionNew(
+    p0 *void
+) *void as sit_multi_selection_new
+
 extern c fn nativeSitMultiSorterNew() *void as sit_multi_sorter_new
 
 extern c fn nativeSitNamedActionNew(p0 *const u8) *void as sit_named_action_new
@@ -61032,6 +61842,8 @@ extern c fn nativeSitNativeGetForSurface(
 ) *void as sit_native_get_for_surface
 
 extern c fn nativeSitNeverTriggerGet() *void as sit_never_trigger_get
+
+extern c fn nativeSitNoSelectionNew(p0 *void) *void as sit_no_selection_new
 
 extern c fn nativeSitNotebookNew() *void as sit_notebook_new
 
@@ -61206,6 +62018,10 @@ extern c fn nativeSitShortcutActionParseString(
 extern c fn nativeSitShortcutControllerNew(
 ) *void as sit_shortcut_controller_new
 
+extern c fn nativeSitShortcutControllerNewForModel(
+    p0 *void
+) *void as sit_shortcut_controller_new_for_model
+
 extern c fn nativeSitShortcutTriggerParseString(
     p0 *const u8
 ) *void as sit_shortcut_trigger_parse_string
@@ -61217,7 +62033,22 @@ extern c fn nativeSitSignalActionNew(
 extern c fn nativeSitSignalListItemFactoryNew(
 ) *void as sit_signal_list_item_factory_new
 
+extern c fn nativeSitSingleSelectionNew(
+    p0 *void
+) *void as sit_single_selection_new
+
 extern c fn nativeSitSizeGroupNew(p0 i32) *void as sit_size_group_new
+
+extern c fn nativeSitSliceListModelNew(
+    p0 *void,
+    p1 u32,
+    p2 u32
+) *void as sit_slice_list_model_new
+
+extern c fn nativeSitSortListModelNew(
+    p0 *void,
+    p1 *void
+) *void as sit_sort_list_model_new
 
 extern c fn nativeSitSpinButtonNew(
     p0 *void,
@@ -61352,6 +62183,8 @@ extern c fn nativeSitWindowNew() *void as sit_window_new
 
 extern c fn nativeSitWindowGetDefaultIconName(
 ) *const u8 as sit_window_get_default_icon_name
+
+extern c fn nativeSitWindowGetToplevels() *void as sit_window_get_toplevels
 
 extern c fn nativeSitWindowSetAutoStartupNotification(
     p0 i32

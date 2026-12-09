@@ -254,7 +254,9 @@ fn openedMember(&state cursor, next xml.Token) void {
         )
         return
     }
-    if next.Local == "implements" && state.owner != "" {
+    const inherited = next.Local == "implements" ||
+        next.Local == "prerequisite"
+    if inherited && state.owner != "" {
         state.interfaces.Append(
             qualified(state.namespace, next.Attribute("name"))
         )
@@ -345,6 +347,7 @@ fn openedParamPart(&state cursor, next xml.Token) void {
         state.arrayDepth += 1
         state.currentParam.array = true
         state.currentParam.terminated = terminatedArray(next)
+        state.currentParam.length = parsed(next.Attribute("length"))
         return
     }
     if local == "varargs" {

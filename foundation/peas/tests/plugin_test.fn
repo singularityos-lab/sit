@@ -1,0 +1,69 @@
+package sit.peas
+
+import std.collections
+import std.env
+import std.fs
+
+fn scratchDirectory() String {
+    const parent = env.Get("TMPDIR") else {
+        panic("cannot read TMPDIR")
+    }
+    const base = match parent {
+        Some(found): found
+        None: "."
+    }
+    const made = fs.CreateTempDirectory(base, "sit-peas-") else {
+        panic("cannot create a scratch directory")
+    }
+    made
+}
+
+fn writeDescription(directory String) void {
+    const body = "[Plugin]\nModule=sitprobe\n" +
+        "Name=Probe\nAuthors=Ada;Grace\n" +
+        "Description=Answers a question\n"
+    fs.WriteTextAtomic(directory + "/sitprobe.plugin", body, 4096) else {
+        panic("cannot write the plugin description")
+    }
+}
+
+fn nextText(&list collections.List<String>) String {
+    match list.PopFront() {
+        Some(value): {
+            return value
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+test "the engine reads the description of a plugin" {
+    const directory = scratchDirectory()
+    writeDescription(directory)
+    const engine = NewEngine()
+    engine.AddSearchPath(directory, directory)
+    expect(engine.GetNItems() == 1)
+    const info = engine.GetPluginInfo("sitprobe")
+    expect(info.GetName() == "Probe")
+    expect(info.GetModuleName() == "sitprobe")
+    expect(info.GetDescription() == "Answers a question")
+    expect(!info.IsLoaded())
+    expect(!info.IsBuiltin())
+    var authors = info.GetAuthors()
+    expect(authors.Len() == 2)
+    expect(nextText(&authors) == "Ada")
+    expect(nextText(&authors) == "Grace")
+    expect(authors.IsEmpty())
+    match engine.GetObject(0) {
+        Some(listed): {
+            expect(listed.Pointer() == info.Pointer())
+        }
+        None: {
+            fail("the engine lists no plugin")
+        }
+    }
+    fs.RemoveTree(directory, 16, 2) else {
+        panic("cannot remove the scratch directory")
+    }
+}

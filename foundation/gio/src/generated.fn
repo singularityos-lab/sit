@@ -2,6 +2,7 @@ package sit.gio
 
 import sit.glib
 import sit.gobject
+import std.collections
 
 // `GAction` represents a single named action.
 contract IsAction extends gobject.IsObject {
@@ -53,6 +54,14 @@ fn ActionFromNullable(pointer *void) Action {
     ActionFrom(pointer, false)
 }
 
+// Returns the registered type of Action.
+fn ActionType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAction()
+    }
+}
+
 // `GActionGroup` represents a group of actions.
 contract IsActionGroup extends gobject.IsObject {
 }
@@ -101,6 +110,14 @@ fn ActionGroupFromOptional(pointer *void, full bool) Option<ActionGroup> {
 fn ActionGroupFromNullable(pointer *void) ActionGroup {
     if isNull(pointer) return ActionGroup { handle = pointer }
     ActionGroupFrom(pointer, false)
+}
+
+// Returns the registered type of ActionGroup.
+fn ActionGroupType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfActionGroup()
+    }
 }
 
 // `GActionMap` is an interface for action containers.
@@ -159,6 +176,14 @@ fn ActionMapFromOptional(pointer *void, full bool) Option<ActionMap> {
 fn ActionMapFromNullable(pointer *void) ActionMap {
     if isNull(pointer) return ActionMap { handle = pointer }
     ActionMapFrom(pointer, false)
+}
+
+// Returns the registered type of ActionMap.
+fn ActionMapType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfActionMap()
+    }
 }
 
 // `GApplication` is the core class for application support.
@@ -368,6 +393,14 @@ fn ApplicationFromNullable(pointer *void) Application {
     ApplicationFrom(pointer, false)
 }
 
+// Returns the registered type of Application.
+fn ApplicationType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfApplication()
+    }
+}
+
 // `GApplicationCommandLine` represents a command-line invocation of an
 // application.
 contract IsApplicationCommandLine extends gobject.IsObject {
@@ -440,6 +473,14 @@ fn ApplicationCommandLineFromOptional(
 fn ApplicationCommandLineFromNullable(pointer *void) ApplicationCommandLine {
     if isNull(pointer) return ApplicationCommandLine { handle = pointer }
     ApplicationCommandLineFrom(pointer, false)
+}
+
+// Returns the registered type of ApplicationCommandLine.
+fn ApplicationCommandLineType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfApplicationCommandLine()
+    }
 }
 
 // The FlagsNone flag of ApplicationFlags.
@@ -548,6 +589,14 @@ fn AsyncResultFromNullable(pointer *void) AsyncResult {
     AsyncResultFrom(pointer, false)
 }
 
+// Returns the registered type of AsyncResult.
+fn AsyncResultType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAsyncResult()
+    }
+}
+
 // `GCancellable` allows operations to be cancelled.
 contract IsCancellable extends gobject.IsObject {
 
@@ -607,6 +656,14 @@ fn CancellableFromNullable(pointer *void) Cancellable {
     CancellableFrom(pointer, false)
 }
 
+// Returns the registered type of Cancellable.
+fn CancellableType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCancellable()
+    }
+}
+
 // The `GDBusConnection` type is used for D-Bus connections to remote peers such
 // as a message buses.
 contract IsDBusConnection extends gobject.IsObject {
@@ -656,6 +713,14 @@ fn DBusConnectionFromOptional(pointer *void, full bool) Option<DBusConnection> {
 fn DBusConnectionFromNullable(pointer *void) DBusConnection {
     if isNull(pointer) return DBusConnection { handle = pointer }
     DBusConnectionFrom(pointer, false)
+}
+
+// Returns the registered type of DBusConnection.
+fn DBusConnectionType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDBusConnection()
+    }
 }
 
 // `GFile` is a high level abstraction for manipulating files on a virtual file
@@ -727,6 +792,14 @@ fn FileFromNullable(pointer *void) File {
     FileFrom(pointer, false)
 }
 
+// Returns the registered type of File.
+fn FileType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfFile()
+    }
+}
+
 // `GIcon` is a very minimal interface for icons.
 contract IsIcon extends gobject.IsObject {
 
@@ -786,6 +859,244 @@ fn IconFromOptional(pointer *void, full bool) Option<Icon> {
 fn IconFromNullable(pointer *void) Icon {
     if isNull(pointer) return Icon { handle = pointer }
     IconFrom(pointer, false)
+}
+
+// Returns the registered type of Icon.
+fn IconType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfIcon()
+    }
+}
+
+// `GListModel` is an interface that represents a mutable list of
+// [class@GObject.Object].
+contract IsListModel extends gobject.IsObject {
+
+    // Gets the type of the items in @list.
+    fn GetItemType(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGListModelGetItemType(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the number of items in @list.
+    fn GetNItems(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGListModelGetNItems(self.Pointer())
+            return raw
+        }
+    }
+
+    // Get the item at @position.
+    fn GetObject(self, position u32) Option<gobject.Object> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGListModelGetObject(self.Pointer(), position)
+            return gobject.ObjectFromOptional(raw, true)
+        }
+    }
+
+    // Emits the #GListModel::items-changed signal on @list.
+    fn ItemsChanged(self, position u32, removed u32, added u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGListModelItemsChanged(
+                self.Pointer(),
+                position,
+                removed,
+                added
+            )
+        }
+    }
+
+    // This signal is emitted whenever items were added to or removed from
+    // @list.
+    fn ConnectItemsChanged(
+        self,
+        $handler fn(u32, u32, u32) void
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, u32, u32, u32, *void) void
+        >(
+            fn(instance *void, a0 u32, a1 u32, a2 u32) void capture($handler) {
+                handler(a0, a1, a2)
+            },
+            userData = 5
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "items-changed",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Holds one reference to a native ListModel.
+struct ListModel implements IsListModel {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ListModel, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ListModel instance.
+fn ListModelFrom(pointer *void, full bool) ListModel {
+    ListModel { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ListModel that may be null.
+//
+// SAFETY: the pointer must be null or a live ListModel.
+fn ListModelFromOptional(pointer *void, full bool) Option<ListModel> {
+    if isNull(pointer) return .None
+    .Some(ListModelFrom(pointer, full))
+}
+
+// Wraps a borrowed native ListModel that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ListModel.
+fn ListModelFromNullable(pointer *void) ListModel {
+    if isNull(pointer) return ListModel { handle = pointer }
+    ListModelFrom(pointer, false)
+}
+
+// Returns the registered type of ListModel.
+fn ListModelType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfListModel()
+    }
+}
+
+// `GListStore` is a simple implementation of [iface@Gio.ListModel] that stores
+// all items in memory.
+contract IsListStore extends gobject.IsObject, IsListModel {
+
+    // Appends @item to @store.
+    fn Append(self, item gobject.IsObject) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGListStoreAppend(self.Pointer(), item.Pointer())
+        }
+    }
+
+    // Looks up the given @item in the list store by looping over the items
+    // until the first occurrence of @item.
+    fn Find(self, item gobject.IsObject) Option<u32> {
+        var positionOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGListStoreFind(
+                self.Pointer(),
+                item.Pointer(),
+                addressOf(positionOut)
+            )
+            if raw == 0 return .None
+            return .Some(positionOut)
+        }
+    }
+
+    // Inserts @item into @store at @position.
+    fn Insert(self, position u32, item gobject.IsObject) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGListStoreInsert(self.Pointer(), position, item.Pointer())
+        }
+    }
+
+    // Removes the item from @store that is at @position.
+    fn Remove(self, position u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGListStoreRemove(self.Pointer(), position)
+        }
+    }
+
+    // Removes all items from @store.
+    fn RemoveAll(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGListStoreRemoveAll(self.Pointer())
+        }
+    }
+}
+
+// Holds one reference to a native ListStore.
+struct ListStore implements IsListStore {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ListStore, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ListStore instance.
+fn ListStoreFrom(pointer *void, full bool) ListStore {
+    ListStore { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ListStore that may be null.
+//
+// SAFETY: the pointer must be null or a live ListStore.
+fn ListStoreFromOptional(pointer *void, full bool) Option<ListStore> {
+    if isNull(pointer) return .None
+    .Some(ListStoreFrom(pointer, full))
+}
+
+// Wraps a borrowed native ListStore that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ListStore.
+fn ListStoreFromNullable(pointer *void) ListStore {
+    if isNull(pointer) return ListStore { handle = pointer }
+    ListStoreFrom(pointer, false)
+}
+
+// Returns the registered type of ListStore.
+fn ListStoreType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfListStore()
+    }
 }
 
 // `GMenu` is a simple implementation of [class@Gio.MenuModel].
@@ -881,6 +1192,14 @@ fn MenuFromNullable(pointer *void) Menu {
     MenuFrom(pointer, false)
 }
 
+// Returns the registered type of Menu.
+fn MenuType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMenu()
+    }
+}
+
 // `GMenuModel` represents the contents of a menu — an ordered list of menu
 // items.
 contract IsMenuModel extends gobject.IsObject {
@@ -930,6 +1249,14 @@ fn MenuModelFromOptional(pointer *void, full bool) Option<MenuModel> {
 fn MenuModelFromNullable(pointer *void) MenuModel {
     if isNull(pointer) return MenuModel { handle = pointer }
     MenuModelFrom(pointer, false)
+}
+
+// Returns the registered type of MenuModel.
+fn MenuModelType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMenuModel()
+    }
 }
 
 // The `GSettings` class provides a convenient API for storing and retrieving
@@ -985,6 +1312,19 @@ contract IsSettings extends gobject.IsObject {
         }
     }
 
+    // A convenience variant of [method@Gio.Settings.get] for string arrays.
+    fn GetStrv(self, key String) own collections.List<String> {
+        const keyText = glib.NewCText(key)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsGetStrv(
+                self.Pointer(),
+                keyText.Pointer()
+            )
+            return glib.TextListFromFull(raw)
+        }
+    }
+
     // Resets @key to its default value.
     fn Reset(self, key String) void {
         const keyText = glib.NewCText(key)
@@ -1036,6 +1376,21 @@ contract IsSettings extends gobject.IsObject {
             return raw != 0
         }
     }
+
+    // Sets @key in @settings to @value.
+    fn SetStrv(self, key String, valueValue [String]) bool {
+        const keyText = glib.NewCText(key)
+        const valueValueList = glib.NewCTextList(valueValue)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSetStrv(
+                self.Pointer(),
+                keyText.Pointer(),
+                valueValueList.Pointer()
+            )
+            return raw != 0
+        }
+    }
 }
 
 // Holds one reference to a native Settings.
@@ -1082,6 +1437,14 @@ fn SettingsFromOptional(pointer *void, full bool) Option<Settings> {
 fn SettingsFromNullable(pointer *void) Settings {
     if isNull(pointer) return Settings { handle = pointer }
     SettingsFrom(pointer, false)
+}
+
+// Returns the registered type of Settings.
+fn SettingsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSettings()
+    }
 }
 
 // A `GSimpleAction` is the obvious simple implementation of the
@@ -1146,6 +1509,14 @@ fn SimpleActionFromNullable(pointer *void) SimpleAction {
     SimpleActionFrom(pointer, false)
 }
 
+// Returns the registered type of SimpleAction.
+fn SimpleActionType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSimpleAction()
+    }
+}
+
 // `GSimpleActionGroup` is a hash table filled with [iface@Gio.Action] objects,
 // implementing the [iface@Gio.ActionGroup] and [iface@Gio.ActionMap]
 // interfaces.
@@ -1204,6 +1575,14 @@ fn SimpleActionGroupFromNullable(pointer *void) SimpleActionGroup {
     SimpleActionGroupFrom(pointer, false)
 }
 
+// Returns the registered type of SimpleActionGroup.
+fn SimpleActionGroupType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSimpleActionGroup()
+    }
+}
+
 // `GThemedIcon` is an implementation of [iface@Gio.Icon] that supports icon
 // themes.
 contract IsThemedIcon extends gobject.IsObject, IsIcon {
@@ -1255,6 +1634,14 @@ fn ThemedIconFromNullable(pointer *void) ThemedIcon {
     ThemedIconFrom(pointer, false)
 }
 
+// Returns the registered type of ThemedIcon.
+fn ThemedIconType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfThemedIcon()
+    }
+}
+
 // Creates a new #GCancellable object.
 fn NewCancellable() Cancellable {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -1271,6 +1658,15 @@ fn FileNewForPath(path String) File {
     unsafe {
         const raw = nativeGFileNewForPath(pathText.Pointer())
         return FileFrom(raw, true)
+    }
+}
+
+// Creates a new #GListStore with items of type @item_type.
+fn NewListStore(itemType usize) ListStore {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGListStoreNew(itemType)
+        return ListStoreFrom(raw, true)
     }
 }
 
@@ -1321,10 +1717,17 @@ fn NewThemedIcon(iconname String) ThemedIcon {
     }
 }
 
+
+extern c fn nativeTypeOfAction() usize as g_action_get_type
+
+extern c fn nativeTypeOfActionGroup() usize as g_action_group_get_type
+
 extern c fn nativeGActionMapAddAction(
     p0 *void,
     p1 *void
 ) void as g_action_map_add_action
+
+extern c fn nativeTypeOfActionMap() usize as g_action_map_get_type
 
 extern c fn nativeGApplicationActivate(p0 *void) void as g_application_activate
 
@@ -1356,6 +1759,8 @@ extern c fn nativeGApplicationRegister(
 
 extern c fn nativeGApplicationRelease(p0 *void) void as g_application_release
 
+extern c fn nativeTypeOfApplication() usize as g_application_get_type
+
 extern c fn nativeGApplicationCommandLineGetCwd(
     p0 *void
 ) *const u8 as g_application_command_line_get_cwd
@@ -1365,13 +1770,69 @@ extern c fn nativeGApplicationCommandLineSetExitStatus(
     p1 i32
 ) void as g_application_command_line_set_exit_status
 
+extern c fn nativeTypeOfApplicationCommandLine(
+) usize as g_application_command_line_get_type
+
+extern c fn nativeTypeOfAsyncResult() usize as g_async_result_get_type
+
 extern c fn nativeGCancellableCancel(p0 *void) void as g_cancellable_cancel
+
+extern c fn nativeTypeOfCancellable() usize as g_cancellable_get_type
+
+extern c fn nativeTypeOfDBusConnection() usize as g_dbus_connection_get_type
 
 extern c fn nativeGFileGetBasename(p0 *void) *u8 as g_file_get_basename
 
 extern c fn nativeGFileGetPath(p0 *void) *u8 as g_file_get_path
 
+extern c fn nativeTypeOfFile() usize as g_file_get_type
+
 extern c fn nativeGIconToString(p0 *void) *u8 as g_icon_to_string
+
+extern c fn nativeTypeOfIcon() usize as g_icon_get_type
+
+extern c fn nativeGListModelGetItemType(
+    p0 *void
+) usize as g_list_model_get_item_type
+
+extern c fn nativeGListModelGetNItems(p0 *void) u32 as g_list_model_get_n_items
+
+extern c fn nativeGListModelGetObject(
+    p0 *void,
+    p1 u32
+) *void as g_list_model_get_object
+
+extern c fn nativeGListModelItemsChanged(
+    p0 *void,
+    p1 u32,
+    p2 u32,
+    p3 u32
+) void as g_list_model_items_changed
+
+extern c fn nativeTypeOfListModel() usize as g_list_model_get_type
+
+extern c fn nativeGListStoreAppend(
+    p0 *void,
+    p1 *void
+) void as g_list_store_append
+
+extern c fn nativeGListStoreFind(
+    p0 *void,
+    p1 *void,
+    p2 *u32
+) i32 as g_list_store_find
+
+extern c fn nativeGListStoreInsert(
+    p0 *void,
+    p1 u32,
+    p2 *void
+) void as g_list_store_insert
+
+extern c fn nativeGListStoreRemove(p0 *void, p1 u32) void as g_list_store_remove
+
+extern c fn nativeGListStoreRemoveAll(p0 *void) void as g_list_store_remove_all
+
+extern c fn nativeTypeOfListStore() usize as g_list_store_get_type
 
 extern c fn nativeGMenuAppend(
     p0 *void,
@@ -1390,6 +1851,10 @@ extern c fn nativeGMenuAppendSubmenu(
     p1 *const u8,
     p2 *void
 ) void as g_menu_append_submenu
+
+extern c fn nativeTypeOfMenu() usize as g_menu_get_type
+
+extern c fn nativeTypeOfMenuModel() usize as g_menu_model_get_type
 
 extern c fn nativeGSettingsGetBoolean(
     p0 *void,
@@ -1410,6 +1875,11 @@ extern c fn nativeGSettingsGetString(
     p0 *void,
     p1 *const u8
 ) *u8 as g_settings_get_string
+
+extern c fn nativeGSettingsGetStrv(
+    p0 *void,
+    p1 *const u8
+) **u8 as g_settings_get_strv
 
 extern c fn nativeGSettingsReset(
     p0 *void,
@@ -1434,14 +1904,31 @@ extern c fn nativeGSettingsSetString(
     p2 *const u8
 ) i32 as g_settings_set_string
 
+extern c fn nativeGSettingsSetStrv(
+    p0 *void,
+    p1 *const u8,
+    p2 **u8
+) i32 as g_settings_set_strv
+
+extern c fn nativeTypeOfSettings() usize as g_settings_get_type
+
 extern c fn nativeGSimpleActionSetEnabled(
     p0 *void,
     p1 i32
 ) void as g_simple_action_set_enabled
 
+extern c fn nativeTypeOfSimpleAction() usize as g_simple_action_get_type
+
+extern c fn nativeTypeOfSimpleActionGroup(
+) usize as g_simple_action_group_get_type
+
+extern c fn nativeTypeOfThemedIcon() usize as g_themed_icon_get_type
+
 extern c fn nativeGCancellableNew() *void as g_cancellable_new
 
 extern c fn nativeGFileNewForPath(p0 *const u8) *void as g_file_new_for_path
+
+extern c fn nativeGListStoreNew(p0 usize) *void as g_list_store_new
 
 extern c fn nativeGMenuNew() *void as g_menu_new
 

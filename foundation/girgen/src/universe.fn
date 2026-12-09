@@ -26,6 +26,7 @@ struct universe {
     libraries texts.List
     foreignTypes texts.List
     foreignLifetimes texts.List
+    layoutTypes texts.List
 }
 
 fn newUniverse() universe {
@@ -52,6 +53,7 @@ fn newUniverse() universe {
         libraries = texts.NewList()
         foreignTypes = texts.NewList()
         foreignLifetimes = texts.NewList()
+        layoutTypes = texts.NewList()
     }
 }
 
@@ -120,7 +122,7 @@ fn isWanted(world universe, fq String) bool {
 }
 
 fn isObjectType(world universe, fq String) bool {
-    if !isWanted(world, fq) return false
+    if !isWanted(world, fq) || isLayoutRecord(world, fq) return false
     const kind = kindOf(world, fq)
     if kind == "record" return lifetimeOf(world, fq) != ""
     kind == "class" || kind == "interface"
@@ -130,6 +132,14 @@ fn isPlainRecord(world universe, fq String) bool {
     if !isWanted(world, fq) || kindOf(world, fq) != "record" return false
     if lifetimeOf(world, fq) != "" return false
     plainFields(world.typeMembers.At(typeIndex(world, fq)))
+}
+
+fn isLayoutRecord(world universe, fq String) bool {
+    world.layoutTypes.Contains(fq)
+}
+
+fn isValueRecord(world universe, fq String) bool {
+    isPlainRecord(world, fq) || isLayoutRecord(world, fq)
 }
 
 fn plainFields(members String) bool {

@@ -57,6 +57,12 @@ fn applyEntry(&world universe, &found listing, fields texts.List) void {
         world.foreignLifetimes.Append(fields.At(2) + "," + fields.At(3))
         return
     }
+    if key == "layout" {
+        world.wantedTypes.Append(found.namespace + "." + value)
+        world.typeOwners.Append(text.Copy(found.packageName))
+        world.layoutTypes.Append(found.namespace + "." + value)
+        return
+    }
     if key == "call" {
         world.wantedCalls.Append(text.Copy(value))
         world.callOwners.Append(text.Copy(found.packageName))
@@ -103,6 +109,9 @@ fn importsFor(world universe, home String, body String) String {
         if next == "" break
         lines.Append("import " + fullPackage(next))
         last = next
+    }
+    if text.Contains(body, "collections.List<") {
+        lines.Append("import std.collections")
     }
     if lines.Len() == 0 return ""
     "\n" + texts.Join(lines, "\n") + "\n"
