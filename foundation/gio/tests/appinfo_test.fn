@@ -1,0 +1,60 @@
+package sit.gio
+
+import sit.glib
+
+fn desktopText() String {
+    "[Desktop Entry]\n" +
+        "Type=Application\n" +
+        "Name=Sit Probe\n" +
+        "Exec=true\n" +
+        "Terminal=false\n" +
+        "X-Sit-Probe=yes\n" +
+        "X-Sit-Flag=true\n"
+}
+
+test "desktop files describe and launch an application" {
+    const directory = temporaryDirectory()
+    const path = directory + "/org.sinty.SitProbe.desktop"
+    writeText(path, desktopText())
+    match DesktopAppInfoNewFromFilename(path) {
+        Some(info): {
+            expect(info.GetName() == "Sit Probe")
+            expect(info.GetExecutable() == "true")
+            expect(DesktopAppInfoGetFilename(info) == path)
+            expect(DesktopAppInfoHasKey(info, "X-Sit-Probe"))
+            expect(!DesktopAppInfoHasKey(info, "X-Sit-Missing"))
+            expect(DesktopAppInfoGetString(info, "X-Sit-Probe") == "yes")
+            expect(DesktopAppInfoGetString(info, "X-Sit-Missing") == "")
+            expect(DesktopAppInfoGetBoolean(info, "X-Sit-Flag"))
+            expect(!DesktopAppInfoGetBoolean(info, "Terminal"))
+            const context = NewAppLaunchContext()
+            context.Setenv("SIT_PROBE", "1")
+            context.Unsetenv("SIT_PROBE")
+            match AppInfoLaunch(info, context) {
+                Ok(launched): expect(launched)
+                Err(error): {
+                    discard error
+                    fail("the application did not start")
+                }
+            }
+        }
+        None: fail("the desktop file was not read")
+    }
+    match DesktopAppInfoNew("org.sinty.SitMissing.desktop") {
+        Some(info): {
+            discard info
+            fail("a missing application was found")
+        }
+        None: expect(true)
+    }
+    removeText(path)
+    removeTemporaryDirectory(directory)
+}
+
+test "files compare by location" {
+    const first = FileNewForPath(glib.GetTmpDir() + "/sit-equal")
+    const same = FileNewForPath(glib.GetTmpDir() + "/sit-equal")
+    const other = FileNewForPath(glib.GetTmpDir() + "/sit-other")
+    expect(first.Equal(same))
+    expect(!first.Equal(other))
+}

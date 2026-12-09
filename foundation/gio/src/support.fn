@@ -1,6 +1,7 @@
 package sit.gio
 
 import sit.glib
+import sit.gobject
 
 extern c fn nativeSchemaSource() *void as g_settings_schema_source_get_default
 
@@ -35,6 +36,35 @@ fn SchemaHasKey(id String, key String) bool {
         }
         nativeSchemaUnref(schema)
         return found
+    }
+}
+
+// Returns the schema a settings object reads, or None when it has none.
+fn SettingsSchemaOf(settings IsSettings) Option<SettingsSchema> {
+    // SAFETY: the settings object is alive and the schema copy is owned.
+    unsafe {
+        const schema = gobject.GetBoxedProperty(
+            settings.Pointer(),
+            "settings-schema",
+            SettingsSchemaType()
+        )
+        return SettingsSchemaFromOptional(schema, true)
+    }
+}
+
+// Returns the id of the schema a settings object reads.
+fn SettingsSchemaId(settings IsSettings) String {
+    match SettingsSchemaOf(settings) {
+        Some(schema): schema.GetId()
+        None: ""
+    }
+}
+
+// Tells whether the schema a settings object reads has a key.
+fn SettingsHasKey(settings IsSettings, key String) bool {
+    match SettingsSchemaOf(settings) {
+        Some(schema): schema.HasKey(key)
+        None: false
     }
 }
 

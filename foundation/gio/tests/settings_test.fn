@@ -1,6 +1,7 @@
 package sit.gio
 
 import sit.glib
+import std.collections
 
 extern c fn writeFile(
     path *const u8,
@@ -186,4 +187,66 @@ test "schemas describe their keys" {
     expect(SchemaKeyType(schemaId(), "tags") == "as")
     expect(SchemaKeyType(schemaId(), "ratio") == "d")
     expect(SchemaKeyType(schemaId(), "title") == "s")
+}
+
+test "settings know their schema and its keys" {
+    useTestSchema()
+    const settings = NewSettings(schemaId())
+    expect(SettingsSchemaId(settings) == schemaId())
+    expect(SettingsHasKey(settings, "tags"))
+    expect(SettingsHasKey(settings, "ratio"))
+    expect(!SettingsHasKey(settings, "missing"))
+}
+
+fn nextTag(&list collections.List<String>) String {
+    match list.PopFront() {
+        Some(value): {
+            return value
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+test "settings keep lists of text" {
+    useTestSchema()
+    const settings = NewSettings(schemaId())
+    expect(settings.SetStrv("tags", ["uno", "due", "tre"]))
+    var tags = settings.GetStrv("tags")
+    expect(tags.Len() == 3)
+    expect(nextTag(&tags) == "uno")
+    expect(nextTag(&tags) == "due")
+    expect(nextTag(&tags) == "tre")
+    settings.Reset("tags")
+    expect(settings.GetStrv("tags").Len() == 2)
+}
+
+test "the default schema source looks schemas up" {
+    useTestSchema()
+    match SettingsSchemaSourceGetDefault() {
+        Some(source): {
+            match source.Lookup(schemaId(), true) {
+                Some(schema): {
+                    expect(schema.GetId() == schemaId())
+                    expect(schema.HasKey("count"))
+                    expect(!schema.HasKey("missing"))
+                }
+                None: fail("the test schema was not found")
+            }
+            match source.Lookup("org.sinty.sit.gio.missing", true) {
+                Some(schema): {
+                    discard schema
+                    fail("a missing schema was found")
+                }
+                None: expect(true)
+            }
+        }
+        None: fail("there is no default schema source")
+    }
+    const settings = NewSettings(schemaId())
+    match SettingsSchemaOf(settings) {
+        Some(schema): expect(schema.HasKey("enabled"))
+        None: fail("the settings have no schema")
+    }
 }

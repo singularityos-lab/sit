@@ -224,6 +224,8 @@ extern c fn nativeValueSetString(
 
 extern c fn nativeValueGetString(target *Value) *const u8 as g_value_get_string
 
+extern c fn nativeValueDupBoxed(target *Value) *void as g_value_dup_boxed
+
 extern c fn nativeValueSetBoolean(
     target *Value,
     flag i32
@@ -283,6 +285,24 @@ fn GetStringProperty(instance *void, name String) String {
         const found = glib.TextFromPointer(raw)
         nativeValueUnset(addressOf(holder))
         return found
+    }
+}
+
+// Reads a boxed property of an instance as a copy owned by the caller, or
+// null when the property is unset.
+//
+// SAFETY: the pointer must be a live instance with a property of that boxed
+// type; the caller frees the copy with the free function of the type.
+fn GetBoxedProperty(instance *void, name String, kind usize) *void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, read and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), kind)
+        nativeGetProperty(instance, key.Pointer(), addressOf(holder))
+        const copy = nativeValueDupBoxed(addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+        return copy
     }
 }
 

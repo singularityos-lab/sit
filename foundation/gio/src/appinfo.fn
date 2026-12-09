@@ -1,0 +1,123 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeDesktopAppInfoNew(id *const u8) *void
+as g_desktop_app_info_new
+
+extern c fn nativeDesktopAppInfoNewFromFilename(path *const u8) *void
+as g_desktop_app_info_new_from_filename
+
+extern c fn nativeDesktopAppInfoGetBoolean(info *void, key *const u8) i32
+as g_desktop_app_info_get_boolean
+
+extern c fn nativeDesktopAppInfoGetString(info *void, key *const u8) *u8
+as g_desktop_app_info_get_string
+
+extern c fn nativeDesktopAppInfoHasKey(info *void, key *const u8) i32
+as g_desktop_app_info_has_key
+
+extern c fn nativeDesktopAppInfoGetFilename(info *void) *const u8
+as g_desktop_app_info_get_filename
+
+extern c fn nativeAppInfoLaunchFiles(
+    info *void,
+    files *void,
+    context *void,
+    error **void
+) i32 as g_app_info_launch
+
+// Starts an application without files to open, in a launch context.
+fn AppInfoLaunch(
+    info IsAppInfo,
+    context IsAppLaunchContext
+) Result<bool, glib.Error> {
+    // SAFETY: both objects are alive and the error is taken once.
+    unsafe {
+        var error = null<*void>()
+        const launched = nativeAppInfoLaunchFiles(
+            info.Pointer(),
+            null<*void>(),
+            context.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        return .Ok(launched != 0)
+    }
+}
+
+// Finds an installed application by its desktop file id, such as
+// org.example.App.desktop.
+fn DesktopAppInfoNew(id String) Option<AppInfo> {
+    const name = glib.NewCText(id)
+    // SAFETY: the text outlives the call and the result is owned.
+    unsafe {
+        return AppInfoFromOptional(
+            nativeDesktopAppInfoNew(name.Pointer()),
+            true
+        )
+    }
+}
+
+// Reads an application from a desktop file path.
+fn DesktopAppInfoNewFromFilename(path String) Option<AppInfo> {
+    const name = glib.NewCText(path)
+    // SAFETY: the text outlives the call and the result is owned.
+    unsafe {
+        return AppInfoFromOptional(
+            nativeDesktopAppInfoNewFromFilename(name.Pointer()),
+            true
+        )
+    }
+}
+
+// Reads a boolean key of the desktop file of an application.
+//
+// The application must come from DesktopAppInfoNew or
+// DesktopAppInfoNewFromFilename.
+fn DesktopAppInfoGetBoolean(info IsAppInfo, key String) bool {
+    const name = glib.NewCText(key)
+    // SAFETY: the application is a live desktop app info.
+    unsafe {
+        return nativeDesktopAppInfoGetBoolean(
+            info.Pointer(),
+            name.Pointer()
+        ) != 0
+    }
+}
+
+// Reads a text key of the desktop file of an application, or an empty
+// text when the key is missing.
+fn DesktopAppInfoGetString(info IsAppInfo, key String) String {
+    const name = glib.NewCText(key)
+    // SAFETY: the application is a live desktop app info.
+    unsafe {
+        return glib.TextFromFull(
+            nativeDesktopAppInfoGetString(info.Pointer(), name.Pointer())
+        )
+    }
+}
+
+// Tells whether the desktop file of an application has a key.
+fn DesktopAppInfoHasKey(info IsAppInfo, key String) bool {
+    const name = glib.NewCText(key)
+    // SAFETY: the application is a live desktop app info.
+    unsafe {
+        return nativeDesktopAppInfoHasKey(
+            info.Pointer(),
+            name.Pointer()
+        ) != 0
+    }
+}
+
+// Returns the path of the desktop file of an application.
+fn DesktopAppInfoGetFilename(info IsAppInfo) String {
+    // SAFETY: the application is a live desktop app info.
+    unsafe {
+        return glib.TextFromPointer(
+            nativeDesktopAppInfoGetFilename(info.Pointer())
+        )
+    }
+}

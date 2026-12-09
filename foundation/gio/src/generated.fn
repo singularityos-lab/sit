@@ -186,6 +186,218 @@ fn ActionMapType() usize {
     }
 }
 
+// Information about an installed application and methods to launch it (with
+// file arguments).
+contract IsAppInfo extends gobject.IsObject {
+
+    // Gets the commandline with which the application will be started.
+    fn GetCommandline(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetCommandline(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the display name of the application.
+    fn GetDisplayName(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetDisplayName(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the executable’s name for the installed application.
+    fn GetExecutable(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetExecutable(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the icon for the application.
+    fn GetIcon(self) Option<Icon> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetIcon(self.Pointer())
+            return IconFromOptional(raw, false)
+        }
+    }
+
+    // Gets the ID of an application.
+    fn GetId(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetId(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Gets the installed name of the application.
+    fn GetName(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoGetName(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Checks if the application info should be shown in menus that list
+    // available applications.
+    fn ShouldShow(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGAppInfoShouldShow(self.Pointer())
+            return raw != 0
+        }
+    }
+}
+
+// Holds one reference to a native AppInfo.
+struct AppInfo implements IsAppInfo {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native AppInfo, taking its reference when full.
+//
+// SAFETY: the pointer must be a live AppInfo instance.
+fn AppInfoFrom(pointer *void, full bool) AppInfo {
+    AppInfo { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native AppInfo that may be null.
+//
+// SAFETY: the pointer must be null or a live AppInfo.
+fn AppInfoFromOptional(pointer *void, full bool) Option<AppInfo> {
+    if isNull(pointer) return .None
+    .Some(AppInfoFrom(pointer, full))
+}
+
+// Wraps a borrowed native AppInfo that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live AppInfo.
+fn AppInfoFromNullable(pointer *void) AppInfo {
+    if isNull(pointer) return AppInfo { handle = pointer }
+    AppInfoFrom(pointer, false)
+}
+
+// Returns the registered type of AppInfo.
+fn AppInfoType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAppInfo()
+    }
+}
+
+// Integrating the launch with the launching application.
+contract IsAppLaunchContext extends gobject.IsObject {
+
+    // Arranges for @variable to be set to @value in the child’s environment
+    // when @context is used to launch an application.
+    fn Setenv(self, variable String, valueValue String) void {
+        const variableText = glib.NewCText(variable)
+        const valueValueText = glib.NewCText(valueValue)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGAppLaunchContextSetenv(
+                self.Pointer(),
+                variableText.Pointer(),
+                valueValueText.Pointer()
+            )
+        }
+    }
+
+    // Arranges for @variable to be unset in the child’s environment when
+    // @context is used to launch an application.
+    fn Unsetenv(self, variable String) void {
+        const variableText = glib.NewCText(variable)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGAppLaunchContextUnsetenv(
+                self.Pointer(),
+                variableText.Pointer()
+            )
+        }
+    }
+}
+
+// Holds one reference to a native AppLaunchContext.
+struct AppLaunchContext implements IsAppLaunchContext {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native AppLaunchContext, taking its reference when full.
+//
+// SAFETY: the pointer must be a live AppLaunchContext instance.
+fn AppLaunchContextFrom(pointer *void, full bool) AppLaunchContext {
+    AppLaunchContext { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native AppLaunchContext that may be null.
+//
+// SAFETY: the pointer must be null or a live AppLaunchContext.
+fn AppLaunchContextFromOptional(
+    pointer *void,
+    full bool
+) Option<AppLaunchContext> {
+    if isNull(pointer) return .None
+    .Some(AppLaunchContextFrom(pointer, full))
+}
+
+// Wraps a borrowed native AppLaunchContext that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live AppLaunchContext.
+fn AppLaunchContextFromNullable(pointer *void) AppLaunchContext {
+    if isNull(pointer) return AppLaunchContext { handle = pointer }
+    AppLaunchContextFrom(pointer, false)
+}
+
+// Returns the registered type of AppLaunchContext.
+fn AppLaunchContextType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAppLaunchContext()
+    }
+}
+
 // `GApplication` is the core class for application support.
 contract IsApplication extends gobject.IsObject, IsActionGroup, IsActionMap {
 
@@ -726,6 +938,15 @@ fn DBusConnectionType() usize {
 // `GFile` is a high level abstraction for manipulating files on a virtual file
 // system.
 contract IsFile extends gobject.IsObject {
+
+    // Checks if the two given #GFiles refer to the same file.
+    fn Equal(self, file2 IsFile) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGFileEqual(self.Pointer(), file2.Pointer())
+            return raw != 0
+        }
+    }
 
     // Gets the base name (the last component of the path) for a given #GFile.
     fn GetBasename(self) String {
@@ -1447,6 +1668,207 @@ fn SettingsType() usize {
     }
 }
 
+// The [struct@Gio.SettingsSchemaSource] and `GSettingsSchema` APIs provide a
+// mechanism for advanced control over the loading of schemas and a mechanism
+// for introspecting their content.
+contract IsSettingsSchema {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Get the ID of @schema.
+    fn GetId(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSchemaGetId(self.Pointer())
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Checks if @schema has a key named @name.
+    fn HasKey(self, name String) bool {
+        const nameText = glib.NewCText(name)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSchemaHasKey(
+                self.Pointer(),
+                nameText.Pointer()
+            )
+            return raw != 0
+        }
+    }
+}
+
+// Holds one reference to a native SettingsSchema.
+struct SettingsSchema implements IsSettingsSchema {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseSettingsSchema(self.handle)
+        }
+    }
+}
+
+// Wraps a native SettingsSchema, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SettingsSchema instance.
+fn SettingsSchemaFrom(pointer *void, full bool) SettingsSchema {
+    if full return SettingsSchema { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return SettingsSchema {
+            handle = nativeTakeSettingsSchema(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native SettingsSchema.
+//
+// SAFETY: the pointer must be a live SettingsSchema instance.
+fn RetainSettingsSchema(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeSettingsSchema(pointer)
+    }
+}
+
+// Wraps a native SettingsSchema that may be null.
+//
+// SAFETY: the pointer must be null or a live SettingsSchema.
+fn SettingsSchemaFromOptional(pointer *void, full bool) Option<SettingsSchema> {
+    if isNull(pointer) return .None
+    .Some(SettingsSchemaFrom(pointer, full))
+}
+
+// Wraps a borrowed native SettingsSchema that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SettingsSchema.
+fn SettingsSchemaFromNullable(pointer *void) SettingsSchema {
+    if isNull(pointer) return SettingsSchema { handle = pointer }
+    SettingsSchemaFrom(pointer, false)
+}
+
+// Returns the registered type of SettingsSchema.
+fn SettingsSchemaType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSettingsSchema()
+    }
+}
+
+// This is an opaque structure type.
+contract IsSettingsSchemaSource {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Looks up a schema with the identifier @schema_id in @source.
+    fn Lookup(self, schemaId String, recursive bool) Option<SettingsSchema> {
+        const schemaIdText = glib.NewCText(schemaId)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGSettingsSchemaSourceLookup(
+                self.Pointer(),
+                schemaIdText.Pointer(),
+                glib.FromBool(recursive)
+            )
+            return SettingsSchemaFromOptional(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native SettingsSchemaSource.
+struct SettingsSchemaSource implements IsSettingsSchemaSource {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseSettingsSchemaSource(self.handle)
+        }
+    }
+}
+
+// Wraps a native SettingsSchemaSource, taking its reference when full.
+//
+// SAFETY: the pointer must be a live SettingsSchemaSource instance.
+fn SettingsSchemaSourceFrom(pointer *void, full bool) SettingsSchemaSource {
+    if full return SettingsSchemaSource { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return SettingsSchemaSource {
+            handle = nativeTakeSettingsSchemaSource(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native SettingsSchemaSource.
+//
+// SAFETY: the pointer must be a live SettingsSchemaSource instance.
+fn RetainSettingsSchemaSource(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeSettingsSchemaSource(pointer)
+    }
+}
+
+// Wraps a native SettingsSchemaSource that may be null.
+//
+// SAFETY: the pointer must be null or a live SettingsSchemaSource.
+fn SettingsSchemaSourceFromOptional(
+    pointer *void,
+    full bool
+) Option<SettingsSchemaSource> {
+    if isNull(pointer) return .None
+    .Some(SettingsSchemaSourceFrom(pointer, full))
+}
+
+// Wraps a borrowed native SettingsSchemaSource that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live SettingsSchemaSource.
+fn SettingsSchemaSourceFromNullable(pointer *void) SettingsSchemaSource {
+    if isNull(pointer) return SettingsSchemaSource { handle = pointer }
+    SettingsSchemaSourceFrom(pointer, false)
+}
+
+// Returns the registered type of SettingsSchemaSource.
+fn SettingsSchemaSourceType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSettingsSchemaSource()
+    }
+}
+
 // A `GSimpleAction` is the obvious simple implementation of the
 // [iface@Gio.Action] interface.
 contract IsSimpleAction extends gobject.IsObject, IsAction {
@@ -1642,6 +2064,15 @@ fn ThemedIconType() usize {
     }
 }
 
+// Creates a new application launch context.
+fn NewAppLaunchContext() AppLaunchContext {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGAppLaunchContextNew()
+        return AppLaunchContextFrom(raw, true)
+    }
+}
+
 // Creates a new #GCancellable object.
 fn NewCancellable() Cancellable {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -1698,6 +2129,15 @@ fn SettingsSync() void {
     }
 }
 
+// Gets the default system schema source.
+fn SettingsSchemaSourceGetDefault() Option<SettingsSchemaSource> {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGSettingsSchemaSourceGetDefault()
+        return SettingsSchemaSourceFromOptional(raw, false)
+    }
+}
+
 // Creates a new, empty, #GSimpleActionGroup.
 fn NewSimpleActionGroup() SimpleActionGroup {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -1728,6 +2168,42 @@ extern c fn nativeGActionMapAddAction(
 ) void as g_action_map_add_action
 
 extern c fn nativeTypeOfActionMap() usize as g_action_map_get_type
+
+extern c fn nativeGAppInfoGetCommandline(
+    p0 *void
+) *const u8 as g_app_info_get_commandline
+
+extern c fn nativeGAppInfoGetDisplayName(
+    p0 *void
+) *const u8 as g_app_info_get_display_name
+
+extern c fn nativeGAppInfoGetExecutable(
+    p0 *void
+) *const u8 as g_app_info_get_executable
+
+extern c fn nativeGAppInfoGetIcon(p0 *void) *void as g_app_info_get_icon
+
+extern c fn nativeGAppInfoGetId(p0 *void) *const u8 as g_app_info_get_id
+
+extern c fn nativeGAppInfoGetName(p0 *void) *const u8 as g_app_info_get_name
+
+extern c fn nativeGAppInfoShouldShow(p0 *void) i32 as g_app_info_should_show
+
+extern c fn nativeTypeOfAppInfo() usize as g_app_info_get_type
+
+extern c fn nativeGAppLaunchContextSetenv(
+    p0 *void,
+    p1 *const u8,
+    p2 *const u8
+) void as g_app_launch_context_setenv
+
+extern c fn nativeGAppLaunchContextUnsetenv(
+    p0 *void,
+    p1 *const u8
+) void as g_app_launch_context_unsetenv
+
+extern c fn nativeTypeOfAppLaunchContext(
+) usize as g_app_launch_context_get_type
 
 extern c fn nativeGApplicationActivate(p0 *void) void as g_application_activate
 
@@ -1780,6 +2256,8 @@ extern c fn nativeGCancellableCancel(p0 *void) void as g_cancellable_cancel
 extern c fn nativeTypeOfCancellable() usize as g_cancellable_get_type
 
 extern c fn nativeTypeOfDBusConnection() usize as g_dbus_connection_get_type
+
+extern c fn nativeGFileEqual(p0 *void, p1 *void) i32 as g_file_equal
 
 extern c fn nativeGFileGetBasename(p0 *void) *u8 as g_file_get_basename
 
@@ -1912,6 +2390,40 @@ extern c fn nativeGSettingsSetStrv(
 
 extern c fn nativeTypeOfSettings() usize as g_settings_get_type
 
+extern c fn nativeGSettingsSchemaGetId(
+    p0 *void
+) *const u8 as g_settings_schema_get_id
+
+extern c fn nativeGSettingsSchemaHasKey(
+    p0 *void,
+    p1 *const u8
+) i32 as g_settings_schema_has_key
+
+extern c fn nativeTakeSettingsSchema(p0 *void) *void as g_settings_schema_ref
+
+extern c fn nativeReleaseSettingsSchema(
+    p0 *void
+) void as g_settings_schema_unref
+
+extern c fn nativeTypeOfSettingsSchema() usize as g_settings_schema_get_type
+
+extern c fn nativeGSettingsSchemaSourceLookup(
+    p0 *void,
+    p1 *const u8,
+    p2 i32
+) *void as g_settings_schema_source_lookup
+
+extern c fn nativeTakeSettingsSchemaSource(
+    p0 *void
+) *void as g_settings_schema_source_ref
+
+extern c fn nativeReleaseSettingsSchemaSource(
+    p0 *void
+) void as g_settings_schema_source_unref
+
+extern c fn nativeTypeOfSettingsSchemaSource(
+) usize as g_settings_schema_source_get_type
+
 extern c fn nativeGSimpleActionSetEnabled(
     p0 *void,
     p1 i32
@@ -1924,6 +2436,8 @@ extern c fn nativeTypeOfSimpleActionGroup(
 
 extern c fn nativeTypeOfThemedIcon() usize as g_themed_icon_get_type
 
+extern c fn nativeGAppLaunchContextNew() *void as g_app_launch_context_new
+
 extern c fn nativeGCancellableNew() *void as g_cancellable_new
 
 extern c fn nativeGFileNewForPath(p0 *const u8) *void as g_file_new_for_path
@@ -1935,6 +2449,9 @@ extern c fn nativeGMenuNew() *void as g_menu_new
 extern c fn nativeGSettingsNew(p0 *const u8) *void as g_settings_new
 
 extern c fn nativeGSettingsSync() void as g_settings_sync
+
+extern c fn nativeGSettingsSchemaSourceGetDefault(
+) *void as g_settings_schema_source_get_default
 
 extern c fn nativeGSimpleActionGroupNew() *void as g_simple_action_group_new
 
