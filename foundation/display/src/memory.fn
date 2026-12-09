@@ -224,3 +224,24 @@ fn TextureDownloadBytes(
         return .Ok(DownloadedPixels { Data = copied Stride = u64.From(stride) })
     }
 }
+
+extern c fn nativeTextureSavePngBytes(texture *void) *void
+as sit_texture_save_to_png_bytes
+
+// Encodes a texture as a PNG file held in memory.
+fn TextureSaveToPngBytes(
+    texture IsTexture
+) Result<own bytes.Bytes, bytes.Error> {
+    var size usize = 0
+    // SAFETY: the texture is alive and the GBytes is released once.
+    unsafe {
+        const block = nativeTextureSavePngBytes(texture.Pointer())
+        const data = nativeBytesData(block, addressOf(size))
+        const copied = bytes.CopyFromRaw(data, u64.From(size)) else error {
+            nativeBytesRelease(block)
+            return .Err(error)
+        }
+        nativeBytesRelease(block)
+        return .Ok(copied)
+    }
+}

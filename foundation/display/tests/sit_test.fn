@@ -305,3 +305,20 @@ test "downloaded pixels come with their row length" {
         }
     }
 }
+
+test "textures encode as PNG files in memory" {
+    const texture = NewMemoryTexture(2, 2, .R8G8B8A8, pixels(), 8)
+    match TextureSaveToPngBytes(texture) {
+        Ok(png): {
+            expect(byteAt(png, 8) == 0)
+            expect(byteAt(png, 0) == 137)
+            expect(byteAt(png, 1) == 80)
+            expect(byteAt(png, 2) == 78)
+            expect(byteAt(png, 3) == 71)
+        }
+        Err(error): {
+            discard error
+            fail("the texture was not encoded")
+        }
+    }
+}

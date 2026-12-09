@@ -1,12 +1,12 @@
 format foundation.lock/v1
-root sit.display 0.1.3
+root sit.display 0.1.4
 target linux
 native c sit_display - sha256:a9a7e90e08391d60b72b3e78df6083f87a85219c641be8941aca3fc8d99fb42d
-package sit.cairo 0.1.1 sha256:bb28a48a85dd2954739deb5b1b100d3035a12e85742a8883751a009a51d725fe registry foundation
-package sit.gio 0.1.2 sha256:553c2c623206dedf17981fdfd70d1c4632ad8c1641afaf801c8540669e7e4cac registry foundation
+package sit.cairo 0.1.2 sha256:cd1bf5843b1a634d1157c2790c947bf488524d50be0a7fc18e6f234d1ac20c70 registry foundation
+package sit.gio 0.1.3 sha256:ae0e64ac9367d04d08145c289c9ee155c1ba82ae0920979abeec2748e090b3b1 registry foundation
 package sit.glib 0.1.5 sha256:9e1a29f2e0504c970b7529faabfe41991161a096523741e97cc99a62694b360f registry foundation
-package sit.gobject 0.1.4 sha256:95cb7ac03143a6966cbafae1f044bc50ad37a353531ebdb87f148025a46d046e registry foundation
-package sit.pango 0.1.0 sha256:e503e146a13b0b9056c68f0319ab68e13b319974c9001a1a2030bdc0f62b05b3 registry foundation
+package sit.gobject 0.1.5 sha256:96009c3b7328e9beefbbd8623348eefb5884e66c2d3ef82e542408231794e59f registry foundation
+package sit.pango 0.1.1 sha256:b5c2456c396395e6fbbfcdc6dd19262f2557c448053e2618b45178720a3aef40 registry foundation
 edge sit.cairo sit.glib
 edge sit.display sit.cairo
 edge sit.display sit.gio
@@ -16,5 +16,6 @@ edge sit.display sit.pango
 edge sit.gio sit.glib
 edge sit.gio sit.gobject
 edge sit.gobject sit.glib
+edge sit.pango sit.cairo
 edge sit.pango sit.glib
 edge sit.pango sit.gobject
