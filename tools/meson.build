@@ -90,3 +90,13 @@ if bash.found()
     install_tag: 'bin',
   )
 endif
+
+install_data('sit-migrate.py',
+  rename: 'sit-migrate',
+  install_dir: get_option('bindir'),
+  install_mode: 'rwxr-xr-x',
+)
+
+install_data('migrate/names.tsv', 'migrate/headers.tsv', 'migrate/css.tsv', 'migrate/env.tsv', 'migrate/settings.txt', 'migrate/members.tsv',
+  install_dir: get_option('datadir') / 'sit-1' / 'migrate',
+)
