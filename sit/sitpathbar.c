@@ -607,7 +607,7 @@ make_directory_button (SitPathBar  *path_bar,
 {
   SitWidget *child = NULL;
   ButtonData *button_data;
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitDragSource *source;
 
   file_is_hidden = !! file_is_hidden;
@@ -665,7 +665,7 @@ make_directory_button (SitPathBar  *path_bar,
 		     (GWeakNotify) button_data_free, button_data);
 
   source = sit_drag_source_new ();
-  content = gdk_content_provider_new_typed (G_TYPE_FILE, button_data->file);
+  content = sit_content_provider_new_typed (G_TYPE_FILE, button_data->file);
   sit_drag_source_set_content (source, content);
   g_object_unref (content);
   sit_widget_add_controller (button_data->button, SIT_EVENT_CONTROLLER (source));

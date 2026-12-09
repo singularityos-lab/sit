@@ -269,7 +269,7 @@ static void                 sit_list_box_apply_filter                 (SitListBo
                                                                        SitListBoxRow       *row);
 static void                 sit_list_box_add_move_binding             (SitWidgetClass      *widget_class,
                                                                        guint                keyval,
-                                                                       GdkModifierType      modmask,
+                                                                       SitModifierType      modmask,
                                                                        SitMovementStep      step,
                                                                        int                  count);
 static void                 sit_list_box_update_cursor                (SitListBox          *box,
@@ -327,7 +327,7 @@ static void sit_list_box_click_unpaired_release (SitGestureClick  *gesture,
                                                  double            x,
                                                  double            y,
                                                  guint             button,
-                                                 GdkEventSequence *sequence,
+                                                 SitEventSequence *sequence,
                                                  SitListBox       *box);
 static void sit_list_box_click_gesture_stopped  (SitGestureClick  *gesture,
                                                  SitListBox       *box);
@@ -738,59 +738,48 @@ sit_list_box_class_init (SitListBoxClass *klass)
 
   sit_widget_class_set_activate_signal (widget_class, signals[ACTIVATE_CURSOR_ROW]);
 
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_Home, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_Home, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_Home, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_Home, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_End, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_End, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_End, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_End, 0,
                                  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_Up, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_Up, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_Up, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_Up, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_Down, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_Down, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_Down, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_Down, 0,
                                  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_Page_Up, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_Page_Up, 0,
                                  SIT_MOVEMENT_PAGES, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0,
                                  SIT_MOVEMENT_PAGES, -1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_Page_Down, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_Page_Down, 0,
                                  SIT_MOVEMENT_PAGES, 1);
-  sit_list_box_add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0,
+  sit_list_box_add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0,
                                  SIT_MOVEMENT_PAGES, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_space, GDK_CONTROL_MASK,
+                                       SIT_KEY_space, SIT_CONTROL_MASK,
                                        "toggle-cursor-row",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Space, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Space, SIT_CONTROL_MASK,
                                        "toggle-cursor-row",
                                        NULL);
 
-#ifdef __APPLE__
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_META_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK,
                                        "select-all",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_META_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "unselect-all",
                                        NULL);
-#else
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK,
-                                       "select-all",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
-                                       "unselect-all",
-                                       NULL);
-#endif
 
   sit_widget_class_set_css_name (widget_class, I_("list"));
   sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_LIST);
@@ -816,7 +805,7 @@ sit_list_box_init (SitListBox *box)
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture),
                                      FALSE);
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                 GDK_BUTTON_PRIMARY);
+                                 SIT_BUTTON_PRIMARY);
   g_signal_connect (gesture, "pressed",
                     G_CALLBACK (sit_list_box_click_gesture_pressed), box);
   g_signal_connect (gesture, "released",
@@ -1587,7 +1576,7 @@ sit_list_box_set_accept_unpaired_release (SitListBox *box,
 static void
 sit_list_box_add_move_binding (SitWidgetClass  *widget_class,
                                guint            keyval,
-                               GdkModifierType  modmask,
+                               SitModifierType  modmask,
                                SitMovementStep  step,
                                int              count)
 {
@@ -1596,15 +1585,15 @@ sit_list_box_add_move_binding (SitWidgetClass  *widget_class,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_SHIFT_MASK,
+                                       keyval, modmask | SIT_SHIFT_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_CONTROL_MASK,
+                                       keyval, modmask | SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       keyval, modmask | SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, TRUE, TRUE);
 }
@@ -1943,7 +1932,7 @@ sit_list_box_click_unpaired_release (SitGestureClick  *gesture,
                                      double            x,
                                      double            y,
                                      guint             button,
-                                     GdkEventSequence *sequence,
+                                     SitEventSequence *sequence,
                                      SitListBox       *box)
 {
   SitListBoxRow *row;
@@ -1978,10 +1967,10 @@ sit_list_box_click_gesture_released (SitGestureClick *gesture,
         sit_list_box_select_and_activate_full (box, box->active_row, focus_on_click);
       else
         {
-          GdkEventSequence *sequence;
-          GdkInputSource source;
-          GdkEvent *event;
-          GdkModifierType state;
+          SitEventSequence *sequence;
+          SitInputSource source;
+          SitEvent *event;
+          SitModifierType state;
           gboolean extend;
           gboolean modify;
 
@@ -1991,15 +1980,12 @@ sit_list_box_click_gesture_released (SitGestureClick *gesture,
            */
           sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
           event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-          state = gdk_event_get_modifier_state (event);
-          extend = (state & GDK_SHIFT_MASK) != 0;
-          modify = (state & GDK_CONTROL_MASK) != 0;
-#ifdef __APPLE__
-          modify = modify | ((state & GDK_META_MASK) != 0);
-#endif
-          source = gdk_device_get_source (gdk_event_get_device (event));
+          state = sit_event_get_modifier_state (event);
+          extend = (state & SIT_SHIFT_MASK) != 0;
+          modify = (state & SIT_CONTROL_MASK) != 0;
+          source = sit_device_get_source (sit_event_get_device (event));
 
-          if (source == GDK_SOURCE_TOUCHSCREEN)
+          if (source == SIT_SOURCE_TOUCHSCREEN)
             modify = !modify;
 
           sit_list_box_update_selection_full (box, box->active_row, modify, extend, focus_on_click);

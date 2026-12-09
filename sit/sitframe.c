@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 #include "config.h"
@@ -371,7 +371,7 @@ sit_frame_set_label (SitFrame *frame,
  *
  * Returns: (nullable): the text in the label, or %NULL if there
  *    was no label widget or the label widget was not a `SitLabel`.
- *    This string is owned by GTK and must not be modified or freed.
+ *    This string is owned by SIT and must not be modified or freed.
  */
 const char *
 sit_frame_get_label (SitFrame *frame)

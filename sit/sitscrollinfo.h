@@ -22,7 +22,7 @@
 #endif
 
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
 
@@ -32,26 +32,26 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SCROLL_INFO    (sit_scroll_info_get_type ())
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 GType                   sit_scroll_info_get_type                (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitScrollInfo *         sit_scroll_info_new                     (void);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitScrollInfo *         sit_scroll_info_ref                     (SitScrollInfo           *self);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_scroll_info_unref                   (SitScrollInfo           *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_scroll_info_set_enable_horizontal   (SitScrollInfo           *self,
                                                                  gboolean                 horizontal);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean                sit_scroll_info_get_enable_horizontal   (SitScrollInfo           *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_scroll_info_set_enable_vertical     (SitScrollInfo           *self,
                                                                  gboolean                 vertical);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean                sit_scroll_info_get_enable_vertical     (SitScrollInfo           *self);
 
 

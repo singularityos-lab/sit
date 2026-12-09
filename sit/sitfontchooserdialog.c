@@ -37,7 +37,7 @@
 #include "sitactionable.h"
 #include "siteventcontrollerkey.h"
 #include "sitaccessible.h"
-#include "sitsvg.h"
+#include "sit/render/loaders/svg/sitsvg.h"
 #include "sitimage.h"
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -147,7 +147,7 @@ static gboolean
 dialog_forward_key (SitEventControllerKey *controller,
                     guint                  keyval,
                     guint                  keycode,
-                    GdkModifierType        modifiers,
+                    SitModifierType        modifiers,
                     SitWidget             *widget)
 {
   SitFontChooserDialog *dialog = SIT_FONT_CHOOSER_DIALOG (widget);
@@ -195,8 +195,8 @@ setup_tweak_button (SitFontChooserDialog *dialog)
       sit_actionable_set_action_name (SIT_ACTIONABLE (button), "font.tweak");
       sit_widget_set_focus_on_click (button, FALSE);
       sit_widget_set_valign (button, SIT_ALIGN_CENTER);
-      svg = sit_svg_new_from_resource ("/org/gtk/libgtk/icons/sliders.gpa");
-      image = sit_image_new_from_paintable (GDK_PAINTABLE (svg));
+      svg = sit_svg_new_from_resource ("/org/sinty/sit/icons/sliders.gpa");
+      image = sit_image_new_from_paintable (SIT_PAINTABLE (svg));
       g_object_unref (svg);
       sit_button_set_child (SIT_BUTTON (button), image);
       sit_widget_set_tooltip_text (button, _("Change Font Features"));
@@ -277,7 +277,7 @@ sit_font_chooser_dialog_class_init (SitFontChooserDialogClass *klass)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/ui/sitfontchooserdialog.ui");
+                                               "/org/sinty/sit/ui/sitfontchooserdialog.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitFontChooserDialog, fontchooser);
   sit_widget_class_bind_template_child (widget_class, SitFontChooserDialog, select_button);

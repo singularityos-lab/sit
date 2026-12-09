@@ -28,7 +28,7 @@
 
 G_BEGIN_DECLS
 
-GDK_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
+SIT_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
 void sit_show_uri_full (SitWindow           *parent,
                         const char          *uri,
                         guint32              timestamp,
@@ -36,12 +36,12 @@ void sit_show_uri_full (SitWindow           *parent,
                         GAsyncReadyCallback  callback,
                         gpointer             user_data);
 
-GDK_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
+SIT_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
 gboolean sit_show_uri_full_finish (SitWindow     *parent,
                                    GAsyncResult  *result,
                                    GError       **error);
 
-GDK_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
+SIT_DEPRECATED_IN_4_10_FOR(sit_uri_launcher_launch)
 void sit_show_uri (SitWindow  *parent,
                    const char *uri,
                    guint32     timestamp);

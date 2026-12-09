@@ -18,7 +18,7 @@ G_BEGIN_DECLS
 
 #define SIT_ACCESSIBLE_HYPERLINK_TYPE (sit_accessible_hyperlink_get_type ())
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 G_DECLARE_FINAL_TYPE (SitAccessibleHyperlink, sit_accessible_hyperlink, SIT, ACCESSIBLE_HYPERLINK, GObject);
 
 #define SIT_TYPE_ACCESSIBLE_HYPERTEXT (sit_accessible_hypertext_get_type ())
@@ -34,7 +34,7 @@ G_DECLARE_FINAL_TYPE (SitAccessibleHyperlink, sit_accessible_hyperlink, SIT, ACC
  *
  * Since: 4.22
  */
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 G_DECLARE_INTERFACE (SitAccessibleHypertext, sit_accessible_hypertext, SIT, ACCESSIBLE_HYPERTEXT, SitAccessible)
 
 /**
@@ -99,13 +99,13 @@ struct _SitAccessibleHypertextInterface
                                 unsigned int            offset);
 };
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 SitAccessibleHyperlink * sit_accessible_hyperlink_new (SitAccessibleHypertext *parent,
                                                        unsigned int            index,
                                                        const char             *uri,
                                                        SitAccessibleTextRange *bounds);
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 void sit_accessible_hyperlink_set_platform_state (SitAccessibleHyperlink     *self,
                                                   SitAccessiblePlatformState  state,
                                                   gboolean                    enabled);

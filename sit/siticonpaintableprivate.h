@@ -2,7 +2,7 @@
 
 #include "siticontheme.h"
 #include "siticonpaintable.h"
-#include "gsk/gsktypes.h"
+#include "sit/render/sitrendertypes.h"
 
 typedef struct {
   char **icon_names;
@@ -51,12 +51,12 @@ struct _SitIconPaintable
    */
   GMutex texture_lock;
 
-  GskRenderNode *node;
+  SitRenderNode *node;
   double width;
   double height;
 };
 
-SitIconPaintable *sit_icon_paintable_new_for_texture (GdkTexture *texture,
+SitIconPaintable *sit_icon_paintable_new_for_texture (SitTexture *texture,
                                                       int         desired_size,
                                                       int         desired_scale);
 SitIconPaintable *sit_icon_paintable_new_for_path     (const char *path,

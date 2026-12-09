@@ -38,7 +38,7 @@
  * which decides if and when to activate a shortcut. Using that controller
  * directly however is rarely necessary as various higher level
  * convenience APIs exist on `SitWidget`s that make it easier to use
- * shortcuts in GTK.
+ * shortcuts in SIT.
  *
  * `SitShortcut` does provide functionality to make it easy for users
  * to work with shortcuts, either by providing informational strings

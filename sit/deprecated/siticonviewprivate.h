@@ -27,7 +27,7 @@
 typedef struct _SitIconViewItem SitIconViewItem;
 struct _SitIconViewItem
 {
-  GdkRectangle cell_area;
+  SitRectangle cell_area;
 
   int index;
 
@@ -98,7 +98,7 @@ struct _SitIconViewPrivate
 
   int rubberband_x1, rubberband_y1;
   int rubberband_x2, rubberband_y2;
-  GdkDevice *rubberband_device;
+  SitDevice *rubberband_device;
   SitCssNode *rubberband_node;
 
   guint scroll_timeout_id;
@@ -123,26 +123,26 @@ struct _SitIconViewPrivate
 
   int text_column;
   int markup_column;
-  int pixbuf_column;
+  int texture_column;
   int tooltip_column;
 
-  SitCellRenderer *pixbuf_cell;
+  SitCellRenderer *image_cell;
   SitCellRenderer *text_cell;
 
   /* Drag-and-drop. */
-  GdkModifierType start_button_mask;
+  SitModifierType start_button_mask;
   int pressed_button;
   double press_start_x;
   double press_start_y;
 
-  GdkContentFormats *source_formats;
+  SitContentFormats *source_formats;
   SitDropTargetAsync *dest;
   SitCssNode *dndnode;
 
-  GdkDrag *drag;
+  SitDragOperation *drag;
 
-  GdkDragAction source_actions;
-  GdkDragAction dest_actions;
+  SitDragAction source_actions;
+  SitDragAction dest_actions;
 
   SitTreeRowReference *source_item;
   SitTreeRowReference *dest_item;

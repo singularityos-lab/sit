@@ -222,7 +222,7 @@ plugin_action (GAction  *action,
 
   css_provider = sit_css_provider_new ();
   sit_css_provider_load_from_string (css_provider, css_to_load);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (css_provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }
@@ -488,7 +488,7 @@ static PlugMan *
 plug_man_new (void)
 {
   return g_object_new (plug_man_get_type (),
-                       "application-id", "org.gtk.Test.plugman",
+                       "application-id", "org.sinty.sit.Test.plugman",
                        "flags", G_APPLICATION_HANDLES_OPEN,
                        NULL);
 }

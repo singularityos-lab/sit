@@ -27,7 +27,7 @@ typedef union _SitImageDefinition SitImageDefinition;
 SitImageDefinition *    sit_image_definition_new_empty          (void);
 SitImageDefinition *    sit_image_definition_new_icon_name      (const char                     *icon_name);
 SitImageDefinition *    sit_image_definition_new_gicon          (GIcon                          *gicon);
-SitImageDefinition *    sit_image_definition_new_paintable      (GdkPaintable                   *paintable);
+SitImageDefinition *    sit_image_definition_new_paintable      (SitPaintable                   *paintable);
 
 SitImageDefinition *    sit_image_definition_ref                (SitImageDefinition             *def);
 void                    sit_image_definition_unref              (SitImageDefinition             *def);
@@ -36,7 +36,7 @@ SitImageType            sit_image_definition_get_storage_type   (const SitImageD
 int                     sit_image_definition_get_scale          (const SitImageDefinition       *def);
 const char *           sit_image_definition_get_icon_name      (const SitImageDefinition       *def);
 GIcon *                 sit_image_definition_get_gicon          (const SitImageDefinition       *def);
-GdkPaintable *          sit_image_definition_get_paintable      (const SitImageDefinition       *def);
+SitPaintable *          sit_image_definition_get_paintable      (const SitImageDefinition       *def);
 
 
 G_END_DECLS

@@ -93,97 +93,97 @@ typedef enum {
 } SitLicense;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                  sit_about_dialog_get_type               (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget             *sit_about_dialog_new                    (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_show_about_dialog                   (SitWindow       *parent,
                                                                 const char      *first_property_name,
                                                                 ...) G_GNUC_NULL_TERMINATED;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_program_name       (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_program_name       (SitAboutDialog  *about,
                                                                 const char      *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_version            (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_version            (SitAboutDialog  *about,
                                                                 const char      *version);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_copyright          (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_copyright          (SitAboutDialog  *about,
                                                                 const char      *copyright);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_comments           (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_comments           (SitAboutDialog  *about,
                                                                 const char      *comments);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_license            (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_license            (SitAboutDialog  *about,
                                                                 const char      *license);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_license_type       (SitAboutDialog  *about,
                                                                 SitLicense       license_type);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLicense             sit_about_dialog_get_license_type       (SitAboutDialog  *about);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean               sit_about_dialog_get_wrap_license       (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_wrap_license       (SitAboutDialog  *about,
                                                                 gboolean         wrap_license);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_system_information (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_system_information (SitAboutDialog  *about,
                                                                 const char      *system_information);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_website            (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_website            (SitAboutDialog  *about,
                                                                 const char      *website);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_website_label      (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_website_label      (SitAboutDialog  *about,
                                                                 const char      *website_label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * const *   sit_about_dialog_get_authors            (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_authors            (SitAboutDialog  *about,
                                                                 const char     **authors);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * const *   sit_about_dialog_get_documenters        (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_documenters        (SitAboutDialog  *about,
                                                                 const char     **documenters);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * const *   sit_about_dialog_get_artists            (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_artists            (SitAboutDialog  *about,
                                                                 const char     **artists);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_translator_credits (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_translator_credits (SitAboutDialog  *about,
                                                                 const char      *translator_credits);
-GDK_AVAILABLE_IN_ALL
-GdkPaintable          *sit_about_dialog_get_logo               (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SitPaintable          *sit_about_dialog_get_logo               (SitAboutDialog  *about);
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_logo               (SitAboutDialog  *about,
-                                                                GdkPaintable    *logo);
-GDK_AVAILABLE_IN_ALL
+                                                                SitPaintable    *logo);
+SIT_AVAILABLE_IN_ALL
 const char *          sit_about_dialog_get_logo_icon_name     (SitAboutDialog  *about);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                   sit_about_dialog_set_logo_icon_name     (SitAboutDialog  *about,
                                                                 const char      *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_about_dialog_add_credit_section      (SitAboutDialog  *about,
                                                                 const char      *section_name,
                                                                 const char     **people);

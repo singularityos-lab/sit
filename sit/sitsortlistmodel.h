@@ -33,37 +33,37 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SORT_LIST_MODEL (sit_sort_list_model_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitSortListModel, sit_sort_list_model, SIT, SORT_LIST_MODEL, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSortListModel *      sit_sort_list_model_new                 (GListModel            *model,
                                                                  SitSorter             *sorter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_sort_list_model_set_sorter          (SitSortListModel       *self,
                                                                  SitSorter              *sorter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSorter *             sit_sort_list_model_get_sorter          (SitSortListModel       *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_sort_list_model_set_section_sorter  (SitSortListModel       *self,
                                                                  SitSorter              *sorter);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitSorter *             sit_sort_list_model_get_section_sorter  (SitSortListModel       *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_sort_list_model_set_model           (SitSortListModel       *self,
                                                                  GListModel             *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_sort_list_model_get_model           (SitSortListModel       *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_sort_list_model_set_incremental     (SitSortListModel       *self,
                                                                  gboolean                incremental);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_sort_list_model_get_incremental     (SitSortListModel       *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_sort_list_model_get_pending         (SitSortListModel       *self);
 
 G_END_DECLS

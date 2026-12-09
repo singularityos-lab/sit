@@ -37,16 +37,16 @@ G_BEGIN_DECLS
 typedef struct _SitGesturePan SitGesturePan;
 typedef struct _SitGesturePanClass SitGesturePanClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_gesture_pan_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture *      sit_gesture_pan_new             (SitOrientation  orientation);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitOrientation    sit_gesture_pan_get_orientation (SitGesturePan  *gesture);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_gesture_pan_set_orientation (SitGesturePan  *gesture,
                                                    SitOrientation  orientation);
 

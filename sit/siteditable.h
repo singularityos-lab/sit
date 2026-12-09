@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -75,71 +75,71 @@ struct _SitEditableInterface
   SitEditable * (* get_delegate)    (SitEditable    *editable);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType    sit_editable_get_type             (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_editable_get_text         (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_text             (SitEditable *editable,
                                             const char  *text);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *   sit_editable_get_chars            (SitEditable *editable,
                                             int          start_pos,
                                             int          end_pos) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_insert_text          (SitEditable *editable,
                                             const char  *text,
                                             int          length,
                                             int         *position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_delete_text          (SitEditable *editable,
                                             int          start_pos,
                                             int          end_pos);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_editable_get_selection_bounds (SitEditable *editable,
                                             int         *start_pos,
                                             int         *end_pos);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_delete_selection     (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_select_region        (SitEditable *editable,
                                             int          start_pos,
                                             int          end_pos);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_position         (SitEditable *editable,
                                             int          position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_editable_get_position         (SitEditable *editable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_editable_get_editable         (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_editable         (SitEditable *editable,
                                             gboolean     is_editable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 float    sit_editable_get_alignment        (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_alignment        (SitEditable *editable,
                                             float        xalign);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_editable_get_width_chars      (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_width_chars      (SitEditable *editable,
                                             int          n_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int      sit_editable_get_max_width_chars  (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_max_width_chars  (SitEditable *editable,
                                             int          n_chars);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_editable_get_enable_undo      (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_editable_set_enable_undo      (SitEditable *editable,
                                             gboolean     enable_undo);
 
@@ -174,26 +174,26 @@ typedef enum {
   SIT_EDITABLE_NUM_PROPERTIES
 } SitEditableProperties;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint        sit_editable_install_properties    (GObjectClass *object_class,
                                                  guint         first_prop);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEditable *sit_editable_get_delegate          (SitEditable *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_editable_init_delegate         (SitEditable  *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_editable_finish_delegate       (SitEditable  *editable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_editable_delegate_set_property (GObject      *object,
                                                  guint         prop_id,
                                                  const GValue *value,
                                                  GParamSpec   *pspec);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_editable_delegate_get_property (GObject      *object,
                                                  guint         prop_id,
                                                  GValue       *value,
                                                  GParamSpec   *pspec);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean sit_editable_delegate_get_accessible_platform_state (SitEditable                *editable,
                                                               SitAccessiblePlatformState  state);
 

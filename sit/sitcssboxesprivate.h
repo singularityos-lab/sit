@@ -47,7 +47,7 @@ typedef struct _SitCssBoxes SitCssBoxes;
 struct _SitCssBoxes
 {
   SitCssStyle *style;
-  GskRoundedRect box[SIT_CSS_AREA_N_BOXES];
+  SitRoundedRect box[SIT_CSS_AREA_N_BOXES];
   gboolean has_rect[SIT_CSS_AREA_N_BOXES]; /* TRUE if we have initialized just the bounds rect */
   gboolean has_box[SIT_CSS_AREA_N_BOXES]; /* TRUE if we have initialized the whole box */
 };
@@ -75,12 +75,12 @@ static inline const graphene_rect_t *   sit_css_boxes_get_padding_rect          
 static inline const graphene_rect_t *   sit_css_boxes_get_content_rect          (SitCssBoxes      *boxes);
 static inline const graphene_rect_t *   sit_css_boxes_get_outline_rect          (SitCssBoxes      *boxes);
 
-static inline const GskRoundedRect *    sit_css_boxes_get_box                   (SitCssBoxes      *boxes,
+static inline const SitRoundedRect *    sit_css_boxes_get_box                   (SitCssBoxes      *boxes,
                                                                                  SitCssArea        area);
-static inline const GskRoundedRect *    sit_css_boxes_get_border_box            (SitCssBoxes      *boxes);
-static inline const GskRoundedRect *    sit_css_boxes_get_padding_box           (SitCssBoxes      *boxes);
-static inline const GskRoundedRect *    sit_css_boxes_get_content_box           (SitCssBoxes      *boxes);
-static inline const GskRoundedRect *    sit_css_boxes_get_outline_box           (SitCssBoxes      *boxes);
+static inline const SitRoundedRect *    sit_css_boxes_get_border_box            (SitCssBoxes      *boxes);
+static inline const SitRoundedRect *    sit_css_boxes_get_padding_box           (SitCssBoxes      *boxes);
+static inline const SitRoundedRect *    sit_css_boxes_get_content_box           (SitCssBoxes      *boxes);
+static inline const SitRoundedRect *    sit_css_boxes_get_outline_box           (SitCssBoxes      *boxes);
 
 G_END_DECLS
 

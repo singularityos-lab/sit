@@ -92,43 +92,43 @@ static void sit_gesture_stylus_set_property (GObject      *object,
 
 static gboolean
 sit_gesture_stylus_handle_event (SitEventController *controller,
-                                 GdkEvent           *event,
+                                 SitEvent           *event,
                                  double              x,
                                  double              y)
 {
   SitGestureStylusPrivate* priv;
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
   guint n_signal;
 
   priv = sit_gesture_stylus_get_instance_private (SIT_GESTURE_STYLUS (controller));
   SIT_EVENT_CONTROLLER_CLASS (sit_gesture_stylus_parent_class)->handle_event (controller, event, x, y);
 
-  if (priv->stylus_only && !gdk_event_get_device_tool (event))
+  if (priv->stylus_only && !sit_event_get_device_tool (event))
     return FALSE;
 
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_BUTTON_PRESS:
+    case SIT_BUTTON_PRESS:
       n_signal = DOWN;
       break;
-    case GDK_BUTTON_RELEASE:
+    case SIT_BUTTON_RELEASE:
       n_signal = UP;
       break;
-    case GDK_MOTION_NOTIFY:
-      modifiers = gdk_event_get_modifier_state (event);
+    case SIT_MOTION_NOTIFY:
+      modifiers = sit_event_get_modifier_state (event);
 
-      if (modifiers & GDK_BUTTON1_MASK)
+      if (modifiers & SIT_BUTTON1_MASK)
         n_signal = MOTION;
       else
         n_signal = PROXIMITY;
       break;
-    case GDK_TOUCH_BEGIN:
+    case SIT_TOUCH_BEGIN:
       n_signal = DOWN;
       break;
-    case GDK_TOUCH_END:
+    case SIT_TOUCH_END:
       n_signal = UP;
       break;
-    case GDK_TOUCH_UPDATE:
+    case SIT_TOUCH_UPDATE:
       n_signal = MOTION;
       break;
     default:
@@ -337,26 +337,26 @@ sit_gesture_stylus_set_stylus_only (SitGestureStylus *gesture, gboolean stylus_o
  **/
 gboolean
 sit_gesture_stylus_get_axis (SitGestureStylus *gesture,
-			     GdkAxisUse        axis,
+			     SitAxisUse        axis,
 			     double           *value)
 {
-  GdkEvent *event;
+  SitEvent *event;
 
   g_return_val_if_fail (SIT_IS_GESTURE_STYLUS (gesture), FALSE);
-  g_return_val_if_fail (axis < GDK_AXIS_LAST, FALSE);
+  g_return_val_if_fail (axis < SIT_AXIS_LAST, FALSE);
   g_return_val_if_fail (value != NULL, FALSE);
 
   event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
   if (!event)
     return FALSE;
 
-  return gdk_event_get_axis (event, axis, value);
+  return sit_event_get_axis (event, axis, value);
 }
 
 /**
  * sit_gesture_stylus_get_axes:
  * @gesture: a `SitGestureStylus`
- * @axes: (array): array of requested axes, terminated with %GDK_AXIS_IGNORE
+ * @axes: (array): array of requested axes, terminated with %SIT_AXIS_IGNORE
  * @values: (out) (array): return location for the axis values
  *
  * Returns the current values for the requested @axes.
@@ -370,10 +370,10 @@ sit_gesture_stylus_get_axis (SitGestureStylus *gesture,
  */
 gboolean
 sit_gesture_stylus_get_axes (SitGestureStylus  *gesture,
-			     GdkAxisUse         axes[],
+			     SitAxisUse         axes[],
 			     double           **values)
 {
-  GdkEvent *event;
+  SitEvent *event;
   GArray *array;
   int i = 0;
 
@@ -386,20 +386,20 @@ sit_gesture_stylus_get_axes (SitGestureStylus  *gesture,
 
   array = g_array_new (TRUE, FALSE, sizeof (double));
 
-  while (axes[i] != GDK_AXIS_IGNORE)
+  while (axes[i] != SIT_AXIS_IGNORE)
     {
       double value;
 
-      if (axes[i] >= GDK_AXIS_LAST)
+      if (axes[i] >= SIT_AXIS_LAST)
         {
           g_warning ("Requesting unknown axis %d, did you "
-                     "forget to add a last GDK_AXIS_IGNORE axis?",
+                     "forget to add a last SIT_AXIS_IGNORE axis?",
                      axes[i]);
           g_array_free (array, TRUE);
           return FALSE;
         }
 
-      gdk_event_get_axis (event, axes[i], &value);
+      sit_event_get_axis (event, axes[i], &value);
       g_array_append_val (array, value);
       i++;
     }
@@ -416,7 +416,7 @@ sit_gesture_stylus_get_axes (SitGestureStylus  *gesture,
  *
  * Returns the accumulated backlog of tracking information.
  *
- * By default, GTK will limit rate of input events. On stylus input
+ * By default, SIT will limit rate of input events. On stylus input
  * where accuracy of strokes is paramount, this function returns the
  * accumulated coordinate/timing state before the emission of the
  * current [Sit.GestureStylus::motion] signal.
@@ -432,12 +432,12 @@ sit_gesture_stylus_get_axes (SitGestureStylus  *gesture,
  */
 gboolean
 sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
-                                GdkTimeCoord     **backlog,
+                                SitTimeCoord     **backlog,
                                 guint             *n_elems)
 {
-  GdkEvent *event;
+  SitEvent *event;
   GArray *backlog_array;
-  GdkTimeCoord *history = NULL;
+  SitTimeCoord *history = NULL;
   guint n_coords = 0, i;
   double surf_x, surf_y;
   SitNative *native;
@@ -449,8 +449,8 @@ sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
 
   event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
 
-  if (event && GDK_IS_EVENT_TYPE (event, GDK_MOTION_NOTIFY))
-    history = gdk_event_get_history (event, &n_coords);
+  if (event && SIT_IS_EVENT_TYPE (event, SIT_MOTION_NOTIFY))
+    history = sit_event_get_history (event, &n_coords);
 
   if (!history)
     {
@@ -462,30 +462,30 @@ sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
   native = sit_widget_get_native (sit_get_event_widget (event));
   sit_native_get_surface_transform (native, &surf_x, &surf_y);
 
-  backlog_array = g_array_new (FALSE, FALSE, sizeof (GdkTimeCoord));
+  backlog_array = g_array_new (FALSE, FALSE, sizeof (SitTimeCoord));
   event_widget = sit_get_event_widget (event);
   controller_widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
   for (i = 0; i < n_coords; i++)
     {
-      const GdkTimeCoord *time_coord = &history[i];
+      const SitTimeCoord *time_coord = &history[i];
       graphene_point_t p;
 
       if (sit_widget_compute_point (event_widget, controller_widget,
-                                    &GRAPHENE_POINT_INIT (time_coord->axes[GDK_AXIS_X] - surf_x,
-                                                          time_coord->axes[GDK_AXIS_Y] - surf_y),
+                                    &GRAPHENE_POINT_INIT (time_coord->axes[SIT_AXIS_X] - surf_x,
+                                                          time_coord->axes[SIT_AXIS_Y] - surf_y),
                                     &p))
         {
-          GdkTimeCoord translated_coord = *time_coord;
+          SitTimeCoord translated_coord = *time_coord;
 
-          translated_coord.axes[GDK_AXIS_X] = p.x;
-          translated_coord.axes[GDK_AXIS_Y] = p.y;
+          translated_coord.axes[SIT_AXIS_X] = p.x;
+          translated_coord.axes[SIT_AXIS_Y] = p.y;
 
           g_array_append_val (backlog_array, translated_coord);
         }
       }
 
   *n_elems = backlog_array->len;
-  *backlog = (GdkTimeCoord *) g_array_free (backlog_array, FALSE);
+  *backlog = (SitTimeCoord *) g_array_free (backlog_array, FALSE);
   g_free (history);
 
   return TRUE;
@@ -495,7 +495,7 @@ sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
  * sit_gesture_stylus_get_device_tool:
  * @gesture: a `SitGestureStylus`
  *
- * Returns the `GdkDeviceTool` currently driving input through this gesture.
+ * Returns the `SitDeviceTool` currently driving input through this gesture.
  *
  * This function must be called from the handler of one of the
  * [signal@Sit.GestureStylus::down], [signal@Sit.GestureStylus::motion],
@@ -504,10 +504,10 @@ sit_gesture_stylus_get_backlog (SitGestureStylus  *gesture,
  *
  * Returns: (nullable) (transfer none): The current stylus tool
  */
-GdkDeviceTool *
+SitDeviceTool *
 sit_gesture_stylus_get_device_tool (SitGestureStylus *gesture)
 {
-  GdkEvent *event;
+  SitEvent *event;
 
   g_return_val_if_fail (SIT_IS_GESTURE_STYLUS (gesture), FALSE);
 
@@ -515,5 +515,5 @@ sit_gesture_stylus_get_device_tool (SitGestureStylus *gesture)
   if (!event)
     return NULL;
 
-  return gdk_event_get_device_tool (event);
+  return sit_event_get_device_tool (event);
 }

@@ -31,7 +31,7 @@
 #include "siteventcontrollerlegacy.h"
 #include "siteventcontrollerprivate.h"
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitprivate.h"
 
 struct _SitEventControllerLegacy
@@ -56,7 +56,7 @@ G_DEFINE_TYPE (SitEventControllerLegacy, sit_event_controller_legacy,
 
 static gboolean
 sit_event_controller_legacy_handle_event (SitEventController *controller,
-                                          GdkEvent           *event,
+                                          SitEvent           *event,
                                           double              x,
                                           double              y)
 {
@@ -77,9 +77,9 @@ sit_event_controller_legacy_class_init (SitEventControllerLegacyClass *klass)
   /**
    * SitEventControllerLegacy::event:
    * @controller: the object which received the signal
-   * @event: the `GdkEvent` which triggered this signal
+   * @event: the `SitEvent` which triggered this signal
    *
-   * Emitted for each GDK event delivered to @controller.
+   * Emitted for each SIT event delivered to @controller.
    *
    * Returns: %TRUE to stop other handlers from being invoked for the event
    *   and the emission of this signal. %FALSE to propagate the event further.
@@ -89,12 +89,12 @@ sit_event_controller_legacy_class_init (SitEventControllerLegacyClass *klass)
                   G_TYPE_FROM_CLASS (klass),
                   G_SIGNAL_RUN_LAST,
                   0, _sit_boolean_handled_accumulator, NULL,
-                  _gdk_marshal_BOOLEAN__POINTER,
+                  _sit_display_marshal_BOOLEAN__POINTER,
                   G_TYPE_BOOLEAN, 1,
-                  GDK_TYPE_EVENT);
+                  SIT_TYPE_EVENT);
 
   g_signal_set_va_marshaller (signals[EVENT], G_TYPE_FROM_CLASS (klass),
-                              _gdk_marshal_BOOLEAN__POINTERv);
+                              _sit_display_marshal_BOOLEAN__POINTERv);
 }
 
 static void

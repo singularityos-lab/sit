@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/siteventcontroller.h>
 
 G_BEGIN_DECLS
@@ -38,17 +38,17 @@ G_BEGIN_DECLS
 typedef struct _SitDropControllerMotion SitDropControllerMotion;
 typedef struct _SitDropControllerMotionClass SitDropControllerMotionClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_drop_controller_motion_get_type             (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *    sit_drop_controller_motion_new                  (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_drop_controller_motion_contains_pointer     (SitDropControllerMotion        *self);
-GDK_AVAILABLE_IN_ALL
-GdkDrop *               sit_drop_controller_motion_get_drop             (SitDropControllerMotion        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SitDropOperation *               sit_drop_controller_motion_get_drop             (SitDropControllerMotion        *self);
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_drop_controller_motion_is_pointer           (SitDropControllerMotion        *self);
 
 G_END_DECLS

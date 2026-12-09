@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -70,32 +70,32 @@ struct _SitFrameClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_frame_get_type         (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_frame_new              (const char    *label);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_frame_set_label (SitFrame    *frame,
                                    const char *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_frame_get_label (SitFrame    *frame);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_frame_set_label_widget (SitFrame      *frame,
                                        SitWidget     *label_widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_frame_get_label_widget (SitFrame      *frame);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_frame_set_label_align  (SitFrame      *frame,
                                        float          xalign);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 float      sit_frame_get_label_align  (SitFrame      *frame);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_frame_set_child        (SitFrame      *frame,
                                        SitWidget     *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_frame_get_child        (SitFrame      *frame);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitFrame, g_object_unref)

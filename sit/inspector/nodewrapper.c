@@ -19,13 +19,13 @@
 
 #include "nodewrapper.h"
 
-#include "gsk/gskdebugnodeprivate.h"
-#include "gsk/gskdisplacementnodeprivate.h"
-#include "gsk/gsklineargradientnodeprivate.h"
-#include "gsk/gskrectprivate.h"
-#include "gsk/gskrendernodeprivate.h"
-#include "gdk/gdkcairoprivate.h"
-#include "gdk/gdktextureprivate.h"
+#include "sit/render/sitdebugnodeprivate.h"
+#include "sit/render/sitdisplacementnodeprivate.h"
+#include "sit/render/sitlineargradientnodeprivate.h"
+#include "sit/render/sitrectprivate.h"
+#include "sit/render/sitrendernodeprivate.h"
+#include "sit/display/sitcairoprivate.h"
+#include "sit/display/sittextureprivate.h"
 
 #include <glib/gi18n-lib.h>
 
@@ -33,9 +33,9 @@ struct _SitInspectorNodeWrapper
 {
   GObject parent;
 
-  GskRenderNode *node;
-  GskRenderNode *profile_node;
-  GskRenderNode *draw_node;
+  SitRenderNode *node;
+  SitRenderNode *profile_node;
+  SitRenderNode *draw_node;
   char *role;
 };
 
@@ -104,16 +104,16 @@ sit_inspector_node_wrapper_set_property (GObject      *object,
     {
     case PROP_DRAW_NODE:
       if (g_value_get_pointer (value))
-        self->draw_node = gsk_render_node_ref (g_value_get_pointer (value));
+        self->draw_node = sit_render_node_ref (g_value_get_pointer (value));
       break;
 
     case PROP_NODE:
-      self->node = gsk_render_node_ref (g_value_get_pointer (value));
+      self->node = sit_render_node_ref (g_value_get_pointer (value));
       break;
 
     case PROP_PROFILE_NODE:
       if (g_value_get_pointer (value))
-        self->profile_node = gsk_render_node_ref (g_value_get_pointer (value));
+        self->profile_node = sit_render_node_ref (g_value_get_pointer (value));
       break;
 
     case PROP_ROLE:
@@ -131,9 +131,9 @@ sit_inspector_node_wrapper_dispose (GObject *object)
 {
   SitInspectorNodeWrapper *self = SIT_INSPECTOR_NODE_WRAPPER (object);
 
-  g_clear_pointer (&self->node, gsk_render_node_unref);
-  g_clear_pointer (&self->profile_node, gsk_render_node_unref);
-  g_clear_pointer (&self->draw_node, gsk_render_node_unref);
+  g_clear_pointer (&self->node, sit_render_node_unref);
+  g_clear_pointer (&self->profile_node, sit_render_node_unref);
+  g_clear_pointer (&self->draw_node, sit_render_node_unref);
 
   G_OBJECT_CLASS (sit_inspector_node_wrapper_parent_class)->dispose (object);
 }
@@ -170,9 +170,9 @@ sit_inspector_node_wrapper_init (SitInspectorNodeWrapper *vis)
 }
 
 SitInspectorNodeWrapper *
-sit_inspector_node_wrapper_new (GskRenderNode *node,
-                                GskRenderNode *profile_node,
-                                GskRenderNode *draw_node,
+sit_inspector_node_wrapper_new (SitRenderNode *node,
+                                SitRenderNode *profile_node,
+                                SitRenderNode *draw_node,
                                 const char    *role)
 {
   return g_object_new (SIT_TYPE_INSPECTOR_NODE_WRAPPER,
@@ -183,29 +183,29 @@ sit_inspector_node_wrapper_new (GskRenderNode *node,
                        NULL);
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_node_wrapper_get_node (SitInspectorNodeWrapper *self)
 {
   return self->node;
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_node_wrapper_get_profile_node (SitInspectorNodeWrapper *self)
 {
   return self->profile_node;
 }
 
-const GskDebugProfile *
+const SitDebugProfile *
 sit_inspector_node_wrapper_get_profile (SitInspectorNodeWrapper *self)
 {
   if (self->profile_node == NULL ||
-      gsk_render_node_get_node_type (self->profile_node) != GSK_DEBUG_NODE)
+      sit_render_node_get_node_type (self->profile_node) != SIT_RENDER_DEBUG_NODE)
     return NULL;
 
-  return gsk_debug_node_get_profile (self->profile_node);
+  return sit_debug_node_get_profile (self->profile_node);
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_node_wrapper_get_draw_node (SitInspectorNodeWrapper *self)
 {
   return self->draw_node;
@@ -218,7 +218,7 @@ sit_inspector_node_wrapper_get_role (SitInspectorNodeWrapper *self)
 }
 
 static const char **
-get_roles (GskRenderNodeType node_type)
+get_roles (SitRenderNodeType node_type)
 {
   static const char *blend_node_roles[] = { "Bottom", "Top", NULL };
   static const char *mask_node_roles[] = { "Source", "Mask", NULL };
@@ -229,50 +229,50 @@ get_roles (GskRenderNodeType node_type)
 
   switch (node_type)
     {
-    case GSK_BLEND_NODE:
+    case SIT_BLEND_NODE:
       return blend_node_roles;
-    case GSK_MASK_NODE:
+    case SIT_MASK_NODE:
       return mask_node_roles;
-    case GSK_CROSS_FADE_NODE:
+    case SIT_CROSS_FADE_NODE:
       return cross_fade_node_roles;
-    case GSK_COMPOSITE_NODE:
+    case SIT_COMPOSITE_NODE:
       return composite_node_roles;
-    case GSK_DISPLACEMENT_NODE:
+    case SIT_DISPLACEMENT_NODE:
       return displacement_node_roles;
-    case GSK_ARITHMETIC_NODE:
+    case SIT_ARITHMETIC_NODE:
       return arithmetic_node_roles;
-    case GSK_CONTAINER_NODE:
-    case GSK_CAIRO_NODE:
-    case GSK_LINEAR_GRADIENT_NODE:
-    case GSK_REPEATING_LINEAR_GRADIENT_NODE:
-    case GSK_RADIAL_GRADIENT_NODE:
-    case GSK_REPEATING_RADIAL_GRADIENT_NODE:
-    case GSK_CONIC_GRADIENT_NODE:
-    case GSK_BORDER_NODE:
-    case GSK_INSET_SHADOW_NODE:
-    case GSK_OUTSET_SHADOW_NODE:
-    case GSK_TRANSFORM_NODE:
-    case GSK_OPACITY_NODE:
-    case GSK_COLOR_MATRIX_NODE:
-    case GSK_REPEAT_NODE:
-    case GSK_CLIP_NODE:
-    case GSK_ROUNDED_CLIP_NODE:
-    case GSK_FILL_NODE:
-    case GSK_STROKE_NODE:
-    case GSK_SHADOW_NODE:
-    case GSK_TEXT_NODE:
-    case GSK_BLUR_NODE:
-    case GSK_GL_SHADER_NODE:
-    case GSK_SUBSURFACE_NODE:
-    case GSK_COMPONENT_TRANSFER_NODE:
-    case GSK_COPY_NODE:
-    case GSK_PASTE_NODE:
-    case GSK_DEBUG_NODE:
-    case GSK_COLOR_NODE:
-    case GSK_TEXTURE_NODE:
-    case GSK_TEXTURE_SCALE_NODE:
-    case GSK_ISOLATION_NODE:
-    case GSK_NOT_A_RENDER_NODE:
+    case SIT_CONTAINER_NODE:
+    case SIT_CAIRO_NODE:
+    case SIT_LINEAR_GRADIENT_NODE:
+    case SIT_REPEATING_LINEAR_GRADIENT_NODE:
+    case SIT_RADIAL_GRADIENT_NODE:
+    case SIT_REPEATING_RADIAL_GRADIENT_NODE:
+    case SIT_CONIC_GRADIENT_NODE:
+    case SIT_BORDER_NODE:
+    case SIT_INSET_SHADOW_NODE:
+    case SIT_OUTSET_SHADOW_NODE:
+    case SIT_TRANSFORM_NODE:
+    case SIT_OPACITY_NODE:
+    case SIT_COLOR_MATRIX_NODE:
+    case SIT_REPEAT_NODE:
+    case SIT_CLIP_NODE:
+    case SIT_ROUNDED_CLIP_NODE:
+    case SIT_FILL_NODE:
+    case SIT_STROKE_NODE:
+    case SIT_SHADOW_NODE:
+    case SIT_TEXT_NODE:
+    case SIT_BLUR_NODE:
+    case SIT_GL_SHADER_NODE:
+    case SIT_SUBSURFACE_NODE:
+    case SIT_COMPONENT_TRANSFER_NODE:
+    case SIT_COPY_NODE:
+    case SIT_PASTE_NODE:
+    case SIT_RENDER_DEBUG_NODE:
+    case SIT_COLOR_NODE:
+    case SIT_TEXTURE_NODE:
+    case SIT_TEXTURE_SCALE_NODE:
+    case SIT_ISOLATION_NODE:
+    case SIT_NOT_A_RENDER_NODE:
     default:
       return NULL;
     }
@@ -281,12 +281,12 @@ get_roles (GskRenderNodeType node_type)
 GListModel *
 sit_inspector_node_wrapper_create_children_model (SitInspectorNodeWrapper *self)
 {
-  GskRenderNode **children, **draw_children, **profile_children;
+  SitRenderNode **children, **draw_children, **profile_children;
   gsize i, n_children, n_draw_children, n_profile_children;
   GListStore *store;
   const char **roles;
 
-  children = gsk_render_node_get_children (self->node, &n_children);
+  children = sit_render_node_get_children (self->node, &n_children);
 
   if (n_children == 0)
     return NULL;
@@ -295,19 +295,19 @@ sit_inspector_node_wrapper_create_children_model (SitInspectorNodeWrapper *self)
 
   if (self->draw_node)
     {
-      if (gsk_render_node_get_node_type (self->node) == GSK_COPY_NODE)
+      if (sit_render_node_get_node_type (self->node) == SIT_COPY_NODE)
         {
           draw_children = &self->draw_node;
           n_draw_children = 1;
         }
-      else if (gsk_render_node_get_node_type (self->node) == GSK_PASTE_NODE)
+      else if (sit_render_node_get_node_type (self->node) == SIT_PASTE_NODE)
         {
           draw_children = NULL;
           n_draw_children = 0;
         }
       else
         {
-          draw_children = gsk_render_node_get_children (self->draw_node, &n_draw_children);
+          draw_children = sit_render_node_get_children (self->draw_node, &n_draw_children);
         }
     }
   else
@@ -318,14 +318,14 @@ sit_inspector_node_wrapper_create_children_model (SitInspectorNodeWrapper *self)
 
   if (self->profile_node)
     {
-      if (gsk_render_node_get_node_type (self->profile_node) == GSK_DEBUG_NODE &&
-          gsk_debug_node_get_profile (self->profile_node))
+      if (sit_render_node_get_node_type (self->profile_node) == SIT_RENDER_DEBUG_NODE &&
+          sit_debug_node_get_profile (self->profile_node))
         {
-          profile_children = gsk_render_node_get_children (gsk_debug_node_get_child (self->profile_node), &n_profile_children);
+          profile_children = sit_render_node_get_children (sit_debug_node_get_child (self->profile_node), &n_profile_children);
         }
       else
         {
-          profile_children = gsk_render_node_get_children (self->profile_node, &n_profile_children);
+          profile_children = sit_render_node_get_children (self->profile_node, &n_profile_children);
         }
       g_assert (n_profile_children == n_children);
     }
@@ -335,7 +335,7 @@ sit_inspector_node_wrapper_create_children_model (SitInspectorNodeWrapper *self)
       n_profile_children = 0;
     }
 
-  roles = get_roles (gsk_render_node_get_node_type (self->node));
+  roles = get_roles (sit_render_node_get_node_type (self->node));
 
   for (i = 0; i < n_children; i++)
     {
@@ -353,7 +353,7 @@ sit_inspector_node_wrapper_create_children_model (SitInspectorNodeWrapper *self)
 }
 
 static double
-get_heatmap_value (const GskDebugProfile *profile,
+get_heatmap_value (const SitDebugProfile *profile,
                    const graphene_rect_t *bounds,
                    const graphene_size_t *scale,
                    NodeWrapperRendering   rendering,
@@ -379,37 +379,37 @@ get_heatmap_value (const GskDebugProfile *profile,
 
 static void
 render_heatmap_node (cairo_t               *cr,
-                     GskRenderNode         *node,
+                     SitRenderNode         *node,
                      const graphene_size_t *scale,
                      const graphene_rect_t *clip,
                      NodeWrapperRendering   rendering,
                      gsize                  max_value)
 {
-  switch (gsk_render_node_get_node_type (node))
+  switch (sit_render_node_get_node_type (node))
   {
-    case GSK_TRANSFORM_NODE:
+    case SIT_TRANSFORM_NODE:
       {
         float xx, yx, xy, yy, dx, dy;
-        GskTransform *transform, *inverse;
+        SitTransform *transform, *inverse;
         cairo_matrix_t ctm;
         graphene_rect_t new_clip;
 
-        transform = gsk_transform_node_get_transform (node);
-        if (gsk_transform_get_category (transform) < GSK_TRANSFORM_CATEGORY_2D)
+        transform = sit_transform_node_get_transform (node);
+        if (sit_transform_get_category (transform) < SIT_TRANSFORM_CATEGORY_2D)
           break;
 
-        gsk_transform_to_2d (transform, &xx, &yx, &xy, &yy, &dx, &dy);
+        sit_transform_to_2d (transform, &xx, &yx, &xy, &yy, &dx, &dy);
         cairo_matrix_init (&ctm, xx, yx, xy, yy, dx, dy);
         if (xx * yy == xy * yx)
           break;
 
-        inverse = gsk_transform_invert (gsk_transform_ref (transform));
-        gsk_transform_transform_bounds (inverse, clip, &new_clip);
-        gsk_transform_unref (inverse);
+        inverse = sit_transform_invert (sit_transform_ref (transform));
+        sit_transform_transform_bounds (inverse, clip, &new_clip);
+        sit_transform_unref (inverse);
         cairo_save (cr);
         cairo_transform (cr, &ctm);
         render_heatmap_node (cr,
-                             gsk_transform_node_get_child (node),
+                             sit_transform_node_get_child (node),
                              &GRAPHENE_SIZE_INIT (scale->width * xx, scale->height * yy),
                              &new_clip,
                              rendering,
@@ -418,106 +418,106 @@ render_heatmap_node (cairo_t               *cr,
       }
       break;
 
-    case GSK_DEBUG_NODE:
+    case SIT_RENDER_DEBUG_NODE:
       {
-        const GskDebugProfile *profile = gsk_debug_node_get_profile (node);
+        const SitDebugProfile *profile = sit_debug_node_get_profile (node);
         graphene_rect_t bounds;
         double val;
 
-        gsk_render_node_get_bounds (node, &bounds);
-        if (!gsk_rect_intersection (&bounds, clip, &bounds))
+        sit_render_node_get_bounds (node, &bounds);
+        if (!sit_rect_intersection (&bounds, clip, &bounds))
           break;
         if (profile && profile->self.gpu_ns)
           {
-            gdk_cairo_rect (cr, &bounds);
+            sit_cairo_rect (cr, &bounds);
             val = get_heatmap_value (profile, &bounds, scale, rendering, max_value);
             cairo_set_source_rgb (cr, val, val, val);
             cairo_fill (cr);
           }
-        render_heatmap_node (cr, gsk_debug_node_get_child (node), scale, &bounds, rendering, max_value);
+        render_heatmap_node (cr, sit_debug_node_get_child (node), scale, &bounds, rendering, max_value);
       }
       break;
 
-    case GSK_CLIP_NODE:
+    case SIT_CLIP_NODE:
       {
         graphene_rect_t new_clip;
 
         cairo_save (cr);
-        gdk_cairo_rect (cr, gsk_clip_node_get_clip (node));
-        if (!gsk_rect_intersection (clip, gsk_clip_node_get_clip (node), &new_clip))
+        sit_cairo_rect (cr, sit_clip_node_get_clip (node));
+        if (!sit_rect_intersection (clip, sit_clip_node_get_clip (node), &new_clip))
           break;
         cairo_clip (cr);
-        render_heatmap_node (cr, gsk_clip_node_get_child (node), scale, &new_clip, rendering, max_value);
+        render_heatmap_node (cr, sit_clip_node_get_child (node), scale, &new_clip, rendering, max_value);
         cairo_restore (cr);
       }
       break;
 
-    case GSK_ROUNDED_CLIP_NODE:
+    case SIT_ROUNDED_CLIP_NODE:
       {
         graphene_rect_t new_clip;
 
         cairo_save (cr);
-        gdk_cairo_rect (cr, &gsk_rounded_clip_node_get_clip (node)->bounds);
-        if (!gsk_rect_intersection (clip, &gsk_rounded_clip_node_get_clip (node)->bounds, &new_clip))
+        sit_cairo_rect (cr, &sit_rounded_clip_node_get_clip (node)->bounds);
+        if (!sit_rect_intersection (clip, &sit_rounded_clip_node_get_clip (node)->bounds, &new_clip))
           break;
         cairo_clip (cr);
-        render_heatmap_node (cr, gsk_rounded_clip_node_get_child (node), scale, &new_clip, rendering, max_value);
+        render_heatmap_node (cr, sit_rounded_clip_node_get_child (node), scale, &new_clip, rendering, max_value);
         cairo_restore (cr);
       }
       break;
 
-    case GSK_CONTAINER_NODE:
-    case GSK_CAIRO_NODE:
-    case GSK_COLOR_NODE:
-    case GSK_LINEAR_GRADIENT_NODE:
-    case GSK_REPEATING_LINEAR_GRADIENT_NODE:
-    case GSK_RADIAL_GRADIENT_NODE:
-    case GSK_REPEATING_RADIAL_GRADIENT_NODE:
-    case GSK_CONIC_GRADIENT_NODE:
-    case GSK_BORDER_NODE:
-    case GSK_TEXTURE_NODE:
-    case GSK_INSET_SHADOW_NODE:
-    case GSK_OUTSET_SHADOW_NODE:
-    case GSK_OPACITY_NODE:
-    case GSK_COLOR_MATRIX_NODE:
-    case GSK_REPEAT_NODE:
-    case GSK_SHADOW_NODE:
-    case GSK_BLEND_NODE:
-    case GSK_CROSS_FADE_NODE:
-    case GSK_TEXT_NODE:
-    case GSK_BLUR_NODE:
-    case GSK_GL_SHADER_NODE:
-    case GSK_TEXTURE_SCALE_NODE:
-    case GSK_MASK_NODE:
-    case GSK_FILL_NODE:
-    case GSK_STROKE_NODE:
-    case GSK_SUBSURFACE_NODE:
-    case GSK_COMPONENT_TRANSFER_NODE:
-    case GSK_COPY_NODE:
-    case GSK_PASTE_NODE:
-    case GSK_COMPOSITE_NODE:
-    case GSK_ISOLATION_NODE:
-    case GSK_DISPLACEMENT_NODE:
-    case GSK_ARITHMETIC_NODE:
+    case SIT_CONTAINER_NODE:
+    case SIT_CAIRO_NODE:
+    case SIT_COLOR_NODE:
+    case SIT_LINEAR_GRADIENT_NODE:
+    case SIT_REPEATING_LINEAR_GRADIENT_NODE:
+    case SIT_RADIAL_GRADIENT_NODE:
+    case SIT_REPEATING_RADIAL_GRADIENT_NODE:
+    case SIT_CONIC_GRADIENT_NODE:
+    case SIT_BORDER_NODE:
+    case SIT_TEXTURE_NODE:
+    case SIT_INSET_SHADOW_NODE:
+    case SIT_OUTSET_SHADOW_NODE:
+    case SIT_OPACITY_NODE:
+    case SIT_COLOR_MATRIX_NODE:
+    case SIT_REPEAT_NODE:
+    case SIT_SHADOW_NODE:
+    case SIT_BLEND_NODE:
+    case SIT_CROSS_FADE_NODE:
+    case SIT_TEXT_NODE:
+    case SIT_BLUR_NODE:
+    case SIT_GL_SHADER_NODE:
+    case SIT_TEXTURE_SCALE_NODE:
+    case SIT_MASK_NODE:
+    case SIT_FILL_NODE:
+    case SIT_STROKE_NODE:
+    case SIT_SUBSURFACE_NODE:
+    case SIT_COMPONENT_TRANSFER_NODE:
+    case SIT_COPY_NODE:
+    case SIT_PASTE_NODE:
+    case SIT_COMPOSITE_NODE:
+    case SIT_ISOLATION_NODE:
+    case SIT_DISPLACEMENT_NODE:
+    case SIT_ARITHMETIC_NODE:
       {
-        GskRenderNode **children;
+        SitRenderNode **children;
         gsize i, n_children;
         graphene_rect_t bounds;
 
         cairo_save (cr);
-        gsk_render_node_get_bounds (node, &bounds);
-        gdk_cairo_rect (cr, &bounds);
+        sit_render_node_get_bounds (node, &bounds);
+        sit_cairo_rect (cr, &bounds);
         cairo_clip (cr);
-        if (!gsk_rect_intersection (&bounds, clip, &bounds))
+        if (!sit_rect_intersection (&bounds, clip, &bounds))
           break;
-        children = gsk_render_node_get_children (node, &n_children);
+        children = sit_render_node_get_children (node, &n_children);
         for (i = 0; i < n_children; i++)
           render_heatmap_node (cr, children[i], scale, &bounds, rendering, max_value);
         cairo_restore (cr);
       }
       break;
 
-    case GSK_NOT_A_RENDER_NODE:
+    case SIT_NOT_A_RENDER_NODE:
     default:
       g_return_if_reached ();
   }
@@ -584,23 +584,23 @@ scale_surface (cairo_surface_t *surface)
   cairo_surface_mark_dirty (surface);
 }
 
-static GdkTexture *
-render_heatmap_mask (GskRenderNode        *node,
+static SitTexture *
+render_heatmap_mask (SitRenderNode        *node,
                      NodeWrapperRendering  rendering)
 {
   cairo_surface_t *surface;
   cairo_t *cr;
   graphene_rect_t bounds;
-  GdkTexture *texture;
+  SitTexture *texture;
   gsize max_value, n_pixels;
 
-  gsk_render_node_get_bounds (node, &bounds);
+  sit_render_node_get_bounds (node, &bounds);
 
   n_pixels = ceil (bounds.size.width) * ceil (bounds.size.height);
   max_value = 100 * 1024 * n_pixels;
-  if (gsk_render_node_get_node_type (node) == GSK_DEBUG_NODE)
+  if (sit_render_node_get_node_type (node) == SIT_RENDER_DEBUG_NODE)
     {
-      const GskDebugProfile *profile = gsk_debug_node_get_profile (node);
+      const SitDebugProfile *profile = sit_debug_node_get_profile (node);
 
       if (profile != NULL)
         max_value = 100 * profile->total.gpu_ns / n_pixels;
@@ -621,24 +621,24 @@ render_heatmap_mask (GskRenderNode        *node,
 
   cairo_destroy (cr);
 
-  texture = gdk_texture_new_for_surface (surface);
+  texture = sit_texture_new_for_surface (surface);
   cairo_surface_destroy (surface);
 
   return texture;
 }
 
-static GskGradient *
+static SitGradient *
 get_heatmap_gradient (NodeWrapperRendering rendering)
 {
-  GskGradient *gradient;
+  SitGradient *gradient;
 
-  gradient = gsk_gradient_new ();
+  gradient = sit_gradient_new ();
 
   switch (rendering)
   {
     case NODE_WRAPPER_RENDER_GPU_TIME:
-      gsk_gradient_add_color_stops (gradient,
-                                    (GskColorStop[4]) {
+      sit_gradient_add_color_stops (gradient,
+                                    (SitColorStop[4]) {
                                         { 0.0, { 0.3, 0.7, 0, 0.0 } },
                                         { 0.1, { 0.3, 0.7, 0, 0.2 } },
                                         { 0.5, { 1, 1, 0, 0.8 } },
@@ -649,8 +649,8 @@ get_heatmap_gradient (NodeWrapperRendering rendering)
 
     case NODE_WRAPPER_RENDER_OFFSCREENS:
     case NODE_WRAPPER_RENDER_UPLOADS:
-      gsk_gradient_add_color_stops (gradient,
-                                    (GskColorStop[8]) {
+      sit_gradient_add_color_stops (gradient,
+                                    (SitColorStop[8]) {
                                         { 0.125, { 0.0, 0.0, 0.0, 0.0 } },
                                         { 0.125, { 0.8, 0.8, 0.0, 0.8 } },
                                         { 0.375, { 0.8, 0.8, 0.0, 0.8 } },
@@ -672,31 +672,31 @@ get_heatmap_gradient (NodeWrapperRendering rendering)
   return gradient;
 }
 
-static GskRenderNode *
-heatmap_from_mask (GskRenderNode        *mask,
+static SitRenderNode *
+heatmap_from_mask (SitRenderNode        *mask,
                    NodeWrapperRendering  rendering)
 {
-  GskRenderNode *mask_gradient, *container, *gradient_node, *displacement;
-  GskGradient *gradient;
+  SitRenderNode *mask_gradient, *container, *gradient_node, *displacement;
+  SitGradient *gradient;
   graphene_rect_t bounds;
 
-  gsk_render_node_get_bounds (mask, &bounds);
+  sit_render_node_get_bounds (mask, &bounds);
   
-  mask_gradient = gsk_linear_gradient_node_new (&bounds,
+  mask_gradient = sit_linear_gradient_node_new (&bounds,
                                                 &GRAPHENE_POINT_INIT (bounds.origin.x,
                                                                       bounds.origin.y),
                                                 &GRAPHENE_POINT_INIT (bounds.origin.x + bounds.size.width,
                                                                       bounds.origin.y),
-                                                (GskColorStop[2]) {
+                                                (SitColorStop[2]) {
                                                   { 0, { 1, 1, 1, 0.5 } },
                                                   { 1, { 0, 0, 0, 0.5 } },
                                                 },
                                                 2);
-  container = gsk_container_node_new ((GskRenderNode *[2]) { mask, mask_gradient }, 2);
-  gsk_render_node_unref (mask_gradient);
+  container = sit_container_node_new ((SitRenderNode *[2]) { mask, mask_gradient }, 2);
+  sit_render_node_unref (mask_gradient);
 
   gradient = get_heatmap_gradient (rendering);
-  gradient_node = gsk_linear_gradient_node_new2 (&GRAPHENE_RECT_INIT (bounds.origin.x - 10,
+  gradient_node = sit_linear_gradient_node_new2 (&GRAPHENE_RECT_INIT (bounds.origin.x - 10,
                                                                       bounds.origin.y,
                                                                       bounds.size.width + 20,
                                                                       bounds.size.height),
@@ -705,46 +705,46 @@ heatmap_from_mask (GskRenderNode        *mask,
                                                  &GRAPHENE_POINT_INIT (bounds.origin.x + bounds.size.width,
                                                                        bounds.origin.y),
                                                  gradient);
-  gsk_gradient_free (gradient);
+  sit_gradient_free (gradient);
 
-  displacement = gsk_displacement_node_new (&bounds,
+  displacement = sit_displacement_node_new (&bounds,
                                             gradient_node,
                                             container,
-                                            (GdkColorChannel[2]) { GDK_COLOR_CHANNEL_RED, GDK_COLOR_CHANNEL_GREEN },
+                                            (SitColorChannel[2]) { SIT_COLOR_CHANNEL_RED, SIT_COLOR_CHANNEL_GREEN },
                                             &GRAPHENE_SIZE_INIT (bounds.size.width * 2, 0.1),
                                             &GRAPHENE_SIZE_INIT (bounds.size.width * 2, 0),
                                             &GRAPHENE_POINT_INIT (0.5, 0));
-  gsk_render_node_unref (container);
-  gsk_render_node_unref (gradient_node);
+  sit_render_node_unref (container);
+  sit_render_node_unref (gradient_node);
   
   return displacement;
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_node_wrapper_render (SitInspectorNodeWrapper *self,
                                    NodeWrapperRendering     rendering)
 {
-  GdkTexture *texture;
-  GskRenderNode *result, *heatmap, *texture_node;
+  SitTexture *texture;
+  SitRenderNode *result, *heatmap, *texture_node;
   graphene_rect_t bounds;
 
   if (rendering == NODE_WRAPPER_RENDER_DEFAULT)
-    return gsk_render_node_ref (self->draw_node);
+    return sit_render_node_ref (self->draw_node);
 
   if (self->profile_node == NULL)
-    return gsk_render_node_ref (self->draw_node);
+    return sit_render_node_ref (self->draw_node);
 
-  gsk_render_node_get_bounds (self->profile_node, &bounds);
+  sit_render_node_get_bounds (self->profile_node, &bounds);
 
   texture = render_heatmap_mask (self->profile_node, rendering);
-  texture_node = gsk_texture_node_new (texture, &bounds);
+  texture_node = sit_texture_node_new (texture, &bounds);
   g_object_unref (texture);
 
   heatmap = heatmap_from_mask (texture_node, rendering);
-  gsk_render_node_unref (texture_node);
+  sit_render_node_unref (texture_node);
 
-  result = gsk_container_node_new ((GskRenderNode *[2]) { self->draw_node, heatmap }, 2);
-  gsk_render_node_unref (heatmap);
+  result = sit_container_node_new ((SitRenderNode *[2]) { self->draw_node, heatmap }, 2);
+  sit_render_node_unref (heatmap);
 
   return result;
 }

@@ -17,7 +17,7 @@
 
 #include "config.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -33,8 +33,8 @@
 
 #include "sitimcontextsimpleseqs.h"
 
-#include "gdk/gdkeventsprivate.h"
-#include "gdk/gdkprofilerprivate.h"
+#include "sit/display/siteventsprivate.h"
+#include "sit/display/sitprofilerprivate.h"
 
 /**
  * SitIMContextSimple:
@@ -44,10 +44,10 @@
  * ## Compose sequences
  *
  * `SitIMContextSimple` reads compose sequences from the first of the
- * following files that is found: ~/.config/gtk-4.0/Compose, ~/.XCompose,
+ * following files that is found: ~/.config/sit-1/Compose, ~/.XCompose,
  * /usr/share/X11/locale/$locale/Compose (for locales that have a nontrivial
  * Compose file). A subset of the file syntax described in the Compose(5)
- * manual page is supported. Additionally, `include "%L"` loads GTK’s built-in
+ * manual page is supported. Additionally, `include "%L"` loads SIT’s built-in
  * table of compose sequences rather than the locale-specific one from X11.
  *
  * If none of these files is found, `SitIMContextSimple` uses a built-in table
@@ -108,11 +108,11 @@ init_builtin_table (void)
 {
   GBytes *bytes;
 
-  bytes = g_resources_lookup_data ("/org/gtk/libgtk/compose/sequences", 0, NULL);
+  bytes = g_resources_lookup_data ("/org/sinty/sit/compose/sequences", 0, NULL);
   builtin_compose_table.data = (guint16 *) g_bytes_get_data (bytes, NULL);
   g_bytes_unref (bytes);
 
-  bytes = g_resources_lookup_data ("/org/gtk/libgtk/compose/chars", 0, NULL);
+  bytes = g_resources_lookup_data ("/org/sinty/sit/compose/chars", 0, NULL);
   builtin_compose_table.char_data = (char *) g_bytes_get_data (bytes, NULL);
   g_bytes_unref (bytes);
 }
@@ -122,32 +122,32 @@ static GSList *global_tables;
 
 static const guint sit_compose_ignore[] = {
   0, /* Yes, XKB will send us key press events with NoSymbol :( */
-  GDK_KEY_Overlay1_Enable,
-  GDK_KEY_Overlay2_Enable,
-  GDK_KEY_Shift_L,
-  GDK_KEY_Shift_R,
-  GDK_KEY_Control_L,
-  GDK_KEY_Control_R,
-  GDK_KEY_Caps_Lock,
-  GDK_KEY_Shift_Lock,
-  GDK_KEY_Meta_L,
-  GDK_KEY_Meta_R,
-  GDK_KEY_Alt_L,
-  GDK_KEY_Alt_R,
-  GDK_KEY_Super_L,
-  GDK_KEY_Super_R,
-  GDK_KEY_Hyper_L,
-  GDK_KEY_Hyper_R,
-  GDK_KEY_Mode_switch,
-  GDK_KEY_ISO_Level3_Shift,
-  GDK_KEY_ISO_Level3_Latch,
-  GDK_KEY_ISO_Level5_Shift,
-  GDK_KEY_ISO_Level5_Latch
+  SIT_KEY_Overlay1_Enable,
+  SIT_KEY_Overlay2_Enable,
+  SIT_KEY_Shift_L,
+  SIT_KEY_Shift_R,
+  SIT_KEY_Control_L,
+  SIT_KEY_Control_R,
+  SIT_KEY_Caps_Lock,
+  SIT_KEY_Shift_Lock,
+  SIT_KEY_Meta_L,
+  SIT_KEY_Meta_R,
+  SIT_KEY_Alt_L,
+  SIT_KEY_Alt_R,
+  SIT_KEY_Super_L,
+  SIT_KEY_Super_R,
+  SIT_KEY_Hyper_L,
+  SIT_KEY_Hyper_R,
+  SIT_KEY_Mode_switch,
+  SIT_KEY_ISO_Level3_Shift,
+  SIT_KEY_ISO_Level3_Latch,
+  SIT_KEY_ISO_Level5_Shift,
+  SIT_KEY_ISO_Level5_Latch
 };
 
 static void     sit_im_context_simple_finalize           (GObject                  *obj);
 static gboolean sit_im_context_simple_filter_keypress    (SitIMContext             *context,
-                                                          GdkEvent                 *key);
+                                                          SitEvent                 *key);
 static void     sit_im_context_simple_reset              (SitIMContext             *context);
 static void     sit_im_context_simple_get_preedit_string (SitIMContext             *context,
                                                           char                    **str,
@@ -163,7 +163,7 @@ G_DEFINE_TYPE_WITH_CODE (SitIMContextSimple, sit_im_context_simple, SIT_TYPE_IM_
                          sit_im_module_ensure_extension_point ();
                          g_io_extension_point_implement (SIT_IM_MODULE_EXTENSION_POINT_NAME,
                                                          g_define_type_id,
-                                                         "gtk-im-context-simple",
+                                                         "sit-im-context-simple",
                                                          G_MININT))
 
 static void
@@ -262,7 +262,7 @@ sit_im_context_simple_init_compose_table (void)
   const char * const sys_langs[] = { "el_gr", "fi_fi", "pt_br", NULL };
   const char * const *sys_lang = NULL;
 
-  path = g_build_filename (g_get_user_config_dir (), "gtk-4.0", "Compose", NULL);
+  path = g_build_filename (g_get_user_config_dir (), "sit-1", "Compose", NULL);
   if (g_file_test (path, G_FILE_TEST_EXISTS))
     {
       if (add_compose_table_from_file (path))
@@ -345,7 +345,7 @@ init_compose_table_thread_cb (GTask            *task,
 {
   gint64 before G_GNUC_UNUSED;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   if (g_task_return_error_if_cancelled (task))
     return;
@@ -354,7 +354,7 @@ init_compose_table_thread_cb (GTask            *task,
 
   g_task_return_boolean (task, TRUE);
 
-  gdk_profiler_end_mark (before, "Compose table load (thread)", NULL);
+  sit_profiler_end_mark (before, "Compose table load (thread)", NULL);
 }
 
 static void
@@ -478,7 +478,7 @@ check_hex (SitIMContextSimple *context_simple,
     {
       gunichar ch;
 
-      ch = gdk_keyval_to_unicode (priv->compose_buffer[i]);
+      ch = sit_keyval_to_unicode (priv->compose_buffer[i]);
 
       if (ch == 0 || !g_unichar_isxdigit (ch))
         {
@@ -519,7 +519,7 @@ check_hex (SitIMContextSimple *context_simple,
 static inline gboolean
 is_dead_key (guint keysym)
 {
-  return GDK_KEY_dead_grave <= keysym && keysym <= GDK_KEY_dead_hamza;
+  return SIT_KEY_dead_grave <= keysym && keysym <= SIT_KEY_dead_hamza;
 }
 
 static void
@@ -533,7 +533,7 @@ append_dead_key (GString *string,
   switch (keysym)
     {
 #define CASE(keysym, unicode, sp)                \
-    case GDK_KEY_dead_##keysym:                  \
+    case SIT_KEY_dead_##keysym:                  \
       if (sp)                                    \
         g_string_append_unichar (string, 0xA0);  \
       g_string_append_unichar (string, unicode); \
@@ -589,7 +589,7 @@ append_dead_key (GString *string,
     CASE (hamza, 0x621, 0);
 #undef CASE
     default:
-      g_string_append_unichar (string, gdk_keyval_to_unicode (keysym));
+      g_string_append_unichar (string, sit_keyval_to_unicode (keysym));
     }
 }
 
@@ -597,9 +597,9 @@ static void
 handle_invalid_composition (SitIMContext *context,
                             guint        *compose_buffer,
                             guint         n_compose,
-                            GdkSurface   *surface)
+                            SitSurface   *surface)
 {
-  GdkDisplay *display = gdk_surface_get_display (surface);
+  SitDisplay *display = sit_surface_get_display (surface);
   GString *s = g_string_new ("");
   gboolean avoid_beep;
   gboolean display_beepable;
@@ -610,7 +610,7 @@ handle_invalid_composition (SitIMContext *context,
       append_dead_key (s, compose_buffer[i]);
     else
       {
-        gunichar ch = gdk_keyval_to_unicode (compose_buffer[i]);
+        gunichar ch = sit_keyval_to_unicode (compose_buffer[i]);
 
         if (ch != 0 && ch != ' ' && !g_unichar_iscntrl (ch))
           g_string_append_unichar (s, ch);
@@ -621,17 +621,17 @@ handle_invalid_composition (SitIMContext *context,
   g_string_free (s, TRUE);
 
   g_object_get (sit_settings_get_for_display (display),
-                "gtk-error-bell", &display_beepable,
+                "sit-error-bell", &display_beepable,
                 NULL);
 
   if (!avoid_beep && display_beepable)
-    gdk_surface_beep (surface);
+    sit_surface_beep (surface);
 }
 
 static gboolean
 no_sequence_matches (SitIMContextSimple *context_simple,
                      int                 n_compose,
-                     GdkEvent           *event)
+                     SitEvent           *event)
 {
   SitIMContextSimplePrivate *priv = context_simple->priv;
   SitIMContext *context;
@@ -662,24 +662,24 @@ no_sequence_matches (SitIMContextSimple *context_simple,
 
       for (i = 0; i < n_compose - len - 1; i++)
         {
-          GdkTranslatedKey translated;
+          SitTranslatedKey translated;
           translated.keyval = compose_buffer[len + i];
           translated.consumed = 0;
           translated.layout = 0;
           translated.level = 0;
-          GdkEvent *tmp_event = gdk_key_event_new (GDK_KEY_PRESS,
-                                                   gdk_event_get_surface (event),
-                                                   gdk_event_get_device (event),
-                                                   gdk_event_get_time (event),
+          SitEvent *tmp_event = sit_key_event_new (SIT_KEY_PRESS,
+                                                   sit_event_get_surface (event),
+                                                   sit_event_get_device (event),
+                                                   sit_event_get_time (event),
                                                    compose_buffer[len + i],
-                                                   gdk_event_get_modifier_state (event),
+                                                   sit_event_get_modifier_state (event),
                                                    FALSE,
                                                    &translated,
                                                    &translated,
                                                    NULL);
 
           sit_im_context_filter_keypress (context, tmp_event);
-          gdk_event_unref (tmp_event);
+          sit_event_unref (tmp_event);
         }
 
       return sit_im_context_filter_keypress (context, event);
@@ -703,7 +703,7 @@ no_sequence_matches (SitIMContextSimple *context_simple,
               for (int j = 0; j < i; j++)
                 append_dead_key (s, priv->compose_buffer[j]);
 
-              ch = gdk_keyval_to_unicode (priv->compose_buffer[i]);
+              ch = sit_keyval_to_unicode (priv->compose_buffer[i]);
               if (ch != 0 && ch != ' ' && !g_unichar_iscntrl (ch))
                 g_string_append_unichar (s, ch);
 
@@ -735,15 +735,15 @@ no_sequence_matches (SitIMContextSimple *context_simple,
           handle_invalid_composition (context,
                                       priv->compose_buffer,
                                       n_compose,
-                                      gdk_event_get_surface (event));
+                                      sit_event_get_surface (event));
 
           g_signal_emit_by_name (context, "preedit-changed");
           g_signal_emit_by_name (context, "preedit-end");
           return TRUE;
         }
 
-      keyval = gdk_key_event_get_keyval (event);
-      ch = gdk_keyval_to_unicode (keyval);
+      keyval = sit_key_event_get_keyval (event);
+      ch = sit_keyval_to_unicode (keyval);
       if (ch != 0 && !g_unichar_iscntrl (ch))
         {
           sit_im_context_simple_commit_char (context_simple, ch);
@@ -758,20 +758,20 @@ no_sequence_matches (SitIMContextSimple *context_simple,
 static gboolean
 is_hex_keyval (guint keyval)
 {
-  gunichar ch = gdk_keyval_to_unicode (keyval);
+  gunichar ch = sit_keyval_to_unicode (keyval);
 
   return g_unichar_isxdigit (ch);
 }
 
 static guint
-canonical_hex_keyval (GdkEvent *event)
+canonical_hex_keyval (SitEvent *event)
 {
   guint keyval, event_keyval;
   guint *keyvals = NULL;
   int n_vals = 0;
   int i;
 
-  event_keyval = gdk_key_event_get_keyval (event);
+  event_keyval = sit_key_event_get_keyval (event);
 
   /* See if the keyval is already a hex digit */
   if (is_hex_keyval (event_keyval))
@@ -780,8 +780,8 @@ canonical_hex_keyval (GdkEvent *event)
   /* See if this key would have generated a hex keyval in
    * any other state, and return that hex keyval if so
    */
-  gdk_display_map_keycode (gdk_event_get_display (event),
-                           gdk_key_event_get_keycode (event),
+  sit_display_map_keycode (sit_event_get_display (event),
+                           sit_key_event_get_keycode (event),
                            NULL,
                            &keyvals, &n_vals);
 
@@ -810,14 +810,14 @@ canonical_hex_keyval (GdkEvent *event)
 
 static gboolean
 sit_im_context_simple_filter_keypress (SitIMContext *context,
-                                       GdkEvent     *event)
+                                       SitEvent     *event)
 {
   SitIMContextSimple *context_simple = SIT_IM_CONTEXT_SIMPLE (context);
   SitIMContextSimplePrivate *priv = context_simple->priv;
-  GdkSurface *surface = gdk_event_get_surface ((GdkEvent *) event);
+  SitSurface *surface = sit_event_get_surface ((SitEvent *) event);
   GSList *tmp_list;
   int n_compose = 0;
-  GdkModifierType hex_mod_mask;
+  SitModifierType hex_mod_mask;
   gboolean have_hex_mods;
   gboolean is_hex_start;
   gboolean is_hex_end;
@@ -832,14 +832,14 @@ sit_im_context_simple_filter_keypress (SitIMContext *context,
   while (n_compose < priv->compose_buffer_len && priv->compose_buffer[n_compose] != 0)
     n_compose++;
 
-  keyval = gdk_key_event_get_keyval (event);
-  state = gdk_event_get_modifier_state (event);
+  keyval = sit_key_event_get_keyval (event);
+  state = sit_event_get_modifier_state (event);
 
-  if (gdk_event_get_event_type (event) == GDK_KEY_RELEASE)
+  if (sit_event_get_event_type (event) == SIT_KEY_RELEASE)
     {
       if (priv->in_hex_sequence &&
-          (keyval == GDK_KEY_Control_L || keyval == GDK_KEY_Control_R ||
-           keyval == GDK_KEY_Shift_L || keyval == GDK_KEY_Shift_R))
+          (keyval == SIT_KEY_Control_L || keyval == SIT_KEY_Control_R ||
+           keyval == SIT_KEY_Shift_L || keyval == SIT_KEY_Shift_R))
         {
           if (priv->tentative_match->len > 0)
             {
@@ -890,20 +890,20 @@ sit_im_context_simple_filter_keypress (SitIMContext *context,
         return FALSE;
       }
 
-  hex_mod_mask = GDK_CONTROL_MASK|GDK_SHIFT_MASK;
+  hex_mod_mask = SIT_CONTROL_MASK|SIT_SHIFT_MASK;
 
   if (priv->in_hex_sequence && priv->modifiers_dropped)
     have_hex_mods = TRUE;
   else
     have_hex_mods = (state & (hex_mod_mask)) == hex_mod_mask;
-  is_hex_start = keyval == GDK_KEY_U;
-  is_hex_end = (keyval == GDK_KEY_space ||
-                keyval == GDK_KEY_KP_Space ||
-                keyval == GDK_KEY_Return ||
-                keyval == GDK_KEY_ISO_Enter ||
-                keyval == GDK_KEY_KP_Enter);
-  is_backspace = keyval == GDK_KEY_BackSpace;
-  is_escape = keyval == GDK_KEY_Escape;
+  is_hex_start = keyval == SIT_KEY_U;
+  is_hex_end = (keyval == SIT_KEY_space ||
+                keyval == SIT_KEY_KP_Space ||
+                keyval == SIT_KEY_Return ||
+                keyval == SIT_KEY_ISO_Enter ||
+                keyval == SIT_KEY_KP_Enter);
+  is_backspace = keyval == SIT_KEY_BackSpace;
+  is_escape = keyval == SIT_KEY_Escape;
   hex_keyval = canonical_hex_keyval (event);
 
   /* If we are already in a non-hex sequence, or
@@ -919,29 +919,16 @@ sit_im_context_simple_filter_keypress (SitIMContext *context,
       (priv->in_hex_sequence && !hex_keyval &&
        !is_hex_start && !is_hex_end && !is_escape && !is_backspace))
     {
-      GdkModifierType no_text_input_mask;
-      GdkModifierType consumed_modifiers = 0;
+      SitModifierType no_text_input_mask;
+      SitModifierType consumed_modifiers = 0;
 
-      no_text_input_mask = GDK_ALT_MASK|GDK_CONTROL_MASK;
+      no_text_input_mask = SIT_ALT_MASK|SIT_CONTROL_MASK;
 
-#ifdef G_OS_WIN32
-     /* On Win32, even Ctrl + Alt could be text input because AltGr = Ctrl
-      * + Alt. For example, Ctrl + Alt + e = € on a German keyboard. The
-      * GdkEvent's state, however, reports *all* modifiers that were
-      * active at the time the key was pressed, including the ones that
-      * were consumed to generate the keyval. So we cannot just assume
-      * that any key event containing Ctrl or Alt is a keybinding. We have
-      * to first check if those modifiers were actually used to generate
-      * the keyval. If so, then the keypress is regular input and we
-      * should not exit here.
-      */
-      consumed_modifiers = gdk_key_event_get_consumed_modifiers (event);
-#endif
 
       if (priv->in_hex_sequence && priv->modifiers_dropped &&
-          (keyval == GDK_KEY_Return ||
-           keyval == GDK_KEY_ISO_Enter ||
-           keyval == GDK_KEY_KP_Enter))
+          (keyval == SIT_KEY_Return ||
+           keyval == SIT_KEY_ISO_Enter ||
+           keyval == SIT_KEY_KP_Enter))
         {
           return FALSE;
         }
@@ -1213,7 +1200,7 @@ sit_im_context_simple_filter_keypress (SitIMContext *context,
     }
 
   /* The current compose_buffer doesn't match anything */
-  return no_sequence_matches (context_simple, n_compose, (GdkEvent *)event);
+  return no_sequence_matches (context_simple, n_compose, (SitEvent *)event);
 }
 
 static void
@@ -1279,7 +1266,7 @@ sit_im_context_simple_get_preedit_string (SitIMContext   *context,
       g_string_append_c (s, 'u');
 
       for (i = 0; priv->compose_buffer[i]; i++)
-        g_string_append_unichar (s, gdk_keyval_to_unicode (priv->compose_buffer[i]));
+        g_string_append_unichar (s, sit_keyval_to_unicode (priv->compose_buffer[i]));
     }
   else if (priv->in_compose_sequence)
     {
@@ -1295,7 +1282,7 @@ sit_im_context_simple_get_preedit_string (SitIMContext   *context,
             {
               guint test_sequences[][3] = {
                 {priv->compose_buffer[i], 0x010025cc, 0}, // ◌ U+25CC DOTTED CIRCLE
-                {priv->compose_buffer[i], GDK_KEY_space, 0}
+                {priv->compose_buffer[i], SIT_KEY_space, 0}
               };
               gboolean success = FALSE;
               g_string_truncate (compose_output, 0);
@@ -1311,7 +1298,7 @@ sit_im_context_simple_get_preedit_string (SitIMContext   *context,
                 {
                   g_string_append (s, compose_output->str);
                 }
-              else if (priv->compose_buffer[i] == GDK_KEY_Multi_key)
+              else if (priv->compose_buffer[i] == SIT_KEY_Multi_key)
                 {
                   /* We only show the Compose key visibly when it is the
                    * only glyph in the preedit, or when the sequence contains
@@ -1321,7 +1308,7 @@ sit_im_context_simple_get_preedit_string (SitIMContext   *context,
                    * we use U+00B7, MIDDLE DOT.
                    */
                   if (priv->compose_buffer[1] == 0 || i > 0 ||
-                      priv->compose_buffer[i + 1] == GDK_KEY_Multi_key)
+                      priv->compose_buffer[i + 1] == SIT_KEY_Multi_key)
                     g_string_append (s, "·");
                 }
               else if (priv->compose_buffer[i] >= 0x0100fdd0 && priv->compose_buffer[i] <= 0x0100fdd9)
@@ -1339,7 +1326,7 @@ sit_im_context_simple_get_preedit_string (SitIMContext   *context,
                     }
                   else
                     {
-                      ch = gdk_keyval_to_unicode (priv->compose_buffer[i]);
+                      ch = sit_keyval_to_unicode (priv->compose_buffer[i]);
                       if (ch)
                         g_string_append_unichar (s, ch);
                     }

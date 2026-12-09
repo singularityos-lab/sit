@@ -1,0 +1,321 @@
+package sit.glib
+
+extern c fn nativeRegexNew(
+    pattern *const u8,
+    compileOptions u32,
+    matchOptions u32,
+    error **void
+) *void as g_regex_new
+
+extern c fn nativeRegexUnref(regex *void) void as g_regex_unref
+
+extern c fn nativeRegexGetPattern(regex *void) *const u8 as g_regex_get_pattern
+
+extern c fn nativeRegexMatch(
+    regex *void,
+    subject *const u8,
+    matchOptions u32,
+    info **void
+) i32 as g_regex_match
+
+extern c fn nativeRegexReplace(
+    regex *void,
+    subject *const u8,
+    length isize,
+    start i32,
+    replacement *const u8,
+    matchOptions u32,
+    error **void
+) *u8 as g_regex_replace
+
+extern c fn nativeRegexReplaceLiteral(
+    regex *void,
+    subject *const u8,
+    length isize,
+    start i32,
+    replacement *const u8,
+    matchOptions u32,
+    error **void
+) *u8 as g_regex_replace_literal
+
+extern c fn nativeRegexEscapeString(
+    value *const u8,
+    length i32
+) *u8 as g_regex_escape_string
+
+extern c fn nativeMatchInfoFree(info *void) void as g_match_info_free
+
+extern c fn nativeMatchInfoMatches(info *void) i32 as g_match_info_matches
+
+extern c fn nativeMatchInfoNext(
+    info *void,
+    error **void
+) i32 as g_match_info_next
+
+extern c fn nativeMatchInfoGetMatchCount(
+    info *void
+) i32 as g_match_info_get_match_count
+
+extern c fn nativeMatchInfoFetch(
+    info *void,
+    group i32
+) *u8 as g_match_info_fetch
+
+extern c fn nativeMatchInfoFetchNamed(
+    info *void,
+    name *const u8
+) *u8 as g_match_info_fetch_named
+
+extern c fn nativeMatchInfoFetchPos(
+    info *void,
+    group i32,
+    start *i32,
+    end *i32
+) i32 as g_match_info_fetch_pos
+
+// Holds a compiled GLib regular expression (PCRE2 syntax).
+struct Regex {
+    pointer *void
+
+    // Returns the pattern the expression was compiled from.
+    fn Pattern(self) String {
+        // SAFETY: the pattern belongs to the live regex and is copied.
+        unsafe {
+            return TextFromPointer(nativeRegexGetPattern(self.pointer))
+        }
+    }
+
+    // Searches the subject; the result reports the first match and walks the
+    // following ones.
+    fn Match(self, subject String, matchOptions u32) MatchInfo {
+        const subjectText = NewCText(subject)
+        // SAFETY: the MatchInfo owns the subject copy GLib reads until freed.
+        unsafe {
+            const owned = pointerCast<*u8>(nativeStrdup(subjectText.Pointer()))
+            var info = null<*void>()
+            nativeRegexMatch(
+                self.pointer,
+                pointerCast<*const u8>(owned),
+                matchOptions,
+                addressOf(info)
+            )
+            return MatchInfo {
+                pointer = info
+                subject = owned
+            }
+        }
+    }
+
+    // Reports whether the subject contains a match.
+    fn IsMatch(self, subject String, matchOptions u32) bool {
+        const info = self.Match(subject, matchOptions)
+        info.Matches()
+    }
+
+    // Replaces every match; the replacement may reference groups as \1 or
+    // \g<name>.
+    fn Replace(
+        self,
+        subject String,
+        replacement String,
+        matchOptions u32
+    ) Result<String, Error> {
+        const subjectText = NewCText(subject)
+        const replacementText = NewCText(replacement)
+        // SAFETY: both texts outlive the call; the result is owned.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeRegexReplace(
+                self.pointer,
+                subjectText.Pointer(),
+                -1,
+                0,
+                replacementText.Pointer(),
+                matchOptions,
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(ErrorFrom(error))
+            }
+            return .Ok(TextFromFull(raw))
+        }
+    }
+
+    // Replaces every match with the replacement taken literally.
+    fn ReplaceLiteral(
+        self,
+        subject String,
+        replacement String,
+        matchOptions u32
+    ) Result<String, Error> {
+        const subjectText = NewCText(subject)
+        const replacementText = NewCText(replacement)
+        // SAFETY: both texts outlive the call; the result is owned.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeRegexReplaceLiteral(
+                self.pointer,
+                subjectText.Pointer(),
+                -1,
+                0,
+                replacementText.Pointer(),
+                matchOptions,
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(ErrorFrom(error))
+            }
+            return .Ok(TextFromFull(raw))
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeRegexUnref(self.pointer)
+        }
+    }
+}
+
+// Walks the matches of one Regex.Match call.
+struct MatchInfo {
+    pointer *void
+    subject *u8
+
+    // Reports whether the current position holds a match.
+    fn Matches(self) bool {
+        if isNull(self.pointer) return false
+        // SAFETY: the match info is alive while self is.
+        unsafe {
+            return nativeMatchInfoMatches(self.pointer) != 0
+        }
+    }
+
+    // Moves to the next match; returns false when there is none.
+    fn Next(self) Result<bool, Error> {
+        if isNull(self.pointer) return .Ok(false)
+        // SAFETY: the match info is alive while self is.
+        unsafe {
+            var error = null<*void>()
+            const found = nativeMatchInfoNext(self.pointer, addressOf(error))
+            if !isNull(error) {
+                return .Err(ErrorFrom(error))
+            }
+            return .Ok(found != 0)
+        }
+    }
+
+    // Returns the number of groups in the current match, the whole match
+    // counted as group 0, or -1 when there is no match.
+    fn MatchCount(self) i32 {
+        if isNull(self.pointer) return -1
+        // SAFETY: the match info is alive while self is.
+        unsafe {
+            return nativeMatchInfoGetMatchCount(self.pointer)
+        }
+    }
+
+    // Returns the text of a group of the current match; group 0 is the whole
+    // match. An unmatched group gives an empty value.
+    fn Fetch(self, group i32) Option<String> {
+        if isNull(self.pointer) return .None
+        // SAFETY: the match info is alive; the fetched copy is owned.
+        unsafe {
+            const raw = nativeMatchInfoFetch(self.pointer, group)
+            if isNull(raw) return .None
+            return .Some(TextFromFull(raw))
+        }
+    }
+
+    // Returns the text of a named group of the current match.
+    fn FetchNamed(self, name String) Option<String> {
+        if isNull(self.pointer) return .None
+        const nameText = NewCText(name)
+        // SAFETY: the match info and the name are alive; the copy is owned.
+        unsafe {
+            const raw = nativeMatchInfoFetchNamed(
+                self.pointer,
+                nameText.Pointer()
+            )
+            if isNull(raw) return .None
+            return .Some(TextFromFull(raw))
+        }
+    }
+
+    // Returns the byte offsets of a group of the current match, start
+    // inclusive and end exclusive, or -1 for an unmatched group.
+    fn FetchPos(self, group i32) Option<MatchSpan> {
+        if isNull(self.pointer) return .None
+        // SAFETY: the match info is alive; the offsets are written in place.
+        unsafe {
+            var start i32 = 0
+            var end i32 = 0
+            if nativeMatchInfoFetchPos(
+                self.pointer,
+                group,
+                addressOf(start),
+                addressOf(end)
+            ) == 0 {
+                return .None
+            }
+            return .Some(MatchSpan {
+                Start = start
+                End = end
+            })
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the match info is freed before the subject it reads.
+        unsafe {
+            if !isNull(self.pointer) {
+                nativeMatchInfoFree(self.pointer)
+            }
+            if !isNull(self.subject) {
+                nativeFree(self.subject)
+            }
+        }
+    }
+}
+
+// Locates a group inside the subject, in bytes.
+struct MatchSpan {
+    // Holds the first byte of the group.
+    Start i32
+    // Holds the byte after the group.
+    End i32
+}
+
+// Compiles a regular expression; options come from the RegexCompileFlags and
+// RegexMatchFlags functions combined with |.
+fn RegexNew(
+    pattern String,
+    compileOptions u32,
+    matchOptions u32
+) Result<Regex, Error> {
+    const patternText = NewCText(pattern)
+    // SAFETY: the pattern outlives the call; the regex reference is owned.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeRegexNew(
+            patternText.Pointer(),
+            compileOptions,
+            matchOptions,
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(Regex { pointer = raw })
+    }
+}
+
+// Escapes every character that has a meaning in a regular expression.
+fn RegexEscapeString(value String) String {
+    const valueText = NewCText(value)
+    // SAFETY: the text outlives the call; the result is owned.
+    unsafe {
+        return TextFromFull(nativeRegexEscapeString(valueText.Pointer(), -1))
+    }
+}

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -42,7 +42,7 @@ void            sit_tooltip_window_set_label_markup             (SitTooltipWindo
 void            sit_tooltip_window_set_label_text               (SitTooltipWindow *window,
                                                                  const char       *text);
 void            sit_tooltip_window_set_image_icon               (SitTooltipWindow *window,
-                                                                 GdkPaintable     *paintable);
+                                                                 SitPaintable     *paintable);
 void            sit_tooltip_window_set_image_icon_from_name     (SitTooltipWindow *window,
                                                                  const char       *icon_name);
 void            sit_tooltip_window_set_image_icon_from_gicon    (SitTooltipWindow *window,
@@ -52,10 +52,10 @@ void            sit_tooltip_window_set_custom_widget            (SitTooltipWindo
 void            sit_tooltip_window_set_relative_to              (SitTooltipWindow *window,
                                                                  SitWidget        *relative_to);
 void            sit_tooltip_window_position                     (SitTooltipWindow *window,
-                                                                 GdkRectangle     *rect,
-                                                                 GdkGravity        rect_anchor,
-                                                                 GdkGravity        surface_anchor,
-                                                                 GdkAnchorHints    anchor_hints,
+                                                                 SitRectangle     *rect,
+                                                                 SitGravity        rect_anchor,
+                                                                 SitGravity        surface_anchor,
+                                                                 SitAnchorHints    anchor_hints,
                                                                  int               dx,
                                                                  int               dy);
 

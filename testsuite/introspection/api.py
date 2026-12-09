@@ -7,7 +7,7 @@ try:
 except ImportError:
     sys.exit(77) # skip this test, gi module is not available
 
-gi.require_version('Sit', '4.0')
+gi.require_version('Sit', '1')
 
 from gi.repository import Sit
 

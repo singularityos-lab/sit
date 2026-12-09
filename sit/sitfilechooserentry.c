@@ -92,20 +92,9 @@ static gboolean sit_file_chooser_entry_grab_focus     (SitWidget        *widget)
 static gboolean sit_file_chooser_entry_tab_handler    (SitEventControllerKey *key,
                                                        guint                  keyval,
                                                        guint                  keycode,
-                                                       GdkModifierType        state,
+                                                       SitModifierType        state,
                                                        SitFileChooserEntry   *chooser_entry);
 
-#ifdef G_OS_WIN32
-static int      insert_text_callback      (SitFileChooserEntry *widget,
-					   const char          *new_text,
-					   int                  new_text_length,
-					   int                 *position,
-					   gpointer             user_data);
-static void     delete_text_callback      (SitFileChooserEntry *widget,
-					   int                  start_pos,
-					   int                  end_pos,
-					   gpointer             user_data);
-#endif
 
 static gboolean match_selected_callback   (SitEntryCompletion  *completion,
 					   SitTreeModel        *model,
@@ -279,12 +268,6 @@ _sit_file_chooser_entry_init (SitFileChooserEntry *chooser_entry)
 		    chooser_entry);
   sit_widget_add_controller (SIT_WIDGET (chooser_entry), controller);
 
-#ifdef G_OS_WIN32
-  g_signal_connect (chooser_entry, "insert-text",
-		    G_CALLBACK (insert_text_callback), NULL);
-  g_signal_connect (chooser_entry, "delete-text",
-		    G_CALLBACK (delete_text_callback), NULL);
-#endif
 }
 
 static void
@@ -483,27 +466,27 @@ static gboolean
 sit_file_chooser_entry_tab_handler (SitEventControllerKey *key,
                                     guint                  keyval,
                                     guint                  keycode,
-                                    GdkModifierType        state,
+                                    SitModifierType        state,
                                     SitFileChooserEntry   *chooser_entry)
 {
   SitEditable *editable = SIT_EDITABLE (chooser_entry);
   int start, end;
 
-  if (keyval == GDK_KEY_Escape &&
+  if (keyval == SIT_KEY_Escape &&
       chooser_entry->eat_escape)
     {
       g_signal_emit (chooser_entry, signals[HIDE_ENTRY], 0);
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
   if (!chooser_entry->eat_tabs)
-    return GDK_EVENT_PROPAGATE;
+    return SIT_EVENT_PROPAGATE;
 
-  if (keyval != GDK_KEY_Tab)
-    return GDK_EVENT_PROPAGATE;
+  if (keyval != SIT_KEY_Tab)
+    return SIT_EVENT_PROPAGATE;
 
-  if ((state & GDK_CONTROL_MASK) == GDK_CONTROL_MASK)
-    return GDK_EVENT_PROPAGATE;
+  if ((state & SIT_CONTROL_MASK) == SIT_CONTROL_MASK)
+    return SIT_EVENT_PROPAGATE;
 
   /* This is a bit evil -- it makes Tab never leave the entry. It basically
    * makes it 'safe' for people to hit. */
@@ -514,7 +497,7 @@ sit_file_chooser_entry_tab_handler (SitEventControllerKey *key,
   else
     start_explicit_completion (chooser_entry);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static void
@@ -751,69 +734,6 @@ refresh_current_folder_and_file_part (SitFileChooserEntry *chooser_entry)
   g_free (old_file_part);
 }
 
-#ifdef G_OS_WIN32
-static int
-insert_text_callback (SitFileChooserEntry *chooser_entry,
-		      const char          *new_text,
-		      int        	   new_text_length,
-		      int        	  *position,
-		      gpointer   	   user_data)
-{
-  const char *colon = memchr (new_text, ':', new_text_length);
-  int i;
-
-  /* Disallow these characters altogether */
-  for (i = 0; i < new_text_length; i++)
-    {
-      if (new_text[i] == '<' ||
-	  new_text[i] == '>' ||
-	  new_text[i] == '"' ||
-	  new_text[i] == '|' ||
-	  new_text[i] == '*' ||
-	  new_text[i] == '?')
-	break;
-    }
-
-  if (i < new_text_length ||
-      /* Disallow entering text that would cause a colon to be anywhere except
-       * after a drive letter.
-       */
-      (colon != NULL &&
-       *position + (colon - new_text) != 1) ||
-      (new_text_length > 0 &&
-       *position <= 1 &&
-       sit_entry_get_text_length (SIT_ENTRY (chooser_entry)) >= 2 &&
-       sit_editable_get_text (SIT_EDITABLE (chooser_entry))[1] == ':'))
-    {
-      sit_widget_error_bell (SIT_WIDGET (chooser_entry));
-      g_signal_stop_emission_by_name (chooser_entry, "insert_text");
-      return FALSE;
-    }
-
-  return TRUE;
-}
-
-static void
-delete_text_callback (SitFileChooserEntry *chooser_entry,
-		      int                  start_pos,
-		      int                  end_pos,
-		      gpointer             user_data)
-{
-  /* If deleting a drive letter, delete the colon, too */
-  if (start_pos == 0 && end_pos == 1 &&
-      sit_entry_get_text_length (SIT_ENTRY (chooser_entry)) >= 2 &&
-      sit_editable_get_text (SIT_EDITABLE (chooser_entry))[1] == ':')
-    {
-      g_signal_handlers_block_by_func (chooser_entry,
-				       G_CALLBACK (delete_text_callback),
-				       user_data);
-      sit_editable_delete_text (SIT_EDITABLE (chooser_entry), 0, 1);
-      g_signal_handlers_unblock_by_func (chooser_entry,
-					 G_CALLBACK (delete_text_callback),
-					 user_data);
-    }
-}
-#endif
 
 /**
  * _sit_file_chooser_entry_new:
@@ -821,7 +741,7 @@ delete_text_callback (SitFileChooserEntry *chooser_entry,
  * @eat_escape: If %TRUE, capture Escape key presses and emit ::hide-entry
  *
  * Creates a new `SitFileChooserEntry` object. `SitFileChooserEntry`
- * is an internal implementation widget for the GTK file chooser
+ * is an internal implementation widget for the SIT file chooser
  * which is an entry with completion with respect to a
  * `SitFileSystem` object.
  *

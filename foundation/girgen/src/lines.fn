@@ -1,0 +1,91 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn width() u64 {
+    80
+}
+
+fn fits(line String) bool {
+    text.ByteLen(line) <= width()
+}
+
+fn callLines(
+    &out texts.List,
+    indent String,
+    head String,
+    arguments texts.List,
+    tail String
+) void {
+    const single = indent + head + "(" + texts.Join(arguments, ", ") + ")" +
+        tail
+    if fits(single) || arguments.Len() == 0 {
+        out.Append($single)
+        return
+    }
+    out.Append(indent + head + "(")
+    var index = 0
+    while index < arguments.Len() {
+        var line = indent + "    " + arguments.At(index)
+        if index < arguments.Len() - 1 {
+            line = line + ","
+        }
+        out.Append($line)
+        index += 1
+    }
+    out.Append(indent + ")" + tail)
+}
+
+fn signatureLines(
+    &out texts.List,
+    indent String,
+    head String,
+    parameters texts.List,
+    tail String
+) void {
+    const single = indent + head + "(" + texts.Join(parameters, ", ") + ")" +
+        tail
+    if fits(single) {
+        out.Append($single)
+        return
+    }
+    if parameters.Len() == 0 {
+        out.Append(indent + head + "(")
+        out.Append(indent + ")" + tail)
+        return
+    }
+    out.Append(indent + head + "(")
+    var index = 0
+    while index < parameters.Len() {
+        var line = indent + "    " + parameters.At(index)
+        if index < parameters.Len() - 1 {
+            line = line + ","
+        }
+        out.Append($line)
+        index += 1
+    }
+    out.Append(indent + ")" + tail)
+}
+
+fn docLines(
+    &out texts.List,
+    indent String,
+    doc String,
+    fallback String
+) void {
+    var words = texts.Trim(doc)
+    if words == "" {
+        words = text.Copy(fallback)
+    }
+    appendAll(&out, wrapped(clean(words), indent, width()))
+}
+
+fn clean(value String) String {
+    var out = texts.Replace(value, "*/", "")
+    out = texts.Replace(out, "/*", "")
+    out = texts.Replace(out, "%NULL", "null")
+    out = texts.Replace(out, "%TRUE", "true")
+    out = texts.Replace(out, "%FALSE", "false")
+    out
+}

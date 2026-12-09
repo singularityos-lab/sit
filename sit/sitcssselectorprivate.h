@@ -23,11 +23,11 @@
 #include "sit/sitcountingbloomfilterprivate.h"
 #include "sit/sitcsstypesprivate.h"
 
-#define GDK_ARRAY_ELEMENT_TYPE gpointer
-#define GDK_ARRAY_TYPE_NAME SitCssSelectorMatches
-#define GDK_ARRAY_NAME sit_css_selector_matches
-#define GDK_ARRAY_PREALLOC 32
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_ELEMENT_TYPE gpointer
+#define SIT_ARRAY_TYPE_NAME SitCssSelectorMatches
+#define SIT_ARRAY_NAME sit_css_selector_matches
+#define SIT_ARRAY_PREALLOC 32
+#include "sit/display/sitarrayimpl.c"
 
 G_BEGIN_DECLS
 

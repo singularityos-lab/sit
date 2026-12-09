@@ -53,6 +53,9 @@
 #include "sitwidgetprivate.h"
 #include "sitcssnodeprivate.h"
 
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_layout.h"
+
 /* {{{ SitGridLayoutChild */
 typedef struct {
   int pos;
@@ -402,10 +405,17 @@ typedef struct {
   int allocation;
   int allocated_baseline;
 
-  guint need_expand : 1;
-  guint expand      : 1;
-  guint empty       : 1;
+  guint8 need_expand;
+  guint8 expand;
+  guint8 empty;
 } GridLine;
+
+G_STATIC_ASSERT (sizeof (GridLine) == sizeof (sit_layout_GridLine));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (GridLine, minimum_above) == G_STRUCT_OFFSET (sit_layout_GridLine, MinimumAbove));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (GridLine, allocation) == G_STRUCT_OFFSET (sit_layout_GridLine, Allocation));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (GridLine, allocated_baseline) == G_STRUCT_OFFSET (sit_layout_GridLine, AllocatedBaseline));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (GridLine, need_expand) == G_STRUCT_OFFSET (sit_layout_GridLine, NeedExpand));
+G_STATIC_ASSERT (G_STRUCT_OFFSET (GridLine, empty) == G_STRUCT_OFFSET (sit_layout_GridLine, Empty));
 
 typedef struct {
   GridLine *lines;
@@ -1001,49 +1011,30 @@ grid_request_sum (GridRequest    *request,
 {
   SitGridLayout *self = request->layout;
   GridLines *lines;
-  int i;
-  int min, nat;
+  sit_layout_GridTotals totals;
   int nonempty;
   int spacing;
+  int baseline;
 
   grid_request_compute_expand (request, orientation, G_MININT, G_MAXINT, &nonempty, NULL);
 
   lines = &request->lines[orientation];
   spacing = get_spacing (request->layout, request->widget, orientation);
+  baseline = orientation == SIT_ORIENTATION_VERTICAL ? self->baseline_row - lines->min : -1;
 
-  min = 0;
-  nat = 0;
-  for (i = 0; i < lines->max - lines->min; i++)
+  sit_layout_grid_sum ((sit_layout_GridLine *) lines->lines, lines->max - lines->min,
+                       spacing, nonempty, baseline, &totals);
+
+  if (totals.HasBaseline)
     {
-      if (orientation == SIT_ORIENTATION_VERTICAL &&
-          lines->min + i == self->baseline_row &&
-          lines->lines[i].minimum_above != -1)
-        {
-          if (minimum_baseline)
-            *minimum_baseline = min + lines->lines[i].minimum_above;
-          if (natural_baseline)
-            *natural_baseline = nat + lines->lines[i].natural_above;
-        }
-
-      min += lines->lines[i].minimum;
-      nat += lines->lines[i].natural;
-
-      if (!lines->lines[i].empty)
-        {
-          min += spacing;
-          nat += spacing;
-        }
+      if (minimum_baseline)
+        *minimum_baseline = totals.MinimumBaseline;
+      if (natural_baseline)
+        *natural_baseline = totals.NaturalBaseline;
     }
 
-  /* Remove last spacing, if any was applied */
-  if (nonempty > 0)
-    {
-      min -= spacing;
-      nat -= spacing;
-    }
-
-  *minimum = min;
-  *natural = nat;
+  *minimum = totals.Minimum;
+  *natural = totals.Natural;
 }
 
 /* Computes minimum and natural fields of lines.
@@ -1070,67 +1061,19 @@ grid_distribute_non_homogeneous (GridLines *lines,
                                  int        min,
                                  int        max)
 {
-  SitRequestedSize *sizes;
-  GridLine *line;
-  int extra;
-  int rest;
-  int i, j;
+  sit_layout_RequestedSize *sizes;
+  guint *order;
 
   if (nonempty == 0)
     return;
 
-  sizes = g_newa (SitRequestedSize, nonempty);
+  sizes = g_newa (sit_layout_RequestedSize, nonempty);
+  order = g_newa (guint, nonempty * 2);
 
-  j = 0;
-  for (i = min - lines->min; i < max - lines->min; i++)
-    {
-      line = &lines->lines[i];
-      if (line->empty)
-        continue;
-
-      size -= line->minimum;
-
-      sizes[j].minimum_size = line->minimum;
-      sizes[j].natural_size = line->natural;
-      sizes[j].data = line;
-      j++;
-    }
-
-  size = sit_distribute_natural_allocation (MAX (0, size), nonempty, sizes);
-
-  if (expand > 0)
-    {
-      extra = size / expand;
-      rest = size % expand;
-    }
-  else
-    {
-      extra = 0;
-      rest = 0;
-    }
-
-  j = 0;
-  for (i = min - lines->min; i < max - lines->min; i++)
-    {
-      line = &lines->lines[i];
-      if (line->empty)
-        continue;
-
-      g_assert (line == sizes[j].data);
-
-      line->allocation = sizes[j].minimum_size;
-      if (line->expand)
-        {
-          line->allocation += extra;
-          if (rest > 0)
-            {
-              line->allocation += 1;
-              rest -= 1;
-            }
-        }
-
-      j++;
-    }
+  sit_layout_grid_share ((sit_layout_GridLine *) lines->lines,
+                         min - lines->min, max - lines->min,
+                         nonempty, expand, size,
+                         sizes, order, order + nonempty);
 }
 
 /* Requires that the minimum and natural fields of lines
@@ -1151,8 +1094,6 @@ grid_request_allocate (GridRequest    *request,
   int i;
   SitBaselinePosition baseline_pos;
   int baseline;
-  int extra, extra2;
-  int rest;
   int size1, size2;
   int split, split_pos;
   int spacing;
@@ -1197,41 +1138,9 @@ grid_request_allocate (GridRequest    *request,
     return;
 
   if (linedata->homogeneous)
-    {
-      if (nonempty1 > 0)
-        {
-          extra = size1 / nonempty1;
-          rest = size1 % nonempty1;
-        }
-      else
-        {
-          extra = 0;
-          rest = 0;
-        }
-      if (nonempty2 > 0)
-        {
-          extra2 = size2 / nonempty2;
-          if (extra2 < extra || nonempty1 == 0)
-            {
-              extra = extra2;
-              rest = size2 % nonempty2;
-            }
-        }
-
-      for (i = 0; i < lines->max - lines->min; i++)
-        {
-          line = &lines->lines[i];
-          if (line->empty)
-            continue;
-
-          line->allocation = extra;
-          if (rest > 0)
-            {
-              line->allocation += 1;
-              rest -= 1;
-            }
-        }
-    }
+    sit_layout_grid_spread ((sit_layout_GridLine *) lines->lines,
+                            lines->max - lines->min,
+                            nonempty1, size1, nonempty2, size2);
   else
     {
       grid_distribute_non_homogeneous (lines,
@@ -1288,50 +1197,18 @@ grid_request_position (GridRequest    *request,
 {
   SitGridLayout *self = request->layout;
   GridLines *lines;
-  GridLine *line;
-  int position, old_position;
   int allocated_baseline;
   int spacing;
-  int i, j;
 
   lines = &request->lines[orientation];
   spacing = get_spacing (request->layout, request->widget, orientation);
 
   allocated_baseline = sit_widget_get_baseline (request->widget);
 
-  position = 0;
-  for (i = 0; i < lines->max - lines->min; i++)
-    {
-      line = &lines->lines[i];
-
-      if (orientation == SIT_ORIENTATION_VERTICAL &&
-          i + lines->min == self->baseline_row &&
-          allocated_baseline != -1 &&
-          lines->lines[i].minimum_above != -1)
-        {
-          old_position = position;
-          position = allocated_baseline - line->minimum_above;
-
-          /* Back-patch previous rows */
-          for (j = 0; j < i; j++)
-            {
-              if (!lines->lines[j].empty)
-                lines->lines[j].position += position - old_position;
-            }
-        }
-
-      if (!line->empty)
-        {
-          line->position = position;
-          position += line->allocation + spacing;
-
-          if (orientation == SIT_ORIENTATION_VERTICAL &&
-              i + lines->min == self->baseline_row &&
-              allocated_baseline != -1 &&
-              lines->lines[i].minimum_above != -1)
-            line->allocated_baseline = allocated_baseline - line->position;
-        }
-    }
+  sit_layout_grid_position ((sit_layout_GridLine *) lines->lines,
+                            lines->max - lines->min, spacing,
+                            orientation == SIT_ORIENTATION_VERTICAL ? self->baseline_row - lines->min : -1,
+                            allocated_baseline);
 }
 
 static void

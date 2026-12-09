@@ -26,11 +26,6 @@
 #include "sitroot.h"
 #include "sittext.h"
 
-#if defined(GDK_WINDOWING_WIN32)
-#include "win32/gdkwin32.h"
-#elif defined(GDK_WINDOWING_MACOS)
-#include "macos/gdkmacos.h"
-#endif
 
 #include <accesskit.h>
 
@@ -46,11 +41,7 @@ struct _SitAccessKitRoot
   gboolean did_initial_update;
   gboolean requested_initial_tree;
 
-#if defined(GDK_WINDOWING_WIN32)
-  accesskit_windows_subclassing_adapter *adapter;
-#elif defined(GDK_WINDOWING_MACOS)
-  accesskit_macos_subclassing_adapter *adapter;
-#elif defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(SIT_WINDOWING_WAYLAND)
   accesskit_unix_adapter *adapter;
 #endif
 };
@@ -74,11 +65,7 @@ sit_accesskit_root_finalize (GObject *gobject)
   g_clear_pointer (&self->contexts, g_hash_table_destroy);
   g_clear_pointer (&self->update_queue, g_array_unref);
 
-#if defined(GDK_WINDOWING_WIN32)
-  g_clear_pointer (&self->adapter, accesskit_windows_subclassing_adapter_free);
-#elif defined(GDK_WINDOWING_MACOS)
-  g_clear_pointer (&self->adapter, accesskit_macos_subclassing_adapter_free);
-#elif defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(SIT_WINDOWING_WAYLAND)
   g_clear_pointer (&self->adapter, accesskit_unix_adapter_free);
 #endif
 
@@ -219,34 +206,11 @@ build_full_update (void *data)
   return update;
 }
 
-#if defined(GDK_WINDOWING_WIN32) || defined(GDK_WINDOWING_MACOS)
-static accesskit_tree_update *
-request_initial_tree_main_thread (void *data)
-{
-  SitAccessKitRoot *self = data;
-  accesskit_tree_update *update = build_full_update (self);
-  self->requested_initial_tree = TRUE;
-  self->did_initial_update = TRUE;
-  return update;
-}
-#endif
 
 static void
 update_if_active (SitAccessKitRoot *self, accesskit_tree_update_factory factory)
 {
-#if defined(GDK_WINDOWING_WIN32)
-  accesskit_windows_queued_events *events =
-    accesskit_windows_subclassing_adapter_update_if_active (self->adapter,
-                                                            factory, self);
-  if (events)
-    accesskit_windows_queued_events_raise (events);
-#elif defined(GDK_WINDOWING_MACOS)
-  accesskit_macos_queued_events *events =
-    accesskit_macos_subclassing_adapter_update_if_active (self->adapter,
-                                                          factory, self);
-  if (events)
-    accesskit_macos_queued_events_raise (events);
-#elif defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(SIT_WINDOWING_WAYLAND)
   accesskit_unix_adapter_update_if_active (self->adapter, factory, self);
 #endif
 }
@@ -257,11 +221,11 @@ queue_tree_update (SitAccessKitRoot *self)
   if (!sit_widget_get_mapped (SIT_WIDGET (self->root_widget)))
     return;
 
-  GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (self->root_widget));
-  gdk_surface_queue_render (surface);
+  SitSurface *surface = sit_native_get_surface (SIT_NATIVE (self->root_widget));
+  sit_surface_queue_render (surface);
 }
 
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(SIT_WINDOWING_WAYLAND)
 static accesskit_tree_update *
 request_initial_tree_other_thread (void *data)
 {
@@ -312,7 +276,7 @@ do_action (accesskit_action_request *request, void *data)
   g_idle_add (do_action_main_thread, main_thread_data);
 }
 
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(SIT_WINDOWING_WAYLAND)
 static void
 add_context_to_unrealize_queue (gpointer key,
                                 gpointer value,
@@ -358,28 +322,12 @@ static void
 sit_accesskit_root_constructed (GObject *gobject)
 {
   SitAccessKitRoot *self = SIT_ACCESSKIT_ROOT (gobject);
-#if defined(GDK_WINDOWING_WIN32) || defined(GDK_WINDOWING_MACOS)
-  GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (self->root_widget));
-#endif
-#if defined(GDK_WINDOWING_MACOS)
-  gpointer window = gdk_macos_surface_get_native_window (GDK_MACOS_SURFACE (surface));
-#endif
 
   g_assert (sit_native_get_surface (SIT_NATIVE (self->root_widget)) != NULL);
 
   self->contexts = g_hash_table_new (NULL, NULL);
 
-#if defined(GDK_WINDOWING_WIN32)
-  self->adapter =
-    accesskit_windows_subclassing_adapter_new (GDK_SURFACE_HWND (surface),
-                                               request_initial_tree_main_thread,
-                                               self, do_action, self);
-#elif defined(GDK_WINDOWING_MACOS)
-  self->adapter =
-    accesskit_macos_subclassing_adapter_for_window (window,
-                                                    request_initial_tree_main_thread,
-                                                    self, do_action, self);
-#elif defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(SIT_WINDOWING_WAYLAND)
   self->adapter =
     accesskit_unix_adapter_new (request_initial_tree_other_thread, self,
                                 do_action, self,
@@ -582,13 +530,7 @@ void
 sit_accesskit_root_update_window_focus_state (SitAccessKitRoot *self,
                                               gboolean          focused)
 {
-#if defined(GDK_WINDOWING_MACOS)
-  accesskit_macos_queued_events *events =
-    accesskit_macos_subclassing_adapter_update_view_focus_state (self->adapter,
-                                                                 focused);
-  if (events)
-    accesskit_macos_queued_events_raise (events);
-#elif defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if   defined(SIT_WINDOWING_WAYLAND)
   accesskit_unix_adapter_update_window_focus_state (self->adapter, focused);
 #endif
 }

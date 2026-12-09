@@ -33,7 +33,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * `SitFontChooser` is an interface that can be implemented by widgets
  * for choosing fonts.
  *
- * In GTK, the main objects that implement this interface are
+ * In SIT, the main objects that implement this interface are
  * [class@Sit.FontChooserWidget], [class@Sit.FontChooserDialog] and
  * [class@Sit.FontButton].
  *
@@ -497,7 +497,7 @@ _sit_font_chooser_font_activated (SitFontChooser *chooser,
  * sit_font_chooser_set_font_map (font_chooser, fontmap);
  * ```
  *
- * Note that other GTK widgets will only be able to use the
+ * Note that other SIT widgets will only be able to use the
  * application-specific font if it is present in the font map they use:
  *
  * ```c

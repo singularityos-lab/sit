@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2001.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -97,9 +97,9 @@ limit_layout_lines (PangoLayout *layout)
  *
  * Creates a drag and drop icon from @text.
  *
- * Returns: (transfer full): a `GdkPaintable` to use as DND icon
+ * Returns: (transfer full): a `SitPaintable` to use as DND icon
  */
-GdkPaintable *
+SitPaintable *
 sit_text_util_create_drag_icon (SitWidget *widget,
                                 char      *text,
                                 gssize     len)
@@ -108,11 +108,11 @@ sit_text_util_create_drag_icon (SitWidget *widget,
   SitSnapshot *snapshot;
   PangoContext *context;
   PangoLayout *layout;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   int layout_width;
   int layout_height;
-  const GdkRGBA *color;
-  GdkDisplay *display;
+  const SitRGBA *color;
+  SitDisplay *display;
 
   g_return_val_if_fail (widget != NULL, NULL);
   g_return_val_if_fail (text != NULL, NULL);
@@ -136,8 +136,8 @@ sit_text_util_create_drag_icon (SitWidget *widget,
 
   display = sit_widget_get_display (widget);
 
-  if (!gdk_display_is_rgba (display) ||
-      !gdk_display_is_composited (display))
+  if (!sit_display_is_rgba (display) ||
+      !sit_display_is_composited (display))
     {
       SitWidget *bg_widget;
       SitCssBoxes boxes;
@@ -170,12 +170,12 @@ set_attributes_from_style (SitWidget         *widget,
                            SitTextAttributes *values)
 {
   SitCssStyle *style;
-  const GdkRGBA black = { 0, };
+  const SitRGBA black = { 0, };
 
   if (!values->appearance.bg_rgba)
-    values->appearance.bg_rgba = gdk_rgba_copy (&black);
+    values->appearance.bg_rgba = sit_rgba_copy (&black);
   if (!values->appearance.fg_rgba)
-    values->appearance.fg_rgba = gdk_rgba_copy (&black);
+    values->appearance.fg_rgba = sit_rgba_copy (&black);
 
   style = sit_css_node_get_style (sit_widget_get_css_node (widget));
 
@@ -201,13 +201,13 @@ get_border_window_size (SitTextView       *text_view,
   return 0;
 }
 
-GdkPaintable *
+SitPaintable *
 sit_text_util_create_rich_drag_icon (SitWidget     *widget,
                                      SitTextBuffer *buffer,
                                      SitTextIter   *start,
                                      SitTextIter   *end)
 {
-  GdkPaintable      *paintable;
+  SitPaintable      *paintable;
   SitSnapshot       *snapshot;
   int                layout_width, layout_height;
   SitTextBuffer     *new_buffer;
@@ -215,7 +215,7 @@ sit_text_util_create_rich_drag_icon (SitWidget     *widget,
   SitTextAttributes *style;
   PangoContext      *ltr_context, *rtl_context;
   SitTextIter        iter;
-  GdkDisplay        *display;
+  SitDisplay        *display;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), NULL);
   g_return_val_if_fail (SIT_IS_TEXT_BUFFER (buffer), NULL);
@@ -274,8 +274,8 @@ sit_text_util_create_rich_drag_icon (SitWidget     *widget,
 
   display = sit_widget_get_display (widget);
 
-  if (!gdk_display_is_rgba (display) ||
-      !gdk_display_is_composited (display))
+  if (!sit_display_is_rgba (display) ||
+      !sit_display_is_composited (display))
     {
       SitCssBoxes boxes;
       SitCssStyle *css_style;

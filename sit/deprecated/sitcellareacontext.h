@@ -82,41 +82,41 @@ struct _SitCellAreaContextClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_cell_area_context_get_type              (void) G_GNUC_CONST;
 
 /* Main apis */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellArea *sit_cell_area_context_get_area                        (SitCellAreaContext *context);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_allocate                        (SitCellAreaContext *context,
                                                                     int                 width,
                                                                     int                 height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_reset                           (SitCellAreaContext *context);
 
 /* Apis for SitCellArea clients to consult cached values
  * for a series of SitTreeModel rows
  */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_get_preferred_width            (SitCellAreaContext *context,
                                                                    int                *minimum_width,
                                                                    int                *natural_width);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_get_preferred_height           (SitCellAreaContext *context,
                                                                    int                *minimum_height,
                                                                    int                *natural_height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_get_preferred_height_for_width (SitCellAreaContext *context,
                                                                    int                 width,
                                                                    int                *minimum_height,
                                                                    int                *natural_height);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_get_preferred_width_for_height (SitCellAreaContext *context,
                                                                    int                 height,
                                                                    int                *minimum_width,
                                                                    int                *natural_width);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_get_allocation                 (SitCellAreaContext *context,
                                                                    int                *width,
                                                                    int                *height);
@@ -124,11 +124,11 @@ void         sit_cell_area_context_get_allocation                 (SitCellAreaCo
 /* Apis for SitCellArea implementations to update cached values
  * for multiple SitTreeModel rows
  */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_push_preferred_width  (SitCellAreaContext *context,
                                                           int                 minimum_width,
                                                           int                 natural_width);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void         sit_cell_area_context_push_preferred_height (SitCellAreaContext *context,
                                                           int                 minimum_height,
                                                           int                 natural_height);

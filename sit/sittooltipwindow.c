@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -41,21 +41,21 @@
 #include "sitnativeprivate.h"
 #include "sitcssboxesimplprivate.h"
 
-#include "gdk/gdksurfaceprivate.h"
-#include "gsk/gskrendererprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
+#include "sit/render/sitrendererprivate.h"
 
 struct _SitTooltipWindow
 {
   SitWidget parent_instance;
 
-  GdkSurface *surface;
-  GskRenderer *renderer;
+  SitSurface *surface;
+  SitRenderer *renderer;
 
   SitWidget *relative_to;
-  GdkRectangle rect;
-  GdkGravity rect_anchor;
-  GdkGravity surface_anchor;
-  GdkAnchorHints anchor_hints;
+  SitRectangle rect;
+  SitGravity rect_anchor;
+  SitGravity surface_anchor;
+  SitAnchorHints anchor_hints;
   int dx;
   int dy;
   guint surface_transform_changed_cb;
@@ -78,7 +78,7 @@ G_DEFINE_TYPE_WITH_CODE (SitTooltipWindow, sit_tooltip_window, SIT_TYPE_WIDGET,
                                                 sit_tooltip_window_native_init))
 
 
-static GdkSurface *
+static SitSurface *
 sit_tooltip_window_native_get_surface (SitNative *native)
 {
   SitTooltipWindow *window = SIT_TOOLTIP_WINDOW (native);
@@ -86,7 +86,7 @@ sit_tooltip_window_native_get_surface (SitNative *native)
   return window->surface;
 }
 
-static GskRenderer *
+static SitRenderer *
 sit_tooltip_window_native_get_renderer (SitNative *native)
 {
   SitTooltipWindow *window = SIT_TOOLTIP_WINDOW (native);
@@ -109,16 +109,16 @@ sit_tooltip_window_native_get_surface_transform (SitNative *native,
   *y = - margin_rect->origin.y;
 }
 
-static GdkPopupLayout *
+static SitPopupLayout *
 create_popup_layout (SitTooltipWindow *window)
 {
-  GdkPopupLayout *layout;
+  SitPopupLayout *layout;
 
-  layout = gdk_popup_layout_new (&window->rect,
+  layout = sit_popup_layout_new (&window->rect,
                                  window->rect_anchor,
                                  window->surface_anchor);
-  gdk_popup_layout_set_anchor_hints (layout, window->anchor_hints);
-  gdk_popup_layout_set_offset (layout, window->dx, window->dy);
+  sit_popup_layout_set_anchor_hints (layout, window->anchor_hints);
+  sit_popup_layout_set_offset (layout, window->dx, window->dy);
 
   return layout;
 }
@@ -127,7 +127,7 @@ static void
 sit_tooltip_window_relayout (SitTooltipWindow *window)
 {
   SitRequisition req;
-  GdkPopupLayout *layout;
+  SitPopupLayout *layout;
 
   if (!sit_widget_get_visible (SIT_WIDGET (window)) ||
       window->surface == NULL)
@@ -135,11 +135,11 @@ sit_tooltip_window_relayout (SitTooltipWindow *window)
 
   sit_widget_get_preferred_size (SIT_WIDGET (window), NULL, &req);
   layout = create_popup_layout (window);
-  gdk_popup_present (GDK_POPUP (window->surface),
+  sit_popup_present (SIT_POPUP (window->surface),
                      MAX (req.width, 1),
                      MAX (req.height, 1),
                      layout);
-  gdk_popup_layout_unref (layout);
+  sit_popup_layout_unref (layout);
 }
 
 void
@@ -181,16 +181,16 @@ sit_tooltip_window_native_init (SitNativeInterface *iface)
 }
 
 static void
-mapped_changed (GdkSurface *surface,
+mapped_changed (SitSurface *surface,
                 GParamSpec *pspec,
                 SitWidget  *widget)
 {
-  if (!gdk_surface_get_mapped (surface))
+  if (!sit_surface_get_mapped (surface))
     sit_widget_set_visible (widget, FALSE);
 }
 
 static gboolean
-surface_render (GdkSurface     *surface,
+surface_render (SitSurface     *surface,
                 cairo_region_t *region,
                 SitWidget      *widget)
 {
@@ -199,8 +199,8 @@ surface_render (GdkSurface     *surface,
 }
 
 static gboolean
-surface_event (GdkSurface *surface,
-               GdkEvent   *event,
+surface_event (SitSurface *surface,
+               SitEvent   *event,
                SitWidget  *widget)
 {
   return sit_main_do_event (event);
@@ -210,12 +210,12 @@ static void
 sit_tooltip_window_realize (SitWidget *widget)
 {
   SitTooltipWindow *window = SIT_TOOLTIP_WINDOW (widget);
-  GdkSurface *parent;
+  SitSurface *parent;
 
   parent = sit_native_get_surface (sit_widget_get_native (window->relative_to));
-  window->surface = gdk_surface_new_popup (parent, FALSE);
+  window->surface = sit_surface_new_popup (parent, FALSE);
 
-  gdk_surface_set_widget (window->surface, widget);
+  sit_surface_set_widget (window->surface, widget);
 
   g_signal_connect (window->surface, "notify::mapped", G_CALLBACK (mapped_changed), widget);
   g_signal_connect (window->surface, "render", G_CALLBACK (surface_render), widget);
@@ -223,7 +223,7 @@ sit_tooltip_window_realize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_tooltip_window_parent_class)->realize (widget);
 
-  window->renderer = gsk_renderer_new_for_surface_full (window->surface, TRUE);
+  window->renderer = sit_renderer_new_for_surface_full (window->surface, TRUE);
 
   sit_native_realize (SIT_NATIVE (window));
 }
@@ -237,14 +237,14 @@ sit_tooltip_window_unrealize (SitWidget *widget)
 
   SIT_WIDGET_CLASS (sit_tooltip_window_parent_class)->unrealize (widget);
 
-  gsk_renderer_unrealize (window->renderer);
+  sit_renderer_unrealize (window->renderer);
   g_clear_object (&window->renderer);
 
   g_signal_handlers_disconnect_by_func (window->surface, mapped_changed, widget);
   g_signal_handlers_disconnect_by_func (window->surface, surface_render, widget);
   g_signal_handlers_disconnect_by_func (window->surface, surface_event, widget);
-  gdk_surface_set_widget (window->surface, NULL);
-  g_clear_pointer (&window->surface, gdk_surface_destroy);
+  sit_surface_set_widget (window->surface, NULL);
+  g_clear_pointer (&window->surface, sit_surface_destroy);
 }
 
 
@@ -277,7 +277,7 @@ static const char tooltip_css[] =
   "tooltip.appearing > box { animation: sit-tooltip-rise 180ms ease-out; }";
 
 static void
-ensure_tooltip_style (GdkDisplay *display)
+ensure_tooltip_style (SitDisplay *display)
 {
   SitCssProvider *provider;
 
@@ -296,17 +296,17 @@ static void
 sit_tooltip_window_map (SitWidget *widget)
 {
   SitTooltipWindow *window = SIT_TOOLTIP_WINDOW (widget);
-  GdkPopupLayout *layout;
+  SitPopupLayout *layout;
 
   ensure_tooltip_style (sit_widget_get_display (widget));
   sit_widget_add_css_class (widget, "appearing");
 
   layout = create_popup_layout (window);
-  gdk_popup_present (GDK_POPUP (window->surface),
-                     gdk_surface_get_width (window->surface),
-                     gdk_surface_get_height (window->surface),
+  sit_popup_present (SIT_POPUP (window->surface),
+                     sit_surface_get_width (window->surface),
+                     sit_surface_get_height (window->surface),
                      layout);
-  gdk_popup_layout_unref (layout);
+  sit_popup_layout_unref (layout);
 
   window->surface_transform_changed_cb =
     sit_widget_add_surface_transform_changed_callback (window->relative_to,
@@ -330,7 +330,7 @@ sit_tooltip_window_unmap (SitWidget *widget)
   window->surface_transform_changed_cb = 0;
 
   SIT_WIDGET_CLASS (sit_tooltip_window_parent_class)->unmap (widget);
-  gdk_surface_hide (window->surface);
+  sit_surface_hide (window->surface);
   sit_widget_remove_css_class (widget, "appearing");
 
   sit_widget_unmap (window->box);
@@ -381,7 +381,7 @@ sit_tooltip_window_class_init (SitTooltipWindowClass *klass)
 
   sit_widget_class_set_css_name (widget_class, I_("tooltip"));
   sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BIN_LAYOUT);
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sittooltipwindow.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sittooltipwindow.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitTooltipWindow, box);
   sit_widget_class_bind_template_child (widget_class, SitTooltipWindow, image);
@@ -422,7 +422,7 @@ sit_tooltip_window_set_label_text (SitTooltipWindow *window,
 
 void
 sit_tooltip_window_set_image_icon (SitTooltipWindow *window,
-                                   GdkPaintable     *paintable)
+                                   SitPaintable     *paintable)
 {
   if (paintable != NULL)
     sit_image_set_from_paintable (SIT_IMAGE (window->image), paintable);
@@ -504,10 +504,10 @@ sit_tooltip_window_set_relative_to (SitTooltipWindow *window,
 
 void
 sit_tooltip_window_position (SitTooltipWindow *window,
-                             GdkRectangle     *rect,
-                             GdkGravity        rect_anchor,
-                             GdkGravity        surface_anchor,
-                             GdkAnchorHints    anchor_hints,
+                             SitRectangle     *rect,
+                             SitGravity        rect_anchor,
+                             SitGravity        surface_anchor,
+                             SitAnchorHints    anchor_hints,
                              int               dx,
                              int               dy)
 {

@@ -73,15 +73,15 @@ G_DEFINE_TYPE (SitEventControllerMotion, sit_event_controller_motion, SIT_TYPE_E
 
 static gboolean
 sit_event_controller_motion_handle_event (SitEventController *controller,
-                                          GdkEvent           *event,
+                                          SitEvent           *event,
                                           double              x,
                                           double              y)
 {
   SitEventControllerClass *parent_class;
-  GdkEventType type;
+  SitEventType type;
 
-  type = gdk_event_get_event_type (event);
-  if (type == GDK_MOTION_NOTIFY)
+  type = sit_event_get_event_type (event);
+  if (type == SIT_MOTION_NOTIFY)
     g_signal_emit (controller, signals[MOTION], 0, x, y);
 
   parent_class = SIT_EVENT_CONTROLLER_CLASS (sit_event_controller_motion_parent_class);

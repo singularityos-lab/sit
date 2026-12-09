@@ -35,11 +35,11 @@
 #include "sitroot.h"
 #include "sitdebug.h"
 #include "sitnative.h"
-#include "gskdebugprivate.h"
-#include "gskrendererprivate.h"
+#include "sitrenderdebugprivate.h"
+#include "sitrendererprivate.h"
 #include "sitboxlayout.h"
 
-#include "gdk/gdkdebugprivate.h"
+#include "sit/display/sitdisplaydebugprivate.h"
 
 struct _SitInspectorLogs
 {
@@ -79,7 +79,7 @@ struct _SitInspectorLogs
   SitWidget *layout;
   SitWidget *a11y;
 
-  GdkDisplay *display;
+  SitDisplay *display;
 };
 
 typedef struct _SitInspectorLogsClass
@@ -121,30 +121,30 @@ flag_toggled (SitWidget        *button,
   guint flags;
   GList *toplevels, *l;
 
-  flags = gdk_display_get_debug_flags (logs->display);
-  update_flag (logs->events, &flags, GDK_DEBUG_EVENTS);
-  update_flag (logs->misc, &flags, GDK_DEBUG_MISC);
-  update_flag (logs->dnd, &flags, GDK_DEBUG_DND);
-  update_flag (logs->input, &flags, GDK_DEBUG_INPUT);
-  update_flag (logs->eventloop, &flags, GDK_DEBUG_EVENTLOOP);
-  update_flag (logs->frames, &flags, GDK_DEBUG_FRAMES);
-  update_flag (logs->settings, &flags, GDK_DEBUG_SETTINGS);
-  update_flag (logs->opengl, &flags, GDK_DEBUG_OPENGL);
-  update_flag (logs->vulkan, &flags, GDK_DEBUG_VULKAN);
-  update_flag (logs->selection, &flags, GDK_DEBUG_SELECTION);
-  update_flag (logs->clipboard, &flags, GDK_DEBUG_CLIPBOARD);
-  update_flag (logs->dmabuf, &flags, GDK_DEBUG_DMABUF);
-  update_flag (logs->offload, &flags, GDK_DEBUG_OFFLOAD);
-  gdk_display_set_debug_flags (logs->display, flags);
+  flags = sit_display_get_debug_flags (logs->display);
+  update_flag (logs->events, &flags, SIT_DISPLAY_DEBUG_EVENTS);
+  update_flag (logs->misc, &flags, SIT_DISPLAY_DEBUG_MISC);
+  update_flag (logs->dnd, &flags, SIT_DISPLAY_DEBUG_DND);
+  update_flag (logs->input, &flags, SIT_DISPLAY_DEBUG_INPUT);
+  update_flag (logs->eventloop, &flags, SIT_DISPLAY_DEBUG_EVENTLOOP);
+  update_flag (logs->frames, &flags, SIT_DISPLAY_DEBUG_FRAMES);
+  update_flag (logs->settings, &flags, SIT_DISPLAY_DEBUG_SETTINGS);
+  update_flag (logs->opengl, &flags, SIT_DISPLAY_DEBUG_OPENGL);
+  update_flag (logs->vulkan, &flags, SIT_DISPLAY_DEBUG_VULKAN);
+  update_flag (logs->selection, &flags, SIT_DISPLAY_DEBUG_SELECTION);
+  update_flag (logs->clipboard, &flags, SIT_DISPLAY_DEBUG_CLIPBOARD);
+  update_flag (logs->dmabuf, &flags, SIT_DISPLAY_DEBUG_DMABUF);
+  update_flag (logs->offload, &flags, SIT_DISPLAY_DEBUG_OFFLOAD);
+  sit_display_set_debug_flags (logs->display, flags);
 
-  flags = gsk_get_debug_flags ();
-  update_flag (logs->renderer, &flags, GSK_DEBUG_RENDERER);
-  update_flag (logs->cairo, &flags, GSK_DEBUG_CAIRO);
-  update_flag (logs->shaders, &flags, GSK_DEBUG_SHADERS);
-  update_flag (logs->cache, &flags, GSK_DEBUG_CACHE);
-  update_flag (logs->fallback, &flags, GSK_DEBUG_FALLBACK);
-  update_flag (logs->verbose, &flags, GSK_DEBUG_VERBOSE);
-  gsk_set_debug_flags (flags);
+  flags = sit_render_get_debug_flags ();
+  update_flag (logs->renderer, &flags, SIT_RENDER_DEBUG_RENDERER);
+  update_flag (logs->cairo, &flags, SIT_RENDER_DEBUG_CAIRO);
+  update_flag (logs->shaders, &flags, SIT_RENDER_DEBUG_SHADERS);
+  update_flag (logs->cache, &flags, SIT_RENDER_DEBUG_CACHE);
+  update_flag (logs->fallback, &flags, SIT_RENDER_DEBUG_FALLBACK);
+  update_flag (logs->verbose, &flags, SIT_RENDER_DEBUG_VERBOSE);
+  sit_render_set_debug_flags (flags);
 
   toplevels = sit_window_list_toplevels ();
   for (l = toplevels; l; l = l->next)
@@ -153,9 +153,9 @@ flag_toggled (SitWidget        *button,
 
       if (sit_root_get_display (SIT_ROOT (toplevel)) == logs->display)
         {
-          GskRenderer *renderer = sit_native_get_renderer (SIT_NATIVE (toplevel));
+          SitRenderer *renderer = sit_native_get_renderer (SIT_NATIVE (toplevel));
           if (renderer)
-            gsk_renderer_set_debug_flags (renderer, flags);
+            sit_renderer_set_debug_flags (renderer, flags);
         }
     }
   g_list_free (toplevels);
@@ -183,7 +183,7 @@ sit_inspector_logs_class_init (SitInspectorLogsClass *klass)
 
   object_class->dispose = dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/logs.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/logs.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, events);
   sit_widget_class_bind_template_child (widget_class, SitInspectorLogs, misc);
@@ -224,7 +224,7 @@ sit_inspector_logs_class_init (SitInspectorLogsClass *klass)
 
 void
 sit_inspector_logs_set_display (SitInspectorLogs *logs,
-                                GdkDisplay *display)
+                                SitDisplay *display)
 {
   logs->display = display;
 }

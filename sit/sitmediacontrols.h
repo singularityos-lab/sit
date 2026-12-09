@@ -30,15 +30,15 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_MEDIA_CONTROLS         (sit_media_controls_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitMediaControls, sit_media_controls, SIT, MEDIA_CONTROLS, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget      *sit_media_controls_new                  (SitMediaStream         *stream);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *sit_media_controls_get_media_stream     (SitMediaControls       *controls);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_media_controls_set_media_stream     (SitMediaControls       *controls,
                                                          SitMediaStream         *stream);
 

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2001.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -40,42 +40,42 @@ G_BEGIN_DECLS
 
 typedef struct _SitAspectFrame      SitAspectFrame;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_aspect_frame_get_type   (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_aspect_frame_new        (float            xalign,
                                         float            yalign,
                                         float            ratio,
                                         gboolean         obey_child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_aspect_frame_set_xalign (SitAspectFrame *self,
                                         float           xalign);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 float      sit_aspect_frame_get_xalign (SitAspectFrame *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_aspect_frame_set_yalign (SitAspectFrame *self,
                                         float           yalign);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 float      sit_aspect_frame_get_yalign (SitAspectFrame *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_aspect_frame_set_ratio  (SitAspectFrame *self,
                                         float           ratio);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 float      sit_aspect_frame_get_ratio  (SitAspectFrame *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_aspect_frame_set_obey_child (SitAspectFrame *self,
                                             gboolean        obey_child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_aspect_frame_get_obey_child (SitAspectFrame *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_aspect_frame_set_child  (SitAspectFrame *self,
                                         SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_aspect_frame_get_child  (SitAspectFrame *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAspectFrame, g_object_unref)

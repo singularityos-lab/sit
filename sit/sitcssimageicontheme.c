@@ -25,9 +25,9 @@
 
 #include "sit/css/sitcssserializerprivate.h"
 #include "sitsettingsprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitstyleproviderprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "siticonthemeprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcsspalettevalueprivate.h"
@@ -52,7 +52,7 @@ sit_css_image_icon_theme_snapshot (SitCssImage *image,
   double icon_width, icon_height;
   int size;
   double x, y;
-  GdkRGBA colors[4];
+  SitRGBA colors[4];
 
   size = floor (MIN (width, height));
   if (size <= 0)
@@ -81,8 +81,8 @@ sit_css_image_icon_theme_snapshot (SitCssImage *image,
       icon_theme->cached_icon = icon;
     }
 
-  icon_width = (double) MIN (gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (icon)), width);
-  icon_height = (double) MIN (gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (icon)), height);
+  icon_width = (double) MIN (sit_paintable_get_intrinsic_width (SIT_PAINTABLE (icon)), width);
+  icon_height = (double) MIN (sit_paintable_get_intrinsic_height (SIT_PAINTABLE (icon)), height);
 
   x = (width - icon_width) / 2;
   y = (height - icon_height) / 2;
@@ -124,9 +124,9 @@ static gboolean
 sit_css_image_icon_theme_parse (SitCssImage  *image,
                                 SitCssParser *parser)
 {
-  if (!sit_css_parser_has_function (parser, "-gtk-icontheme"))
+  if (!sit_css_parser_has_function (parser, "-sit-icontheme"))
     {
-      sit_css_parser_error_syntax (parser, "Expected '-gtk-icontheme('");
+      sit_css_parser_error_syntax (parser, "Expected '-sit-icontheme('");
       return FALSE;
     }
 
@@ -139,7 +139,7 @@ sit_css_image_icon_theme_print (SitCssImage *image,
 {
   SitCssImageIconTheme *icon_theme = SIT_CSS_IMAGE_ICON_THEME (image);
 
-  g_string_append (string, "-gtk-icontheme(");
+  g_string_append (string, "-sit-icontheme(");
   sit_css_print_string (string, icon_theme->name, FALSE);
   g_string_append (string, ")");
 }
@@ -152,7 +152,7 @@ sit_css_image_icon_theme_compute (SitCssImage          *image,
   SitCssImageIconTheme *icon_theme = SIT_CSS_IMAGE_ICON_THEME (image);
   SitCssImageIconTheme *copy;
   SitSettings *settings;
-  GdkDisplay *display;
+  SitDisplay *display;
   const char *names[4] = { NULL, "success", "warning", "error" };
 
   copy = g_object_new (SIT_TYPE_CSS_IMAGE_ICON_THEME, NULL);
@@ -265,7 +265,7 @@ _sit_css_image_icon_theme_class_init (SitCssImageIconThemeClass *klass)
 static void
 _sit_css_image_icon_theme_init (SitCssImageIconTheme *icon_theme)
 {
-  icon_theme->icon_theme = sit_icon_theme_get_for_display (gdk_display_get_default ());
+  icon_theme->icon_theme = sit_icon_theme_get_for_display (sit_display_get_default ());
   icon_theme->scale = 1;
   icon_theme->cached_size = -1;
   icon_theme->cached_icon = NULL;

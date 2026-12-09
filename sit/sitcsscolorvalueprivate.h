@@ -33,7 +33,7 @@ SitCssValue *   sit_css_color_value_new_name            (const char     *name) G
 gboolean        sit_css_color_value_can_parse           (SitCssParser   *parser);
 SitCssValue *   sit_css_color_value_parse               (SitCssParser   *parser);
 
-const GdkRGBA * sit_css_color_value_get_rgba            (const SitCssValue *color) G_GNUC_CONST;
+const SitRGBA * sit_css_color_value_get_rgba            (const SitCssValue *color) G_GNUC_CONST;
 
 SitCssValue *   sit_css_color_value_new_color           (SitCssColorSpace color_space,
                                                          gboolean         serialize_as_rgb,

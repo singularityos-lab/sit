@@ -26,10 +26,10 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcssshadowvalueprivate.h"
 #include "sit/css/sitcssdataurlprivate.h"
-#include "sitsvgprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/loaders/svg/sitsvgprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
-#include "gsk/gskcairoblurprivate.h"
+#include "sit/render/sitcairoblurprivate.h"
 
 typedef union _SitCssFilter SitCssFilter;
 
@@ -1172,7 +1172,7 @@ sit_css_filter_value_push_snapshot (const SitCssValue *filter,
             {
               double std_dev = sit_css_number_value_get (filter->filters[j].blur.value, 100.0);
               sit_snapshot_push_blur (snapshot, 2 * std_dev);
-              extra_size += gsk_cairo_blur_compute_pixels (std_dev);
+              extra_size += sit_cairo_blur_compute_pixels (std_dev);
             }
           else if (filter->filters[j].type == SIT_CSS_FILTER_DROP_SHADOW)
             {
@@ -1224,7 +1224,7 @@ sit_css_filter_value_pop_snapshot (const SitCssValue     *filter,
             sit_css_shadow_value_pop_snapshot (filter->filters[j].drop_shadow.value, snapshot);
           else if (filter->filters[j].type == SIT_CSS_FILTER_SVG)
             {
-              GskRenderNode *source, *node;
+              SitRenderNode *source, *node;
 
               source = sit_snapshot_pop_collect (snapshot);
               node = sit_svg_apply_filter (filter->filters[j].svg.svg,
@@ -1232,8 +1232,8 @@ sit_css_filter_value_pop_snapshot (const SitCssValue     *filter,
                                            bounds,
                                            source);
               sit_snapshot_append_node (snapshot, node);
-              gsk_render_node_unref (node);
-              gsk_render_node_unref (source);
+              sit_render_node_unref (node);
+              sit_render_node_unref (source);
             }
         }
 

@@ -17,8 +17,8 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 #include "sit/sitenums.h"
 #include "sit/sitwidget.h"
 #include "sit/siteventcontroller.h"
@@ -50,7 +50,7 @@ typedef struct _SitInspectorEventRecording
 {
   SitInspectorRecording parent;
 
-  GdkEvent *event;
+  SitEvent *event;
   GType target_type;
   graphene_rect_t bounds;
   GArray *traces;
@@ -65,9 +65,9 @@ GType           sit_inspector_event_recording_get_type      (void);
 
 SitInspectorRecording *
                 sit_inspector_event_recording_new            (gint64    timestamp,
-                                                              GdkEvent *event);
+                                                              SitEvent *event);
 
-GdkEvent *      sit_inspector_event_recording_get_event      (SitInspectorEventRecording       *recording);
+SitEvent *      sit_inspector_event_recording_get_event      (SitInspectorEventRecording       *recording);
 
 void            sit_inspector_event_recording_add_trace      (SitInspectorEventRecording       *recording,
                                                               SitPropagationPhase               phase,

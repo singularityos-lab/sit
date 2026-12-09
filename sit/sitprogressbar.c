@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -35,7 +35,7 @@
 #include "sitorientable.h"
 #include "sitprogresstrackerprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 
 #include <string.h>
@@ -633,7 +633,7 @@ get_current_text (SitProgressBar *pbar)
 
 static gboolean
 tick_cb (SitWidget     *widget,
-         GdkFrameClock *frame_clock,
+         SitFrameClock *frame_clock,
          gpointer       user_data)
 {
   SitProgressBar *pbar = SIT_PROGRESS_BAR (widget);
@@ -643,7 +643,7 @@ tick_cb (SitWidget     *widget,
   if (pbar->pulse2 == 0 && pbar->pulse1 == 0)
     return G_SOURCE_CONTINUE;
 
-  frame_time = gdk_frame_clock_get_frame_time (frame_clock);
+  frame_time = sit_frame_clock_get_frame_time (frame_clock);
   sit_progress_tracker_advance_frame (&pbar->tracker, frame_time);
 
   g_assert (pbar->pulse2 > pbar->pulse1);

@@ -888,7 +888,7 @@ sit_inspector_statistics_class_init (SitInspectorStatisticsClass *klass)
       g_param_spec_object ("button", NULL, NULL,
                            SIT_TYPE_WIDGET, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/statistics.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/statistics.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorStatistics, view);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorStatistics, stack);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorStatistics, search_entry);

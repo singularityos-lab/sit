@@ -1,5 +1,5 @@
 /*
- * Amalgamated copy of CRoaring 4.3.5, modified for GTK to reduce compiler
+ * Amalgamated copy of CRoaring 4.3.5, modified for SIT to reduce compiler
  * warnings.
  *
  * Copyright 2016-2022 The CRoaring authors

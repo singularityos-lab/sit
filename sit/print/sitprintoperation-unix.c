@@ -48,7 +48,7 @@
 #include "sitprintbackendprivate.h"
 #include "sitprinter.h"
 #include "sitprintjob.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 
 typedef struct
@@ -232,12 +232,12 @@ has_flatpak (const char *app_id,
 }
 
 static char *
-get_preview_command (GdkDisplay *display)
+get_preview_command (SitDisplay *display)
 {
   SitSettings *settings = sit_settings_get_for_display (display);
   char *preview_cmd;
 
-  g_object_get (settings, "gtk-print-preview-command", &preview_cmd, NULL);
+  g_object_get (settings, "sit-print-preview-command", &preview_cmd, NULL);
 
   if (g_str_has_prefix (preview_cmd, "evince "))
     {
@@ -257,7 +257,7 @@ sit_print_operation_unix_launch_preview (SitPrintOperation *op,
                                          const char        *filename)
 {
   GAppInfo *appinfo;
-  GdkAppLaunchContext *context;
+  SitAppLaunchContext *context;
   char *cmd;
   char *preview_cmd;
   SitPrintSettings *print_settings = NULL;
@@ -270,7 +270,7 @@ sit_print_operation_unix_launch_preview (SitPrintOperation *op,
   char *quoted_settings_filename;
   gboolean filename_used = FALSE;
   gboolean settings_used = FALSE;
-  GdkDisplay *display;
+  SitDisplay *display;
   GError *error = NULL;
   int fd;
   gboolean retval;
@@ -280,7 +280,7 @@ sit_print_operation_unix_launch_preview (SitPrintOperation *op,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
   fd = g_file_open_tmp ("settingsXXXXXX.ini", &settings_filename, &error);
   if (fd < 0)
@@ -343,7 +343,7 @@ sit_print_operation_unix_launch_preview (SitPrintOperation *op,
   if (error != NULL)
     goto out;
 
-  context = gdk_display_get_app_launch_context (display);
+  context = sit_display_get_app_launch_context (display);
   g_app_info_launch (appinfo, NULL, G_APP_LAUNCH_CONTEXT (context), &error);
 
   g_object_unref (context);
@@ -1361,14 +1361,14 @@ _sit_print_operation_platform_backend_run_dialog (SitPrintOperation *op,
                                                   SitWindow         *parent,
                                                   gboolean          *do_print)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
+  if (sit_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
     return sit_print_operation_portal_run_dialog (op, show_dialog, parent, do_print);
   else
     return sit_print_operation_unix_run_dialog (op, show_dialog, parent, do_print);
@@ -1380,14 +1380,14 @@ _sit_print_operation_platform_backend_run_dialog_async (SitPrintOperation       
                                                         SitWindow                  *parent,
                                                         SitPrintOperationPrintFunc  print_cb)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
+  if (sit_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
     sit_print_operation_portal_run_dialog_async (op, show_dialog, parent, print_cb);
   else
     sit_print_operation_unix_run_dialog_async (op, show_dialog, parent, print_cb);
@@ -1399,14 +1399,14 @@ _sit_print_operation_platform_backend_launch_preview (SitPrintOperation *op,
                                                       SitWindow         *parent,
                                                       const char        *filename)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
 
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (gdk_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
+  if (sit_display_should_use_portal (display, PORTAL_PRINT_INTERFACE, 0))
     sit_print_operation_portal_launch_preview (op, surface, parent, filename);
   else
     sit_print_operation_unix_launch_preview (op, surface, parent, filename);

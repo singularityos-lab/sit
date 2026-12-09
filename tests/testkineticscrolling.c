@@ -31,7 +31,7 @@ kinetic_scrolling (void)
   SitCellRenderer *renderer;
   SitListStore *store;
   SitWidget *textview;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
   int i;
 
   window = sit_window_new ();
@@ -73,15 +73,15 @@ kinetic_scrolling (void)
   sit_grid_attach (SIT_GRID (grid), swindow, 0, 1, 1, 1);
 
   treeview = sit_tree_view_new ();
-  targets = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+  targets = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (treeview),
-                                          GDK_BUTTON1_MASK,
+                                          SIT_BUTTON1_MASK,
                                           targets,
-                                          GDK_ACTION_MOVE | GDK_ACTION_COPY);
+                                          SIT_ACTION_MOVE | SIT_ACTION_COPY);
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (treeview),
                                         targets,
-                                        GDK_ACTION_MOVE | GDK_ACTION_COPY);
-  gdk_content_formats_unref (targets);
+                                        SIT_ACTION_MOVE | SIT_ACTION_COPY);
+  sit_content_formats_unref (targets);
 
   renderer = sit_cell_renderer_text_new ();
   g_object_set (renderer, "editable", TRUE, NULL);

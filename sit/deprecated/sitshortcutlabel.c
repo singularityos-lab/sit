@@ -33,7 +33,7 @@
  *
  * The main use case for `SitShortcutLabel` is inside a [class@Sit.ShortcutsWindow].
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 
 struct _SitShortcutLabel
@@ -67,12 +67,12 @@ get_modifier_label (guint key)
 
   switch (key)
     {
-    case GDK_KEY_Shift_L:
-    case GDK_KEY_Control_L:
-    case GDK_KEY_Alt_L:
-    case GDK_KEY_Meta_L:
-    case GDK_KEY_Super_L:
-    case GDK_KEY_Hyper_L:
+    case SIT_KEY_Shift_L:
+    case SIT_KEY_Control_L:
+    case SIT_KEY_Alt_L:
+    case SIT_KEY_Meta_L:
+    case SIT_KEY_Super_L:
+    case SIT_KEY_Hyper_L:
       /* Translators: This string is used to mark left/right variants of modifier
        * keys in the shortcut window (e.g. Control_L vs Control_R). Please keep
        * this string very short, ideally just a single character, since it will
@@ -80,12 +80,12 @@ get_modifier_label (guint key)
        */
       subscript = C_("keyboard side marker", "L");
       break;
-    case GDK_KEY_Shift_R:
-    case GDK_KEY_Control_R:
-    case GDK_KEY_Alt_R:
-    case GDK_KEY_Meta_R:
-    case GDK_KEY_Super_R:
-    case GDK_KEY_Hyper_R:
+    case SIT_KEY_Shift_R:
+    case SIT_KEY_Control_R:
+    case SIT_KEY_Alt_R:
+    case SIT_KEY_Meta_R:
+    case SIT_KEY_Super_R:
+    case SIT_KEY_Hyper_R:
       /* Translators: This string is used to mark left/right variants of modifier
        * keys in the shortcut window (e.g. Control_L vs Control_R). Please keep
        * this string very short, ideally just a single character, since it will
@@ -99,22 +99,22 @@ get_modifier_label (guint key)
 
  switch (key)
    {
-   case GDK_KEY_Shift_L:   case GDK_KEY_Shift_R:
+   case SIT_KEY_Shift_L:   case SIT_KEY_Shift_R:
      label = C_("keyboard label", "Shift");
      break;
-   case GDK_KEY_Control_L: case GDK_KEY_Control_R:
+   case SIT_KEY_Control_L: case SIT_KEY_Control_R:
      label = C_("keyboard label", "Ctrl");
      break;
-   case GDK_KEY_Alt_L:     case GDK_KEY_Alt_R:
+   case SIT_KEY_Alt_L:     case SIT_KEY_Alt_R:
      label = C_("keyboard label", "Alt");
      break;
-   case GDK_KEY_Meta_L:    case GDK_KEY_Meta_R:
+   case SIT_KEY_Meta_L:    case SIT_KEY_Meta_R:
      label = C_("keyboard label", "Meta");
      break;
-   case GDK_KEY_Super_L:   case GDK_KEY_Super_R:
+   case SIT_KEY_Super_L:   case SIT_KEY_Super_R:
      label = C_("keyboard label", "Super");
      break;
-   case GDK_KEY_Hyper_L:   case GDK_KEY_Hyper_R:
+   case SIT_KEY_Hyper_L:   case SIT_KEY_Hyper_R:
      label = C_("keyboard label", "Hyper");
      break;
     default:
@@ -125,7 +125,7 @@ get_modifier_label (guint key)
 }
 
 static char **
-get_labels (guint key, GdkModifierType modifier, guint *n_mods)
+get_labels (guint key, SitModifierType modifier, guint *n_mods)
 {
   const char *labels[16];
   GList *freeme = NULL;
@@ -135,26 +135,22 @@ get_labels (guint key, GdkModifierType modifier, guint *n_mods)
   int i = 0;
   char **retval;
 
-  if (modifier & GDK_SHIFT_MASK)
+  if (modifier & SIT_SHIFT_MASK)
     labels[i++] = C_("keyboard label", "Shift");
-  if (modifier & GDK_CONTROL_MASK)
+  if (modifier & SIT_CONTROL_MASK)
     labels[i++] = C_("keyboard label", "Ctrl");
-  if (modifier & GDK_ALT_MASK)
+  if (modifier & SIT_ALT_MASK)
     labels[i++] = C_("keyboard label", "Alt");
-  if (modifier & GDK_SUPER_MASK)
+  if (modifier & SIT_SUPER_MASK)
     labels[i++] = C_("keyboard label", "Super");
-  if (modifier & GDK_HYPER_MASK)
+  if (modifier & SIT_HYPER_MASK)
     labels[i++] = C_("keyboard label", "Hyper");
-  if (modifier & GDK_META_MASK)
-#ifndef GDK_WINDOWING_MACOS
+  if (modifier & SIT_META_MASK)
     labels[i++] = C_("keyboard label", "Meta");
-#else
-    labels[i++] = "⌘";
-#endif
 
   *n_mods = i;
 
-  ch = gdk_keyval_to_unicode (key);
+  ch = sit_keyval_to_unicode (key);
   if (ch && ch < 0x80 && g_unichar_isgraph (ch))
     {
       switch (ch)
@@ -179,7 +175,7 @@ get_labels (guint key, GdkModifierType modifier, guint *n_mods)
           break;
         default:
           memset (key_label, 0, sizeof (key_label));
-          if (key >= GDK_KEY_KP_Space && key <= GDK_KEY_KP_9)
+          if (key >= SIT_KEY_KP_Space && key <= SIT_KEY_KP_9)
             {
               key_label[0] = 'K';
               key_label[1] = 'P';
@@ -198,41 +194,41 @@ get_labels (guint key, GdkModifierType modifier, guint *n_mods)
     {
       switch (key)
         {
-        case GDK_KEY_Shift_L:   case GDK_KEY_Shift_R:
-        case GDK_KEY_Control_L: case GDK_KEY_Control_R:
-        case GDK_KEY_Alt_L:     case GDK_KEY_Alt_R:
-        case GDK_KEY_Meta_L:    case GDK_KEY_Meta_R:
-        case GDK_KEY_Super_L:   case GDK_KEY_Super_R:
-        case GDK_KEY_Hyper_L:   case GDK_KEY_Hyper_R:
+        case SIT_KEY_Shift_L:   case SIT_KEY_Shift_R:
+        case SIT_KEY_Control_L: case SIT_KEY_Control_R:
+        case SIT_KEY_Alt_L:     case SIT_KEY_Alt_R:
+        case SIT_KEY_Meta_L:    case SIT_KEY_Meta_R:
+        case SIT_KEY_Super_L:   case SIT_KEY_Super_R:
+        case SIT_KEY_Hyper_L:   case SIT_KEY_Hyper_R:
           freeme = g_list_prepend (freeme, get_modifier_label (key));
           labels[i++] = (const char *)freeme->data;
            break;
-        case GDK_KEY_Left:
+        case SIT_KEY_Left:
           labels[i++] = "\xe2\x86\x90";
           break;
-        case GDK_KEY_Up:
+        case SIT_KEY_Up:
           labels[i++] = "\xe2\x86\x91";
           break;
-        case GDK_KEY_Right:
+        case SIT_KEY_Right:
           labels[i++] = "\xe2\x86\x92";
           break;
-        case GDK_KEY_Down:
+        case SIT_KEY_Down:
           labels[i++] = "\xe2\x86\x93";
           break;
-        case GDK_KEY_space:
+        case SIT_KEY_space:
           labels[i++] = "\xe2\x90\xa3";
           break;
-        case GDK_KEY_Return:
+        case SIT_KEY_Return:
           labels[i++] = "\xe2\x8f\x8e";
           break;
-        case GDK_KEY_Page_Up:
+        case SIT_KEY_Page_Up:
           labels[i++] = C_("keyboard label", "Page_Up");
           break;
-        case GDK_KEY_Page_Down:
+        case SIT_KEY_Page_Down:
           labels[i++] = C_("keyboard label", "Page_Down");
           break;
         default:
-          tmp = gdk_keyval_name (gdk_keyval_to_lower (key));
+          tmp = sit_keyval_name (sit_keyval_to_lower (key));
           if (tmp != NULL)
             {
               if (tmp[0] != 0 && tmp[1] == 0)
@@ -272,7 +268,7 @@ dim_label (const char *text)
 static void
 display_shortcut (SitWidget       *self,
                   guint            key,
-                  GdkModifierType  modifier)
+                  SitModifierType  modifier)
 {
   char **keys = NULL;
   int i;
@@ -304,7 +300,7 @@ parse_combination (SitShortcutLabel *self,
 {
   char **accels;
   int k;
-  GdkModifierType modifier = 0;
+  SitModifierType modifier = 0;
   guint key = 0;
   gboolean retval = TRUE;
 
@@ -519,7 +515,7 @@ sit_shortcut_label_class_init (SitShortcutLabelClass *klass)
    * See [property@Sit.ShortcutsShortcut:accelerator]
    * for the accepted syntax.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ACCELERATOR] =
     g_param_spec_string ("accelerator", NULL, NULL,
@@ -531,7 +527,7 @@ sit_shortcut_label_class_init (SitShortcutLabelClass *klass)
    *
    * The text that is displayed when no accelerator is set.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_DISABLED_TEXT] =
     g_param_spec_string ("disabled-text", NULL, NULL,
@@ -560,7 +556,7 @@ sit_shortcut_label_init (SitShortcutLabel *self)
  *
  * Returns: a newly-allocated `SitShortcutLabel`
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_shortcut_label_new (const char *accelerator)
@@ -578,7 +574,7 @@ sit_shortcut_label_new (const char *accelerator)
  *
  * Returns: (transfer none)(nullable): the current accelerator.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 const char *
 sit_shortcut_label_get_accelerator (SitShortcutLabel *self)
@@ -595,7 +591,7 @@ sit_shortcut_label_get_accelerator (SitShortcutLabel *self)
  *
  * Sets the accelerator to be displayed by @self.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 void
 sit_shortcut_label_set_accelerator (SitShortcutLabel *self,
@@ -621,7 +617,7 @@ sit_shortcut_label_set_accelerator (SitShortcutLabel *self,
  * Returns: (transfer none)(nullable): the current text displayed when no
  * accelerator is set.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 const char *
 sit_shortcut_label_get_disabled_text (SitShortcutLabel *self)
@@ -638,7 +634,7 @@ sit_shortcut_label_get_disabled_text (SitShortcutLabel *self)
  *
  * Sets the text to be displayed by @self when no accelerator is set.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 void
 sit_shortcut_label_set_disabled_text (SitShortcutLabel *self,

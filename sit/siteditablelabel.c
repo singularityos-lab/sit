@@ -151,13 +151,13 @@ clipboard_copy (SitWidget  *widget,
                 GVariant   *parameter)
 {
   SitEditableLabel *self = SIT_EDITABLE_LABEL (widget);
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
   const char *text;
 
   clipboard = sit_widget_get_clipboard (widget);
   text = sit_label_get_label (SIT_LABEL (self->label));
 
-  gdk_clipboard_set_text (clipboard, text);
+  sit_clipboard_set_text (clipboard, text);
 }
 
 static GMenuModel *
@@ -180,7 +180,7 @@ do_popup (SitEditableLabel *self,
 {
   if (x != -1 && y != -1)
     {
-      GdkRectangle rect = { x, y, 1, 1 };
+      SitRectangle rect = { x, y, 1, 1 };
       sit_popover_set_pointing_to (SIT_POPOVER (self->popup_menu), &rect);
     }
   else
@@ -199,19 +199,19 @@ clicked_cb (SitGestureClick  *gesture,
             SitEditableLabel *self)
 {
   guint button;
-  GdkEventSequence *sequence;
-  GdkEvent *event;
+  SitEventSequence *sequence;
+  SitEvent *event;
 
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     {
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
       sit_widget_activate_action (SIT_WIDGET (self), "editing.start", NULL);
     }
-  else if (gdk_event_triggers_context_menu (event))
+  else if (sit_event_triggers_context_menu (event))
     {
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
       do_popup (self, x, y);
@@ -251,16 +251,16 @@ text_changed (SitEditableLabel *self)
 
 static gboolean
 sit_editable_label_drag_accept (SitDropTarget    *dest,
-                                GdkDrop          *drop,
+                                SitDropOperation          *drop,
                                 SitEditableLabel *self)
 {
   if (!sit_editable_get_editable (SIT_EDITABLE (self)))
     return FALSE;
 
-  if ((gdk_drop_get_actions (drop) & sit_drop_target_get_actions (dest)) == GDK_ACTION_NONE)
+  if ((sit_drop_operation_get_actions (drop) & sit_drop_target_get_actions (dest)) == SIT_ACTION_NONE)
     return FALSE;
 
-  return gdk_content_formats_match (sit_drop_target_get_formats (dest), gdk_drop_get_formats (drop));
+  return sit_content_formats_match (sit_drop_target_get_formats (dest), sit_drop_operation_get_formats (drop));
 }
 
 static gboolean
@@ -278,7 +278,7 @@ sit_editable_label_drag_drop (SitDropTarget    *dest,
   return TRUE;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_editable_label_prepare_drag (SitDragSource    *source,
                                  double            x,
                                  double            y,
@@ -287,7 +287,7 @@ sit_editable_label_prepare_drag (SitDragSource    *source,
   if (!sit_editable_get_editable (SIT_EDITABLE (self)))
     return NULL;
 
-  return gdk_content_provider_new_typed (G_TYPE_STRING,
+  return sit_content_provider_new_typed (G_TYPE_STRING,
                                          sit_label_get_label (SIT_LABEL (self->label)));
 }
 
@@ -359,7 +359,7 @@ sit_editable_label_init (SitEditableLabel *self)
   g_signal_connect_swapped (self->entry, "activate", G_CALLBACK (activate_cb), self);
   g_signal_connect_swapped (self->entry, "notify::text", G_CALLBACK (text_changed), self);
 
-  target = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY | GDK_ACTION_MOVE);
+  target = sit_drop_target_new (G_TYPE_STRING, SIT_ACTION_COPY | SIT_ACTION_MOVE);
   g_signal_connect (target, "accept", G_CALLBACK (sit_editable_label_drag_accept), self);
   g_signal_connect (target, "drop", G_CALLBACK (sit_editable_label_drag_drop), self);
   sit_widget_add_controller (self->label, SIT_EVENT_CONTROLLER (target));
@@ -549,16 +549,16 @@ sit_editable_label_class_init (SitEditableLabelClass *class)
 
   trigger = sit_alternative_trigger_new (
                 sit_alternative_trigger_new (
-                    sit_keyval_trigger_new (GDK_KEY_Return, 0),
-                    sit_keyval_trigger_new (GDK_KEY_ISO_Enter, 0)),
-                    sit_keyval_trigger_new (GDK_KEY_KP_Enter, 0));
+                    sit_keyval_trigger_new (SIT_KEY_Return, 0),
+                    sit_keyval_trigger_new (SIT_KEY_ISO_Enter, 0)),
+                    sit_keyval_trigger_new (SIT_KEY_KP_Enter, 0));
   action = sit_named_action_new ("editing.start");
   shortcut = sit_shortcut_new (trigger, action);
   sit_widget_class_add_shortcut (widget_class, shortcut);
   g_object_unref (shortcut);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "editing.stop",
                                        "b", FALSE);
 
@@ -566,11 +566,11 @@ sit_editable_label_class_init (SitEditableLabelClass *class)
   sit_widget_class_install_action (widget_class, "menu.popup", NULL, popup_menu);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 

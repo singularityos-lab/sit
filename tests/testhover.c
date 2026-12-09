@@ -275,7 +275,7 @@ main (int argc, char *argv[])
       " window :not(.title):hover * {"
       "   background: goldenrod;"
       " }");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
+  sit_style_context_add_provider_for_display (sit_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
   g_object_unref (provider);
 
   test1();

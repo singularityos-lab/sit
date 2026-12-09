@@ -46,7 +46,7 @@
 #include <gio/gio.h>
 
 static SitAccessibleTextGranularity
-atspi_granularity_to_gtk (AtspiTextGranularity granularity)
+atspi_granularity_to_sit (AtspiTextGranularity granularity)
 {
   switch (granularity)
     {
@@ -153,7 +153,7 @@ accessible_text_handle_method (GDBusConnection       *connection,
       g_variant_get (parameters, "(iu)", &offset, &granularity);
 
       bytes = sit_accessible_text_get_contents_at (accessible_text, offset,
-                                                   atspi_granularity_to_gtk (granularity),
+                                                   atspi_granularity_to_sit (granularity),
                                                    &start, &end);
 
       if (bytes == NULL)
@@ -682,7 +682,7 @@ editable_handle_method (GDBusConnection       *connection,
       g_variant_get (parameters, "(iu)", &offset, &granularity);
 
       string = sit_pango_get_string_at (layout, offset,
-                                        atspi_granularity_to_gtk (granularity),
+                                        atspi_granularity_to_sit (granularity),
                                         &start, &end);
 
       g_dbus_method_invocation_return_value (invocation, g_variant_new ("(sii)", string, start, end));

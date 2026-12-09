@@ -1,0 +1,117 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn pascal(value String) String {
+    var out = ""
+    var upper = true
+    var index u64 = 0
+    const length = text.ByteLen(value)
+    while index < length {
+        const code = texts.ByteAt(value, index)
+        index += 1
+        if code == 95 || code == 45 || code == 58 {
+            upper = true
+            continue
+        }
+        out = out + caseOf(code, upper)
+        upper = false
+    }
+    if out == "" return "Value"
+    if startsWithDigit(out) return "Value" + out
+    out
+}
+
+fn caseOf(code u64, upper bool) String {
+    if upper && code >= 97 && code <= 122 return texts.FromCode(code - 32)
+    texts.FromCode(code)
+}
+
+fn startsWithDigit(value String) bool {
+    const first = texts.ByteAt(value, 0)
+    first >= 48 && first <= 57
+}
+
+fn camel(value String) String {
+    const upper = pascal(value)
+    const first = texts.ByteAt(upper, 0)
+    var head = texts.FromCode(first)
+    if first >= 65 && first <= 90 {
+        head = texts.FromCode(first + 32)
+    }
+    const rest = texts.Slice(upper, 1, text.ByteLen(upper))
+    const name = head + rest
+    if isReserved(name) return name + "Value"
+    name
+}
+
+fn isReserved(name String) bool {
+    const words = texts.Split(
+        "self,type,fn,struct,enum,contract,const,var,if,else,while,for," +
+        "in,return,match,import,package,unsafe,extern,export,true," +
+        "false,discard,defer,union,break,continue,spawn,select,test," +
+        "service,own,open,action,attribute,methods,task,timeout,new," +
+        "capture,sizeOf,replace,drop,view,edit,implements,extends," +
+        "delegate,as,never,void,bool,error,value,handler,result,data," +
+        "callback,native,instance,owner,pointer,text,flag,signal",
+        44
+    )
+    words.Contains(name)
+}
+
+fn shortName(fq String) String {
+    const name = match text.Find(fq, ".") {
+        None: text.Copy(fq)
+        Some(dot): texts.Slice(fq, dot + 1, text.ByteLen(fq))
+    }
+    if isBuiltinType(name) return name + "Value"
+    name
+}
+
+fn isBuiltinType(name String) bool {
+    const words = texts.Split(
+        "Channel,Option,Result,String,Task,Map,Set,Slice,Array",
+        44
+    )
+    words.Contains(name)
+}
+
+fn namespaceOf(fq String) String {
+    match text.Find(fq, ".") {
+        None: ""
+        Some(dot): texts.Slice(fq, 0, dot)
+    }
+}
+
+fn nativeName(cName String) String {
+    "native" + pascal(cName)
+}
+
+fn wrapped(words String, indent String, width u64) texts.List {
+    var lines = texts.NewList()
+    const parts = texts.Fields(words)
+    var line = ""
+    var index = 0
+    while index < parts.Len() {
+        const word = parts.At(index)
+        index += 1
+        if text.ByteLen(word) > 60 continue
+        const candidate = joinedWord(line, word)
+        if text.ByteLen(indent + "// " + candidate) > width && line != "" {
+            lines.Append(indent + "// " + line)
+            line = word
+            continue
+        }
+        line = candidate
+    }
+    if line != "" {
+        lines.Append(indent + "// " + line)
+    }
+    lines
+}
+
+fn joinedWord(line String, word String) String {
+    if line == "" return text.Copy(word)
+    line + " " + word
+}

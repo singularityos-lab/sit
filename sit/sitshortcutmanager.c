@@ -48,15 +48,15 @@ sit_shortcut_manager_create_controllers (SitWidget *widget)
   SitEventController *controller;
 
   model = sit_flatten_list_model_new (G_LIST_MODEL (g_list_store_new (SIT_TYPE_SHORTCUT_CONTROLLER)));
-  g_object_set_data_full (G_OBJECT (widget), "gtk-shortcut-manager-bubble", model, g_object_unref);
+  g_object_set_data_full (G_OBJECT (widget), "sit-shortcut-manager-bubble", model, g_object_unref);
   controller = sit_shortcut_controller_new_for_model (G_LIST_MODEL (model));
-  sit_event_controller_set_static_name (controller, "gtk-shortcut-manager-bubble");
+  sit_event_controller_set_static_name (controller, "sit-shortcut-manager-bubble");
   sit_widget_add_controller (widget, controller);
 
   model = sit_flatten_list_model_new (G_LIST_MODEL (g_list_store_new (SIT_TYPE_SHORTCUT_CONTROLLER)));
-  g_object_set_data_full (G_OBJECT (widget), "gtk-shortcut-manager-capture", model, g_object_unref);
+  g_object_set_data_full (G_OBJECT (widget), "sit-shortcut-manager-capture", model, g_object_unref);
   controller = sit_shortcut_controller_new_for_model (G_LIST_MODEL (model));
-  sit_event_controller_set_static_name (controller, "gtk-shortcut-manager-capture");
+  sit_event_controller_set_static_name (controller, "sit-shortcut-manager-capture");
   sit_event_controller_set_propagation_phase (controller, SIT_PHASE_CAPTURE);
   sit_widget_add_controller (widget, controller);
 }
@@ -68,9 +68,9 @@ sit_shortcut_manager_get_model (SitShortcutManager  *self,
   switch (phase)
     {
     case SIT_PHASE_CAPTURE:
-      return g_object_get_data (G_OBJECT (self), "gtk-shortcut-manager-capture");
+      return g_object_get_data (G_OBJECT (self), "sit-shortcut-manager-capture");
     case SIT_PHASE_BUBBLE:
-      return g_object_get_data (G_OBJECT (self), "gtk-shortcut-manager-bubble");
+      return g_object_get_data (G_OBJECT (self), "sit-shortcut-manager-bubble");
     case SIT_PHASE_NONE:
     case SIT_PHASE_TARGET:
       return NULL;

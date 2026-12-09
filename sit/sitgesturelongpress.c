@@ -33,7 +33,7 @@
  * [signal@Sit.GestureLongPress::cancelled] signal will be emitted.
  *
  * How long the timeout is before the ::pressed signal gets emitted is
- * determined by the [property@Sit.Settings:gtk-long-press-time] setting.
+ * determined by the [property@Sit.Settings:sit-long-press-time] setting.
  * It can be modified by the [property@Sit.GestureLongPress:delay-factor]
  * property.
  */
@@ -104,7 +104,7 @@ _sit_gesture_long_press_timeout (gpointer user_data)
 {
   SitGestureLongPress *gesture = user_data;
   SitGestureLongPressPrivate *priv;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   double x, y;
 
   priv = sit_gesture_long_press_get_instance_private (gesture);
@@ -128,11 +128,11 @@ _sit_gesture_long_press_timeout (gpointer user_data)
 
 static void
 sit_gesture_long_press_begin (SitGesture       *gesture,
-                              GdkEventSequence *sequence)
+                              SitEventSequence *sequence)
 {
   SitGestureLongPressPrivate *priv;
-  GdkEvent *event;
-  GdkEventType event_type;
+  SitEvent *event;
+  SitEventType event_type;
   SitWidget *widget;
   int delay;
 
@@ -143,15 +143,15 @@ sit_gesture_long_press_begin (SitGesture       *gesture,
   if (!event)
     return;
 
-  event_type = gdk_event_get_event_type (event);
+  event_type = sit_event_get_event_type (event);
 
-  if (event_type != GDK_BUTTON_PRESS &&
-      event_type != GDK_TOUCH_BEGIN)
+  if (event_type != SIT_BUTTON_PRESS &&
+      event_type != SIT_TOUCH_BEGIN)
     return;
 
   widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
   g_object_get (sit_widget_get_settings (widget),
-                "gtk-long-press-time", &delay,
+                "sit-long-press-time", &delay,
                 NULL);
 
   delay = (int)(priv->delay_factor * delay);
@@ -159,12 +159,12 @@ sit_gesture_long_press_begin (SitGesture       *gesture,
   sit_gesture_get_point (gesture, sequence,
                          &priv->initial_x, &priv->initial_y);
   priv->timeout_id = g_timeout_add (delay, _sit_gesture_long_press_timeout, gesture);
-  gdk_source_set_static_name_by_id (priv->timeout_id, "[gtk] _sit_gesture_long_press_timeout");
+  sit_source_set_static_name_by_id (priv->timeout_id, "[sit] _sit_gesture_long_press_timeout");
 }
 
 static void
 sit_gesture_long_press_update (SitGesture       *gesture,
-                               GdkEventSequence *sequence)
+                               SitEventSequence *sequence)
 {
   SitGestureLongPressPrivate *priv;
   SitWidget *widget;
@@ -190,7 +190,7 @@ sit_gesture_long_press_update (SitGesture       *gesture,
 
 static void
 sit_gesture_long_press_end (SitGesture       *gesture,
-                            GdkEventSequence *sequence)
+                            SitEventSequence *sequence)
 {
   SitGestureLongPressPrivate *priv;
 
@@ -209,7 +209,7 @@ sit_gesture_long_press_end (SitGesture       *gesture,
 
 static void
 sit_gesture_long_press_cancel (SitGesture       *gesture,
-                               GdkEventSequence *sequence)
+                               SitEventSequence *sequence)
 {
   sit_gesture_long_press_end (gesture, sequence);
   SIT_GESTURE_CLASS (sit_gesture_long_press_parent_class)->cancel (gesture, sequence);
@@ -217,7 +217,7 @@ sit_gesture_long_press_cancel (SitGesture       *gesture,
 
 static void
 sit_gesture_long_press_sequence_state_changed (SitGesture            *gesture,
-                                               GdkEventSequence      *sequence,
+                                               SitEventSequence      *sequence,
                                                SitEventSequenceState  state)
 {
   if (state == SIT_EVENT_SEQUENCE_DENIED)
@@ -310,7 +310,7 @@ sit_gesture_long_press_class_init (SitGestureLongPressClass *klass)
    * @y: the Y coordinate where the press happened, relative to the widget allocation
    *
    * Emitted whenever a press goes unmoved/unreleased longer than
-   * what the GTK defaults tell.
+   * what the SIT defaults tell.
    */
   signals[PRESSED] =
     g_signal_new (I_("pressed"),

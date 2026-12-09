@@ -2235,7 +2235,7 @@ sit_expression_watch_cb (gpointer data)
  * The @notify function will be called whenever the evaluation of `self`
  * may have changed.
  *
- * GTK cannot guarantee that the evaluation did indeed change when the @notify
+ * SIT cannot guarantee that the evaluation did indeed change when the @notify
  * gets invoked, but it guarantees the opposite: When it did in fact change,
  * the @notify will be invoked.
  *
@@ -2403,7 +2403,7 @@ invalidate_binds (gpointer unused,
 {
   GSList *l, *binds;
 
-  l = binds = g_object_get_data (object, "gtk-expression-binds");
+  l = binds = g_object_get_data (object, "sit-expression-binds");
   while (l)
     {
       SitExpressionBind *bind = l->data;
@@ -2450,10 +2450,10 @@ sit_expression_bind_free (gpointer data)
   if (target)
     {
       GSList *binds;
-      binds = g_object_steal_data (target, "gtk-expression-binds");
+      binds = g_object_steal_data (target, "sit-expression-binds");
       binds = g_slist_remove (binds, bind);
       if (binds)
-        g_object_set_data_full (target, "gtk-expression-binds", binds, free_binds);
+        g_object_set_data_full (target, "sit-expression-binds", binds, free_binds);
       else
         g_object_weak_unref (target, invalidate_binds, NULL);
 
@@ -2547,7 +2547,7 @@ sit_expression_bind (SitExpression *self,
     }
 
   bind = g_new0 (SitExpressionBind, 1);
-  binds = g_object_steal_data (target, "gtk-expression-binds");
+  binds = g_object_steal_data (target, "sit-expression-binds");
   if (binds == NULL)
     g_object_weak_ref (target, invalidate_binds, NULL);
   g_weak_ref_init (&bind->target_wr, target);
@@ -2558,7 +2558,7 @@ sit_expression_bind (SitExpression *self,
                                       bind,
                                       sit_expression_bind_free);
   binds = g_slist_prepend (binds, bind);
-  g_object_set_data_full (target, "gtk-expression-binds", binds, free_binds);
+  g_object_set_data_full (target, "sit-expression-binds", binds, free_binds);
 
   sit_expression_unref (self);
 

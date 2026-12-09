@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -88,181 +88,181 @@ struct _SitWindowClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_window_get_type                 (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_window_new                      (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_title                (SitWindow           *window,
 						const char          *title);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_window_get_title             (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_startup_id           (SitWindow           *window,
                                                 const char          *startup_id);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_focus                (SitWindow           *window,
 						SitWidget           *focus);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_window_get_focus                (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_default_widget       (SitWindow           *window,
 						SitWidget           *default_widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_window_get_default_widget       (SitWindow           *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_transient_for        (SitWindow           *window,
 						SitWindow           *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindow *sit_window_get_transient_for        (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_destroy_with_parent  (SitWindow           *window,
                                                 gboolean             setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_destroy_with_parent  (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_hide_on_close        (SitWindow           *window,
                                                 gboolean             setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_hide_on_close        (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_mnemonics_visible    (SitWindow           *window,
                                                 gboolean             setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_mnemonics_visible    (SitWindow           *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_focus_visible        (SitWindow           *window,
                                                 gboolean             setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_focus_visible        (SitWindow           *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_resizable            (SitWindow           *window,
                                                 gboolean             resizable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_resizable            (SitWindow           *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void	   sit_window_set_display              (SitWindow	    *window,
-						GdkDisplay          *display);
+						SitDisplay          *display);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_is_active                (SitWindow           *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_decorated            (SitWindow *window,
                                                 gboolean   setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_decorated            (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_deletable            (SitWindow *window,
                                                 gboolean   setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_deletable            (SitWindow *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_icon_name                (SitWindow   *window,
 						    const char *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_window_get_icon_name             (SitWindow  *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_default_icon_name        (const char *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_window_get_default_icon_name     (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_auto_startup_notification (gboolean setting);
 
 /* If window is set modal, input will be grabbed when show and released when hide */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_window_set_modal      (SitWindow *window,
 				      gboolean   modal);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_window_get_modal      (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *sit_window_get_toplevels (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList*     sit_window_list_toplevels (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_present            (SitWindow *window);
-GDK_DEPRECATED_IN_4_14_FOR(sit_window_present)
+SIT_DEPRECATED_IN_4_14_FOR(sit_window_present)
 void     sit_window_present_with_time  (SitWindow *window,
 				        guint32    timestamp);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_minimize      (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_unminimize    (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_maximize      (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_unmaximize    (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_fullscreen    (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_unfullscreen  (SitWindow *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_fullscreen_on_monitor (SitWindow  *window,
-                                           GdkMonitor *monitor);
-GDK_AVAILABLE_IN_ALL
+                                           SitMonitor *monitor);
+SIT_AVAILABLE_IN_ALL
 void     sit_window_close         (SitWindow *window);
 
 /* Set initial default size of the window (does not constrain user
  * resize operations)
  */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_set_default_size (SitWindow   *window,
                                       int          width,
                                       int          height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_get_default_size (SitWindow   *window,
                                       int         *width,
                                       int         *height);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindowGroup *sit_window_get_group (SitWindow   *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_window_has_group        (SitWindow   *window);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitApplication *sit_window_get_application      (SitWindow          *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_window_set_application      (SitWindow          *window,
                                                  SitApplication     *application);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_set_child              (SitWindow    *window,
                                             SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_window_get_child            (SitWindow    *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_set_titlebar           (SitWindow    *window,
                                             SitWidget    *titlebar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_window_get_titlebar         (SitWindow    *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_window_is_maximized           (SitWindow    *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_window_is_fullscreen          (SitWindow    *window);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean sit_window_is_suspended           (SitWindow    *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_destroy                (SitWindow    *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_window_set_interactive_debugging (gboolean enable);
 
-GDK_AVAILABLE_IN_4_2
+SIT_AVAILABLE_IN_4_2
 void     sit_window_set_handle_menubar_accel (SitWindow *window,
                                               gboolean   handle_menubar_accel);
-GDK_AVAILABLE_IN_4_2
+SIT_AVAILABLE_IN_4_2
 gboolean sit_window_get_handle_menubar_accel (SitWindow *window);
 
 /**
@@ -313,10 +313,10 @@ typedef enum
   SIT_WINDOW_GRAVITY_BOTTOM_END,
 } SitWindowGravity;
 
-GDK_AVAILABLE_IN_4_20
+SIT_AVAILABLE_IN_4_20
 SitWindowGravity
          sit_window_get_gravity              (SitWindow        *window);
-GDK_AVAILABLE_IN_4_20
+SIT_AVAILABLE_IN_4_20
 void     sit_window_set_gravity              (SitWindow        *window,
                                               SitWindowGravity  gravity);
 

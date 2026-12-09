@@ -51,7 +51,7 @@ G_BEGIN_DECLS
  * Specifies which features the print dialog should offer.
  *
  * If neither %SIT_PRINT_CAPABILITY_GENERATE_PDF nor
- * %SIT_PRINT_CAPABILITY_GENERATE_PS is specified, GTK assumes that all
+ * %SIT_PRINT_CAPABILITY_GENERATE_PS is specified, SIT assumes that all
  * formats are supported.
  */
 typedef enum
@@ -68,7 +68,7 @@ typedef enum
   SIT_PRINT_CAPABILITY_NUMBER_UP_LAYOUT = 1 << 9
 } SitPrintCapabilities;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_print_capabilities_get_type (void) G_GNUC_CONST;
 
 #define SIT_TYPE_PRINTER                  (sit_printer_get_type ())
@@ -78,60 +78,60 @@ GType sit_print_capabilities_get_type (void) G_GNUC_CONST;
 typedef struct _SitPrinter      SitPrinter;
 typedef struct _SitPrintBackend SitPrintBackend;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                    sit_printer_get_type              (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinter              *sit_printer_new                   (const char      *name,
 							    SitPrintBackend *backend,
 							    gboolean         virtual_);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintBackend         *sit_printer_get_backend           (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_printer_get_name              (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_printer_get_state_message     (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_printer_get_description       (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_printer_get_location          (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_printer_get_icon_name         (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                      sit_printer_get_job_count         (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_is_active             (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_is_paused             (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_is_accepting_jobs     (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_is_virtual            (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_is_default            (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_accepts_pdf           (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_accepts_ps            (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList                   *sit_printer_list_papers           (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSetup            *sit_printer_get_default_page_size (SitPrinter      *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                      sit_printer_compare               (SitPrinter *a,
 						    	    SitPrinter *b);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_has_details           (SitPrinter       *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                     sit_printer_request_details       (SitPrinter       *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintCapabilities     sit_printer_get_capabilities      (SitPrinter       *printer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_get_hard_margins      (SitPrinter       *printer,
                                                             double           *top,
                                                             double           *bottom,
                                                             double           *left,
                                                             double           *right);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                 sit_printer_get_hard_margins_for_paper_size (SitPrinter       *printer,
 								      SitPaperSize     *paper_size,
 								      double           *top,
@@ -154,7 +154,7 @@ gboolean                 sit_printer_get_hard_margins_for_paper_size (SitPrinter
 typedef gboolean (*SitPrinterFunc) (SitPrinter *printer,
 				    gpointer    data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                     sit_enumerate_printers        (SitPrinterFunc   func,
 							gpointer         data,
 							GDestroyNotify   destroy,

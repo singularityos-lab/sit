@@ -23,7 +23,7 @@
  *
  * Communicates with platform-specific assistive technologies API.
  *
- * Each platform supported by GTK implements a `SitATContext` subclass, and
+ * Each platform supported by SIT implements a `SitATContext` subclass, and
  * is responsible for updating the accessible state in response to state
  * changes in `SitAccessible`.
  */
@@ -51,7 +51,7 @@
 #ifdef HAVE_ACCESSKIT
 #include "a11y/sitaccesskitcontextprivate.h"
 #endif
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(SIT_WINDOWING_WAYLAND)
 #include "a11y/sitatspicontextprivate.h"
 #endif
 
@@ -292,11 +292,11 @@ sit_at_context_class_init (SitATContextClass *klass)
   /**
    * SitATContext:display:
    *
-   * The `GdkDisplay` for the `SitATContext`.
+   * The `SitDisplay` for the `SitATContext`.
    */
   obj_props[PROP_DISPLAY] =
     g_param_spec_object ("display", NULL, NULL,
-                         GDK_TYPE_DISPLAY,
+                         SIT_TYPE_DISPLAY,
                          G_PARAM_READWRITE |
                          G_PARAM_STATIC_STRINGS |
                          G_PARAM_EXPLICIT_NOTIFY);
@@ -657,19 +657,19 @@ sit_at_context_set_next_accessible_sibling (SitATContext *self,
 /*< private >
  * sit_at_context_set_display:
  * @self: a `SitATContext`
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
- * Sets the `GdkDisplay` used by the `SitATContext`.
+ * Sets the `SitDisplay` used by the `SitATContext`.
  *
  * This function can only be called if the `SitATContext` is
  * not realized.
  */
 void
 sit_at_context_set_display (SitATContext *self,
-                            GdkDisplay   *display)
+                            SitDisplay   *display)
 {
   g_return_if_fail (SIT_IS_AT_CONTEXT (self));
-  g_return_if_fail (display == NULL || GDK_IS_DISPLAY (display));
+  g_return_if_fail (display == NULL || SIT_IS_DISPLAY (display));
 
   if (self->display == display)
     return;
@@ -686,11 +686,11 @@ sit_at_context_set_display (SitATContext *self,
  * sit_at_context_get_display:
  * @self: a `SitATContext`
  *
- * Retrieves the `GdkDisplay` used to create the context.
+ * Retrieves the `SitDisplay` used to create the context.
  *
- * Returns: (transfer none): a `GdkDisplay`
+ * Returns: (transfer none): a `SitDisplay`
  */
-GdkDisplay *
+SitDisplay *
 sit_at_context_get_display (SitATContext *self)
 {
   g_return_val_if_fail (SIT_IS_AT_CONTEXT (self), NULL);
@@ -703,9 +703,9 @@ static const struct {
   const char *env_name;
   SitATContext * (* create_context) (SitAccessibleRole accessible_role,
                                      SitAccessible    *accessible,
-                                     GdkDisplay       *display);
+                                     SitDisplay       *display);
 } a11y_backends[] = {
-#if defined(GDK_WINDOWING_WAYLAND) || defined(GDK_WINDOWING_X11)
+#if defined(SIT_WINDOWING_WAYLAND)
   { "AT-SPI", "atspi", sit_at_spi_create_context },
 #endif
 #ifdef HAVE_ACCESSKIT
@@ -718,7 +718,7 @@ static const struct {
  * sit_at_context_create: (constructor)
  * @accessible_role: the accessible role used by the `SitATContext`
  * @accessible: the `SitAccessible` implementation using the `SitATContext`
- * @display: the `GdkDisplay` used by the `SitATContext`
+ * @display: the `SitDisplay` used by the `SitATContext`
  *
  * Creates a new `SitATContext` instance for the given accessible role,
  * accessible instance, and display connection.
@@ -731,7 +731,7 @@ static const struct {
 SitATContext *
 sit_at_context_create (SitAccessibleRole  accessible_role,
                        SitAccessible     *accessible,
-                       GdkDisplay        *display)
+                       SitDisplay        *display)
 {
   static const char *sit_a11y_env;
   SitATContext *res = NULL;
@@ -748,9 +748,9 @@ sit_at_context_create (SitAccessibleRole  accessible_role,
 #ifdef HAVE_ACCESSKIT
           g_print ("   accesskit - Use the AccessKit accessibility backend\n");
 #else
-          g_print ("   accesskit - Disabled during GTK build\n");
+          g_print ("   accesskit - Disabled during SIT build\n");
 #endif
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND)
+#if defined(SIT_WINDOWING_WAYLAND)
           g_print ("       atspi - Use the AT-SPI accessibility backend\n");
 #else
           g_print ("       atspi - Not available on this platform\n");
@@ -803,7 +803,7 @@ sit_at_context_create (SitAccessibleRole  accessible_role,
  * @accessible: (nullable): the accessible creating the context, or %NULL to
  *   use the same `SitAccessible` of @self
  * @display: (nullable): the display connection, or %NULL to use the same
- *   `GdkDisplay` of @self
+ *   `SitDisplay` of @self
  *
  * Clones the state of the given `SitATContext`, using @role, @accessible,
  * and @display.
@@ -816,11 +816,11 @@ SitATContext *
 sit_at_context_clone (SitATContext      *self,
                       SitAccessibleRole  role,
                       SitAccessible     *accessible,
-                      GdkDisplay        *display)
+                      SitDisplay        *display)
 {
   g_return_val_if_fail (self == NULL || SIT_IS_AT_CONTEXT (self), NULL);
   g_return_val_if_fail (accessible == NULL || SIT_IS_ACCESSIBLE (accessible), NULL);
-  g_return_val_if_fail (display == NULL || GDK_IS_DISPLAY (display), NULL);
+  g_return_val_if_fail (display == NULL || SIT_IS_DISPLAY (display), NULL);
 
   if (self != NULL && role == SIT_ACCESSIBLE_ROLE_NONE)
     role = self->accessible_role;

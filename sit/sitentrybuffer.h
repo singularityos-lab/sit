@@ -22,7 +22,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -86,52 +86,52 @@ struct _SitEntryBufferClass
   void (*_sit_reserved8) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                     sit_entry_buffer_get_type               (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEntryBuffer*           sit_entry_buffer_new                    (const char      *initial_chars,
                                                                    int              n_initial_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gsize                     sit_entry_buffer_get_bytes              (SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                     sit_entry_buffer_get_length             (SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *              sit_entry_buffer_get_text               (SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_entry_buffer_set_text               (SitEntryBuffer  *buffer,
                                                                    const char      *chars,
                                                                    int              n_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_entry_buffer_set_max_length         (SitEntryBuffer  *buffer,
                                                                    int              max_length);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                       sit_entry_buffer_get_max_length         (SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                     sit_entry_buffer_insert_text            (SitEntryBuffer  *buffer,
                                                                    guint            position,
                                                                    const char      *chars,
                                                                    int              n_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                     sit_entry_buffer_delete_text            (SitEntryBuffer  *buffer,
                                                                    guint            position,
                                                                    int              n_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_entry_buffer_emit_inserted_text     (SitEntryBuffer  *buffer,
                                                                    guint            position,
                                                                    const char      *chars,
                                                                    guint            n_chars);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_entry_buffer_emit_deleted_text      (SitEntryBuffer  *buffer,
                                                                    guint            position,
                                                                    guint            n_chars);

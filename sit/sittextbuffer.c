@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -63,7 +63,7 @@ struct _SitTextBufferPrivate
   SitTextBTree *btree;
 
   GSList *selection_clipboards;
-  GdkContentProvider *selection_content;
+  SitContentProvider *selection_content;
 
   SitTextLogAttrCache *log_attr_cache;
 
@@ -144,7 +144,7 @@ static void sit_text_buffer_real_insert_text           (SitTextBuffer     *buffe
                                                         int                len);
 static void sit_text_buffer_real_insert_paintable      (SitTextBuffer     *buffer,
                                                         SitTextIter       *iter,
-                                                        GdkPaintable      *paintable);
+                                                        SitPaintable      *paintable);
 static void sit_text_buffer_real_insert_anchor         (SitTextBuffer     *buffer,
                                                         SitTextIter       *iter,
                                                         SitTextChildAnchor *anchor);
@@ -220,19 +220,19 @@ typedef struct _SitTextBufferContentClass SitTextBufferContentClass;
 
 struct _SitTextBufferContent
 {
-  GdkContentProvider parent;
+  SitContentProvider parent;
 
   SitTextBuffer *text_buffer;
 };
 
 struct _SitTextBufferContentClass
 {
-  GdkContentProviderClass parent_class;
+  SitContentProviderClass parent_class;
 };
 
 GType sit_text_buffer_content_get_type (void) G_GNUC_CONST;
 
-G_DEFINE_TYPE (SitTextBufferContent, sit_text_buffer_content, GDK_TYPE_CONTENT_PROVIDER)
+G_DEFINE_TYPE (SitTextBufferContent, sit_text_buffer_content, SIT_TYPE_CONTENT_PROVIDER)
 
 static SitTextHistoryFuncs history_funcs = {
   sit_text_buffer_history_change_state,
@@ -241,19 +241,19 @@ static SitTextHistoryFuncs history_funcs = {
   sit_text_buffer_history_select,
 };
 
-static GdkContentFormats *
-sit_text_buffer_content_ref_formats (GdkContentProvider *provider)
+static SitContentFormats *
+sit_text_buffer_content_ref_formats (SitContentProvider *provider)
 {
   SitTextBufferContent *content = SIT_TEXT_BUFFER_CONTENT (provider);
 
   if (content->text_buffer)
-    return gdk_content_formats_new_for_gtype (SIT_TYPE_TEXT_BUFFER);
+    return sit_content_formats_new_for_gtype (SIT_TYPE_TEXT_BUFFER);
   else
-    return gdk_content_formats_new (NULL, 0);
+    return sit_content_formats_new (NULL, 0);
 }
 
 static gboolean
-sit_text_buffer_content_get_value (GdkContentProvider  *provider,
+sit_text_buffer_content_get_value (SitContentProvider  *provider,
                                    GValue              *value,
                                    GError             **error)
 {
@@ -266,12 +266,12 @@ sit_text_buffer_content_get_value (GdkContentProvider  *provider,
       return TRUE;
     }
 
-  return GDK_CONTENT_PROVIDER_CLASS (sit_text_buffer_content_parent_class)->get_value (provider, value, error);
+  return SIT_CONTENT_PROVIDER_CLASS (sit_text_buffer_content_parent_class)->get_value (provider, value, error);
 }
 
 static void
-sit_text_buffer_content_detach (GdkContentProvider *provider,
-                                GdkClipboard       *clipboard)
+sit_text_buffer_content_detach (SitContentProvider *provider,
+                                SitClipboard       *clipboard)
 {
   SitTextBufferContent *content = SIT_TEXT_BUFFER_CONTENT (provider);
   SitTextIter insert;
@@ -295,7 +295,7 @@ sit_text_buffer_content_detach (GdkContentProvider *provider,
 static void
 sit_text_buffer_content_class_init (SitTextBufferContentClass *class)
 {
-  GdkContentProviderClass *provider_class = GDK_CONTENT_PROVIDER_CLASS (class);
+  SitContentProviderClass *provider_class = SIT_CONTENT_PROVIDER_CLASS (class);
 
   provider_class->ref_formats = sit_text_buffer_content_ref_formats;
   provider_class->get_value = sit_text_buffer_content_get_value;
@@ -307,7 +307,7 @@ sit_text_buffer_content_init (SitTextBufferContent *content)
 {
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_text_buffer_content_new (SitTextBuffer *buffer)
 {
   SitTextBufferContent *content;
@@ -315,7 +315,7 @@ sit_text_buffer_content_new (SitTextBuffer *buffer)
   content = g_object_new (SIT_TYPE_TEXT_BUFFER_CONTENT, NULL);
   content->text_buffer = g_object_ref (buffer);
 
-  return GDK_CONTENT_PROVIDER (content);
+  return SIT_CONTENT_PROVIDER (content);
 }
 
 static void
@@ -334,7 +334,7 @@ sit_text_buffer_deserialize_text_plain_finish (GObject      *source,
   written = g_output_stream_splice_finish (stream, result, &error);
   if (written < 0)
     {
-      gdk_content_deserializer_return_error (deserializer, error);
+      sit_content_deserializer_return_error (deserializer, error);
       return;
     }
 
@@ -347,7 +347,7 @@ sit_text_buffer_deserialize_text_plain_finish (GObject      *source,
     {
       if (memchr (data, '\0', size))
         size = -1;
-      buffer = g_value_get_object (gdk_content_deserializer_get_value (deserializer));
+      buffer = g_value_get_object (sit_content_deserializer_get_value (deserializer));
       sit_text_buffer_get_end_iter (buffer, &end);
       sit_text_buffer_insert (buffer, &end, data, size);
       sit_text_buffer_get_bounds (buffer, &start, &end);
@@ -356,11 +356,11 @@ sit_text_buffer_deserialize_text_plain_finish (GObject      *source,
       g_free (data);
     }
 
-  gdk_content_deserializer_return_success (deserializer);
+  sit_content_deserializer_return_success (deserializer);
 }
 
 static void
-sit_text_buffer_deserialize_text_plain (GdkContentDeserializer *deserializer)
+sit_text_buffer_deserialize_text_plain (SitContentDeserializer *deserializer)
 {
   GOutputStream *output, *filter;
   GCharsetConverter *converter;
@@ -368,16 +368,16 @@ sit_text_buffer_deserialize_text_plain (GdkContentDeserializer *deserializer)
   GError *error = NULL;
 
   buffer = sit_text_buffer_new (NULL);
-  g_value_set_object (gdk_content_deserializer_get_value (deserializer),
+  g_value_set_object (sit_content_deserializer_get_value (deserializer),
                       buffer);
 
   /* validates the stream */
   converter = g_charset_converter_new ("utf-8",
-                                       gdk_content_deserializer_get_user_data (deserializer),
+                                       sit_content_deserializer_get_user_data (deserializer),
                                        &error);
   if (converter == NULL)
     {
-      gdk_content_deserializer_return_error (deserializer, error);
+      sit_content_deserializer_return_error (deserializer, error);
       return;
     }
   g_charset_converter_set_use_fallback (converter, TRUE);
@@ -388,10 +388,10 @@ sit_text_buffer_deserialize_text_plain (GdkContentDeserializer *deserializer)
   g_object_unref (converter);
 
   g_output_stream_splice_async (filter,
-                                gdk_content_deserializer_get_input_stream (deserializer),
+                                sit_content_deserializer_get_input_stream (deserializer),
                                 G_OUTPUT_STREAM_SPLICE_CLOSE_SOURCE | G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET,
-                                gdk_content_deserializer_get_priority (deserializer),
-                                gdk_content_deserializer_get_cancellable (deserializer),
+                                sit_content_deserializer_get_priority (deserializer),
+                                sit_content_deserializer_get_cancellable (deserializer),
                                 sit_text_buffer_deserialize_text_plain_finish,
                                 deserializer);
   g_object_unref (filter);
@@ -406,13 +406,13 @@ sit_text_buffer_serialize_text_plain_finish (GObject      *source,
   GError *error = NULL;
 
   if (!g_output_stream_write_all_finish (stream, result, NULL, &error))
-    gdk_content_serializer_return_error (serializer, error);
+    sit_content_serializer_return_error (serializer, error);
   else
-    gdk_content_serializer_return_success (serializer);
+    sit_content_serializer_return_success (serializer);
 }
 
 static void
-sit_text_buffer_serialize_text_plain (GdkContentSerializer *serializer)
+sit_text_buffer_serialize_text_plain (SitContentSerializer *serializer)
 {
   SitTextBuffer *buffer;
   SitTextIter start, end;
@@ -421,21 +421,21 @@ sit_text_buffer_serialize_text_plain (GdkContentSerializer *serializer)
   GCharsetConverter *converter;
   GError *error = NULL;
 
-  converter = g_charset_converter_new (gdk_content_serializer_get_user_data (serializer),
+  converter = g_charset_converter_new (sit_content_serializer_get_user_data (serializer),
                                        "utf-8",
                                        &error);
   if (converter == NULL)
     {
-      gdk_content_serializer_return_error (serializer, error);
+      sit_content_serializer_return_error (serializer, error);
       return;
     }
   g_charset_converter_set_use_fallback (converter, TRUE);
 
-  filter = g_converter_output_stream_new (gdk_content_serializer_get_output_stream (serializer),
+  filter = g_converter_output_stream_new (sit_content_serializer_get_output_stream (serializer),
                                           G_CONVERTER (converter));
   g_object_unref (converter);
 
-  buffer = g_value_get_object (gdk_content_serializer_get_value (serializer));
+  buffer = g_value_get_object (sit_content_serializer_get_value (serializer));
 
   if (sit_text_buffer_get_selection_bounds (buffer, &start, &end))
     {
@@ -445,13 +445,13 @@ sit_text_buffer_serialize_text_plain (GdkContentSerializer *serializer)
     {
       str = g_strdup ("");
     }
-  gdk_content_serializer_set_task_data (serializer, str, g_free);
+  sit_content_serializer_set_task_data (serializer, str, g_free);
 
   g_output_stream_write_all_async (filter,
                                    str,
                                    strlen (str),
-                                   gdk_content_serializer_get_priority (serializer),
-                                   gdk_content_serializer_get_cancellable (serializer),
+                                   sit_content_serializer_get_priority (serializer),
+                                   sit_content_serializer_get_cancellable (serializer),
                                    sit_text_buffer_serialize_text_plain_finish,
                                    serializer);
   g_object_unref (filter);
@@ -462,22 +462,22 @@ sit_text_buffer_register_serializers (void)
 {
   const char *charset;
 
-  gdk_content_register_deserializer ("text/plain;charset=utf-8",
+  sit_content_register_deserializer ("text/plain;charset=utf-8",
                                      SIT_TYPE_TEXT_BUFFER,
                                      sit_text_buffer_deserialize_text_plain,
                                      (gpointer) "utf-8",
                                      NULL);
-  gdk_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
+  sit_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
                                    "text/plain;charset=utf-8",
                                    sit_text_buffer_serialize_text_plain,
                                    (gpointer) "utf-8",
                                    NULL);
-  gdk_content_register_deserializer ("text/plain",
+  sit_content_register_deserializer ("text/plain",
                                      SIT_TYPE_TEXT_BUFFER,
                                      sit_text_buffer_deserialize_text_plain,
                                      (gpointer) "ASCII",
                                      NULL);
-  gdk_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
+  sit_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
                                    "text/plain",
                                    sit_text_buffer_serialize_text_plain,
                                    (gpointer) "ASCII",
@@ -485,12 +485,12 @@ sit_text_buffer_register_serializers (void)
   if (!g_get_charset (&charset))
     {
       char *mime = g_strdup_printf ("text/plain;charset=%s", charset);
-      gdk_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
+      sit_content_register_serializer (SIT_TYPE_TEXT_BUFFER,
                                        mime,
                                        sit_text_buffer_serialize_text_plain,
                                        (gpointer) charset,
                                        NULL);
-      gdk_content_register_deserializer (mime,
+      sit_content_register_deserializer (mime,
                                          SIT_TYPE_TEXT_BUFFER,
                                          sit_text_buffer_deserialize_text_plain,
                                          (gpointer) charset,
@@ -640,9 +640,9 @@ sit_text_buffer_class_init (SitTextBufferClass *klass)
    * SitTextBuffer::insert-paintable:
    * @textbuffer: the object which received the signal
    * @location: position to insert @paintable in @textbuffer
-   * @paintable: the `GdkPaintable` to be inserted
+   * @paintable: the `SitPaintable` to be inserted
    *
-   * Emitted to insert a `GdkPaintable` in a `SitTextBuffer`.
+   * Emitted to insert a `SitPaintable` in a `SitTextBuffer`.
    *
    * Insertion actually occurs in the default handler.
    *
@@ -663,7 +663,7 @@ sit_text_buffer_class_init (SitTextBufferClass *klass)
                   G_TYPE_NONE,
                   2,
                   SIT_TYPE_TEXT_ITER | G_SIGNAL_TYPE_STATIC_SCOPE,
-                  GDK_TYPE_PAINTABLE);
+                  SIT_TYPE_PAINTABLE);
   g_signal_set_va_marshaller (signals[INSERT_PAINTABLE],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_VOID__BOXED_OBJECTv);
@@ -939,7 +939,7 @@ sit_text_buffer_class_init (SitTextBufferClass *klass)
    /**
    * SitTextBuffer::paste-done:
    * @textbuffer: the object which received the signal
-   * @clipboard: the `GdkClipboard` pasted from
+   * @clipboard: the `SitClipboard` pasted from
    *
    * Emitted after paste operation has been completed.
    *
@@ -956,7 +956,7 @@ sit_text_buffer_class_init (SitTextBufferClass *klass)
                   NULL,
                   G_TYPE_NONE,
                   1,
-                  GDK_TYPE_CLIPBOARD);
+                  SIT_TYPE_CLIPBOARD);
 
   /**
    * SitTextBuffer::redo:
@@ -1594,7 +1594,7 @@ insert_range_untagged (SitTextBuffer     *buffer,
             }
           else if (sit_text_iter_get_char (&range_end) == SIT_TEXT_UNKNOWN_CHAR)
             {
-              GdkPaintable *paintable;
+              SitPaintable *paintable;
               SitTextChildAnchor *anchor;
 
               paintable = sit_text_iter_get_paintable (&range_end);
@@ -2363,13 +2363,13 @@ sit_text_buffer_get_slice (SitTextBuffer     *buffer,
 }
 
 /*
- * Pixbufs
+ * Paintables
  */
 
 static void
 sit_text_buffer_real_insert_paintable (SitTextBuffer *buffer,
                                        SitTextIter   *iter,
-                                       GdkPaintable  *paintable)
+                                       SitPaintable  *paintable)
 {
   _sit_text_btree_insert_paintable (iter, paintable);
 
@@ -2380,7 +2380,7 @@ sit_text_buffer_real_insert_paintable (SitTextBuffer *buffer,
  * sit_text_buffer_insert_paintable:
  * @buffer: a `SitTextBuffer`
  * @iter: location to insert the paintable
- * @paintable: a `GdkPaintable`
+ * @paintable: a `SitPaintable`
  *
  * Inserts an image into the text buffer at @iter.
  *
@@ -2395,11 +2395,11 @@ sit_text_buffer_real_insert_paintable (SitTextBuffer *buffer,
 void
 sit_text_buffer_insert_paintable (SitTextBuffer *buffer,
                                   SitTextIter   *iter,
-                                  GdkPaintable  *paintable)
+                                  SitPaintable  *paintable)
 {
   g_return_if_fail (SIT_IS_TEXT_BUFFER (buffer));
   g_return_if_fail (iter != NULL);
-  g_return_if_fail (GDK_IS_PAINTABLE (paintable));
+  g_return_if_fail (SIT_IS_PAINTABLE (paintable));
   g_return_if_fail (sit_text_iter_get_buffer (iter) == buffer);
 
   g_signal_emit (buffer, signals[INSERT_PAINTABLE], 0, iter, paintable);
@@ -3774,7 +3774,7 @@ pre_paste_prep (ClipboardRequest *request_data,
 
 static void
 emit_paste_done (SitTextBuffer *buffer,
-                 GdkClipboard  *clipboard)
+                 SitClipboard  *clipboard)
 {
   g_signal_emit (buffer, signals[PASTE_DONE], 0, clipboard);
 }
@@ -3814,7 +3814,7 @@ restore_iter (const SitTextIter *iter,
 #endif
 
 static void
-paste_from_buffer (GdkClipboard      *clipboard,
+paste_from_buffer (SitClipboard      *clipboard,
                    ClipboardRequest  *request_data,
                    SitTextBuffer     *src_buffer,
                    const SitTextIter *start,
@@ -3868,14 +3868,14 @@ sit_text_buffer_paste_clipboard_finish (GObject      *source,
                                         GAsyncResult *result,
                                         gpointer      data)
 {
-  GdkClipboard *clipboard = GDK_CLIPBOARD (source);
+  SitClipboard *clipboard = SIT_CLIPBOARD (source);
   ClipboardRequest *request_data = data;
   SitTextBuffer *src_buffer;
   SitTextIter start, end;
   SitTextMark *paste_point_override;
   const GValue *value;
 
-  value = gdk_clipboard_read_value_finish (clipboard, result, NULL);
+  value = sit_clipboard_read_value_finish (clipboard, result, NULL);
   if (value == NULL)
     {
       /* Clear paste point override from empty middle-click paste */
@@ -3896,7 +3896,7 @@ sit_text_buffer_paste_clipboard_finish (GObject      *source,
 
 typedef struct
 {
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
   guint ref_count;
 } SelectionClipboard;
 
@@ -3913,14 +3913,14 @@ update_selection_clipboards (SitTextBuffer *buffer)
   if (sit_text_buffer_get_selection_bounds (buffer, &start, &end))
     {
       if (priv->selection_content)
-        gdk_content_provider_content_changed (priv->selection_content);
+        sit_content_provider_content_changed (priv->selection_content);
       else
         priv->selection_content = sit_text_buffer_content_new (buffer);
 
       for (l = priv->selection_clipboards; l; l = l->next)
         {
           SelectionClipboard *selection_clipboard = l->data;
-          gdk_clipboard_set_content (selection_clipboard->clipboard, priv->selection_content);
+          sit_clipboard_set_content (selection_clipboard->clipboard, priv->selection_content);
         }
     }
   else
@@ -3931,9 +3931,9 @@ update_selection_clipboards (SitTextBuffer *buffer)
           for (l = priv->selection_clipboards; l; l = l->next)
             {
               SelectionClipboard *selection_clipboard = l->data;
-              GdkClipboard *clipboard = selection_clipboard->clipboard;
-              if (gdk_clipboard_get_content (clipboard) == priv->selection_content)
-                gdk_clipboard_set_content (clipboard, NULL);
+              SitClipboard *clipboard = selection_clipboard->clipboard;
+              if (sit_clipboard_get_content (clipboard) == priv->selection_content)
+                sit_clipboard_set_content (clipboard, NULL);
             }
           g_clear_object (&priv->selection_content);
         }
@@ -3942,7 +3942,7 @@ update_selection_clipboards (SitTextBuffer *buffer)
 
 static SelectionClipboard *
 find_selection_clipboard (SitTextBuffer *buffer,
-			  GdkClipboard  *clipboard)
+			  SitClipboard  *clipboard)
 {
   GSList *tmp_list = buffer->priv->selection_clipboards;
   while (tmp_list)
@@ -3960,17 +3960,17 @@ find_selection_clipboard (SitTextBuffer *buffer,
 /**
  * sit_text_buffer_add_selection_clipboard:
  * @buffer: a `SitTextBuffer`
- * @clipboard: a `GdkClipboard`
+ * @clipboard: a `SitClipboard`
  *
  * Adds @clipboard to the list of clipboards in which the selection
  * contents of @buffer are available.
  *
- * In most cases, @clipboard will be the `GdkClipboard` returned by
+ * In most cases, @clipboard will be the `SitClipboard` returned by
  * [method@Sit.Widget.get_primary_clipboard] for a view of @buffer.
  */
 void
 sit_text_buffer_add_selection_clipboard (SitTextBuffer *buffer,
-					 GdkClipboard  *clipboard)
+					 SitClipboard  *clipboard)
 {
   SelectionClipboard *selection_clipboard;
 
@@ -3997,15 +3997,15 @@ sit_text_buffer_add_selection_clipboard (SitTextBuffer *buffer,
 /**
  * sit_text_buffer_remove_selection_clipboard:
  * @buffer: a `SitTextBuffer`
- * @clipboard: a `GdkClipboard` added to @buffer by
+ * @clipboard: a `SitClipboard` added to @buffer by
  *   [method@Sit.TextBuffer.add_selection_clipboard]
  *
- * Removes a `GdkClipboard` added with
+ * Removes a `SitClipboard` added with
  * [method@Sit.TextBuffer.add_selection_clipboard]
  */
 void
 sit_text_buffer_remove_selection_clipboard (SitTextBuffer *buffer,
-					    GdkClipboard  *clipboard)
+					    SitClipboard  *clipboard)
 {
   SitTextBufferPrivate *priv;
   SelectionClipboard *selection_clipboard;
@@ -4021,8 +4021,8 @@ sit_text_buffer_remove_selection_clipboard (SitTextBuffer *buffer,
   if (selection_clipboard->ref_count == 0)
     {
       if (priv->selection_content &&
-          gdk_clipboard_get_content (clipboard) == priv->selection_content)
-	gdk_clipboard_set_content (clipboard, NULL);
+          sit_clipboard_get_content (clipboard) == priv->selection_content)
+	sit_clipboard_set_content (clipboard, NULL);
 
       buffer->priv->selection_clipboards = g_slist_remove (buffer->priv->selection_clipboards,
                                                            selection_clipboard);
@@ -4050,7 +4050,7 @@ remove_all_selection_clipboards (SitTextBuffer *buffer)
 /**
  * sit_text_buffer_paste_clipboard:
  * @buffer: a `SitTextBuffer`
- * @clipboard: the `GdkClipboard` to paste from
+ * @clipboard: the `SitClipboard` to paste from
  * @override_location: (nullable): location to insert pasted text
  * @default_editable: whether the buffer is editable by default
  *
@@ -4066,7 +4066,7 @@ remove_all_selection_clipboards (SitTextBuffer *buffer)
  */
 void
 sit_text_buffer_paste_clipboard (SitTextBuffer *buffer,
-				 GdkClipboard  *clipboard,
+				 SitClipboard  *clipboard,
 				 SitTextIter   *override_location,
                                  gboolean       default_editable)
 {
@@ -4097,7 +4097,7 @@ sit_text_buffer_paste_clipboard (SitTextBuffer *buffer,
        sit_text_iter_equal (&paste_point, &end)))
     data->replace_selection = TRUE;
 
-  gdk_clipboard_read_value_async (clipboard,
+  sit_clipboard_read_value_async (clipboard,
                                   SIT_TYPE_TEXT_BUFFER,
                                   G_PRIORITY_DEFAULT,
                                   NULL,
@@ -4234,7 +4234,7 @@ sit_text_buffer_backspace (SitTextBuffer *buffer,
 
 static void
 cut_or_copy (SitTextBuffer *buffer,
-	     GdkClipboard  *clipboard,
+	     SitClipboard  *clipboard,
              gboolean       delete_region_after,
              gboolean       interactive,
              gboolean       default_editable)
@@ -4268,7 +4268,7 @@ cut_or_copy (SitTextBuffer *buffer,
       SitTextBuffer *contents;
 
       contents = create_clipboard_contents_buffer (buffer, &start, &end);
-      gdk_clipboard_set (clipboard, SIT_TYPE_TEXT_BUFFER, contents);
+      sit_clipboard_set (clipboard, SIT_TYPE_TEXT_BUFFER, contents);
       g_object_unref (contents);
 
       if (delete_region_after)
@@ -4289,11 +4289,11 @@ cut_or_copy (SitTextBuffer *buffer,
  * Get a content provider for this buffer.
  *
  * It can be used to make the content of @buffer available
- * in a `GdkClipboard`, see [method@Gdk.Clipboard.set_content].
+ * in a `SitClipboard`, see [method@Sit.Clipboard.set_content].
  *
- * Returns: (transfer full): a new `GdkContentProvider`.
+ * Returns: (transfer full): a new `SitContentProvider`.
  */
-GdkContentProvider *
+SitContentProvider *
 sit_text_buffer_get_selection_content (SitTextBuffer *buffer)
 {
   return sit_text_buffer_content_new (buffer);
@@ -4303,7 +4303,7 @@ sit_text_buffer_get_selection_content (SitTextBuffer *buffer)
 /**
  * sit_text_buffer_cut_clipboard:
  * @buffer: a `SitTextBuffer`
- * @clipboard: the `GdkClipboard` object to cut to
+ * @clipboard: the `SitClipboard` object to cut to
  * @default_editable: default editability of the buffer
  *
  * Copies the currently-selected text to a clipboard,
@@ -4311,7 +4311,7 @@ sit_text_buffer_get_selection_content (SitTextBuffer *buffer)
  */
 void
 sit_text_buffer_cut_clipboard (SitTextBuffer *buffer,
-			       GdkClipboard  *clipboard,
+			       SitClipboard  *clipboard,
                                gboolean       default_editable)
 {
   sit_text_buffer_begin_user_action (buffer);
@@ -4322,13 +4322,13 @@ sit_text_buffer_cut_clipboard (SitTextBuffer *buffer,
 /**
  * sit_text_buffer_copy_clipboard:
  * @buffer: a `SitTextBuffer`
- * @clipboard: the `GdkClipboard` object to copy to
+ * @clipboard: the `SitClipboard` object to copy to
  *
  * Copies the currently-selected text to a clipboard.
  */
 void
 sit_text_buffer_copy_clipboard (SitTextBuffer *buffer,
-				GdkClipboard  *clipboard)
+				SitClipboard  *clipboard)
 {
   cut_or_copy (buffer, clipboard, FALSE, TRUE, TRUE);
 }
@@ -4685,13 +4685,13 @@ insert_tags_for_attributes (SitTextBuffer     *buffer,
 #define RGBA_ATTR(attr_name, alpha_value) \
     { \
       PangoColor *color; \
-      GdkRGBA rgba; \
+      SitRGBA rgba; \
       color = &((PangoAttrColor*)attr)->color; \
       rgba.red = color->red / 65535.; \
       rgba.green = color->green / 65535.; \
       rgba.blue = color->blue / 65535.; \
       rgba.alpha = alpha_value; \
-      char *str = gdk_rgba_to_string (&rgba); \
+      char *str = sit_rgba_to_string (&rgba); \
       g_snprintf (name, 256, #attr_name "=%s", str); \
       g_free (str); \
       tag = sit_text_tag_table_lookup (table, name); \
@@ -5329,7 +5329,7 @@ sit_wrap_mode_to_string (SitWrapMode wrap_mode)
  * All attributes are serialized as key/value string pairs inside the
  * provided @attributes dictionary.
  *
- * The serialization format is private to GTK and should not be
+ * The serialization format is private to SIT and should not be
  * considered stable.
  */
 void
@@ -5473,7 +5473,7 @@ sit_text_buffer_add_run_attributes (SitTextBuffer *buffer,
       g_object_get (tag, "foreground-set", &val_set, NULL);
       if (val_set)
         {
-          GdkRGBA *rgba;
+          SitRGBA *rgba;
           char *value;
 
           g_object_get (tag, "foreground-rgba", &rgba, NULL);
@@ -5481,7 +5481,7 @@ sit_text_buffer_add_run_attributes (SitTextBuffer *buffer,
                                    (guint) rgba->red * 65535,
                                    (guint) rgba->green * 65535,
                                    (guint) rgba->blue * 65535);
-          gdk_rgba_free (rgba);
+          sit_rgba_free (rgba);
 
           g_hash_table_insert (attributes, g_strdup ("fg-color"), value);
         }
@@ -5497,7 +5497,7 @@ sit_text_buffer_add_run_attributes (SitTextBuffer *buffer,
       g_object_get (tag, "background-set", &val_set, NULL);
       if (val_set)
         {
-          GdkRGBA *rgba;
+          SitRGBA *rgba;
           char *value;
 
           g_object_get (tag, "background-rgba", &rgba, NULL);
@@ -5505,7 +5505,7 @@ sit_text_buffer_add_run_attributes (SitTextBuffer *buffer,
                                    (guint) rgba->red * 65535,
                                    (guint) rgba->green * 65535,
                                    (guint) rgba->blue * 65535);
-          gdk_rgba_free (rgba);
+          sit_rgba_free (rgba);
 
           g_hash_table_insert (attributes, g_strdup ("bg-color"), value);
         }

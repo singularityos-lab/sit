@@ -36,7 +36,7 @@ builder_tool_tests = [
       'dialog',
       'fixed',
       'grid',
-      'gtkfilechooserdialog',
+      'sitfilechooserdialog',
       'headerbar',
       'image',
       'nm-crash',
@@ -106,7 +106,7 @@ foreach t : builder_tool_tests
          env: [
           'SIT_A11Y=test',
           'GSETTINGS_BACKEND=memory',
-          'GDK_DEBUG=default-settings,no-portals',
+          'SIT_DISPLAY_DEBUG=default-settings,no-portals',
          ],
          suite: 'tools',
          )

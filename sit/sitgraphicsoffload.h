@@ -31,17 +31,17 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_GRAPHICS_OFFLOAD (sit_graphics_offload_get_type ())
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 G_DECLARE_FINAL_TYPE (SitGraphicsOffload, sit_graphics_offload, SIT, GRAPHICS_OFFLOAD, SitWidget)
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitWidget *       sit_graphics_offload_new          (SitWidget                 *child);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void              sit_graphics_offload_set_child    (SitGraphicsOffload        *self,
                                                      SitWidget                 *child);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitWidget *       sit_graphics_offload_get_child    (SitGraphicsOffload        *self);
 
 /**
@@ -59,19 +59,19 @@ typedef enum
   SIT_GRAPHICS_OFFLOAD_DISABLED,
 } SitGraphicsOffloadEnabled;
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 void             sit_graphics_offload_set_enabled (SitGraphicsOffload        *self,
                                                    SitGraphicsOffloadEnabled  enabled);
 
-GDK_AVAILABLE_IN_4_14
+SIT_AVAILABLE_IN_4_14
 SitGraphicsOffloadEnabled
                  sit_graphics_offload_get_enabled  (SitGraphicsOffload        *self);
 
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 void             sit_graphics_offload_set_black_background (SitGraphicsOffload *self,
                                                             gboolean            value);
 
-GDK_AVAILABLE_IN_4_16
+SIT_AVAILABLE_IN_4_16
 gboolean         sit_graphics_offload_get_black_background (SitGraphicsOffload *self);
 
 G_END_DECLS

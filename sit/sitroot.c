@@ -24,7 +24,7 @@
 #include "sitnativeprivate.h"
 #include "sitcssnodeprivate.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdkprivate.h"
+#include "sit/display/sitdisplayprivate.h"
 #include "sitprivate.h"
 
 #include "sitshortcutmanager.h"
@@ -50,10 +50,10 @@
 G_DEFINE_INTERFACE_WITH_CODE (SitRoot, sit_root, SIT_TYPE_WIDGET,
                               g_type_interface_add_prerequisite (g_define_type_id, SIT_TYPE_NATIVE))
 
-static GdkDisplay *
+static SitDisplay *
 sit_root_default_get_display (SitRoot *self)
 {
-  return gdk_display_get_default ();
+  return sit_display_get_default ();
 }
 
 
@@ -85,7 +85,7 @@ sit_root_default_init (SitRootInterface *iface)
  *
  * Returns: (transfer none): the display of @root
  */
-GdkDisplay *
+SitDisplay *
 sit_root_get_display (SitRoot *self)
 {
   SitRootInterface *iface;

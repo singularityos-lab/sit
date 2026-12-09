@@ -30,7 +30,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SHORTCUT_MANAGER               (sit_shortcut_manager_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_INTERFACE (SitShortcutManager, sit_shortcut_manager, SIT, SHORTCUT_MANAGER, SitWidget)
 
 /**

@@ -28,9 +28,9 @@
 
 G_BEGIN_DECLS
 
-SitCssValue *   _sit_css_blend_mode_value_new         (GskBlendMode       blend_mode);
+SitCssValue *   _sit_css_blend_mode_value_new         (SitBlendMode       blend_mode);
 SitCssValue *   _sit_css_blend_mode_value_try_parse   (SitCssParser      *parser);
-GskBlendMode    _sit_css_blend_mode_value_get         (const SitCssValue *value);
+SitBlendMode    _sit_css_blend_mode_value_get         (const SitCssValue *value);
 
 SitCssValue *   _sit_css_border_style_value_new       (SitBorderStyle     border_style);
 SitCssValue *   _sit_css_border_style_value_try_parse (SitCssParser      *parser);

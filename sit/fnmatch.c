@@ -18,7 +18,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 /*
@@ -48,11 +48,7 @@ get_char (const char **str,
   return c;
 }
 
-#if defined(G_OS_WIN32) || defined(G_WITH_CYGWIN)
-#define DO_ESCAPE 0
-#else  
 #define DO_ESCAPE 1
-#endif  
 
 static gunichar
 get_unescaped_char (const char **str,
@@ -234,11 +230,11 @@ sit_fnmatch_intern (const char *pattern,
 /* Match STRING against the filename pattern PATTERN, returning zero if
  *  it matches, nonzero if not.
  *
- * GTK+ used to use a old version of GNU fnmatch() that was buggy
+ * SIT used to use a old version of GNU fnmatch() that was buggy
  * in various ways and didn’t handle UTF-8. The following is
  * converted to UTF-8. To simplify the process of making it
  * correct, this is special-cased to the combinations of flags
- * that gtkfilesel.c uses.
+ * that sitfilesel.c uses.
  *
  *   FNM_FILE_NAME   - always set
  *   FNM_LEADING_DIR - never set

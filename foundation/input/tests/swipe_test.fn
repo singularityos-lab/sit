@@ -1,0 +1,85 @@
+package sit.input
+
+fn event(time u32, x i32, y i32) SwipeEvent {
+    SwipeEvent {
+        Time = time
+        X = x
+        Y = y
+    }
+}
+
+fn backlog(&events [SwipeEvent], count u32, time u32) u32 {
+    // SAFETY: the view holds count live events during the call.
+    unsafe {
+        return SwipeBacklog(events.pointer, count, time)
+    }
+}
+
+fn velocity(&events [SwipeEvent], count u32) [2]f64 {
+    var spot [2]f64 = [-1.0, -1.0]
+    measure(&events, count, &spot)
+    spot
+}
+
+fn measure(&events [SwipeEvent], count u32, &spot [f64]) void {
+    // SAFETY: the views hold count events and two slots during the call.
+    unsafe {
+        const at = spot.pointer
+        SwipeVelocity(events.pointer, count, at, at + 1)
+    }
+}
+
+test "a swipe keeps one event before the recent ones" {
+    var events [4]SwipeEvent = [
+        event(100, 0, 0),
+        event(200, 0, 0),
+        event(300, 0, 0),
+        event(400, 0, 0)
+    ]
+    expect(backlog(&events, 4, 460) == 2)
+}
+
+test "a recent swipe drops nothing" {
+    var events [2]SwipeEvent = [event(100, 0, 0), event(120, 0, 0)]
+    expect(backlog(&events, 2, 130) == 0)
+}
+
+test "an early clock keeps every event" {
+    var events [3]SwipeEvent = [
+        event(10, 0, 0),
+        event(20, 0, 0),
+        event(30, 0, 0)
+    ]
+    expect(backlog(&events, 3, 40) == 0)
+}
+
+test "the velocity spans the first and the last event" {
+    var events [3]SwipeEvent = [
+        event(1000, 10, 20),
+        event(1050, 30, 20),
+        event(1100, 60, -30)
+    ]
+    const result = velocity(&events, 3)
+    expect(result[0] == 500.0 && result[1] == -500.0)
+}
+
+test "events at one time give no velocity" {
+    var events [2]SwipeEvent = [event(5, 0, 0), event(5, 40, 40)]
+    const result = velocity(&events, 2)
+    expect(result[0] == 0.0 && result[1] == 0.0)
+}
+
+test "no events give no velocity" {
+    var events [1]SwipeEvent = [event(5, 7, 7)]
+    const result = velocity(&events, 0)
+    expect(result[0] == 0.0 && result[1] == 0.0)
+}
+
+test "the velocity crosses a clock wrap" {
+    var events [2]SwipeEvent = [
+        event(4294967246, 0, 0),
+        event(50, 100, 0)
+    ]
+    const result = velocity(&events, 2)
+    expect(result[0] == 1000.0)
+}

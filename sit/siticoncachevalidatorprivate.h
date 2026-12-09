@@ -1,4 +1,4 @@
-/* gtkiconcachevalidator.4
+/* siticoncachevalidator.4
  * Copyright (C) 2007 Red Hat, Inc
  *
  * This library is free software; you can redistribute it and/or
@@ -22,8 +22,7 @@ G_BEGIN_DECLS
 
 enum {
   CHECK_OFFSETS = 1,
-  CHECK_STRINGS = 2,
-  CHECK_PIXBUFS = 4
+  CHECK_STRINGS = 2
 };
 
 typedef struct {

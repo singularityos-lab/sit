@@ -16,7 +16,7 @@
  */
 
 #include <sit/sit.h>
-#include <gdk/gdkkeysyms.h>
+#include <sit/display/sitkeysyms.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -24,7 +24,7 @@ static void
 accel_edited_callback (SitCellRendererText *cell,
                        const char          *path_string,
                        guint                keyval,
-                       GdkModifierType      mask,
+                       SitModifierType      mask,
                        guint                hardware_keycode,
                        gpointer             data)
 {
@@ -84,7 +84,7 @@ key_test (void)
   column = sit_tree_view_column_new ();
   rend = sit_cell_renderer_accel_new ();
   g_object_set (G_OBJECT (rend),
-                "accel-mode", SIT_CELL_RENDERER_ACCEL_MODE_GTK,
+                "accel-mode", SIT_CELL_RENDERER_ACCEL_MODE_SIT,
                 "editable", TRUE,
                 NULL);
   g_signal_connect (G_OBJECT (rend),

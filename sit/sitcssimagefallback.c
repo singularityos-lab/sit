@@ -72,17 +72,17 @@ sit_css_image_fallback_snapshot (SitCssImage *image,
     {
       if (fallback->color)
         {
-          const GdkRGBA *color;
+          const SitRGBA *color;
 
           color = sit_css_color_value_get_rgba (fallback->color);
 
-          if (!gdk_rgba_is_clear (color))
+          if (!sit_rgba_is_clear (color))
             sit_snapshot_append_color (snapshot, color,
                                        &GRAPHENE_RECT_INIT (0, 0, width, height));
         }
       else
         {
-          sit_snapshot_append_color (snapshot, &(GdkRGBA) {1, 0, 0, 1},
+          sit_snapshot_append_color (snapshot, &(SitRGBA) {1, 0, 0, 1},
                                      &GRAPHENE_RECT_INIT (0, 0, width, height));
         }
     }

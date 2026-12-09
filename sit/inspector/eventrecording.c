@@ -28,7 +28,7 @@ sit_inspector_event_recording_finalize (GObject *object)
 {
   SitInspectorEventRecording *recording = SIT_INSPECTOR_EVENT_RECORDING (object);
 
-  g_clear_pointer (&recording->event, gdk_event_unref);
+  g_clear_pointer (&recording->event, sit_event_unref);
   g_array_unref (recording->traces);
 
   G_OBJECT_CLASS (sit_inspector_event_recording_parent_class)->finalize (object);
@@ -49,7 +49,7 @@ sit_inspector_event_recording_init (SitInspectorEventRecording *vis)
 
 SitInspectorRecording *
 sit_inspector_event_recording_new (gint64    timestamp,
-                                   GdkEvent *event)
+                                   SitEvent *event)
 {
   SitInspectorEventRecording *recording;
 
@@ -57,14 +57,14 @@ sit_inspector_event_recording_new (gint64    timestamp,
                             "timestamp", timestamp,
                             NULL);
 
-  recording->event = gdk_event_ref (event);
+  recording->event = sit_event_ref (event);
   recording->target_type = G_TYPE_INVALID;
   recording->traces = g_array_new (FALSE, FALSE, sizeof (EventTrace));
 
   return SIT_INSPECTOR_RECORDING (recording);
 }
 
-GdkEvent *
+SitEvent *
 sit_inspector_event_recording_get_event (SitInspectorEventRecording *recording)
 {
   return recording->event;

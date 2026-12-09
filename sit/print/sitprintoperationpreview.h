@@ -65,15 +65,15 @@ struct _SitPrintOperationPreviewIface
   void (*_sit_reserved8) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType   sit_print_operation_preview_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_print_operation_preview_render_page (SitPrintOperationPreview *preview,
 						  int                       page_nr);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_print_operation_preview_end_preview (SitPrintOperationPreview *preview);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_print_operation_preview_is_selected (SitPrintOperationPreview *preview,
 						  int                       page_nr);
 

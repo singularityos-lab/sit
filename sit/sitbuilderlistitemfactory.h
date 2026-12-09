@@ -37,21 +37,21 @@ G_BEGIN_DECLS
 typedef struct _SitBuilderListItemFactory SitBuilderListItemFactory;
 typedef struct _SitBuilderListItemFactoryClass SitBuilderListItemFactoryClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_builder_list_item_factory_get_type          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *    sit_builder_list_item_factory_new_from_bytes    (SitBuilderScope                *scope,
                                                                          GBytes                         *bytes);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitListItemFactory *    sit_builder_list_item_factory_new_from_resource (SitBuilderScope                *scope,
                                                                          const char                     *resource_path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GBytes *                sit_builder_list_item_factory_get_bytes         (SitBuilderListItemFactory      *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_builder_list_item_factory_get_resource      (SitBuilderListItemFactory      *self) G_GNUC_PURE;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBuilderScope *       sit_builder_list_item_factory_get_scope         (SitBuilderListItemFactory      *self) G_GNUC_PURE;
 
 G_END_DECLS

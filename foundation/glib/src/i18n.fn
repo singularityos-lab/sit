@@ -1,0 +1,50 @@
+package sit.glib
+
+extern c fn nativeDgettext(
+    domain *const u8,
+    message *const u8
+) *const u8 as g_dgettext
+
+// Returns the translation of a message in a text domain for the current
+// language, or the message itself when there is none.
+fn Dgettext(domain String, message String) String {
+    const nativeDomain = NewCText(domain)
+    const nativeMessage = NewCText(message)
+    // SAFETY: both texts live for the call and the result is copied.
+    unsafe {
+        return TextFromPointer(
+            nativeDgettext(nativeDomain.Pointer(), nativeMessage.Pointer())
+        )
+    }
+}
+
+extern c fn nativeDngettext(
+    domain *const u8,
+    singular *const u8,
+    plural *const u8,
+    count u64
+) *const u8 as g_dngettext
+
+// Returns the translation of a message whose form depends on a count,
+// in a text domain for the current language.
+fn Dngettext(
+    domain String,
+    singular String,
+    plural String,
+    count u64
+) String {
+    const nativeDomain = NewCText(domain)
+    const nativeSingular = NewCText(singular)
+    const nativePlural = NewCText(plural)
+    // SAFETY: the texts live for the call and the result is copied.
+    unsafe {
+        return TextFromPointer(
+            nativeDngettext(
+                nativeDomain.Pointer(),
+                nativeSingular.Pointer(),
+                nativePlural.Pointer(),
+                count
+            )
+        )
+    }
+}

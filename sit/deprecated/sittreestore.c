@@ -40,7 +40,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * Finally, it also implements the tree [drag][iface@Sit.TreeDragSource]
  * and [drop][iface@Sit.TreeDragDest] interfaces.
  *
- * `SitTreeStore` is deprecated since GTK 4.10, and should not be used in newly
+ * `SitTreeStore` is deprecated since SIT 4.10, and should not be used in newly
  * written code. You should use [class@Sit.TreeListModel] for a tree-like model
  * object.
  *
@@ -136,11 +136,11 @@ static void sit_tree_store_increment_stamp (SitTreeStore  *tree_store);
 
 
 /* DND interfaces */
-static gboolean real_gtk_tree_store_row_draggable   (SitTreeDragSource *drag_source,
+static gboolean real_sit_tree_store_row_draggable   (SitTreeDragSource *drag_source,
 						   SitTreePath       *path);
 static gboolean sit_tree_store_drag_data_delete   (SitTreeDragSource *drag_source,
 						   SitTreePath       *path);
-static GdkContentProvider *
+static SitContentProvider *
                 sit_tree_store_drag_data_get      (SitTreeDragSource *drag_source,
 						   SitTreePath       *path);
 static gboolean sit_tree_store_drag_data_received (SitTreeDragDest   *drag_dest,
@@ -251,7 +251,7 @@ sit_tree_store_tree_model_init (SitTreeModelIface *iface)
 static void
 sit_tree_store_drag_source_init (SitTreeDragSourceIface *iface)
 {
-  iface->row_draggable = real_gtk_tree_store_row_draggable;
+  iface->row_draggable = real_sit_tree_store_row_draggable;
   iface->drag_data_delete = sit_tree_store_drag_data_delete;
   iface->drag_data_get = sit_tree_store_drag_data_get;
 }
@@ -316,11 +316,11 @@ sit_tree_store_init (SitTreeStore *tree_store)
  * As an example:
  *
  * ```c
- * sit_tree_store_new (3, G_TYPE_INT, G_TYPE_STRING, GDK_TYPE_TEXTURE);
+ * sit_tree_store_new (3, G_TYPE_INT, G_TYPE_STRING, SIT_TYPE_TEXTURE);
  * ```
  *
  * will create a new `SitTreeStore` with three columns of type
- * `int`, `gchararray`, and `GdkTexture` respectively.
+ * `int`, `gchararray`, and `SitTexture` respectively.
  *
  * Returns: a new `SitTreeStore`
  *
@@ -2037,7 +2037,7 @@ sit_tree_store_iter_is_valid (SitTreeStore *tree_store,
 /* DND */
 
 
-static gboolean real_gtk_tree_store_row_draggable (SitTreeDragSource *drag_source,
+static gboolean real_sit_tree_store_row_draggable (SitTreeDragSource *drag_source,
                                                    SitTreePath       *path)
 {
   return TRUE;
@@ -2063,7 +2063,7 @@ sit_tree_store_drag_data_delete (SitTreeDragSource *drag_source,
     }
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_tree_store_drag_data_get (SitTreeDragSource *drag_source,
                               SitTreePath       *path)
 {

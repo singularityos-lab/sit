@@ -34,26 +34,26 @@ G_BEGIN_DECLS
 typedef struct _SitCellRendererToggle              SitCellRendererToggle;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_cell_renderer_toggle_get_type       (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellRenderer *sit_cell_renderer_toggle_new            (void);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_cell_renderer_toggle_get_radio      (SitCellRendererToggle *toggle);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_cell_renderer_toggle_set_radio      (SitCellRendererToggle *toggle,
                                                           gboolean               radio);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean        sit_cell_renderer_toggle_get_active      (SitCellRendererToggle *toggle);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_cell_renderer_toggle_set_active      (SitCellRendererToggle *toggle,
                                                           gboolean               setting);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean        sit_cell_renderer_toggle_get_activatable (SitCellRendererToggle *toggle);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void            sit_cell_renderer_toggle_set_activatable (SitCellRendererToggle *toggle,
                                                           gboolean               setting);
 

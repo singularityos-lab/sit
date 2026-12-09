@@ -38,7 +38,7 @@ create_widget_factory_content (void)
 
   g_type_ensure (my_text_view_get_type ());
   builder = sit_builder_new ();
-  sit_builder_add_from_file (builder, "./testsuite/gtk/focus-chain/widget-factory.ui", &error);
+  sit_builder_add_from_file (builder, "./testsuite/sit/focus-chain/widget-factory.ui", &error);
   if (error != NULL)
     g_error ("Failed to create widgets: %s", error->message);
 
@@ -65,11 +65,11 @@ set_adjustment_to_fraction (SitAdjustment *adjustment,
 
 static gboolean
 scroll_viewport (SitWidget     *viewport,
-                 GdkFrameClock *frame_clock,
+                 SitFrameClock *frame_clock,
                  gpointer       user_data)
 {
   static gint64 start_time;
-  gint64 now = gdk_frame_clock_get_frame_time (frame_clock);
+  gint64 now = sit_frame_clock_get_frame_time (frame_clock);
   double elapsed;
   SitAdjustment *hadjustment, *vadjustment;
 

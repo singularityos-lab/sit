@@ -26,6 +26,6 @@ G_BEGIN_DECLS
 
 void    sit_accelerator_print_label             (GString                *gstring,
                                                  guint                   accelerator_key,
-                                                 GdkModifierType         accelerator_mods);
+                                                 SitModifierType         accelerator_mods);
 G_END_DECLS
 

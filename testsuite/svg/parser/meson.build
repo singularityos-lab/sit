@@ -2,7 +2,7 @@ test_parser = executable('test-svg-parser',
   sources: ['test-svg-parser.c'],
   c_args: common_cflags,
   link_with: testutils_lib,
-  dependencies: libgtk_dep,
+  dependencies: libsit_dep,
 )
 
 test_data = [

@@ -71,8 +71,8 @@ get_keybinding (SitAtSpiContext *self)
           if (SIT_IS_LABEL (accessible))
             {
               guint keyval = sit_label_get_mnemonic_keyval (SIT_LABEL (accessible));
-              if (keyval != GDK_KEY_VoidSymbol)
-                mnemonic = gdk_keyval_name (gdk_keyval_to_upper (keyval));
+              if (keyval != SIT_KEY_VoidSymbol)
+                mnemonic = sit_keyval_name (sit_keyval_to_upper (keyval));
             }
         }
     }

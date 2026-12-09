@@ -67,26 +67,26 @@ struct _SitApplicationClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_application_get_type      (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitApplication * sit_application_new           (const char        *application_id,
                                                 GApplicationFlags  flags);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_application_add_window    (SitApplication    *application,
                                                 SitWindow         *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_application_remove_window (SitApplication    *application,
                                                 SitWindow         *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList *          sit_application_get_windows   (SitApplication    *application);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel *     sit_application_get_menubar   (SitApplication    *application);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_application_set_menubar   (SitApplication    *application,
                                                 GMenuModel        *menubar);
 
@@ -98,39 +98,39 @@ typedef enum
   SIT_APPLICATION_INHIBIT_IDLE    = (1 << 3)
 } SitApplicationInhibitFlags;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint            sit_application_inhibit            (SitApplication             *application,
                                                      SitWindow                  *window,
                                                      SitApplicationInhibitFlags  flags,
                                                      const char                 *reason);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_application_uninhibit          (SitApplication             *application,
                                                      guint                       cookie);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindow *      sit_application_get_window_by_id   (SitApplication             *application,
                                                      guint                       id);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindow *      sit_application_get_active_window  (SitApplication             *application);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **         sit_application_list_action_descriptions        (SitApplication       *application);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **         sit_application_get_accels_for_action           (SitApplication       *application,
                                                                   const char           *detailed_action_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **         sit_application_get_actions_for_accel           (SitApplication       *application,
                                                                   const char           *accel);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_application_set_accels_for_action           (SitApplication       *application,
                                                                   const char           *detailed_action_name,
                                                                   const char * const  *accels);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenu *          sit_application_get_menu_by_id                  (SitApplication       *application,
                                                                   const char           *id);
 

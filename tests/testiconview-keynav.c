@@ -218,7 +218,7 @@ set_styles (void)
 
   sit_css_provider_load_from_data (provider, CSS, -1);
 
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }

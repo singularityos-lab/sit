@@ -20,11 +20,11 @@ xgettext_args = [
   '--flag=g_snprintf:3:c-format',
   '--flag=g_scanner_error:2:c-format',
   '--flag=g_scanner_warn:2:c-format',
-  '--flag=gtk_message_dialog_format_secondary_markup:2:c-format',
-  '--flag=gtk_message_dialog_format_secondary_text:2:c-format',
-  '--flag=gtk_message_dialog_new:5:c-format',
-  '--flag=gtk_message_dialog_new_with_markup:5:c-format',
-  '--flag=gtk_alert_dialog_new:1:c-format',
+  '--flag=sit_message_dialog_format_secondary_markup:2:c-format',
+  '--flag=sit_message_dialog_format_secondary_text:2:c-format',
+  '--flag=sit_message_dialog_new:5:c-format',
+  '--flag=sit_message_dialog_new_with_markup:5:c-format',
+  '--flag=sit_alert_dialog_new:1:c-format',
 ]
 
 i18n.gettext('sit1', args: xgettext_args)

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -98,7 +98,7 @@ typedef enum
  * The priority at which the text view validates onscreen lines
  * in an idle job in the background.
  */
-#define SIT_TEXT_VIEW_PRIORITY_VALIDATE (GDK_PRIORITY_REDRAW + 5)
+#define SIT_TEXT_VIEW_PRIORITY_VALIDATE (SIT_PRIORITY_REDRAW + 5)
 
 typedef struct _SitTextView        SitTextView;
 typedef struct _SitTextViewPrivate SitTextViewPrivate;
@@ -182,96 +182,96 @@ struct _SitTextViewClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType          sit_text_view_get_type              (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *    sit_text_view_new                   (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *    sit_text_view_new_with_buffer       (SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_set_buffer            (SitTextView   *text_view,
                                                     SitTextBuffer *buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextBuffer *sit_text_view_get_buffer            (SitTextView   *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_scroll_to_iter        (SitTextView   *text_view,
                                                     SitTextIter   *iter,
                                                     double         within_margin,
                                                     gboolean       use_align,
                                                     double         xalign,
                                                     double         yalign);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_scroll_to_mark        (SitTextView   *text_view,
                                                     SitTextMark   *mark,
                                                     double         within_margin,
                                                     gboolean       use_align,
                                                     double         xalign,
                                                     double         yalign);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_scroll_mark_onscreen  (SitTextView   *text_view,
                                                     SitTextMark   *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_move_mark_onscreen    (SitTextView   *text_view,
                                                     SitTextMark   *mark);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_place_cursor_onscreen (SitTextView   *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_get_visible_rect      (SitTextView   *text_view,
-                                                    GdkRectangle  *visible_rect);
-GDK_AVAILABLE_IN_4_18
+                                                    SitRectangle  *visible_rect);
+SIT_AVAILABLE_IN_4_18
 void           sit_text_view_get_visible_offset    (SitTextView   *text_view,
                                                     double        *x_offset,
                                                     double        *y_offset);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_set_cursor_visible    (SitTextView   *text_view,
                                                     gboolean       setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_get_cursor_visible    (SitTextView   *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_reset_cursor_blink    (SitTextView   *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_get_cursor_locations  (SitTextView       *text_view,
                                                     const SitTextIter *iter,
-                                                    GdkRectangle      *strong,
-                                                    GdkRectangle      *weak);
-GDK_AVAILABLE_IN_ALL
+                                                    SitRectangle      *strong,
+                                                    SitRectangle      *weak);
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_get_iter_location     (SitTextView   *text_view,
                                                     const SitTextIter *iter,
-                                                    GdkRectangle  *location);
-GDK_AVAILABLE_IN_ALL
+                                                    SitRectangle  *location);
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_get_iter_at_location  (SitTextView   *text_view,
                                                     SitTextIter   *iter,
                                                     int            x,
                                                     int            y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_text_view_get_iter_at_position  (SitTextView   *text_view,
                                                     SitTextIter   *iter,
 						    int           *trailing,
                                                     int            x,
                                                     int            y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_get_line_yrange       (SitTextView       *text_view,
                                                     const SitTextIter *iter,
                                                     int               *y,
                                                     int               *height);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_text_view_get_line_at_y         (SitTextView       *text_view,
                                                     SitTextIter       *target_iter,
                                                     int                y,
                                                     int               *line_top);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_view_buffer_to_window_coords (SitTextView       *text_view,
                                             SitTextWindowType  win,
                                             int                buffer_x,
                                             int                buffer_y,
                                             int               *window_x,
                                             int               *window_y);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_text_view_window_to_buffer_coords (SitTextView       *text_view,
                                             SitTextWindowType  win,
                                             int                window_x,
@@ -279,160 +279,160 @@ void sit_text_view_window_to_buffer_coords (SitTextView       *text_view,
                                             int               *buffer_x,
                                             int               *buffer_y);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_forward_display_line           (SitTextView       *text_view,
                                                        SitTextIter       *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_backward_display_line          (SitTextView       *text_view,
                                                        SitTextIter       *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_forward_display_line_end       (SitTextView       *text_view,
                                                        SitTextIter       *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_backward_display_line_start    (SitTextView       *text_view,
                                                        SitTextIter       *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_starts_display_line            (SitTextView       *text_view,
                                                        const SitTextIter *iter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_view_move_visually                  (SitTextView       *text_view,
                                                        SitTextIter       *iter,
                                                        int                count);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_view_im_context_filter_keypress (SitTextView    *text_view,
-                                                          GdkEvent       *event);
-GDK_AVAILABLE_IN_ALL
+                                                          SitEvent       *event);
+SIT_AVAILABLE_IN_ALL
 void            sit_text_view_reset_im_context           (SitTextView    *text_view);
 
 /* Adding child widgets */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_text_view_get_gutter          (SitTextView          *text_view,
                                               SitTextWindowType     win);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_text_view_set_gutter          (SitTextView          *text_view,
                                               SitTextWindowType     win,
                                               SitWidget            *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_text_view_add_child_at_anchor (SitTextView          *text_view,
                                               SitWidget            *child,
                                               SitTextChildAnchor   *anchor);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_text_view_add_overlay         (SitTextView          *text_view,
                                               SitWidget            *child,
                                               int                   xpos,
                                               int                   ypos);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_text_view_move_overlay        (SitTextView          *text_view,
                                               SitWidget            *child,
                                               int                   xpos,
                                               int                   ypos);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_text_view_remove              (SitTextView          *text_view,
                                               SitWidget            *child);
 
 /* Default style settings (fallbacks if no tag affects the property) */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_wrap_mode          (SitTextView      *text_view,
                                                        SitWrapMode       wrap_mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWrapMode      sit_text_view_get_wrap_mode          (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_editable           (SitTextView      *text_view,
                                                        gboolean          setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_text_view_get_editable           (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_overwrite          (SitTextView      *text_view,
 						       gboolean          overwrite);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_text_view_get_overwrite          (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void		 sit_text_view_set_accepts_tab        (SitTextView	*text_view,
 						       gboolean		 accepts_tab);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean	 sit_text_view_get_accepts_tab        (SitTextView	*text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_pixels_above_lines (SitTextView      *text_view,
                                                        int               pixels_above_lines);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_pixels_above_lines (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_pixels_below_lines (SitTextView      *text_view,
                                                        int               pixels_below_lines);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_pixels_below_lines (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_pixels_inside_wrap (SitTextView      *text_view,
                                                        int               pixels_inside_wrap);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_pixels_inside_wrap (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_justification      (SitTextView      *text_view,
                                                        SitJustification  justification);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitJustification sit_text_view_get_justification      (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_left_margin        (SitTextView      *text_view,
                                                        int               left_margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_left_margin        (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_right_margin       (SitTextView      *text_view,
                                                        int               right_margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_right_margin       (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_top_margin         (SitTextView      *text_view,
                                                        int               top_margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_top_margin         (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_bottom_margin      (SitTextView      *text_view,
                                                        int               bottom_margin);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_bottom_margin       (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_indent             (SitTextView      *text_view,
                                                        int               indent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              sit_text_view_get_indent             (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_tabs               (SitTextView      *text_view,
                                                        PangoTabArray    *tabs);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoTabArray*   sit_text_view_get_tabs               (SitTextView      *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_input_purpose      (SitTextView      *text_view,
                                                        SitInputPurpose   purpose);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitInputPurpose  sit_text_view_get_input_purpose      (SitTextView      *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_input_hints        (SitTextView      *text_view,
                                                        SitInputHints     hints);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitInputHints    sit_text_view_get_input_hints        (SitTextView      *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_monospace          (SitTextView      *text_view,
                                                        gboolean          monospace);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_text_view_get_monospace          (SitTextView      *text_view);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_text_view_set_extra_menu         (SitTextView      *text_view,
                                                        GMenuModel       *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel *     sit_text_view_get_extra_menu         (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoContext    *sit_text_view_get_rtl_context        (SitTextView      *text_view);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoContext    *sit_text_view_get_ltr_context        (SitTextView      *text_view);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTextView, g_object_unref)

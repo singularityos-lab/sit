@@ -596,8 +596,8 @@ create_add_remove_buttons (GActionGroup *group,
 
 /* main {{{1 */
 
-#define BUS_NAME "org.gtk.TestMenus"
-#define OBJ_PATH "/org/gtk/TestMenus"
+#define BUS_NAME "org.sinty.sit.TestMenus"
+#define OBJ_PATH "/org/sinty/sit/TestMenus"
 
 static void
 quit_cb (SitWidget *widget,

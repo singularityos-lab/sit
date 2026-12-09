@@ -1,0 +1,182 @@
+package sit.gobject
+
+extern c fn probeAnswer(instance *void) i32 as sit_gobject_probe_answer {
+    discard instance
+    42
+}
+
+extern c fn probeTwice(
+    instance *void,
+    value i32
+) i32 as sit_gobject_probe_twice {
+    discard instance
+    value * 2
+}
+
+extern c fn probeData(instance *void) i32 as sit_gobject_probe_data {
+    discard instance
+    7
+}
+
+extern c fn probeInit(table *void, data *void) void as sit_gobject_probe_init {
+    const answer extern c fn(*void) i32 = probeAnswer
+    const twice extern c fn(*void, i32) i32 = probeTwice
+    SetSlot(table, 0, pointerAddress(answer))
+    SetSlot(table, 1, pointerAddress(twice))
+    if pointerAddress(data) == 7 {
+        SetSlot(table, 2, dataAddress())
+    }
+}
+
+fn dataAddress() usize {
+    const data extern c fn(*void) i32 = probeData
+    pointerAddress(data)
+}
+
+fn initAddress() usize {
+    const init extern c fn(*void, *void) void = probeInit
+    pointerAddress(init)
+}
+
+extern c fn moduleLoad(module *void) i32 as sit_gobject_probe_module_load {
+    discard module
+    1
+}
+
+extern c fn moduleUnload(module *void) void as sit_gobject_probe_module_unload {
+    discard module
+}
+
+extern c fn moduleClassInit(
+    klass *void,
+    data *void
+) void as sit_gobject_probe_module_class_init {
+    discard data
+    const objectClass = QueryType(objectType()).ClassSize
+    const load = pointerAddress(klass) + usize.From(objectClass)
+    const loader extern c fn(*void) i32 = moduleLoad
+    const unloader extern c fn(*void) void = moduleUnload
+    // SAFETY: GTypeModuleClass puts load and unload after GObjectClass.
+    unsafe {
+        *pointerFromAddress<*usize>(load) = pointerAddress(loader)
+        *pointerFromAddress<*usize>(load + 8) = pointerAddress(unloader)
+    }
+}
+
+fn derivedInfo(parent usize) TypeInfo {
+    const sizes = QueryType(parent)
+    const classSize = u16.From(sizes.ClassSize) else {
+        fail("the class does not fit a GTypeInfo")
+    }
+    const instanceSize = u16.From(sizes.InstanceSize) else {
+        fail("the instance does not fit a GTypeInfo")
+    }
+    var info = EmptyTypeInfo()
+    info.ClassSize = classSize
+    info.InstanceSize = instanceSize
+    info
+}
+
+fn callAnswer(table *void, instance *void) i32 {
+    const address = Slot(table, 0)
+    // SAFETY: slot 0 holds probeAnswer.
+    unsafe {
+        const function = pointerFromAddress<extern c fn(*void) i32>(address)
+        return function(instance)
+    }
+}
+
+fn callTwice(table *void, instance *void, value i32) i32 {
+    const address = Slot(table, 1)
+    // SAFETY: slot 1 holds probeTwice.
+    unsafe {
+        const function = pointerFromAddress<extern c fn(*void, i32) i32>(
+            address
+        )
+        return function(instance, value)
+    }
+}
+
+fn checkImplementation(instance *void, wanted usize) void {
+    expect(InstanceIsA(instance, wanted))
+    match InstanceInterface(instance, wanted) {
+        Some(table): {
+            expect(callAnswer(table, instance) == 42)
+            expect(callTwice(table, instance, 21) == 42)
+            expect(Slot(table, 2) == dataAddress())
+        }
+        None: {
+            fail("the instance has no vtable for the interface")
+        }
+    }
+}
+
+test "a Foundation type implements a three slot interface" {
+    const wanted = RegisterInterface("SitProbeContract", objectType(), 3, 0)
+    expect(wanted != 0)
+    expect(RegisterInterface("SitProbeContract", objectType(), 3, 0) == wanted)
+    match TypeFromName("SitProbeContract") {
+        Some(found): {
+            expect(found == wanted)
+        }
+        None: {
+            fail("the interface name is not registered")
+        }
+    }
+    expect(Slot(DefaultInterface(wanted), 0) == 0)
+    expect(RegisterInterface("GObject", objectType(), 3, 0) == 0)
+    const kind = RegisterType(
+        objectType(),
+        "SitProbeImplementation",
+        derivedInfo(objectType()),
+        0
+    )
+    expect(kind != 0)
+    ImplementInterface(kind, wanted, initAddress(), 7)
+    const instance = create(kind)
+    checkImplementation(instance, wanted)
+    const plain = create(objectType())
+    match InstanceInterface(plain, wanted) {
+        Some(table): {
+            discard table
+            fail("a plain object reported the interface")
+        }
+        None: {}
+    }
+    Unref(plain)
+    Unref(instance)
+}
+
+test "a type module registers an implementation of an interface" {
+    const wanted = RegisterInterface(
+        "SitProbeModuleContract",
+        objectType(),
+        3,
+        0
+    )
+    var moduleInfo = derivedInfo(TypeModuleType())
+    const classInit extern c fn(*void, *void) void = moduleClassInit
+    moduleInfo.ClassInit = pointerAddress(classInit)
+    const moduleKind = RegisterType(
+        TypeModuleType(),
+        "SitProbeModule",
+        moduleInfo,
+        0
+    )
+    expect(moduleKind != 0)
+    const module = create(moduleKind)
+    expect(ModuleUse(module))
+    const kind = ModuleRegisterType(
+        module,
+        objectType(),
+        "SitProbeModuleImplementation",
+        derivedInfo(objectType()),
+        0
+    )
+    expect(kind != 0)
+    ModuleAddInterface(module, kind, wanted, initAddress(), 7)
+    const instance = create(kind)
+    checkImplementation(instance, wanted)
+    Unref(instance)
+    ModuleUnuse(module)
+}

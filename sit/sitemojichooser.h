@@ -35,9 +35,9 @@ G_BEGIN_DECLS
 typedef struct _SitEmojiChooser      SitEmojiChooser;
 typedef struct _SitEmojiChooserClass SitEmojiChooserClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_emoji_chooser_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_emoji_chooser_new      (void);
 
 G_END_DECLS

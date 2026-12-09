@@ -1,7 +1,7 @@
 #include <sit/sit.h>
 
 /* Some of the accessible attributes are general enough
- * that GTK maintains them for every widget. These tests
+ * that SIT maintains them for every widget. These tests
  * are checking them.
  */
 

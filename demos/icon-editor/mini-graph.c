@@ -52,7 +52,7 @@ struct _MiniGraph
   GpaEasing easing;
 
   int path_size;
-  GskPath *path;
+  SitPath *path;
 };
 
 static float
@@ -72,11 +72,11 @@ compute_value (MiniGraph *self,
   return apply_easing_params (easing[self->easing].params, t);
 }
 
-static GskPath *
+static SitPath *
 create_path (MiniGraph *self,
              int        size)
 {
-  GskPathBuilder *builder = gsk_path_builder_new ();
+  SitPathBuilder *builder = sit_path_builder_new ();
 
   for (int i = 0; i <= size; i++)
     {
@@ -85,20 +85,20 @@ create_path (MiniGraph *self,
       y = CLAMP (y, 0, 1);
 
       if (i == 0)
-        gsk_path_builder_move_to (builder, x * size, (1 - y) * size);
+        sit_path_builder_move_to (builder, x * size, (1 - y) * size);
       else
-        gsk_path_builder_line_to (builder, x * size, (1 - y) * size);
+        sit_path_builder_line_to (builder, x * size, (1 - y) * size);
     }
 
-  return gsk_path_builder_free_to_path (builder);
+  return sit_path_builder_free_to_path (builder);
 }
 
-static GskPath *
+static SitPath *
 ensure_path (MiniGraph *self,
              int        size)
 {
   if (self->path_size != size)
-    g_clear_pointer (&self->path, gsk_path_unref);
+    g_clear_pointer (&self->path, sit_path_unref);
 
   if (!self->path)
     {
@@ -115,8 +115,8 @@ mini_graph_snapshot (SitWidget   *widget,
 {
   MiniGraph *self = MINI_GRAPH (widget);
   int width, height, size;
-  GskPath *path;
-  GskStroke *stroke;
+  SitPath *path;
+  SitStroke *stroke;
 
   width = sit_widget_get_width (widget);
   height = sit_widget_get_height (widget);
@@ -129,12 +129,12 @@ mini_graph_snapshot (SitWidget   *widget,
                                                 (height - size) / 2));
 
   sit_snapshot_append_color (snapshot,
-                             &(GdkRGBA) { 1, 1, 1, 1 },
+                             &(SitRGBA) { 1, 1, 1, 1 },
                              &GRAPHENE_RECT_INIT (0, 0, size, size));
   sit_snapshot_append_border (snapshot,
-                              &GSK_ROUNDED_RECT_INIT (0, 0, size, size),
+                              &SIT_ROUNDED_RECT_INIT (0, 0, size, size),
                               (float [4]) { 1, 1, 1, 1 },
-                              (GdkRGBA[4]) {
+                              (SitRGBA[4]) {
                                 { 0, 0, 0, 0.75 },
                                 { 0, 0, 0, 0.75 },
                                 { 0, 0, 0, 0.75 },
@@ -143,11 +143,11 @@ mini_graph_snapshot (SitWidget   *widget,
 
   path = ensure_path (self, size);
 
-  stroke = gsk_stroke_new (2);
+  stroke = sit_stroke_new (2);
 
-  sit_snapshot_append_stroke (snapshot, path, stroke, &(GdkRGBA) { 0, 0, 1, 1 });
+  sit_snapshot_append_stroke (snapshot, path, stroke, &(SitRGBA) { 0, 0, 1, 1 });
 
-  gsk_stroke_free (stroke);
+  sit_stroke_free (stroke);
 
   sit_snapshot_restore (snapshot);
 }
@@ -177,7 +177,7 @@ mini_graph_finalize (GObject *object)
 {
   MiniGraph *self = MINI_GRAPH (object);
 
-  g_clear_pointer (&self->path, gsk_path_unref);
+  g_clear_pointer (&self->path, sit_path_unref);
 
   G_OBJECT_CLASS (mini_graph_parent_class)->finalize (object);
 }
@@ -257,7 +257,7 @@ mini_graph_set_easing (MiniGraph *self,
 
   self->easing = easing;
 
-  g_clear_pointer (&self->path, gsk_path_unref);
+  g_clear_pointer (&self->path, sit_path_unref);
   sit_widget_queue_draw (SIT_WIDGET (self));
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_EASING]);

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -37,26 +37,26 @@
 #include "sitwindowprivate.h"
 #include "sitgesture.h"
 
-#include "gsk/gskrendernodeprivate.h"
+#include "sit/render/sitrendernodeprivate.h"
 
 G_BEGIN_DECLS
 
-GskRenderNode *_sit_widget_get_visual_node (SitWidget *widget);
+SitRenderNode *_sit_widget_get_visual_node (SitWidget *widget);
 
 
 gboolean _sit_widget_set_visual_opacity (SitWidget *widget,
                                         double     opacity);
 gboolean _sit_widget_set_visual_clip    (SitWidget            *widget,
-                                        const GskRoundedRect *clip);
+                                        const SitRoundedRect *clip);
 
 
 gboolean      _sit_widget_set_visual_transform (SitWidget    *widget,
-                                                GskTransform *transform);
-GskTransform *_sit_widget_get_visual_transform (SitWidget    *widget);
+                                                SitTransform *transform);
+SitTransform *_sit_widget_get_visual_transform (SitWidget    *widget);
 
 void _sit_widget_snapshot_glass (SitWidget            *widget,
                                  SitSnapshot          *snapshot,
-                                 const GskRoundedRect *border_box);
+                                 const SitRoundedRect *border_box);
 
 
 typedef gboolean (*SitSurfaceTransformChangedCallback) (SitWidget               *widget,
@@ -170,7 +170,7 @@ struct _SitWidgetPrivate
   SitStyleContext *context;
 
   /* The widget's allocated size */
-  GskTransform *allocated_transform;
+  SitTransform *allocated_transform;
   int allocated_width;
   int allocated_height;
   int allocated_baseline;
@@ -178,13 +178,13 @@ struct _SitWidgetPrivate
   int width;
   int height;
   int baseline;
-  GskTransform *transform;
+  SitTransform *transform;
 
   /* The widget's requested sizes */
   SizeRequestCache requests;
 
   /* The render node we draw or %NULL if not yet created.*/
-  GskRenderNode *render_node;
+  SitRenderNode *render_node;
 
   /* The layout manager, or %NULL */
   SitLayoutManager *layout_manager;
@@ -208,7 +208,7 @@ struct _SitWidgetPrivate
   SitWidget *focus_child;
 
   /* Pointer cursor */
-  GdkCursor *cursor;
+  SitCursor *cursor;
 
   /* Tooltip */
   char *tooltip_markup;
@@ -249,10 +249,10 @@ void         sit_widget_ensure_allocate     (SitWidget *widget);
 void          _sit_widget_scale_changed     (SitWidget *widget);
 void         sit_widget_monitor_changed     (SitWidget *widget);
 
-GdkSurface * sit_widget_get_surface         (SitWidget *widget);
+SitSurface * sit_widget_get_surface         (SitWidget *widget);
 
 void         sit_widget_render              (SitWidget            *widget,
-                                             GdkSurface           *surface,
+                                             SitSurface           *surface,
                                              const cairo_region_t *region);
 
 void         _sit_widget_add_sizegroup         (SitWidget    *widget,
@@ -269,27 +269,27 @@ void              _sit_widget_set_has_grab                 (SitWidget *widget,
 gboolean          sit_widget_has_grab                      (SitWidget *widget);
 
 void              _sit_widget_propagate_display_changed    (SitWidget  *widget,
-                                                            GdkDisplay *previous_display);
+                                                            SitDisplay *previous_display);
 
 void              _sit_widget_set_device_surface           (SitWidget *widget,
-                                                            GdkDevice *device,
-                                                            GdkSurface *pointer_window);
+                                                            SitDevice *device,
+                                                            SitSurface *pointer_window);
 void              _sit_widget_synthesize_crossing          (SitWidget       *from,
                                                             SitWidget       *to,
-                                                            GdkDevice       *device,
-                                                            GdkCrossingMode  mode);
+                                                            SitDevice       *device,
+                                                            SitCrossingMode  mode);
 
 SitStyleContext * _sit_widget_peek_style_context           (SitWidget *widget);
 
 gboolean          _sit_widget_captured_event               (SitWidget *widget,
-                                                            GdkEvent  *event,
+                                                            SitEvent  *event,
                                                             SitWidget *target);
 
 void              sit_widget_css_changed                   (SitWidget           *widget,
                                                             SitCssStyleChange   *change);
 void              sit_widget_system_setting_changed        (SitWidget           *widget,
                                                             SitSystemSetting     setting);
-void              sit_system_setting_changed               (GdkDisplay          *display,
+void              sit_system_setting_changed               (SitDisplay          *display,
                                                             SitSystemSetting     setting);
 
 void              _sit_widget_update_parent_muxer          (SitWidget    *widget);
@@ -345,13 +345,13 @@ void              sit_widget_set_active_state              (SitWidget *widget,
 
 void              sit_widget_propagate_event_sequence_state (SitWidget             *widget,
                                                              SitGesture            *gesture,
-                                                             GdkEventSequence      *sequence,
+                                                             SitEventSequence      *sequence,
                                                              SitEventSequenceState  state);
 gboolean          sit_widget_event                         (SitWidget           *widget,
-                                                            GdkEvent            *event,
+                                                            SitEvent            *event,
                                                             SitWidget           *target);
 gboolean          sit_widget_run_controllers               (SitWidget           *widget,
-                                                            GdkEvent            *event,
+                                                            SitEvent            *event,
                                                             SitWidget           *target,
                                                             double               x,
                                                             double               y,
@@ -452,13 +452,13 @@ _sit_widget_get_root (SitWidget *widget)
   return widget->priv->root;
 }
 
-static inline GdkDisplay *
+static inline SitDisplay *
 _sit_widget_get_display (SitWidget *widget)
 {
   SitRoot *root = _sit_widget_get_root (widget);
 
   if (root == NULL)
-    return gdk_display_get_default ();
+    return sit_display_get_default ();
 
   return sit_root_get_display (root);
 }
@@ -503,6 +503,6 @@ void sit_widget_set_accessible_role (SitWidget        *self,
                                      SitAccessibleRole role);
 
 gboolean _sit_widget_get_visual_clip (SitWidget      *widget,
-                                      GskRoundedRect *clip);
+                                      SitRoundedRect *clip);
 
 G_END_DECLS

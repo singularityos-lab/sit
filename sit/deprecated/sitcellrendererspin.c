@@ -86,15 +86,15 @@ static void sit_cell_renderer_spin_set_property (GObject      *object,
 static gboolean sit_cell_renderer_spin_key_pressed (SitEventControllerKey *controller,
                                                     guint                  keyval,
                                                     guint                  keycode,
-                                                    GdkModifierType        state,
+                                                    SitModifierType        state,
                                                     SitWidget             *widget);
 
 static SitCellEditable * sit_cell_renderer_spin_start_editing (SitCellRenderer     *cell,
-							       GdkEvent            *event,
+							       SitEvent            *event,
 							       SitWidget           *widget,
 							       const char          *path,
-							       const GdkRectangle  *background_area,
-							       const GdkRectangle  *cell_area,
+							       const SitRectangle  *background_area,
+							       const SitRectangle  *cell_area,
 							       SitCellRendererState flags);
 enum {
   PROP_0,
@@ -103,7 +103,7 @@ enum {
   PROP_DIGITS
 };
 
-#define SIT_CELL_RENDERER_SPIN_PATH "gtk-cell-renderer-spin-path"
+#define SIT_CELL_RENDERER_SPIN_PATH "sit-cell-renderer-spin-path"
 
 G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererSpin, sit_cell_renderer_spin, SIT_TYPE_CELL_RENDERER_TEXT)
 
@@ -273,17 +273,17 @@ static gboolean
 sit_cell_renderer_spin_key_pressed (SitEventControllerKey *controller,
                                     guint                  keyval,
                                     guint                  keycode,
-                                    GdkModifierType        state,
+                                    SitModifierType        state,
                                     SitWidget             *widget)
 {
   if (state == 0)
     {
-      if (keyval == GDK_KEY_Up)
+      if (keyval == SIT_KEY_Up)
 	{
 	  sit_spin_button_spin (SIT_SPIN_BUTTON (widget), SIT_SPIN_STEP_FORWARD, 1);
 	  return TRUE;
 	}
-      else if (keyval == GDK_KEY_Down)
+      else if (keyval == SIT_KEY_Down)
 	{
 	  sit_spin_button_spin (SIT_SPIN_BUTTON (widget), SIT_SPIN_STEP_BACKWARD, 1);
 	  return TRUE;
@@ -317,11 +317,11 @@ sit_cell_renderer_spin_editing_done (SitSpinButton       *spin,
 
 static SitCellEditable *
 sit_cell_renderer_spin_start_editing (SitCellRenderer      *cell,
-				      GdkEvent             *event,
+				      SitEvent             *event,
 				      SitWidget            *widget,
 				      const char           *path,
-				      const GdkRectangle   *background_area,
-				      const GdkRectangle   *cell_area,
+				      const SitRectangle   *background_area,
+				      const SitRectangle   *cell_area,
 				      SitCellRendererState  flags)
 {
   SitCellRendererSpinPrivate *priv = sit_cell_renderer_spin_get_instance_private (SIT_CELL_RENDERER_SPIN (cell));

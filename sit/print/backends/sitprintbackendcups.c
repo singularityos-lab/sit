@@ -585,7 +585,7 @@ add_cups_options (const char *key,
   if (!g_str_has_prefix (key, "cups-"))
     return;
 
-  if (strcmp (value, "gtk-ignore-value") == 0)
+  if (strcmp (value, "sit-ignore-value") == 0)
     return;
 
   key = key + strlen ("cups-");
@@ -1685,7 +1685,7 @@ cups_request_execute (SitPrintBackendCups              *print_backend,
 
   dispatch = (SitPrintCupsDispatchWatch *) g_source_new (&_cups_dispatch_watch_funcs,
                                                          sizeof (SitPrintCupsDispatchWatch));
-  g_source_set_static_name (&dispatch->source, "GTK CUPS backend");
+  g_source_set_static_name (&dispatch->source, "SIT CUPS backend");
 
   SIT_DEBUG (PRINTING, "CUPS Backend: %s <source %p> - Executing cups request on server '%s' and resource '%s'",
                        G_STRFUNC, dispatch, request->server, request->resource);
@@ -1799,7 +1799,7 @@ cups_request_job_info_cb (SitPrintBackendCups *print_backend,
         timeout = 1000;
 
       id = g_timeout_add (timeout, cups_job_info_poll_timeout, data);
-      g_source_set_name_by_id (id, "[gtk] cups_job_info_poll_timeout");
+      g_source_set_name_by_id (id, "[sit] cups_job_info_poll_timeout");
     }
   else
     cups_job_poll_data_free (data);
@@ -3951,7 +3951,7 @@ cups_request_printer_list (SitPrintBackendCups *cups_backend)
       if (cups_backend->list_printers_poll > 0)
         g_source_remove (cups_backend->list_printers_poll);
       cups_backend->list_printers_poll = g_timeout_add (200, (GSourceFunc) cups_request_printer_list, cups_backend);
-      g_source_set_name_by_id (cups_backend->list_printers_poll, "[gtk] cups_request_printer_list");
+      g_source_set_name_by_id (cups_backend->list_printers_poll, "[sit] cups_request_printer_list");
     }
   else if (cups_backend->list_printers_attempts != -1)
     cups_backend->list_printers_attempts++;
@@ -4000,7 +4000,7 @@ cups_get_printer_list (SitPrintBackend *backend)
       if (cups_request_printer_list (cups_backend))
         {
           cups_backend->list_printers_poll = g_timeout_add (50, (GSourceFunc) cups_request_printer_list, backend);
-          g_source_set_name_by_id (cups_backend->list_printers_poll, "[gtk] cups_request_printer_list");
+          g_source_set_name_by_id (cups_backend->list_printers_poll, "[sit] cups_request_printer_list");
         }
 
       avahi_request_printer_list (cups_backend);
@@ -4091,7 +4091,7 @@ cups_request_ppd_cb (SitPrintBackendCups *print_backend,
           if (cups_request_ppd (printer))
             {
               cups_printer->get_remote_ppd_poll = g_timeout_add (50, (GSourceFunc) cups_request_ppd, printer);
-              g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[gtk] cups_request_ppd");
+              g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[sit] cups_request_ppd");
             }
         }
       else
@@ -4144,7 +4144,7 @@ cups_request_ppd (SitPrinter *printer)
               if (cups_printer->get_remote_ppd_poll > 0)
                 g_source_remove (cups_printer->get_remote_ppd_poll);
               cups_printer->get_remote_ppd_poll = g_timeout_add (200, (GSourceFunc) cups_request_ppd, printer);
-              g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[gtk] cups_request_ppd");
+              g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[sit] cups_request_ppd");
             }
           else if (cups_printer->get_remote_ppd_attempts != -1)
             cups_printer->get_remote_ppd_attempts++;
@@ -4188,7 +4188,7 @@ cups_request_ppd (SitPrinter *printer)
 
   data = g_new0 (GetPPDData, 1);
 
-  fd = g_file_open_tmp ("gtkprint_ppd_XXXXXX",
+  fd = g_file_open_tmp ("sitprint_ppd_XXXXXX",
                         &ppd_filename,
                         &error);
 
@@ -4423,7 +4423,7 @@ cups_get_default_printer (SitPrintBackendCups *backend)
       if (cups_request_default_printer (cups_backend))
         {
           cups_backend->default_printer_poll = g_timeout_add (200, (GSourceFunc) cups_request_default_printer, backend);
-          g_source_set_name_by_id (cups_backend->default_printer_poll, "[gtk] cups_request_default_printer");
+          g_source_set_name_by_id (cups_backend->default_printer_poll, "[sit] cups_request_default_printer");
         }
     }
 }
@@ -4565,7 +4565,7 @@ cups_printer_request_details (SitPrinter *printer)
               if (cups_request_ppd (printer))
                 {
                   cups_printer->get_remote_ppd_poll = g_timeout_add (50, (GSourceFunc) cups_request_ppd, printer);
-                  g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[gtk] cups_request_ppd");
+                  g_source_set_name_by_id (cups_printer->get_remote_ppd_poll, "[sit] cups_request_ppd");
                 }
             }
         }
@@ -4699,10 +4699,10 @@ static const struct {
   const char *ppd_keyword;
   const char *name;
 } ppd_option_names[] = {
-  { "Duplex", "gtk-duplex" },
-  { "MediaType", "gtk-paper-type" },
-  { "InputSlot", "gtk-paper-source" },
-  { "OutputBin", "gtk-output-tray" }
+  { "Duplex", "sit-duplex" },
+  { "MediaType", "sit-paper-type" },
+  { "InputSlot", "sit-paper-source" },
+  { "OutputBin", "sit-output-tray" }
 };
 
 static const struct {
@@ -4710,8 +4710,8 @@ static const struct {
   const char *sit_option_name;
   const char *translation;
 } ipp_option_translations[] = {
-  { "sides", "gtk-duplex", NC_("printing option", "Two Sided") },
-  { "output-bin", "gtk-output-tray", NC_("printing option", "Output Tray") }
+  { "sides", "sit-duplex", NC_("printing option", "Two Sided") },
+  { "output-bin", "sit-output-tray", NC_("printing option", "Output Tray") }
 };
 
 static const struct {
@@ -4794,10 +4794,10 @@ static const struct {
   const char *lpoption;
   const char *name;
 } lpoption_names[] = {
-  { "number-up", "gtk-n-up" },
-  { "number-up-layout", "gtk-n-up-layout" },
-  { "job-billing", "gtk-billing-info" },
-  { "job-priority", "gtk-job-prio" }
+  { "number-up", "sit-n-up" },
+  { "number-up-layout", "sit-n-up-layout" },
+  { "job-billing", "sit-billing-info" },
+  { "job-priority", "sit-job-prio" }
 };
 
 #if CUPS_VERSION_MAJOR < 3
@@ -5187,7 +5187,7 @@ create_pickone_option (ppd_file_t   *ppd_file,
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-  n_choices = available_choices (ppd_file, ppd_option, &available, g_str_has_prefix (sit_name, "gtk-"));
+  n_choices = available_choices (ppd_file, ppd_option, &available, g_str_has_prefix (sit_name, "sit-"));
   if (n_choices > 0)
     {
 
@@ -5261,7 +5261,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 	  if (available[i] == NULL)
 	    {
 	      /* This was auto-added */
-	      option->choices[i] = g_strdup ("gtk-ignore-value");
+	      option->choices[i] = g_strdup ("sit-ignore-value");
 	      option->choices_display[i] = g_strdup (_("Printer Default"));
 	    }
 	  else
@@ -5309,7 +5309,7 @@ create_boolean_option (ppd_file_t   *ppd_file,
 
   option = NULL;
 
-  n_choices = available_choices (ppd_file, ppd_option, &available, g_str_has_prefix (sit_name, "gtk-"));
+  n_choices = available_choices (ppd_file, ppd_option, &available, g_str_has_prefix (sit_name, "sit-"));
   if (n_choices == 2)
     {
       label = get_option_text (ppd_file, ppd_option);
@@ -5497,7 +5497,7 @@ colord_printer_option_set_changed_cb (SitPrinterOptionSet *set,
 #endif
 
 /*
- * Lookup translation and GTK name of given IPP option name.
+ * Lookup translation and SIT name of given IPP option name.
  */
 static gboolean
 get_ipp_option_translation (const char   *ipp_option_name,
@@ -5746,7 +5746,7 @@ cups_printer_get_options (SitPrinter           *printer,
   /* Translators, this string is used to label the job priority option
    * in the print dialog
    */
-  option = sit_printer_option_new ("gtk-job-prio", _("Job Priority"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+  option = sit_printer_option_new ("sit-job-prio", _("Job Priority"), SIT_PRINTER_OPTION_TYPE_PICKONE);
   sit_printer_option_choices_from_array (option, G_N_ELEMENTS (prio),
 					 prio, prio_display);
   sit_printer_option_set (option, "50");
@@ -5757,7 +5757,7 @@ cups_printer_get_options (SitPrinter           *printer,
   /* Translators, this string is used to label the billing info entry
    * in the print dialog
    */
-  option = sit_printer_option_new ("gtk-billing-info", _("Billing Info"), SIT_PRINTER_OPTION_TYPE_STRING);
+  option = sit_printer_option_new ("sit-billing-info", _("Billing Info"), SIT_PRINTER_OPTION_TYPE_STRING);
   sit_printer_option_set (option, "");
   set_option_from_settings (option, settings);
   sit_printer_option_set_add (set, option);
@@ -5799,7 +5799,7 @@ cups_printer_get_options (SitPrinter           *printer,
        /* Translators, this string is used to label the pages-per-sheet option
         * in the print dialog
         */
-      option = sit_printer_option_new ("gtk-n-up", C_("printer option", "Pages per Sheet"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+      option = sit_printer_option_new ("sit-n-up", C_("printer option", "Pages per Sheet"), SIT_PRINTER_OPTION_TYPE_PICKONE);
       sit_printer_option_choices_from_array (option, G_N_ELEMENTS (n_up), n_up, n_up);
       default_number_up = g_strdup_printf ("%d", cups_printer->default_number_up);
       sit_printer_option_set (option, default_number_up);
@@ -5816,7 +5816,7 @@ cups_printer_get_options (SitPrinter           *printer,
            /* Translators, this string is used to label the option in the print
             * dialog that controls in what order multiple pages are arranged
             */
-          option = sit_printer_option_new ("gtk-n-up-layout", C_("printer option", "Page Ordering"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+          option = sit_printer_option_new ("sit-n-up-layout", C_("printer option", "Page Ordering"), SIT_PRINTER_OPTION_TYPE_PICKONE);
           sit_printer_option_choices_from_array (option, G_N_ELEMENTS (n_up_layout),
                                                  n_up_layout, n_up_layout_display);
 
@@ -5858,7 +5858,7 @@ cups_printer_get_options (SitPrinter           *printer,
       /* Translators, this is the label used for the option in the print
        * dialog that controls the front cover page.
        */
-      option = sit_printer_option_new ("gtk-cover-before", C_("printer option", "Before"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+      option = sit_printer_option_new ("sit-cover-before", C_("printer option", "Before"), SIT_PRINTER_OPTION_TYPE_PICKONE);
       sit_printer_option_choices_from_array (option, num_of_covers,
                                              (const char **)cover, (const char **)cover_display_translated);
 
@@ -5873,7 +5873,7 @@ cups_printer_get_options (SitPrinter           *printer,
       /* Translators, this is the label used for the option in the print
        * dialog that controls the back cover page.
        */
-      option = sit_printer_option_new ("gtk-cover-after", C_("printer option", "After"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+      option = sit_printer_option_new ("sit-cover-after", C_("printer option", "After"), SIT_PRINTER_OPTION_TYPE_PICKONE);
       sit_printer_option_choices_from_array (option, num_of_covers,
                                              (const char **)cover, (const char **)cover_display_translated);
       if (cups_printer->default_cover_after != NULL)
@@ -5893,7 +5893,7 @@ cups_printer_get_options (SitPrinter           *printer,
    * a print job is printed. Possible values are 'now', a specified time,
    * or 'on hold'
    */
-  option = sit_printer_option_new ("gtk-print-time", C_("printer option", "Print at"), SIT_PRINTER_OPTION_TYPE_PICKONE);
+  option = sit_printer_option_new ("sit-print-time", C_("printer option", "Print at"), SIT_PRINTER_OPTION_TYPE_PICKONE);
   sit_printer_option_choices_from_array (option, G_N_ELEMENTS (print_at),
 					 print_at, print_at);
   sit_printer_option_set (option, "now");
@@ -5904,7 +5904,7 @@ cups_printer_get_options (SitPrinter           *printer,
   /* Translators: this is the name of the option that allows the user
    * to specify a time when a print job will be printed.
    */
-  option = sit_printer_option_new ("gtk-print-time-text", C_("printer option", "Print at time"), SIT_PRINTER_OPTION_TYPE_STRING);
+  option = sit_printer_option_new ("sit-print-time-text", C_("printer option", "Print at time"), SIT_PRINTER_OPTION_TYPE_STRING);
   sit_printer_option_set (option, "");
   set_option_from_settings (option, settings);
   sit_printer_option_set_add (set, option);
@@ -6002,11 +6002,11 @@ cups_printer_get_options (SitPrinter           *printer,
           values = g_strsplit (opts[i].value, ",", 2);
           num_values = g_strv_length (values);
 
-          option = sit_printer_option_set_lookup (set, "gtk-cover-before");
+          option = sit_printer_option_set_lookup (set, "sit-cover-before");
           if (option && num_values > 0)
             sit_printer_option_set (option, g_strstrip (values[0]));
 
-          option = sit_printer_option_set_lookup (set, "gtk-cover-after");
+          option = sit_printer_option_set_lookup (set, "sit-cover-after");
           if (option && num_values > 1)
             sit_printer_option_set (option, g_strstrip (values[1]));
 
@@ -6016,10 +6016,10 @@ cups_printer_get_options (SitPrinter           *printer,
         {
           SitPrinterOption *option2 = NULL;
 
-          option = sit_printer_option_set_lookup (set, "gtk-print-time-text");
+          option = sit_printer_option_set_lookup (set, "sit-print-time-text");
           if (option && opts[i].value)
             {
-              option2 = sit_printer_option_set_lookup (set, "gtk-print-time");
+              option2 = sit_printer_option_set_lookup (set, "sit-print-time");
               if (option2)
                 {
                   if (strcmp (opts[i].value, "indefinite") == 0)
@@ -6034,7 +6034,7 @@ cups_printer_get_options (SitPrinter           *printer,
         }
       else if (strcmp (name, "cups-sides") == 0)
         {
-          option = sit_printer_option_set_lookup (set, "gtk-duplex");
+          option = sit_printer_option_set_lookup (set, "sit-duplex");
           if (option && opts[i].value)
             {
               if (!option_is_ipp_option (option))
@@ -6395,15 +6395,15 @@ set_option_from_settings (SitPrinterOption *option,
   if (settings == NULL)
     return;
 
-  if (strcmp (option->name, "gtk-paper-source") == 0)
+  if (strcmp (option->name, "sit-paper-source") == 0)
     map_settings_to_option (option, paper_source_map, G_N_ELEMENTS (paper_source_map),
 			     settings, SIT_PRINT_SETTINGS_DEFAULT_SOURCE,
 			     "InputSlot", NULL);
-  else if (strcmp (option->name, "gtk-output-tray") == 0)
+  else if (strcmp (option->name, "sit-output-tray") == 0)
     map_settings_to_option (option, output_tray_map, G_N_ELEMENTS (output_tray_map),
 			    settings, SIT_PRINT_SETTINGS_OUTPUT_BIN,
 			    "OutputBin", "output-bin");
-  else if (strcmp (option->name, "gtk-duplex") == 0)
+  else if (strcmp (option->name, "sit-duplex") == 0)
     map_settings_to_option (option, duplex_map, G_N_ELEMENTS (duplex_map),
 			    settings, SIT_PRINT_SETTINGS_DUPLEX,
 			    "Duplex", "sides");
@@ -6442,53 +6442,53 @@ set_option_from_settings (SitPrinterOption *option,
             }
         }
     }
-  else if (strcmp (option->name, "gtk-paper-type") == 0)
+  else if (strcmp (option->name, "sit-paper-type") == 0)
     map_settings_to_option (option, media_type_map, G_N_ELEMENTS (media_type_map),
 			    settings, SIT_PRINT_SETTINGS_MEDIA_TYPE,
 			    "MediaType", NULL);
-  else if (strcmp (option->name, "gtk-n-up") == 0)
+  else if (strcmp (option->name, "sit-n-up") == 0)
     {
       map_settings_to_option (option, all_map, G_N_ELEMENTS (all_map),
 			      settings, SIT_PRINT_SETTINGS_NUMBER_UP,
 			      "number-up", NULL);
     }
-  else if (strcmp (option->name, "gtk-n-up-layout") == 0)
+  else if (strcmp (option->name, "sit-n-up-layout") == 0)
     {
       map_settings_to_option (option, all_map, G_N_ELEMENTS (all_map),
 			      settings, SIT_PRINT_SETTINGS_NUMBER_UP_LAYOUT,
 			      "number-up-layout", NULL);
     }
-  else if (strcmp (option->name, "gtk-billing-info") == 0)
+  else if (strcmp (option->name, "sit-billing-info") == 0)
     {
       cups_value = sit_print_settings_get (settings, "cups-job-billing");
       if (cups_value)
 	sit_printer_option_set (option, cups_value);
     }
-  else if (strcmp (option->name, "gtk-job-prio") == 0)
+  else if (strcmp (option->name, "sit-job-prio") == 0)
     {
       cups_value = sit_print_settings_get (settings, "cups-job-priority");
       if (cups_value)
 	sit_printer_option_set (option, cups_value);
     }
-  else if (strcmp (option->name, "gtk-cover-before") == 0)
+  else if (strcmp (option->name, "sit-cover-before") == 0)
     {
       cups_value = sit_print_settings_get (settings, "cover-before");
       if (cups_value)
 	sit_printer_option_set (option, cups_value);
     }
-  else if (strcmp (option->name, "gtk-cover-after") == 0)
+  else if (strcmp (option->name, "sit-cover-after") == 0)
     {
       cups_value = sit_print_settings_get (settings, "cover-after");
       if (cups_value)
 	sit_printer_option_set (option, cups_value);
     }
-  else if (strcmp (option->name, "gtk-print-time") == 0)
+  else if (strcmp (option->name, "sit-print-time") == 0)
     {
       cups_value = sit_print_settings_get (settings, "print-at");
       if (cups_value)
 	sit_printer_option_set (option, cups_value);
     }
-  else if (strcmp (option->name, "gtk-print-time-text") == 0)
+  else if (strcmp (option->name, "sit-print-time-text") == 0)
     {
       cups_value = sit_print_settings_get (settings, "print-at-time");
       if (cups_value)
@@ -6512,15 +6512,15 @@ foreach_option_get_settings (SitPrinterOption *option,
 
   value = option->value;
 
-  if (strcmp (option->name, "gtk-paper-source") == 0)
+  if (strcmp (option->name, "sit-paper-source") == 0)
     map_option_to_settings (value, paper_source_map, G_N_ELEMENTS (paper_source_map),
 			    settings, SIT_PRINT_SETTINGS_DEFAULT_SOURCE,
 			    "InputSlot", NULL, FALSE);
-  else if (strcmp (option->name, "gtk-output-tray") == 0)
+  else if (strcmp (option->name, "sit-output-tray") == 0)
     map_option_to_settings (value, output_tray_map, G_N_ELEMENTS (output_tray_map),
 			    settings, SIT_PRINT_SETTINGS_OUTPUT_BIN,
 			    "OutputBin", "output-bin", option_is_ipp_option (option));
-  else if (strcmp (option->name, "gtk-duplex") == 0)
+  else if (strcmp (option->name, "sit-duplex") == 0)
     map_option_to_settings (value, duplex_map, G_N_ELEMENTS (duplex_map),
 			    settings, SIT_PRINT_SETTINGS_DUPLEX,
 			    "Duplex", "sides", option_is_ipp_option (option));
@@ -6545,29 +6545,29 @@ foreach_option_get_settings (SitPrinterOption *option,
 
       sit_print_settings_set (settings, option->name, value);
     }
-  else if (strcmp (option->name, "gtk-paper-type") == 0)
+  else if (strcmp (option->name, "sit-paper-type") == 0)
     map_option_to_settings (value, media_type_map, G_N_ELEMENTS (media_type_map),
 			    settings, SIT_PRINT_SETTINGS_MEDIA_TYPE,
 			    "MediaType", NULL, FALSE);
-  else if (strcmp (option->name, "gtk-n-up") == 0)
+  else if (strcmp (option->name, "sit-n-up") == 0)
     map_option_to_settings (value, all_map, G_N_ELEMENTS (all_map),
 			    settings, SIT_PRINT_SETTINGS_NUMBER_UP,
 			    "number-up", NULL, FALSE);
-  else if (strcmp (option->name, "gtk-n-up-layout") == 0)
+  else if (strcmp (option->name, "sit-n-up-layout") == 0)
     map_option_to_settings (value, all_map, G_N_ELEMENTS (all_map),
 			    settings, SIT_PRINT_SETTINGS_NUMBER_UP_LAYOUT,
 			    "number-up-layout", NULL, FALSE);
-  else if (strcmp (option->name, "gtk-billing-info") == 0 && strlen (value) > 0)
+  else if (strcmp (option->name, "sit-billing-info") == 0 && strlen (value) > 0)
     sit_print_settings_set (settings, "cups-job-billing", value);
-  else if (strcmp (option->name, "gtk-job-prio") == 0)
+  else if (strcmp (option->name, "sit-job-prio") == 0)
     sit_print_settings_set (settings, "cups-job-priority", value);
-  else if (strcmp (option->name, "gtk-cover-before") == 0)
+  else if (strcmp (option->name, "sit-cover-before") == 0)
     sit_print_settings_set (settings, "cover-before", value);
-  else if (strcmp (option->name, "gtk-cover-after") == 0)
+  else if (strcmp (option->name, "sit-cover-after") == 0)
     sit_print_settings_set (settings, "cover-after", value);
-  else if (strcmp (option->name, "gtk-print-time") == 0)
+  else if (strcmp (option->name, "sit-print-time") == 0)
     sit_print_settings_set (settings, "print-at", value);
-  else if (strcmp (option->name, "gtk-print-time-text") == 0)
+  else if (strcmp (option->name, "sit-print-time-text") == 0)
     sit_print_settings_set (settings, "print-at-time", value);
   else if (g_str_has_prefix (option->name, "cups-"))
     sit_print_settings_set (settings, option->name, value);
@@ -6596,8 +6596,8 @@ cups_printer_get_settings_from_options (SitPrinter          *printer,
     {
       SitPrinterOption *cover_before, *cover_after;
 
-      cover_before = sit_printer_option_set_lookup (options, "gtk-cover-before");
-      cover_after = sit_printer_option_set_lookup (options, "gtk-cover-after");
+      cover_before = sit_printer_option_set_lookup (options, "sit-cover-before");
+      cover_after = sit_printer_option_set_lookup (options, "sit-cover-after");
       if (cover_before && cover_after)
 	{
 	  char *value = g_strdup_printf ("%s,%s", cover_before->value, cover_after->value);

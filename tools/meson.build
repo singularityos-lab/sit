@@ -1,76 +1,55 @@
 # Installed tools
 
-extra_update_icon_cache_objs = []
-if win32_enabled
-  gen_uac_manifest = find_program('generate-uac-manifest.py')
-
-  uac_exe_pkg = 'gtk4'
-  uac_exe_name = '@0@-update-icon-cache'.format(uac_exe_pkg)
-
-  # Well, we have to forgo the xxx.exe.manifest in the output listing, since
-  # compile_resources doesn't like to consume targets with multiple outputs,
-  # and the xxx.exe.manifest and xxx.rc are tied together
-  uac_rc = custom_target(
-    '@0@-rc'.format(uac_exe_name),
-    output: ['@0@.rc'.format(uac_exe_name)],
-    command: [gen_uac_manifest,
-              '-p=@0@'.format(uac_exe_pkg),
-              '-n=@0@'.format(uac_exe_name),
-              '--pkg-version=@0@'.format(meson.project_version()),
-              '--output-dir=@OUTDIR@'],
-  )
-  extra_update_icon_cache_objs = import('windows').compile_resources(uac_rc)
-endif
 
 sit_tools = [
-  ['sit-path-tool', ['gtk-path-tool.c',
-                      'gtk-path-tool-decompose.c',
-                      'gtk-path-tool-info.c',
-                      'gtk-path-tool-render.c',
-                      'gtk-path-tool-restrict.c',
-                      'gtk-path-tool-reverse.c',
-                      'gtk-path-tool-show.c',
-                      'gtk-path-tool-utils.c',
-                      'path-view.c'], [libgtk_dep]],
-  ['sit-query-settings', ['gtk-query-settings.c'], [libgtk_dep]],
-  ['sit-builder-tool', ['gtk-builder-tool.c',
-                         'gtk-builder-tool-simplify.c',
-                         'gtk-builder-tool-validate.c',
-                         'gtk-builder-tool-enumerate.c',
-                         'gtk-builder-tool-screenshot.c',
-                         'gtk-builder-tool-preview.c',
-                         'fake-scope.c'], [libgtk_dep] ],
-  ['sit-rendernode-tool', ['gtk-rendernode-tool.c',
-                        'gtk-rendernode-filter-copypaste.c',
-                        'gtk-rendernode-filter-strip.c',
-                        'gtk-rendernode-filter-texture.c',
-                        'gtk-rendernode-tool-benchmark.c',
-                        'gtk-rendernode-tool-compare.c',
-                        'gtk-rendernode-tool-convert.c',
-                        'gtk-rendernode-tool-extract.c',
-                        'gtk-rendernode-tool-filter.c',
-                        'gtk-rendernode-tool-info.c',
-                        'gtk-rendernode-tool-match.c',
-                        'gtk-rendernode-tool-render.c',
-                        'gtk-rendernode-tool-show.c',
-                       'gtk-tool-utils.c',
-                        '../testsuite/reftests/reftest-compare.c'], [libgtk_dep] ],
-  ['sit-image-tool', ['gtk-image-tool.c',
-                       'gtk-image-tool-info.c',
-                       'gtk-image-tool-compare.c',
-                       'gtk-image-tool-convert.c',
-                       'gtk-image-tool-play.c',
-                       'gtk-image-tool-relabel.c',
-                       'gtk-image-tool-show.c',
-                       'gtk-tool-utils.c',
-                        '../testsuite/reftests/reftest-compare.c'], [libgtk_dep] ],
-  ['sit-update-icon-cache', ['updateiconcache.c', '../sit/siticoncachevalidator.c' ] + extra_update_icon_cache_objs, [ libgtk_dep ] ],
-  ['sit-encode-symbolic-svg', ['encodesymbolic.c'], [ libgtk_static_dep ] ],
-  ['sit-render-theme-icons', ['renderthemeicons.c'], [ libgtk_static_dep ] ],
+  ['sit-path-tool', ['sit-path-tool.c',
+                      'sit-path-tool-decompose.c',
+                      'sit-path-tool-info.c',
+                      'sit-path-tool-render.c',
+                      'sit-path-tool-restrict.c',
+                      'sit-path-tool-reverse.c',
+                      'sit-path-tool-show.c',
+                      'sit-path-tool-utils.c',
+                      'path-view.c'], [libsit_dep]],
+  ['sit-query-settings', ['sit-query-settings.c'], [libsit_dep]],
+  ['sit-builder-tool', ['sit-builder-tool.c',
+                         'sit-builder-tool-simplify.c',
+                         'sit-builder-tool-validate.c',
+                         'sit-builder-tool-enumerate.c',
+                         'sit-builder-tool-screenshot.c',
+                         'sit-builder-tool-preview.c',
+                         'fake-scope.c'], [libsit_dep] ],
+  ['sit-rendernode-tool', ['sit-rendernode-tool.c',
+                        'sit-rendernode-filter-copypaste.c',
+                        'sit-rendernode-filter-strip.c',
+                        'sit-rendernode-filter-texture.c',
+                        'sit-rendernode-tool-benchmark.c',
+                        'sit-rendernode-tool-compare.c',
+                        'sit-rendernode-tool-convert.c',
+                        'sit-rendernode-tool-extract.c',
+                        'sit-rendernode-tool-filter.c',
+                        'sit-rendernode-tool-info.c',
+                        'sit-rendernode-tool-match.c',
+                        'sit-rendernode-tool-render.c',
+                        'sit-rendernode-tool-show.c',
+                       'sit-tool-utils.c',
+                        '../testsuite/reftests/reftest-compare.c'], [libsit_dep] ],
+  ['sit-image-tool', ['sit-image-tool.c',
+                       'sit-image-tool-info.c',
+                       'sit-image-tool-compare.c',
+                       'sit-image-tool-convert.c',
+                       'sit-image-tool-play.c',
+                       'sit-image-tool-relabel.c',
+                       'sit-image-tool-show.c',
+                       'sit-tool-utils.c',
+                        '../testsuite/reftests/reftest-compare.c'], [libsit_dep] ],
+  ['sit-update-icon-cache', ['updateiconcache.c', '../sit/siticoncachevalidator.c' ], [ libsit_dep ] ],
+  ['sit-encode-symbolic-svg', ['encodesymbolic.c'], [ libsit_static_dep ] ],
+  ['sit-render-theme-icons', ['renderthemeicons.c'], [ libsit_static_dep ] ],
 ]
 
 if os_unix
-  sit_tools += [['sit-launch', ['gtk-launch.c'], [libgtk_dep]]]
+  sit_tools += [['sit-launch', ['sit-launch.c'], [libsit_dep]]]
 endif
 
 foreach tool: sit_tools
@@ -91,31 +70,23 @@ foreach tool: sit_tools
 endforeach
 
 # Data to install
-install_data('gtk4builder.rng', install_dir: sit_datadir / 'sit-1')
+install_data('sit4builder.rng', install_dir: sit_datadir / 'sit-1')
 
 install_data([
-    'gtk4builder.loc',
-    'gtk4builder.its',
+    'sit4builder.loc',
+    'sit4builder.its',
   ],
   install_dir: sit_datadir / 'gettext/its',
 )
 
 if bash.found()
   install_data([
-      'completions/gtk4-builder-tool',
-      'completions/gtk4-image-tool',
-      'completions/gtk4-path-tool',
-      'completions/gtk4-rendernode-tool',
+      'completions/sit-builder-tool',
+      'completions/sit-image-tool',
+      'completions/sit-path-tool',
+      'completions/sit-rendernode-tool',
     ],
     install_dir: bash_comp_inst_dir,
     install_tag: 'bin',
-  )
-endif
-
-if get_option('gtk-compat')
-  install_data('sit-migrate.py',
-    rename: 'sit-migrate',
-    install_dir: get_option('bindir'),
-    install_mode: 'rwxr-xr-x',
   )
 endif

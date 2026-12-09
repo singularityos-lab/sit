@@ -81,32 +81,32 @@ typedef enum {
   SIT_REVEALER_TRANSITION_TYPE_FADE_SLIDE_DOWN
 } SitRevealerTransitionType;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                      sit_revealer_get_type                (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*                 sit_revealer_new                     (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                   sit_revealer_get_reveal_child        (SitRevealer               *revealer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                       sit_revealer_set_reveal_child        (SitRevealer               *revealer,
                                                                  gboolean                   reveal_child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                   sit_revealer_get_child_revealed      (SitRevealer               *revealer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                      sit_revealer_get_transition_duration (SitRevealer               *revealer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                       sit_revealer_set_transition_duration (SitRevealer               *revealer,
                                                                  guint                      duration);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                       sit_revealer_set_transition_type     (SitRevealer               *revealer,
                                                                  SitRevealerTransitionType  transition);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitRevealerTransitionType  sit_revealer_get_transition_type     (SitRevealer               *revealer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                       sit_revealer_set_child               (SitRevealer               *revealer,
                                                                  SitWidget                 *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *                sit_revealer_get_child               (SitRevealer               *revealer);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitRevealer, g_object_unref)

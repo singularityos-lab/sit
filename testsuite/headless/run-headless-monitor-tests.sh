@@ -22,17 +22,17 @@ wireplumber_pid=\$!
 sleep 2
 
 # echo DBUS_SESSION_BUS_ADDRESS=\$DBUS_SESSION_BUS_ADDRESS
-# echo WAYLAND_DISPLAY=gtk-test
+# echo WAYLAND_DISPLAY=sit-test
 
 export MUTTER_DEBUG=screen-cast
 
-mutter --headless --no-x11 --wayland-display gtk-test >&${outputdir}/mutter.log &
+mutter --headless --no-x11 --wayland-display sit-test >&${outputdir}/mutter.log &
 mutter_pid=\$!
 
 sleep 2
 
-export WAYLAND_DISPLAY=gtk-test
-export GDK_BACKEND=wayland
+export WAYLAND_DISPLAY=sit-test
+export SIT_BACKEND=wayland
 
 python3 ${srcdir}/headless-monitor-tests.py
 status=\$?

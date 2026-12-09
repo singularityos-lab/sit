@@ -30,9 +30,9 @@
 #include "sitmain.h"
 #include "sitmarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/display/sitrgbaprivate.h"
 
 
 static gboolean drop           (SitDropTarget        *dest,
@@ -40,7 +40,7 @@ static gboolean drop           (SitDropTarget        *dest,
                                 double                x,
                                 double                y,
                                 SitColorDialogButton *self);
-static GdkContentProvider *
+static SitContentProvider *
                   drag_prepare (SitDragSource        *source,
                                 double                x,
                                 double                y,
@@ -88,7 +88,7 @@ struct _SitColorDialogButton
 
   SitColorDialog *dialog;
   GCancellable *cancellable;
-  GdkRGBA color;
+  SitRGBA color;
 };
 
 /* Properties */
@@ -122,7 +122,7 @@ sit_color_dialog_button_init (SitColorDialogButton *self)
 
   g_signal_connect_swapped (self, "activate", G_CALLBACK (activated), self);
 
-  self->color = GDK_RGBA ("00000000");
+  self->color = SIT_RGBA ("00000000");
 
   self->button = sit_button_new ();
   g_signal_connect_swapped (self->button, "clicked", G_CALLBACK (button_clicked), self);
@@ -145,7 +145,7 @@ sit_color_dialog_button_init (SitColorDialogButton *self)
 
   sit_button_set_child (SIT_BUTTON (self->button), self->swatch);
 
-  dest = sit_drop_target_new (GDK_TYPE_RGBA, GDK_ACTION_COPY);
+  dest = sit_drop_target_new (SIT_TYPE_RGBA, SIT_ACTION_COPY);
   g_signal_connect (dest, "drop", G_CALLBACK (drop), self);
   sit_widget_add_controller (SIT_WIDGET (self->button), SIT_EVENT_CONTROLLER (dest));
 
@@ -156,7 +156,7 @@ sit_color_dialog_button_init (SitColorDialogButton *self)
   sit_widget_add_controller (self->button, SIT_EVENT_CONTROLLER (source));
   sit_widget_add_css_class (self->button, "color");
 
-  sit_color_dialog_button_set_rgba (self, &(GdkRGBA) { 0.75, 0.25, 0.25, 1.0 });
+  sit_color_dialog_button_set_rgba (self, &(SitRGBA) { 0.75, 0.25, 0.25, 1.0 });
 
   sit_accessible_update_property (SIT_ACCESSIBLE (self->button),
                                   SIT_ACCESSIBLE_PROPERTY_HAS_POPUP, TRUE,
@@ -291,7 +291,7 @@ sit_color_dialog_button_class_init (SitColorDialogButtonClass *class)
    */
   properties[PROP_RGBA] =
       g_param_spec_boxed ("rgba", NULL, NULL,
-                          GDK_TYPE_RGBA,
+                          SIT_TYPE_RGBA,
                           G_PARAM_READWRITE|G_PARAM_STATIC_STRINGS|G_PARAM_EXPLICIT_NOTIFY);
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
@@ -335,7 +335,7 @@ scale_round (double value,
 }
 
 static char *
-accessible_color_name (const GdkRGBA *color)
+accessible_color_name (const SitRGBA *color)
 {
   if (color->alpha < 1.0)
     return g_strdup_printf (_("Red %d%%, Green %d%%, Blue %d%%, Alpha %d%%"),
@@ -357,24 +357,24 @@ drop (SitDropTarget        *dest,
       double                y,
       SitColorDialogButton *self)
 {
-  GdkRGBA *color = g_value_get_boxed (value);
+  SitRGBA *color = g_value_get_boxed (value);
 
   sit_color_dialog_button_set_rgba (self, color);
 
   return TRUE;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 drag_prepare (SitDragSource        *source,
               double                x,
               double                y,
               SitColorDialogButton *self)
 {
-  GdkRGBA color;
+  SitRGBA color;
 
   sit_color_swatch_get_rgba (SIT_COLOR_SWATCH (self->swatch), &color);
 
-  return gdk_content_provider_new_typed (GDK_TYPE_RGBA, &color);
+  return sit_content_provider_new_typed (SIT_TYPE_RGBA, &color);
 }
 
 static void
@@ -392,13 +392,13 @@ color_chosen (GObject      *source,
 {
   SitColorDialog *dialog = SIT_COLOR_DIALOG (source);
   SitColorDialogButton *self = data;
-  GdkRGBA *color;
+  SitRGBA *color;
 
   color = sit_color_dialog_choose_rgba_finish (dialog, result, NULL);
   if (color)
     {
       sit_color_dialog_button_set_rgba (self, color);
-      gdk_rgba_free (color);
+      sit_rgba_free (color);
     }
 
   g_clear_object (&self->cancellable);
@@ -523,7 +523,7 @@ sit_color_dialog_button_set_dialog (SitColorDialogButton *self,
  *
  * Since: 4.10
  */
-const GdkRGBA *
+const SitRGBA *
 sit_color_dialog_button_get_rgba (SitColorDialogButton *self)
 {
   g_return_val_if_fail (SIT_IS_COLOR_DIALOG_BUTTON (self), NULL);
@@ -542,14 +542,14 @@ sit_color_dialog_button_get_rgba (SitColorDialogButton *self)
  */
 void
 sit_color_dialog_button_set_rgba (SitColorDialogButton *self,
-                                  const GdkRGBA        *color)
+                                  const SitRGBA        *color)
 {
   char *text;
 
   g_return_if_fail (SIT_IS_COLOR_DIALOG_BUTTON (self));
   g_return_if_fail (color != NULL);
 
-  if (gdk_rgba_equal (&self->color, color))
+  if (sit_rgba_equal (&self->color, color))
     return;
 
   self->color = *color;

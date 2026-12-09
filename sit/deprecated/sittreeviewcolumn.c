@@ -115,7 +115,7 @@ static void sit_tree_view_column_context_changed               (SitCellAreaConte
 static void sit_tree_view_column_add_editable_callback         (SitCellArea             *area,
 								SitCellRenderer         *renderer,
 								SitCellEditable         *edit_widget,
-								GdkRectangle            *cell_area,
+								SitRectangle            *cell_area,
 								const char              *path_string,
 								gpointer                 user_data);
 static void sit_tree_view_column_remove_editable_callback      (SitCellArea             *area,
@@ -163,7 +163,7 @@ struct _SitTreeViewColumnPrivate
   float xalign;
 
   /* Sizing fields */
-  /* see gtk+/doc/tree-column-sizing.txt for more information on them */
+  /* see sit+/doc/tree-column-sizing.txt for more information on them */
   SitTreeViewColumnSizing column_type;
   int padding;
   int x_offset;
@@ -929,7 +929,7 @@ sit_tree_view_column_update_button (SitTreeViewColumn *tree_column)
 
       if (priv->tree_view)
         g_object_get (sit_widget_get_settings (priv->tree_view),
-                      "gtk-alternative-sort-arrows", &alternative,
+                      "sit-alternative-sort-arrows", &alternative,
                       NULL);
       else
         alternative = FALSE;
@@ -1213,7 +1213,7 @@ static void
 sit_tree_view_column_add_editable_callback (SitCellArea       *area,
                                             SitCellRenderer   *renderer,
                                             SitCellEditable   *edit_widget,
-                                            GdkRectangle      *cell_area,
+                                            SitRectangle      *cell_area,
                                             const char        *path_string,
                                             gpointer           user_data)
 {
@@ -1365,8 +1365,8 @@ _sit_tree_view_column_get_edited_cell (SitTreeViewColumn *column)
 
 SitCellRenderer *
 _sit_tree_view_column_get_cell_at_pos (SitTreeViewColumn *column,
-                                       GdkRectangle      *cell_area,
-                                       GdkRectangle      *background_area,
+                                       SitRectangle      *cell_area,
+                                       SitRectangle      *background_area,
                                        int                x,
                                        int                y)
 {
@@ -1410,13 +1410,13 @@ _sit_tree_view_column_get_cell_at_pos (SitTreeViewColumn *column,
 
 gboolean
 _sit_tree_view_column_is_blank_at_pos (SitTreeViewColumn *column,
-                                       GdkRectangle      *cell_area,
-                                       GdkRectangle      *background_area,
+                                       SitRectangle      *cell_area,
+                                       SitRectangle      *background_area,
                                        int                x,
                                        int                y)
 {
   SitCellRenderer *match;
-  GdkRectangle cell_alloc, aligned_area, inner_area;
+  SitRectangle cell_alloc, aligned_area, inner_area;
   SitTreeViewColumnPrivate *priv = column->priv;
 
   match = _sit_tree_view_column_get_cell_at_pos (column,
@@ -2071,7 +2071,7 @@ _sit_tree_view_column_allocate (SitTreeViewColumn *tree_column,
  * “fixed-width” property is not clamped.  If the column sizing is
  * %SIT_TREE_VIEW_COLUMN_GROW_ONLY or %SIT_TREE_VIEW_COLUMN_AUTOSIZE, setting
  * a fixed width overrides the automatically calculated width.  Note that
- * @fixed_width is only a hint to GTK; the width actually allocated to the
+ * @fixed_width is only a hint to SIT; the width actually allocated to the
  * column may be greater or less than requested.
  *
  * Along with “expand”, the “fixed-width” property changes when the column is
@@ -2865,8 +2865,8 @@ sit_tree_view_column_cell_get_size (SitTreeViewColumn  *tree_column,
 void
 sit_tree_view_column_cell_snapshot (SitTreeViewColumn  *tree_column,
 				    SitSnapshot        *snapshot,
-				    const GdkRectangle *background_area,
-				    const GdkRectangle *cell_area,
+				    const SitRectangle *background_area,
+				    const SitRectangle *cell_area,
 				    guint               flags,
                                     gboolean            draw_focus)
 {
@@ -2887,8 +2887,8 @@ sit_tree_view_column_cell_snapshot (SitTreeViewColumn  *tree_column,
 
 gboolean
 _sit_tree_view_column_cell_event (SitTreeViewColumn  *tree_column,
-				  GdkEvent           *event,
-				  const GdkRectangle *cell_area,
+				  SitEvent           *event,
+				  const SitRectangle *cell_area,
 				  guint               flags)
 {
   SitTreeViewColumnPrivate *priv;
@@ -3020,8 +3020,8 @@ sit_tree_view_column_cell_get_position (SitTreeViewColumn *tree_column,
 					int               *width)
 {
   SitTreeViewColumnPrivate *priv;
-  GdkRectangle cell_area;
-  GdkRectangle allocation;
+  SitRectangle cell_area;
+  SitRectangle allocation;
 
   g_return_val_if_fail (SIT_IS_TREE_VIEW_COLUMN (tree_column), FALSE);
   g_return_val_if_fail (SIT_IS_CELL_RENDERER (cell_renderer), FALSE);

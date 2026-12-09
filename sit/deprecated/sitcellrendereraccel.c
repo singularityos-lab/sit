@@ -63,15 +63,15 @@ static void sit_cell_renderer_accel_get_preferred_width
                                                   int             *natural_size);
 static SitCellEditable *
            sit_cell_renderer_accel_start_editing (SitCellRenderer      *cell,
-                                                  GdkEvent             *event,
+                                                  SitEvent             *event,
                                                   SitWidget            *widget,
                                                   const char           *path,
-                                                  const GdkRectangle   *background_area,
-                                                  const GdkRectangle   *cell_area,
+                                                  const SitRectangle   *background_area,
+                                                  const SitRectangle   *cell_area,
                                                   SitCellRendererState  flags);
 static char *convert_keysym_state_to_string     (SitCellRendererAccel *accel,
                                                   guint                 keysym,
-                                                  GdkModifierType       mask,
+                                                  SitModifierType       mask,
                                                   guint                 keycode);
 static SitWidget *sit_cell_editable_widget_new (SitCellRenderer          *cell,
                                                    SitCellRendererAccelMode  mode,
@@ -107,7 +107,7 @@ struct _SitCellRendererAccelClass
   void (* accel_edited)  (SitCellRendererAccel *accel,
                           const char           *path_string,
                           guint                 accel_key,
-                          GdkModifierType       accel_mods,
+                          SitModifierType       accel_mods,
                           guint                 hardware_keycode);
 
   void (* accel_cleared) (SitCellRendererAccel *accel,
@@ -126,7 +126,7 @@ struct _SitCellRendererAccelPrivate
   SitWidget *sizing_label;
 
   SitCellRendererAccelMode accel_mode;
-  GdkModifierType accel_mods;
+  SitModifierType accel_mods;
   guint accel_key;
   guint keycode;
 };
@@ -190,8 +190,8 @@ sit_cell_renderer_accel_class_init (SitCellRendererAccelClass *cell_accel_class)
   g_object_class_install_property (object_class,
                                    PROP_ACCEL_MODS,
                                    g_param_spec_flags ("accel-mods", NULL, NULL,
-                                                       GDK_TYPE_MODIFIER_TYPE,
-                                                       GDK_NO_MODIFIER_MASK,
+                                                       SIT_TYPE_MODIFIER_TYPE,
+                                                       SIT_NO_MODIFIER_MASK,
                                                        SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
   /**
@@ -212,16 +212,16 @@ sit_cell_renderer_accel_class_init (SitCellRendererAccelClass *cell_accel_class)
   /**
    * SitCellRendererAccel:accel-mode:
    *
-   * Determines if the edited accelerators are GTK accelerators. If
+   * Determines if the edited accelerators are SIT accelerators. If
    * they are, consumed modifiers are suppressed, only accelerators
-   * accepted by GTK are allowed, and the accelerators are rendered
+   * accepted by SIT are allowed, and the accelerators are rendered
    * in the same way as they are in menus.
    */
   g_object_class_install_property (object_class,
                                    PROP_ACCEL_MODE,
                                    g_param_spec_enum ("accel-mode", NULL, NULL,
                                                       SIT_TYPE_CELL_RENDERER_ACCEL_MODE,
-                                                      SIT_CELL_RENDERER_ACCEL_MODE_GTK,
+                                                      SIT_CELL_RENDERER_ACCEL_MODE_SIT,
                                                       SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY));
 
   /**
@@ -243,7 +243,7 @@ sit_cell_renderer_accel_class_init (SitCellRendererAccelClass *cell_accel_class)
                                         G_TYPE_NONE, 4,
                                         G_TYPE_STRING,
                                         G_TYPE_UINT,
-                                        GDK_TYPE_MODIFIER_TYPE,
+                                        SIT_TYPE_MODIFIER_TYPE,
                                         G_TYPE_UINT);
 
   /**
@@ -282,7 +282,7 @@ sit_cell_renderer_accel_new (void)
 static char *
 convert_keysym_state_to_string (SitCellRendererAccel *accel,
                                 guint                 keysym,
-                                GdkModifierType       mask,
+                                SitModifierType       mask,
                                 guint                 keycode)
 {
   SitCellRendererAccelPrivate *priv = sit_cell_renderer_accel_get_instance_private (accel);
@@ -294,7 +294,7 @@ convert_keysym_state_to_string (SitCellRendererAccel *accel,
     return g_strdup (C_("Accelerator", "Disabled"));
   else
     {
-      if (priv->accel_mode == SIT_CELL_RENDERER_ACCEL_MODE_GTK)
+      if (priv->accel_mode == SIT_CELL_RENDERER_ACCEL_MODE_SIT)
         {
           if (!sit_accelerator_valid (keysym, mask))
             /* This label is displayed in a treeview cell displaying
@@ -451,11 +451,11 @@ sit_cell_renderer_accel_get_preferred_width (SitCellRenderer *cell,
 
 static SitCellEditable *
 sit_cell_renderer_accel_start_editing (SitCellRenderer      *cell,
-                                       GdkEvent             *event,
+                                       SitEvent             *event,
                                        SitWidget            *widget,
                                        const char           *path,
-                                       const GdkRectangle   *background_area,
-                                       const GdkRectangle   *cell_area,
+                                       const SitRectangle   *background_area,
+                                       const SitRectangle   *cell_area,
                                        SitCellRendererState  flags)
 {
   SitCellRendererText *celltext = SIT_CELL_RENDERER_TEXT (cell);
@@ -504,7 +504,7 @@ G_DEFINE_TYPE_WITH_CODE (SitCellEditableWidget, sit_cell_editable_widget, SIT_TY
 
 static void
 sit_cell_editable_widget_start_editing (SitCellEditable *cell_editable,
-                                        GdkEvent        *event)
+                                        SitEvent        *event)
 {
   /* do nothing, because we are pointless */
 }
@@ -517,7 +517,7 @@ sit_cell_editable_widget_cell_editable_init (SitCellEditableIface *iface)
 
 static gboolean
 key_controller_modifiers (SitEventControllerKey *key,
-                          GdkModifierType        state,
+                          SitModifierType        state,
                           SitWidget             *widget)
 {
   /* Ignore modifiers */
@@ -528,35 +528,35 @@ static gboolean
 key_controller_key_pressed (SitEventControllerKey *key,
                             guint                  keyval,
                             guint                  keycode,
-                            GdkModifierType        state,
+                            SitModifierType        state,
                             SitWidget             *widget)
 {
   SitCellEditableWidget *box = (SitCellEditableWidget*)widget;
   gboolean edited = FALSE;
   gboolean cleared = FALSE;
-  GdkModifierType accel_mods = 0;
+  SitModifierType accel_mods = 0;
   guint accel_key;
-  GdkEvent *event;
+  SitEvent *event;
 
   event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (key));
-  if (!gdk_key_event_get_match (event, &accel_key, &accel_mods))
+  if (!sit_key_event_get_match (event, &accel_key, &accel_mods))
     return FALSE;
 
   if (accel_mods == 0)
     {
       switch (keyval)
 	{
-	case GDK_KEY_BackSpace:
+	case SIT_KEY_BackSpace:
 	  cleared = TRUE;
           G_GNUC_FALLTHROUGH;
-	case GDK_KEY_Escape:
+	case SIT_KEY_Escape:
 	  goto out;
 	default:
 	  break;
 	}
     }
 
-  if (box->accel_mode == SIT_CELL_RENDERER_ACCEL_MODE_GTK &&
+  if (box->accel_mode == SIT_CELL_RENDERER_ACCEL_MODE_SIT &&
       !sit_accelerator_valid (accel_key, accel_mods))
     {
       sit_widget_error_bell (widget);
@@ -677,7 +677,7 @@ sit_cell_editable_widget_class_init (SitCellEditableWidgetClass *class)
   g_object_class_install_property (object_class, PROP_MODE,
       g_param_spec_enum ("accel-mode", NULL, NULL,
                          SIT_TYPE_CELL_RENDERER_ACCEL_MODE,
-                         SIT_CELL_RENDERER_ACCEL_MODE_GTK,
+                         SIT_CELL_RENDERER_ACCEL_MODE_SIT,
                          SIT_PARAM_READWRITE));
 
   g_object_class_install_property (object_class, PROP_PATH,

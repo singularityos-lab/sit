@@ -52,8 +52,8 @@
  * can also activate these actions, if they implement the
  * [iface@Sit.Actionable] interface.
  *
- * The settings [property@Sit.Settings:gtk-shell-shows-app-menu] and
- * [property@Sit.Settings:gtk-shell-shows-menubar] tell GTK whether the
+ * The settings [property@Sit.Settings:sit-shell-shows-app-menu] and
+ * [property@Sit.Settings:sit-shell-shows-menubar] tell SIT whether the
  * desktop environment is showing the application menu and menubar
  * models outside the application as part of the desktop shell.
  * For instance, on OS X, both menus will be displayed remotely;
@@ -77,7 +77,7 @@
  * with a menu bar defined on the [class@Sit.Application]:
  *
  * ```c
- * SitApplication *app = sit_application_new ("org.gtk.test", 0);
+ * SitApplication *app = sit_application_new ("org.sinty.sit.test", 0);
  *
  * SitBuilder *builder = sit_builder_new_from_string (
  *     "<interface>"
@@ -247,7 +247,7 @@ sit_application_window_update_shell_shows_menubar (SitApplicationWindow *window,
   SitApplicationWindowPrivate *priv = sit_application_window_get_instance_private (window);
   gboolean shown_by_shell;
 
-  g_object_get (settings, "gtk-shell-shows-menubar", &shown_by_shell, NULL);
+  g_object_get (settings, "sit-shell-shows-menubar", &shown_by_shell, NULL);
 
   if (shown_by_shell)
     {
@@ -509,7 +509,7 @@ sit_application_window_real_realize (SitWidget *widget)
 
   settings = sit_widget_get_settings (widget);
 
-  g_signal_connect (settings, "notify::gtk-shell-shows-menubar",
+  g_signal_connect (settings, "notify::sit-shell-shows-menubar",
                     G_CALLBACK (sit_application_window_shell_shows_menubar_changed), window);
 
   SIT_WIDGET_CLASS (sit_application_window_parent_class)->realize (widget);
@@ -822,7 +822,7 @@ show_help_overlay (GSimpleAction *action,
  *
  * The window takes responsibility for destroying the help overlay.
  *
- * Deprecated: 4.18: `SitShortcutsWindow` will be removed in GTK 5
+ * Deprecated: 4.18: `SitShortcutsWindow` will be removed in SIT 5
  */
 void
 sit_application_window_set_help_overlay (SitApplicationWindow *window,
@@ -867,7 +867,7 @@ sit_application_window_set_help_overlay (SitApplicationWindow *window,
  * Returns: (transfer none) (nullable): the help overlay associated
  *   with the window
  *
- * Deprecated: 4.18: `SitShortcutsWindow` will be removed in GTK 5
+ * Deprecated: 4.18: `SitShortcutsWindow` will be removed in SIT 5
  */
 SitShortcutsWindow *
 sit_application_window_get_help_overlay (SitApplicationWindow *window)

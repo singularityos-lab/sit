@@ -38,29 +38,29 @@ G_BEGIN_DECLS
 typedef struct _SitShortcutController SitShortcutController;
 typedef struct _SitShortcutControllerClass SitShortcutControllerClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_shortcut_controller_get_type                (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *    sit_shortcut_controller_new                     (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *    sit_shortcut_controller_new_for_model           (GListModel             *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_controller_set_mnemonics_modifiers (SitShortcutController  *self,
-                                                                         GdkModifierType         modifiers);
-GDK_AVAILABLE_IN_ALL
-GdkModifierType         sit_shortcut_controller_get_mnemonics_modifiers (SitShortcutController  *self);
-GDK_AVAILABLE_IN_ALL
+                                                                         SitModifierType         modifiers);
+SIT_AVAILABLE_IN_ALL
+SitModifierType         sit_shortcut_controller_get_mnemonics_modifiers (SitShortcutController  *self);
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_controller_set_scope               (SitShortcutController  *self,
                                                                          SitShortcutScope        scope);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutScope        sit_shortcut_controller_get_scope               (SitShortcutController  *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_controller_add_shortcut            (SitShortcutController  *self,
                                                                          SitShortcut            *shortcut);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_controller_remove_shortcut         (SitShortcutController  *self,
                                                                          SitShortcut            *shortcut);
 

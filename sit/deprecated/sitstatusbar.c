@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -54,7 +54,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * used to simply output a message when the status changes, (when an upload
  * is complete in an FTP client, for example).
  *
- * Status bars in GTK maintain a stack of messages. The message at
+ * Status bars in SIT maintain a stack of messages. The message at
  * the top of the each bar’s stack is the one that will currently be displayed.
  *
  * Any messages added to a statusbar’s stack must specify a context id that
@@ -81,7 +81,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *
  * `SitStatusbar` has a single CSS node with name `statusbar`.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 
 typedef struct _SitStatusbarMsg SitStatusbarMsg;
@@ -173,7 +173,7 @@ sit_statusbar_class_init (SitStatusbarClass *class)
    *
    * Emitted whenever a new message gets pushed onto a statusbar's stack.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   statusbar_signals[SIGNAL_TEXT_PUSHED] =
     g_signal_new (I_("text-pushed"),
@@ -194,7 +194,7 @@ sit_statusbar_class_init (SitStatusbarClass *class)
    *
    * Emitted whenever a new message is popped off a statusbar's stack.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   statusbar_signals[SIGNAL_TEXT_POPPED] =
     g_signal_new (I_("text-popped"),
@@ -209,7 +209,7 @@ sit_statusbar_class_init (SitStatusbarClass *class)
 
   /* Bind class to template
    */
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitstatusbar.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitstatusbar.ui");
   sit_widget_class_bind_template_child_internal (widget_class, SitStatusbar, message_area);
   sit_widget_class_bind_template_child (widget_class, SitStatusbar, label);
 
@@ -235,7 +235,7 @@ sit_statusbar_init (SitStatusbar *statusbar)
  *
  * Returns: the new `SitStatusbar`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget*
 sit_statusbar_new (void)
@@ -269,7 +269,7 @@ sit_statusbar_update (SitStatusbar *statusbar,
  *
  * Returns: an integer id
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 guint
 sit_statusbar_get_context_id (SitStatusbar *statusbar,
@@ -282,7 +282,7 @@ sit_statusbar_get_context_id (SitStatusbar *statusbar,
   g_return_val_if_fail (context_description != NULL, 0);
 
   /* we need to preserve namespaces on object data */
-  string = g_strconcat ("gtk-status-bar-context:", context_description, NULL);
+  string = g_strconcat ("sit-status-bar-context:", context_description, NULL);
 
   id = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (statusbar), string));
   if (id == 0)
@@ -331,7 +331,7 @@ sit_statusbar_msg_free (SitStatusbarMsg *msg)
  * Returns: a message id that can be used with
  *   [method@Sit.Statusbar.remove].
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 guint
 sit_statusbar_push (SitStatusbar *statusbar,
@@ -367,7 +367,7 @@ sit_statusbar_push (SitStatusbar *statusbar,
  * if the message at the top of the stack has a different
  * context id.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_statusbar_pop (SitStatusbar *statusbar,
@@ -413,7 +413,7 @@ sit_statusbar_pop (SitStatusbar *statusbar,
  * Forces the removal of a message from a statusbar’s stack.
  * The exact @context_id and @message_id must be specified.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_statusbar_remove (SitStatusbar *statusbar,
@@ -463,7 +463,7 @@ sit_statusbar_remove (SitStatusbar *statusbar,
  * Forces the removal of all messages from a statusbar's
  * stack with the exact @context_id.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_statusbar_remove_all (SitStatusbar *statusbar,
@@ -521,7 +521,7 @@ sit_statusbar_remove_all (SitStatusbar *statusbar,
  *
  * Returns: (transfer none): the contents of the statusbar
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 const char *
 sit_statusbar_get_message (SitStatusbar *statusbar)

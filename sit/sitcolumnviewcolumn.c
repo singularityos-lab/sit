@@ -339,7 +339,7 @@ sit_column_view_column_class_init (SitColumnViewColumnClass *klass)
    *
    * An ID for the column.
    *
-   * GTK is not currently using the ID for anything, but
+   * SIT is not currently using the ID for anything, but
    * it can be used by applications when saving column view
    * configurations.
    *
@@ -1067,7 +1067,7 @@ sit_column_view_column_get_header_allocation (SitColumnViewColumn *self,
  *
  * Sets the id of this column.
  *
- * GTK makes no use of this, but applications can use it when
+ * SIT makes no use of this, but applications can use it when
  * storing column view configuration.
  *
  * It is up to callers to ensure uniqueness of IDs.

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2001.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -32,10 +32,10 @@ G_BEGIN_DECLS
  * SitTextView and SitEntry
  */
 
-GdkPaintable *    sit_text_util_create_drag_icon  (SitWidget     *widget,
+SitPaintable *    sit_text_util_create_drag_icon  (SitWidget     *widget,
                                                    char          *text,
                                                    gssize         len);
-GdkPaintable *    sit_text_util_create_rich_drag_icon (SitWidget     *widget,
+SitPaintable *    sit_text_util_create_rich_drag_icon (SitWidget     *widget,
                                                    SitTextBuffer *buffer,
                                                    SitTextIter   *start,
                                                    SitTextIter   *end);

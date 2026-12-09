@@ -57,18 +57,18 @@ typedef enum {
   SIT_SHORTCUT_ACTION_EXCLUSIVE = 1 << 0
 } SitShortcutActionFlags;
 
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitShortcutAction, sit_shortcut_action, SIT, SHORTCUT_ACTION, GObject)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitShortcutAction, sit_shortcut_action, SIT, SHORTCUT_ACTION, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *                  sit_shortcut_action_to_string           (SitShortcutAction      *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_shortcut_action_parse_string        (const char *            string);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_action_print               (SitShortcutAction      *self,
                                                                  GString                *string);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_shortcut_action_activate            (SitShortcutAction      *self,
                                                                  SitShortcutActionFlags  flags,
                                                                  SitWidget              *widget,
@@ -81,10 +81,10 @@ gboolean                sit_shortcut_action_activate            (SitShortcutActi
  *
  * Does nothing.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitNothingAction, sit_nothing_action, SIT, NOTHING_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitNothingAction, sit_nothing_action, SIT, NOTHING_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_nothing_action_get                  (void);
 
 #define SIT_TYPE_CALLBACK_ACTION (sit_callback_action_get_type())
@@ -94,10 +94,10 @@ SitShortcutAction *     sit_nothing_action_get                  (void);
  *
  * Invokes a callback.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitCallbackAction, sit_callback_action, SIT, CALLBACK_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitCallbackAction, sit_callback_action, SIT, CALLBACK_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_callback_action_new                 (SitShortcutFunc         callback,
                                                                  gpointer                data,
                                                                  GDestroyNotify          destroy);
@@ -111,10 +111,10 @@ SitShortcutAction *     sit_callback_action_new                 (SitShortcutFunc
  *
  * This means that [method@Sit.Widget.mnemonic_activate] is called.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitMnemonicAction, sit_mnemonic_action, SIT, MNEMONIC_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitMnemonicAction, sit_mnemonic_action, SIT, MNEMONIC_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_mnemonic_action_get                 (void);
 
 #define SIT_TYPE_ACTIVATE_ACTION (sit_activate_action_get_type())
@@ -126,10 +126,10 @@ SitShortcutAction *     sit_mnemonic_action_get                 (void);
  *
  * Widgets are activated by calling [method@Sit.Widget.activate].
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitActivateAction, sit_activate_action, SIT, ACTIVATE_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitActivateAction, sit_activate_action, SIT, ACTIVATE_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_activate_action_get                 (void);
 
 #define SIT_TYPE_SIGNAL_ACTION (sit_signal_action_get_type())
@@ -142,12 +142,12 @@ SitShortcutAction *     sit_activate_action_get                 (void);
  * Signals that are used in this way are referred to as keybinding signals,
  * and they are expected to be defined with the `G_SIGNAL_ACTION` flag.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitSignalAction, sit_signal_action, SIT, SIGNAL_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitSignalAction, sit_signal_action, SIT, SIGNAL_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_signal_action_new                   (const char      *signal_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_signal_action_get_signal_name       (SitSignalAction *self);
 
 #define SIT_TYPE_NAMED_ACTION (sit_named_action_get_type())
@@ -161,12 +161,12 @@ const char *            sit_signal_action_get_signal_name       (SitSignalAction
  * [method@Sit.Widget.insert_action_group] for ways
  * to associate named actions with widgets.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitNamedAction, sit_named_action, SIT, NAMED_ACTION, SitShortcutAction)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitNamedAction, sit_named_action, SIT, NAMED_ACTION, SitShortcutAction)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutAction *     sit_named_action_new                    (const char     *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_named_action_get_action_name        (SitNamedAction *self);
 
 G_END_DECLS

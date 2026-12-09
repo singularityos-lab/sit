@@ -20,96 +20,17 @@
 
 #include "config.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 #include "sitshow.h"
 #include "sitwindowprivate.h"
 #include "sitalertdialog.h"
 #include <glib/gi18n-lib.h>
 
-#ifdef G_OS_WIN32
-#include "sitshowwin32.h"
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-#include "sitnative.h"
-
-#include "android/gdkandroidinit-private.h"
-#include "android/gdkandroidutils-private.h"
-#include "android/gdkandroidtoplevel-private.h"
-#endif // GDK_WINDOWING_ANDROID
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-#if defined (G_OS_WIN32)
-static void
-show_win32_done (GObject      *source,
-                 GAsyncResult *result,
-                 gpointer      user_data)
-{
-  GTask *task = user_data;
-  GError *error = NULL;
-
-  if (sit_show_uri_win32_finish (SIT_WINDOW (source), result, &error))
-    g_task_return_boolean (task, TRUE);
-  else
-     g_task_return_error (task, error);
-
-  g_object_unref (task);
-}
-
-#elif defined (GDK_WINDOWING_ANDROID)
-static gboolean
-sit_show_uri_android (const gchar         *uri,
-                      GdkAndroidToplevel  *toplevel,
-                      GError             **error)
-{
-  JNIEnv *env = gdk_android_get_env ();
-
-  (*env)->PushLocalFrame (env, 8);
-
-  jobject juri = (*env)->CallStaticObjectMethod (env, gdk_android_get_java_cache ()->a_uri.klass,
-                                                 gdk_android_get_java_cache ()->a_uri.parse,
-                                                 gdk_android_utf8_to_java (uri));
-  if (gdk_android_check_exception (error))
-    {
-      (*env)->PopLocalFrame (env, NULL);
-      return FALSE;
-    }
-
-  jobject intent = (*env)->NewObject (env, gdk_android_get_java_cache ()->a_intent.klass,
-                                      gdk_android_get_java_cache ()->a_intent.constructor_action,
-                                      gdk_android_get_java_cache ()->a_intent.action_view);
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.set_data_norm,
-                            juri);
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.add_flags,
-                            gdk_android_get_java_cache ()->a_intent.flag_grant_read_perm);
-
-  jobject bundle = (*env)->NewObject (env, gdk_android_get_java_cache ()->a_bundle.klass,
-                                      gdk_android_get_java_cache ()->a_bundle.constructor);
-  (*env)->CallVoidMethod (env, bundle,
-                          gdk_android_get_java_cache ()->a_bundle.put_binder,
-                          gdk_android_get_java_cache ()->a_intent.extra_customtabs_session,
-                          NULL);
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.put_extras_from_bundle,
-                            bundle);
-
-  // TODO: there should probably be a mechanism for defining an accent color, as this right now uses
-  //       gdk_android_toplevel_get_bars_color which returns the default GTK light/dark background color,
-  //       but that wouldn't typically be seen as "accent".
-  (*env)->CallObjectMethod (env, intent,
-                            gdk_android_get_java_cache ()->a_intent.put_extra_int,
-                            gdk_android_get_java_cache ()->a_intent.extra_customtabs_toolbar_color,
-                            gdk_android_utils_color_to_android (gdk_android_toplevel_get_bars_color (toplevel)));
-
-  gboolean launched = gdk_android_toplevel_launch_activity (toplevel, intent, error);
-  (*env)->PopLocalFrame (env, NULL);
-  return launched;
-}
-#else
 typedef struct {
   SitWindow *parent;
   char *handle;
@@ -167,13 +88,12 @@ window_handle_exported (SitWindow  *window,
                                            data);
 }
 
-#endif
 
 /**
  * sit_show_uri_full:
  * @parent: (nullable): parent window
  * @uri: the uri to show
- * @timestamp: timestamp from the event that triggered this call, or %GDK_CURRENT_TIME
+ * @timestamp: timestamp from the event that triggered this call, or %SIT_CURRENT_TIME
  * @cancellable: (nullable): a `GCancellable` to cancel the launch
  * @callback: (scope async) (closure user_data): a callback to call when the action is complete
  * @user_data: data to pass to @callback
@@ -197,34 +117,9 @@ sit_show_uri_full (SitWindow           *parent,
                    GAsyncReadyCallback  callback,
                    gpointer             user_data)
 {
-#if defined (G_OS_WIN32)
-  GTask *task;
-
-  g_return_if_fail (parent == NULL || SIT_IS_WINDOW (parent));
-  g_return_if_fail (uri != NULL);
-
-  task = g_task_new (parent, cancellable, callback, user_data);
-  g_task_set_source_tag (task, sit_show_uri_full);
-  sit_show_uri_win32 (parent, uri, FALSE, cancellable, show_win32_done, task);
-
-#elif defined (GDK_WINDOWING_ANDROID)
-  g_return_if_fail (parent == NULL || SIT_IS_WINDOW (parent));
-  g_return_if_fail (uri != NULL);
-
-  GTask *task = g_task_new (parent, cancellable, callback, user_data);
-  g_task_set_source_tag (task, sit_show_uri_full);
-
-  GdkAndroidToplevel* toplevel = GDK_ANDROID_TOPLEVEL (sit_native_get_surface (SIT_NATIVE (parent)));
-  GError *err = NULL;
-  if (sit_show_uri_android (uri, toplevel, &err))
-    g_task_return_boolean (task, TRUE);
-  else
-    g_task_return_error (task, err);
-  g_object_unref (task);
-#else
   SitShowUriData *data;
-  GdkAppLaunchContext *context;
-  GdkDisplay *display;
+  SitAppLaunchContext *context;
+  SitDisplay *display;
 
   g_return_if_fail (parent == NULL || SIT_IS_WINDOW (parent));
   g_return_if_fail (uri != NULL);
@@ -232,10 +127,10 @@ sit_show_uri_full (SitWindow           *parent,
   if (parent)
     display = sit_widget_get_display (SIT_WIDGET (parent));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  context = gdk_display_get_app_launch_context (display);
-  gdk_app_launch_context_set_timestamp (context, timestamp);
+  context = sit_display_get_app_launch_context (display);
+  sit_app_launch_context_set_timestamp (context, timestamp);
 
   data = g_new0 (SitShowUriData, 1);
   data->parent = parent ? g_object_ref (parent) : NULL;
@@ -246,7 +141,6 @@ sit_show_uri_full (SitWindow           *parent,
 
   if (!parent || !sit_window_export_handle (parent, window_handle_exported, data))
     window_handle_exported (parent, NULL, data);
-#endif
 }
 
 /**
@@ -301,7 +195,7 @@ show_uri_done (GObject      *object,
  * sit_show_uri:
  * @parent: (nullable): parent window
  * @uri: the uri to show
- * @timestamp: timestamp from the event that triggered this call, or %GDK_CURRENT_TIME
+ * @timestamp: timestamp from the event that triggered this call, or %SIT_CURRENT_TIME
  *
  * This function launches the default application for showing
  * a given uri, or shows an error dialog if that fails.

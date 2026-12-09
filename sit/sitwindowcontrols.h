@@ -28,34 +28,34 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_WINDOW_CONTROLS (sit_window_controls_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitWindowControls, sit_window_controls, SIT, WINDOW_CONTROLS, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *  sit_window_controls_new                   (SitPackType        side);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPackType  sit_window_controls_get_side              (SitWindowControls *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_window_controls_set_side              (SitWindowControls *self,
                                                         SitPackType        side);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_window_controls_get_decoration_layout (SitWindowControls *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_window_controls_set_decoration_layout (SitWindowControls *self,
                                                         const char        *layout);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 gboolean     sit_window_controls_get_use_native_controls (SitWindowControls *self);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void         sit_window_controls_set_use_native_controls (SitWindowControls *self,
                                                           gboolean           setting);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_window_controls_get_empty             (SitWindowControls *self);
 
 G_END_DECLS

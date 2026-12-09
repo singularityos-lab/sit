@@ -170,15 +170,15 @@ icon_editor_window_set_invert_colors (IconEditorWindow *self,
     {
       SitInterfaceColorScheme color_scheme;
 
-      g_object_get (settings, "gtk-interface-color-scheme", &color_scheme, NULL);
+      g_object_get (settings, "sit-interface-color-scheme", &color_scheme, NULL);
       if (color_scheme == SIT_INTERFACE_COLOR_SCHEME_DARK)
         color_scheme = SIT_INTERFACE_COLOR_SCHEME_LIGHT;
       else
         color_scheme = SIT_INTERFACE_COLOR_SCHEME_DARK;
-      g_object_set (settings, "gtk-interface-color-scheme", color_scheme, NULL);
+      g_object_set (settings, "sit-interface-color-scheme", color_scheme, NULL);
     }
   else
-    sit_settings_reset_property (settings, "gtk-interface-color-scheme");
+    sit_settings_reset_property (settings, "sit-interface-color-scheme");
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_INVERT_COLORS]);
 }
@@ -189,7 +189,7 @@ update_icon_paintable_style (IconEditorWindow *self,
 {
   char *css;
 
-  css = g_strdup_printf ("image.icon-paintable-preview { -gtk-icon-weight: %f; }", weight);
+  css = g_strdup_printf ("image.icon-paintable-preview { -sit-icon-weight: %f; }", weight);
 
   if (!self->paintable_style)
     {
@@ -427,22 +427,22 @@ set_random_icons (IconEditorWindow *self)
         r = g_random_int_range (0, (uint32_t) G_N_ELEMENTS (names));
       } while (sit_bitset_contains (used, r));
 
-      path = g_strconcat ("/org/gtk/libgtk/icons/", names[r], ".svg", NULL);
+      path = g_strconcat ("/org/sinty/sit/icons/", names[r], ".svg", NULL);
       paintable = sit_svg_new_from_resource (path);
       sit_svg_set_state (paintable, 0);
       sit_svg_play (paintable);
       g_object_bind_property (self, "weight",
                               paintable, "weight",
                               G_BINDING_SYNC_CREATE);
-      sit_image_set_from_paintable (self->images[i], GDK_PAINTABLE (paintable));
+      sit_image_set_from_paintable (self->images[i], SIT_PAINTABLE (paintable));
       sit_widget_set_tooltip_text (SIT_WIDGET (self->images[i]), names[r]);
       sit_bitset_add (used, r);
     }
 
-  sit_image_set_from_paintable (self->images[g_random_int_range (0, 3)], GDK_PAINTABLE (self->paintable));
-  sit_image_set_from_paintable (self->images[g_random_int_range (4, 7)], GDK_PAINTABLE (self->paintable));
-  sit_image_set_from_paintable (self->images[g_random_int_range (8, 15)], GDK_PAINTABLE (self->paintable));
-  sit_image_set_from_paintable (self->images[g_random_int_range (16, 23)], GDK_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (0, 3)], SIT_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (4, 7)], SIT_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (8, 15)], SIT_PAINTABLE (self->paintable));
+  sit_image_set_from_paintable (self->images[g_random_int_range (16, 23)], SIT_PAINTABLE (self->paintable));
 }
 
 static void
@@ -590,8 +590,8 @@ show_open_filechooser (IconEditorWindow *self)
   g_list_store_append (filters, filter);
   g_object_unref (filter);
   filter = sit_file_filter_new ();
-  sit_file_filter_set_name (filter, "GTK icons");
-  sit_file_filter_add_mime_type (filter, "image/x-gtk-path-animation");
+  sit_file_filter_set_name (filter, "SIT icons");
+  sit_file_filter_add_mime_type (filter, "image/x-sit-path-animation");
   sit_file_filter_add_pattern (filter, "*.gpa");
   g_list_store_append (filters, filter);
   g_object_unref (filter);
@@ -983,7 +983,7 @@ open_example (GSimpleAction *action,
   g_autofree char *path = NULL;
   g_autoptr (PathPaintable) paintable = NULL;
 
-  path = g_strconcat ("/org/gtk/Shaper/",
+  path = g_strconcat ("/org/sinty/sit/Shaper/",
                       g_variant_get_string (parameter, NULL),
                       NULL);
 
@@ -1207,17 +1207,17 @@ icon_editor_window_realize (SitWidget *widget)
   g_autofree char *path = NULL;
   g_autoptr (GFile) file = NULL;
   g_autoptr (SitIconPaintable) logo = NULL;
-  GdkFrameClock *clock;
+  SitFrameClock *clock;
 
   SIT_WIDGET_CLASS (icon_editor_window_parent_class)->realize (widget);
 
-  path = g_strconcat ("resource:///org/gtk/Shaper/",
+  path = g_strconcat ("resource:///org/sinty/sit/Shaper/",
                       g_application_get_application_id (G_APPLICATION (app)),
                       ".svg",
                       NULL);
   file = g_file_new_for_uri (path);
   logo = sit_icon_paintable_new_for_file (file, 128, 1);
-  sit_image_set_from_paintable (self->empty_logo, GDK_PAINTABLE (logo));
+  sit_image_set_from_paintable (self->empty_logo, SIT_PAINTABLE (logo));
 
   clock = sit_widget_get_frame_clock (SIT_WIDGET (self));
   for (unsigned int i = 0; i < 6; i++)
@@ -1302,7 +1302,7 @@ icon_editor_window_class_init (IconEditorWindowClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/icon-editor-window.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/icon-editor-window.ui");
 
   sit_widget_class_bind_template_child (widget_class, IconEditorWindow, main_stack);
   sit_widget_class_bind_template_child (widget_class, IconEditorWindow, empty_logo);

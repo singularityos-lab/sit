@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -111,8 +111,8 @@ static void compute_dimensions                      (SitCellRenderer         *ce
 static void sit_cell_renderer_progress_snapshot     (SitCellRenderer         *cell,
 						     SitSnapshot             *snapshot,
 						     SitWidget               *widget,
-						     const GdkRectangle      *background_area,
-						     const GdkRectangle      *cell_area,
+						     const SitRectangle      *background_area,
+						     const SitRectangle      *cell_area,
 				                     SitCellRendererState    flags);
 
 
@@ -414,8 +414,8 @@ static void
 sit_cell_renderer_progress_snapshot (SitCellRenderer      *cell,
                                      SitSnapshot          *snapshot,
                                      SitWidget            *widget,
-                                     const GdkRectangle   *background_area,
-                                     const GdkRectangle   *cell_area,
+                                     const SitRectangle   *background_area,
+                                     const SitRectangle   *cell_area,
                                      SitCellRendererState  flags)
 {
   SitCellRendererProgress *cellprogress = SIT_CELL_RENDERER_PROGRESS (cell);
@@ -426,7 +426,7 @@ sit_cell_renderer_progress_snapshot (SitCellRenderer      *cell,
   PangoRectangle logical_rect;
   int x, y, w, h, x_pos, y_pos, bar_position, bar_size, start, full_size;
   int xpad, ypad;
-  GdkRectangle clip;
+  SitRectangle clip;
   gboolean is_rtl;
 
   context = sit_widget_get_style_context (widget);

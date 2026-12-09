@@ -125,22 +125,22 @@ sit_text_attributes_copy_values (SitTextAttributes *src,
     pango_font_description_free (dest->font);
 
   if (dest->pg_bg_rgba)
-    gdk_rgba_free (dest->pg_bg_rgba);
+    sit_rgba_free (dest->pg_bg_rgba);
  
   if (dest->appearance.fg_rgba)
-    gdk_rgba_free (dest->appearance.fg_rgba);
+    sit_rgba_free (dest->appearance.fg_rgba);
 
   if (dest->appearance.bg_rgba)
-    gdk_rgba_free (dest->appearance.bg_rgba);
+    sit_rgba_free (dest->appearance.bg_rgba);
 
   if (dest->appearance.underline_rgba)
-    gdk_rgba_free (dest->appearance.underline_rgba);
+    sit_rgba_free (dest->appearance.underline_rgba);
 
   if (dest->appearance.overline_rgba)
-    gdk_rgba_free (dest->appearance.overline_rgba);
+    sit_rgba_free (dest->appearance.overline_rgba);
 
   if (dest->appearance.strikethrough_rgba)
-    gdk_rgba_free (dest->appearance.strikethrough_rgba);
+    sit_rgba_free (dest->appearance.strikethrough_rgba);
 
   if (dest->font_features)
     g_free (dest->font_features);
@@ -159,22 +159,22 @@ sit_text_attributes_copy_values (SitTextAttributes *src,
     dest->font = pango_font_description_copy (src->font);
 
   if (src->pg_bg_rgba)
-    dest->pg_bg_rgba = gdk_rgba_copy (src->pg_bg_rgba);
+    dest->pg_bg_rgba = sit_rgba_copy (src->pg_bg_rgba);
 
   if (src->appearance.fg_rgba)
-    dest->appearance.fg_rgba = gdk_rgba_copy (src->appearance.fg_rgba);
+    dest->appearance.fg_rgba = sit_rgba_copy (src->appearance.fg_rgba);
 
   if (src->appearance.bg_rgba)
-    dest->appearance.bg_rgba = gdk_rgba_copy (src->appearance.bg_rgba);
+    dest->appearance.bg_rgba = sit_rgba_copy (src->appearance.bg_rgba);
 
   if (src->appearance.underline_rgba)
-    dest->appearance.underline_rgba = gdk_rgba_copy (src->appearance.underline_rgba);
+    dest->appearance.underline_rgba = sit_rgba_copy (src->appearance.underline_rgba);
 
   if (src->appearance.overline_rgba)
-    dest->appearance.overline_rgba = gdk_rgba_copy (src->appearance.overline_rgba);
+    dest->appearance.overline_rgba = sit_rgba_copy (src->appearance.overline_rgba);
 
   if (src->appearance.strikethrough_rgba)
-    dest->appearance.strikethrough_rgba = gdk_rgba_copy (src->appearance.strikethrough_rgba);
+    dest->appearance.strikethrough_rgba = sit_rgba_copy (src->appearance.strikethrough_rgba);
 
   if (src->font_features)
     dest->font_features = g_strdup (src->font_features);
@@ -224,22 +224,22 @@ sit_text_attributes_unref (SitTextAttributes *values)
 	pango_font_description_free (values->font);
 
       if (values->pg_bg_rgba)
-	gdk_rgba_free (values->pg_bg_rgba);
+	sit_rgba_free (values->pg_bg_rgba);
 
       if (values->appearance.fg_rgba)
-	gdk_rgba_free (values->appearance.fg_rgba);
+	sit_rgba_free (values->appearance.fg_rgba);
 
       if (values->appearance.bg_rgba)
-	gdk_rgba_free (values->appearance.bg_rgba);
+	sit_rgba_free (values->appearance.bg_rgba);
 
       if (values->appearance.underline_rgba)
-	gdk_rgba_free (values->appearance.underline_rgba);
+	sit_rgba_free (values->appearance.underline_rgba);
 
       if (values->appearance.overline_rgba)
-	gdk_rgba_free (values->appearance.overline_rgba);
+	sit_rgba_free (values->appearance.overline_rgba);
 
       if (values->appearance.strikethrough_rgba)
-	gdk_rgba_free (values->appearance.strikethrough_rgba);
+	sit_rgba_free (values->appearance.strikethrough_rgba);
 
       if (values->font_features)
         g_free (values->font_features);
@@ -268,12 +268,12 @@ _sit_text_attributes_fill_from_tags (SitTextAttributes *dest,
         {
 	  if (dest->appearance.bg_rgba)
 	    {
-	      gdk_rgba_free (dest->appearance.bg_rgba);
+	      sit_rgba_free (dest->appearance.bg_rgba);
 	      dest->appearance.bg_rgba = NULL;
 	    }
 
 	  if (vals->appearance.bg_rgba)
-	    dest->appearance.bg_rgba = gdk_rgba_copy (vals->appearance.bg_rgba);
+	    dest->appearance.bg_rgba = sit_rgba_copy (vals->appearance.bg_rgba);
 
           dest->appearance.draw_bg = TRUE;
         }
@@ -282,60 +282,60 @@ _sit_text_attributes_fill_from_tags (SitTextAttributes *dest,
 	{
 	  if (dest->appearance.fg_rgba)
 	    {
-	      gdk_rgba_free (dest->appearance.fg_rgba);
+	      sit_rgba_free (dest->appearance.fg_rgba);
 	      dest->appearance.fg_rgba = NULL;
 	    }
 
 	  if (vals->appearance.fg_rgba)
-	    dest->appearance.fg_rgba = gdk_rgba_copy (vals->appearance.fg_rgba);
+	    dest->appearance.fg_rgba = sit_rgba_copy (vals->appearance.fg_rgba);
 	}
 
       if (tag->priv->underline_rgba_set)
         {
 	  if (dest->appearance.underline_rgba)
 	    {
-	      gdk_rgba_free (dest->appearance.underline_rgba);
+	      sit_rgba_free (dest->appearance.underline_rgba);
 	      dest->appearance.underline_rgba = NULL;
 	    }
 
 	  if (vals->appearance.underline_rgba)
-	    dest->appearance.underline_rgba = gdk_rgba_copy (vals->appearance.underline_rgba);
+	    dest->appearance.underline_rgba = sit_rgba_copy (vals->appearance.underline_rgba);
         }
 
       if (tag->priv->overline_rgba_set)
         {
 	  if (dest->appearance.overline_rgba)
 	    {
-	      gdk_rgba_free (dest->appearance.overline_rgba);
+	      sit_rgba_free (dest->appearance.overline_rgba);
 	      dest->appearance.overline_rgba = NULL;
 	    }
 
 	  if (vals->appearance.overline_rgba)
-	    dest->appearance.overline_rgba = gdk_rgba_copy (vals->appearance.overline_rgba);
+	    dest->appearance.overline_rgba = sit_rgba_copy (vals->appearance.overline_rgba);
         }
 
       if (tag->priv->strikethrough_rgba_set)
         {
 	  if (dest->appearance.strikethrough_rgba)
 	    {
-	      gdk_rgba_free (dest->appearance.strikethrough_rgba);
+	      sit_rgba_free (dest->appearance.strikethrough_rgba);
 	      dest->appearance.strikethrough_rgba = NULL;
 	    }
 
 	  if (vals->appearance.strikethrough_rgba)
-	    dest->appearance.strikethrough_rgba = gdk_rgba_copy (vals->appearance.strikethrough_rgba);
+	    dest->appearance.strikethrough_rgba = sit_rgba_copy (vals->appearance.strikethrough_rgba);
         }
 
       if (tag->priv->pg_bg_color_set)
         {
 	  if (dest->pg_bg_rgba)
 	    {
-	      gdk_rgba_free (dest->pg_bg_rgba);
+	      sit_rgba_free (dest->pg_bg_rgba);
 	      dest->pg_bg_rgba = NULL;
 	    }
 
 	  if (vals->pg_bg_rgba)
-	    dest->pg_bg_rgba = gdk_rgba_copy (vals->pg_bg_rgba);
+	    dest->pg_bg_rgba = sit_rgba_copy (vals->pg_bg_rgba);
         }
 
       if (vals->font)

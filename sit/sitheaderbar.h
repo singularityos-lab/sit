@@ -33,43 +33,43 @@ G_BEGIN_DECLS
 
 typedef struct _SitHeaderBar              SitHeaderBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_header_bar_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_header_bar_new               (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_set_title_widget  (SitHeaderBar *bar,
                                                SitWidget    *title_widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_header_bar_get_title_widget  (SitHeaderBar *bar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_pack_start        (SitHeaderBar *bar,
                                                SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_pack_end          (SitHeaderBar *bar,
                                                SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_remove            (SitHeaderBar *bar,
                                                SitWidget    *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_header_bar_get_show_title_buttons (SitHeaderBar *bar);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_set_show_title_buttons (SitHeaderBar *bar,
                                                     gboolean      setting);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_header_bar_set_decoration_layout (SitHeaderBar *bar,
                                                    const char   *layout);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_header_bar_get_decoration_layout (SitHeaderBar *bar);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 gboolean     sit_header_bar_get_use_native_controls (SitHeaderBar *bar);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void         sit_header_bar_set_use_native_controls (SitHeaderBar *bar,
                                                      gboolean      setting);
 

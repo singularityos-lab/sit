@@ -1,7 +1,7 @@
 Timsort implementation
 ======================
 
-This directory contains code modified for GTK, based on the timsort
+This directory contains code modified for SIT, based on the timsort
 implementation in python, and its Java adaptation by Joshua Bloch.
 
 See the source files for copyright and licensing information, and the

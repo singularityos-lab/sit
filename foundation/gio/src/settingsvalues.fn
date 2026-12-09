@@ -1,0 +1,24 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeSettingsSetDouble(
+    settings *void,
+    key *const u8,
+    value f64
+) i32 as g_settings_set_double
+
+// Writes a double key of a settings object and tells whether it was
+// writable.
+fn SettingsSetDouble(settings IsSettings, key String, value f64) bool {
+    const name = glib.NewCText(key)
+    // SAFETY: the settings object is live and the key is NUL-terminated.
+    unsafe {
+        const written = nativeSettingsSetDouble(
+            settings.Pointer(),
+            name.Pointer(),
+            value
+        )
+        return written != 0
+    }
+}

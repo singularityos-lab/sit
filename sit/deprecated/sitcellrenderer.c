@@ -21,7 +21,7 @@
 
 #include "sitmarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitstylecontext.h"
 #include "sittreeprivate.h"
 #include "sittypebuiltins.h"
@@ -87,7 +87,7 @@ static void sit_cell_renderer_set_property  (GObject              *object,
 					     const GValue         *value,
 					     GParamSpec           *pspec);
 static void set_cell_bg_color               (SitCellRenderer      *cell,
-					     GdkRGBA              *rgba);
+					     SitRGBA              *rgba);
 
 static SitSizeRequestMode sit_cell_renderer_real_get_request_mode(SitCellRenderer         *cell);
 static void sit_cell_renderer_real_get_preferred_width           (SitCellRenderer         *cell,
@@ -111,8 +111,8 @@ static void sit_cell_renderer_real_get_preferred_width_for_height(SitCellRendere
 static void sit_cell_renderer_real_get_aligned_area              (SitCellRenderer         *cell,
 								  SitWidget               *widget,
 								  SitCellRendererState     flags,
-								  const GdkRectangle      *cell_area,
-								  GdkRectangle            *aligned_area);
+								  const SitRectangle      *cell_area,
+								  SitRectangle            *aligned_area);
 
 
 struct _SitCellRendererPrivate
@@ -134,7 +134,7 @@ struct _SitCellRendererPrivate
   guint sensitive           : 1;
   guint editing             : 1;
 
-  GdkRGBA cell_background;
+  SitRGBA cell_background;
 };
 
 enum {
@@ -243,7 +243,7 @@ sit_cell_renderer_class_init (SitCellRendererClass *class)
    * See sit_cell_editable_start_editing() for information on the lifecycle of
    * the @editable and a way to do setup that doesn’t depend on the @renderer.
    *
-   * Note that GTK doesn't guarantee that cell renderers will
+   * Note that SIT doesn't guarantee that cell renderers will
    * continue to use the same kind of widget for editing in future
    * releases, therefore you should check the type of @editable
    * before doing any specific setup, as in the following example:
@@ -368,12 +368,12 @@ sit_cell_renderer_class_init (SitCellRendererClass *class)
   /**
    * SitCellRenderer:cell-background-rgba:
    *
-   * Cell background as a `GdkRGBA`
+   * Cell background as a `SitRGBA`
    */
   g_object_class_install_property (object_class,
 				   PROP_CELL_BACKGROUND_RGBA,
 				   g_param_spec_boxed ("cell-background-rgba", NULL, NULL,
-						       GDK_TYPE_RGBA,
+						       SIT_TYPE_RGBA,
 						       SIT_PARAM_READWRITE));
 
   g_object_class_install_property (object_class,
@@ -572,11 +572,11 @@ sit_cell_renderer_set_property (GObject      *object,
       break;
     case PROP_CELL_BACKGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_cell_bg_color (cell, NULL);
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_cell_bg_color (cell, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -602,7 +602,7 @@ sit_cell_renderer_set_property (GObject      *object,
 
 static void
 set_cell_bg_color (SitCellRenderer *cell,
-                   GdkRGBA         *rgba)
+                   SitRGBA         *rgba)
 {
   SitCellRendererPrivate *priv = cell->priv;
 
@@ -651,8 +651,8 @@ void
 sit_cell_renderer_snapshot (SitCellRenderer      *cell,
                             SitSnapshot          *snapshot,
                             SitWidget            *widget,
-                            const GdkRectangle   *background_area,
-                            const GdkRectangle   *cell_area,
+                            const SitRectangle   *background_area,
+                            const SitRectangle   *cell_area,
                             SitCellRendererState  flags)
 {
   gboolean selected = FALSE;
@@ -706,7 +706,7 @@ sit_cell_renderer_snapshot (SitCellRenderer      *cell,
 /**
  * sit_cell_renderer_activate:
  * @cell: a `SitCellRenderer`
- * @event: a `GdkEvent`
+ * @event: a `SitEvent`
  * @widget: widget that received the event
  * @path: widget-dependent string representation of the event location;
  *    e.g. for `SitTreeView`, a string representation of `SitTreePath`
@@ -724,11 +724,11 @@ sit_cell_renderer_snapshot (SitCellRenderer      *cell,
  **/
 gboolean
 sit_cell_renderer_activate (SitCellRenderer      *cell,
-			    GdkEvent             *event,
+			    SitEvent             *event,
 			    SitWidget            *widget,
 			    const char           *path,
-			    const GdkRectangle   *background_area,
-			    const GdkRectangle   *cell_area,
+			    const SitRectangle   *background_area,
+			    const SitRectangle   *cell_area,
 			    SitCellRendererState  flags)
 {
   SitCellRendererPrivate *priv;
@@ -747,15 +747,15 @@ sit_cell_renderer_activate (SitCellRenderer      *cell,
 						       event,
 						       widget,
 						       path,
-						       (GdkRectangle *) background_area,
-						       (GdkRectangle *) cell_area,
+						       (SitRectangle *) background_area,
+						       (SitRectangle *) cell_area,
 						       flags);
 }
 
 /**
  * sit_cell_renderer_start_editing:
  * @cell: a `SitCellRenderer`
- * @event: (nullable): a `GdkEvent`
+ * @event: (nullable): a `SitEvent`
  * @widget: widget that received the event
  * @path: widget-dependent string representation of the event location;
  *    e.g. for `SitTreeView`, a string representation of `SitTreePath`
@@ -773,11 +773,11 @@ sit_cell_renderer_activate (SitCellRenderer      *cell,
  **/
 SitCellEditable *
 sit_cell_renderer_start_editing (SitCellRenderer      *cell,
-				 GdkEvent             *event,
+				 SitEvent             *event,
 				 SitWidget            *widget,
 				 const char           *path,
-				 const GdkRectangle   *background_area,
-				 const GdkRectangle   *cell_area,
+				 const SitRectangle   *background_area,
+				 const SitRectangle   *cell_area,
 				 SitCellRendererState  flags)
 
 {
@@ -798,8 +798,8 @@ sit_cell_renderer_start_editing (SitCellRenderer      *cell,
 								event,
 								widget,
 								path,
-								(GdkRectangle *) background_area,
-								(GdkRectangle *) cell_area,
+								(SitRectangle *) background_area,
+								(SitRectangle *) cell_area,
 								flags);
   if (editable == NULL)
     return NULL;
@@ -1250,14 +1250,14 @@ sit_cell_renderer_real_get_preferred_width_for_height (SitCellRenderer *cell,
 
 
 /* Default implementation assumes that a cell renderer will never use more
- * space than its natural size (this is fine for toggles and pixbufs etc
+ * space than its natural size (this is fine for toggles and images etc
  * but needs to be overridden from wrapping/ellipsizing text renderers) */
 static void
 sit_cell_renderer_real_get_aligned_area (SitCellRenderer         *cell,
 					 SitWidget               *widget,
 					 SitCellRendererState     flags,
-					 const GdkRectangle      *cell_area,
-					 GdkRectangle            *aligned_area)
+					 const SitRectangle      *cell_area,
+					 SitRectangle            *aligned_area)
 {
   int opposite_size, x_offset, y_offset;
   int natural_size;
@@ -1317,7 +1317,7 @@ sit_cell_renderer_real_get_aligned_area (SitCellRenderer         *cell,
  */
 void
 _sit_cell_renderer_calc_offset    (SitCellRenderer      *cell,
-				   const GdkRectangle   *cell_area,
+				   const SitRectangle   *cell_area,
 				   SitTextDirection      direction,
 				   int                   width,
 				   int                   height,
@@ -1641,8 +1641,8 @@ void
 sit_cell_renderer_get_aligned_area (SitCellRenderer      *cell,
 				    SitWidget            *widget,
 				    SitCellRendererState  flags,
-				    const GdkRectangle   *cell_area,
-				    GdkRectangle         *aligned_area)
+				    const SitRectangle   *cell_area,
+				    SitRectangle         *aligned_area)
 {
   SitCellRendererClass *klass;
 

@@ -31,5 +31,5 @@
 GQuark
 sit_dialog_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-dialog-error-quark");
+  return g_quark_from_static_string ("sit-dialog-error-quark");
 }

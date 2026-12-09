@@ -1,5 +1,5 @@
 testutils_lib = static_library('testutils', 'testutils.c', 'diff/diffreg.c',
-  c_args: common_cflags + ['-DGDK_STATIC_COMPILATION'],
+  c_args: common_cflags + ['-DSIT_STATIC_COMPILATION'],
   include_directories: include_directories('..'),
   dependencies: [
     glib_dep,
@@ -7,8 +7,7 @@ testutils_lib = static_library('testutils', 'testutils.c', 'diff/diffreg.c',
     graphene_dep,
     cairo_dep,
     pango_dep,
-    pixbuf_dep,
-    libgsk_dep,
+    libsit_render_dep,
   ],
   install: false
 )
@@ -29,33 +28,27 @@ common_env = [
   'SIT_CSD=1',
   'G_ENABLE_DIAGNOSTIC=0',
   'GSETTINGS_SCHEMA_DIR=@0@'.format(sit_schema_build_dir),
-  'GDK_DEBUG=default-settings,no-portals',
+  'SIT_DISPLAY_DEBUG=default-settings,no-portals',
   'SIT_DEBUG=css',
 ]
 exclude_unstable = ['flaky', 'failing']
 
-if os_win32
-  common_env += [ 'GIO_USE_VOLUME_MONITOR=win32' ]
-else
-  common_env += [ 'GIO_USE_VOLUME_MONITOR=unix' ]
-endif
+common_env += [ 'GIO_USE_VOLUME_MONITOR=unix' ]
 
 
 setups = [
-  { 'backend': 'x11', 'if': x11_enabled, },
   { 'backend': 'wayland', 'if': wayland_enabled, 'is_default': true, },
   { 'name': 'wayland_gl',
     'backend': 'wayland', 'if': wayland_enabled,
-    'env': [ 'GDK_DISABLE=gles-api'
+    'env': [ 'SIT_DISABLE=gles-api'
     ],
   },
   { 'name': 'wayland_minimal',
     'backend': 'wayland', 'if': wayland_enabled,
-    'env': [ 'GDK_GL_DISABLE=all:blend-func-extended',
-             'GDK_VULKAN_DISABLE=all:dual-source-blend'
+    'env': [ 'SIT_GL_DISABLE=all:blend-func-extended',
+             'SIT_VULKAN_DISABLE=all:dual-source-blend'
     ],
   },
-  { 'backend': 'win32', 'if': os_win32 },
   { 'backend': 'broadway', 'if': broadway_enabled, },
 ]
 
@@ -66,11 +59,11 @@ foreach setup : setups
     exclude = []
 
     if backend != 'broadway'
-      exclude += 'gsk-compare-broadway'
+      exclude += 'sit-compare-broadway'
     endif
 
     env = common_env + [
-      'GDK_BACKEND=@0@'.format(backend),
+      'SIT_BACKEND=@0@'.format(backend),
     ] + setup.get('env', [])
 
     add_test_setup(
@@ -90,9 +83,9 @@ foreach setup : setups
   endif
 endforeach
 
-subdir('gdk')
-subdir('gsk')
-subdir('gtk')
+subdir('display')
+subdir('render')
+subdir('sit')
 subdir('css')
 subdir('a11y')
 subdir('tools')

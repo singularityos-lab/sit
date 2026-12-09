@@ -384,7 +384,7 @@ static void         sit_tree_model_sort_unref_node         (SitTreeModel        
 /* TreeDragSource interface */
 static gboolean     sit_tree_model_sort_row_draggable         (SitTreeDragSource      *drag_source,
                                                                SitTreePath            *path);
-static GdkContentProvider *
+static SitContentProvider *
                     sit_tree_model_sort_drag_data_get         (SitTreeDragSource      *drag_source,
                                                                SitTreePath            *path);
 static gboolean     sit_tree_model_sort_drag_data_delete      (SitTreeDragSource      *drag_source,
@@ -1786,13 +1786,13 @@ sit_tree_model_sort_row_draggable (SitTreeDragSource *drag_source,
   return draggable;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_tree_model_sort_drag_data_get (SitTreeDragSource *drag_source,
                                    SitTreePath       *path)
 {
   SitTreeModelSort *tree_model_sort = (SitTreeModelSort *)drag_source;
   SitTreePath *child_path;
-  GdkContentProvider *gotten;
+  SitContentProvider *gotten;
 
   child_path = sit_tree_model_sort_convert_path_to_child_path (tree_model_sort, path);
   gotten = sit_tree_drag_source_drag_data_get (SIT_TREE_DRAG_SOURCE (tree_model_sort->priv->child_model), child_path);

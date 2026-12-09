@@ -24,14 +24,14 @@
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
 /**
- * SECTION:gtktreednd
+ * SECTION:sittreednd
  * @Short_description: Interfaces for drag-and-drop support in SitTreeView
  * @Title: SitTreeView drag-and-drop
  *
- * GTK supports Drag-and-Drop in tree views with a high-level and a low-level
+ * SIT supports Drag-and-Drop in tree views with a high-level and a low-level
  * API.
  *
- * The low-level API consists of the GTK DND API, augmented by some treeview
+ * The low-level API consists of the SIT DND API, augmented by some treeview
  * utility functions: sit_tree_view_set_drag_dest_row(),
  * sit_tree_view_get_drag_dest_row(), sit_tree_view_get_dest_row_at_pos(),
  * sit_tree_view_create_row_drag_icon(), sit_tree_set_row_drag_data() and
@@ -181,16 +181,16 @@ sit_tree_drag_source_drag_data_delete (SitTreeDragSource *drag_source,
  * @drag_source: a `SitTreeDragSource`
  * @path: row that was dragged
  *
- * Asks the `SitTreeDragSource` to return a `GdkContentProvider` representing
+ * Asks the `SitTreeDragSource` to return a `SitContentProvider` representing
  * the row at @path. Should robustly handle a @path no
  * longer found in the model!
  *
- * Returns: (nullable) (transfer full): a `GdkContentProvider` for the
+ * Returns: (nullable) (transfer full): a `SitContentProvider` for the
  *    given @path
  *
  * Deprecated: 4.10: Use list models instead
  **/
-GdkContentProvider *
+SitContentProvider *
 sit_tree_drag_source_drag_data_get (SitTreeDragSource *drag_source,
                                     SitTreePath       *path)
 {
@@ -290,15 +290,15 @@ G_DEFINE_BOXED_TYPE (SitTreeRowData, sit_tree_row_data,
  *
  * Creates a content provider for dragging @path from @tree_model.
  *
- * Returns: (transfer full): a new `GdkContentProvider`
+ * Returns: (transfer full): a new `SitContentProvider`
  *
  * Deprecated: 4.10: Use list models instead
  */
-GdkContentProvider *
+SitContentProvider *
 sit_tree_create_row_drag_content (SitTreeModel *tree_model,
 			          SitTreePath  *path)
 {
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitTreeRowData *trd;
   char *path_str;
   int len;
@@ -323,7 +323,7 @@ sit_tree_create_row_drag_content (SitTreeModel *tree_model,
 
   trd->model = tree_model;
 
-  content = gdk_content_provider_new_typed (SIT_TYPE_TREE_ROW_DATA, trd);
+  content = sit_content_provider_new_typed (SIT_TYPE_TREE_ROW_DATA, trd);
 
   g_free (trd);
 

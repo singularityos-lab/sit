@@ -24,18 +24,18 @@
 #include "sitglarea.h"
 #include <glib/gi18n-lib.h>
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitnative.h"
 #include "sitwidgetprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitrenderlayoutprivate.h"
 #include "sitcssnodeprivate.h"
-#include "gdk/gdkgltextureprivate.h"
-#include "gdk/gdkglcontextprivate.h"
-#include "gdk/gdkdmabuftexturebuilderprivate.h"
-#include "gdk/gdkdmabuftextureprivate.h"
+#include "sit/display/sitgltextureprivate.h"
+#include "sit/display/sitglcontextprivate.h"
+#include "sit/display/sitdmabuftexturebuilderprivate.h"
+#include "sit/display/sitdmabuftextureprivate.h"
 
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
@@ -53,17 +53,17 @@
  *   <img alt="An example SitGLArea" src="glarea.png">
  * </picture>
  *
- * `SitGLArea` sets up its own [class@Gdk.GLContext], and creates a custom
+ * `SitGLArea` sets up its own [class@Sit.GLContext], and creates a custom
  * GL framebuffer that the widget will do GL rendering onto. It also ensures
  * that this framebuffer is the default GL rendering target when rendering.
- * The completed rendering is integrated into the larger GTK scene graph as
+ * The completed rendering is integrated into the larger SIT scene graph as
  * a texture.
  *
  * In order to draw, you have to connect to the [signal@Sit.GLArea::render]
  * signal, or subclass `SitGLArea` and override the SitGLAreaClass.render
  * virtual function.
  *
- * The `SitGLArea` widget ensures that the `GdkGLContext` is associated with
+ * The `SitGLArea` widget ensures that the `SitGLContext` is associated with
  * the widget's drawing area, and it is kept updated when the size and
  * position of the drawing area changes.
  *
@@ -79,10 +79,10 @@
  *
  * ```c
  * static gboolean
- * render (SitGLArea *area, GdkGLContext *context)
+ * render (SitGLArea *area, SitGLContext *context)
  * {
  *   // inside this function it's safe to use GL; the given
- *   // GdkGLContext has been made current to the drawable
+ *   // SitGLContext has been made current to the drawable
  *   // surface used by the `SitGLArea` and the viewport has
  *   // already been set to be the size of the allocation
  *
@@ -119,7 +119,7 @@
  * If you need to initialize OpenGL state, e.g. buffer objects or
  * shaders, you should use the [signal@Sit.Widget::realize] signal;
  * you can use the [signal@Sit.Widget::unrealize] signal to clean up.
- * Since the `GdkGLContext` creation and initialization may fail, you
+ * Since the `SitGLContext` creation and initialization may fail, you
  * will need to check for errors, using [method@Sit.GLArea.get_error].
  *
  * An example of how to safely initialize the GL state is:
@@ -160,18 +160,18 @@
  * }
  * ```
  *
- * If you need to change the options for creating the `GdkGLContext`
+ * If you need to change the options for creating the `SitGLContext`
  * you should use the [signal@Sit.GLArea::create-context] signal.
  */
 
 typedef struct {
-  GdkGLTextureBuilder *builder;
-  GdkTexture *gl_texture;
-  GdkTexture *dmabuf_texture;
+  SitGLTextureBuilder *builder;
+  SitTexture *gl_texture;
+  SitTexture *dmabuf_texture;
 } Texture;
 
 typedef struct {
-  GdkGLContext *context;
+  SitGLContext *context;
   GError *error;
 
   gboolean have_buffers;
@@ -190,7 +190,7 @@ typedef struct {
   gboolean needs_render;
   gboolean auto_render;
   gboolean use_es;
-  GdkGLAPI allowed_apis;
+  SitGLAPI allowed_apis;
 } SitGLAreaPrivate;
 
 enum {
@@ -321,8 +321,8 @@ sit_gl_area_realize (SitWidget *widget)
 
   /* In case the signal failed, but did not set an error */
   if (priv->context == NULL && priv->error == NULL)
-    g_set_error_literal (&priv->error, GDK_GL_ERROR,
-                         GDK_GL_ERROR_NOT_AVAILABLE,
+    g_set_error_literal (&priv->error, SIT_GL_ERROR,
+                         SIT_GL_ERROR_NOT_AVAILABLE,
                          _("OpenGL context creation failed"));
 
   priv->needs_resize = TRUE;
@@ -344,15 +344,15 @@ sit_gl_area_notify (GObject    *object,
     G_OBJECT_CLASS (sit_gl_area_parent_class)->notify (object, pspec);
 }
 
-static GdkGLContext *
+static SitGLContext *
 sit_gl_area_real_create_context (SitGLArea *area)
 {
   SitGLAreaPrivate *priv = sit_gl_area_get_instance_private (area);
   SitWidget *widget = SIT_WIDGET (area);
   GError *error = NULL;
-  GdkGLContext *context;
+  SitGLContext *context;
 
-  context = gdk_surface_create_gl_context (sit_native_get_surface (sit_widget_get_native (widget)), &error);
+  context = sit_surface_create_gl_context (sit_native_get_surface (sit_widget_get_native (widget)), &error);
   if (error != NULL)
     {
       sit_gl_area_set_error (area, error);
@@ -361,12 +361,12 @@ sit_gl_area_real_create_context (SitGLArea *area)
       return NULL;
     }
 
-  gdk_gl_context_set_allowed_apis (context, priv->allowed_apis);
-  gdk_gl_context_set_required_version (context,
+  sit_gl_context_set_allowed_apis (context, priv->allowed_apis);
+  sit_gl_context_set_required_version (context,
                                        priv->required_gl_version / 10,
                                        priv->required_gl_version % 10);
 
-  gdk_gl_context_realize (context, &error);
+  sit_gl_context_realize (context, &error);
   if (error != NULL)
     {
       sit_gl_area_set_error (area, error);
@@ -428,11 +428,11 @@ delete_one_texture (gpointer data)
 
   if (texture->gl_texture)
     {
-      gdk_gl_texture_release (GDK_GL_TEXTURE (texture->gl_texture));
+      sit_gl_texture_release (SIT_GL_TEXTURE (texture->gl_texture));
       texture->gl_texture = NULL;
     }
 
-  id = gdk_gl_texture_builder_get_id (texture->builder);
+  id = sit_gl_texture_builder_get_id (texture->builder);
   if (id != 0)
     glDeleteTextures (1, &id);
 
@@ -484,15 +484,15 @@ sit_gl_area_ensure_texture (SitGLArea *area)
       priv->texture->gl_texture = NULL;
       priv->texture->dmabuf_texture = NULL;
 
-      priv->texture->builder = gdk_gl_texture_builder_new ();
-      gdk_gl_texture_builder_set_context (priv->texture->builder, priv->context);
-      if (gdk_gl_context_get_api (priv->context) == GDK_GL_API_GLES)
-        gdk_gl_texture_builder_set_format (priv->texture->builder, GDK_MEMORY_R8G8B8A8_PREMULTIPLIED);
+      priv->texture->builder = sit_gl_texture_builder_new ();
+      sit_gl_texture_builder_set_context (priv->texture->builder, priv->context);
+      if (sit_gl_context_get_api (priv->context) == SIT_GL_API_GLES)
+        sit_gl_texture_builder_set_format (priv->texture->builder, SIT_MEMORY_R8G8B8A8_PREMULTIPLIED);
       else
-        gdk_gl_texture_builder_set_format (priv->texture->builder, GDK_MEMORY_B8G8R8A8_PREMULTIPLIED);
+        sit_gl_texture_builder_set_format (priv->texture->builder, SIT_MEMORY_B8G8R8A8_PREMULTIPLIED);
 
       glGenTextures (1, &id);
-      gdk_gl_texture_builder_set_id (priv->texture->builder, id);
+      sit_gl_texture_builder_set_id (priv->texture->builder, id);
     }
 
   sit_gl_area_allocate_texture (area);
@@ -546,22 +546,22 @@ sit_gl_area_allocate_texture (SitGLArea *area)
   width = sit_widget_get_width (widget) * scale;
   height = sit_widget_get_height (widget) * scale;
 
-  if (gdk_gl_texture_builder_get_width (priv->texture->builder) != width ||
-      gdk_gl_texture_builder_get_height (priv->texture->builder) != height)
+  if (sit_gl_texture_builder_get_width (priv->texture->builder) != width ||
+      sit_gl_texture_builder_get_height (priv->texture->builder) != height)
     {
-      glBindTexture (GL_TEXTURE_2D, gdk_gl_texture_builder_get_id (priv->texture->builder));
+      glBindTexture (GL_TEXTURE_2D, sit_gl_texture_builder_get_id (priv->texture->builder));
       glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
       glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
       glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
       glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
-      if (gdk_gl_context_get_api (priv->context) == GDK_GL_API_GLES)
+      if (sit_gl_context_get_api (priv->context) == SIT_GL_API_GLES)
         glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
       else
         glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
 
-      gdk_gl_texture_builder_set_width (priv->texture->builder, width);
-      gdk_gl_texture_builder_set_height (priv->texture->builder, height);
+      sit_gl_texture_builder_set_width (priv->texture->builder, width);
+      sit_gl_texture_builder_set_height (priv->texture->builder, height);
     }
 }
 
@@ -605,7 +605,7 @@ sit_gl_area_attach_buffers (SitGLArea *area)
 
   if (priv->texture != NULL)
     glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                            GL_TEXTURE_2D, gdk_gl_texture_builder_get_id (priv->texture->builder), 0);
+                            GL_TEXTURE_2D, sit_gl_texture_builder_get_id (priv->texture->builder), 0);
 
   if (priv->depth_stencil_buffer)
     {
@@ -674,8 +674,8 @@ sit_gl_area_unrealize (SitWidget *widget)
       sit_gl_area_delete_textures (area);
 
       /* Make sure to unset the context if current */
-      if (priv->context == gdk_gl_context_get_current ())
-        gdk_gl_context_clear_current ();
+      if (priv->context == sit_gl_context_get_current ())
+        sit_gl_context_clear_current ();
     }
 
   g_clear_object (&priv->context);
@@ -727,11 +727,11 @@ release_gl_texture (gpointer data)
   Texture *texture = data;
   gpointer sync;
 
-  sync = gdk_gl_texture_builder_get_sync (texture->builder);
+  sync = sit_gl_texture_builder_get_sync (texture->builder);
   if (sync)
     {
       glDeleteSync (sync);
-      gdk_gl_texture_builder_set_sync (texture->builder, NULL);
+      sit_gl_texture_builder_set_sync (texture->builder, NULL);
     }
 
   texture->gl_texture = NULL;
@@ -747,7 +747,7 @@ release_dmabuf_texture (gpointer data)
   if (texture->dmabuf_texture == NULL)
     return;
 
-  gdk_dmabuf_close_fds ((GdkDmabuf *) gdk_dmabuf_texture_get_dmabuf (GDK_DMABUF_TEXTURE (texture->dmabuf_texture)));
+  sit_dmabuf_close_fds ((SitDmabuf *) sit_dmabuf_texture_get_dmabuf (SIT_DMABUF_TEXTURE (texture->dmabuf_texture)));
 
   texture->dmabuf_texture = NULL;
 }
@@ -795,8 +795,8 @@ sit_gl_area_snapshot (SitWidget   *widget,
     {
       Texture *texture;
       gpointer sync = NULL;
-      GdkDmabuf dmabuf;
-      GdkTexture *holder;
+      SitDmabuf dmabuf;
+      SitTexture *holder;
 
       if (priv->needs_render || priv->auto_render)
         {
@@ -816,37 +816,37 @@ sit_gl_area_snapshot (SitWidget   *widget,
       priv->textures = g_list_prepend (priv->textures, texture);
 
       sync = glFenceSync (GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gdk_gl_texture_builder_set_sync (texture->builder, sync);
+      sit_gl_texture_builder_set_sync (texture->builder, sync);
 
-      texture->gl_texture = gdk_gl_texture_builder_build (texture->builder,
+      texture->gl_texture = sit_gl_texture_builder_build (texture->builder,
                                                           release_gl_texture,
                                                           texture);
       holder = texture->gl_texture;
 
-      if (gdk_gl_context_export_dmabuf (priv->context,
-                                        gdk_gl_texture_builder_get_id (texture->builder),
+      if (sit_gl_context_export_dmabuf (priv->context,
+                                        sit_gl_texture_builder_get_id (texture->builder),
                                         &dmabuf))
         {
-          GdkDmabufTextureBuilder *builder = gdk_dmabuf_texture_builder_new ();
+          SitDmabufTextureBuilder *builder = sit_dmabuf_texture_builder_new ();
 
-          gdk_dmabuf_texture_builder_set_display (builder, gdk_gl_context_get_display (priv->context));
-          gdk_dmabuf_texture_builder_set_width (builder, gdk_texture_get_width (texture->gl_texture));
-          gdk_dmabuf_texture_builder_set_height (builder, gdk_texture_get_height (texture->gl_texture));
-          gdk_dmabuf_texture_builder_set_premultiplied (builder, TRUE);
-          gdk_dmabuf_texture_builder_set_dmabuf (builder, &dmabuf);
+          sit_dmabuf_texture_builder_set_display (builder, sit_gl_context_get_display (priv->context));
+          sit_dmabuf_texture_builder_set_width (builder, sit_texture_get_width (texture->gl_texture));
+          sit_dmabuf_texture_builder_set_height (builder, sit_texture_get_height (texture->gl_texture));
+          sit_dmabuf_texture_builder_set_premultiplied (builder, TRUE);
+          sit_dmabuf_texture_builder_set_dmabuf (builder, &dmabuf);
 
-          texture->dmabuf_texture = gdk_dmabuf_texture_builder_build (builder, release_dmabuf_texture, texture, NULL);
+          texture->dmabuf_texture = sit_dmabuf_texture_builder_build (builder, release_dmabuf_texture, texture, NULL);
 
           g_object_unref (builder);
 
           if (texture->dmabuf_texture != NULL)
             holder = texture->dmabuf_texture;
           else
-            gdk_dmabuf_close_fds (&dmabuf);
+            sit_dmabuf_close_fds (&dmabuf);
         }
 
       /* Our texture is rendered by OpenGL, so it is upside down,
-       * compared to what GSK expects, so flip it back.
+       * compared to what SIT expects, so flip it back.
        */
       sit_snapshot_save (snapshot);
       sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (0, sit_widget_get_height (widget)));
@@ -895,15 +895,15 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
   /**
    * SitGLArea:context:
    *
-   * The `GdkGLContext` used by the `SitGLArea` widget.
+   * The `SitGLContext` used by the `SitGLArea` widget.
    *
-   * The `SitGLArea` widget is responsible for creating the `GdkGLContext`
+   * The `SitGLArea` widget is responsible for creating the `SitGLContext`
    * instance. If you need to render with other kinds of buffers (stencil,
    * depth, etc), use render buffers.
    */
   obj_props[PROP_CONTEXT] =
     g_param_spec_object ("context", NULL, NULL,
-                         GDK_TYPE_GL_CONTEXT,
+                         SIT_TYPE_GL_CONTEXT,
                          G_PARAM_READABLE |
                          G_PARAM_STATIC_STRINGS);
 
@@ -961,7 +961,7 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
   /**
    * SitGLArea:use-es:
    *
-   * If set to %TRUE the widget will try to create a `GdkGLContext` using
+   * If set to %TRUE the widget will try to create a `SitGLContext` using
    * OpenGL ES instead of OpenGL.
    *
    * Deprecated: 4.12: Use [property@Sit.GLArea:allowed-apis]
@@ -982,8 +982,8 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
    */
   obj_props[PROP_ALLOWED_APIS] =
     g_param_spec_flags ("allowed-apis", NULL, NULL,
-                        GDK_TYPE_GL_API,
-                        GDK_GL_API_GL | GDK_GL_API_GLES,
+                        SIT_TYPE_GL_API,
+                        SIT_GL_API_GL | SIT_GL_API_GLES,
                         G_PARAM_READWRITE |
                         G_PARAM_STATIC_STRINGS |
                         G_PARAM_EXPLICIT_NOTIFY);
@@ -997,7 +997,7 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
    */
   obj_props[PROP_API] =
     g_param_spec_flags ("api", NULL, NULL,
-                        GDK_TYPE_GL_API,
+                        SIT_TYPE_GL_API,
                         0,
                         G_PARAM_READABLE |
                         G_PARAM_STATIC_STRINGS |
@@ -1012,7 +1012,7 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
   /**
    * SitGLArea::render:
    * @area: the `SitGLArea` that emitted the signal
-   * @context: the `GdkGLContext` used by @area
+   * @context: the `SitGLContext` used by @area
    *
    * Emitted every time the contents of the `SitGLArea` should be redrawn.
    *
@@ -1028,12 +1028,12 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGLAreaClass, render),
                   _sit_boolean_handled_accumulator, NULL,
-                  _gdk_marshal_BOOLEAN__OBJECT,
+                  _sit_display_marshal_BOOLEAN__OBJECT,
                   G_TYPE_BOOLEAN, 1,
-                  GDK_TYPE_GL_CONTEXT);
+                  SIT_TYPE_GL_CONTEXT);
   g_signal_set_va_marshaller (area_signals[RENDER],
                               G_TYPE_FROM_CLASS (klass),
-                              _gdk_marshal_BOOLEAN__OBJECTv);
+                              _sit_display_marshal_BOOLEAN__OBJECTv);
 
   /**
    * SitGLArea::resize:
@@ -1059,11 +1059,11 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitGLAreaClass, resize),
                   NULL, NULL,
-                  _gdk_marshal_VOID__INT_INT,
+                  _sit_display_marshal_VOID__INT_INT,
                   G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
   g_signal_set_va_marshaller (area_signals[RESIZE],
                               G_TYPE_FROM_CLASS (klass),
-                              _gdk_marshal_VOID__INT_INTv);
+                              _sit_display_marshal_VOID__INT_INTv);
 
   /**
    * SitGLArea::create-context:
@@ -1080,7 +1080,7 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
    * [method@Sit.GLArea.set_error] to register a more detailed error
    * of how the construction failed.
    *
-   * Returns: (transfer full): a newly created `GdkGLContext`;
+   * Returns: (transfer full): a newly created `SitGLContext`;
    *     the `SitGLArea` widget will take ownership of the returned value.
    */
   area_signals[CREATE_CONTEXT] =
@@ -1090,7 +1090,7 @@ sit_gl_area_class_init (SitGLAreaClass *klass)
                   G_STRUCT_OFFSET (SitGLAreaClass, create_context),
                   create_context_accumulator, NULL,
                   _sit_marshal_OBJECT__VOID,
-                  GDK_TYPE_GL_CONTEXT, 0);
+                  SIT_TYPE_GL_CONTEXT, 0);
   g_signal_set_va_marshaller (area_signals[CREATE_CONTEXT],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_OBJECT__VOIDv);
@@ -1104,7 +1104,7 @@ sit_gl_area_init (SitGLArea *area)
   priv->auto_render = TRUE;
   priv->needs_render = TRUE;
   priv->required_gl_version = 0;
-  priv->allowed_apis = GDK_GL_API_GL | GDK_GL_API_GLES;
+  priv->allowed_apis = SIT_GL_API_GL | SIT_GL_API_GLES;
 }
 
 /**
@@ -1169,7 +1169,7 @@ sit_gl_area_get_error (SitGLArea *area)
  *
  * Sets whether the @area should create an OpenGL or an OpenGL ES context.
  *
- * You should check the capabilities of the `GdkGLContext` before drawing
+ * You should check the capabilities of the `SitGLContext` before drawing
  * with either API.
  *
  * Deprecated: 4.12: Use [method@Sit.GLArea.set_allowed_apis]
@@ -1183,10 +1183,10 @@ sit_gl_area_set_use_es (SitGLArea *area,
   g_return_if_fail (SIT_IS_GL_AREA (area));
   g_return_if_fail (!sit_widget_get_realized (SIT_WIDGET (area)));
 
-  if ((priv->allowed_apis == GDK_GL_API_GLES) == use_es)
+  if ((priv->allowed_apis == SIT_GL_API_GLES) == use_es)
     return;
 
-  priv->allowed_apis = use_es ? GDK_GL_API_GLES : GDK_GL_API_GL;
+  priv->allowed_apis = use_es ? SIT_GL_API_GLES : SIT_GL_API_GL;
 
   g_object_notify_by_pspec (G_OBJECT (area), obj_props[PROP_USE_ES]);
   g_object_notify_by_pspec (G_OBJECT (area), obj_props[PROP_ALLOWED_APIS]);
@@ -1213,9 +1213,9 @@ sit_gl_area_get_use_es (SitGLArea *area)
   g_return_val_if_fail (SIT_IS_GL_AREA (area), FALSE);
 
   if (priv->context)
-    return gdk_gl_context_get_api (priv->context) == GDK_GL_API_GLES;
+    return sit_gl_context_get_api (priv->context) == SIT_GL_API_GLES;
   else
-    return priv->allowed_apis == GDK_GL_API_GLES;
+    return priv->allowed_apis == SIT_GL_API_GLES;
 }
 
 /**
@@ -1234,10 +1234,10 @@ sit_gl_area_get_use_es (SitGLArea *area)
  */
 void
 sit_gl_area_set_allowed_apis (SitGLArea *area,
-                              GdkGLAPI   apis)
+                              SitGLAPI   apis)
 {
   SitGLAreaPrivate *priv = sit_gl_area_get_instance_private (area);
-  GdkGLAPI old_allowed_apis;
+  SitGLAPI old_allowed_apis;
 
   g_return_if_fail (SIT_IS_GL_AREA (area));
   g_return_if_fail (!sit_widget_get_realized (SIT_WIDGET (area)));
@@ -1249,7 +1249,7 @@ sit_gl_area_set_allowed_apis (SitGLArea *area,
 
   priv->allowed_apis = apis;
 
-  if ((old_allowed_apis == GDK_GL_API_GLES) != (apis == GDK_GL_API_GLES))
+  if ((old_allowed_apis == SIT_GL_API_GLES) != (apis == SIT_GL_API_GLES))
     g_object_notify_by_pspec (G_OBJECT (area), obj_props[PROP_USE_ES]);
   g_object_notify_by_pspec (G_OBJECT (area), obj_props[PROP_ALLOWED_APIS]);
 }
@@ -1266,7 +1266,7 @@ sit_gl_area_set_allowed_apis (SitGLArea *area,
  *
  * Since: 4.12
  */
-GdkGLAPI
+SitGLAPI
 sit_gl_area_get_allowed_apis (SitGLArea *area)
 {
   SitGLAreaPrivate *priv = sit_gl_area_get_instance_private (area);
@@ -1288,7 +1288,7 @@ sit_gl_area_get_allowed_apis (SitGLArea *area)
  *
  * Since: 4.12
  */
-GdkGLAPI
+SitGLAPI
 sit_gl_area_get_api (SitGLArea *area)
 {
   SitGLAreaPrivate *priv = sit_gl_area_get_instance_private (area);
@@ -1296,7 +1296,7 @@ sit_gl_area_get_api (SitGLArea *area)
   g_return_val_if_fail (SIT_IS_GL_AREA (area), 0);
 
   if (priv->context)
-    return gdk_gl_context_get_api (priv->context);
+    return sit_gl_context_get_api (priv->context);
   else
     return 0;
 }
@@ -1535,11 +1535,11 @@ sit_gl_area_set_auto_render (SitGLArea *area,
  * sit_gl_area_get_context:
  * @area: a `SitGLArea`
  *
- * Retrieves the `GdkGLContext` used by @area.
+ * Retrieves the `SitGLContext` used by @area.
  *
- * Returns: (transfer none) (nullable): the `GdkGLContext`
+ * Returns: (transfer none) (nullable): the `SitGLContext`
  */
-GdkGLContext *
+SitGLContext *
 sit_gl_area_get_context (SitGLArea *area)
 {
   SitGLAreaPrivate *priv = sit_gl_area_get_instance_private (area);
@@ -1553,7 +1553,7 @@ sit_gl_area_get_context (SitGLArea *area)
  * sit_gl_area_make_current:
  * @area: a `SitGLArea`
  *
- * Ensures that the `GdkGLContext` used by @area is associated with
+ * Ensures that the `SitGLContext` used by @area is associated with
  * the `SitGLArea`.
  *
  * This function is automatically called before emitting the
@@ -1569,5 +1569,5 @@ sit_gl_area_make_current (SitGLArea *area)
   g_return_if_fail (sit_widget_get_realized (SIT_WIDGET (area)));
 
   if (priv->context != NULL)
-    gdk_gl_context_make_current (priv->context);
+    sit_gl_context_make_current (priv->context);
 }

@@ -29,8 +29,8 @@ struct _PathPaintable
 
   SitSvg *svg;
   graphene_rect_t viewport;
-  GdkPaintable *render_paintable;
-  GdkFrameClock *clock;
+  SitPaintable *render_paintable;
+  SitFrameClock *clock;
 };
 
 enum
@@ -60,7 +60,7 @@ notify_state (GObject *object)
   g_object_notify_by_pspec (object, properties[PROP_STATE]);
 }
 
-static GdkPaintable *
+static SitPaintable *
 ensure_render_paintable (PathPaintable *self)
 {
   if (!self->render_paintable)
@@ -69,7 +69,7 @@ ensure_render_paintable (PathPaintable *self)
 
       bytes = path_paintable_serialize (self, sit_svg_get_state (self->svg));
 
-      self->render_paintable = GDK_PAINTABLE (sit_svg_new_from_bytes (bytes));
+      self->render_paintable = SIT_PAINTABLE (sit_svg_new_from_bytes (bytes));
       sit_svg_set_weight (SIT_SVG (self->render_paintable), sit_svg_get_weight (self->svg));
 
       sit_svg_set_frame_clock (SIT_SVG (self->render_paintable), self->clock);
@@ -82,9 +82,9 @@ ensure_render_paintable (PathPaintable *self)
                                 G_CALLBACK (notify_state), self);
 
       g_signal_connect_swapped (self->render_paintable, "invalidate-contents",
-                                G_CALLBACK (gdk_paintable_invalidate_contents), self);
+                                G_CALLBACK (sit_paintable_invalidate_contents), self);
       g_signal_connect_swapped (self->render_paintable, "invalidate-size",
-                                G_CALLBACK (gdk_paintable_invalidate_size), self);
+                                G_CALLBACK (sit_paintable_invalidate_size), self);
 
     }
 
@@ -117,7 +117,7 @@ path_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
                                      SitSnapshot          *snapshot,
                                      double                width,
                                      double                height,
-                                     const GdkRGBA        *colors,
+                                     const SitRGBA        *colors,
                                      size_t                n_colors,
                                      double                weight)
 {
@@ -133,7 +133,7 @@ path_paintable_snapshot_symbolic (SitSymbolicPaintable  *paintable,
                                   SitSnapshot           *snapshot,
                                   double                 width,
                                   double                 height,
-                                  const GdkRGBA         *colors,
+                                  const SitRGBA         *colors,
                                   size_t                 n_colors)
 {
   path_paintable_snapshot_with_weight (paintable, snapshot,
@@ -150,33 +150,33 @@ path_paintable_init_symbolic_paintable_interface (SitSymbolicPaintableInterface 
 }
 
 /* }}} */
-/* {{{ GdkPaintable implementation */
+/* {{{ SitPaintable implementation */
 
 static void
-path_paintable_snapshot (GdkPaintable  *paintable,
+path_paintable_snapshot (SitPaintable  *paintable,
                          SitSnapshot   *snapshot,
                          double         width,
                          double         height)
 {
-  gdk_paintable_snapshot (GDK_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))),
+  sit_paintable_snapshot (SIT_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))),
                           snapshot,
                           width, height);
 }
 
 static int
-path_paintable_get_intrinsic_width (GdkPaintable *paintable)
+path_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
-  return gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))));
+  return sit_paintable_get_intrinsic_width (SIT_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))));
 }
 
 static int
-path_paintable_get_intrinsic_height (GdkPaintable *paintable)
+path_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
-  return gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))));
+  return sit_paintable_get_intrinsic_height (SIT_PAINTABLE (ensure_render_paintable (PATH_PAINTABLE (paintable))));
 }
 
 static void
-path_paintable_init_paintable_interface (GdkPaintableInterface *iface)
+path_paintable_init_paintable_interface (SitPaintableInterface *iface)
 {
   iface->snapshot = path_paintable_snapshot;
   iface->get_intrinsic_width = path_paintable_get_intrinsic_width;
@@ -187,7 +187,7 @@ path_paintable_init_paintable_interface (GdkPaintableInterface *iface)
 /* {{{ GObject boilerplate */
 
 G_DEFINE_TYPE_WITH_CODE (PathPaintable, path_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 path_paintable_init_paintable_interface)
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
                                                 path_paintable_init_symbolic_paintable_interface))
@@ -207,8 +207,8 @@ path_paintable_dispose (GObject *object)
   if (self->render_paintable)
     {
       g_signal_handlers_disconnect_by_func (self->render_paintable, notify_state, self);
-      g_signal_handlers_disconnect_by_func (self->render_paintable, gdk_paintable_invalidate_contents, self);
-      g_signal_handlers_disconnect_by_func (self->render_paintable, gdk_paintable_invalidate_size, self);
+      g_signal_handlers_disconnect_by_func (self->render_paintable, sit_paintable_invalidate_contents, self);
+      g_signal_handlers_disconnect_by_func (self->render_paintable, sit_paintable_invalidate_size, self);
 
     }
 
@@ -294,7 +294,7 @@ static void
 path_paintable_real_changed (PathPaintable *self)
 {
   g_clear_object (&self->render_paintable);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 static void
@@ -396,7 +396,7 @@ path_paintable_set_size (PathPaintable *self,
                       SHAPE_ATTR_VIEW_BOX,
                       svg_view_box_new (&GRAPHENE_RECT_INIT (0, 0, width, height)));
   g_signal_emit (self, signals[CHANGED], 0);
-  gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_size (SIT_PAINTABLE (self));
 }
 
 double
@@ -440,13 +440,13 @@ set_default_shape_attrs (Shape *shape)
   svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_WIDTH, svg_number_new (2));
   svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MINWIDTH, svg_number_new (0.5));
   svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MAXWIDTH, svg_number_new (3));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINECAP, svg_linecap_new (GSK_LINE_CAP_ROUND));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINEJOIN, svg_linejoin_new (GSK_LINE_JOIN_ROUND));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINECAP, svg_linecap_new (SIT_LINE_CAP_ROUND));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINEJOIN, svg_linejoin_new (SIT_LINE_JOIN_ROUND));
 }
 
 size_t
 path_paintable_add_path (PathPaintable *self,
-                         GskPath       *path)
+                         SitPath       *path)
 {
   Shape *shape;
 
@@ -540,15 +540,15 @@ void
 path_paintable_set_path_fill (PathPaintable   *self,
                               size_t           idx,
                               gboolean         enabled,
-                              GskFillRule      rule,
+                              SitFillRule      rule,
                               unsigned int     symbolic,
-                              const GdkRGBA   *color)
+                              const SitRGBA   *color)
 {
   Shape *shape = path_paintable_get_shape (self, idx);
   PaintKind kind;
   SitSymbolicColor fill_symbolic;
-  GdkRGBA fill_color;
-  GskFillRule fill_rule;
+  SitRGBA fill_color;
+  SitFillRule fill_rule;
 
   kind = svg_shape_attr_get_paint (shape, SHAPE_ATTR_FILL, &fill_symbolic, &fill_color);
   fill_rule = svg_shape_attr_get_enum (shape, SHAPE_ATTR_FILL_RULE);
@@ -557,7 +557,7 @@ path_paintable_set_path_fill (PathPaintable   *self,
       fill_rule == rule &&
       fill_symbolic == symbolic &&
       ((symbolic != 0xffff && fill_color.alpha == color->alpha) ||
-       gdk_rgba_equal (&fill_color, color)))
+       sit_rgba_equal (&fill_color, color)))
     return;
 
   svg_shape_attr_set (shape, SHAPE_ATTR_FILL_RULE, svg_fill_rule_new (rule));
@@ -576,17 +576,17 @@ void
 path_paintable_set_path_stroke (PathPaintable *self,
                                 size_t         idx,
                                 gboolean       enabled,
-                                GskStroke     *stroke,
+                                SitStroke     *stroke,
                                 unsigned int   symbolic,
-                                const GdkRGBA *color)
+                                const SitRGBA *color)
 {
   Shape *shape = path_paintable_get_shape (self, idx);
   PaintKind kind;
   SitSymbolicColor stroke_symbolic;
-  GdkRGBA stroke_color;
+  SitRGBA stroke_color;
   double width;
-  GskLineCap linecap;
-  GskLineJoin linejoin;
+  SitLineCap linecap;
+  SitLineJoin linejoin;
   double miterlimit;
 
   kind = svg_shape_attr_get_paint (shape, SHAPE_ATTR_STROKE, &stroke_symbolic, &stroke_color);
@@ -596,13 +596,13 @@ path_paintable_set_path_stroke (PathPaintable *self,
   miterlimit = svg_shape_attr_get_number (shape, SHAPE_ATTR_STROKE_MITERLIMIT, &self->viewport);
 
   if (enabled == (kind != PAINT_NONE) &&
-      width == gsk_stroke_get_line_width (stroke) &&
-      linecap == gsk_stroke_get_line_cap (stroke) &&
-      linejoin == gsk_stroke_get_line_join (stroke) &&
-      miterlimit == gsk_stroke_get_miter_limit (stroke) &&
+      width == sit_stroke_get_line_width (stroke) &&
+      linecap == sit_stroke_get_line_cap (stroke) &&
+      linejoin == sit_stroke_get_line_join (stroke) &&
+      miterlimit == sit_stroke_get_miter_limit (stroke) &&
       stroke_symbolic == symbolic &&
       ((symbolic != 0xffff && stroke_color.alpha == color->alpha) ||
-       gdk_rgba_equal (&stroke_color, color)))
+       sit_rgba_equal (&stroke_color, color)))
     return;
 
   if (!enabled)
@@ -612,12 +612,12 @@ path_paintable_set_path_stroke (PathPaintable *self,
   else
     svg_shape_attr_set (shape, SHAPE_ATTR_STROKE, svg_paint_new_rgba (color));
   /* FIXME opacity */
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_WIDTH, svg_number_new (gsk_stroke_get_line_width (stroke)));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MINWIDTH, svg_number_new (gsk_stroke_get_line_width (stroke) * 100. / 400.));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MAXWIDTH, svg_number_new (gsk_stroke_get_line_width (stroke) * 1000. / 400.));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINECAP, svg_linecap_new (gsk_stroke_get_line_cap (stroke)));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINEJOIN, svg_linejoin_new (gsk_stroke_get_line_join (stroke)));
-  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MITERLIMIT, svg_number_new (gsk_stroke_get_miter_limit (stroke)));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_WIDTH, svg_number_new (sit_stroke_get_line_width (stroke)));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MINWIDTH, svg_number_new (sit_stroke_get_line_width (stroke) * 100. / 400.));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MAXWIDTH, svg_number_new (sit_stroke_get_line_width (stroke) * 1000. / 400.));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINECAP, svg_linecap_new (sit_stroke_get_line_cap (stroke)));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_LINEJOIN, svg_linejoin_new (sit_stroke_get_line_join (stroke)));
+  svg_shape_attr_set (shape, SHAPE_ATTR_STROKE_MITERLIMIT, svg_number_new (sit_stroke_get_miter_limit (stroke)));
 
   g_signal_emit (self, signals[CHANGED], 0);
 }
@@ -705,7 +705,7 @@ path_paintable_get_n_paths (PathPaintable *self)
   return self->svg->content->shapes->len;
 }
 
-GskPath *
+SitPath *
 path_paintable_get_path (PathPaintable *self,
                          size_t         idx)
 {
@@ -735,9 +735,9 @@ path_paintable_get_path_origin (PathPaintable *self,
 gboolean
 path_paintable_get_path_fill (PathPaintable *self,
                               size_t         idx,
-                              GskFillRule   *rule,
+                              SitFillRule   *rule,
                               unsigned int  *symbolic,
-                              GdkRGBA       *color)
+                              SitRGBA       *color)
 {
   Shape *shape = path_paintable_get_shape (self, idx);
 
@@ -748,16 +748,16 @@ path_paintable_get_path_fill (PathPaintable *self,
 gboolean
 path_paintable_get_path_stroke (PathPaintable *self,
                                 size_t         idx,
-                                GskStroke     *stroke,
+                                SitStroke     *stroke,
                                 unsigned int  *symbolic,
-                                GdkRGBA       *color)
+                                SitRGBA       *color)
 {
   Shape *shape = path_paintable_get_shape (self, idx);
 
-  gsk_stroke_set_line_width (stroke, svg_shape_attr_get_number (shape, SHAPE_ATTR_STROKE_WIDTH, &self->viewport));
-  gsk_stroke_set_line_cap (stroke, svg_shape_attr_get_enum (shape, SHAPE_ATTR_STROKE_LINECAP));
-  gsk_stroke_set_line_join (stroke, svg_shape_attr_get_enum (shape, SHAPE_ATTR_STROKE_LINEJOIN));
-  gsk_stroke_set_miter_limit (stroke, svg_shape_attr_get_number (shape, SHAPE_ATTR_STROKE_MITERLIMIT, &self->viewport));
+  sit_stroke_set_line_width (stroke, svg_shape_attr_get_number (shape, SHAPE_ATTR_STROKE_WIDTH, &self->viewport));
+  sit_stroke_set_line_cap (stroke, svg_shape_attr_get_enum (shape, SHAPE_ATTR_STROKE_LINECAP));
+  sit_stroke_set_line_join (stroke, svg_shape_attr_get_enum (shape, SHAPE_ATTR_STROKE_LINEJOIN));
+  sit_stroke_set_miter_limit (stroke, svg_shape_attr_get_number (shape, SHAPE_ATTR_STROKE_MITERLIMIT, &self->viewport));
 
   return svg_shape_attr_get_paint (shape, SHAPE_ATTR_STROKE, symbolic, color);
 }
@@ -793,17 +793,17 @@ path_paintable_get_compatibility (PathPaintable *self)
    * - Anything else
    *
    * This is informational.
-   * Icons may still render (in a degraded fashion) with older GTK.
+   * Icons may still render (in a degraded fashion) with older SIT.
    */
   SitCompatibility compat = SIT_4_0;
   PaintKind paint_kind;
   SitSymbolicColor symbolic;
-  GdkRGBA color;
+  SitRGBA color;
   PaintOrder paint_order;
   double opacity;
   double miterlimit;
   ClipKind clip_kind;
-  GskPath *clip_path;
+  SitPath *clip_path;
   char *str;
 
   for (size_t i = 0; i < self->svg->content->shapes->len; i++)
@@ -887,7 +887,7 @@ path_paintable_get_compatibility (PathPaintable *self)
   return compat;
 }
 
-GskPath *
+SitPath *
 path_paintable_get_path_by_id (PathPaintable *self,
                                const char    *id)
 {
@@ -1264,7 +1264,7 @@ path_paintable_get_icon_paintable (PathPaintable *self)
   GBytes *bytes;
   GError *error = NULL;
 
-  file = g_file_new_tmp ("gtkXXXXXX-symbolic.svg", (GFileIOStream **) &iostream, &error);
+  file = g_file_new_tmp ("sitXXXXXX-symbolic.svg", (GFileIOStream **) &iostream, &error);
   if (error)
     {
       g_warning ("%s", error->message);
@@ -1317,7 +1317,7 @@ path_paintable_get_playing (PathPaintable *self)
 
 void
 path_paintable_set_frame_clock (PathPaintable *self,
-                                GdkFrameClock *clock)
+                                SitFrameClock *clock)
 {
   g_set_object (&self->clock, clock);
 

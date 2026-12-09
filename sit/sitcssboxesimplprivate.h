@@ -71,8 +71,8 @@ sit_css_boxes_init_border_box (SitCssBoxes *boxes,
 }
 
 static inline void
-sit_css_boxes_rect_grow (GskRoundedRect *dest,
-                         GskRoundedRect *src,
+sit_css_boxes_rect_grow (SitRoundedRect *dest,
+                         SitRoundedRect *src,
                          SitCssValue    *top,
                          SitCssValue    *right,
                          SitCssValue    *bottom,
@@ -120,8 +120,8 @@ sit_css_boxes_rect_grow (GskRoundedRect *dest,
 }
 
 static inline void
-sit_css_boxes_rect_shrink (GskRoundedRect *dest,
-                           GskRoundedRect *src,
+sit_css_boxes_rect_shrink (SitRoundedRect *dest,
+                           SitRoundedRect *src,
                            SitCssValue    *top_value,
                            SitCssValue    *right_value,
                            SitCssValue    *bottom_value,
@@ -308,39 +308,39 @@ sit_css_boxes_get_outline_rect (SitCssBoxes *boxes)
 
 /* clamp border radius, following CSS specs */
 static inline void
-sit_css_boxes_clamp_border_radius (GskRoundedRect *box)
+sit_css_boxes_clamp_border_radius (SitRoundedRect *box)
 {
   double factor = 1.0;
   double corners;
 
-  corners = box->corner[GSK_CORNER_TOP_LEFT].width + box->corner[GSK_CORNER_TOP_RIGHT].width;
+  corners = box->corner[SIT_RECT_CORNER_TOP_LEFT].width + box->corner[SIT_RECT_CORNER_TOP_RIGHT].width;
   if (corners != 0)
     factor = MIN (factor, box->bounds.size.width / corners);
 
-  corners = box->corner[GSK_CORNER_TOP_RIGHT].height + box->corner[GSK_CORNER_BOTTOM_RIGHT].height;
+  corners = box->corner[SIT_RECT_CORNER_TOP_RIGHT].height + box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height;
   if (corners != 0)
     factor = MIN (factor, box->bounds.size.height / corners);
 
-  corners = box->corner[GSK_CORNER_BOTTOM_RIGHT].width + box->corner[GSK_CORNER_BOTTOM_LEFT].width;
+  corners = box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width + box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width;
   if (corners != 0)
     factor = MIN (factor, box->bounds.size.width / corners);
 
-  corners = box->corner[GSK_CORNER_TOP_LEFT].height + box->corner[GSK_CORNER_BOTTOM_LEFT].height;
+  corners = box->corner[SIT_RECT_CORNER_TOP_LEFT].height + box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height;
   if (corners != 0)
     factor = MIN (factor, box->bounds.size.height / corners);
 
-  box->corner[GSK_CORNER_TOP_LEFT].width *= factor;
-  box->corner[GSK_CORNER_TOP_LEFT].height *= factor;
-  box->corner[GSK_CORNER_TOP_RIGHT].width *= factor;
-  box->corner[GSK_CORNER_TOP_RIGHT].height *= factor;
-  box->corner[GSK_CORNER_BOTTOM_RIGHT].width *= factor;
-  box->corner[GSK_CORNER_BOTTOM_RIGHT].height *= factor;
-  box->corner[GSK_CORNER_BOTTOM_LEFT].width *= factor;
-  box->corner[GSK_CORNER_BOTTOM_LEFT].height *= factor;
+  box->corner[SIT_RECT_CORNER_TOP_LEFT].width *= factor;
+  box->corner[SIT_RECT_CORNER_TOP_LEFT].height *= factor;
+  box->corner[SIT_RECT_CORNER_TOP_RIGHT].width *= factor;
+  box->corner[SIT_RECT_CORNER_TOP_RIGHT].height *= factor;
+  box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width *= factor;
+  box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height *= factor;
+  box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width *= factor;
+  box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height *= factor;
 }
 
 static inline void
-sit_css_boxes_apply_border_radius (GskRoundedRect    *box,
+sit_css_boxes_apply_border_radius (SitRoundedRect    *box,
                                    const SitCssValue *top_left,
                                    const SitCssValue *top_right,
                                    const SitCssValue *bottom_right,
@@ -350,29 +350,29 @@ sit_css_boxes_apply_border_radius (GskRoundedRect    *box,
 
   if (!sit_css_corner_value_is_zero (top_left))
     {
-      box->corner[GSK_CORNER_TOP_LEFT].width = _sit_css_corner_value_get_x (top_left, box->bounds.size.width);
-      box->corner[GSK_CORNER_TOP_LEFT].height = _sit_css_corner_value_get_y (top_left, box->bounds.size.height);
+      box->corner[SIT_RECT_CORNER_TOP_LEFT].width = _sit_css_corner_value_get_x (top_left, box->bounds.size.width);
+      box->corner[SIT_RECT_CORNER_TOP_LEFT].height = _sit_css_corner_value_get_y (top_left, box->bounds.size.height);
       has_border_radius = TRUE;
     }
 
   if (!sit_css_corner_value_is_zero (top_right))
     {
-      box->corner[GSK_CORNER_TOP_RIGHT].width = _sit_css_corner_value_get_x (top_right, box->bounds.size.width);
-      box->corner[GSK_CORNER_TOP_RIGHT].height = _sit_css_corner_value_get_y (top_right, box->bounds.size.height);
+      box->corner[SIT_RECT_CORNER_TOP_RIGHT].width = _sit_css_corner_value_get_x (top_right, box->bounds.size.width);
+      box->corner[SIT_RECT_CORNER_TOP_RIGHT].height = _sit_css_corner_value_get_y (top_right, box->bounds.size.height);
       has_border_radius = TRUE;
     }
 
   if (!sit_css_corner_value_is_zero (bottom_right))
     {
-      box->corner[GSK_CORNER_BOTTOM_RIGHT].width = _sit_css_corner_value_get_x (bottom_right, box->bounds.size.width);
-      box->corner[GSK_CORNER_BOTTOM_RIGHT].height = _sit_css_corner_value_get_y (bottom_right, box->bounds.size.height);
+      box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width = _sit_css_corner_value_get_x (bottom_right, box->bounds.size.width);
+      box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height = _sit_css_corner_value_get_y (bottom_right, box->bounds.size.height);
       has_border_radius = TRUE;
     }
 
   if (!sit_css_corner_value_is_zero (bottom_left))
     {
-      box->corner[GSK_CORNER_BOTTOM_LEFT].width = _sit_css_corner_value_get_x (bottom_left, box->bounds.size.width);
-      box->corner[GSK_CORNER_BOTTOM_LEFT].height = _sit_css_corner_value_get_y (bottom_left, box->bounds.size.height);
+      box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width = _sit_css_corner_value_get_x (bottom_left, box->bounds.size.width);
+      box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height = _sit_css_corner_value_get_y (bottom_left, box->bounds.size.height);
       has_border_radius = TRUE;
     }
 
@@ -398,25 +398,25 @@ sit_css_boxes_shrink_border_radius (graphene_size_t       *dest,
 }
 
 static inline void
-sit_css_boxes_shrink_corners (GskRoundedRect       *dest,
-                              const GskRoundedRect *src)
+sit_css_boxes_shrink_corners (SitRoundedRect       *dest,
+                              const SitRoundedRect *src)
 {
   double top = dest->bounds.origin.y - src->bounds.origin.y;
   double right = src->bounds.origin.x + src->bounds.size.width - dest->bounds.origin.x - dest->bounds.size.width;
   double bottom = src->bounds.origin.y + src->bounds.size.height - dest->bounds.origin.y - dest->bounds.size.height;
   double left = dest->bounds.origin.x - src->bounds.origin.x;
 
-  sit_css_boxes_shrink_border_radius (&dest->corner[GSK_CORNER_TOP_LEFT],
-                                      &src->corner[GSK_CORNER_TOP_LEFT],
+  sit_css_boxes_shrink_border_radius (&dest->corner[SIT_RECT_CORNER_TOP_LEFT],
+                                      &src->corner[SIT_RECT_CORNER_TOP_LEFT],
                                       top, left);
-  sit_css_boxes_shrink_border_radius (&dest->corner[GSK_CORNER_TOP_RIGHT],
-                                      &src->corner[GSK_CORNER_TOP_RIGHT],
+  sit_css_boxes_shrink_border_radius (&dest->corner[SIT_RECT_CORNER_TOP_RIGHT],
+                                      &src->corner[SIT_RECT_CORNER_TOP_RIGHT],
                                       top, right);
-  sit_css_boxes_shrink_border_radius (&dest->corner[GSK_CORNER_BOTTOM_RIGHT],
-                                      &src->corner[GSK_CORNER_BOTTOM_RIGHT],
+  sit_css_boxes_shrink_border_radius (&dest->corner[SIT_RECT_CORNER_BOTTOM_RIGHT],
+                                      &src->corner[SIT_RECT_CORNER_BOTTOM_RIGHT],
                                       bottom, right);
-  sit_css_boxes_shrink_border_radius (&dest->corner[GSK_CORNER_BOTTOM_LEFT],
-                                      &src->corner[GSK_CORNER_BOTTOM_LEFT],
+  sit_css_boxes_shrink_border_radius (&dest->corner[SIT_RECT_CORNER_BOTTOM_LEFT],
+                                      &src->corner[SIT_RECT_CORNER_BOTTOM_LEFT],
                                       bottom, left);
 }
 
@@ -470,8 +470,8 @@ sit_css_boxes_compute_content_box (SitCssBoxes *boxes)
 static inline void
 sit_css_boxes_compute_outline_box (SitCssBoxes *boxes)
 {
-  const GskRoundedRect *src;
-  GskRoundedRect *dest;
+  const SitRoundedRect *src;
+  SitRoundedRect *dest;
   double d;
   int i;
 
@@ -513,7 +513,7 @@ sit_css_boxes_compute_outline_box (SitCssBoxes *boxes)
   boxes->has_box[SIT_CSS_AREA_OUTLINE_BOX] = TRUE;
 }
 
-static inline const GskRoundedRect *
+static inline const SitRoundedRect *
 sit_css_boxes_get_box (SitCssBoxes *boxes,
                        SitCssArea  area)
 {
@@ -531,7 +531,7 @@ sit_css_boxes_get_box (SitCssBoxes *boxes,
     }
 }
 
-static inline const GskRoundedRect *
+static inline const SitRoundedRect *
 sit_css_boxes_get_border_box (SitCssBoxes *boxes)
 {
   sit_css_boxes_compute_border_box (boxes);
@@ -539,7 +539,7 @@ sit_css_boxes_get_border_box (SitCssBoxes *boxes)
   return &boxes->box[SIT_CSS_AREA_BORDER_BOX];
 }
 
-static inline const GskRoundedRect *
+static inline const SitRoundedRect *
 sit_css_boxes_get_padding_box (SitCssBoxes *boxes)
 {
   sit_css_boxes_compute_padding_box (boxes);
@@ -547,7 +547,7 @@ sit_css_boxes_get_padding_box (SitCssBoxes *boxes)
   return &boxes->box[SIT_CSS_AREA_PADDING_BOX];
 }
 
-static inline const GskRoundedRect *
+static inline const SitRoundedRect *
 sit_css_boxes_get_content_box (SitCssBoxes *boxes)
 {
   sit_css_boxes_compute_content_box (boxes);
@@ -555,7 +555,7 @@ sit_css_boxes_get_content_box (SitCssBoxes *boxes)
   return &boxes->box[SIT_CSS_AREA_CONTENT_BOX];
 }
 
-static inline const GskRoundedRect *
+static inline const SitRoundedRect *
 sit_css_boxes_get_outline_box (SitCssBoxes *boxes)
 {
   sit_css_boxes_compute_outline_box (boxes);

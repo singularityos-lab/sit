@@ -1,4 +1,4 @@
-/* GDK - The GIMP Drawing Kit
+/* SIT - The GIMP Drawing Kit
  * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
  *
  * This library is free software; you can redistribute it and/or
@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -28,7 +28,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -57,7 +57,7 @@ typedef struct _SitSettings            SitSettings;
 typedef struct _SitShortcut            SitShortcut;
 typedef struct _SitShortcutAction      SitShortcutAction;
 typedef struct _SitShortcutTrigger     SitShortcutTrigger;
-typedef GdkSnapshot                    SitSnapshot;
+typedef SitSnapshotBase                    SitSnapshot;
 typedef struct _SitStyleContext        SitStyleContext;
 typedef struct _SitTooltip             SitTooltip;
 typedef struct _SitWidget              SitWidget;

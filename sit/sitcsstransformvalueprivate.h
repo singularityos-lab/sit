@@ -29,7 +29,7 @@ G_BEGIN_DECLS
 SitCssValue *   _sit_css_transform_value_new_none       (void);
 SitCssValue *   _sit_css_transform_value_parse          (SitCssParser           *parser);
 
-GskTransform *  sit_css_transform_value_get_transform   (const SitCssValue      *transform);
+SitTransform *  sit_css_transform_value_get_transform   (const SitCssValue      *transform);
 
 G_END_DECLS
 

@@ -9,13 +9,13 @@ examples = [
 ]
 
 foreach ex : examples
-  # TODO: name clash with testsuite/gtk/builder, rename one of the two
+  # TODO: name clash with testsuite/sit/builder, rename one of the two
   example_name = ex == 'builder' ? 'builder_example' : ex
   executable(example_name, '@0@.c'.format(ex),
              c_args: [
                '-DSIT_SRCDIR="@0@"'.format(meson.current_source_dir()),
              ] + common_cflags,
-             dependencies: libgtk_dep)
+             dependencies: libsit_dep)
 endforeach
 
 subdir('bp')

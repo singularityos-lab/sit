@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 2012.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -30,7 +30,7 @@
 G_BEGIN_DECLS
 
 gboolean sit_search_entry_is_keynav (guint           keyval,
-                                     GdkModifierType state);
+                                     SitModifierType state);
 
 SitText *sit_search_entry_get_text_widget (SitSearchEntry *entry);
 SitEventController * sit_search_entry_get_key_controller (SitSearchEntry *entry);

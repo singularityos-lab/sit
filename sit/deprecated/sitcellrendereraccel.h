@@ -33,7 +33,7 @@ typedef struct _SitCellRendererAccel SitCellRendererAccel;
 
 /**
  * SitCellRendererAccelMode:
- * @SIT_CELL_RENDERER_ACCEL_MODE_GTK: GTK accelerators mode
+ * @SIT_CELL_RENDERER_ACCEL_MODE_SIT: SIT accelerators mode
  * @SIT_CELL_RENDERER_ACCEL_MODE_OTHER: Other accelerator mode
  *
  * The available modes for [property@Sit.CellRendererAccel:accel-mode].
@@ -42,14 +42,14 @@ typedef struct _SitCellRendererAccel SitCellRendererAccel;
  */
 typedef enum
 {
-  SIT_CELL_RENDERER_ACCEL_MODE_GTK,
+  SIT_CELL_RENDERER_ACCEL_MODE_SIT,
   SIT_CELL_RENDERER_ACCEL_MODE_OTHER
 } SitCellRendererAccelMode;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_cell_renderer_accel_get_type        (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellRenderer *sit_cell_renderer_accel_new             (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellRendererAccel, g_object_unref)

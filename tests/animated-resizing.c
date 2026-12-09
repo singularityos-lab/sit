@@ -132,8 +132,8 @@ on_frame (double progress)
 static gboolean
 resize_idle (gpointer user_data)
 {
-  GdkFrameClock *frame_clock = user_data;
-  gint64 frame_time = gdk_frame_clock_get_frame_time (frame_clock);
+  SitFrameClock *frame_clock = user_data;
+  gint64 frame_time = sit_frame_clock_get_frame_time (frame_clock);
   double scaled_time;
 
   if (start_frame_time == 0)
@@ -147,7 +147,7 @@ resize_idle (gpointer user_data)
 
 static gboolean
 tick_callback (SitWidget     *widget,
-               GdkFrameClock *frame_clock,
+               SitFrameClock *frame_clock,
                gpointer       user_data)
 {
   g_idle_add (resize_idle, frame_clock);

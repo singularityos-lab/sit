@@ -192,7 +192,7 @@ sit_inspector_tree_data_class_init (SitInspectorTreeDataClass *klass)
 
   object_class->dispose = dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/tree-data.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/tree-data.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorTreeData, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorTreeData, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorTreeData, view);

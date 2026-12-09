@@ -26,7 +26,7 @@
 #include "sitbutton.h"
 #include "sittextview.h"
 #include "sitrange.h"
-#include "gsk/gskdisplacementnodeprivate.h"
+#include "sit/render/sitdisplacementnodeprivate.h"
 
 #include <locale.h>
 #include <string.h>
@@ -34,20 +34,17 @@
 
 /* This is a hack.
  * We want to include the same headers as sittypefuncs.c but we are not
- * allowed to include gtkx.h directly during GTK compilation.
+ * allowed to include sitx.h directly during SIT compilation.
  * So....
  */
 #undef SIT_COMPILATION
 #include <sit/sit.h>
 #define SIT_COMPILATION
 
-#ifdef GDK_WINDOWING_BROADWAY
-#include <gsk/broadway/gskbroadwayrenderer.h>
+#ifdef SIT_WINDOWING_BROADWAY
+#include <sit/render/broadway/sitbroadwayrenderer.h>
 #endif
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
-#endif
 
 /**
  * sit_test_init:
@@ -58,7 +55,7 @@
  *   or sit_init() are stripped before return.
  * @...: currently unused
  *
- * This function is used to initialize a GTK test program.
+ * This function is used to initialize a SIT test program.
  *
  * It will in turn call g_test_init() and sit_init() to properly
  * initialize the testing framework and graphical toolkit. It’ll
@@ -85,7 +82,7 @@ sit_test_init (int    *argcp,
   if (lang == NULL)
     {
       g_test_message (">>> COULD NOT SET LOCALE TO en_US.UTF-8 <<<");
-      g_test_message ("The locale is required for correct operation. This will be a warning in GTK 4.24 and cause this tests to fail, so please ensure it is installed.");
+      g_test_message ("The locale is required for correct operation. This will be a warning in SIT 4.24 and cause this tests to fail, so please ensure it is installed.");
     }
   if (g_test_verbose ())
     g_test_message ("language: %s", lang ? lang : "C");
@@ -95,7 +92,7 @@ sit_test_init (int    *argcp,
 
 static gboolean
 quit_main_loop_callback (SitWidget     *widget,
-                         GdkFrameClock *frame_clock,
+                         SitFrameClock *frame_clock,
                          gpointer       user_data)
 {
   gboolean *done = user_data;
@@ -163,7 +160,7 @@ sit_test_list_all_types (guint *n_types)
 /**
  * sit_test_register_all_types:
  *
- * Force registration of all core GTK object types.
+ * Force registration of all core SIT object types.
  *
  * This allows to refer to any of those object types via
  * g_type_from_name() after calling this function.
@@ -173,13 +170,13 @@ sit_test_register_all_types (void)
 {
   if (!all_registered_types)
     {
-      const guint max_gtk_types = 999;
+      const guint max_sit_types = 999;
       GType *tp;
-      all_registered_types = g_new0 (GType, max_gtk_types);
+      all_registered_types = g_new0 (GType, max_sit_types);
       tp = all_registered_types;
 #include <sittypefuncs.inc>
       n_all_registered_types = tp - all_registered_types;
-      g_assert (n_all_registered_types + 1 < max_gtk_types);
+      g_assert (n_all_registered_types + 1 < max_sit_types);
       *tp = 0;
     }
 }

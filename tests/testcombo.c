@@ -966,7 +966,7 @@ main (int argc, char **argv)
         sit_frame_set_child (SIT_FRAME (tmp), boom);
 
         cellview = sit_cell_view_new ();
-        renderer = sit_cell_renderer_pixbuf_new ();
+        renderer = sit_cell_renderer_image_new ();
         sit_cell_layout_pack_start (SIT_CELL_LAYOUT (cellview),
                                     renderer,
                                     FALSE);
@@ -991,7 +991,7 @@ main (int argc, char **argv)
         g_object_unref (model);
         sit_box_append (SIT_BOX (boom), combobox);
 
-        renderer = sit_cell_renderer_pixbuf_new ();
+        renderer = sit_cell_renderer_image_new ();
         sit_cell_layout_pack_start (SIT_CELL_LAYOUT (combobox),
                                     renderer,
                                     FALSE);
@@ -1034,7 +1034,7 @@ main (int argc, char **argv)
         g_object_unref (model);
         sit_box_append (SIT_BOX (boom), combobox);
 
-        renderer = sit_cell_renderer_pixbuf_new ();
+        renderer = sit_cell_renderer_image_new ();
         sit_cell_layout_pack_start (SIT_CELL_LAYOUT (combobox),
                                     renderer,
                                     FALSE);
@@ -1074,7 +1074,7 @@ main (int argc, char **argv)
         g_object_unref (model);
         sit_box_append (SIT_BOX (boom), combobox);
 
-        renderer = sit_cell_renderer_pixbuf_new ();
+        renderer = sit_cell_renderer_image_new ();
         sit_cell_layout_pack_start (SIT_CELL_LAYOUT (combobox),
                                     renderer,
                                     FALSE);
@@ -1127,7 +1127,7 @@ main (int argc, char **argv)
         g_object_unref (model);
         sit_box_append (SIT_BOX (boom), combobox);
 
-        renderer = sit_cell_renderer_pixbuf_new ();
+        renderer = sit_cell_renderer_image_new ();
         sit_cell_layout_pack_start (SIT_CELL_LAYOUT (combobox),
                                     renderer,
                                     FALSE);

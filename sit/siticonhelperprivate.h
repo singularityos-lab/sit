@@ -46,7 +46,7 @@ void _sit_icon_helper_set_gicon (SitIconHelper *self,
 void _sit_icon_helper_set_icon_name (SitIconHelper *self,
                                      const char *icon_name);
 void _sit_icon_helper_set_paintable (SitIconHelper *self,
-				     GdkPaintable  *paintable);
+				     SitPaintable  *paintable);
 
 gboolean _sit_icon_helper_set_pixel_size   (SitIconHelper *self,
                                             int            pixel_size);
@@ -58,7 +58,7 @@ int _sit_icon_helper_get_pixel_size (SitIconHelper *self);
 gboolean _sit_icon_helper_get_use_fallback (SitIconHelper *self);
 
 GIcon *_sit_icon_helper_peek_gicon (SitIconHelper *self);
-GdkPaintable *_sit_icon_helper_peek_paintable (SitIconHelper *self);
+SitPaintable *_sit_icon_helper_peek_paintable (SitIconHelper *self);
 
 SitImageDefinition *sit_icon_helper_get_definition (SitIconHelper *self);
 const char *_sit_icon_helper_get_icon_name (SitIconHelper *self);

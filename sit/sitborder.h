@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -29,7 +29,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -56,13 +56,13 @@ struct _SitBorder
   gint16 bottom;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_border_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBorder *sit_border_new      (void) G_GNUC_MALLOC;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBorder *sit_border_copy     (const SitBorder *border_);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_border_free     (SitBorder       *border_);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitBorder, sit_border_free)

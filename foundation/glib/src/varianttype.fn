@@ -1,0 +1,17 @@
+package sit.glib
+
+extern c fn nativeVariantTypeDup(
+    kind *const void
+) *u8 as g_variant_type_dup_string
+
+// Returns a GVariant type as text, such as "as", or an empty text for a null
+// type.
+//
+// SAFETY: kind is null or a GVariantType that stays valid during the call.
+fn VariantTypeText(kind *const void) String {
+    if isNull(kind) return ""
+    // SAFETY: kind is valid for the call; TextFromFull frees the copy.
+    unsafe {
+        return TextFromFull(nativeVariantTypeDup(kind))
+    }
+}

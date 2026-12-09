@@ -79,7 +79,7 @@
 #include "sitdebug.h"
 #include "sitmodelbuttonprivate.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 struct _SitShortcutController
 {
@@ -87,7 +87,7 @@ struct _SitShortcutController
 
   GListModel *shortcuts;
   SitShortcutScope scope;
-  GdkModifierType mnemonics_modifiers;
+  SitModifierType mnemonics_modifiers;
 
   gulong shortcuts_changed_id;
   guint custom_shortcuts : 1;
@@ -312,7 +312,7 @@ shortcut_data_free (gpointer data)
 
 static gboolean
 sit_shortcut_controller_run_controllers (SitEventController *controller,
-                                         GdkEvent           *event,
+                                         SitEvent           *event,
                                          double              x,
                                          double              y,
                                          gboolean            enable_mnemonics)
@@ -348,16 +348,16 @@ sit_shortcut_controller_run_controllers (SitEventController *controller,
 
       switch (sit_shortcut_trigger_trigger (sit_shortcut_get_trigger (shortcut), event, enable_mnemonics))
         {
-        case GDK_KEY_MATCH_PARTIAL:
+        case SIT_KEY_MATCH_PARTIAL:
           if (!has_exact)
             break;
           G_GNUC_FALLTHROUGH;
 
-        case GDK_KEY_MATCH_NONE:
+        case SIT_KEY_MATCH_NONE:
           g_object_unref (shortcut);
           continue;
 
-        case GDK_KEY_MATCH_EXACT:
+        case SIT_KEY_MATCH_EXACT:
           if (!has_exact)
             {
               if (shortcuts)
@@ -388,7 +388,7 @@ sit_shortcut_controller_run_controllers (SitEventController *controller,
 
       native = sit_widget_get_native (widget);
       if (!native ||
-          !gdk_surface_get_mapped (sit_native_get_surface (native)))
+          !sit_surface_get_mapped (sit_native_get_surface (native)))
         {
           g_object_unref (shortcut);
           continue;
@@ -412,9 +412,9 @@ sit_shortcut_controller_run_controllers (SitEventController *controller,
       g_message ("Found %u shortcuts triggered %s by %s %u %u",
                  shortcuts ? shortcuts->len : 0,
                  has_exact ? "exactly" : "approximately",
-                 gdk_event_get_event_type (event) == GDK_KEY_PRESS ? "key press" : "key release",
-                 gdk_key_event_get_keyval (event),
-                 gdk_event_get_modifier_state (event));
+                 sit_event_get_event_type (event) == SIT_KEY_PRESS ? "key press" : "key release",
+                 sit_key_event_get_keyval (event),
+                 sit_event_get_modifier_state (event));
     }
 
   if (!shortcuts)
@@ -443,26 +443,26 @@ sit_shortcut_controller_run_controllers (SitEventController *controller,
 
 static gboolean
 sit_shortcut_controller_handle_event (SitEventController *controller,
-                                      GdkEvent           *event,
+                                      SitEvent           *event,
                                       double              x,
                                       double              y)
 {
   SitShortcutController *self = SIT_SHORTCUT_CONTROLLER (controller);
-  GdkEventType event_type = gdk_event_get_event_type (event);
+  SitEventType event_type = sit_event_get_event_type (event);
   gboolean enable_mnemonics;
 
   if (self->scope != SIT_SHORTCUT_SCOPE_LOCAL)
     return FALSE;
 
-  if (event_type != GDK_KEY_PRESS && event_type != GDK_KEY_RELEASE)
+  if (event_type != SIT_KEY_PRESS && event_type != SIT_KEY_RELEASE)
     return FALSE;
 
-  if (event_type == GDK_KEY_PRESS)
+  if (event_type == SIT_KEY_PRESS)
     {
-      GdkModifierType modifiers, consumed_modifiers;
+      SitModifierType modifiers, consumed_modifiers;
 
-      modifiers = gdk_event_get_modifier_state (event);
-      consumed_modifiers = gdk_key_event_get_consumed_modifiers (event);
+      modifiers = sit_event_get_modifier_state (event);
+      consumed_modifiers = sit_key_event_get_consumed_modifiers (event);
       enable_mnemonics = (modifiers & ~consumed_modifiers & sit_accelerator_get_default_mod_mask ()) == self->mnemonics_modifiers;
     }
   else
@@ -600,8 +600,8 @@ sit_shortcut_controller_class_init (SitShortcutControllerClass *klass)
    */
   properties[PROP_MNEMONICS_MODIFIERS] =
       g_param_spec_flags ("mnemonic-modifiers", NULL, NULL,
-                          GDK_TYPE_MODIFIER_TYPE,
-                          GDK_ALT_MASK,
+                          SIT_TYPE_MODIFIER_TYPE,
+                          SIT_ALT_MASK,
                           G_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY | G_PARAM_STATIC_STRINGS);
 
   /**
@@ -643,7 +643,7 @@ sit_shortcut_controller_class_init (SitShortcutControllerClass *klass)
 static void
 sit_shortcut_controller_init (SitShortcutController *self)
 {
-  self->mnemonics_modifiers = GDK_ALT_MASK;
+  self->mnemonics_modifiers = SIT_ALT_MASK;
 }
 
 void
@@ -923,7 +923,7 @@ sit_shortcut_controller_get_scope (SitShortcutController *self)
  * The mnemonics modifiers determines which modifiers need to be pressed to allow
  * activation of shortcuts with mnemonics triggers.
  *
- * GTK normally uses the Alt modifier for mnemonics, except in `SitPopoverMenu`s,
+ * SIT normally uses the Alt modifier for mnemonics, except in `SitPopoverMenu`s,
  * where mnemonics can be triggered without any modifiers. It should be very
  * rarely necessary to change this, and doing so is likely to interfere with
  * other shortcuts.
@@ -934,7 +934,7 @@ sit_shortcut_controller_get_scope (SitShortcutController *self)
  */
 void
 sit_shortcut_controller_set_mnemonics_modifiers (SitShortcutController *self,
-                                                 GdkModifierType        modifiers)
+                                                 SitModifierType        modifiers)
 {
   g_return_if_fail (SIT_IS_SHORTCUT_CONTROLLER (self));
 
@@ -954,7 +954,7 @@ sit_shortcut_controller_set_mnemonics_modifiers (SitShortcutController *self,
  *
  * Returns: the controller's mnemonics modifiers
  */
-GdkModifierType
+SitModifierType
 sit_shortcut_controller_get_mnemonics_modifiers (SitShortcutController *self)
 {
   g_return_val_if_fail (SIT_IS_SHORTCUT_CONTROLLER (self), 0);

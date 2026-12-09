@@ -35,22 +35,22 @@ G_BEGIN_DECLS
 typedef struct _SitPasswordEntry       SitPasswordEntry;
 typedef struct _SitPasswordEntryClass  SitPasswordEntryClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_password_entry_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_password_entry_new      (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_password_entry_set_show_peek_icon (SitPasswordEntry *entry,
                                                        gboolean          show_peek_icon);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_password_entry_get_show_peek_icon (SitPasswordEntry *entry);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_password_entry_set_extra_menu     (SitPasswordEntry *entry,
                                                        GMenuModel       *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel *    sit_password_entry_get_extra_menu     (SitPasswordEntry *entry);
 
 G_END_DECLS

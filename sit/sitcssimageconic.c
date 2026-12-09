@@ -27,7 +27,7 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsspositionvalueprivate.h"
 #include "sitcssprovider.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageConic, sit_css_image_conic, SIT_TYPE_CSS_IMAGE)
 
@@ -38,12 +38,12 @@ sit_css_image_conic_snapshot (SitCssImage        *image,
                               double              height)
 {
   SitCssImageConic *self = SIT_CSS_IMAGE_CONIC (image);
-  GskGradientStop *stops;
+  SitGradientStop *stops;
   int i, last;
   double offset, hint;
-  GskGradient *gradient;
+  SitGradient *gradient;
 
-  stops = g_newa (GskGradientStop, self->n_stops);
+  stops = g_newa (SitGradientStop, self->n_stops);
 
   last = -1;
   offset = 0;
@@ -101,15 +101,15 @@ sit_css_image_conic_snapshot (SitCssImage        *image,
       last = i;
     }
 
-  gradient = gsk_gradient_new ();
+  gradient = sit_gradient_new ();
   for (i = 0; i < self->n_stops; i++)
-    gsk_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
+    sit_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
 
   if (self->color_space != SIT_CSS_COLOR_SPACE_SRGB)
     g_warning_once ("Gradient interpolation color spaces are not supported yet");
 
-  gsk_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (self->color_space));
-  gsk_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (self->hue_interp));
+  sit_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (self->color_space));
+  sit_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (self->hue_interp));
 
   sit_snapshot_add_conic_gradient (
           snapshot,
@@ -120,9 +120,9 @@ sit_css_image_conic_snapshot (SitCssImage        *image,
           gradient);
 
   for (i = 0; i < self->n_stops; i++)
-    gdk_color_finish (&stops[i].color);
+    sit_color_finish (&stops[i].color);
 
-  gsk_gradient_free (gradient);
+  sit_gradient_free (gradient);
 }
 
 static guint

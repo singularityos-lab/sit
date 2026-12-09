@@ -20,25 +20,25 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
 
 #include <gio/gio.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 struct _SitMountOperationLookupContext;
 typedef struct _SitMountOperationLookupContext SitMountOperationLookupContext;
 
-SitMountOperationLookupContext *_sit_mount_operation_lookup_context_get  (GdkDisplay *display);
+SitMountOperationLookupContext *_sit_mount_operation_lookup_context_get  (SitDisplay *display);
 
 gboolean _sit_mount_operation_lookup_info         (SitMountOperationLookupContext *context,
                                                    GPid                            pid,
                                                    int                             size_pixels,
                                                    char                          **out_name,
                                                    char                          **out_command_line,
-                                                   GdkTexture                    **out_texture);
+                                                   SitTexture                    **out_texture);
 
 void     _sit_mount_operation_lookup_context_free (SitMountOperationLookupContext *context);
 

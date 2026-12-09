@@ -38,13 +38,13 @@ G_BEGIN_DECLS
 typedef struct _SitGestureSwipe SitGestureSwipe;
 typedef struct _SitGestureSwipeClass SitGestureSwipeClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_gesture_swipe_get_type      (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture *    sit_gesture_swipe_new           (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_gesture_swipe_get_velocity  (SitGestureSwipe *gesture,
                                                  double          *velocity_x,
                                                  double          *velocity_y);

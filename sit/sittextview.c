@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -51,7 +51,7 @@
 #include "sitrenderborderprivate.h"
 #include "sitscrollable.h"
 #include "sitsettings.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittextiterprivate.h"
 #include "sittexthandleprivate.h"
 #include "sittextviewchildprivate.h"
@@ -154,9 +154,9 @@
  * is to change which lines are onscreen. This happens when the value
  * of a scroll adjustment changes. So the code path begins in
  * sit_text_view_value_changed() and goes like this:
- *   - gdk_surface_scroll() to reflect the new adjustment value
+ *   - sit_surface_scroll() to reflect the new adjustment value
  *   - validate the lines that were moved onscreen
- *   - gdk_surface_process_updates() to handle the exposes immediately
+ *   - sit_surface_process_updates() to handle the exposes immediately
  *
  * The second way is that you get the “invalidated” signal from the layout,
  * indicating that lines have become invalid. This code path begins in
@@ -174,7 +174,7 @@
  *
  * Also, in size_allocate, if we invalidate some lines from changing
  * the layout width, we need to go ahead and run the high-priority idle,
- * because GTK sends exposes right after doing the size allocates without
+ * because SIT sends exposes right after doing the size allocates without
  * returning to the main loop. This is also why the high-priority idle
  * is at a higher priority than resizing.
  *
@@ -294,7 +294,7 @@ struct _SitTextViewPrivate
 
   SitCssNode *selection_node;
 
-  GdkDrag *drag;
+  SitDragOperation *drag;
 
   /* Default style settings */
   int pixels_above_lines;
@@ -414,7 +414,7 @@ enum
 };
 
 static GQuark quark_text_selection_data = 0;
-static GQuark quark_gtk_signal = 0;
+static GQuark quark_sit_signal = 0;
 static GQuark quark_text_view_child = 0;
 
 static void sit_text_view_finalize             (GObject         *object);
@@ -472,7 +472,7 @@ static void sit_text_view_drag_gesture_end           (SitGestureDrag *gesture,
 static gboolean sit_text_view_key_controller_key_pressed  (SitEventControllerKey *controller,
                                                            guint                  keyval,
                                                            guint                  keycode,
-                                                           GdkModifierType        state,
+                                                           SitModifierType        state,
                                                            SitTextView           *text_view);
 static void     sit_text_view_key_controller_im_update    (SitEventControllerKey *controller,
                                                            SitTextView           *text_view);
@@ -494,7 +494,7 @@ static SitTextBuffer* sit_text_view_create_buffer (SitTextView   *text_view);
 /* Target side drag signals */
 static void     sit_text_view_drag_leave         (SitDropTarget    *dest,
                                                   SitTextView      *text_view);
-static GdkDragAction
+static SitDragAction
                 sit_text_view_drag_motion        (SitDropTarget    *dest,
                                                   double            x,
                                                   double            y,
@@ -553,7 +553,7 @@ static void     sit_text_view_start_selection_drag   (SitTextView          *text
 static gboolean sit_text_view_end_selection_drag     (SitTextView        *text_view);
 static void     sit_text_view_start_selection_dnd    (SitTextView        *text_view,
                                                       const SitTextIter  *iter,
-                                                      GdkEvent           *event,
+                                                      SitEvent           *event,
                                                       int                 x,
                                                       int                 y);
 static void     sit_text_view_check_cursor_blink     (SitTextView        *text_view);
@@ -585,7 +585,7 @@ static void sit_text_view_mark_set_handler       (SitTextBuffer     *buffer,
                                                   SitTextMark       *mark,
                                                   gpointer           data);
 static void sit_text_view_paste_done_handler     (SitTextBuffer     *buffer,
-                                                  GdkClipboard      *clipboard,
+                                                  SitClipboard      *clipboard,
                                                   gpointer           data);
 static void sit_text_view_buffer_changed_handler (SitTextBuffer     *buffer,
                                                   gpointer           data);
@@ -609,7 +609,7 @@ static void sit_text_view_set_virtual_cursor_pos (SitTextView       *text_view,
                                                   int                y);
 
 static void sit_text_view_do_popup               (SitTextView       *text_view,
-						  GdkEvent          *event);
+						  SitEvent          *event);
 
 static void cancel_pending_scroll                (SitTextView   *text_view);
 static void sit_text_view_queue_scroll           (SitTextView   *text_view,
@@ -722,13 +722,13 @@ struct _SitTextWindow
   SitTextWindowType type;
   SitWidget *widget;
   SitCssNode *css_node;
-  GdkRectangle allocation;
+  SitRectangle allocation;
 };
 
 static SitTextWindow *text_window_new             (SitWidget         *widget);
 static void           text_window_free            (SitTextWindow     *win);
 static void           text_window_size_allocate   (SitTextWindow     *win,
-                                                   GdkRectangle      *rect);
+                                                   SitRectangle      *rect);
 static int            text_window_get_width       (SitTextWindow     *win);
 static int            text_window_get_height      (SitTextWindow     *win);
 
@@ -818,7 +818,7 @@ sit_text_view_drop_scroll_motion (SitDropControllerMotion *motion,
                                   SitTextView             *self)
 {
   SitTextViewPrivate *priv = self->priv;
-  GdkRectangle target_rect;
+  SitRectangle target_rect;
 
   target_rect = priv->text_window->allocation;
 
@@ -841,7 +841,7 @@ sit_text_view_drop_scroll_motion (SitDropControllerMotion *motion,
   if (!priv->scroll_timeout)
   {
     priv->scroll_timeout = g_timeout_add (100, sit_text_view_drop_motion_scroll_timeout, self);
-    gdk_source_set_static_name_by_id (priv->scroll_timeout, "[gtk] sit_text_view_drop_motion_scroll_timeout");
+    sit_source_set_static_name_by_id (priv->scroll_timeout, "[sit] sit_text_view_drop_motion_scroll_timeout");
   }
 }
 
@@ -862,7 +862,7 @@ add_move_binding (SitWidgetClass *widget_class,
                   SitMovementStep step,
                   int             count)
 {
-  g_assert ((modmask & GDK_SHIFT_MASK) == 0);
+  g_assert ((modmask & SIT_SHIFT_MASK) == 0);
 
   sit_widget_class_add_binding_signal (widget_class,
                                        keyval, modmask,
@@ -871,7 +871,7 @@ add_move_binding (SitWidgetClass *widget_class,
 
   /* Selection-extending version */
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, modmask | GDK_SHIFT_MASK,
+                                       keyval, modmask | SIT_SHIFT_MASK,
                                        "move-cursor",
                                        "(iib)", step, count, TRUE);
 }
@@ -1157,7 +1157,7 @@ sit_text_view_class_init (SitTextViewClass *klass)
     * See [class@Sit.IMMulticontext].
     *
     * Setting this to a non-%NULL value overrides the system-wide IM module
-    * setting. See the SitSettings [property@Sit.Settings:gtk-im-module] property.
+    * setting. See the SitSettings [property@Sit.Settings:sit-im-module] property.
     */
    g_object_class_install_property (gobject_class,
                                     PROP_IM_MODULE,
@@ -1359,7 +1359,7 @@ sit_text_view_class_init (SitTextViewClass *klass)
    *
    * The ::delete-from-cursor signal is a [keybinding signal](class.SignalAction.html).
    *
-   * If the @type is %SIT_DELETE_CHARS, GTK deletes the selection
+   * If the @type is %SIT_DELETE_CHARS, SIT deletes the selection
    * if there is one, otherwise it deletes the requested number
    * of characters.
    *
@@ -1563,8 +1563,8 @@ sit_text_view_class_init (SitTextViewClass *klass)
    *
    * Emitted when the selection needs to be extended at @location.
    *
-   * Returns: %GDK_EVENT_STOP to stop other handlers from being invoked for the
-   *   event. %GDK_EVENT_PROPAGATE to propagate the event further.
+   * Returns: %SIT_EVENT_STOP to stop other handlers from being invoked for the
+   *   event. %SIT_EVENT_PROPAGATE to propagate the event further.
    */
   signals[EXTEND_SELECTION] =
     g_signal_new (I_("extend-selection"),
@@ -1687,398 +1687,311 @@ sit_text_view_class_init (SitTextViewClass *klass)
    */
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Clear, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Clear, SIT_NO_MODIFIER_MASK,
                                        "text.clear",
                                        NULL);
 
   /* Moving the insertion point */
-  add_move_binding (widget_class, GDK_KEY_Right, 0,
+  add_move_binding (widget_class, SIT_KEY_Right, 0,
                     SIT_MOVEMENT_VISUAL_POSITIONS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Right, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Right, 0,
                     SIT_MOVEMENT_VISUAL_POSITIONS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Left, 0,
+  add_move_binding (widget_class, SIT_KEY_Left, 0,
                     SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Left, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Left, 0,
                     SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Right, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_WORDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Right, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_WORDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Left, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_WORDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Left, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_WORDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Up, 0,
+  add_move_binding (widget_class, SIT_KEY_Up, 0,
                     SIT_MOVEMENT_DISPLAY_LINES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Up, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Up, 0,
                     SIT_MOVEMENT_DISPLAY_LINES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Down, 0,
+  add_move_binding (widget_class, SIT_KEY_Down, 0,
                     SIT_MOVEMENT_DISPLAY_LINES, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Down, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Down, 0,
                     SIT_MOVEMENT_DISPLAY_LINES, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Up, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Up, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_PARAGRAPHS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Up, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_PARAGRAPHS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Down, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Down, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_PARAGRAPHS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Down, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_PARAGRAPHS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Home, 0,
+  add_move_binding (widget_class, SIT_KEY_Home, 0,
                     SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Home, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Home, 0,
                     SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_End, 0,
+  add_move_binding (widget_class, SIT_KEY_End, 0,
                     SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_End, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_End, 0,
                     SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Home, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Home, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_BUFFER_ENDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Home, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Home, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_BUFFER_ENDS, -1);
 
-  add_move_binding (widget_class, GDK_KEY_End, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_End, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_BUFFER_ENDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_End, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_End, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_BUFFER_ENDS, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Page_Up, 0,
+  add_move_binding (widget_class, SIT_KEY_Page_Up, 0,
                     SIT_MOVEMENT_PAGES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0,
                     SIT_MOVEMENT_PAGES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Page_Down, 0,
+  add_move_binding (widget_class, SIT_KEY_Page_Down, 0,
                     SIT_MOVEMENT_PAGES, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0,
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0,
                     SIT_MOVEMENT_PAGES, 1);
 
-  add_move_binding (widget_class, GDK_KEY_Page_Up, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Page_Up, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_HORIZONTAL_PAGES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Up, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Up, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_HORIZONTAL_PAGES, -1);
 
-  add_move_binding (widget_class, GDK_KEY_Page_Down, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_Page_Down, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_HORIZONTAL_PAGES, 1);
 
-  add_move_binding (widget_class, GDK_KEY_KP_Page_Down, GDK_CONTROL_MASK,
+  add_move_binding (widget_class, SIT_KEY_KP_Page_Down, SIT_CONTROL_MASK,
                     SIT_MOVEMENT_HORIZONTAL_PAGES, 1);
 
-#ifdef __APPLE__
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_ALT_MASK,
-                    SIT_MOVEMENT_WORDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Right, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_Left, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Right, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Left, GDK_META_MASK,
-                    SIT_MOVEMENT_DISPLAY_LINE_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Up, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_Down, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, 1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Up, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, -1);
-
-  add_move_binding (widget_class, GDK_KEY_KP_Down, GDK_META_MASK,
-                    SIT_MOVEMENT_BUFFER_ENDS, 1);
-#endif
 
   /* Select all */
-#ifdef __APPLE__
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_META_MASK,
-                                       "select-all",
-                                       "(b)", TRUE);
-#else
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_CONTROL_MASK,
+                                       SIT_KEY_a, SIT_CONTROL_MASK,
                                        "select-all",
                                        "(b)", TRUE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_slash, GDK_CONTROL_MASK,
+                                       SIT_KEY_slash, SIT_CONTROL_MASK,
                                        "select-all",
                                        "(b)", TRUE);
-#endif
 
   /* Unselect all */
-#ifdef __APPLE__
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_SHIFT_MASK | GDK_META_MASK,
-                                       "select-all",
-                                       "(b)", FALSE);
-#else
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_backslash, GDK_CONTROL_MASK,
+                                       SIT_KEY_backslash, SIT_CONTROL_MASK,
                                        "select-all",
                                        "(b)", FALSE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_a, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_a, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "select-all",
                                        "(b)", FALSE);
-#endif
 
   /* Deleting text */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, 0,
+                                       SIT_KEY_Delete, 0,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_CHARS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Delete, 0,
+                                       SIT_KEY_KP_Delete, 0,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_CHARS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, 0,
+                                       SIT_KEY_BackSpace, 0,
                                        "backspace",
                                        NULL);
 
   /* Make this do the same as Backspace, to help with mis-typing */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, GDK_SHIFT_MASK,
+                                       SIT_KEY_BackSpace, SIT_SHIFT_MASK,
                                        "backspace",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, GDK_CONTROL_MASK,
+                                       SIT_KEY_Delete, SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_WORD_ENDS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Delete, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Delete, SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_WORD_ENDS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, GDK_CONTROL_MASK,
+                                       SIT_KEY_BackSpace, SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_WORD_ENDS, -1);
 
-#ifdef __APPLE__
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, GDK_ALT_MASK,
-                                       "delete-from-cursor",
-                                       "(ii)", SIT_DELETE_WORD_ENDS, 1);
-
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, GDK_ALT_MASK,
-                                       "delete-from-cursor",
-                                       "(ii)", SIT_DELETE_WORD_ENDS, -1);
-#else
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_Delete, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_PARAGRAPH_ENDS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Delete, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Delete, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_PARAGRAPH_ENDS, 1);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_BackSpace, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_BackSpace, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "delete-from-cursor",
                                        "(ii)", SIT_DELETE_PARAGRAPH_ENDS, -1);
-#endif
 
   /* Cut/copy/paste */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Cut, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Cut, SIT_NO_MODIFIER_MASK,
                                        "cut-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Copy, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Copy, SIT_NO_MODIFIER_MASK,
                                        "copy-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Paste, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Paste, SIT_NO_MODIFIER_MASK,
                                        "paste-clipboard",
                                        NULL);
-#ifdef __APPLE__
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_x, GDK_META_MASK,
+                                       SIT_KEY_x, SIT_CONTROL_MASK,
                                        "cut-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_c, GDK_META_MASK,
+                                       SIT_KEY_c, SIT_CONTROL_MASK,
                                        "copy-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_v, GDK_META_MASK,
-                                       "paste-clipboard",
-                                       NULL);
-#else
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_x, GDK_CONTROL_MASK,
-                                       "cut-clipboard",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_c, GDK_CONTROL_MASK,
-                                       "copy-clipboard",
-                                       NULL);
-  sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_v, GDK_CONTROL_MASK,
+                                       SIT_KEY_v, SIT_CONTROL_MASK,
                                        "paste-clipboard",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Delete, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Delete, SIT_SHIFT_MASK,
                                        "cut-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Insert, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Insert, SIT_CONTROL_MASK,
                                        "copy-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Insert, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Insert, SIT_SHIFT_MASK,
                                        "paste-clipboard",
                                        NULL);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Delete, GDK_SHIFT_MASK,
+                                       SIT_KEY_Delete, SIT_SHIFT_MASK,
                                        "cut-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Insert, GDK_CONTROL_MASK,
+                                       SIT_KEY_Insert, SIT_CONTROL_MASK,
                                        "copy-clipboard",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Insert, GDK_SHIFT_MASK,
+                                       SIT_KEY_Insert, SIT_SHIFT_MASK,
                                        "paste-clipboard",
                                        NULL);
-#endif
 
   /* Undo/Redo */
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Undo, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Undo, SIT_NO_MODIFIER_MASK,
                                        "text.undo", NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Redo, GDK_NO_MODIFIER_MASK,
+                                       SIT_KEY_Redo, SIT_NO_MODIFIER_MASK,
                                        "text.redo", NULL);
-#ifdef __APPLE__
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_META_MASK,
+                                       SIT_KEY_z, SIT_CONTROL_MASK,
                                        "text.undo", NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_META_MASK | GDK_SHIFT_MASK,
-                                       "text.redo", NULL);
-#else
-  sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_CONTROL_MASK,
-                                       "text.undo", NULL);
-  sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_y, GDK_CONTROL_MASK,
+                                       SIT_KEY_y, SIT_CONTROL_MASK,
                                        "text.redo", NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_z, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_z, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "text.redo", NULL);
-#endif
 
   /* Overwrite */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Insert, 0,
+                                       SIT_KEY_Insert, 0,
                                        "toggle-overwrite",
                                        NULL);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Insert, 0,
+                                       SIT_KEY_KP_Insert, 0,
                                        "toggle-overwrite",
                                        NULL);
 
   /* Emoji */
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_period, GDK_CONTROL_MASK,
+                                       SIT_KEY_period, SIT_CONTROL_MASK,
                                        "misc.insert-emoji",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_semicolon, GDK_CONTROL_MASK,
+                                       SIT_KEY_semicolon, SIT_CONTROL_MASK,
                                        "misc.insert-emoji",
                                        NULL);
 
   /* Caret mode */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_F7, 0,
+                                       SIT_KEY_F7, 0,
                                        "toggle-cursor-visible",
                                        NULL);
 
   /* Control-tab focus motion */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Tab, GDK_CONTROL_MASK,
+                                       SIT_KEY_Tab, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", SIT_DIR_TAB_FORWARD);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Tab, GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Tab, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", SIT_DIR_TAB_FORWARD);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Tab, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_Tab, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", SIT_DIR_TAB_BACKWARD);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Tab, GDK_SHIFT_MASK | GDK_CONTROL_MASK,
+                                       SIT_KEY_KP_Tab, SIT_SHIFT_MASK | SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)", SIT_DIR_TAB_BACKWARD);
 
   sit_widget_class_set_css_name (widget_class, I_("textview"));
   sit_widget_class_set_accessible_role (widget_class, SIT_ACCESSIBLE_ROLE_TEXT_BOX);
 
-  quark_text_selection_data = g_quark_from_static_string ("gtk-text-view-text-selection-data");
-  quark_gtk_signal = g_quark_from_static_string ("gtk-signal");
-  quark_text_view_child = g_quark_from_static_string ("gtk-text-view-child");
+  quark_text_selection_data = g_quark_from_static_string ("sit-text-view-text-selection-data");
+  quark_sit_signal = g_quark_from_static_string ("sit-signal");
+  quark_text_view_child = g_quark_from_static_string ("sit-text-view-child");
 }
 
 static void
@@ -2133,7 +2046,7 @@ sit_text_view_init (SitTextView *text_view)
 
   priv->scroll_after_paste = FALSE;
 
-  dest = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY | GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (G_TYPE_STRING, SIT_ACTION_COPY | SIT_ACTION_MOVE);
   g_signal_connect (dest, "enter", G_CALLBACK (sit_text_view_drag_motion), text_view);
   g_signal_connect (dest, "motion", G_CALLBACK (sit_text_view_drag_motion), text_view);
   g_signal_connect (dest, "leave", G_CALLBACK (sit_text_view_drag_leave), text_view);
@@ -2369,7 +2282,7 @@ sit_text_view_set_buffer (SitTextView   *text_view,
 
       if (sit_widget_get_realized (SIT_WIDGET (text_view)))
 	{
-	  GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+	  SitClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
 	  sit_text_buffer_remove_selection_clipboard (priv->buffer, clipboard);
         }
 
@@ -2430,7 +2343,7 @@ sit_text_view_set_buffer (SitTextView   *text_view,
 
       if (sit_widget_get_realized (SIT_WIDGET (text_view)))
 	{
-	  GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+	  SitClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
 	  sit_text_buffer_add_selection_clipboard (priv->buffer, clipboard);
 	}
 
@@ -2512,8 +2425,8 @@ sit_text_view_get_buffer (SitTextView *text_view)
 void
 sit_text_view_get_cursor_locations (SitTextView       *text_view,
                                     const SitTextIter *iter,
-                                    GdkRectangle      *strong,
-                                    GdkRectangle      *weak)
+                                    SitRectangle      *strong,
+                                    SitRectangle      *weak)
 {
   SitTextIter insert;
 
@@ -2617,7 +2530,7 @@ sit_text_view_get_iter_at_position (SitTextView *text_view,
 void
 sit_text_view_get_iter_location (SitTextView       *text_view,
                                  const SitTextIter *iter,
-                                 GdkRectangle      *location)
+                                 SitRectangle      *location)
 {
   g_return_if_fail (SIT_IS_TEXT_VIEW (text_view));
   g_return_if_fail (sit_text_iter_get_buffer (iter) == get_buffer (text_view));
@@ -2707,12 +2620,12 @@ _sit_text_view_scroll_to_iter (SitTextView   *text_view,
   SitTextViewPrivate *priv = text_view->priv;
   SitWidget *widget;
 
-  GdkRectangle cursor;
+  SitRectangle cursor;
   int cursor_bottom;
   int cursor_right;
 
-  GdkRectangle screen;
-  GdkRectangle screen_dest;
+  SitRectangle screen;
+  SitRectangle screen_dest;
 
   int screen_inner_left;
   int screen_inner_right;
@@ -3141,7 +3054,7 @@ calculate_gutter_offsets (SitTextView *text_view,
 static void
 sit_text_view_update_im_spot_location (SitTextView *text_view)
 {
-  GdkRectangle area;
+  SitRectangle area;
 
   if (text_view->priv->layout == NULL)
     return;
@@ -3191,7 +3104,7 @@ queue_update_im_spot_location (SitTextView *text_view)
                                             do_update_im_spot_location,
                                             text_view,
                                             NULL);
-      gdk_source_set_static_name_by_id (priv->im_spot_idle, "[gtk] do_update_im_spot_location");
+      sit_source_set_static_name_by_id (priv->im_spot_idle, "[sit] do_update_im_spot_location");
     }
 }
 
@@ -3288,7 +3201,7 @@ sit_text_view_scroll_mark_onscreen (SitTextView *text_view,
 static gboolean
 clamp_iter_onscreen (SitTextView *text_view, SitTextIter *iter)
 {
-  GdkRectangle visible_rect;
+  SitRectangle visible_rect;
   sit_text_view_get_visible_rect (text_view, &visible_rect);
 
   return sit_text_layout_clamp_iter_to_vrange (text_view->priv->layout, iter,
@@ -3339,7 +3252,7 @@ sit_text_view_move_mark_onscreen (SitTextView *text_view,
  */
 void
 sit_text_view_get_visible_rect (SitTextView  *text_view,
-                                GdkRectangle *visible_rect)
+                                SitRectangle *visible_rect)
 {
   SitWidget *widget;
 
@@ -4052,7 +3965,7 @@ sit_text_view_toggle_cursor_visible (SitTextView *text_view)
  * cursor, so you may want to turn the cursor off.
  *
  * Note that this property may be overridden by the
- * [property@Sit.Settings:gtk-keynav-use-caret] setting.
+ * [property@Sit.Settings:sit-keynav-use-caret] setting.
  */
 void
 sit_text_view_set_cursor_visible (SitTextView *text_view,
@@ -4174,11 +4087,11 @@ sit_text_view_dispose (GObject *object)
   SitTextViewPrivate *priv = text_view->priv;
   SitWidget *child;
 
-  child = g_object_get_data (object, "gtk-emoji-chooser");
+  child = g_object_get_data (object, "sit-emoji-chooser");
   if (child)
     {
       sit_widget_unparent (child);
-      g_object_set_data (object, "gtk-emoji-chooser", NULL);
+      g_object_set_data (object, "sit-emoji-chooser", NULL);
     }
 
   sit_text_view_remove_validate_idles (text_view);
@@ -4644,7 +4557,7 @@ sit_text_view_update_child_allocation (SitTextView         *text_view,
                        allocation.size.width,
                        allocation.size.height,
                        -1,
-                       gsk_transform_translate (NULL, &allocation.origin));
+                       sit_transform_translate (NULL, &allocation.origin));
 
 #if 0
   g_print ("allocation for %p allocated to %lf,%lf yoffset = %lf\n",
@@ -4851,11 +4764,11 @@ sit_text_view_size_allocate (SitWidget *widget,
   SitTextView *text_view;
   SitTextViewPrivate *priv;
   int width, height;
-  GdkRectangle text_rect;
-  GdkRectangle left_rect;
-  GdkRectangle right_rect;
-  GdkRectangle top_rect;
-  GdkRectangle bottom_rect;
+  SitRectangle text_rect;
+  SitRectangle left_rect;
+  SitRectangle right_rect;
+  SitRectangle top_rect;
+  SitRectangle bottom_rect;
   SitWidget *chooser;
   PangoLayout *layout;
   guint mru_size;
@@ -4953,13 +4866,13 @@ sit_text_view_size_allocate (SitWidget *widget,
     }
   g_object_unref (layout);
 
-  /* The GTK resize loop processes all the pending exposes right
+  /* The SIT resize loop processes all the pending exposes right
    * after doing the resize stuff, so the idle sizer won't have a
    * chance to run. So we do the work here.
    */
   sit_text_view_flush_first_validate (text_view);
 
-  chooser = g_object_get_data (G_OBJECT (text_view), "gtk-emoji-chooser");
+  chooser = g_object_get_data (G_OBJECT (text_view), "sit-emoji-chooser");
   if (chooser)
     sit_popover_present (SIT_POPOVER (chooser));
 
@@ -5128,7 +5041,7 @@ sit_text_view_invalidate (SitTextView *text_view)
   if (!priv->first_validate_idle)
     {
       priv->first_validate_idle = g_idle_add_full (SIT_PRIORITY_RESIZE - 2, first_validate_callback, text_view, NULL);
-      gdk_source_set_static_name_by_id (priv->first_validate_idle, "[gtk] first_validate_callback");
+      sit_source_set_static_name_by_id (priv->first_validate_idle, "[sit] first_validate_callback");
       DV (g_print (G_STRLOC": adding first validate idle %d\n",
                    priv->first_validate_idle));
     }
@@ -5136,7 +5049,7 @@ sit_text_view_invalidate (SitTextView *text_view)
   if (!priv->incremental_validate_idle)
     {
       priv->incremental_validate_idle = g_idle_add_full (SIT_TEXT_VIEW_PRIORITY_VALIDATE, incremental_validate_callback, text_view, NULL);
-      gdk_source_set_static_name_by_id (priv->incremental_validate_idle, "[gtk] incremental_validate_callback");
+      sit_source_set_static_name_by_id (priv->incremental_validate_idle, "[sit] incremental_validate_callback");
       DV (g_print (G_STRLOC": adding incremental validate idle %d\n",
                    priv->incremental_validate_idle));
     }
@@ -5246,7 +5159,7 @@ sit_text_view_realize (SitWidget *widget)
 
   if (priv->buffer)
     {
-      GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+      SitClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
       sit_text_buffer_add_selection_clipboard (priv->buffer, clipboard);
     }
 
@@ -5265,7 +5178,7 @@ sit_text_view_unrealize (SitWidget *widget)
 
   if (priv->buffer)
     {
-      GdkClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
+      SitClipboard *clipboard = sit_widget_get_primary_clipboard (SIT_WIDGET (text_view));
       sit_text_buffer_remove_selection_clipboard (priv->buffer, clipboard);
     }
 
@@ -5451,7 +5364,7 @@ sit_text_view_set_handle_position (SitTextView   *text_view,
                                    SitTextIter   *iter)
 {
   SitTextViewPrivate *priv;
-  GdkRectangle rect;
+  SitRectangle rect;
   int x, y;
 
   priv = text_view->priv;
@@ -5506,7 +5419,7 @@ sit_text_view_show_magnifier (SitTextView *text_view,
 
   /* Set size/content depending on iter rect */
   sit_text_view_get_iter_location (text_view, iter,
-                                   (GdkRectangle *) &rect);
+                                   (SitRectangle *) &rect);
   rect.x = x + priv->xoffset;
   sit_text_view_buffer_to_window_coords (text_view, SIT_TEXT_WINDOW_TEXT,
                                          rect.x, rect.y, &rect.x, &rect.y);
@@ -5634,7 +5547,7 @@ sit_text_view_handle_drag_finished (SitTextHandle *handle,
       guint double_click_time;
 
       settings = sit_widget_get_settings (SIT_WIDGET (text_view));
-      g_object_get (settings, "gtk-double-click-time", &double_click_time, NULL);
+      g_object_get (settings, "sit-double-click-time", &double_click_time, NULL);
       if (g_get_monotonic_time() - priv->handle_place_time < double_click_time * 1000)
         {
           buffer = get_buffer (text_view);
@@ -5717,7 +5630,7 @@ static gboolean
 sit_text_view_key_controller_key_pressed (SitEventControllerKey *controller,
                                           guint                  keyval,
                                           guint                  keycode,
-                                          GdkModifierType        state,
+                                          SitModifierType        state,
                                           SitTextView           *text_view)
 {
   SitTextViewPrivate *priv;
@@ -5737,9 +5650,9 @@ sit_text_view_key_controller_key_pressed (SitEventControllerKey *controller,
   /* use overall editability not can_insert, more predictable for users */
 
   if (priv->editable &&
-      (keyval == GDK_KEY_Return ||
-       keyval == GDK_KEY_ISO_Enter ||
-       keyval == GDK_KEY_KP_Enter))
+      (keyval == SIT_KEY_Return ||
+       keyval == SIT_KEY_ISO_Enter ||
+       keyval == SIT_KEY_KP_Enter))
     {
       /* this won't actually insert the newline if the cursor isn't
        * editable
@@ -5749,10 +5662,10 @@ sit_text_view_key_controller_key_pressed (SitEventControllerKey *controller,
       retval = TRUE;
     }
   /* Pass through Tab as literal tab, unless Control is held down */
-  else if ((keyval == GDK_KEY_Tab ||
-            keyval == GDK_KEY_KP_Tab ||
-            keyval == GDK_KEY_ISO_Left_Tab) &&
-           !(state & GDK_CONTROL_MASK))
+  else if ((keyval == SIT_KEY_Tab ||
+            keyval == SIT_KEY_KP_Tab ||
+            keyval == SIT_KEY_ISO_Left_Tab) &&
+           !(state & SIT_CONTROL_MASK))
     {
       /* If the text widget isn't editable overall, or if the application
        * has turned off "accepts_tab", move the focus instead
@@ -5764,7 +5677,7 @@ sit_text_view_key_controller_key_pressed (SitEventControllerKey *controller,
 	}
       else
 	g_signal_emit_by_name (text_view, "move-focus",
-                               (state & GDK_SHIFT_MASK) ?
+                               (state & SIT_SHIFT_MASK) ?
                                SIT_DIR_TAB_BACKWARD : SIT_DIR_TAB_FORWARD);
 
       retval = TRUE;
@@ -5799,7 +5712,7 @@ get_iter_from_gesture (SitTextView *text_view,
                        int         *x,
                        int         *y)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitTextViewPrivate *priv;
   int xcoord, ycoord;
   double px, py;
@@ -5831,11 +5744,11 @@ sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
                                      double           y,
                                      SitTextView     *text_view)
 {
-  GdkDisplay *display;
-  GdkEventSequence *sequence;
+  SitDisplay *display;
+  SitEventSequence *sequence;
   SitTextViewPrivate *priv;
-  GdkEvent *event;
-  GdkDevice *device;
+  SitEvent *event;
+  SitDevice *device;
   gboolean is_touchscreen;
   SitTextIter iter;
   guint button;
@@ -5850,9 +5763,9 @@ sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
 
   sit_text_view_reset_blink_time (text_view);
 
-  device = gdk_event_get_device ((GdkEvent *) event);
+  device = sit_event_get_device ((SitEvent *) event);
   is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
-                   gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+                   sit_device_get_source (device) == SIT_SOURCE_TOUCHSCREEN;
 
   if (n_press == 1)
     {
@@ -5862,13 +5775,13 @@ sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
     }
 
   if (n_press == 1 &&
-      gdk_event_triggers_context_menu (event))
+      sit_event_triggers_context_menu (event))
     {
       sit_gesture_set_state (SIT_GESTURE (gesture),
                              SIT_EVENT_SEQUENCE_CLAIMED);
       sit_text_view_do_popup (text_view, event);
     }
-  else if (button == GDK_BUTTON_MIDDLE &&
+  else if (button == SIT_BUTTON_MIDDLE &&
            get_middle_click_paste (text_view))
     {
       sit_gesture_set_state (SIT_GESTURE (gesture),
@@ -5880,14 +5793,14 @@ sit_text_view_click_gesture_pressed (SitGestureClick *gesture,
                                        &iter,
                                        priv->editable);
     }
-  else if (button == GDK_BUTTON_PRIMARY)
+  else if (button == SIT_BUTTON_PRIMARY)
     {
       gboolean extends = FALSE;
-      GdkModifierType state;
+      SitModifierType state;
 
-      state = gdk_event_get_modifier_state (event);
+      state = sit_event_get_modifier_state (event);
 
-      if (state & GDK_SHIFT_MASK)
+      if (state & SIT_SHIFT_MASK)
         extends = TRUE;
 
       if (n_press > 1)
@@ -5993,7 +5906,7 @@ sit_text_view_click_gesture_released (SitGestureClick *gesture,
                                       double           y,
                                       SitTextView     *text_view)
 {
-  GdkEvent *event =
+  SitEvent *event =
     sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
   SitTextViewPrivate *priv = text_view->priv;
   SitTextBuffer *buffer;
@@ -6008,7 +5921,7 @@ sit_text_view_click_gesture_released (SitGestureClick *gesture,
 }
 
 static void
-direction_changed (GdkDevice  *device,
+direction_changed (SitDevice  *device,
                    GParamSpec *pspec,
                    SitTextView *text_view)
 {
@@ -6020,8 +5933,8 @@ sit_text_view_focus_in (SitWidget *widget)
 {
   SitTextView *text_view = SIT_TEXT_VIEW (widget);
   SitTextViewPrivate *priv = text_view->priv;
-  GdkSeat *seat;
-  GdkDevice *keyboard;
+  SitSeat *seat;
+  SitDevice *keyboard;
 
   sit_widget_queue_draw (widget);
 
@@ -6035,9 +5948,9 @@ sit_text_view_focus_in (SitWidget *widget)
       sit_text_view_check_cursor_blink (text_view);
     }
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  seat = sit_display_get_default_seat (sit_widget_get_display (widget));
   if (seat)
-    keyboard = gdk_seat_get_keyboard (seat);
+    keyboard = sit_seat_get_keyboard (seat);
   else
     keyboard = NULL;
 
@@ -6058,8 +5971,8 @@ sit_text_view_focus_out (SitWidget *widget)
 {
   SitTextView *text_view = SIT_TEXT_VIEW (widget);
   SitTextViewPrivate *priv = text_view->priv;
-  GdkSeat *seat;
-  GdkDevice *keyboard;
+  SitSeat *seat;
+  SitDevice *keyboard;
 
   sit_text_view_end_selection_drag (text_view);
 
@@ -6073,9 +5986,9 @@ sit_text_view_focus_out (SitWidget *widget)
       sit_text_layout_set_cursor_visible (priv->layout, FALSE);
     }
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (widget));
+  seat = sit_display_get_default_seat (sit_widget_get_display (widget));
   if (seat)
-    keyboard = gdk_seat_get_keyboard (seat);
+    keyboard = sit_seat_get_keyboard (seat);
   else
     keyboard = NULL;
   if (keyboard)
@@ -6318,7 +6231,7 @@ cursor_blinks (SitTextView *text_view)
       SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
       gboolean blink;
 
-      g_object_get (settings, "gtk-cursor-blink", &blink, NULL);
+      g_object_get (settings, "sit-cursor-blink", &blink, NULL);
 
       if (!blink)
         return FALSE;
@@ -6345,7 +6258,7 @@ cursor_visible (SitTextView *text_view)
   SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
   gboolean use_caret;
 
-  g_object_get (settings, "gtk-keynav-use-caret", &use_caret, NULL);
+  g_object_get (settings, "sit-keynav-use-caret", &use_caret, NULL);
 
    return use_caret || text_view->priv->cursor_visible;
 }
@@ -6357,7 +6270,7 @@ get_middle_click_paste (SitTextView *text_view)
   gboolean paste;
 
   settings = sit_widget_get_settings (SIT_WIDGET (text_view));
-  g_object_get (settings, "gtk-enable-primary-paste", &paste, NULL);
+  g_object_get (settings, "sit-enable-primary-paste", &paste, NULL);
 
   return paste;
 }
@@ -6368,7 +6281,7 @@ get_cursor_time (SitTextView *text_view)
   SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
   int time;
 
-  g_object_get (settings, "gtk-cursor-blink-time", &time, NULL);
+  g_object_get (settings, "sit-cursor-blink-time", &time, NULL);
 
   return time;
 }
@@ -6379,7 +6292,7 @@ get_cursor_blink_timeout (SitTextView *text_view)
   SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
   int time;
 
-  g_object_get (settings, "gtk-cursor-blink-timeout", &time, NULL);
+  g_object_get (settings, "sit-cursor-blink-timeout", &time, NULL);
 
   return time;
 }
@@ -6395,7 +6308,7 @@ typedef struct {
 } BlinkData;
 
 static gboolean blink_cb (SitWidget     *widget,
-                          GdkFrameClock *clock,
+                          SitFrameClock *clock,
                           gpointer       user_data);
 
 
@@ -6454,7 +6367,7 @@ blink_alpha (float phase)
 
 static gboolean
 blink_cb (SitWidget     *widget,
-          GdkFrameClock *clock,
+          SitFrameClock *clock,
           gpointer       user_data)
 {
   SitTextView *text_view = SIT_TEXT_VIEW (widget);
@@ -6598,7 +6511,7 @@ iter_line_is_rtl (const SitTextIter *iter)
   sit_text_iter_set_line_offset (&start, 0);
   sit_text_iter_forward_line (&end);
   text = sit_text_iter_get_visible_text (&start, &end);
-  direction = gdk_find_base_dir (text, -1);
+  direction = sit_find_base_dir (text, -1);
 
   g_free (text);
 
@@ -7336,7 +7249,7 @@ sit_text_view_backspace (SitTextView *text_view)
 static void
 sit_text_view_cut_clipboard (SitTextView *text_view)
 {
-  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+  SitClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
 
   sit_text_buffer_cut_clipboard (get_buffer (text_view),
 				 clipboard,
@@ -7350,7 +7263,7 @@ sit_text_view_cut_clipboard (SitTextView *text_view)
 static void
 sit_text_view_copy_clipboard (SitTextView *text_view)
 {
-  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+  SitClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
 
   sit_text_buffer_copy_clipboard (get_buffer (text_view), clipboard);
 
@@ -7360,7 +7273,7 @@ sit_text_view_copy_clipboard (SitTextView *text_view)
 static void
 sit_text_view_paste_clipboard (SitTextView *text_view)
 {
-  GdkClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
+  SitClipboard *clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
 
   text_view->priv->scroll_after_paste = TRUE;
 
@@ -7372,7 +7285,7 @@ sit_text_view_paste_clipboard (SitTextView *text_view)
 
 static void
 sit_text_view_paste_done_handler (SitTextBuffer *buffer,
-                                  GdkClipboard  *clipboard,
+                                  SitClipboard  *clipboard,
                                   gpointer       data)
 {
   SitTextView *text_view = data;
@@ -7710,10 +7623,10 @@ sit_text_view_extend_selection (SitTextView            *text_view,
       break;
 
     default:
-      g_return_val_if_reached (GDK_EVENT_STOP);
+      g_return_val_if_reached (SIT_EVENT_STOP);
     }
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 typedef struct
@@ -7770,11 +7683,11 @@ sit_text_view_drag_gesture_update (SitGestureDrag *gesture,
                                    SitTextView    *text_view)
 {
   int start_x, start_y, x, y;
-  GdkDisplay *display;
-  GdkEventSequence *sequence;
-  GdkEvent *event;
+  SitDisplay *display;
+  SitEventSequence *sequence;
+  SitEvent *event;
   SelectionData *data;
-  GdkDevice *device;
+  SitDevice *device;
   gboolean is_touchscreen;
   SitTextIter cursor;
   SitTextIter orig_start, orig_end;
@@ -7791,10 +7704,10 @@ sit_text_view_drag_gesture_update (SitGestureDrag *gesture,
                                              &start_x, &start_y, &x, &y))
     return;
 
-  device = gdk_event_get_device (event);
+  device = sit_event_get_device (event);
 
   is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
-                   gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+                   sit_device_get_source (device) == SIT_SOURCE_TOUCHSCREEN;
 
   get_iter_from_gesture (text_view, text_view->priv->drag_gesture,
                          &cursor, NULL, NULL);
@@ -7883,7 +7796,7 @@ sit_text_view_drag_gesture_update (SitGestureDrag *gesture,
     g_source_remove (text_view->priv->scroll_timeout);
 
   text_view->priv->scroll_timeout = g_timeout_add (50, selection_scan_timeout, text_view);
-  gdk_source_set_static_name_by_id (text_view->priv->scroll_timeout, "[gtk] selection_scan_timeout");
+  sit_source_set_static_name_by_id (text_view->priv->scroll_timeout, "[sit] selection_scan_timeout");
 
   sit_text_view_selection_bubble_popup_unset (text_view);
 
@@ -7903,12 +7816,12 @@ sit_text_view_drag_gesture_end (SitGestureDrag *gesture,
 {
   gboolean is_touchscreen, clicked_in_selection;
   int start_x, start_y, x, y;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   SitTextViewPrivate *priv;
-  GdkDisplay *display;
-  GdkEvent *event;
-  GdkDevice *device;
-  guint32 timestamp = GDK_CURRENT_TIME;
+  SitDisplay *display;
+  SitEvent *event;
+  SitDevice *device;
+  guint32 timestamp = SIT_CURRENT_TIME;
 
   priv = text_view->priv;
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -7938,9 +7851,9 @@ sit_text_view_drag_gesture_end (SitGestureDrag *gesture,
 
   display = sit_widget_get_display (SIT_WIDGET (text_view));
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-  device = gdk_event_get_device (event);
+  device = sit_event_get_device (event);
   is_touchscreen = SIT_DISPLAY_DEBUG_CHECK (display, TOUCHSCREEN) ||
-    gdk_device_get_source (device) == GDK_SOURCE_TOUCHSCREEN;
+    sit_device_get_source (device) == SIT_SOURCE_TOUCHSCREEN;
 
   if ((is_touchscreen || clicked_in_selection) &&
       !sit_drag_check_threshold_double (SIT_WIDGET (text_view), 0, 0, offset_x, offset_y))
@@ -8069,15 +7982,15 @@ sit_text_view_set_attributes_from_style (SitTextView        *text_view,
                                          SitTextAttributes  *values)
 {
   SitCssStyle *style;
-  const GdkRGBA black = { 0, };
-  const GdkRGBA *decoration_color;
+  const SitRGBA black = { 0, };
+  const SitRGBA *decoration_color;
   SitTextDecorationLine decoration_line;
   SitTextDecorationStyle decoration_style;
 
   if (!values->appearance.bg_rgba)
-    values->appearance.bg_rgba = gdk_rgba_copy (&black);
+    values->appearance.bg_rgba = sit_rgba_copy (&black);
   if (!values->appearance.fg_rgba)
-    values->appearance.fg_rgba = gdk_rgba_copy (&black);
+    values->appearance.fg_rgba = sit_rgba_copy (&black);
 
   style = sit_css_node_get_style (sit_widget_get_css_node (SIT_WIDGET (text_view)));;
 
@@ -8114,12 +8027,12 @@ sit_text_view_set_attributes_from_style (SitTextView        *text_view,
       if (values->appearance.underline_rgba)
         *values->appearance.underline_rgba = *decoration_color;
       else
-        values->appearance.underline_rgba = gdk_rgba_copy (decoration_color);
+        values->appearance.underline_rgba = sit_rgba_copy (decoration_color);
     }
   else
     {
       values->appearance.underline = PANGO_UNDERLINE_NONE;
-      g_clear_pointer (&values->appearance.underline_rgba, gdk_rgba_free);
+      g_clear_pointer (&values->appearance.underline_rgba, sit_rgba_free);
     }
 
   if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_OVERLINE)
@@ -8128,12 +8041,12 @@ sit_text_view_set_attributes_from_style (SitTextView        *text_view,
       if (values->appearance.overline_rgba)
         *values->appearance.overline_rgba = *decoration_color;
       else
-        values->appearance.overline_rgba = gdk_rgba_copy (decoration_color);
+        values->appearance.overline_rgba = sit_rgba_copy (decoration_color);
     }
   else
     {
       values->appearance.overline = PANGO_OVERLINE_NONE;
-      g_clear_pointer (&values->appearance.overline_rgba, gdk_rgba_free);
+      g_clear_pointer (&values->appearance.overline_rgba, sit_rgba_free);
     }
 
   if (decoration_line & SIT_CSS_TEXT_DECORATION_LINE_LINE_THROUGH)
@@ -8142,12 +8055,12 @@ sit_text_view_set_attributes_from_style (SitTextView        *text_view,
       if (values->appearance.strikethrough_rgba)
         *values->appearance.strikethrough_rgba = *decoration_color;
       else
-        values->appearance.strikethrough_rgba = gdk_rgba_copy (decoration_color);
+        values->appearance.strikethrough_rgba = sit_rgba_copy (decoration_color);
     }
   else
     {
       values->appearance.strikethrough = FALSE;
-      g_clear_pointer (&values->appearance.strikethrough_rgba, gdk_rgba_free);
+      g_clear_pointer (&values->appearance.strikethrough_rgba, sit_rgba_free);
     }
 
   /* letter-spacing */
@@ -8175,8 +8088,8 @@ sit_text_view_check_keymap_direction (SitTextView *text_view)
 {
   SitTextViewPrivate *priv = text_view->priv;
   SitSettings *settings = sit_widget_get_settings (SIT_WIDGET (text_view));
-  GdkSeat *seat;
-  GdkDevice *keyboard;
+  SitSeat *seat;
+  SitDevice *keyboard;
   PangoDirection direction;
   SitTextDirection new_cursor_dir;
   SitTextDirection new_keyboard_dir;
@@ -8185,19 +8098,19 @@ sit_text_view_check_keymap_direction (SitTextView *text_view)
   if (!priv->layout)
     return;
 
-  seat = gdk_display_get_default_seat (sit_widget_get_display (SIT_WIDGET (text_view)));
+  seat = sit_display_get_default_seat (sit_widget_get_display (SIT_WIDGET (text_view)));
   if (seat)
-    keyboard = gdk_seat_get_keyboard (seat);
+    keyboard = sit_seat_get_keyboard (seat);
   else
     keyboard = NULL;
 
   if (keyboard)
-    direction = gdk_device_get_direction (keyboard);
+    direction = sit_device_get_direction (keyboard);
   else
     direction = PANGO_DIRECTION_LTR;
 
   g_object_get (settings,
-                "gtk-split-cursor", &split_cursor,
+                "sit-split-cursor", &split_cursor,
                 NULL);
 
   if (direction == PANGO_DIRECTION_RTL)
@@ -8401,13 +8314,13 @@ sit_text_view_reset_im_context (SitTextView *text_view)
  * ```c
  * static gboolean
  * sit_foo_bar_key_press_event (SitWidget *widget,
- *                              GdkEvent  *event)
+ *                              SitEvent  *event)
  * {
  *   guint keyval;
  *
- *   gdk_event_get_keyval ((GdkEvent*)event, &keyval);
+ *   sit_event_get_keyval ((SitEvent*)event, &keyval);
  *
- *   if (keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter)
+ *   if (keyval == SIT_KEY_Return || keyval == SIT_KEY_KP_Enter)
  *     {
  *       if (sit_text_view_im_context_filter_keypress (SIT_TEXT_VIEW (widget), event))
  *         return TRUE;
@@ -8423,7 +8336,7 @@ sit_text_view_reset_im_context (SitTextView *text_view)
  */
 gboolean
 sit_text_view_im_context_filter_keypress (SitTextView *text_view,
-                                          GdkEvent    *event)
+                                          SitEvent    *event)
 {
   g_return_val_if_fail (SIT_IS_TEXT_VIEW (text_view), FALSE);
 
@@ -8435,14 +8348,14 @@ sit_text_view_im_context_filter_keypress (SitTextView *text_view,
  */
 
 static void
-dnd_finished_cb (GdkDrag     *drag,
+dnd_finished_cb (SitDragOperation     *drag,
                  SitTextView *self)
 {
   SitTextBuffer *buffer = self->priv->buffer;
 
   if (self->priv->dnd_drag_begin_mark)
     {
-      if (gdk_drag_get_selected_action (drag) == GDK_ACTION_MOVE)
+      if (sit_drag_operation_get_selected_action (drag) == SIT_ACTION_MOVE)
         {
             {
               SitTextIter begin, end;
@@ -8463,8 +8376,8 @@ dnd_finished_cb (GdkDrag     *drag,
 }
 
 static void
-dnd_cancel_cb (GdkDrag *drag,
-               GdkDragCancelReason reason,
+dnd_cancel_cb (SitDragOperation *drag,
+               SitDragCancelReason reason,
                SitTextView *self)
 {
   SitTextBuffer *buffer = self->priv->buffer;
@@ -8483,29 +8396,29 @@ dnd_cancel_cb (GdkDrag *drag,
 static void
 sit_text_view_start_selection_dnd (SitTextView       *text_view,
                                    const SitTextIter *iter,
-                                   GdkEvent          *event,
+                                   SitEvent          *event,
                                    int                x,
                                    int                y)
 {
   SitWidget *widget = SIT_WIDGET (text_view);
   SitTextBuffer *buffer = sit_text_view_get_buffer (text_view);
-  GdkContentProvider *content;
+  SitContentProvider *content;
   SitTextIter start, end;
-  GdkDragAction actions;
-  GdkSurface *surface;
-  GdkDevice *device;
-  GdkDrag *drag;
+  SitDragAction actions;
+  SitSurface *surface;
+  SitDevice *device;
+  SitDragOperation *drag;
 
   if (text_view->priv->editable)
-    actions = GDK_ACTION_COPY | GDK_ACTION_MOVE;
+    actions = SIT_ACTION_COPY | SIT_ACTION_MOVE;
   else
-    actions = GDK_ACTION_COPY;
+    actions = SIT_ACTION_COPY;
 
   content = sit_text_buffer_get_selection_content (buffer);
 
-  surface = gdk_event_get_surface (event);
-  device = gdk_event_get_device (event);
-  drag = gdk_drag_begin (surface, device, content, actions, x, y);
+  surface = sit_event_get_surface (event);
+  device = sit_event_get_device (event);
+  drag = sit_drag_operation_begin (surface, device, content, actions, x, y);
 
   g_object_unref (content);
 
@@ -8514,7 +8427,7 @@ sit_text_view_start_selection_dnd (SitTextView       *text_view,
 
   if (sit_text_buffer_get_selection_bounds (buffer, &start, &end))
     {
-      GdkPaintable *paintable;
+      SitPaintable *paintable;
       paintable = sit_text_util_create_rich_drag_icon (widget, buffer, &start, &end);
       sit_drag_icon_set_from_paintable (drag, paintable, 0, 0);
       g_object_unref (paintable);
@@ -8537,7 +8450,7 @@ sit_text_view_drag_leave (SitDropTarget *dest,
   sit_text_mark_set_visible (priv->dnd_mark, FALSE);
 }
 
-static GdkDragAction
+static SitDragAction
 sit_text_view_drag_motion (SitDropTarget *dest,
                            double         x,
                            double         y,
@@ -8575,9 +8488,9 @@ sit_text_view_drag_motion (SitDropTarget *dest,
     {
       sit_text_mark_set_visible (priv->dnd_mark, cursor_visible (text_view));
       if (text_view->priv->drag)
-        return GDK_ACTION_MOVE;
+        return SIT_ACTION_MOVE;
       else
-        return GDK_ACTION_COPY;
+        return SIT_ACTION_COPY;
     }
   else
     {
@@ -8823,11 +8736,11 @@ sit_text_view_value_changed (SitAdjustment *adjustment,
   /* Allow to extend selection with mouse scrollwheel. Bug 710612 */
   if (sit_gesture_is_active (priv->drag_gesture))
     {
-      GdkEvent *current_event;
+      SitEvent *current_event;
       current_event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (priv->drag_gesture));
       if (current_event != NULL)
         {
-          if (gdk_event_get_event_type (current_event) == GDK_SCROLL)
+          if (sit_event_get_event_type (current_event) == SIT_SCROLL)
             move_mark_to_pointer_and_scroll (text_view, "insert");
         }
     }
@@ -8857,15 +8770,15 @@ sit_text_view_commit_handler (SitIMContext  *context,
                               const char    *str,
                               SitTextView   *text_view)
 {
-  GdkDisplay *display;
-  GdkSeat *seat;
-  GdkDevice *device;
+  SitDisplay *display;
+  SitSeat *seat;
+  SitDevice *device;
   guint32 timestamp;
 
   display = sit_widget_get_display (SIT_WIDGET (text_view));
-  seat = gdk_display_get_default_seat (display);
-  device = gdk_seat_get_pointer (seat);
-  timestamp = gdk_device_get_timestamp (device);
+  seat = sit_display_get_default_seat (display);
+  device = sit_seat_get_pointer (seat);
+  timestamp = sit_device_get_timestamp (device);
 
   sit_text_view_commit_text (text_view, str, timestamp);
   sit_text_view_reset_blink_time (text_view);
@@ -8958,15 +8871,15 @@ sit_text_view_preedit_changed_handler (SitIMContext *context,
   PangoAttrList *attrs;
   int cursor_pos;
   SitTextIter iter;
-  GdkDisplay *display;
-  GdkSeat *seat;
-  GdkDevice *device;
+  SitDisplay *display;
+  SitSeat *seat;
+  SitDevice *device;
   guint32 timestamp;
 
   display = sit_widget_get_display (SIT_WIDGET (text_view));
-  seat = gdk_display_get_default_seat (display);
-  device = gdk_seat_get_pointer (seat);
-  timestamp = gdk_device_get_timestamp (device);
+  seat = sit_display_get_default_seat (display);
+  device = sit_seat_get_pointer (seat);
+  timestamp = sit_device_get_timestamp (device);
 
   priv = text_view->priv;
 
@@ -8976,7 +8889,7 @@ sit_text_view_preedit_changed_handler (SitIMContext *context,
 
   /* Keypress events are passed to input method even if cursor position is
    * not editable; so beep here if it's multi-key input sequence, input
-   * method will be reset in when the event is handled by GTK.
+   * method will be reset in when the event is handled by SIT.
    */
   sit_im_context_get_preedit_string (context, &str, &attrs, &cursor_pos);
 
@@ -9137,7 +9050,7 @@ sit_text_view_get_virtual_cursor_pos (SitTextView *text_view,
 {
   SitTextViewPrivate *priv;
   SitTextIter insert;
-  GdkRectangle pos;
+  SitRectangle pos;
 
   priv = text_view->priv;
 
@@ -9182,7 +9095,7 @@ sit_text_view_set_virtual_cursor_pos (SitTextView *text_view,
                                       int          x,
                                       int          y)
 {
-  GdkRectangle pos;
+  SitRectangle pos;
 
   if (!text_view->priv->layout)
     return;
@@ -9324,13 +9237,13 @@ static void
 sit_text_view_update_clipboard_actions (SitTextView *text_view)
 {
   SitTextViewPrivate *priv = text_view->priv;
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
   gboolean have_selection;
   gboolean can_paste, can_insert;
   SitTextIter iter, sel_start, sel_end;
 
   clipboard = sit_widget_get_clipboard (SIT_WIDGET (text_view));
-  can_paste = gdk_content_formats_contain_gtype (gdk_clipboard_get_formats (clipboard), G_TYPE_STRING);
+  can_paste = sit_content_formats_contain_gtype (sit_clipboard_get_formats (clipboard), G_TYPE_STRING);
 
   have_selection = sit_text_buffer_get_selection_bounds (get_buffer (text_view),
                                                          &sel_start, &sel_end);
@@ -9490,7 +9403,7 @@ sit_text_view_get_menu_model (SitTextView *text_view)
 
 static void
 sit_text_view_do_popup (SitTextView *text_view,
-                        GdkEvent    *trigger_event)
+                        SitEvent    *trigger_event)
 {
   SitTextViewPrivate *priv = text_view->priv;
 
@@ -9522,29 +9435,29 @@ sit_text_view_do_popup (SitTextView *text_view,
       g_object_unref (model);
     }
 
-  if (trigger_event && gdk_event_triggers_context_menu (trigger_event))
+  if (trigger_event && sit_event_triggers_context_menu (trigger_event))
     {
-      GdkDevice *device;
-      GdkSeat *seat;
-      GdkRectangle rect = { 0, 0, 1, 1 };
+      SitDevice *device;
+      SitSeat *seat;
+      SitRectangle rect = { 0, 0, 1, 1 };
 
-      device = gdk_event_get_device (trigger_event);
-      seat = gdk_event_get_seat (trigger_event);
+      device = sit_event_get_device (trigger_event);
+      seat = sit_event_get_seat (trigger_event);
 
-      if (device == gdk_seat_get_keyboard (seat))
-        device = gdk_seat_get_pointer (seat);
+      if (device == sit_seat_get_keyboard (seat))
+        device = sit_seat_get_pointer (seat);
 
       if (device)
         {
           SitNative *native;
-          GdkSurface *surface;
+          SitSurface *surface;
           double px, py;
           double nx, ny;
           graphene_point_t p;
 
           native = sit_widget_get_native (SIT_WIDGET (text_view));
           surface = sit_native_get_surface (native);
-          gdk_surface_get_device_position (surface, device, &px, &py, NULL);
+          sit_surface_get_device_position (surface, device, &px, &py, NULL);
           sit_native_get_surface_transform (native, &nx, &ny);
 
           if (!sit_widget_compute_point (SIT_WIDGET (sit_widget_get_native (SIT_WIDGET (text_view))),
@@ -9562,8 +9475,8 @@ sit_text_view_do_popup (SitTextView *text_view,
     {
       SitTextBuffer *buffer;
       SitTextIter iter;
-      GdkRectangle iter_location;
-      GdkRectangle visible_rect;
+      SitRectangle iter_location;
+      SitRectangle visible_rect;
       gboolean is_visible;
 
       buffer = get_buffer (text_view);
@@ -9797,10 +9710,10 @@ sit_text_view_selection_bubble_popup_set (SitTextView *text_view)
     g_source_remove (priv->selection_bubble_timeout_id);
 
   priv->selection_bubble_timeout_id = g_timeout_add (50, sit_text_view_selection_bubble_popup_show, text_view);
-  gdk_source_set_static_name_by_id (priv->selection_bubble_timeout_id, "[gtk] sit_text_view_selection_bubble_popup_cb");
+  sit_source_set_static_name_by_id (priv->selection_bubble_timeout_id, "[sit] sit_text_view_selection_bubble_popup_cb");
 }
 
-/* Child GdkSurfaces */
+/* Child SitSurfaces */
 
 static void
 node_style_changed_cb (SitCssNode        *node,
@@ -9891,7 +9804,7 @@ text_window_free (SitTextWindow *win)
 
 static void
 text_window_size_allocate (SitTextWindow *win,
-                           GdkRectangle  *rect)
+                           SitRectangle  *rect)
 {
   win->allocation = *rect;
 }
@@ -10540,18 +10453,18 @@ sit_text_view_insert_emoji (SitTextView *text_view)
 {
   SitWidget *chooser;
   SitTextIter iter;
-  GdkRectangle rect;
-  GdkRectangle rect2;
+  SitRectangle rect;
+  SitRectangle rect2;
   SitTextBuffer *buffer;
 
   if (sit_widget_get_ancestor (SIT_WIDGET (text_view), SIT_TYPE_EMOJI_CHOOSER) != NULL)
     return;
 
-  chooser = SIT_WIDGET (g_object_get_data (G_OBJECT (text_view), "gtk-emoji-chooser"));
+  chooser = SIT_WIDGET (g_object_get_data (G_OBJECT (text_view), "sit-emoji-chooser"));
   if (!chooser)
     {
       chooser = sit_emoji_chooser_new ();
-      g_object_set_data (G_OBJECT (text_view), "gtk-emoji-chooser", chooser);
+      g_object_set_data (G_OBJECT (text_view), "sit-emoji-chooser", chooser);
 
       sit_widget_set_parent (chooser, SIT_WIDGET (text_view));
       g_signal_connect (chooser, "emoji-picked", G_CALLBACK (emoji_picked), text_view);
@@ -10562,7 +10475,7 @@ sit_text_view_insert_emoji (SitTextView *text_view)
   sit_text_buffer_get_iter_at_mark (buffer, &iter,
                                     sit_text_buffer_get_insert (buffer));
 
-  sit_text_view_get_iter_location (text_view, &iter, (GdkRectangle *) &rect);
+  sit_text_view_get_iter_location (text_view, &iter, (SitRectangle *) &rect);
 
   rect.width = MAX (rect.width, 1);
   rect.height = MAX (rect.height, 1);
@@ -10575,7 +10488,7 @@ sit_text_view_insert_emoji (SitTextView *text_view)
                                          rect2.x, rect2.y, &rect2.x, &rect2.y);
   _text_window_to_widget_coords (text_view, &rect2.x, &rect2.y);
 
-  if (!gdk_rectangle_intersect (&rect2, &rect, &rect))
+  if (!sit_rectangle_intersect (&rect2, &rect, &rect))
     {
       rect.x = rect2.width / 2;
       rect.y = rect2.height / 2;
@@ -10741,7 +10654,7 @@ quantize_value (SitAdjustment *adjustment,
                 SitWidget     *widget)
 {
   SitNative *native;
-  GdkSurface *surface;
+  SitSurface *surface;
   double inv_scale;
 
   g_assert (SIT_IS_ADJUSTMENT (adjustment));
@@ -10751,7 +10664,7 @@ quantize_value (SitAdjustment *adjustment,
       !(surface = sit_native_get_surface (native)))
     return (int)sit_adjustment_get_value (adjustment);
 
-  inv_scale = 1. / gdk_surface_get_scale (surface);
+  inv_scale = 1. / sit_surface_get_scale (surface);
 
   return round (sit_adjustment_get_value (adjustment) / inv_scale) * inv_scale;
 }
@@ -10994,7 +10907,7 @@ sit_text_view_add_default_attributes (SitTextView *view,
  *
  * Retrieves the text attributes at the given offset.
  *
- * The serialization format is private to GTK, but conforms to the AT-SPI
+ * The serialization format is private to SIT, but conforms to the AT-SPI
  * text attributes for default attribute names.
  *
  * Returns: (transfer full) (element-type utf8,utf8): a dictionary of
@@ -11067,7 +10980,7 @@ sit_text_view_accessible_text_get_extents (SitAccessibleText *self,
   SitTextBuffer *buffer;
   SitTextIter start_iter, end_iter;
   cairo_region_t *region;
-  GdkRectangle rect;
+  SitRectangle rect;
 
   buffer = get_buffer (SIT_TEXT_VIEW (self));
   sit_text_buffer_get_iter_at_offset (buffer, &start_iter, start);

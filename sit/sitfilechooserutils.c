@@ -22,7 +22,7 @@
 #include "deprecated/sitfilechooser.h"
 #include "sittypebuiltins.h"
 #include "sitprivate.h"
-#include "gdktextureutilsprivate.h"
+#include "sittextureutilsprivate.h"
 #include <glib/gi18n-lib.h>
 
 
@@ -162,7 +162,7 @@ _sit_file_chooser_set_delegate (SitFileChooser *receiver,
   g_return_if_fail (SIT_IS_FILE_CHOOSER (receiver));
   g_return_if_fail (SIT_IS_FILE_CHOOSER (delegate));
 
-  g_object_set_data (G_OBJECT (receiver), I_("gtk-file-chooser-delegate"), delegate);
+  g_object_set_data (G_OBJECT (receiver), I_("sit-file-chooser-delegate"), delegate);
   g_signal_connect (delegate, "notify",
 		    G_CALLBACK (delegate_notify), receiver);
 }
@@ -173,7 +173,7 @@ _sit_file_chooser_delegate_get_quark (void)
   static GQuark quark = 0;
 
   if (G_UNLIKELY (quark == 0))
-    quark = g_quark_from_static_string ("gtk-file-chooser-delegate");
+    quark = g_quark_from_static_string ("sit-file-chooser-delegate");
   
   return quark;
 }
@@ -304,21 +304,21 @@ GSettings *
 _sit_file_chooser_get_settings_for_widget (SitWidget *widget)
 {
   static GQuark file_chooser_settings_quark = 0;
-  SitSettings *gtksettings;
+  SitSettings *sitsettings;
   GSettings *settings;
 
   if (G_UNLIKELY (file_chooser_settings_quark == 0))
-    file_chooser_settings_quark = g_quark_from_static_string ("-gtk-file-chooser-settings");
+    file_chooser_settings_quark = g_quark_from_static_string ("-sit-file-chooser-settings");
 
-  gtksettings = sit_widget_get_settings (widget);
-  settings = g_object_get_qdata (G_OBJECT (gtksettings), file_chooser_settings_quark);
+  sitsettings = sit_widget_get_settings (widget);
+  settings = g_object_get_qdata (G_OBJECT (sitsettings), file_chooser_settings_quark);
 
   if (G_UNLIKELY (settings == NULL))
     {
       settings = g_settings_new ("org.sinty.sit.Settings.FileChooser");
       g_settings_delay (settings);
 
-      g_object_set_qdata_full (G_OBJECT (gtksettings),
+      g_object_set_qdata_full (G_OBJECT (sitsettings),
                                file_chooser_settings_quark,
                                settings,
                                g_object_unref);
@@ -465,9 +465,9 @@ _sit_file_info_get_icon (GFileInfo    *info,
 
   if (thumbnail_path)
     {
-      GdkTexture *texture;
+      SitTexture *texture;
 
-      texture = gdk_texture_new_from_filename_at_scale (thumbnail_path,
+      texture = sit_texture_new_from_filename_at_scale (thumbnail_path,
                                                         icon_size*scale, icon_size*scale,
                                                         NULL,
                                                         NULL);

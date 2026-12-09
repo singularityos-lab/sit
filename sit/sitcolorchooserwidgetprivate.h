@@ -17,11 +17,11 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
-char *accessible_color_name (const GdkRGBA *color) G_GNUC_MALLOC;
+char *accessible_color_name (const SitRGBA *color) G_GNUC_MALLOC;
 
 G_END_DECLS
 

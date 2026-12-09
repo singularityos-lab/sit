@@ -364,7 +364,7 @@ main (int argc, char *argv[])
     ".black-bg { background-color: black; }"
     ".red-bg { background-color: red; }"
     ".blue-bg { background-color: blue; }");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref (provider);

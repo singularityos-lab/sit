@@ -208,7 +208,7 @@ sit_grid_view_split (SitListBase *base,
       tile = sit_list_tile_split (self->item_manager, tile, top_items);
       sit_list_tile_set_area (self->item_manager,
                               tile,
-                              &(GdkRectangle) {
+                              &(SitRectangle) {
                                 split->area.x,
                                 split->area.y + (row_height + yspacing) * top_rows,
                                 split->area.width,
@@ -229,7 +229,7 @@ sit_grid_view_split (SitListBase *base,
       split = sit_list_tile_split (self->item_manager, tile, self->n_columns);
       sit_list_tile_set_area (self->item_manager,
                               split,
-                              &(GdkRectangle) {
+                              &(SitRectangle) {
                                 tile->area.x,
                                 tile->area.y + row_height + yspacing,
                                 tile->area.width,
@@ -249,7 +249,7 @@ sit_grid_view_split (SitListBase *base,
   split = sit_list_tile_split (self->item_manager, tile, n_items);
   sit_list_tile_set_area (self->item_manager,
                           split,
-                          &(GdkRectangle) {
+                          &(SitRectangle) {
                             column_start (self, xspacing, col + n_items),
                             tile->area.y,
                             column_end (self, xspacing, col + n_items + split->n_items - 1)
@@ -326,7 +326,7 @@ sit_grid_view_create_list_widget (SitListBase *base)
 static gboolean
 sit_grid_view_get_allocation (SitListBase  *base,
                               guint         pos,
-                              GdkRectangle *area)
+                              SitRectangle *area)
 {
   SitGridView *self = SIT_GRID_VIEW (base);
   SitListTile *tile;
@@ -470,7 +470,7 @@ sit_grid_view_get_position_from_allocation (SitListBase           *base,
 
 static SitBitset *
 sit_grid_view_get_items_in_rect (SitListBase        *base,
-                                 const GdkRectangle *rect)
+                                 const SitRectangle *rect)
 {
   SitGridView *self = SIT_GRID_VIEW (base);
   guint first_row, last_row, first_column, last_column;

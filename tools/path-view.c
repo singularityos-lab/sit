@@ -1,6 +1,6 @@
 /*  Copyright 2023 Red Hat, Inc.
  *
- * GTK+ is free software; you can redistribute it and/or modify it
+ * SIT is free software; you can redistribute it and/or modify it
  * under the terms of the GNU Lesser General Public License as
  * published by the Free Software Foundation; either version 2 of the
  * License, or (at your option) any later version.
@@ -11,7 +11,7 @@
  * Lesser General Public License for more details.
  *
  * You should have received a copy of the GNU Lesser General Public
- * License along with GTK+; see the file COPYING.  If not,
+ * License along with SIT; see the file COPYING.  If not,
  * see <http://www.gnu.org/licenses/>.
  *
  * Author: Matthias Clasen
@@ -20,33 +20,33 @@
 #include "config.h"
 
 #include "path-view.h"
-#include "gtk-path-tool.h"
+#include "sit-path-tool.h"
 
 struct _PathView
 {
   SitWidget parent_instance;
 
-  GskPath *path1;
-  GskPath *path2;
-  GskPath *path;
-  GskStroke *stroke;
+  SitPath *path1;
+  SitPath *path2;
+  SitPath *path;
+  SitStroke *stroke;
   graphene_rect_t bounds;
-  GskFillRule fill_rule;
-  GdkRGBA fg;
-  GdkRGBA bg;
+  SitFillRule fill_rule;
+  SitRGBA fg;
+  SitRGBA bg;
   int padding;
   gboolean do_fill;
   gboolean show_points;
   gboolean show_controls;
   gboolean show_intersections;
-  GskPath *scaled_path;
-  GskPath *line_path;
-  GskPath *point_path;
-  GdkRGBA point_color;
-  GdkRGBA intersection_color;
+  SitPath *scaled_path;
+  SitPath *line_path;
+  SitPath *point_path;
+  SitRGBA point_color;
+  SitRGBA intersection_color;
   double zoom;
-  GskPath *intersection_line_path;
-  GskPath *intersection_point_path;
+  SitPath *intersection_line_path;
+  SitPath *intersection_point_path;
 };
 
 enum {
@@ -80,12 +80,12 @@ path_view_init (PathView *self)
 {
   sit_widget_set_focusable (SIT_WIDGET (self), TRUE);
   self->do_fill = TRUE;
-  self->stroke = gsk_stroke_new (1);
-  self->fill_rule = GSK_FILL_RULE_WINDING;
-  self->fg = (GdkRGBA) { 0, 0, 0, 1};
-  self->bg = (GdkRGBA) { 1, 1, 1, 1};
-  self->point_color = (GdkRGBA) { 1, 0, 0, 1};
-  self->intersection_color = (GdkRGBA) { 0, 1, 0, 1};
+  self->stroke = sit_stroke_new (1);
+  self->fill_rule = SIT_FILL_RULE_WINDING;
+  self->fg = (SitRGBA) { 0, 0, 0, 1};
+  self->bg = (SitRGBA) { 1, 1, 1, 1};
+  self->point_color = (SitRGBA) { 1, 0, 0, 1};
+  self->intersection_color = (SitRGBA) { 0, 1, 0, 1};
   self->padding = 10;
   self->zoom = 1;
 }
@@ -95,14 +95,14 @@ path_view_dispose (GObject *object)
 {
   PathView *self = PATH_VIEW (object);
 
-  g_clear_pointer (&self->path1, gsk_path_unref);
-  g_clear_pointer (&self->path2, gsk_path_unref);
-  g_clear_pointer (&self->path, gsk_path_unref);
-  g_clear_pointer (&self->stroke, gsk_stroke_free);
-  g_clear_pointer (&self->line_path, gsk_path_unref);
-  g_clear_pointer (&self->point_path, gsk_path_unref);
-  g_clear_pointer (&self->intersection_line_path, gsk_path_unref);
-  g_clear_pointer (&self->intersection_point_path, gsk_path_unref);
+  g_clear_pointer (&self->path1, sit_path_unref);
+  g_clear_pointer (&self->path2, sit_path_unref);
+  g_clear_pointer (&self->path, sit_path_unref);
+  g_clear_pointer (&self->stroke, sit_stroke_free);
+  g_clear_pointer (&self->line_path, sit_path_unref);
+  g_clear_pointer (&self->point_path, sit_path_unref);
+  g_clear_pointer (&self->intersection_line_path, sit_path_unref);
+  g_clear_pointer (&self->intersection_point_path, sit_path_unref);
 
   G_OBJECT_CLASS (path_view_parent_class)->dispose (object);
 }
@@ -180,12 +180,12 @@ update_bounds (PathView *self)
 {
   if (self->do_fill)
     {
-      if (!gsk_path_get_bounds (self->scaled_path, &self->bounds))
+      if (!sit_path_get_bounds (self->scaled_path, &self->bounds))
         graphene_rect_init (&self->bounds, 0, 0, 0, 0);
     }
   else
     {
-      if (!gsk_path_get_stroke_bounds (self->scaled_path, self->stroke, &self->bounds))
+      if (!sit_path_get_stroke_bounds (self->scaled_path, self->stroke, &self->bounds))
         graphene_rect_init (&self->bounds, 0, 0, 0, 0);
     }
 
@@ -193,7 +193,7 @@ update_bounds (PathView *self)
     {
       graphene_rect_t bounds;
 
-      if (gsk_path_get_stroke_bounds (self->line_path, self->stroke, &bounds))
+      if (sit_path_get_stroke_bounds (self->line_path, self->stroke, &bounds))
         graphene_rect_union (&bounds, &self->bounds, &self->bounds);
     }
 
@@ -201,7 +201,7 @@ update_bounds (PathView *self)
     {
       graphene_rect_t bounds;
 
-      if (gsk_path_get_stroke_bounds (self->point_path, self->stroke, &bounds))
+      if (sit_path_get_stroke_bounds (self->point_path, self->stroke, &bounds))
         graphene_rect_union (&bounds, &self->bounds, &self->bounds);
     }
 
@@ -211,9 +211,9 @@ update_bounds (PathView *self)
 static void
 update_controls (PathView *self)
 {
-  g_clear_pointer (&self->scaled_path, gsk_path_unref);
-  g_clear_pointer (&self->line_path, gsk_path_unref);
-  g_clear_pointer (&self->point_path, gsk_path_unref);
+  g_clear_pointer (&self->scaled_path, sit_path_unref);
+  g_clear_pointer (&self->line_path, sit_path_unref);
+  g_clear_pointer (&self->point_path, sit_path_unref);
 
   if (self->path)
     collect_render_data (self->path,
@@ -230,8 +230,8 @@ update_controls (PathView *self)
 static void
 update_intersections (PathView *self)
 {
-  g_clear_pointer (&self->intersection_line_path, gsk_path_unref);
-  g_clear_pointer (&self->intersection_point_path, gsk_path_unref);
+  g_clear_pointer (&self->intersection_line_path, sit_path_unref);
+  g_clear_pointer (&self->intersection_point_path, sit_path_unref);
 
   if (self->show_intersections && self->path1)
     collect_intersections (self->path1, self->path2, self->zoom,
@@ -243,7 +243,7 @@ update_intersections (PathView *self)
 
 static void
 path_view_set_fill_rule (PathView    *self,
-                         GskFillRule  fill_rule)
+                         SitFillRule  fill_rule)
 {
   if (self->fill_rule == fill_rule)
     return;
@@ -269,18 +269,18 @@ path_view_set_zoom (PathView *self,
 static void
 update_path (PathView *self)
 {
-  GskPathBuilder *builder;
+  SitPathBuilder *builder;
 
-  g_clear_pointer (&self->path, gsk_path_unref);
+  g_clear_pointer (&self->path, sit_path_unref);
 
-  builder = gsk_path_builder_new ();
+  builder = sit_path_builder_new ();
   if (self->path1)
-    gsk_path_builder_add_path (builder, self->path1);
+    sit_path_builder_add_path (builder, self->path1);
 
   if (self->path2)
-    gsk_path_builder_add_path (builder, self->path2);
+    sit_path_builder_add_path (builder, self->path2);
 
-  self->path = gsk_path_builder_free_to_path (builder);
+  self->path = sit_path_builder_free_to_path (builder);
 
   update_controls (self);
   update_intersections (self);
@@ -297,13 +297,13 @@ path_view_set_property (GObject      *object,
   switch (prop_id)
     {
     case PROP_PATH1:
-      g_clear_pointer (&self->path1, gsk_path_unref);
+      g_clear_pointer (&self->path1, sit_path_unref);
       self->path1 = g_value_dup_boxed (value);
       update_path (self);
       break;
 
     case PROP_PATH2:
-      g_clear_pointer (&self->path2, gsk_path_unref);
+      g_clear_pointer (&self->path2, sit_path_unref);
       self->path2 = g_value_dup_boxed (value);
       update_path (self);
       break;
@@ -314,7 +314,7 @@ path_view_set_property (GObject      *object,
       break;
 
     case PROP_STROKE:
-      gsk_stroke_free (self->stroke);
+      sit_stroke_free (self->stroke);
       self->stroke = g_value_get_boxed (value);
       update_bounds (self);
       break;
@@ -324,12 +324,12 @@ path_view_set_property (GObject      *object,
       break;
 
     case PROP_FG_COLOR:
-      self->fg = *(GdkRGBA *) g_value_get_boxed (value);
+      self->fg = *(SitRGBA *) g_value_get_boxed (value);
       sit_widget_queue_draw (SIT_WIDGET (self));
       break;
 
     case PROP_BG_COLOR:
-      self->bg = *(GdkRGBA *) g_value_get_boxed (value);
+      self->bg = *(SitRGBA *) g_value_get_boxed (value);
       sit_widget_queue_draw (SIT_WIDGET (self));
       break;
 
@@ -349,12 +349,12 @@ path_view_set_property (GObject      *object,
       break;
 
     case PROP_POINT_COLOR:
-      self->point_color = *(GdkRGBA *) g_value_get_boxed (value);
+      self->point_color = *(SitRGBA *) g_value_get_boxed (value);
       sit_widget_queue_draw (SIT_WIDGET (self));
       break;
 
     case PROP_INTERSECTION_COLOR:
-      self->intersection_color = *(GdkRGBA *) g_value_get_boxed (value);
+      self->intersection_color = *(SitRGBA *) g_value_get_boxed (value);
       sit_widget_queue_draw (SIT_WIDGET (self));
       break;
 
@@ -405,36 +405,36 @@ path_view_snapshot (SitWidget   *widget,
 
   if (self->line_path)
     {
-      GskStroke *stroke = gsk_stroke_new (1);
+      SitStroke *stroke = sit_stroke_new (1);
 
-      gsk_stroke_set_dash (stroke, (const float[]) { 1, 1 }, 2);
+      sit_stroke_set_dash (stroke, (const float[]) { 1, 1 }, 2);
       sit_snapshot_append_stroke (snapshot, self->line_path, stroke, &self->fg);
 
-      gsk_stroke_free (stroke);
+      sit_stroke_free (stroke);
     }
 
   if (self->point_path)
     {
-      GskStroke *stroke = gsk_stroke_new (1);
+      SitStroke *stroke = sit_stroke_new (1);
 
-      sit_snapshot_append_fill (snapshot, self->point_path, GSK_FILL_RULE_WINDING, &self->point_color);
+      sit_snapshot_append_fill (snapshot, self->point_path, SIT_FILL_RULE_WINDING, &self->point_color);
       sit_snapshot_append_stroke (snapshot, self->point_path, stroke, &self->fg);
 
-      gsk_stroke_free (stroke);
+      sit_stroke_free (stroke);
     }
 
   if (self->intersection_line_path)
     {
-      GskStroke *stroke = gsk_stroke_new (gsk_stroke_get_line_width (self->stroke));
+      SitStroke *stroke = sit_stroke_new (sit_stroke_get_line_width (self->stroke));
 
       sit_snapshot_append_stroke (snapshot, self->intersection_line_path, stroke, &self->intersection_color);
 
-      gsk_stroke_free (stroke);
+      sit_stroke_free (stroke);
     }
 
   if (self->intersection_point_path)
     {
-      sit_snapshot_append_fill (snapshot, self->intersection_point_path, GSK_FILL_RULE_WINDING, &self->intersection_color);
+      sit_snapshot_append_fill (snapshot, self->intersection_point_path, SIT_FILL_RULE_WINDING, &self->intersection_color);
     }
 
   sit_snapshot_restore (snapshot);
@@ -460,9 +460,9 @@ path_view_toggle_fill_rule (SitWidget  *widget,
 {
   PathView *self = PATH_VIEW (widget);
 
-  path_view_set_fill_rule (self, self->fill_rule == GSK_FILL_RULE_WINDING
-                                 ? GSK_FILL_RULE_EVEN_ODD
-                                 : GSK_FILL_RULE_WINDING);
+  path_view_set_fill_rule (self, self->fill_rule == SIT_FILL_RULE_WINDING
+                                 ? SIT_FILL_RULE_EVEN_ODD
+                                 : SIT_FILL_RULE_WINDING);
 }
 static void
 path_view_class_init (PathViewClass *class)
@@ -479,12 +479,12 @@ path_view_class_init (PathViewClass *class)
 
   properties[PROP_PATH1]
       = g_param_spec_boxed ("path1", NULL, NULL,
-                            GSK_TYPE_PATH,
+                            SIT_TYPE_PATH,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_PATH2]
       = g_param_spec_boxed ("path2", NULL, NULL,
-                            GSK_TYPE_PATH,
+                            SIT_TYPE_PATH,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_DO_FILL]
@@ -494,23 +494,23 @@ path_view_class_init (PathViewClass *class)
 
   properties[PROP_STROKE]
       = g_param_spec_boxed ("stroke", NULL, NULL,
-                            GSK_TYPE_STROKE,
+                            SIT_TYPE_STROKE,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_FILL_RULE]
       = g_param_spec_enum ("fill-rule", NULL, NULL,
-                           GSK_TYPE_FILL_RULE,
-                           GSK_FILL_RULE_WINDING,
+                           SIT_TYPE_FILL_RULE,
+                           SIT_FILL_RULE_WINDING,
                            G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_FG_COLOR]
       = g_param_spec_boxed ("fg-color", NULL, NULL,
-                            GDK_TYPE_RGBA,
+                            SIT_TYPE_RGBA,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_BG_COLOR]
       = g_param_spec_boxed ("bg-color", NULL, NULL,
-                            GDK_TYPE_RGBA,
+                            SIT_TYPE_RGBA,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_SHOW_POINTS]
@@ -530,12 +530,12 @@ path_view_class_init (PathViewClass *class)
 
   properties[PROP_POINT_COLOR]
       = g_param_spec_boxed ("point-color", NULL, NULL,
-                            GDK_TYPE_RGBA,
+                            SIT_TYPE_RGBA,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_INTERSECTION_COLOR]
       = g_param_spec_boxed ("intersection-color", NULL, NULL,
-                            GDK_TYPE_RGBA,
+                            SIT_TYPE_RGBA,
                             G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   properties[PROP_ZOOM]
@@ -555,17 +555,17 @@ path_view_class_init (PathViewClass *class)
   sit_widget_class_install_action (widget_class, "fill-rule", NULL,
                                    path_view_toggle_fill_rule);
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_plus, 0, "zoom", "d", 1.2);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_minus, 0, "zoom", "d", 1/1.2);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_p, 0, "points", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_c, 0, "controls", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_i, 0, "intersections", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_f, 0, "fill-rule", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_plus, 0, "zoom", "d", 1.2);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_minus, 0, "zoom", "d", 1/1.2);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_p, 0, "points", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_c, 0, "controls", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_i, 0, "intersections", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_f, 0, "fill-rule", NULL);
 }
 
 SitWidget *
-path_view_new (GskPath *path1,
-               GskPath *path2)
+path_view_new (SitPath *path1,
+               SitPath *path2)
 {
   return g_object_new (PATH_TYPE_VIEW,
                        "path1", path1,

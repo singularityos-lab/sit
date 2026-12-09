@@ -21,13 +21,13 @@
 
 #include "sitscalerprivate.h"
 
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 
 struct _SitScaler
 {
   GObject parent_instance;
 
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   double scale;
 };
 
@@ -37,8 +37,8 @@ struct _SitScalerClass
 };
 
 static void
-sit_scaler_paintable_snapshot (GdkPaintable *paintable,
-                               GdkSnapshot  *snapshot,
+sit_scaler_paintable_snapshot (SitPaintable *paintable,
+                               SitSnapshotBase  *snapshot,
                                double        width,
                                double        height)
 {
@@ -48,7 +48,7 @@ sit_scaler_paintable_snapshot (GdkPaintable *paintable,
 
   sit_snapshot_scale (snapshot, 1.0 / self->scale, 1.0 / self->scale);
 
-  gdk_paintable_snapshot (self->paintable,
+  sit_paintable_snapshot (self->paintable,
                           snapshot,
                           width * self->scale,
                           height * self->scale);
@@ -56,52 +56,52 @@ sit_scaler_paintable_snapshot (GdkPaintable *paintable,
   sit_snapshot_restore (snapshot);
 }
 
-static GdkPaintable *
-sit_scaler_paintable_get_current_image (GdkPaintable *paintable)
+static SitPaintable *
+sit_scaler_paintable_get_current_image (SitPaintable *paintable)
 {
   SitScaler *self = SIT_SCALER (paintable);
-  GdkPaintable *current_paintable, *current_self;
+  SitPaintable *current_paintable, *current_self;
 
-  current_paintable = gdk_paintable_get_current_image (self->paintable);
+  current_paintable = sit_paintable_get_current_image (self->paintable);
   current_self = sit_scaler_new (current_paintable, self->scale);
   g_object_unref (current_paintable);
 
   return current_self;
 }
 
-static GdkPaintableFlags
-sit_scaler_paintable_get_flags (GdkPaintable *paintable)
+static SitPaintableFlags
+sit_scaler_paintable_get_flags (SitPaintable *paintable)
 {
   SitScaler *self = SIT_SCALER (paintable);
 
-  return gdk_paintable_get_flags (self->paintable);
+  return sit_paintable_get_flags (self->paintable);
 }
 
 static int
-sit_scaler_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_scaler_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitScaler *self = SIT_SCALER (paintable);
 
-  return gdk_paintable_get_intrinsic_width (self->paintable) / self->scale;
+  return sit_paintable_get_intrinsic_width (self->paintable) / self->scale;
 }
 
 static int
-sit_scaler_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_scaler_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitScaler *self = SIT_SCALER (paintable);
 
-  return gdk_paintable_get_intrinsic_height (self->paintable) / self->scale;
+  return sit_paintable_get_intrinsic_height (self->paintable) / self->scale;
 }
 
-static double sit_scaler_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+static double sit_scaler_paintable_get_intrinsic_aspect_ratio (SitPaintable *paintable)
 {
   SitScaler *self = SIT_SCALER (paintable);
 
-  return gdk_paintable_get_intrinsic_aspect_ratio (self->paintable);
+  return sit_paintable_get_intrinsic_aspect_ratio (self->paintable);
 };
 
 static void
-sit_scaler_paintable_init (GdkPaintableInterface *iface)
+sit_scaler_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_scaler_paintable_snapshot;
   iface->get_current_image = sit_scaler_paintable_get_current_image;
@@ -112,7 +112,7 @@ sit_scaler_paintable_init (GdkPaintableInterface *iface)
 }
 
 G_DEFINE_TYPE_EXTENDED (SitScaler, sit_scaler, G_TYPE_OBJECT, 0,
-                        G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                        G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                sit_scaler_paintable_init))
 
 static void
@@ -122,13 +122,13 @@ sit_scaler_dispose (GObject *object)
 
   if (self->paintable)
     {
-      const guint flags = gdk_paintable_get_flags (self->paintable);
+      const guint flags = sit_paintable_get_flags (self->paintable);
 
-      if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
-        g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_contents, self);
+      if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
+        g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_contents, self);
 
-      if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
-        g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_size, self);
+      if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
+        g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_size, self);
 
       g_clear_object (&self->paintable);
     }
@@ -150,28 +150,28 @@ sit_scaler_init (SitScaler *self)
   self->scale = 1.0;
 }
 
-GdkPaintable *
-sit_scaler_new (GdkPaintable *paintable,
+SitPaintable *
+sit_scaler_new (SitPaintable *paintable,
                 double        scale)
 {
   SitScaler *self;
   guint flags;
 
-  g_return_val_if_fail (GDK_IS_PAINTABLE (paintable), NULL);
+  g_return_val_if_fail (SIT_IS_PAINTABLE (paintable), NULL);
   g_return_val_if_fail (scale > 0.0, NULL);
 
   self = g_object_new (SIT_TYPE_SCALER, NULL);
 
   self->paintable = g_object_ref (paintable);
-  flags = gdk_paintable_get_flags (paintable);
+  flags = sit_paintable_get_flags (paintable);
 
-  if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
-    g_signal_connect_swapped (paintable, "invalidate-contents", G_CALLBACK (gdk_paintable_invalidate_contents), self);
+  if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
+    g_signal_connect_swapped (paintable, "invalidate-contents", G_CALLBACK (sit_paintable_invalidate_contents), self);
 
-  if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
-    g_signal_connect_swapped (paintable, "invalidate-size", G_CALLBACK (gdk_paintable_invalidate_size), self);
+  if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
+    g_signal_connect_swapped (paintable, "invalidate-size", G_CALLBACK (sit_paintable_invalidate_size), self);
 
   self->scale = scale;
 
-  return GDK_PAINTABLE (self);
+  return SIT_PAINTABLE (self);
 }

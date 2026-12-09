@@ -38,7 +38,7 @@
  * A `SitBuilderScope` instance may be used with multiple `SitBuilder` objects,
  * even at once.
  *
- * By default, GTK will use its own implementation of `SitBuilderScope`
+ * By default, SIT will use its own implementation of `SitBuilderScope`
  * for the C language which can be created via [ctor@Sit.BuilderCScope.new].
  *
  * If you implement `SitBuilderScope` for a language binding, you
@@ -56,7 +56,7 @@
  * If developers want to do that, they are encouraged to create their
  * own scopes for that purpose.
  *
- * In the case that symbols are not explicitly added; GTK will uses
+ * In the case that symbols are not explicitly added; SIT will uses
  * `GModule`’s introspective features (by opening the module %NULL) to
  * look at the application’s symbol table. From here it tries to match
  * the signal function names given in the interface description with
@@ -77,7 +77,7 @@ _sit_builder_type_from_name (const char *type_name)
   char *alias;
 
   type = g_type_from_name (type_name);
-  if (type != G_TYPE_INVALID || !g_str_has_prefix (type_name, "Gtk"))
+  if (type != G_TYPE_INVALID || !g_str_has_prefix (type_name, "Sit"))
     return type;
 
   alias = g_strconcat ("Sit", type_name + 3, NULL);
@@ -219,7 +219,7 @@ sit_builder_cscope_get_module (SitBuilderCScope *self)
  * GWeatherLocation -> gweather_location_get_type (split_first_cap == FALSE)
  * GThemedIcon -> g_themed_icon_get_type (slit_first_cap == TRUE)
  *
- * Keep in sync with testsuite/gtk/typename.c !
+ * Keep in sync with testsuite/sit/typename.c !
  */
 static char *
 type_name_mangle (const char *name,

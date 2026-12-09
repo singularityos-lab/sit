@@ -20,13 +20,13 @@
 #include <sit/sit.h>
 
 static void
-on_shortcuts_inhibit_change (GdkSurface *surface, GParamSpec *pspec, gpointer data)
+on_shortcuts_inhibit_change (SitSurface *surface, GParamSpec *pspec, gpointer data)
 {
   SitWidget *button = SIT_WIDGET (data);
   gboolean button_active;
   gboolean shortcuts_inhibited;
 
-  g_object_get (GDK_TOPLEVEL (surface), "shortcuts-inhibited", &shortcuts_inhibited, NULL);
+  g_object_get (SIT_TOPLEVEL (surface), "shortcuts-inhibited", &shortcuts_inhibited, NULL);
 
   sit_check_button_set_inconsistent (SIT_CHECK_BUTTON (button), FALSE);
 
@@ -39,16 +39,16 @@ on_shortcuts_inhibit_change (GdkSurface *surface, GParamSpec *pspec, gpointer da
 static void
 on_button_toggle (SitWidget *button, gpointer data)
 {
-  GdkSurface *surface = GDK_SURFACE (data);
+  SitSurface *surface = SIT_SURFACE (data);
 
   if (!sit_check_button_get_active (SIT_CHECK_BUTTON (button)))
     {
-      gdk_toplevel_restore_system_shortcuts (GDK_TOPLEVEL (surface));
+      sit_toplevel_restore_system_shortcuts (SIT_TOPLEVEL (surface));
       return;
     }
 
   sit_check_button_set_inconsistent (SIT_CHECK_BUTTON (button), TRUE);
-  gdk_toplevel_inhibit_system_shortcuts (GDK_TOPLEVEL (surface), NULL);
+  sit_toplevel_inhibit_system_shortcuts (SIT_TOPLEVEL (surface), NULL);
 }
 
 static void
@@ -65,7 +65,7 @@ quit_cb (SitWidget *widget,
 int
 main (int argc, char *argv[])
 {
-  GdkSurface *surface;
+  SitSurface *surface;
   SitWidget *window;
   SitWidget *button;
   SitWidget *vbox;

@@ -1,0 +1,255 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct trampoline {
+    ok bool
+    nativeType String
+    handlerType String
+    closureParams texts.List
+    handlerArguments texts.List
+    userData i32
+    resultType String
+}
+
+fn userDataIndex(item callable) i32 {
+    var index = 0
+    while index < item.params.Len() {
+        const entry = paramAt(item, index)
+        if entry.closure == index return index
+        index += 1
+    }
+    index = item.params.Len() - 1
+    while index >= 0 {
+        const entry = paramAt(item, index)
+        if entry.typeName == "gpointer" return index
+        index -= 1
+    }
+    - 1
+}
+
+fn buildTrampoline(
+    world universe,
+    home String,
+    item callable,
+    leading Option<String>
+) trampoline {
+    var target = trampoline {
+        ok = true
+        nativeType = ""
+        handlerType = ""
+        closureParams = texts.NewList()
+        handlerArguments = texts.NewList()
+        userData = -1
+        resultType = ""
+    }
+    var nativeParams = texts.NewList()
+    var handlerParams = texts.NewList()
+    var position = 0
+    match leading {
+        None: {}
+        Some(kind): {
+            target.closureParams.Append("instance " + kind)
+            nativeParams.Append(text.Copy(kind))
+            position = 1
+        }
+    }
+    var dataIndex = userDataIndex(item)
+    if item.kind == "signal" {
+        dataIndex = -1
+    }
+    var index = 0
+    while index < item.params.Len() && target.ok {
+        const entry = paramAt(item, index)
+        if index == dataIndex {
+            nativeParams.Append("*void")
+            target.userData = position + index + 1
+            index += 1
+            continue
+        }
+        if entry.direction != "in" || !supportedValue(world, entry) {
+            target.ok = false
+            continue
+        }
+        const name = "a" + number(index)
+        const kind = abiType(world, entry)
+        target.closureParams.Append(name + " " + kind)
+        nativeParams.Append($kind)
+        handlerParams.Append(handlerType(world, home, entry))
+        target.handlerArguments.Append(
+            handlerArgument(world, home, entry, name)
+        )
+        index += 1
+    }
+    if item.kind == "signal" {
+        nativeParams.Append("*void")
+        target.userData = position + item.params.Len() + 1
+    }
+    finishTrampoline(&target, world, home, item, nativeParams, handlerParams)
+    target
+}
+
+fn finishTrampoline(
+    &target trampoline,
+    world universe,
+    home String,
+    item callable,
+    nativeParams texts.List,
+    handlerParams texts.List
+) void {
+    const resultName = text.Copy(item.result.typeName)
+    const scalar = resultName == "none" ||
+        resultName == "gboolean" || scalarType(resultName) != ""
+    if !scalar || target.userData < 0 {
+        target.ok = false
+        return
+    }
+    target.resultType = abiType(world, item.result)
+    target.nativeType = "extern c fn(" + texts.Join(nativeParams, ", ") +
+        ") " + target.resultType
+    target.handlerType = "fn(" + texts.Join(handlerParams, ", ") + ") " +
+        apiType(world, home, item.result, false)
+}
+
+fn trampolineLines(
+    &out texts.List,
+    indent String,
+    binding String,
+    handler String,
+    shape trampoline
+) void {
+    out.Append(indent + "const " + binding + " = cCallback<")
+    out.Append(indent + "    " + shape.nativeType)
+    out.Append(indent + ">(")
+    signatureLines(
+        &out,
+        indent + "    ",
+        "fn",
+        shape.closureParams,
+        " " + shape.resultType + " capture($" + handler + ") {"
+    )
+    bodyLines(&out, indent + "        ", handler, shape)
+    out.Append(indent + "    },")
+    out.Append(indent + "    userData = " + number(shape.userData))
+    out.Append(indent + ")")
+}
+
+fn bodyLines(
+    &out texts.List,
+    indent String,
+    handler String,
+    shape trampoline
+) void {
+    if shape.resultType == "void" {
+        callLines(&out, indent, handler, shape.handlerArguments, "")
+        return
+    }
+    if shape.resultType == "i32" && text.Contains(shape.handlerType, "bool") {
+        callLines(
+            &out,
+            indent,
+            "const answer = " + handler,
+            shape.handlerArguments,
+            ""
+        )
+        out.Append(indent + "if answer return 1")
+        out.Append(indent + "0")
+        return
+    }
+    callLines(&out, indent, handler, shape.handlerArguments, "")
+}
+
+fn planCallback(
+    &target plan,
+    world universe,
+    home String,
+    item callable,
+    entry param,
+    index i32
+) void {
+    const found = findCallback(world, entry.typeName)
+    const shape = match found {
+        None: {
+            fail(&target, "callback " + entry.typeName)
+            return
+        }
+        Some(definition): buildTrampoline(world, home, definition, .None)
+    }
+    if !shape.ok {
+        fail(&target, "callback shape " + entry.typeName)
+        return
+    }
+    const name = parameterName(world, entry.name)
+    const binding = "callback" + number(index)
+    target.externParams.Append(externName(index) + " " + shape.nativeType)
+    target.apiParams.Append("$" + name + " " + shape.handlerType)
+    var lines = texts.NewList()
+    trampolineLines(&lines, "        ", binding, name, shape)
+    var position = 0
+    while position < lines.Len() {
+        const line = lines.At(position)
+        target.prelude.Append(texts.Slice(line, 8, text.ByteLen(line)))
+        position += 1
+    }
+    planCallbackArguments(&target, item, entry, index, binding)
+}
+
+fn planCallbackArguments(
+    &target plan,
+    item callable,
+    entry param,
+    index i32,
+    binding String
+) void {
+    const data = entry.closure + offset(item)
+    const destroy = entry.destroy + offset(item)
+    if entry.scope == "call" {
+        target.arguments.Set(index, binding + ".Function")
+        setArgument(&target, data, binding + ".Data")
+        return
+    }
+    if entry.scope == "async" || destroy < offset(item) {
+        target.prelude.Append(
+            "const " + binding + "Native = $" + binding + ".IntoNativeOnce()"
+        )
+        target.arguments.Set(index, binding + "Native.Function")
+        setArgument(&target, data, binding + "Native.Data")
+        return
+    }
+    target.prelude.Append(
+        "const " + binding + "Native = $" + binding + ".IntoNative()"
+    )
+    target.arguments.Set(index, binding + "Native.Function")
+    setArgument(&target, data, binding + "Native.Data")
+    setArgument(&target, destroy, binding + "Native.Destroy")
+}
+
+fn setArgument(&target plan, index i32, value String) void {
+    if index < 0 || index >= target.arguments.Len() return
+    target.arguments.Set(index, text.Copy(value))
+}
+
+fn nullableObject(world universe, item param) bool {
+    item.nullable && isObjectType(world, item.typeName)
+}
+
+fn handlerType(world universe, home String, item param) String {
+    if nullableObject(world, item) {
+        return reference(world, home, item.typeName)
+    }
+    apiType(world, home, item, false)
+}
+
+fn handlerArgument(
+    world universe,
+    home String,
+    item param,
+    name String
+) String {
+    if nullableObject(world, item) {
+        return reference(world, home, item.typeName) + "FromNullable(" +
+            name + ")"
+    }
+    incomingExpression(world, home, item, name)
+}

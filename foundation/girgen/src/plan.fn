@@ -1,0 +1,306 @@
+package sit.girgen
+
+import std.text
+import texts
+
+struct plan {
+    ok bool
+    unset bool
+    reason String
+    apiParams texts.List
+    externParams texts.List
+    prelude texts.List
+    inner texts.List
+    arguments texts.List
+    outs texts.List
+    recordName String
+}
+
+fn emptyPlan() plan {
+    plan {
+        ok = true
+        unset = false
+        reason = ""
+        apiParams = texts.NewList()
+        externParams = texts.NewList()
+        prelude = texts.NewList()
+        inner = texts.NewList()
+        arguments = texts.NewList()
+        outs = texts.NewList()
+        recordName = ""
+    }
+}
+
+fn hasInstance(item callable) bool {
+    item.kind == "method"
+}
+
+fn offset(item callable) i32 {
+    if hasInstance(item) return 1
+    0
+}
+
+fn roles(world universe, item callable) texts.List {
+    var out = texts.NewList()
+    var index = 0
+    while index < item.params.Len() {
+        out.Append("")
+        index += 1
+    }
+    index = 0
+    while index < item.params.Len() {
+        const entry = paramAt(item, index)
+        const notify = entry.typeName == "GLib.DestroyNotify"
+        if kindOf(world, entry.typeName) == "callback" && !notify {
+            markRole(&out, entry.closure + offset(item), "data")
+            markRole(&out, entry.destroy + offset(item), "destroy")
+        }
+        index += 1
+    }
+    out
+}
+
+fn markRole(&out texts.List, index i32, role String) void {
+    if index < 0 || index >= out.Len() return
+    out.Set(index, text.Copy(role))
+}
+
+fn fail(&target plan, reason String) void {
+    target.ok = false
+    target.reason = text.Copy(reason)
+}
+
+fn planCallable(
+    world universe,
+    home String,
+    item callable,
+    unset bool
+) plan {
+    var target = emptyPlan()
+    target.unset = unset
+    const kinds = roles(world, item)
+    var index = 0
+    while index < item.params.Len() {
+        target.arguments.Append("")
+        index += 1
+    }
+    index = 0
+    while index < item.params.Len() && target.ok {
+        const entry = paramAt(item, index)
+        planParam(&target, world, home, item, entry, index, kinds.At(index))
+        index += 1
+    }
+    if item.throws {
+        target.externParams.Append("error **void")
+    }
+    if item.throws && target.outs.Len() > 0 {
+        fail(&target, "out values of a call that throws")
+    }
+    if !supportedResult(world, item) {
+        fail(&target, "result " + item.result.typeName)
+    }
+    target
+}
+
+fn externName(index i32) String {
+    "p" + number(index)
+}
+
+fn planParam(
+    &target plan,
+    world universe,
+    home String,
+    item callable,
+    entry param,
+    index i32,
+    role String
+) void {
+    const slot = externName(index)
+    if index == 0 && hasInstance(item) {
+        target.externParams.Append(slot + " *void")
+        target.arguments.Set(0, "self.Pointer()")
+        return
+    }
+    if role == "data" {
+        target.externParams.Append(slot + " *void")
+        return
+    }
+    if role == "destroy" {
+        target.externParams.Append(slot + " extern c fn(*void) void")
+        return
+    }
+    if entry.direction == "out" && outSupported(world, entry) {
+        planOut(&target, world, home, entry, index)
+        return
+    }
+    if entry.direction != "in" {
+        fail(&target, "direction " + entry.direction)
+        return
+    }
+    if kindOf(world, entry.typeName) == "callback" {
+        planCallback(&target, world, home, item, entry, index)
+        return
+    }
+    planValue(&target, world, home, entry, index)
+}
+
+fn outSupported(world universe, entry param) bool {
+    if entry.array || entry.varargs return false
+    if isPlainRecord(world, entry.typeName) return entry.allocated
+    if entry.typeName == "gboolean" return true
+    if scalarType(entry.typeName) != "" return true
+    isEnumType(world, entry.typeName) || isFlagsType(world, entry.typeName)
+}
+
+fn planOut(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    if isPlainRecord(world, entry.typeName) {
+        planRecordOut(&target, world, home, entry, index)
+        return
+    }
+    const abi = abiType(world, entry)
+    const local = outLocal(entry)
+    target.externParams.Append(externName(index) + " *" + abi)
+    target.prelude.Append("var " + local + " " + abi + " = 0")
+    target.arguments.Set(index, "addressOf(" + local + ")")
+    target.outs.Append(encodeParam(entry))
+}
+
+fn planRecordOut(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    const local = outLocal(entry)
+    const kind = reference(world, home, entry.typeName)
+    target.externParams.Append(externName(index) + " *" + kind)
+    appendAll(
+        &target.prelude,
+        zeroRecord(world, home, entry.typeName, "var " + local + " = ")
+    )
+    target.arguments.Set(index, "addressOf(" + local + ")")
+    var plain = decodeParam(encodeParam(entry))
+    plain.nullable = false
+    target.outs.Append(encodeParam(plain))
+}
+
+fn outLocal(entry param) String {
+    camel(entry.name) + "Out"
+}
+
+fn planValue(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    if isTextList(entry) {
+        planTextList(&target, world, home, entry, index)
+        return
+    }
+    if !entry.array && isPlainRecord(world, entry.typeName) {
+        planRecord(&target, world, home, entry, index)
+        return
+    }
+    if !supportedValue(world, entry) || entry.typeName == "none" {
+        fail(&target, "parameter " + entry.typeName)
+        return
+    }
+    target.externParams.Append(externName(index) + " " + abiType(world, entry))
+    if target.unset && entry.nullable && isObjectType(world, entry.typeName) {
+        target.arguments.Set(index, "null<*void>()")
+        return
+    }
+    const name = parameterName(world, entry.name)
+    target.apiParams.Append(name + " " + apiType(world, home, entry, true))
+    target.arguments.Set(index, argumentExpression(world, home, entry, name))
+    if isText(entry) {
+        target.prelude.Append(textPrelude(world, home, entry, name))
+    }
+}
+
+fn planRecord(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    const name = parameterName(world, entry.name)
+    const kind = reference(world, home, entry.typeName)
+    target.externParams.Append(externName(index) + " *const " + kind)
+    if !entry.nullable {
+        target.apiParams.Append(name + " " + kind)
+        target.inner.Append("const " + name + "Area = " + name)
+        target.arguments.Set(index, "addressOf(" + name + "Area)")
+        return
+    }
+    target.apiParams.Append(name + " Option<" + kind + ">")
+    appendAll(
+        &target.inner,
+        zeroRecord(world, home, entry.typeName, "var " + name + "Area = ")
+    )
+    target.inner.Append("var " + name + "Pointer = null<*const " + kind + ">()")
+    target.inner.Append("match " + name + " {")
+    target.inner.Append("    Some(given): {")
+    target.inner.Append("        " + name + "Area = given")
+    target.inner.Append(
+        "        " + name + "Pointer = addressOf(" + name + "Area)"
+    )
+    target.inner.Append("    }")
+    target.inner.Append("    None: {}")
+    target.inner.Append("}")
+    target.arguments.Set(index, name + "Pointer")
+}
+
+fn supportedResult(world universe, item callable) bool {
+    if supportedValue(world, item.result) return true
+    recordResult(world, item.result)
+}
+
+fn recordResult(world universe, entry param) bool {
+    if entry.array || entry.transfer == "full" return false
+    isPlainRecord(world, entry.typeName)
+}
+
+fn isTextList(entry param) bool {
+    if !entry.array || !entry.terminated || entry.varargs return false
+    entry.transfer != "full" && isText(entry)
+}
+
+fn planTextList(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    const name = parameterName(world, entry.name)
+    const list = helper(world, home, "GLib", "NewCTextList")
+    target.externParams.Append(externName(index) + " **u8")
+    target.apiParams.Append(name + " [String]")
+    target.prelude.Append("const " + name + "List = " + list + "(" + name + ")")
+    target.arguments.Set(index, name + "List.Pointer()")
+}
+
+fn textPrelude(
+    world universe,
+    home String,
+    entry param,
+    name String
+) String {
+    var function = "NewCText"
+    if entry.nullable {
+        function = "NewCTextOrNull"
+    }
+    "const " + name + "Text = " + helper(world, home, "GLib", function) +
+        "(" + name + ")"
+}

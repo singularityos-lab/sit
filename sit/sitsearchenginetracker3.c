@@ -28,7 +28,7 @@
 
 #include <gio/gio.h>
 #include <gmodule.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sit.h>
 #include <libtracker-sparql/tracker-sparql.h>
 

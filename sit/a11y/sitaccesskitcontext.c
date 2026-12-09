@@ -358,10 +358,10 @@ sit_accesskit_context_init (SitAccessKitContext *self)
 SitATContext *
 sit_accesskit_create_context (SitAccessibleRole  accessible_role,
                               SitAccessible     *accessible,
-                              GdkDisplay        *display)
+                              SitDisplay        *display)
 {
   g_return_val_if_fail (SIT_IS_ACCESSIBLE (accessible), NULL);
-  g_return_val_if_fail (GDK_IS_DISPLAY (display), NULL);
+  g_return_val_if_fail (SIT_IS_DISPLAY (display), NULL);
 
   return g_object_new (SIT_TYPE_ACCESSKIT_CONTEXT,
                        "accessible-role", accessible_role,
@@ -699,8 +699,8 @@ set_bounds (SitAccessible *accessible, accesskit_node *node)
 
       if (SIT_IS_ROOT (accessible) && SIT_IS_NATIVE (accessible))
         {
-          GdkSurface *surface = sit_native_get_surface (SIT_NATIVE (accessible));
-          accesskit_affine scale = accesskit_affine_scale (gdk_surface_get_scale (surface));
+          SitSurface *surface = sit_native_get_surface (SIT_NATIVE (accessible));
+          accesskit_affine scale = accesskit_affine_scale (sit_surface_get_scale (surface));
           accesskit_affine translate;
 
           sit_native_get_surface_transform (SIT_NATIVE (accessible), &p.x, &p.y);

@@ -24,7 +24,7 @@
 
 /* As this widget is shared with Nautilus, we use this guard to
  * ensure that internally we only include the files that we need
- * instead of including gtk.h
+ * instead of including sit.h
  */
 #ifdef SIT_COMPILATION
 #include "sitbutton.h"
@@ -372,7 +372,7 @@ sit_places_view_row_class_init (SitPlacesViewRowClass *klass)
 
   g_object_class_install_properties (object_class, LAST_PROP, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitplacesviewrow.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitplacesviewrow.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitPlacesViewRow, available_space_label);
   sit_widget_class_bind_template_child (widget_class, SitPlacesViewRow, mount_stack);

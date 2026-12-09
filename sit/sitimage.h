@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -46,7 +46,7 @@ typedef struct _SitImage              SitImage;
  * @SIT_IMAGE_EMPTY: there is no image displayed by the widget
  * @SIT_IMAGE_ICON_NAME: the widget contains a named icon
  * @SIT_IMAGE_GICON: the widget contains a `GIcon`
- * @SIT_IMAGE_PAINTABLE: the widget contains a `GdkPaintable`
+ * @SIT_IMAGE_PAINTABLE: the widget contains a `SitPaintable`
  *
  * Describes the image data representation used by a [class@Sit.Image].
  *
@@ -65,64 +65,59 @@ typedef enum
   SIT_IMAGE_PAINTABLE
 } SitImageType;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_image_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_image_new                (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_image_new_from_file      (const char      *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_image_new_from_resource  (const char      *resource_path);
-GDK_DEPRECATED_IN_4_12_FOR(sit_image_new_from_paintable)
-SitWidget* sit_image_new_from_pixbuf    (GdkPixbuf       *pixbuf);
-GDK_AVAILABLE_IN_ALL
-SitWidget* sit_image_new_from_paintable (GdkPaintable    *paintable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SitWidget* sit_image_new_from_paintable (SitPaintable    *paintable);
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_image_new_from_icon_name (const char      *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_image_new_from_gicon     (GIcon           *icon);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_clear              (SitImage        *image);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_from_file      (SitImage        *image,
                                    const char      *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_from_resource  (SitImage        *image,
                                    const char      *resource_path);
-GDK_DEPRECATED_IN_4_12_FOR(sit_image_set_from_paintable)
-void sit_image_set_from_pixbuf    (SitImage        *image,
-                                   GdkPixbuf       *pixbuf);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_from_paintable (SitImage        *image,
-                                   GdkPaintable    *paintable);
-GDK_AVAILABLE_IN_ALL
+                                   SitPaintable    *paintable);
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_from_icon_name (SitImage        *image,
 				   const char      *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_from_gicon     (SitImage        *image,
 				   GIcon           *icon);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_pixel_size     (SitImage        *image,
 				   int              pixel_size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void sit_image_set_icon_size      (SitImage        *image,
                                    SitIconSize      icon_size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitImageType sit_image_get_storage_type (SitImage   *image);
 
-GDK_AVAILABLE_IN_ALL
-GdkPaintable *sit_image_get_paintable (SitImage       *image);
+SIT_AVAILABLE_IN_ALL
+SitPaintable *sit_image_get_paintable (SitImage       *image);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_image_get_icon_name (SitImage     *image);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GIcon *    sit_image_get_gicon     (SitImage              *image);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int        sit_image_get_pixel_size (SitImage             *image);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIconSize sit_image_get_icon_size (SitImage             *image);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitImage, g_object_unref)

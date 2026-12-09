@@ -28,7 +28,7 @@ struct _SitHighlightOverlay
   SitInspectorOverlay parent_instance;
 
   SitWidget *widget;
-  GdkRGBA color;
+  SitRGBA color;
 };
 
 struct _SitHighlightOverlayClass
@@ -41,7 +41,7 @@ G_DEFINE_TYPE (SitHighlightOverlay, sit_highlight_overlay, SIT_TYPE_INSPECTOR_OV
 static void
 sit_highlight_overlay_snapshot (SitInspectorOverlay *overlay,
                                 SitSnapshot         *snapshot,
-                                GskRenderNode       *node,
+                                SitRenderNode       *node,
                                 SitWidget           *widget)
 {
   SitHighlightOverlay *self = SIT_HIGHLIGHT_OVERLAY (overlay);
@@ -88,7 +88,7 @@ sit_highlight_overlay_class_init (SitHighlightOverlayClass *klass)
 static void
 sit_highlight_overlay_init (SitHighlightOverlay *self)
 {
-  self->color = (GdkRGBA) { 0.0, 0.0, 1.0, 0.2 };
+  self->color = (SitRGBA) { 0.0, 0.0, 1.0, 0.2 };
 }
 
 SitInspectorOverlay *
@@ -111,9 +111,9 @@ sit_highlight_overlay_get_widget (SitHighlightOverlay *self)
 
 void
 sit_highlight_overlay_set_color (SitHighlightOverlay *self,
-                                 const GdkRGBA       *color)
+                                 const SitRGBA       *color)
 {
-  if (gdk_rgba_equal (&self->color, color))
+  if (sit_rgba_equal (&self->color, color))
     return;
 
   self->color = *color;

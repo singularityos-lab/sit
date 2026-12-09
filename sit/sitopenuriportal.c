@@ -291,7 +291,7 @@ open_uri (OpenUriData         *data,
   if (data->cancellable)
     data->cancel_handler = g_signal_connect (data->cancellable, "cancelled", G_CALLBACK (canceled), task);
 
-  token = g_strdup_printf ("gtk%d", g_random_int_range (0, G_MAXINT));
+  token = g_strdup_printf ("sit%d", g_random_int_range (0, G_MAXINT));
   sender = g_strdup (g_dbus_connection_get_unique_name (connection) + 1);
   for (i = 0; sender[i]; i++)
     if (sender[i] == '.')
@@ -434,7 +434,7 @@ window_handle_exported (SitWindow  *window,
                         gpointer    user_data)
 {
   OpenUriData *data = user_data;
-  GdkDisplay *display;
+  SitDisplay *display;
   GAppLaunchContext *context;
   char *activation_token = NULL;
 
@@ -443,9 +443,9 @@ window_handle_exported (SitWindow  *window,
   if (window)
     display = sit_widget_get_display (SIT_WIDGET (window));
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  context = G_APP_LAUNCH_CONTEXT (gdk_display_get_app_launch_context (display));
+  context = G_APP_LAUNCH_CONTEXT (sit_display_get_app_launch_context (display));
   activation_token = g_app_launch_context_get_startup_notify_id (context, NULL, NULL);
   g_object_unref (context);
 

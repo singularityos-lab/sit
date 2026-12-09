@@ -29,21 +29,21 @@ G_BEGIN_DECLS
 
 /* SitFixedLayout */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFixedLayout, sit_fixed_layout, SIT, FIXED_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_fixed_layout_new    (void);
 
 /* SitFixedLayoutChild */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFixedLayoutChild, sit_fixed_layout_child, SIT, FIXED_LAYOUT_CHILD, SitLayoutChild)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_fixed_layout_child_set_transform    (SitFixedLayoutChild *child,
-                                                         GskTransform        *transform);
-GDK_AVAILABLE_IN_ALL
-GskTransform *  sit_fixed_layout_child_get_transform    (SitFixedLayoutChild *child);
+                                                         SitTransform        *transform);
+SIT_AVAILABLE_IN_ALL
+SitTransform *  sit_fixed_layout_child_get_transform    (SitFixedLayoutChild *child);
 
 G_END_DECLS

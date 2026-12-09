@@ -59,7 +59,7 @@ activate_about (GSimpleAction *action,
   g_autoptr (SitIconPaintable) logo = NULL;
 
   devel = g_strcmp0 (PROFILE, "devel") == 0;
-  version = g_strdup_printf ("%s%s%s\nRunning against GTK %d.%d.%d",
+  version = g_strdup_printf ("%s%s%s\nRunning against SIT %d.%d.%d",
                              PACKAGE_VERSION,
                              devel ? "-" : "",
                              devel ? VCS_TAG : "",
@@ -67,7 +67,7 @@ activate_about (GSimpleAction *action,
                              sit_get_minor_version (),
                              sit_get_micro_version ());
 
-  path = g_strconcat ("resource:///org/gtk/Shaper/",
+  path = g_strconcat ("resource:///org/sinty/sit/Shaper/",
                       g_application_get_application_id (G_APPLICATION (app)),
                       ".svg",
                       NULL);
@@ -78,7 +78,7 @@ activate_about (GSimpleAction *action,
                          "program-name", devel ? "Icon Editor (Development)"
                                                : "Icon Editor",
                          "version", version,
-                         "copyright", "© 2025 The GTK Team",
+                         "copyright", "© 2025 The SIT Team",
                          "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
                          "comments", "Program to edit icons",
@@ -122,11 +122,11 @@ activate_help (GSimpleAction *action,
   if (!self->help_window)
     {
       builder = sit_builder_new ();
-      sit_builder_add_from_resource (builder, "/org/gtk/Shaper/help-window.ui", NULL);
+      sit_builder_add_from_resource (builder, "/org/sinty/sit/Shaper/help-window.ui", NULL);
       self->help_window = SIT_WINDOW (sit_builder_get_object (builder, "window"));
       buffer = SIT_TEXT_BUFFER (sit_builder_get_object (builder, "buffer"));
 
-      bytes = g_resources_lookup_data ("/org/gtk/Shaper/icon-format.md",
+      bytes = g_resources_lookup_data ("/org/sinty/sit/Shaper/icon-format.md",
                                        G_RESOURCE_LOOKUP_FLAGS_NONE,
                                        NULL);
 
@@ -174,15 +174,15 @@ icon_editor_application_startup (GApplication *app)
   provider = sit_css_provider_new ();
   settings = sit_settings_get_default ();
 
-  g_object_bind_property (settings, "gtk-interface-color-scheme",
+  g_object_bind_property (settings, "sit-interface-color-scheme",
                           provider, "prefers-color-scheme",
                           G_BINDING_SYNC_CREATE);
-  g_object_bind_property (settings, "gtk-interface-contrast",
+  g_object_bind_property (settings, "sit-interface-contrast",
                           provider, "prefers-contrast",
                           G_BINDING_SYNC_CREATE);
 
-  sit_css_provider_load_from_resource (provider, "/org/gtk/Shaper/icon-editor.css");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_css_provider_load_from_resource (provider, "/org/sinty/sit/Shaper/icon-editor.css");
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
@@ -277,8 +277,8 @@ icon_editor_application_new (void)
               devel ? VCS_TAG : "");
 
   app = g_object_new (ICON_EDITOR_APPLICATION_TYPE,
-                      "application-id", "org.gtk.Shaper",
-                      "resource-base-path", "/org/gtk/Shaper",
+                      "application-id", "org.sinty.sit.Shaper",
+                      "resource-base-path", "/org/sinty/sit/Shaper",
                       "flags", G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE,
                       "version", version,
                       NULL);

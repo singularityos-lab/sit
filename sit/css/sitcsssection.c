@@ -240,8 +240,8 @@ sit_css_section_get_end_location (const SitCssSection *section)
  *
  * Prints the `section` into `string` in a human-readable form.
  *
- * This is a form like `gtk.css:32:1-23` to denote line 32, characters
- * 1 to 23 in the file `gtk.css`.
+ * This is a form like `sit.css:32:1-23` to denote line 32, characters
+ * 1 to 23 in the file `sit.css`.
  **/
 void
 sit_css_section_print (const SitCssSection  *section,

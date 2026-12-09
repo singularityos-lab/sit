@@ -62,7 +62,7 @@ activate_about (GSimpleAction *action,
   SitApplication *app = user_data;
   char *version;
   GString *s;
-  GskRenderer *gsk_renderer;
+  SitRenderer *sit_renderer;
   const char *renderer;
   char *os_name;
   char *os_version;
@@ -83,24 +83,24 @@ activate_about (GSimpleAction *action,
                           glib_micro_version);
   g_string_append_printf (s, "\tPango\t%s\n",
                           pango_version_string ());
-  g_string_append_printf (s, "\tGTK \t%d.%d.%d\n",
+  g_string_append_printf (s, "\tSIT \t%d.%d.%d\n",
                           sit_get_major_version (),
                           sit_get_minor_version (),
                           sit_get_micro_version ());
 
-  gsk_renderer = sit_native_get_renderer (SIT_NATIVE (sit_application_get_active_window (app)));
-  if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskVulkanRenderer") == 0)
+  sit_renderer = sit_native_get_renderer (SIT_NATIVE (sit_application_get_active_window (app)));
+  if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitVulkanRenderer") == 0)
     renderer = "Vulkan";
-  else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskGLRenderer") == 0)
+  else if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitGLRenderer") == 0)
     renderer = "OpenGL";
-  else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskCairoRenderer") == 0)
+  else if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitCairoRenderer") == 0)
     renderer = "Cairo";
   else
     renderer = "Unknown";
 
   g_string_append_printf (s, "\nRenderer\n\t%s", renderer);
 
-  version = g_strdup_printf ("%s%s%s\nRunning against GTK %d.%d.%d",
+  version = g_strdup_printf ("%s%s%s\nRunning against SIT %d.%d.%d",
                              PACKAGE_VERSION,
                              g_strcmp0 (PROFILE, "devel") == 0 ? "-" : "",
                              g_strcmp0 (PROFILE, "devel") == 0 ? VCS_TAG : "",
@@ -113,16 +113,16 @@ activate_about (GSimpleAction *action,
   dialog = g_object_new (SIT_TYPE_ABOUT_DIALOG,
                          "transient-for", sit_application_get_active_window (app),
                          "program-name", g_strcmp0 (PROFILE, "devel") == 0
-                                         ? "GTK Node Editor (Development)"
-                                         : "GTK Node Editor",
+                                         ? "SIT Node Editor (Development)"
+                                         : "SIT Node Editor",
                          "version", version,
-                         "copyright", "© 2019—2024 The GTK Team",
+                         "copyright", "© 2019—2024 The SIT Team",
                          "license-type", SIT_LICENSE_LGPL_2_1,
                          "website", "http://www.gtk.org",
-                         "comments", "Program to test GTK rendering",
+                         "comments", "Program to test SIT rendering",
                          "authors", (const char *[]){ "Benjamin Otte", "Timm Bäder", NULL},
                          "logo", logo,
-                         "title", "About GTK Node Editor",
+                         "title", "About SIT Node Editor",
                          "system-information", s->str,
                          NULL);
   g_object_unref (logo);
@@ -131,7 +131,7 @@ activate_about (GSimpleAction *action,
   sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
                                        "Artwork by", (const char *[]) { "Jakub Steiner", NULL });
   sit_about_dialog_add_credit_section (SIT_ABOUT_DIALOG (dialog),
-                                       "Maintained by", (const char *[]) { "The GTK Team", NULL });
+                                       "Maintained by", (const char *[]) { "The SIT Team", NULL });
 
 
   sit_window_present (SIT_WINDOW (dialog));
@@ -214,7 +214,7 @@ node_editor_application_startup (GApplication *app)
 
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_string (provider, css);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 }

@@ -33,7 +33,7 @@
 #include "sitwidgetprivate.h"
 #include "sitbinlayout.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdksurfaceprivate.h"
+#include "sit/display/sitsurfaceprivate.h"
 
 struct _SitInspectorMiscInfo
 {
@@ -61,7 +61,7 @@ struct _SitInspectorMiscInfo
   SitWidget *measure_row;
   SitWidget *measure_expand_toggle;
   SitWidget *measure_picture;
-  GdkPaintable *measure_graph;
+  SitPaintable *measure_graph;
   SitWidget *bounds_row;
   SitWidget *bounds;
   SitWidget *baseline_row;
@@ -154,11 +154,11 @@ static void
 update_measure_picture (SitPicture      *picture,
                         SitToggleButton *toggle)
 {
-  GdkPaintable *paintable = sit_picture_get_paintable (picture);
+  SitPaintable *paintable = sit_picture_get_paintable (picture);
 
   if (sit_toggle_button_get_active (toggle) ||
-      (gdk_paintable_get_intrinsic_width (paintable) <= 200 &&
-       gdk_paintable_get_intrinsic_height (paintable) <= 100))
+      (sit_paintable_get_intrinsic_width (paintable) <= 200 &&
+       sit_paintable_get_intrinsic_height (paintable) <= 100))
     {
       sit_picture_set_can_shrink (picture, FALSE);
       sit_widget_set_size_request (SIT_WIDGET (picture), -1, -1);
@@ -168,7 +168,7 @@ update_measure_picture (SitPicture      *picture,
       sit_picture_set_can_shrink (picture, TRUE);
       sit_widget_set_size_request (SIT_WIDGET (picture),
                                    -1,
-                                   MIN (100, 200 / gdk_paintable_get_intrinsic_aspect_ratio (paintable)));
+                                   MIN (100, 200 / sit_paintable_get_intrinsic_aspect_ratio (paintable)));
     }
 }
 
@@ -427,31 +427,31 @@ update_info (gpointer data)
                           sit_buildable_get_buildable_id (SIT_BUILDABLE (sl->object)));
     }
 
-  if (GDK_IS_FRAME_CLOCK (sl->object))
+  if (SIT_IS_FRAME_CLOCK (sl->object))
     {
-      GdkFrameClock *clock;
+      SitFrameClock *clock;
       gint64 frame;
       gint64 frame_time;
       gint64 history_start;
       gint64 history_len;
       gint64 previous_frame_time;
-      GdkFrameTimings *previous_timings;
+      SitFrameTimings *previous_timings;
 
-      clock = GDK_FRAME_CLOCK (sl->object);
-      frame = gdk_frame_clock_get_frame_counter (clock);
-      frame_time = gdk_frame_clock_get_frame_time (clock);
+      clock = SIT_FRAME_CLOCK (sl->object);
+      frame = sit_frame_clock_get_frame_counter (clock);
+      frame_time = sit_frame_clock_get_frame_time (clock);
 
       tmp = g_strdup_printf ("%"G_GINT64_FORMAT, frame);
       sit_label_set_label (SIT_LABEL (sl->framecount), tmp);
       g_free (tmp);
 
-      history_start = gdk_frame_clock_get_history_start (clock);
+      history_start = sit_frame_clock_get_history_start (clock);
       history_len = frame - history_start;
 
       if (history_len > 0 && sl->last_frame != frame)
         {
-          previous_timings = gdk_frame_clock_get_timings (clock, history_start);
-          previous_frame_time = gdk_frame_timings_get_frame_time (previous_timings);
+          previous_timings = sit_frame_clock_get_timings (clock, history_start);
+          previous_frame_time = sit_frame_timings_get_frame_time (previous_timings);
           tmp = g_strdup_printf ("%4.1f ⁄ s", (G_USEC_PER_SEC * history_len) / (double) (frame_time - previous_frame_time));
           sit_label_set_label (SIT_LABEL (sl->framerate), tmp);
           g_free (tmp);
@@ -464,33 +464,33 @@ update_info (gpointer data)
       sl->last_frame = frame;
     }
 
-  if (GDK_IS_SURFACE (sl->object))
+  if (SIT_IS_SURFACE (sl->object))
     {
       char buf[64];
 
-      g_snprintf (buf, sizeof (buf), "%g", gdk_surface_get_scale (GDK_SURFACE (sl->object)));
+      g_snprintf (buf, sizeof (buf), "%g", sit_surface_get_scale (SIT_SURFACE (sl->object)));
 
       sit_label_set_label (SIT_LABEL (sl->scale), buf);
 
-      sit_label_set_label (SIT_LABEL (sl->color_state), gdk_color_state_get_name (gdk_surface_get_color_state (GDK_SURFACE (sl->object))));
+      sit_label_set_label (SIT_LABEL (sl->color_state), sit_color_state_get_name (sit_surface_get_color_state (SIT_SURFACE (sl->object))));
     }
 
-  if (GDK_IS_PAINTABLE (sl->object))
+  if (SIT_IS_PAINTABLE (sl->object))
     {
       char buf[64];
       char *value;
 
       g_snprintf (buf, sizeof (buf), "%d x %d",
-                  gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (sl->object)),
-                  gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (sl->object)));
+                  sit_paintable_get_intrinsic_width (SIT_PAINTABLE (sl->object)),
+                  sit_paintable_get_intrinsic_height (SIT_PAINTABLE (sl->object)));
       sit_label_set_label (SIT_LABEL (sl->intrinsic_size), buf);
 
       g_snprintf (buf, sizeof (buf), "%.2g",
-                  gdk_paintable_get_intrinsic_aspect_ratio (GDK_PAINTABLE (sl->object)));
+                  sit_paintable_get_intrinsic_aspect_ratio (SIT_PAINTABLE (sl->object)));
       sit_label_set_label (SIT_LABEL (sl->aspect_ratio), buf);
 
-      value = g_flags_to_string (GDK_TYPE_PAINTABLE_FLAGS,
-                                 gdk_paintable_get_flags (GDK_PAINTABLE (sl->object)));
+      value = g_flags_to_string (SIT_TYPE_PAINTABLE_FLAGS,
+                                 sit_paintable_get_flags (SIT_PAINTABLE (sl->object)));
       sit_label_set_label (SIT_LABEL (sl->paintable_flags), value);
       g_free (value);
     }
@@ -498,15 +498,15 @@ update_info (gpointer data)
   return G_SOURCE_CONTINUE;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 measure_picture_drag_prepare (SitDragSource *source,
                               double         x,
                               double         y,
                               gpointer       unused)
 {
   SitWidget *picture;
-  GdkPaintable *measure_graph;
-  GdkTexture *texture;
+  SitPaintable *measure_graph;
+  SitTexture *texture;
 
   picture = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source));
   measure_graph = sit_picture_get_paintable (SIT_PICTURE (picture));
@@ -517,7 +517,7 @@ measure_picture_drag_prepare (SitDragSource *source,
   if (texture == NULL)
     return NULL;
 
-  return gdk_content_provider_new_typed (GDK_TYPE_TEXTURE, texture);
+  return sit_content_provider_new_typed (SIT_TYPE_TEXTURE, texture);
 }
 
 void
@@ -556,13 +556,13 @@ sit_inspector_misc_info_set_object (SitInspectorMiscInfo *sl,
   sit_widget_set_visible (sl->child_visible_row, SIT_IS_WIDGET (object));
   sit_widget_set_visible (sl->frame_clock_row, SIT_IS_WIDGET (object));
   sit_widget_set_visible (sl->buildable_id_row, SIT_IS_BUILDABLE (object));
-  sit_widget_set_visible (sl->framecount_row, GDK_IS_FRAME_CLOCK (object));
-  sit_widget_set_visible (sl->framerate_row, GDK_IS_FRAME_CLOCK (object));
-  sit_widget_set_visible (sl->scale_row, GDK_IS_SURFACE (object));
-  sit_widget_set_visible (sl->color_state_row, GDK_IS_SURFACE (object));
-  sit_widget_set_visible (sl->intrinsic_size_row, GDK_IS_PAINTABLE (object));
-  sit_widget_set_visible (sl->aspect_ratio_row, GDK_IS_PAINTABLE (object));
-  sit_widget_set_visible (sl->paintable_flags_row, GDK_IS_PAINTABLE (object));
+  sit_widget_set_visible (sl->framecount_row, SIT_IS_FRAME_CLOCK (object));
+  sit_widget_set_visible (sl->framerate_row, SIT_IS_FRAME_CLOCK (object));
+  sit_widget_set_visible (sl->scale_row, SIT_IS_SURFACE (object));
+  sit_widget_set_visible (sl->color_state_row, SIT_IS_SURFACE (object));
+  sit_widget_set_visible (sl->intrinsic_size_row, SIT_IS_PAINTABLE (object));
+  sit_widget_set_visible (sl->aspect_ratio_row, SIT_IS_PAINTABLE (object));
+  sit_widget_set_visible (sl->paintable_flags_row, SIT_IS_PAINTABLE (object));
 
   if (SIT_IS_WIDGET (object))
     {
@@ -634,7 +634,7 @@ sit_inspector_misc_info_class_init (SitInspectorMiscInfoClass *klass)
   widget_class->map = map;
   widget_class->unmap = unmap;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/misc-info.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/misc-info.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorMiscInfo, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorMiscInfo, address);
   sit_widget_class_bind_template_child (widget_class, SitInspectorMiscInfo, type);

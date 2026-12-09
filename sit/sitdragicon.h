@@ -32,25 +32,25 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_DRAG_ICON (sit_drag_icon_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitDragIcon, sit_drag_icon, SIT, DRAG_ICON, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
-SitWidget *     sit_drag_icon_get_for_drag                      (GdkDrag                *drag);
+SIT_AVAILABLE_IN_ALL
+SitWidget *     sit_drag_icon_get_for_drag                      (SitDragOperation                *drag);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_drag_icon_set_child                         (SitDragIcon            *self,
                                                                  SitWidget              *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_drag_icon_get_child                         (SitDragIcon            *self);
 
-GDK_AVAILABLE_IN_ALL
-void            sit_drag_icon_set_from_paintable (GdkDrag      *drag,
-                                                  GdkPaintable *paintable,
+SIT_AVAILABLE_IN_ALL
+void            sit_drag_icon_set_from_paintable (SitDragOperation      *drag,
+                                                  SitPaintable *paintable,
                                                   int           hot_x,
                                                   int           hot_y);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_drag_icon_create_widget_for_value           (const GValue           *value);
 
 G_END_DECLS

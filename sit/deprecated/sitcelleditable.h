@@ -54,19 +54,19 @@ struct _SitCellEditableIface
 
   /* virtual table */
   void (* start_editing) (SitCellEditable *cell_editable,
-			  GdkEvent        *event);
+			  SitEvent        *event);
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_cell_editable_get_type      (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_editable_start_editing (SitCellEditable *cell_editable,
-				       GdkEvent        *event);
-GDK_DEPRECATED_IN_4_10
+				       SitEvent        *event);
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_editable_editing_done  (SitCellEditable *cell_editable);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void  sit_cell_editable_remove_widget (SitCellEditable *cell_editable);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellEditable, g_object_unref)

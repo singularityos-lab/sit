@@ -32,7 +32,7 @@
  * This support is then used by widgets using list models to add the ability
  * to select and unselect various items.
  *
- * GTK provides default implementations of the most common selection modes such
+ * SIT provides default implementations of the most common selection modes such
  * as [class@Sit.SingleSelection], so you will only need to implement this
  * interface if you want detailed control about how selections should be handled.
  *
@@ -52,7 +52,7 @@
  * listen to both signals.
  *
  * Additionally, the interface can expose functionality to select and unselect
- * items. If these functions are implemented, GTK's list widgets will allow users
+ * items. If these functions are implemented, SIT's list widgets will allow users
  * to select and unselect items. However, `SitSelectionModel`s are free to only
  * implement them partially or not at all. In that case the widgets will not
  * support the unimplemented operations.

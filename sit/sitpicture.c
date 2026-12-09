@@ -25,17 +25,17 @@
 #include "sitcssnumbervalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
-#include "gdktextureutilsprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "sittextureutilsprivate.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "sitrendericonprivate.h"
 
 /**
  * SitPicture:
  *
- * Displays a `GdkPaintable`.
+ * Displays a `SitPaintable`.
  *
  * <picture>
  *   <source srcset="picture-dark.png" media="(prefers-color-scheme: dark)">
@@ -103,7 +103,7 @@ struct _SitPicture
 {
   SitWidget parent_instance;
 
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   GFile *file;
 
   char *alternative_text;
@@ -138,10 +138,10 @@ sit_picture_snapshot (SitWidget   *widget,
 
   width = sit_widget_get_width (widget);
   height = sit_widget_get_height (widget);
-  ratio = gdk_paintable_get_intrinsic_aspect_ratio (self->paintable);
+  ratio = sit_paintable_get_intrinsic_aspect_ratio (self->paintable);
 
   if (self->isolate_contents)
-    sit_snapshot_push_isolation (snapshot, GSK_ISOLATION_ALL);
+    sit_snapshot_push_isolation (snapshot, SIT_ISOLATION_ALL);
 
   if (self->content_fit == SIT_CONTENT_FIT_FILL || ratio == 0)
     {
@@ -151,13 +151,13 @@ sit_picture_snapshot (SitWidget   *widget,
                                                self->paintable,
                                                width, height);
       else
-        gdk_paintable_snapshot (self->paintable, snapshot, width, height);
+        sit_paintable_snapshot (self->paintable, snapshot, width, height);
     }
   else
     {
       double picture_ratio = (double) width / height;
-      int paintable_width = gdk_paintable_get_intrinsic_width (self->paintable);
-      int paintable_height = gdk_paintable_get_intrinsic_height (self->paintable);
+      int paintable_width = sit_paintable_get_intrinsic_width (self->paintable);
+      int paintable_height = sit_paintable_get_intrinsic_height (self->paintable);
 
       if (self->content_fit == SIT_CONTENT_FIT_SCALE_DOWN &&
           width >= paintable_width && height >= paintable_height)
@@ -206,7 +206,7 @@ sit_picture_snapshot (SitWidget   *widget,
                                                self->paintable,
                                                w, h);
       else
-        gdk_paintable_snapshot (self->paintable, snapshot, w, h);
+        sit_paintable_snapshot (self->paintable, snapshot, w, h);
       sit_snapshot_restore (snapshot);
     }
 
@@ -251,7 +251,7 @@ sit_picture_measure (SitWidget      *widget,
     }
   else
     {
-      gdk_paintable_compute_concrete_size (self->paintable,
+      sit_paintable_compute_concrete_size (self->paintable,
                                            0, 0,
                                            default_size, default_size,
                                            &min_width, &min_height);
@@ -262,9 +262,9 @@ sit_picture_measure (SitWidget      *widget,
       double opposite_intrinsic_size;
 
       if (orientation == SIT_ORIENTATION_HORIZONTAL)
-        opposite_intrinsic_size = gdk_paintable_get_intrinsic_height (self->paintable);
+        opposite_intrinsic_size = sit_paintable_get_intrinsic_height (self->paintable);
       else
-        opposite_intrinsic_size = gdk_paintable_get_intrinsic_width (self->paintable);
+        opposite_intrinsic_size = sit_paintable_get_intrinsic_width (self->paintable);
 
       if (opposite_intrinsic_size != 0 && opposite_intrinsic_size < for_size)
         for_size = opposite_intrinsic_size;
@@ -272,7 +272,7 @@ sit_picture_measure (SitWidget      *widget,
 
   if (orientation == SIT_ORIENTATION_HORIZONTAL)
     {
-      gdk_paintable_compute_concrete_size (self->paintable,
+      sit_paintable_compute_concrete_size (self->paintable,
                                            0,
                                            for_size < 0 ? 0 : for_size,
                                            default_size, default_size,
@@ -282,7 +282,7 @@ sit_picture_measure (SitWidget      *widget,
     }
   else
     {
-      gdk_paintable_compute_concrete_size (self->paintable,
+      sit_paintable_compute_concrete_size (self->paintable,
                                            for_size < 0 ? 0 : for_size,
                                            0,
                                            default_size, default_size,
@@ -385,14 +385,14 @@ sit_picture_get_property (GObject     *object,
 }
 
 static void
-sit_picture_paintable_invalidate_contents (GdkPaintable *paintable,
+sit_picture_paintable_invalidate_contents (SitPaintable *paintable,
                                            SitPicture   *self)
 {
   sit_widget_queue_draw (SIT_WIDGET (self));
 }
 
 static void
-sit_picture_paintable_invalidate_size (GdkPaintable *paintable,
+sit_picture_paintable_invalidate_size (SitPaintable *paintable,
                                        SitPicture   *self)
 {
   sit_widget_queue_resize (SIT_WIDGET (self));
@@ -421,14 +421,14 @@ sit_picture_clear_paintable (SitPicture *self)
   if (self->paintable == NULL)
     return;
 
-  flags = gdk_paintable_get_flags (self->paintable);
+  flags = sit_paintable_get_flags (self->paintable);
 
-  if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+  if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
     g_signal_handlers_disconnect_by_func (self->paintable,
                                           sit_picture_paintable_invalidate_contents,
                                           self);
 
-  if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+  if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
     g_signal_handlers_disconnect_by_func (self->paintable,
                                           sit_picture_paintable_invalidate_size,
                                           self);
@@ -467,11 +467,11 @@ sit_picture_class_init (SitPictureClass *class)
   /**
    * SitPicture:paintable:
    *
-   * The `GdkPaintable` to be displayed by this `SitPicture`.
+   * The `SitPaintable` to be displayed by this `SitPicture`.
    */
   properties[PROP_PAINTABLE] =
       g_param_spec_object ("paintable", NULL, NULL,
-                           GDK_TYPE_PAINTABLE,
+                           SIT_TYPE_PAINTABLE,
                            SIT_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -575,7 +575,7 @@ sit_picture_new (void)
 
 /**
  * sit_picture_new_for_paintable:
- * @paintable: (nullable): a `GdkPaintable`
+ * @paintable: (nullable): a `SitPaintable`
  *
  * Creates a new `SitPicture` displaying @paintable.
  *
@@ -585,52 +585,13 @@ sit_picture_new (void)
  * Returns: a new `SitPicture`
  */
 SitWidget*
-sit_picture_new_for_paintable (GdkPaintable *paintable)
+sit_picture_new_for_paintable (SitPaintable *paintable)
 {
-  g_return_val_if_fail (paintable == NULL || GDK_IS_PAINTABLE (paintable), NULL);
+  g_return_val_if_fail (paintable == NULL || SIT_IS_PAINTABLE (paintable), NULL);
 
   return g_object_new (SIT_TYPE_PICTURE,
                        "paintable", paintable,
                        NULL);
-}
-
-/**
- * sit_picture_new_for_pixbuf:
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Creates a new `SitPicture` displaying @pixbuf.
- *
- * This is a utility function that calls [ctor@Sit.Picture.new_for_paintable],
- * See that function for details.
- *
- * The pixbuf must not be modified after passing it to this function.
- *
- * Returns: a new `SitPicture`
- *
- * Deprecated: 4.12: Use [ctor@Sit.Picture.new_for_paintable] and
- *   [ctor@Gdk.Texture.new_for_pixbuf] instead
- */
-SitWidget*
-sit_picture_new_for_pixbuf (GdkPixbuf *pixbuf)
-{
-  SitWidget *result;
-  GdkPaintable *paintable;
-
-  g_return_val_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf), NULL);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    paintable = GDK_PAINTABLE (gdk_texture_new_for_pixbuf (pixbuf));
-  else
-    paintable = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  result = sit_picture_new_for_paintable (paintable);
-
-  if (paintable)
-    g_object_unref (paintable);
-
-  return result;
 }
 
 /**
@@ -742,14 +703,14 @@ sit_picture_new_for_resource (const char *resource_path)
  * ::: warning
  *     Note that this function should not be used with untrusted data.
  *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`, and then use
+ *     load many image formats into a `SitTexture`, and then use
  *     [method@Sit.Image.set_from_paintable].
  */
 void
 sit_picture_set_file (SitPicture *self,
                       GFile      *file)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   g_return_if_fail (SIT_IS_PICTURE (self));
   g_return_if_fail (file == NULL || G_IS_FILE (file));
@@ -763,7 +724,7 @@ sit_picture_set_file (SitPicture *self,
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_FILE]);
 
   if (file)
-    paintable = gdk_paintable_new_from_file_scaled (file, sit_widget_get_scale_factor (SIT_WIDGET (self)));
+    paintable = sit_paintable_new_from_file_scaled (file, sit_widget_get_scale_factor (SIT_WIDGET (self)));
   else
     paintable = NULL;
 
@@ -804,7 +765,7 @@ sit_picture_get_file (SitPicture *self)
  * ::: warning
  *     Note that this function should not be used with untrusted data.
  *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`, and then use
+ *     load many image formats into a `SitTexture`, and then use
  *     [method@Sit.Image.set_from_paintable].
  */
 void
@@ -867,59 +828,24 @@ sit_picture_set_resource (SitPicture *self,
     g_object_unref (file);
 }
 
-/**
- * sit_picture_set_pixbuf:
- * @self: a `SitPicture`
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Sets a `SitPicture` to show a `GdkPixbuf`.
- *
- * See [ctor@Sit.Picture.new_for_pixbuf] for details.
- *
- * This is a utility function that calls [method@Sit.Picture.set_paintable].
- *
- * Deprecated: 4.12: Use [method@Sit.Picture.set_paintable] instead
- */
-void
-sit_picture_set_pixbuf (SitPicture *self,
-                        GdkPixbuf  *pixbuf)
-{
-  GdkTexture *texture;
-
-  g_return_if_fail (SIT_IS_PICTURE (self));
-  g_return_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    texture = gdk_texture_new_for_pixbuf (pixbuf);
-  else
-    texture = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  sit_picture_set_paintable (self, GDK_PAINTABLE (texture));
-
-  if (texture)
-    g_object_unref (texture);
-}
-
 static gboolean
-paintable_size_equal (GdkPaintable *one,
-                      GdkPaintable *two)
+paintable_size_equal (SitPaintable *one,
+                      SitPaintable *two)
 {
   if (one == NULL)
     return two == NULL;
   else if (two == NULL)
     return FALSE;
 
-  return gdk_paintable_get_intrinsic_width (one) == gdk_paintable_get_intrinsic_width (two) &&
-         gdk_paintable_get_intrinsic_height (one) == gdk_paintable_get_intrinsic_height (two) &&
-         gdk_paintable_get_intrinsic_aspect_ratio (one) == gdk_paintable_get_intrinsic_aspect_ratio (two);
+  return sit_paintable_get_intrinsic_width (one) == sit_paintable_get_intrinsic_width (two) &&
+         sit_paintable_get_intrinsic_height (one) == sit_paintable_get_intrinsic_height (two) &&
+         sit_paintable_get_intrinsic_aspect_ratio (one) == sit_paintable_get_intrinsic_aspect_ratio (two);
 }
 
 /**
  * sit_picture_set_paintable:
  * @self: a `SitPicture`
- * @paintable: (nullable): a `GdkPaintable`
+ * @paintable: (nullable): a `SitPaintable`
  *
  * Makes @self display the given @paintable.
  *
@@ -929,12 +855,12 @@ paintable_size_equal (GdkPaintable *one,
  */
 void
 sit_picture_set_paintable (SitPicture   *self,
-                           GdkPaintable *paintable)
+                           SitPaintable *paintable)
 {
   gboolean size_changed;
 
   g_return_if_fail (SIT_IS_PICTURE (self));
-  g_return_if_fail (paintable == NULL || GDK_IS_PAINTABLE (paintable));
+  g_return_if_fail (paintable == NULL || SIT_IS_PAINTABLE (paintable));
 
   if (self->paintable == paintable)
     return;
@@ -952,15 +878,15 @@ sit_picture_set_paintable (SitPicture   *self,
 
   if (paintable)
     {
-      const guint flags = gdk_paintable_get_flags (paintable);
+      const guint flags = sit_paintable_get_flags (paintable);
 
-      if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
         g_signal_connect (paintable,
                           "invalidate-contents",
                           G_CALLBACK (sit_picture_paintable_invalidate_contents),
                           self);
 
-      if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
         g_signal_connect (paintable,
                           "invalidate-size",
                           G_CALLBACK (sit_picture_paintable_invalidate_size),
@@ -981,11 +907,11 @@ sit_picture_set_paintable (SitPicture   *self,
  * sit_picture_get_paintable:
  * @self: a `SitPicture`
  *
- * Gets the `GdkPaintable` being displayed by the `SitPicture`.
+ * Gets the `SitPaintable` being displayed by the `SitPicture`.
  *
  * Returns: (nullable) (transfer none): the displayed paintable
  */
-GdkPaintable *
+SitPaintable *
 sit_picture_get_paintable (SitPicture *self)
 {
   g_return_val_if_fail (SIT_IS_PICTURE (self), NULL);
@@ -1161,7 +1087,7 @@ sit_picture_get_content_fit (SitPicture *self)
  * If set to false they will be able to erase or otherwise mix with
  * the background.
  *
- * GTK supports finer grained isolation, in rare cases where you need
+ * SIT supports finer grained isolation, in rare cases where you need
  * this, you can use [method@Sit.Snapshot.push_isolation] yourself to
  * achieve this.
  *

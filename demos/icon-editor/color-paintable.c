@@ -36,8 +36,8 @@ snapshot_checkered_pattern (SitSnapshot *snapshot,
                             int          width,
                             int          height)
 {
-  const GdkRGBA color1 = (GdkRGBA) { 0.603, 0.603, 0.603, 1 };
-  const GdkRGBA color2 = (GdkRGBA) { 0.329, 0.329, 0.329, 1 };
+  const SitRGBA color1 = (SitRGBA) { 0.603, 0.603, 0.603, 1 };
+  const SitRGBA color2 = (SitRGBA) { 0.329, 0.329, 0.329, 1 };
 
   sit_snapshot_push_repeat (snapshot, &GRAPHENE_RECT_INIT (0, 0, width, height), NULL);
   sit_snapshot_append_color (snapshot, &color1, &GRAPHENE_RECT_INIT (0,  0,  10, 10));
@@ -55,12 +55,12 @@ color_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
                                       SitSnapshot           *snapshot,
                                       double                 width,
                                       double                 height,
-                                      const GdkRGBA         *colors,
+                                      const SitRGBA         *colors,
                                       size_t                 n_colors,
                                       double                 weight)
 {
   ColorPaintable *self = COLOR_PAINTABLE (paintable);
-  GdkRGBA color;
+  SitRGBA color;
 
   color = colors[self->symbolic];
   color.alpha *= self->alpha;
@@ -76,7 +76,7 @@ color_paintable_snapshot_symbolic (SitSymbolicPaintable  *paintable,
                                    SitSnapshot           *snapshot,
                                    double                 width,
                                    double                 height,
-                                   const GdkRGBA         *colors,
+                                   const SitRGBA         *colors,
                                    size_t                 n_colors)
 {
   color_paintable_snapshot_with_weight (paintable,
@@ -94,10 +94,10 @@ color_paintable_init_symbolic_paintable_interface (SitSymbolicPaintableInterface
 }
 
 /* }}} */
-/* {{{ GdkPaintable implementation */
+/* {{{ SitPaintable implementation */
 
 static void
-color_paintable_snapshot (GdkPaintable  *paintable,
+color_paintable_snapshot (SitPaintable  *paintable,
                            SitSnapshot   *snapshot,
                            double         width,
                            double         height)
@@ -109,19 +109,19 @@ color_paintable_snapshot (GdkPaintable  *paintable,
 }
 
 static int
-color_paintable_get_intrinsic_width (GdkPaintable *paintable)
+color_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   return 0;
 }
 
 static int
-color_paintable_get_intrinsic_height (GdkPaintable *paintable)
+color_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   return 0;
 }
 
 static void
-color_paintable_init_paintable_interface (GdkPaintableInterface *iface)
+color_paintable_init_paintable_interface (SitPaintableInterface *iface)
 {
   iface->snapshot = color_paintable_snapshot;
   iface->get_intrinsic_width = color_paintable_get_intrinsic_width;
@@ -146,7 +146,7 @@ enum
 static GParamSpec *properties[NUM_PROPERTIES];
 
 G_DEFINE_TYPE_WITH_CODE (ColorPaintable, color_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 color_paintable_init_paintable_interface)
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
                                                 color_paintable_init_symbolic_paintable_interface))
@@ -246,7 +246,7 @@ color_paintable_set_symbolic (ColorPaintable   *self,
   self->symbolic = symbolic;
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SYMBOLIC]);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 SitSymbolicColor
@@ -269,7 +269,7 @@ color_paintable_set_alpha (ColorPaintable *self,
   self->alpha = alpha;
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_ALPHA]);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 float

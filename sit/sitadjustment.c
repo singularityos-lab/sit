@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -37,7 +37,7 @@
  * The `SitAdjustment` has an associated lower and upper bound.
  * It also contains step and page increments, and a page size.
  *
- * Adjustments are used within several GTK widgets, including
+ * Adjustments are used within several SIT widgets, including
  * [class@Sit.SpinButton], [class@Sit.Viewport], [class@Sit.Scrollbar]
  * and [class@Sit.Scale].
  *
@@ -61,7 +61,7 @@ struct _SitAdjustmentPrivate {
   guint tick_id;
   gint64 start_time;
   gint64 end_time;
-  GdkFrameClock *clock;
+  SitFrameClock *clock;
 };
 typedef struct _SitAdjustmentPrivate SitAdjustmentPrivate;
 
@@ -449,7 +449,7 @@ adjustment_set_value (SitAdjustment *adjustment,
     }
 }
 
-static void sit_adjustment_on_frame_clock_update (GdkFrameClock *clock,
+static void sit_adjustment_on_frame_clock_update (SitFrameClock *clock,
                                                   SitAdjustment *adjustment);
 
 static void
@@ -461,7 +461,7 @@ sit_adjustment_begin_updating (SitAdjustment *adjustment)
     {
       priv->tick_id = g_signal_connect (priv->clock, "update",
                                         G_CALLBACK (sit_adjustment_on_frame_clock_update), adjustment);
-      gdk_frame_clock_begin_updating (priv->clock);
+      sit_frame_clock_begin_updating (priv->clock);
     }
 }
 
@@ -474,7 +474,7 @@ sit_adjustment_end_updating (SitAdjustment *adjustment)
     {
       g_signal_handler_disconnect (priv->clock, priv->tick_id);
       priv->tick_id = 0;
-      gdk_frame_clock_end_updating (priv->clock);
+      sit_frame_clock_end_updating (priv->clock);
     }
 }
 
@@ -490,13 +490,13 @@ ease_out_cubic (double t)
 }
 
 static void
-sit_adjustment_on_frame_clock_update (GdkFrameClock *clock,
+sit_adjustment_on_frame_clock_update (SitFrameClock *clock,
                                       SitAdjustment *adjustment)
 {
   SitAdjustmentPrivate *priv = sit_adjustment_get_instance_private (adjustment);
   gint64 now;
 
-  now = gdk_frame_clock_get_frame_time (clock);
+  now = sit_frame_clock_get_frame_time (clock);
 
   if (now < priv->end_time)
     {
@@ -529,7 +529,7 @@ sit_adjustment_set_value_internal (SitAdjustment *adjustment,
 
       priv->source = priv->value;
       priv->target = value;
-      priv->start_time = gdk_frame_clock_get_frame_time (priv->clock);
+      priv->start_time = sit_frame_clock_get_frame_time (priv->clock);
       priv->end_time = priv->start_time + 1000 * priv->duration;
       sit_adjustment_begin_updating (adjustment);
     }
@@ -958,7 +958,7 @@ sit_adjustment_get_minimum_increment (SitAdjustment *adjustment)
 
 void
 sit_adjustment_enable_animation (SitAdjustment *adjustment,
-                                 GdkFrameClock *clock,
+                                 SitFrameClock *clock,
                                  guint          duration)
 {
   SitAdjustmentPrivate *priv = sit_adjustment_get_instance_private (adjustment);
@@ -971,7 +971,7 @@ sit_adjustment_enable_animation (SitAdjustment *adjustment,
 
           g_signal_handler_disconnect (priv->clock, priv->tick_id);
           priv->tick_id = 0;
-          gdk_frame_clock_end_updating (priv->clock);
+          sit_frame_clock_end_updating (priv->clock);
         }
 
       if (priv->clock)

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -62,41 +62,41 @@ struct _SitCheckButtonClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_check_button_get_type           (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_check_button_new                (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_check_button_new_with_label     (const char *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_check_button_new_with_mnemonic  (const char *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_check_button_set_inconsistent   (SitCheckButton *check_button,
                                                      gboolean        inconsistent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_check_button_get_inconsistent   (SitCheckButton *check_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_check_button_get_active         (SitCheckButton *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_check_button_set_active         (SitCheckButton *self,
                                                      gboolean        setting);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *    sit_check_button_get_label          (SitCheckButton *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_check_button_set_label          (SitCheckButton *self,
                                                      const char     *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_check_button_set_group          (SitCheckButton *self,
                                                      SitCheckButton *group);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_check_button_get_use_underline  (SitCheckButton *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_check_button_set_use_underline  (SitCheckButton *self,
                                                      gboolean        setting);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 SitWidget *     sit_check_button_get_child          (SitCheckButton *button);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void            sit_check_button_set_child          (SitCheckButton *button,
                                                      SitWidget *child);
 

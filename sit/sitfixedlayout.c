@@ -43,7 +43,7 @@
  *
  * In addition, `SitFixedLayout` does not pay attention to text direction and
  * thus may produce unwanted results if your app is run under right-to-left
- * languages such as Hebrew or Arabic. That is: normally GTK will order
+ * languages such as Hebrew or Arabic. That is: normally SIT will order
  * containers appropriately depending on the text direction, e.g. to put labels
  * to the right of the thing they label when using an RTL language;
  * `SitFixedLayout` won't be able to do that for you.
@@ -78,7 +78,7 @@ struct _SitFixedLayoutChild
 {
   SitLayoutChild parent_instance;
 
-  GskTransform *transform;
+  SitTransform *transform;
 };
 
 enum
@@ -137,7 +137,7 @@ sit_fixed_layout_child_finalize (GObject *gobject)
 {
   SitFixedLayoutChild *self = SIT_FIXED_LAYOUT_CHILD (gobject);
 
-  gsk_transform_unref (self->transform);
+  sit_transform_unref (self->transform);
 
   G_OBJECT_CLASS (sit_fixed_layout_child_parent_class)->finalize (gobject);
 }
@@ -158,7 +158,7 @@ sit_fixed_layout_child_class_init (SitFixedLayoutChildClass *klass)
    */
   child_props[PROP_CHILD_TRANSFORM] =
     g_param_spec_boxed ("transform", NULL, NULL,
-                        GSK_TYPE_TRANSFORM,
+                        SIT_TYPE_TRANSFORM,
                         G_PARAM_READWRITE |
                         G_PARAM_STATIC_STRINGS |
                         G_PARAM_EXPLICIT_NOTIFY);
@@ -174,20 +174,20 @@ sit_fixed_layout_child_init (SitFixedLayoutChild *self)
 /**
  * sit_fixed_layout_child_set_transform:
  * @child: a `SitFixedLayoutChild`
- * @transform: a `GskTransform`
+ * @transform: a `SitTransform`
  *
  * Sets the transformation of the child of a `SitFixedLayout`.
  */
 void
 sit_fixed_layout_child_set_transform (SitFixedLayoutChild *child,
-                                      GskTransform        *transform)
+                                      SitTransform        *transform)
 {
   SitLayoutManager *layout;
 
   g_return_if_fail (SIT_IS_FIXED_LAYOUT_CHILD (child));
 
-  gsk_transform_unref (child->transform);
-  child->transform = gsk_transform_ref (transform);
+  sit_transform_unref (child->transform);
+  child->transform = sit_transform_ref (transform);
 
   layout = sit_layout_child_get_layout_manager (SIT_LAYOUT_CHILD (child));
   sit_layout_manager_layout_changed (layout);
@@ -201,9 +201,9 @@ sit_fixed_layout_child_set_transform (SitFixedLayoutChild *child,
  *
  * Retrieves the transformation of the child.
  *
- * Returns: (transfer none) (nullable): a `GskTransform`
+ * Returns: (transfer none) (nullable): a `SitTransform`
  */
-GskTransform *
+SitTransform *
 sit_fixed_layout_child_get_transform (SitFixedLayoutChild *child)
 {
   g_return_val_if_fail (SIT_IS_FIXED_LAYOUT_CHILD (child), NULL);
@@ -272,8 +272,8 @@ sit_fixed_layout_measure (SitLayoutManager *layout_manager,
           nat_rect.size.height = child_nat;
        }
 
-      gsk_transform_transform_bounds (child_info->transform, &min_rect, &min_rect);
-      gsk_transform_transform_bounds (child_info->transform, &nat_rect, &nat_rect);
+      sit_transform_transform_bounds (child_info->transform, &min_rect, &min_rect);
+      sit_transform_transform_bounds (child_info->transform, &nat_rect, &nat_rect);
 
       if (orientation == SIT_ORIENTATION_HORIZONTAL)
         {
@@ -319,7 +319,7 @@ sit_fixed_layout_allocate (SitLayoutManager *layout_manager,
                            child_req.width,
                            child_req.height,
                            -1,
-                           gsk_transform_ref (child_info->transform));
+                           sit_transform_ref (child_info->transform));
     }
 }
 

@@ -64,7 +64,7 @@
  * `SitAssistant` has a single CSS node with the name window and style
  * class .assistant.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 
 /**
@@ -72,7 +72,7 @@
  *
  * `SitAssistantPage` is an auxiliary object used by `SitAssistant`.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 
 #include "config.h"
@@ -282,7 +282,7 @@ sit_assistant_page_class_init (SitAssistantPageClass *class)
    *
    * The type of the assistant page.
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    CHILD_PROP_PAGE_TYPE,
@@ -296,7 +296,7 @@ sit_assistant_page_class_init (SitAssistantPageClass *class)
    *
    * The title of the page.
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    CHILD_PROP_PAGE_TITLE,
@@ -309,10 +309,10 @@ sit_assistant_page_class_init (SitAssistantPageClass *class)
    *
    * Whether all required fields are filled in.
    *
-   * GTK uses this information to control the sensitivity
+   * SIT uses this information to control the sensitivity
    * of the navigation buttons.
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    CHILD_PROP_PAGE_COMPLETE,
@@ -325,7 +325,7 @@ sit_assistant_page_class_init (SitAssistantPageClass *class)
    *
    * The child widget.
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    CHILD_PROP_CHILD,
@@ -533,7 +533,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    *
    * Emitted when then the cancel button is clicked.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   signals[CANCEL] =
     g_signal_new (I_("cancel"),
@@ -555,7 +555,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    * A handler for this signal can do any preparations which are
    * necessary before showing @page.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   signals[PREPARE] =
     g_signal_new (I_("prepare"),
@@ -582,7 +582,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    * this operation within the [signal@Sit.Assistant::prepare] signal of
    * the progress page.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   signals[APPLY] =
     g_signal_new (I_("apply"),
@@ -601,7 +601,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    * or when the apply button in the last page in the flow (of type
    * %SIT_ASSISTANT_PAGE_CONFIRM) is clicked.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   signals[CLOSE] =
     g_signal_new (I_("close"),
@@ -618,7 +618,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    *
    * The action signal for the Escape binding.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   signals[ESCAPE] =
     g_signal_new_class_handler (I_("escape"),
@@ -630,7 +630,7 @@ sit_assistant_class_init (SitAssistantClass *class)
                                 G_TYPE_NONE, 0);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Escape, 0,
+                                       SIT_KEY_Escape, 0,
                                        "escape",
                                        NULL);
 
@@ -643,7 +643,7 @@ sit_assistant_class_init (SitAssistantClass *class)
    * For technical reasons, this property is declared as an integer
    * property, but you should only set it to %TRUE or %FALSE.
    *
-   * Deprecated: 4.10: This widget will be removed in GTK 5
+   * Deprecated: 4.10: This widget will be removed in SIT 5
    */
   g_object_class_install_property (gobject_class,
                                    PROP_USE_HEADER_BAR,
@@ -665,7 +665,7 @@ sit_assistant_class_init (SitAssistantClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/libgtk/ui/sitassistant.ui");
+                                               "/org/sinty/sit/ui/sitassistant.ui");
 
   sit_widget_class_bind_template_child_internal (widget_class, SitAssistant, action_area);
   sit_widget_class_bind_template_child_internal (widget_class, SitAssistant, headerbar);
@@ -1096,7 +1096,7 @@ alternative_button_order (SitAssistant *assistant)
   gboolean result;
 
   g_object_get (sit_widget_get_settings (SIT_WIDGET (assistant)),
-                "gtk-alternative-button-order", &result,
+                "sit-alternative-button-order", &result,
                 NULL);
   return result;
 }
@@ -1199,7 +1199,7 @@ sit_assistant_init (SitAssistant *assistant)
   assistant->forward_data_destroy = NULL;
 
   g_object_get (sit_widget_get_settings (SIT_WIDGET (assistant)),
-                "gtk-dialogs-use-header", &assistant->use_header_bar,
+                "sit-dialogs-use-header", &assistant->use_header_bar,
                 NULL);
 
   sit_widget_init_template (SIT_WIDGET (assistant));
@@ -1462,7 +1462,7 @@ sit_assistant_close_request (SitWindow *window)
  *
  * Returns: a newly created `SitAssistant`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget*
 sit_assistant_new (void)
@@ -1484,7 +1484,7 @@ sit_assistant_new (void)
  *   page in the @assistant, or -1 if the @assistant has no pages,
  *   or no current page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 int
 sit_assistant_get_current_page (SitAssistant *assistant)
@@ -1511,7 +1511,7 @@ sit_assistant_get_current_page (SitAssistant *assistant)
  * as the @assistant flow can be set with
  * sit_assistant_set_forward_page_func().
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_set_current_page (SitAssistant *assistant,
@@ -1558,7 +1558,7 @@ sit_assistant_set_current_page (SitAssistant *assistant,
  * This function is for use when creating pages of the
  * %SIT_ASSISTANT_PAGE_CUSTOM type.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_next_page (SitAssistant *assistant)
@@ -1583,7 +1583,7 @@ sit_assistant_next_page (SitAssistant *assistant)
  * This function is for use when creating pages of the
  * %SIT_ASSISTANT_PAGE_CUSTOM type.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_previous_page (SitAssistant *assistant)
@@ -1618,7 +1618,7 @@ sit_assistant_previous_page (SitAssistant *assistant)
  *
  * Returns: the number of pages in the @assistant
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 int
 sit_assistant_get_n_pages (SitAssistant *assistant)
@@ -1639,7 +1639,7 @@ sit_assistant_get_n_pages (SitAssistant *assistant)
  * Returns: (nullable) (transfer none): the child widget, or %NULL
  *   if @page_num is out of bounds
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget*
 sit_assistant_get_nth_page (SitAssistant *assistant,
@@ -1673,7 +1673,7 @@ sit_assistant_get_nth_page (SitAssistant *assistant,
  *
  * Returns: the index (starting at 0) of the inserted page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 int
 sit_assistant_prepend_page (SitAssistant *assistant,
@@ -1694,7 +1694,7 @@ sit_assistant_prepend_page (SitAssistant *assistant,
  *
  * Returns: the index (starting at 0) of the inserted page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 int
 sit_assistant_append_page (SitAssistant *assistant,
@@ -1717,7 +1717,7 @@ sit_assistant_append_page (SitAssistant *assistant,
  *
  * Returns: the index (starting from 0) of the inserted page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 int
 sit_assistant_insert_page (SitAssistant *assistant,
@@ -1817,7 +1817,7 @@ sit_assistant_add_page (SitAssistant *assistant,
  *
  * Removes the @page_num’s page from @assistant.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_remove_page (SitAssistant *assistant,
@@ -1854,7 +1854,7 @@ sit_assistant_remove_page (SitAssistant *assistant,
  * use the default forward function, which just goes to the
  * next visible page.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_set_forward_page_func (SitAssistant         *assistant,
@@ -1904,7 +1904,7 @@ add_to_action_area (SitAssistant *assistant,
  *
  * Adds a widget to the action area of a `SitAssistant`.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_add_action_widget (SitAssistant *assistant,
@@ -1934,7 +1934,7 @@ sit_assistant_add_action_widget (SitAssistant *assistant,
  *
  * Removes a widget from the action area of a `SitAssistant`.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_remove_action_widget (SitAssistant *assistant,
@@ -1965,7 +1965,7 @@ sit_assistant_remove_action_widget (SitAssistant *assistant,
  * The title is displayed in the header area of the assistant
  * when @page is the current page.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_set_page_title (SitAssistant *assistant,
@@ -1996,7 +1996,7 @@ sit_assistant_set_page_title (SitAssistant *assistant,
  *
  * Returns: the title for @page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 const char *
 sit_assistant_get_page_title (SitAssistant *assistant,
@@ -2027,7 +2027,7 @@ sit_assistant_get_page_title (SitAssistant *assistant,
  *
  * The page type determines the page behavior in the @assistant.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_set_page_type (SitAssistant         *assistant,
@@ -2058,7 +2058,7 @@ sit_assistant_set_page_type (SitAssistant         *assistant,
  *
  * Returns: the page type of @page
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitAssistantPageType
 sit_assistant_get_page_type (SitAssistant *assistant,
@@ -2090,7 +2090,7 @@ sit_assistant_get_page_type (SitAssistant *assistant,
  * This will make @assistant update the buttons state
  * to be able to continue the task.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_set_page_complete (SitAssistant *assistant,
@@ -2121,7 +2121,7 @@ sit_assistant_set_page_complete (SitAssistant *assistant,
  *
  * Returns: %TRUE if @page is complete.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_assistant_get_page_complete (SitAssistant *assistant,
@@ -2148,7 +2148,7 @@ sit_assistant_get_page_complete (SitAssistant *assistant,
  *
  * Forces @assistant to recompute the buttons state.
  *
- * GTK automatically takes care of this in most situations,
+ * SIT automatically takes care of this in most situations,
  * e.g. when the user goes to a different page, or when the
  * visibility or completeness of a page changes.
  *
@@ -2156,7 +2156,7 @@ sit_assistant_get_page_complete (SitAssistant *assistant,
  * function is when changing a value on the current page
  * affects the future page flow of the assistant.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_update_buttons_state (SitAssistant *assistant)
@@ -2172,7 +2172,7 @@ sit_assistant_update_buttons_state (SitAssistant *assistant)
  *
  * Erases the visited page history.
  *
- * GTK will then hide the back button on the current page,
+ * SIT will then hide the back button on the current page,
  * and removes the cancel button from subsequent pages.
  *
  * Use this when the information provided up to the current
@@ -2181,7 +2181,7 @@ sit_assistant_update_buttons_state (SitAssistant *assistant)
  * a long-running, unreversible operation after the user has
  * clicked apply on a confirmation page.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_assistant_commit (SitAssistant *assistant)
@@ -2260,7 +2260,7 @@ sit_assistant_buildable_custom_finished (SitBuildable *buildable,
  *
  * Returns: (transfer none): the `SitAssistantPage` for @child
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitAssistantPage *
 sit_assistant_get_page (SitAssistant *assistant,
@@ -2278,7 +2278,7 @@ sit_assistant_get_page (SitAssistant *assistant,
  *
  * Returns: (transfer none): the child to which @page belongs
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_assistant_page_get_child (SitAssistantPage *page)
@@ -2391,7 +2391,7 @@ sit_assistant_pages_new (SitAssistant *assistant)
  *
  * Returns: (transfer full) (attributes element-type=SitAssistantPage): A list model of the pages.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 GListModel *
 sit_assistant_get_pages (SitAssistant *assistant)

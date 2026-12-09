@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2007.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -46,9 +46,9 @@ struct _SitVolumeButton
   SitScaleButton  parent;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType		sit_volume_button_get_type	(void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget*	sit_volume_button_new		(void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitVolumeButton, g_object_unref)

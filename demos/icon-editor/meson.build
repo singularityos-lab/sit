@@ -22,20 +22,19 @@ icon_editor_resources = gnome.compile_resources('icon_editor_resources',
 )
 
 
-executable('gtk4-icon-editor',
+executable('sit-icon-editor',
   sources: [icon_editor_sources, icon_editor_resources],
   c_args: common_cflags + ['-DSIT_COMPILATION'],
-  dependencies: [ libgtk_static_dep, gmodule_headers_dep, profile_conf_h ],
+  dependencies: [ libsit_static_dep, gmodule_headers_dep, profile_conf_h ],
   include_directories: confinc,
-  win_subsystem: 'windows',
   link_args: extra_demo_ldflags,
   install: true,
 )
 
-install_data('org.gtk.Shaper.desktop', install_dir: sit_applicationsdir)
+install_data('org.sinty.sit.Shaper.desktop', install_dir: sit_applicationsdir)
 
 icontheme_dir = join_paths(sit_datadir, 'icons/hicolor')
 
-install_data('org.gtk.Shaper.svg', install_dir: join_paths(icontheme_dir, 'scalable/apps'))
-install_data('org.gtk.Shaper.Devel.svg', install_dir: join_paths(icontheme_dir, 'scalable/apps'))
-install_data('org.gtk.Shaper-symbolic.svg', install_dir: join_paths(icontheme_dir, 'symbolic/apps'))
+install_data('org.sinty.sit.Shaper.svg', install_dir: join_paths(icontheme_dir, 'scalable/apps'))
+install_data('org.sinty.sit.Shaper.Devel.svg', install_dir: join_paths(icontheme_dir, 'scalable/apps'))
+install_data('org.sinty.sit.Shaper-symbolic.svg', install_dir: join_paths(icontheme_dir, 'symbolic/apps'))

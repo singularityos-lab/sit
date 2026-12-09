@@ -28,16 +28,16 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_WINDOW_HANDLE (sit_window_handle_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitWindowHandle, sit_window_handle, SIT, WINDOW_HANDLE, SitWidget)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_window_handle_new       (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_window_handle_get_child (SitWindowHandle *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_window_handle_set_child (SitWindowHandle *self,
                                          SitWidget       *child);
 

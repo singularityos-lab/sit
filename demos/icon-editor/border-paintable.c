@@ -35,29 +35,29 @@ struct _BorderPaintable
 
 /* {{{ Utilities */
 
-static GskPath *
+static SitPath *
 circle_path_new (float cx,
                  float cy,
                  float radius)
 {
-  GskPathBuilder *builder = gsk_path_builder_new ();
-  gsk_path_builder_add_circle (builder, &GRAPHENE_POINT_INIT (cx, cy), radius);
-  return gsk_path_builder_free_to_path (builder);
+  SitPathBuilder *builder = sit_path_builder_new ();
+  sit_path_builder_add_circle (builder, &GRAPHENE_POINT_INIT (cx, cy), radius);
+  return sit_path_builder_free_to_path (builder);
 }
 
 static void
-get_origin_location (GskPath          *path,
+get_origin_location (SitPath          *path,
                      float             origin,
                      graphene_point_t *pos)
 {
-  g_autoptr (GskPathMeasure) measure = NULL;
+  g_autoptr (SitPathMeasure) measure = NULL;
   float length;
-  GskPathPoint point;
+  SitPathPoint point;
 
-  measure = gsk_path_measure_new (path);
-  length = gsk_path_measure_get_length (measure);
-  gsk_path_measure_get_point (measure, origin * length, &point);
-  gsk_path_point_get_position (&point, path, pos);
+  measure = sit_path_measure_new (path);
+  length = sit_path_measure_get_length (measure);
+  sit_path_measure_get_point (measure, origin * length, &point);
+  sit_path_point_get_position (&point, path, pos);
 }
 
 /* }}} */
@@ -68,7 +68,7 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
                                        SitSnapshot           *snapshot,
                                        double                 width,
                                        double                 height,
-                                       const GdkRGBA         *colors,
+                                       const SitRGBA         *colors,
                                        size_t                 n_colors,
                                        double                 weight)
 {
@@ -89,28 +89,28 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
 
   if (self->show_grid && scale >= 3.f)
     {
-      GskPathBuilder *builder;
-      GdkRGBA grid_color = colors[SIT_SYMBOLIC_COLOR_FOREGROUND];
-      g_autoptr (GskStroke) stroke = NULL;
-      g_autoptr (GskPath) grid_path = NULL;
+      SitPathBuilder *builder;
+      SitRGBA grid_color = colors[SIT_SYMBOLIC_COLOR_FOREGROUND];
+      g_autoptr (SitStroke) stroke = NULL;
+      g_autoptr (SitPath) grid_path = NULL;
 
-      builder = gsk_path_builder_new ();
-      stroke = gsk_stroke_new (1.f);
+      builder = sit_path_builder_new ();
+      stroke = sit_stroke_new (1.f);
       grid_color.alpha /= 2.f;
 
       for (float x = 0; x <= w; x += 1.f)
         {
-          gsk_path_builder_move_to (builder, scale * x, 0);
-          gsk_path_builder_rel_line_to (builder, 0, height);
+          sit_path_builder_move_to (builder, scale * x, 0);
+          sit_path_builder_rel_line_to (builder, 0, height);
         }
 
       for (float y = 0; y <= h; y += 1.f)
         {
-          gsk_path_builder_move_to (builder, 0, scale * y);
-          gsk_path_builder_rel_line_to (builder, width, 0);
+          sit_path_builder_move_to (builder, 0, scale * y);
+          sit_path_builder_rel_line_to (builder, width, 0);
         }
 
-      grid_path = gsk_path_builder_free_to_path (builder);
+      grid_path = sit_path_builder_free_to_path (builder);
       sit_snapshot_push_stroke (snapshot, grid_path, stroke);
       sit_snapshot_append_color (snapshot,
                                  &grid_color,
@@ -121,7 +121,7 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
   if (self->show_bounds)
     {
       float border_width[4];
-      GdkRGBA border_color[4];
+      SitRGBA border_color[4];
 
       for (int i = 0; i < 4; i++)
         {
@@ -130,7 +130,7 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
         }
 
       sit_snapshot_append_border (snapshot,
-                                  &GSK_ROUNDED_RECT_INIT (0, 0, scale * w, scale * h),
+                                  &SIT_ROUNDED_RECT_INIT (0, 0, scale * w, scale * h),
                                   border_width, border_color);
     }
 
@@ -143,11 +143,11 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
   if (self->show_spines)
     {
       graphene_rect_t bounds = GRAPHENE_RECT_INIT (0, 0, width, height);
-      GdkRGBA c = (GdkRGBA) { 1, 0, 0, 1 };
-      g_autoptr (GskStroke) stroke = NULL;
+      SitRGBA c = (SitRGBA) { 1, 0, 0, 1 };
+      g_autoptr (SitStroke) stroke = NULL;
       unsigned int state;
 
-      stroke = gsk_stroke_new (1.f/scale);
+      stroke = sit_stroke_new (1.f/scale);
 
       sit_snapshot_save (snapshot);
       sit_snapshot_scale (snapshot, scale, scale);
@@ -162,13 +162,13 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
 
               if (states & (G_GUINT64_CONSTANT (1) << state))
                 {
-                  GskPath *path = path_paintable_get_path (self->paintable, i);
+                  SitPath *path = path_paintable_get_path (self->paintable, i);
                   double origin = path_paintable_get_path_origin (self->paintable, i);
                   size_t attach_to;
                   double attach_pos;
 
                   graphene_point_t pos;
-                  g_autoptr (GskPath) dot = NULL;
+                  g_autoptr (SitPath) dot = NULL;
 
                   sit_snapshot_push_stroke (snapshot, path, stroke);
                   sit_snapshot_append_color (snapshot, &c, &bounds);
@@ -177,7 +177,7 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
                   get_origin_location (path, origin, &pos);
 
                   dot = circle_path_new (pos.x, pos.y, 4.f/scale);
-                  sit_snapshot_push_fill (snapshot, dot, GSK_FILL_RULE_WINDING);
+                  sit_snapshot_push_fill (snapshot, dot, SIT_FILL_RULE_WINDING);
                   sit_snapshot_append_color (snapshot, &c, &bounds);
                   sit_snapshot_pop (snapshot);
 
@@ -185,21 +185,21 @@ border_paintable_snapshot_with_weight (SitSymbolicPaintable  *paintable,
 
                   if (attach_to != (size_t) -1)
                     {
-                      GskPathBuilder *builder;
-                      GskPath *arrow;
+                      SitPathBuilder *builder;
+                      SitPath *arrow;
 
-                      builder = gsk_path_builder_new ();
-                      gsk_path_builder_move_to (builder, pos.x, pos.y);
-                      gsk_path_builder_rel_line_to (builder, 20.f/scale, 0);
-                      gsk_path_builder_rel_move_to (builder, -4.f/scale, -3.f/scale);
-                      gsk_path_builder_rel_line_to (builder, 4.f/scale, 3.f/scale);
-                      gsk_path_builder_rel_line_to (builder, -4.f/scale, 3.f/scale);
-                      arrow = gsk_path_builder_free_to_path (builder);
+                      builder = sit_path_builder_new ();
+                      sit_path_builder_move_to (builder, pos.x, pos.y);
+                      sit_path_builder_rel_line_to (builder, 20.f/scale, 0);
+                      sit_path_builder_rel_move_to (builder, -4.f/scale, -3.f/scale);
+                      sit_path_builder_rel_line_to (builder, 4.f/scale, 3.f/scale);
+                      sit_path_builder_rel_line_to (builder, -4.f/scale, 3.f/scale);
+                      arrow = sit_path_builder_free_to_path (builder);
                       sit_snapshot_push_stroke (snapshot, arrow, stroke);
                       sit_snapshot_append_color (snapshot, &c, &bounds);
                       sit_snapshot_pop (snapshot);
 
-                      gsk_path_unref (arrow);
+                      sit_path_unref (arrow);
                     }
                 }
             }
@@ -214,7 +214,7 @@ border_paintable_snapshot_symbolic (SitSymbolicPaintable  *paintable,
                                     SitSnapshot           *snapshot,
                                     double                 width,
                                     double                 height,
-                                    const GdkRGBA         *colors,
+                                    const SitRGBA         *colors,
                                     size_t                 n_colors)
 {
   border_paintable_snapshot_with_weight (paintable,
@@ -232,10 +232,10 @@ border_paintable_init_symbolic_paintable_interface (SitSymbolicPaintableInterfac
 }
 
 /* }}} */
-/* {{{ GdkPaintable implementation */
+/* {{{ SitPaintable implementation */
 
 static void
-border_paintable_snapshot (GdkPaintable  *paintable,
+border_paintable_snapshot (SitPaintable  *paintable,
                            SitSnapshot   *snapshot,
                            double         width,
                            double         height)
@@ -247,29 +247,29 @@ border_paintable_snapshot (GdkPaintable  *paintable,
 }
 
 static int
-border_paintable_get_intrinsic_width (GdkPaintable *paintable)
+border_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   BorderPaintable *self = BORDER_PAINTABLE (paintable);
 
   if (self->paintable)
-    return gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (self->paintable));
+    return sit_paintable_get_intrinsic_width (SIT_PAINTABLE (self->paintable));
 
   return 0;
 }
 
 static int
-border_paintable_get_intrinsic_height (GdkPaintable *paintable)
+border_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   BorderPaintable *self = BORDER_PAINTABLE (paintable);
 
   if (self->paintable)
-    return gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (self->paintable));
+    return sit_paintable_get_intrinsic_height (SIT_PAINTABLE (self->paintable));
 
   return 0;
 }
 
 static void
-border_paintable_init_paintable_interface (GdkPaintableInterface *iface)
+border_paintable_init_paintable_interface (SitPaintableInterface *iface)
 {
   iface->snapshot = border_paintable_snapshot;
   iface->get_intrinsic_width = border_paintable_get_intrinsic_width;
@@ -296,7 +296,7 @@ enum
 static GParamSpec *properties[NUM_PROPERTIES];
 
 G_DEFINE_TYPE_WITH_CODE (BorderPaintable, border_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 border_paintable_init_paintable_interface)
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
                                                 border_paintable_init_symbolic_paintable_interface))
@@ -313,8 +313,8 @@ border_paintable_dispose (GObject *object)
 
   if (self->paintable)
     {
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_contents, self);
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_size, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_contents, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_size, self);
     }
 
   g_clear_object (&self->paintable);
@@ -433,8 +433,8 @@ border_paintable_set_paintable (BorderPaintable *self,
 {
   if (self->paintable)
     {
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_contents, self);
-      g_signal_handlers_disconnect_by_func (self->paintable, gdk_paintable_invalidate_size, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_contents, self);
+      g_signal_handlers_disconnect_by_func (self->paintable, sit_paintable_invalidate_size, self);
     }
 
   if (!g_set_object (&self->paintable, paintable))
@@ -443,14 +443,14 @@ border_paintable_set_paintable (BorderPaintable *self,
   if (self->paintable)
     {
       g_signal_connect_swapped (self->paintable, "invalidate-contents",
-                                G_CALLBACK (gdk_paintable_invalidate_contents), self);
+                                G_CALLBACK (sit_paintable_invalidate_contents), self);
       g_signal_connect_swapped (self->paintable, "invalidate-size",
-                                G_CALLBACK (gdk_paintable_invalidate_size), self);
+                                G_CALLBACK (sit_paintable_invalidate_size), self);
     }
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PAINTABLE]);
-  gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_size (SIT_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 PathPaintable *
@@ -469,7 +469,7 @@ border_paintable_set_show_bounds (BorderPaintable *self,
   self->show_bounds = show_bounds;
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SHOW_BOUNDS]);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 gboolean
@@ -488,7 +488,7 @@ border_paintable_set_show_spines (BorderPaintable *self,
   self->show_spines = show_spines;
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SHOW_SPINES]);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 gboolean
@@ -507,7 +507,7 @@ border_paintable_set_show_grid (BorderPaintable *self,
   self->show_grid = show_grid;
 
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_SHOW_GRID]);
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 gboolean

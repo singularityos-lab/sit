@@ -29,37 +29,37 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SHORTCUT_TRIGGER (sit_shortcut_trigger_get_type ())
 
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitShortcutTrigger, sit_shortcut_trigger, SIT, SHORTCUT_TRIGGER, GObject)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitShortcutTrigger, sit_shortcut_trigger, SIT, SHORTCUT_TRIGGER, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_shortcut_trigger_parse_string       (const char         *string);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *                  sit_shortcut_trigger_to_string          (SitShortcutTrigger *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_shortcut_trigger_print              (SitShortcutTrigger *self,
                                                                  GString            *string);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *                  sit_shortcut_trigger_to_label           (SitShortcutTrigger *self,
-                                                                 GdkDisplay         *display);
-GDK_AVAILABLE_IN_ALL
+                                                                 SitDisplay         *display);
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_shortcut_trigger_print_label        (SitShortcutTrigger *self,
-                                                                 GdkDisplay         *display,
+                                                                 SitDisplay         *display,
                                                                  GString            *string);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_shortcut_trigger_hash               (gconstpointer       trigger);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_shortcut_trigger_equal              (gconstpointer       trigger1,
                                                                  gconstpointer       trigger2);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_shortcut_trigger_compare            (gconstpointer       trigger1,
                                                                  gconstpointer       trigger2);
 
-GDK_AVAILABLE_IN_ALL
-GdkKeyMatch             sit_shortcut_trigger_trigger            (SitShortcutTrigger *self,
-                                                                 GdkEvent           *event,
+SIT_AVAILABLE_IN_ALL
+SitKeyMatch             sit_shortcut_trigger_trigger            (SitShortcutTrigger *self,
+                                                                 SitEvent           *event,
                                                                  gboolean            enable_mnemonics);
 
 
@@ -70,10 +70,10 @@ GdkKeyMatch             sit_shortcut_trigger_trigger            (SitShortcutTrig
  *
  * A `SitShortcutTrigger` that never triggers.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitNeverTrigger, sit_never_trigger, SIT, NEVER_TRIGGER, SitShortcutTrigger)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitNeverTrigger, sit_never_trigger, SIT, NEVER_TRIGGER, SitShortcutTrigger)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_never_trigger_get                   (void);
 
 #define SIT_TYPE_KEYVAL_TRIGGER (sit_keyval_trigger_get_type())
@@ -84,15 +84,15 @@ SitShortcutTrigger *    sit_never_trigger_get                   (void);
  * Triggers when a specific keyval and modifiers are pressed.
  */
 
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitKeyvalTrigger, sit_keyval_trigger, SIT, KEYVAL_TRIGGER, SitShortcutTrigger)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitKeyvalTrigger, sit_keyval_trigger, SIT, KEYVAL_TRIGGER, SitShortcutTrigger)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_keyval_trigger_new                  (guint             keyval,
-                                                                 GdkModifierType   modifiers);
-GDK_AVAILABLE_IN_ALL
-GdkModifierType         sit_keyval_trigger_get_modifiers        (SitKeyvalTrigger *self);
-GDK_AVAILABLE_IN_ALL
+                                                                 SitModifierType   modifiers);
+SIT_AVAILABLE_IN_ALL
+SitModifierType         sit_keyval_trigger_get_modifiers        (SitKeyvalTrigger *self);
+SIT_AVAILABLE_IN_ALL
 guint                   sit_keyval_trigger_get_keyval           (SitKeyvalTrigger *self);
 
 #define SIT_TYPE_MNEMONIC_TRIGGER (sit_mnemonic_trigger_get_type())
@@ -105,12 +105,12 @@ guint                   sit_keyval_trigger_get_keyval           (SitKeyvalTrigge
  * Mnemonics require a *mnemonic modifier* (typically <kbd>Alt</kbd>) to be
  * pressed together with the mnemonic key.
  */
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitMnemonicTrigger, sit_mnemonic_trigger, SIT, MNEMONIC_TRIGGER, SitShortcutTrigger)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitMnemonicTrigger, sit_mnemonic_trigger, SIT, MNEMONIC_TRIGGER, SitShortcutTrigger)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_mnemonic_trigger_new                (guint               keyval);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_mnemonic_trigger_get_keyval         (SitMnemonicTrigger *self);
 
 #define SIT_TYPE_ALTERNATIVE_TRIGGER (sit_alternative_trigger_get_type())
@@ -125,15 +125,15 @@ guint                   sit_mnemonic_trigger_get_keyval         (SitMnemonicTrig
  * This can be cascaded to combine more than two triggers.
  */
 
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitAlternativeTrigger, sit_alternative_trigger, SIT, ALTERNATIVE_TRIGGER, SitShortcutTrigger)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitAlternativeTrigger, sit_alternative_trigger, SIT, ALTERNATIVE_TRIGGER, SitShortcutTrigger)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_alternative_trigger_new             (SitShortcutTrigger    *first,
                                                                  SitShortcutTrigger    *second);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_alternative_trigger_get_first       (SitAlternativeTrigger *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitShortcutTrigger *    sit_alternative_trigger_get_second      (SitAlternativeTrigger *self);
 
 G_END_DECLS

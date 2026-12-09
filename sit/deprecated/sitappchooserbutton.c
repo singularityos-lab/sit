@@ -64,7 +64,7 @@
 #include "sitappchooserdialog.h"
 #include "sitappchooserprivate.h"
 #include "sitcelllayout.h"
-#include "sitcellrendererpixbuf.h"
+#include "sitcellrendererimage.h"
 #include "sitcellrenderertext.h"
 #include "sitcombobox.h"
 #include "sitwidgetprivate.h"
@@ -103,7 +103,7 @@ enum {
   NUM_COLUMNS,
 };
 
-#define CUSTOM_ITEM_OTHER_APP "gtk-internal-item-other-app"
+#define CUSTOM_ITEM_OTHER_APP "sit-internal-item-other-app"
 
 static void app_chooser_iface_init  (SitAppChooserIface *iface);
 
@@ -359,10 +359,8 @@ sit_app_chooser_button_populate (SitAppChooserButton *self)
   SitTreeIter iter, iter2;
   gboolean cycled_recommended;
 
-#ifndef G_OS_WIN32
   if (self->content_type)
     recommended_apps = g_app_info_get_recommended_for_type (self->content_type);
-#endif
   cycled_recommended = FALSE;
 
   if (self->show_default_item)
@@ -427,7 +425,7 @@ sit_app_chooser_button_build_ui (SitAppChooserButton *self)
   sit_combo_box_set_row_separator_func (SIT_COMBO_BOX (self->combobox),
                                         row_separator_func, NULL, NULL);
 
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_cell_area_add_with_properties (area, cell,
                                      "align", FALSE,
                                      "expand", FALSE,
@@ -893,7 +891,7 @@ real_insert_separator (SitAppChooserButton *self,
  *
  * Returns: a newly created `SitAppChooserButton`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_app_chooser_button_new (const char *content_type)
@@ -912,7 +910,7 @@ sit_app_chooser_button_new (const char *content_type)
  * Appends a separator to the list of applications that is shown
  * in the popup.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_append_separator (SitAppChooserButton *self)
@@ -942,7 +940,7 @@ sit_app_chooser_button_append_separator (SitAppChooserButton *self)
  *
  * See also [method@Sit.AppChooserButton.append_separator].
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_append_custom_item (SitAppChooserButton *self,
@@ -971,7 +969,7 @@ sit_app_chooser_button_append_custom_item (SitAppChooserButton *self,
  * Use [method@Sit.AppChooser.refresh] to bring the selection
  * to its initial state.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_set_active_custom_item (SitAppChooserButton *self,
@@ -1001,7 +999,7 @@ sit_app_chooser_button_set_active_custom_item (SitAppChooserButton *self,
  *
  * Returns: the value of [property@Sit.AppChooserButton:show-dialog-item]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_button_get_show_dialog_item (SitAppChooserButton *self)
@@ -1019,7 +1017,7 @@ sit_app_chooser_button_get_show_dialog_item (SitAppChooserButton *self)
  * Sets whether the dropdown menu of this button should show an
  * entry to trigger a `SitAppChooserDialog`.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_set_show_dialog_item (SitAppChooserButton *self,
@@ -1044,7 +1042,7 @@ sit_app_chooser_button_set_show_dialog_item (SitAppChooserButton *self,
  *
  * Returns: the value of [property@Sit.AppChooserButton:show-default-item]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_button_get_show_default_item (SitAppChooserButton *self)
@@ -1062,7 +1060,7 @@ sit_app_chooser_button_get_show_default_item (SitAppChooserButton *self)
  * Sets whether the dropdown menu of this button should show the
  * default application for the given content type at top.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_set_show_default_item (SitAppChooserButton *self,
@@ -1089,7 +1087,7 @@ sit_app_chooser_button_set_show_default_item (SitAppChooserButton *self,
  *
  * If the heading is not set, the dialog displays a default text.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_set_heading (SitAppChooserButton *self,
@@ -1112,7 +1110,7 @@ sit_app_chooser_button_set_heading (SitAppChooserButton *self,
  * Returns: (nullable): the text to display at the top of the dialog,
  *   or %NULL, in which case a default text is displayed
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 const char *
 sit_app_chooser_button_get_heading (SitAppChooserButton *self)
@@ -1129,7 +1127,7 @@ sit_app_chooser_button_get_heading (SitAppChooserButton *self)
  *
  * Sets whether the dialog should be modal.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_button_set_modal (SitAppChooserButton *self,
@@ -1153,7 +1151,7 @@ sit_app_chooser_button_set_modal (SitAppChooserButton *self,
  *
  * Returns: %TRUE if the dialog is modal
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_button_get_modal (SitAppChooserButton *self)

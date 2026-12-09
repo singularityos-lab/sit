@@ -511,7 +511,7 @@ sit_print_job_get_surface (SitPrintJob  *job,
 
   g_return_val_if_fail (job->spool_io == NULL, NULL);
 
-  fd = g_file_open_tmp ("gtkprint_XXXXXX",
+  fd = g_file_open_tmp ("sitprint_XXXXXX",
 			 &filename,
 			 &tmp_error);
   if (fd == -1)

@@ -24,13 +24,13 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssnumbervalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "sitpangoprivate.h"
 #include "sitcssnodeprivate.h"
 
-#include "gsk/gskcairoblurprivate.h"
-#include "gsk/gskroundedrectprivate.h"
-#include "gdk/gdkrgbaprivate.h"
+#include "sit/render/sitcairoblurprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
+#include "sit/display/sitrgbaprivate.h"
 
 #include <math.h>
 
@@ -576,7 +576,7 @@ sit_css_shadow_value_get_extents (const SitCssValue *value,
       radius = sit_css_number_value_get (shadow->radius, 0);
       if (!value->is_filter)
         radius = radius / 2.0;
-      clip_radius = gsk_cairo_blur_compute_pixels (radius);
+      clip_radius = sit_cairo_blur_compute_pixels (radius);
       hoffset = sit_css_number_value_get (shadow->hoffset, 0);
       voffset = sit_css_number_value_get (shadow->voffset, 0);
 
@@ -590,11 +590,11 @@ sit_css_shadow_value_get_extents (const SitCssValue *value,
 void
 sit_css_shadow_value_snapshot_outset (const SitCssValue    *value,
                                       SitSnapshot          *snapshot,
-                                      const GskRoundedRect *border_box)
+                                      const SitRoundedRect *border_box)
 {
   guint i;
   double dx, dy, spread, radius;
-  GdkColor color;
+  SitColor color;
 
   g_return_if_fail (value->class == &SIT_CSS_VALUE_SHADOW);
 
@@ -608,9 +608,9 @@ sit_css_shadow_value_snapshot_outset (const SitCssValue    *value,
       sit_css_color_to_color (sit_css_color_value_get_color (shadow->color), &color);
 
       /* We don't need to draw invisible shadows */
-      if (gdk_color_is_clear (&color))
+      if (sit_color_is_clear (&color))
         {
-          gdk_color_finish (&color);
+          sit_color_finish (&color);
           continue;
         }
 
@@ -625,18 +625,18 @@ sit_css_shadow_value_snapshot_outset (const SitCssValue    *value,
                                       &color,
                                       &GRAPHENE_POINT_INIT (dx, dy),
                                       spread, radius);
-      gdk_color_finish (&color);
+      sit_color_finish (&color);
     }
 }
 
 void
 sit_css_shadow_value_snapshot_inset (const SitCssValue    *value,
                                      SitSnapshot          *snapshot,
-                                     const GskRoundedRect *padding_box)
+                                     const SitRoundedRect *padding_box)
 {
   guint i;
   double dx, dy, spread, radius;
-  GdkColor color;
+  SitColor color;
 
   g_return_if_fail (value->class == &SIT_CSS_VALUE_SHADOW);
 
@@ -650,9 +650,9 @@ sit_css_shadow_value_snapshot_inset (const SitCssValue    *value,
       sit_css_color_to_color (sit_css_color_value_get_color (shadow->color), &color);
 
       /* We don't need to draw invisible shadows */
-      if (gdk_color_is_clear (&color))
+      if (sit_color_is_clear (&color))
         {
-          gdk_color_finish (&color);
+          sit_color_finish (&color);
           continue;
         }
 
@@ -665,7 +665,7 @@ sit_css_shadow_value_snapshot_inset (const SitCssValue    *value,
 
       /* These are trivial to do with a color node */
       if (spread == 0 && radius == 0 &&
-          gsk_rounded_rect_is_rectilinear (padding_box))
+          sit_rounded_rect_is_rectilinear (padding_box))
         {
           const graphene_rect_t *padding_bounds = &padding_box->bounds;
 
@@ -724,7 +724,7 @@ sit_css_shadow_value_snapshot_inset (const SitCssValue    *value,
                                          spread, radius);
         }
 
-      gdk_color_finish (&color);
+      sit_color_finish (&color);
     }
 }
 
@@ -740,7 +740,7 @@ sit_css_shadow_value_is_clear (const SitCssValue *value)
     {
       const ShadowValue *shadow = &value->shadows[i];
 
-      if (!gdk_rgba_is_clear (sit_css_color_value_get_rgba (shadow->color)))
+      if (!sit_rgba_is_clear (sit_css_color_value_get_rgba (shadow->color)))
         return FALSE;
     }
 
@@ -757,13 +757,13 @@ gboolean
 sit_css_shadow_value_push_snapshot (const SitCssValue *value,
                                     SitSnapshot       *snapshot)
 {
-  GskShadowEntry *shadows;
+  SitShadowEntry *shadows;
   guint i;
 
   if (sit_css_shadow_value_is_clear (value))
     return FALSE;
 
-  shadows = g_newa (GskShadowEntry, value->n_shadows);
+  shadows = g_newa (SitShadowEntry, value->n_shadows);
 
   for (i = 0; i < value->n_shadows; i++)
     {
@@ -781,7 +781,7 @@ sit_css_shadow_value_push_snapshot (const SitCssValue *value,
   sit_snapshot_push_shadows (snapshot, shadows, value->n_shadows);
 
   for (i = 0; i < value->n_shadows; i++)
-     gdk_color_finish (&shadows[i].color);
+     sit_color_finish (&shadows[i].color);
 
   return TRUE;
 }
@@ -815,7 +815,7 @@ sit_css_shadow_value_get_offset (const SitCssValue *value,
 void
 sit_css_shadow_value_get_color (const SitCssValue *value,
                                 guint              n,
-                                GdkColor          *color)
+                                SitColor          *color)
 {
   const ShadowValue *shadow = &value->shadows[n];
 

@@ -51,7 +51,7 @@
  * allowed to change, so listen to the notify signals to update your item's
  * appearance. When using a GObject library, this can conveniently be done
  * with g_object_bind_property() and GBinding, and this is how this is
- * implemented in GTK; the appearance side is implemented in SitModelMenuItem.
+ * implemented in SIT; the appearance side is implemented in SitModelMenuItem.
  *
  * When an item is clicked, simply call sit_menu_tracker_item_activated() in
  * response. The SitMenuTrackerItem will take care of everything related to
@@ -565,7 +565,7 @@ _sit_menu_tracker_item_new (SitActionObservable *observable,
       if (SIT_DEBUG_CHECK (ACTIONS))
         {
           if (!strchr (action_name, '.'))
-            gdk_debug_message ("menutracker: action name %s doesn't look like 'app.' or 'win.'; "
+            sit_debug_message ("menutracker: action name %s doesn't look like 'app.' or 'win.'; "
                                "it is unlikely to work", action_name);
         }
 
@@ -758,7 +758,7 @@ sit_menu_tracker_item_get_special (SitMenuTrackerItem *self)
 {
   const char *special = NULL;
 
-  g_menu_item_get_attribute (self->item, "gtk-macos-special", "&s", &special);
+  g_menu_item_get_attribute (self->item, "sit-macos-special", "&s", &special);
 
   return special;
 }

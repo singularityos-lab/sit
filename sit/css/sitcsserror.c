@@ -31,7 +31,7 @@
 GQuark
 sit_css_parser_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-css-parser-error-quark");
+  return g_quark_from_static_string ("sit-css-parser-error-quark");
 }
 
 /**
@@ -44,6 +44,6 @@ sit_css_parser_error_quark (void)
 GQuark
 sit_css_parser_warning_quark (void)
 {
-  return g_quark_from_static_string ("gtk-css-parser-warning-quark");
+  return g_quark_from_static_string ("sit-css-parser-warning-quark");
 }
 

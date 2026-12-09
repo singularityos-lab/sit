@@ -45,7 +45,7 @@ sit_no_media_file_open (SitMediaFile *file)
   sit_media_stream_error (SIT_MEDIA_STREAM (file),
                           G_IO_ERROR,
                           G_IO_ERROR_NOT_SUPPORTED,
-                          _("GTK could not find a media module. Check your installation."));
+                          _("SIT could not find a media module. Check your installation."));
 }
 
 static void

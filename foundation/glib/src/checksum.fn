@@ -1,0 +1,16 @@
+package sit.glib
+
+extern c fn nativeChecksumForString(
+    kind i32,
+    value *const u8,
+    length isize
+) *u8 as g_compute_checksum_for_string
+
+// Returns the MD5 digest of a text as lowercase hexadecimal.
+fn Md5Hex(value String) String {
+    const native = NewCText(value)
+    // SAFETY: the text outlives the call; TextFromFull frees the digest.
+    unsafe {
+        return TextFromFull(nativeChecksumForString(0, native.Pointer(), -1))
+    }
+}

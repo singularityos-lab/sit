@@ -52,7 +52,7 @@ sit_css_value_initial_compute (SitCssValue          *value,
         {
           int dpi_int;
 
-          g_object_get (settings, "gtk-xft-dpi", &dpi_int, NULL);
+          g_object_get (settings, "sit-xft-dpi", &dpi_int, NULL);
 
           if (dpi_int > 0.0)
             return sit_css_number_value_new (dpi_int / 1024., SIT_CSS_NUMBER);

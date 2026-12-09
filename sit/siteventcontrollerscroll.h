@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/siteventcontroller.h>
 
 G_BEGIN_DECLS
@@ -68,20 +68,20 @@ typedef enum {
   SIT_EVENT_CONTROLLER_SCROLL_BOTH_AXES  = (SIT_EVENT_CONTROLLER_SCROLL_VERTICAL | SIT_EVENT_CONTROLLER_SCROLL_HORIZONTAL),
 } SitEventControllerScrollFlags;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType               sit_event_controller_scroll_get_type  (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventController *sit_event_controller_scroll_new       (SitEventControllerScrollFlags  flags);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_event_controller_scroll_set_flags (SitEventControllerScroll      *scroll,
                                                            SitEventControllerScrollFlags  flags);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEventControllerScrollFlags
                     sit_event_controller_scroll_get_flags (SitEventControllerScroll      *scroll);
 
-GDK_AVAILABLE_IN_4_8
-GdkScrollUnit       sit_event_controller_scroll_get_unit (SitEventControllerScroll       *scroll);
+SIT_AVAILABLE_IN_4_8
+SitScrollUnit       sit_event_controller_scroll_get_unit (SitEventControllerScroll       *scroll);
 
 G_END_DECLS
 

@@ -61,13 +61,13 @@
  * `SitTextBuffer` before using them with that buffer.
  *
  * [method@Sit.TextBuffer.create_tag] is the best way to create tags.
- * See “gtk4-demo” for numerous examples.
+ * See “sit-demo” for numerous examples.
  *
  * For each property of `SitTextTag`, there is a “set” property, e.g.
  * “font-set” corresponds to “font”. These “set” properties reflect
  * whether a property has been set or not.
  *
- * They are maintained by GTK and you should not set them independently.
+ * They are maintained by SIT and you should not set them independently.
  */
 
 #include "config.h"
@@ -236,12 +236,12 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   /**
    * SitTextTag:background-rgba:
    *
-   * Background color as a `GdkRGBA`.
+   * Background color as a `SitRGBA`.
    */
   g_object_class_install_property (object_class,
                                    PROP_BACKGROUND_RGBA,
                                    g_param_spec_boxed ("background-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -270,12 +270,12 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   /**
    * SitTextTag:foreground-rgba:
    *
-   * Foreground color as a `GdkRGBA`.
+   * Foreground color as a `SitRGBA`.
    */
   g_object_class_install_property (object_class,
                                    PROP_FOREGROUND_RGBA,
                                    g_param_spec_boxed ("foreground-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -604,7 +604,7 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   g_object_class_install_property (object_class,
                                    PROP_UNDERLINE_RGBA,
                                    g_param_spec_boxed ("underline-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -629,7 +629,7 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   g_object_class_install_property (object_class,
                                    PROP_OVERLINE_RGBA,
                                    g_param_spec_boxed ("overline-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -642,7 +642,7 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   g_object_class_install_property (object_class,
                                    PROP_STRIKETHROUGH_RGBA,
                                    g_param_spec_boxed ("strikethrough-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -698,12 +698,12 @@ sit_text_tag_class_init (SitTextTagClass *klass)
   /**
    * SitTextTag:paragraph-background-rgba:
    *
-   * The paragraph background color as a `GdkRGBA`.
+   * The paragraph background color as a `SitRGBA`.
    */
   g_object_class_install_property (object_class,
                                    PROP_PARAGRAPH_BACKGROUND_RGBA,
                                    g_param_spec_boxed ("paragraph-background-rgba", NULL, NULL,
-                                                       GDK_TYPE_RGBA,
+                                                       SIT_TYPE_RGBA,
                                                        SIT_PARAM_READWRITE));
 
   /**
@@ -1167,17 +1167,17 @@ sit_text_tag_finalize (GObject *object)
 
 static void
 set_underline_rgba (SitTextTag    *tag,
-                    const GdkRGBA *rgba)
+                    const SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->appearance.underline_rgba)
-    gdk_rgba_free (priv->values->appearance.underline_rgba);
+    sit_rgba_free (priv->values->appearance.underline_rgba);
   priv->values->appearance.underline_rgba = NULL;
 
   if (rgba)
     {
-      priv->values->appearance.underline_rgba = gdk_rgba_copy (rgba);
+      priv->values->appearance.underline_rgba = sit_rgba_copy (rgba);
 
       if (!priv->underline_rgba_set)
         {
@@ -1197,17 +1197,17 @@ set_underline_rgba (SitTextTag    *tag,
 
 static void
 set_overline_rgba (SitTextTag    *tag,
-                   const GdkRGBA *rgba)
+                   const SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->appearance.overline_rgba)
-    gdk_rgba_free (priv->values->appearance.overline_rgba);
+    sit_rgba_free (priv->values->appearance.overline_rgba);
   priv->values->appearance.overline_rgba = NULL;
 
   if (rgba)
     {
-      priv->values->appearance.overline_rgba = gdk_rgba_copy (rgba);
+      priv->values->appearance.overline_rgba = sit_rgba_copy (rgba);
 
       if (!priv->overline_rgba_set)
         {
@@ -1227,17 +1227,17 @@ set_overline_rgba (SitTextTag    *tag,
 
 static void
 set_strikethrough_rgba (SitTextTag    *tag,
-                        const GdkRGBA *rgba)
+                        const SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->appearance.strikethrough_rgba)
-    gdk_rgba_free (priv->values->appearance.strikethrough_rgba);
+    sit_rgba_free (priv->values->appearance.strikethrough_rgba);
   priv->values->appearance.strikethrough_rgba = NULL;
 
   if (rgba)
     {
-      priv->values->appearance.strikethrough_rgba = gdk_rgba_copy (rgba);
+      priv->values->appearance.strikethrough_rgba = sit_rgba_copy (rgba);
 
       if (!priv->strikethrough_rgba_set)
         {
@@ -1256,12 +1256,12 @@ set_strikethrough_rgba (SitTextTag    *tag,
 }
 
 static void
-set_bg_rgba (SitTextTag *tag, GdkRGBA *rgba)
+set_bg_rgba (SitTextTag *tag, SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->appearance.bg_rgba)
-    gdk_rgba_free (priv->values->appearance.bg_rgba);
+    sit_rgba_free (priv->values->appearance.bg_rgba);
   priv->values->appearance.bg_rgba = NULL;
 
   if (rgba)
@@ -1272,7 +1272,7 @@ set_bg_rgba (SitTextTag *tag, GdkRGBA *rgba)
           g_object_notify (G_OBJECT (tag), "background-set");
         }
 
-      priv->values->appearance.bg_rgba = gdk_rgba_copy (rgba);
+      priv->values->appearance.bg_rgba = sit_rgba_copy (rgba);
     }
   else
     {
@@ -1285,12 +1285,12 @@ set_bg_rgba (SitTextTag *tag, GdkRGBA *rgba)
 }
 
 static void
-set_fg_rgba (SitTextTag *tag, GdkRGBA *rgba)
+set_fg_rgba (SitTextTag *tag, SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->appearance.fg_rgba)
-    gdk_rgba_free (priv->values->appearance.fg_rgba);
+    sit_rgba_free (priv->values->appearance.fg_rgba);
   priv->values->appearance.fg_rgba = NULL;
 
   if (rgba)
@@ -1301,7 +1301,7 @@ set_fg_rgba (SitTextTag *tag, GdkRGBA *rgba)
           g_object_notify (G_OBJECT (tag), "foreground-set");
         }
 
-      priv->values->appearance.fg_rgba = gdk_rgba_copy (rgba);
+      priv->values->appearance.fg_rgba = sit_rgba_copy (rgba);
     }
   else
     {
@@ -1314,12 +1314,12 @@ set_fg_rgba (SitTextTag *tag, GdkRGBA *rgba)
 }
 
 static void
-set_pg_bg_rgba (SitTextTag *tag, GdkRGBA *rgba)
+set_pg_bg_rgba (SitTextTag *tag, SitRGBA *rgba)
 {
   SitTextTagPrivate *priv = tag->priv;
 
   if (priv->values->pg_bg_rgba)
-    gdk_rgba_free (priv->values->pg_bg_rgba);
+    sit_rgba_free (priv->values->pg_bg_rgba);
   priv->values->pg_bg_rgba = NULL;
 
   if (rgba)
@@ -1330,7 +1330,7 @@ set_pg_bg_rgba (SitTextTag *tag, GdkRGBA *rgba)
           g_object_notify (G_OBJECT (tag), "paragraph-background-set");
         }
 
-      priv->values->pg_bg_rgba = gdk_rgba_copy (rgba);
+      priv->values->pg_bg_rgba = sit_rgba_copy (rgba);
     }
   else
     {
@@ -1522,11 +1522,11 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_BACKGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_bg_rgba (text_tag, NULL);       /* reset background_set to FALSE */
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_bg_rgba (text_tag, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -1535,11 +1535,11 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_FOREGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_fg_rgba (text_tag, NULL);       /* reset to foreground_set to FALSE */
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_fg_rgba (text_tag, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -1548,7 +1548,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_BACKGROUND_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
 
         set_bg_rgba (text_tag, color);
       }
@@ -1556,7 +1556,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_FOREGROUND_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
 
         set_fg_rgba (text_tag, color);
       }
@@ -1731,7 +1731,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_STRIKETHROUGH_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
         set_strikethrough_rgba (text_tag, color);
       }
       break;
@@ -1751,7 +1751,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_UNDERLINE_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
         set_underline_rgba (text_tag, color);
       }
       break;
@@ -1764,7 +1764,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_OVERLINE_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
         set_overline_rgba (text_tag, color);
       }
       break;
@@ -1812,11 +1812,11 @@ sit_text_tag_set_property (GObject      *object,
       
     case PROP_PARAGRAPH_BACKGROUND:
       {
-        GdkRGBA rgba;
+        SitRGBA rgba;
 
         if (!g_value_get_string (value))
           set_pg_bg_rgba (text_tag, NULL);       /* reset paragraph_background_set to FALSE */
-        else if (gdk_rgba_parse (&rgba, g_value_get_string (value)))
+        else if (sit_rgba_parse (&rgba, g_value_get_string (value)))
           set_pg_bg_rgba (text_tag, &rgba);
         else
           g_warning ("Don't know color '%s'", g_value_get_string (value));
@@ -1825,7 +1825,7 @@ sit_text_tag_set_property (GObject      *object,
 
     case PROP_PARAGRAPH_BACKGROUND_RGBA:
       {
-        GdkRGBA *color = g_value_get_boxed (value);
+        SitRGBA *color = g_value_get_boxed (value);
 
         set_pg_bg_rgba (text_tag, color);
       }
@@ -2442,7 +2442,7 @@ sit_text_tag_get_property (GObject      *object,
     case PROP_BACKGROUND:
     case PROP_FOREGROUND:
     case PROP_PARAGRAPH_BACKGROUND:
-      g_warning ("'foreground', 'background' and 'paragraph_background' properties are not readable, use 'foreground_gdk', 'background_gdk' and 'paragraph_background_gdk'");
+      g_warning ("'foreground', 'background' and 'paragraph_background' properties are not readable, use 'foreground_sit', 'background_sit' and 'paragraph_background_sit'");
       break;
     default:
       G_OBJECT_WARN_INVALID_PROPERTY_ID (object, prop_id, pspec);

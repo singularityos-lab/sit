@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -27,8 +27,8 @@
 #define __SIT_H_INSIDE__
 
 #include <sit/css/sitcss.h>
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 
 #include <sit/sitaboutdialog.h>
 #include <sit/sitaccelgroup.h>
@@ -69,7 +69,7 @@
 #include <sit/deprecated/sitcellrenderer.h>
 #include <sit/deprecated/sitcellrendereraccel.h>
 #include <sit/deprecated/sitcellrenderercombo.h>
-#include <sit/deprecated/sitcellrendererpixbuf.h>
+#include <sit/deprecated/sitcellrendererimage.h>
 #include <sit/deprecated/sitcellrendererprogress.h>
 #include <sit/deprecated/sitcellrendererspin.h>
 #include <sit/deprecated/sitcellrendererspinner.h>
@@ -243,7 +243,7 @@
 #include <sit/sitsignallistitemfactory.h>
 #include <sit/sitsingleselection.h>
 #include <sit/sitslicelistmodel.h>
-#include <sit/sitsnapshot.h>
+#include <sit/render/sitrendersnapshot.h>
 #include <sit/sitsorter.h>
 #include <sit/sitsortlistmodel.h>
 #include <sit/sitstacksidebar.h>
@@ -259,9 +259,9 @@
 #include <sit/sitstringsorter.h>
 #include <sit/deprecated/sitstylecontext.h>
 #include <sit/sitstyleprovider.h>
-#include <sit/sitsvg.h>
+#include <sit/render/loaders/svg/sitsvg.h>
 #include <sit/sitswitch.h>
-#include <sit/sitsymbolicpaintable.h>
+#include <sit/render/sitsymbolicpaintable.h>
 #include <sit/sittext.h>
 #include <sit/sittextbuffer.h>
 #include <sit/sittextchild.h>
@@ -287,6 +287,7 @@
 #include <sit/deprecated/sittreeview.h>
 #include <sit/deprecated/sittreeviewcolumn.h>
 #include <sit/sittypebuiltins.h>
+#include <sit/render/sitrendersittypebuiltins.h>
 #include <sit/sittypes.h>
 #include <sit/siturilauncher.h>
 #include <sit/sitversion.h>

@@ -29,7 +29,7 @@ G_BEGIN_DECLS
 
 GType      sit_inspector_visual_get_type   (void);
 void       sit_inspector_visual_set_display (SitInspectorVisual *vis,
-                                             GdkDisplay         *display);
+                                             SitDisplay         *display);
 
 
 G_END_DECLS

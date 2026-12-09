@@ -28,15 +28,15 @@
 G_BEGIN_DECLS
 
 /* --- Sit+ Test Utility API --- */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_test_init                   (int            *argcp,
                                                  char         ***argvp,
                                                  ...);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_test_register_all_types     (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const GType*    sit_test_list_all_types         (guint          *n_types);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_test_widget_wait_for_draw   (SitWidget      *widget);
 
 G_END_DECLS

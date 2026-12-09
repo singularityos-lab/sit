@@ -1,0 +1,28 @@
+package sit
+
+extern c fn nativeComputePoint(
+    widget *void,
+    target *void,
+    point *const f32,
+    result *f32
+) i32 as sit_widget_compute_point
+
+// Translates a point from widget coordinates into target coordinates.
+//
+// SAFETY: point and result must each hold two floats.
+fn WidgetComputePoint(
+    widget IsWidget,
+    target IsWidget,
+    point *const f32,
+    result *f32
+) bool {
+    // SAFETY: both widgets are alive and the caller passes two floats each.
+    unsafe {
+        return nativeComputePoint(
+            widget.Pointer(),
+            target.Pointer(),
+            point,
+            result
+        ) != 0
+    }
+}

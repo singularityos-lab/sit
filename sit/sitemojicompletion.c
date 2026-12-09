@@ -319,7 +319,7 @@ static gboolean
 key_press_cb (SitEventControllerKey *key,
               guint                  keyval,
               guint                  keycode,
-              GdkModifierType        modifiers,
+              SitModifierType        modifiers,
               SitEmojiCompletion    *completion)
 {
   if (completion->entry == NULL ||
@@ -327,13 +327,13 @@ key_press_cb (SitEventControllerKey *key,
       !sit_widget_get_visible (SIT_WIDGET (completion)))
     return FALSE;
 
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       sit_popover_popdown (SIT_POPOVER (completion));
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Tab)
+  if (keyval == SIT_KEY_Tab)
     {
       show_variations (completion, completion->active, FALSE);
 
@@ -344,7 +344,7 @@ key_press_cb (SitEventControllerKey *key,
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Up)
+  if (keyval == SIT_KEY_Up)
     {
       show_variations (completion, completion->active, FALSE);
 
@@ -352,7 +352,7 @@ key_press_cb (SitEventControllerKey *key,
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Down)
+  if (keyval == SIT_KEY_Down)
     {
       show_variations (completion, completion->active, FALSE);
 
@@ -360,22 +360,22 @@ key_press_cb (SitEventControllerKey *key,
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Return ||
-      keyval == GDK_KEY_KP_Enter ||
-      keyval == GDK_KEY_ISO_Enter)
+  if (keyval == SIT_KEY_Return ||
+      keyval == SIT_KEY_KP_Enter ||
+      keyval == SIT_KEY_ISO_Enter)
     {
       activate_active_row (completion);
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Right)
+  if (keyval == SIT_KEY_Right)
     {
       show_variations (completion, completion->active, TRUE);
       move_active_variation (completion, 1);
       return TRUE;
     }
 
-  if (keyval == GDK_KEY_Left)
+  if (keyval == SIT_KEY_Left)
     {
       if (!move_active_variation (completion, -1))
         show_variations (completion, completion->active, FALSE);
@@ -686,7 +686,7 @@ sit_emoji_completion_class_init (SitEmojiCompletionClass *klass)
   object_class->dispose = sit_emoji_completion_dispose;
   object_class->finalize = sit_emoji_completion_finalize;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitemojicompletion.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitemojicompletion.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitEmojiCompletion, list);
 

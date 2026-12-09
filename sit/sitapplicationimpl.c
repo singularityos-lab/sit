@@ -21,25 +21,13 @@
 
 #include "sitapplicationprivate.h"
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
+
+#ifdef SIT_WINDOWING_WAYLAND
+#include <sit/display/wayland/sitwayland.h>
 #endif
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include <gdk/wayland/gdkwayland.h>
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include <gdk/macos/gdkmacos.h>
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-#include <gdk/android/gdkandroid.h>
-#endif
-
-#ifdef GDK_WINDOWING_WIN32
-#include <gdk/win32/gdkwin32display.h>
-#endif
 
 G_DEFINE_TYPE (SitApplicationImpl, sit_application_impl, G_TYPE_OBJECT)
 
@@ -226,37 +214,21 @@ sit_application_impl_retrieve_state (SitApplicationImpl *impl)
 
 SitApplicationImpl *
 sit_application_impl_new (SitApplication *application,
-                          GdkDisplay     *display)
+                          SitDisplay     *display)
 {
   SitApplicationImpl *impl;
   GType impl_type;
 
   impl_type = sit_application_impl_get_type ();
 
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    impl_type = sit_application_impl_x11_get_type ();
-#endif
 
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     impl_type = sit_application_impl_wayland_get_type ();
 #endif
 
-#ifdef GDK_WINDOWING_MACOS
-  if (GDK_IS_MACOS_DISPLAY (display))
-    impl_type = sit_application_impl_quartz_get_type ();
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-  if (GDK_IS_ANDROID_DISPLAY (display))
-    impl_type = sit_application_impl_android_get_type ();
-#endif
 
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    impl_type = sit_application_impl_win32_get_type ();
-#endif
 
   impl = g_object_new (impl_type, NULL);
   impl->application = application;

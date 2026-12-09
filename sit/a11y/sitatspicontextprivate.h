@@ -32,7 +32,7 @@ G_DECLARE_FINAL_TYPE (SitAtSpiContext, sit_at_spi_context, SIT, AT_SPI_CONTEXT, 
 SitATContext *
 sit_at_spi_create_context (SitAccessibleRole  accessible_role,
                            SitAccessible     *accessible,
-                           GdkDisplay        *display);
+                           SitDisplay        *display);
 
 const char *
 sit_at_spi_context_get_context_path (SitAtSpiContext *self);

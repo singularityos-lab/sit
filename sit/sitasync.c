@@ -1,7 +1,7 @@
 #include "config.h"
 
 #include "sitextras.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 #include <gio/gio.h>
 #include <string.h>

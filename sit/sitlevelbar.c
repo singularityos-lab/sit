@@ -33,13 +33,13 @@
  *
  * Use [method@Sit.LevelBar.set_value] to set the current value, and
  * [method@Sit.LevelBar.add_offset_value] to set the value offsets at which
- * the bar will be considered in a different state. GTK will add a few
+ * the bar will be considered in a different state. SIT will add a few
  * offsets by default on the level bar: %SIT_LEVEL_BAR_OFFSET_LOW,
  * %SIT_LEVEL_BAR_OFFSET_HIGH and %SIT_LEVEL_BAR_OFFSET_FULL, with
  * values 0.25, 0.75 and 1.0 respectively.
  *
  * Note that it is your responsibility to update preexisting offsets
- * when changing the minimum or maximum value. GTK will simply clamp
+ * when changing the minimum or maximum value. SIT will simply clamp
  * them to the new range.
  *
  * ## Adding a custom offset on the bar

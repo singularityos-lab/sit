@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 2013.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -42,38 +42,38 @@ G_BEGIN_DECLS
 
 typedef struct _SitSearchBar        SitSearchBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_search_bar_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*  sit_search_bar_new             (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_search_bar_connect_entry   (SitSearchBar *bar,
                                             SitEditable  *entry);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_search_bar_get_search_mode (SitSearchBar *bar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_search_bar_set_search_mode (SitSearchBar *bar,
                                             gboolean      search_mode);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_search_bar_get_show_close_button (SitSearchBar *bar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_search_bar_set_show_close_button (SitSearchBar *bar,
                                                   gboolean      visible);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_search_bar_set_key_capture_widget (SitSearchBar *bar,
                                                    SitWidget    *widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_search_bar_get_key_capture_widget (SitSearchBar *bar);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_search_bar_set_child          (SitSearchBar *bar,
                                                SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_search_bar_get_child          (SitSearchBar *bar);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSearchBar, g_object_unref)

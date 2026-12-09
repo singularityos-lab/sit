@@ -29,24 +29,24 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FILE_CHOOSER_NATIVE             (sit_file_chooser_native_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFileChooserNative, sit_file_chooser_native, SIT, FILE_CHOOSER_NATIVE, SitNativeDialog)
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitFileChooserNative *sit_file_chooser_native_new (const char           *title,
                                                    SitWindow            *parent,
                                                    SitFileChooserAction  action,
                                                    const char           *accept_label,
                                                    const char           *cancel_label);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char *sit_file_chooser_native_get_accept_label (SitFileChooserNative *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_file_chooser_native_set_accept_label (SitFileChooserNative *self,
                                                       const char           *accept_label);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 const char *sit_file_chooser_native_get_cancel_label (SitFileChooserNative *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void        sit_file_chooser_native_set_cancel_label (SitFileChooserNative *self,
                                                       const char           *cancel_label);
 

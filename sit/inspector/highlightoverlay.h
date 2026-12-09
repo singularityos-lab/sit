@@ -30,7 +30,7 @@ SitInspectorOverlay *   sit_highlight_overlay_new               (SitWidget      
 
 SitWidget *             sit_highlight_overlay_get_widget        (SitHighlightOverlay    *self);
 void                    sit_highlight_overlay_set_color         (SitHighlightOverlay    *self,
-                                                                 const GdkRGBA          *color);
+                                                                 const SitRGBA          *color);
 
 G_END_DECLS
 

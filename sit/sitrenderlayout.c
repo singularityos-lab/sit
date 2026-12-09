@@ -22,11 +22,12 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssshadowvalueprivate.h"
 #include "sitpangoprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrenderpangoprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "sittypebuiltins.h"
 #include "sitsettings.h"
-#include "gdkcairoprivate.h"
-#include "gdkcolorprivate.h"
+#include "sitcairoprivate.h"
+#include "sitcolorprivate.h"
 
 
 static void
@@ -46,7 +47,7 @@ sit_css_style_snapshot_layout (SitCssBoxes *boxes,
                                PangoLayout *layout)
 {
   SitCssStyle *style;
-  GdkColor text_color;
+  SitColor text_color;
 
   sit_snapshot_push_debug (snapshot, "Layout");
 
@@ -64,7 +65,7 @@ sit_css_style_snapshot_layout (SitCssBoxes *boxes,
       for (guint i = 0; i < sit_css_shadow_value_get_n_shadows (style->used->text_shadow); i++)
         {
           graphene_point_t offset;
-          GdkColor color;
+          SitColor color;
           double radius;
 
           sit_css_shadow_value_get_offset (style->used->text_shadow, i, &offset);
@@ -79,16 +80,16 @@ sit_css_style_snapshot_layout (SitCssBoxes *boxes,
 
           if (sit_pango_layout_has_color_glyphs (layout))
             {
-              GdkColor black = GDK_COLOR_SRGB (0, 0, 0, 1);
+              SitColor black = SIT_COLOR_SRGB (0, 0, 0, 1);
               graphene_rect_t bounds;
 
               get_text_bounds (layout, &bounds);
-              sit_snapshot_push_mask (snapshot, GSK_MASK_MODE_ALPHA);
+              sit_snapshot_push_mask (snapshot, SIT_MASK_MODE_ALPHA);
               sit_snapshot_add_layout (snapshot, layout, &black);
               sit_snapshot_pop (snapshot);
               sit_snapshot_add_color (snapshot, &color, &bounds);
               sit_snapshot_pop (snapshot);
-              gdk_color_finish (&black);
+              sit_color_finish (&black);
             }
           else
             {
@@ -104,7 +105,7 @@ sit_css_style_snapshot_layout (SitCssBoxes *boxes,
 
   sit_snapshot_add_layout (snapshot, layout, &text_color);
 
-  gdk_color_finish (&text_color);
+  sit_color_finish (&text_color);
 
   if (x != 0 || y != 0)
     sit_snapshot_restore (snapshot);
@@ -119,7 +120,7 @@ draw_insertion_cursor (cairo_t         *cr,
                        double           width,
                        double           height,
                        double           aspect_ratio,
-                       const GdkColor  *color,
+                       const SitColor  *color,
                        PangoDirection   direction,
                        gboolean         draw_arrow)
 {
@@ -131,7 +132,7 @@ draw_insertion_cursor (cairo_t         *cr,
   cairo_save (cr);
   cairo_new_path (cr);
 
-  gdk_cairo_set_source_color (cr, GDK_COLOR_STATE_SRGB, color);
+  sit_cairo_set_source_color (cr, SIT_COLOR_STATE_SRGB, color);
 
   stem_width = height * aspect_ratio + 1;
 
@@ -238,7 +239,7 @@ snapshot_insertion_cursor (SitSnapshot     *snapshot,
                            PangoDirection   direction,
                            gboolean         draw_arrow)
 {
-  GdkColor color;
+  SitColor color;
 
   sit_css_color_to_color (is_primary
                             ? sit_css_color_value_get_color (style->used->caret_color)
@@ -278,7 +279,7 @@ snapshot_insertion_cursor (SitSnapshot     *snapshot,
 
 void
 sit_css_style_snapshot_caret (SitCssBoxes    *boxes,
-                              GdkDisplay     *display,
+                              SitDisplay     *display,
                               SitSnapshot    *snapshot,
                               int             x,
                               int             y,
@@ -290,24 +291,24 @@ sit_css_style_snapshot_caret (SitCssBoxes    *boxes,
   double aspect_ratio;
   PangoRectangle strong_pos, weak_pos;
   PangoRectangle *cursor1, *cursor2;
-  GdkSeat *seat;
+  SitSeat *seat;
   PangoDirection keyboard_direction;
   PangoDirection direction2;
   gboolean width_was_zero;
 
   g_object_get (sit_settings_get_for_display (display),
-                "gtk-split-cursor", &split_cursor,
-                "gtk-cursor-aspect-ratio", &aspect_ratio,
+                "sit-split-cursor", &split_cursor,
+                "sit-cursor-aspect-ratio", &aspect_ratio,
                 NULL);
 
   keyboard_direction = PANGO_DIRECTION_LTR;
-  seat = gdk_display_get_default_seat (display);
+  seat = sit_display_get_default_seat (display);
   if (seat)
     {
-      GdkDevice *keyboard = gdk_seat_get_keyboard (seat);
+      SitDevice *keyboard = sit_seat_get_keyboard (seat);
 
       if (keyboard)
-        keyboard_direction = gdk_device_get_direction (keyboard);
+        keyboard_direction = sit_device_get_direction (keyboard);
     }
 
   pango_layout_get_caret_pos (layout, index, &strong_pos, &weak_pos);

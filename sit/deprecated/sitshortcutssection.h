@@ -22,7 +22,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/deprecated/sitshortcutsgroup.h>
 
 G_BEGIN_DECLS
@@ -34,10 +34,10 @@ G_BEGIN_DECLS
 typedef struct _SitShortcutsSection      SitShortcutsSection;
 typedef struct _SitShortcutsSectionClass SitShortcutsSectionClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_shortcuts_section_get_type (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_18
+SIT_DEPRECATED_IN_4_18
 void sit_shortcuts_section_add_group (SitShortcutsSection *self,
                                       SitShortcutsGroup   *group);
 

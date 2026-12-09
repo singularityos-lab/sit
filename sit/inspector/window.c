@@ -49,9 +49,9 @@
 #include "general.h"
 #include "logs.h"
 
-#include "gdkdebugprivate.h"
-#include "gdkmarshalers.h"
-#include "gskrendererprivate.h"
+#include "sitdisplaydebugprivate.h"
+#include "sitdisplaymarshalers.h"
+#include "sitrendererprivate.h"
 #include "sitbutton.h"
 #include "sitcsswidgetnodeprivate.h"
 #include "sitlabel.h"
@@ -235,7 +235,7 @@ sit_inspector_window_init (SitInspectorWindow *iw)
 
   sit_window_group_add_window (sit_window_group_new (), SIT_WINDOW (iw));
 
-  extension_point = g_io_extension_point_lookup ("gtk-inspector-page");
+  extension_point = g_io_extension_point_lookup ("sit-inspector-page");
   extensions = g_io_extension_point_get_extensions (extension_point);
 
   for (l = extensions; l != NULL; l = l->next)
@@ -288,7 +288,7 @@ sit_inspector_window_constructed (GObject *object)
 
   G_OBJECT_CLASS (sit_inspector_window_parent_class)->constructed (object);
 
-  g_object_set_data (G_OBJECT (iw->inspected_display), "-gtk-inspector", iw);
+  g_object_set_data (G_OBJECT (iw->inspected_display), "-sit-inspector", iw);
   any_inspector_window_constructed = TRUE;
 
   sit_inspector_object_tree_set_display (SIT_INSPECTOR_OBJECT_TREE (iw->object_tree), iw->inspected_display);
@@ -305,7 +305,7 @@ sit_inspector_window_dispose (GObject *object)
 {
   SitInspectorWindow *iw = SIT_INSPECTOR_WINDOW (object);
 
-  g_object_set_data (G_OBJECT (iw->inspected_display), "-gtk-inspector", NULL);
+  g_object_set_data (G_OBJECT (iw->inspected_display), "-sit-inspector", NULL);
 
   g_clear_object (&iw->flash_overlay);
   g_clear_pointer (&iw->objects, g_array_unref);
@@ -521,16 +521,16 @@ go_next_cb (SitWidget          *button,
 static void
 sit_inspector_window_realize (SitWidget *widget)
 {
-  GskRenderer *renderer;
+  SitRenderer *renderer;
   SitCssProvider *provider;
 
   SIT_WIDGET_CLASS (sit_inspector_window_parent_class)->realize (widget);
 
   renderer = sit_native_get_renderer (SIT_NATIVE (widget));
-  gsk_renderer_set_debug_flags (renderer, 0);
+  sit_renderer_set_debug_flags (renderer, 0);
 
   provider = sit_css_provider_new ();
-  sit_css_provider_load_from_resource (provider, "/org/gtk/libgtk/inspector/inspector.css");
+  sit_css_provider_load_from_resource (provider, "/org/sinty/sit/inspector/inspector.css");
   sit_style_context_add_provider_for_display (sit_widget_get_display (widget),
                                               SIT_STYLE_PROVIDER (provider),
                                               800);
@@ -627,7 +627,7 @@ sit_inspector_window_class_init (SitInspectorWindowClass *klass)
 
   properties[PROP_INSPECTED_DISPLAY] =
       g_param_spec_object ("inspected-display", NULL, NULL,
-                           GDK_TYPE_DISPLAY,
+                           SIT_TYPE_DISPLAY,
                            G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
@@ -637,15 +637,15 @@ sit_inspector_window_class_init (SitInspectorWindowClass *klass)
                                  0,
                                  g_signal_accumulator_true_handled,
                                  NULL,
-                                 _gdk_marshal_BOOLEAN__POINTER,
+                                 _sit_display_marshal_BOOLEAN__POINTER,
                                  G_TYPE_BOOLEAN,
                                  1,
-                                 GDK_TYPE_EVENT);
+                                 SIT_TYPE_EVENT);
   g_signal_set_va_marshaller (signals[EVENT],
                               G_OBJECT_CLASS_TYPE (object_class),
-                              _gdk_marshal_BOOLEAN__POINTERv);
+                              _sit_display_marshal_BOOLEAN__POINTERv);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/window.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/window.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitInspectorWindow, top_stack);
   sit_widget_class_bind_template_child (widget_class, SitInspectorWindow, button_stack);
@@ -699,14 +699,14 @@ sit_inspector_window_class_init (SitInspectorWindowClass *klass)
   sit_widget_class_bind_template_callback (widget_class, force_full_redraw);
 }
 
-static GdkDisplay *
+static SitDisplay *
 get_inspector_display (void)
 {
-  GdkDisplay *display;
+  SitDisplay *display;
   const char *name;
 
   name = g_getenv ("SIT_INSPECTOR_DISPLAY");
-  display = gdk_display_open (name);
+  display = sit_display_open (name);
 
   if (display)
     g_debug ("Using display %s for SitInspector", name);
@@ -715,7 +715,7 @@ get_inspector_display (void)
 
   if (!display)
     {
-      display = gdk_display_open (NULL);
+      display = sit_display_open (NULL);
       if (display)
         g_debug ("Using default display for SitInspector");
       else
@@ -727,21 +727,21 @@ get_inspector_display (void)
     {
       name = g_getenv ("SIT_INSPECTOR_RENDERER");
 
-      g_object_set_data_full (G_OBJECT (display), "gsk-renderer",
+      g_object_set_data_full (G_OBJECT (display), "sit-renderer",
                               g_strdup (name), g_free);
     }
 
   if (!display)
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  if (display == gdk_display_get_default ())
+  if (display == sit_display_get_default ())
     g_message ("Using default display for SitInspector; expect some spillover");
 
   return display;
 }
 
 static SitInspectorWindow *
-sit_inspector_window_new (GdkDisplay *display)
+sit_inspector_window_new (SitDisplay *display)
 {
   SitInspectorWindow *iw;
 
@@ -754,13 +754,13 @@ sit_inspector_window_new (GdkDisplay *display)
 }
 
 SitWidget *
-sit_inspector_window_get (GdkDisplay *display)
+sit_inspector_window_get (SitDisplay *display)
 {
   SitWidget *iw;
 
   sit_inspector_init ();
 
-  iw = SIT_WIDGET (g_object_get_data (G_OBJECT (display), "-gtk-inspector"));
+  iw = SIT_WIDGET (g_object_get_data (G_OBJECT (display), "-sit-inspector"));
 
   if (!iw)
     iw = SIT_WIDGET (sit_inspector_window_new (display));
@@ -794,18 +794,18 @@ sit_inspector_window_remove_overlay (SitInspectorWindow  *iw,
 }
 
 static SitInspectorWindow *
-sit_inspector_window_get_for_display (GdkDisplay *display)
+sit_inspector_window_get_for_display (SitDisplay *display)
 {
-  return g_object_get_data (G_OBJECT (display), "-gtk-inspector");
+  return g_object_get_data (G_OBJECT (display), "-sit-inspector");
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_prepare_render (SitWidget            *widget,
-                              GskRenderer          *renderer,
-                              GdkSurface           *surface,
+                              SitRenderer          *renderer,
+                              SitSurface           *surface,
                               const cairo_region_t *region,
-                              GskRenderNode        *root,
-                              GskRenderNode        *widget_node)
+                              SitRenderNode        *root,
+                              SitRenderNode        *widget_node)
 {
   SitInspectorWindow *iw;
 
@@ -813,7 +813,7 @@ sit_inspector_prepare_render (SitWidget            *widget,
   if (iw == NULL)
     return root;
 
-  /* sanity check for single-display GDK backends */
+  /* sanity check for single-display SIT backends */
   if (SIT_WIDGET (iw) == widget)
     return root;
 
@@ -845,7 +845,7 @@ sit_inspector_prepare_render (SitWidget            *widget,
 
       sit_snapshot_restore (snapshot);
 
-      gsk_render_node_unref (root);
+      sit_render_node_unref (root);
       root = sit_snapshot_free_to_node (snapshot);
     }
 
@@ -864,7 +864,7 @@ sit_inspector_is_recording (SitWidget *widget)
   if (iw == NULL)
     return FALSE;
 
-  /* sanity check for single-display GDK backends */
+  /* sanity check for single-display SIT backends */
   if (SIT_WIDGET (iw) == widget)
     return FALSE;
 
@@ -872,7 +872,7 @@ sit_inspector_is_recording (SitWidget *widget)
 }
 
 gboolean
-sit_inspector_handle_event (GdkEvent *event)
+sit_inspector_handle_event (SitEvent *event)
 {
   SitInspectorWindow *iw;
   gboolean handled = FALSE;
@@ -880,27 +880,27 @@ sit_inspector_handle_event (GdkEvent *event)
   if (!any_inspector_window_constructed)
     return FALSE;
 
-  iw = sit_inspector_window_get_for_display (gdk_event_get_display (event));
+  iw = sit_inspector_window_get_for_display (sit_event_get_display (event));
   if (iw == NULL)
     return FALSE;
 
-  if (GDK_IS_EVENT_TYPE (event, GDK_KEY_PRESS))
+  if (SIT_IS_EVENT_TYPE (event, SIT_KEY_PRESS))
     {
       SitInspectorRecorder *recorder = SIT_INSPECTOR_RECORDER (iw->widget_recorder);
 
-      if (gdk_key_event_matches (event, GDK_KEY_r, GDK_SUPER_MASK) == GDK_KEY_MATCH_EXACT)
+      if (sit_key_event_matches (event, SIT_KEY_r, SIT_SUPER_MASK) == SIT_KEY_MATCH_EXACT)
         {
           gboolean recording = sit_inspector_recorder_is_recording (recorder);
 
           sit_inspector_recorder_set_recording (recorder, !recording);
           return TRUE;
         }
-      else if (gdk_key_event_matches (event, GDK_KEY_c, GDK_SUPER_MASK) == GDK_KEY_MATCH_EXACT)
+      else if (sit_key_event_matches (event, SIT_KEY_c, SIT_SUPER_MASK) == SIT_KEY_MATCH_EXACT)
         {
           sit_inspector_recorder_record_single_frame (recorder, FALSE);
           return TRUE;
         }
-      else if (gdk_key_event_matches (event, GDK_KEY_f, GDK_SUPER_MASK) == GDK_KEY_MATCH_EXACT)
+      else if (sit_key_event_matches (event, SIT_KEY_f, SIT_SUPER_MASK) == SIT_KEY_MATCH_EXACT)
         {
           sit_inspector_recorder_record_single_frame (recorder, TRUE);
           return TRUE;
@@ -917,7 +917,7 @@ sit_inspector_handle_event (GdkEvent *event)
 }
 
 void
-sit_inspector_trace_event (GdkEvent            *event,
+sit_inspector_trace_event (SitEvent            *event,
                            SitPropagationPhase  phase,
                            SitWidget           *widget,
                            SitEventController  *controller,
@@ -929,7 +929,7 @@ sit_inspector_trace_event (GdkEvent            *event,
   if (!any_inspector_window_constructed)
     return;
 
-  iw = sit_inspector_window_get_for_display (gdk_event_get_display (event));
+  iw = sit_inspector_window_get_for_display (sit_event_get_display (event));
   if (iw == NULL)
     return;
 
@@ -937,7 +937,7 @@ sit_inspector_trace_event (GdkEvent            *event,
                                       event, phase, widget, controller, target, handled);
 }
 
-GdkDisplay *
+SitDisplay *
 sit_inspector_window_get_inspected_display (SitInspectorWindow *iw)
 {
   return iw->inspected_display;
@@ -1122,9 +1122,9 @@ sit_inspector_window_set_object (SitInspectorWindow *iw,
 }
 
 void
-sit_inspector_add_profile_node (GdkDisplay    *display,
-                                GskRenderNode *node,
-                                GskRenderNode *profile_node)
+sit_inspector_add_profile_node (SitDisplay    *display,
+                                SitRenderNode *node,
+                                SitRenderNode *profile_node)
 {
   SitInspectorWindow *iw;
 

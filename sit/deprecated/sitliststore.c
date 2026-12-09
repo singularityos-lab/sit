@@ -50,7 +50,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * value.  As a result, if the object is modified, it is up to the
  * application writer to call [method@Sit.TreeModel.row_changed] to emit the
  * [signal@Sit.TreeModel::row_changed] signal. This most commonly affects lists
- * with [class@Gdk.Texture]s stored.
+ * with [class@Sit.Texture]s stored.
  *
  * An example for creating a simple list store:
  *
@@ -104,9 +104,9 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * }
  * ```
  *
- * `SitListStore` is deprecated since GTK 4.10, and should not be used in newly
+ * `SitListStore` is deprecated since SIT 4.10, and should not be used in newly
  * written code. You should use [class@Gio.ListStore] instead, and the various
- * list models provided by GTK.
+ * list models provided by SIT.
  *
  * ## Performance Considerations
  *
@@ -115,7 +115,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * and not fast at random data access.  The `SitListStore` sets the
  * `SIT_TREE_MODEL_ITERS_PERSIST` flag, which means that `SitTreeIter`s can be
  * cached while the row exists.  Thus, if access to a particular row is needed
- * often and your code is expected to run on older versions of GTK, it is worth
+ * often and your code is expected to run on older versions of SIT, it is worth
  * keeping the iter around.
  *
  * ## Atomic Operations
@@ -251,11 +251,11 @@ static void sit_list_store_increment_stamp (SitListStore *list_store);
 
 
 /* Drag and Drop */
-static gboolean real_gtk_list_store_row_draggable (SitTreeDragSource *drag_source,
+static gboolean real_sit_list_store_row_draggable (SitTreeDragSource *drag_source,
                                                    SitTreePath       *path);
 static gboolean sit_list_store_drag_data_delete   (SitTreeDragSource *drag_source,
                                                    SitTreePath       *path);
-static GdkContentProvider *
+static SitContentProvider *
                 sit_list_store_drag_data_get      (SitTreeDragSource *drag_source,
                                                    SitTreePath       *path);
 static gboolean sit_list_store_drag_data_received (SitTreeDragDest   *drag_dest,
@@ -347,7 +347,7 @@ sit_list_store_tree_model_init (SitTreeModelIface *iface)
 static void
 sit_list_store_drag_source_init (SitTreeDragSourceIface *iface)
 {
-  iface->row_draggable = real_gtk_list_store_row_draggable;
+  iface->row_draggable = real_sit_list_store_row_draggable;
   iface->drag_data_delete = sit_list_store_drag_data_delete;
   iface->drag_data_get = sit_list_store_drag_data_get;
 }
@@ -420,11 +420,11 @@ iter_is_valid (SitTreeIter  *iter,
  * As an example:
  *
  * ```c
- * sit_list_store_new (3, G_TYPE_INT, G_TYPE_STRING, GDK_TYPE_TEXTURE);
+ * sit_list_store_new (3, G_TYPE_INT, G_TYPE_STRING, SIT_TYPE_TEXTURE);
  * ```
  *
  * will create a new `SitListStore` with three columns, of type `int`,
- * `gchararray` and `GdkTexture`, respectively.
+ * `gchararray` and `SitTexture`, respectively.
  *
  * Returns: a new `SitListStore`
  *
@@ -1523,7 +1523,7 @@ sit_list_store_iter_is_valid (SitListStore *list_store,
   return FALSE;
 }
 
-static gboolean real_gtk_list_store_row_draggable (SitTreeDragSource *drag_source,
+static gboolean real_sit_list_store_row_draggable (SitTreeDragSource *drag_source,
                                                    SitTreePath       *path)
 {
   return TRUE;
@@ -1545,7 +1545,7 @@ sit_list_store_drag_data_delete (SitTreeDragSource *drag_source,
   return FALSE;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_list_store_drag_data_get (SitTreeDragSource *drag_source,
                               SitTreePath       *path)
 {

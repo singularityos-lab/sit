@@ -111,7 +111,7 @@ main (int argc, char *argv[])
   SitTextBuffer *buffer;
   SitTextIter iter;
   SitTextTag *tag;
-  GdkRGBA bg;
+  SitRGBA bg;
 
   sit_init ();
 

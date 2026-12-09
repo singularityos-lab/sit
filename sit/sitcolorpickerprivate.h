@@ -45,7 +45,7 @@ struct _SitColorPickerInterface {
                              GAsyncReadyCallback  callback,
                              gpointer             user_data);
 
-  GdkRGBA * (* pick_finish) (SitColorPicker      *picker,
+  SitRGBA * (* pick_finish) (SitColorPicker      *picker,
                              GAsyncResult        *res,
                              GError             **error);
 };
@@ -55,7 +55,7 @@ SitColorPicker * sit_color_picker_new         (void);
 void             sit_color_picker_pick        (SitColorPicker       *picker,
                                                GAsyncReadyCallback   callback,
                                                gpointer              user_data);
-GdkRGBA *        sit_color_picker_pick_finish (SitColorPicker       *picker,
+SitRGBA *        sit_color_picker_pick_finish (SitColorPicker       *picker,
                                                GAsyncResult         *res,
                                                GError              **error);
 

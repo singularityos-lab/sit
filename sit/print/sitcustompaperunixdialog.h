@@ -27,7 +27,7 @@ G_BEGIN_DECLS
 
 typedef struct _SitCustomPaperUnixDialog         SitCustomPaperUnixDialog;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType             sit_custom_paper_unix_dialog_get_type           (void) G_GNUC_CONST;
 SitWidget *       _sit_custom_paper_unix_dialog_new                (SitWindow   *parent,
                                                                     const char *title);

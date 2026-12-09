@@ -43,93 +43,93 @@ typedef struct _SitColumnViewClass SitColumnViewClass;
 /* forward declaration */
 typedef struct _SitColumnViewColumn SitColumnViewColumn;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_column_view_get_type                        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_column_view_new                             (SitSelectionModel      *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *    sit_column_view_get_columns                     (SitColumnView          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_append_column                   (SitColumnView          *self,
                                                                  SitColumnViewColumn    *column);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_remove_column                   (SitColumnView          *self,
                                                                  SitColumnViewColumn    *column);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_insert_column                   (SitColumnView          *self,
                                                                  guint                   position,
                                                                  SitColumnViewColumn    *column);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSelectionModel *
                 sit_column_view_get_model                       (SitColumnView          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_set_model                       (SitColumnView          *self,
                                                                  SitSelectionModel      *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_column_view_get_show_row_separators         (SitColumnView          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_set_show_row_separators         (SitColumnView          *self,
                                                                  gboolean                show_row_separators);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_column_view_get_show_column_separators      (SitColumnView          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_set_show_column_separators      (SitColumnView          *self,
                                                                  gboolean                show_column_separators);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSorter *     sit_column_view_get_sorter                      (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_sort_by_column                  (SitColumnView          *self,
                                                                  SitColumnViewColumn    *column,
                                                                  SitSortType             direction);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_set_single_click_activate       (SitColumnView          *self,
                                                                  gboolean                single_click_activate);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_column_view_get_single_click_activate       (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 
 void            sit_column_view_set_reorderable                 (SitColumnView          *self,
                                                                  gboolean                reorderable);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_column_view_get_reorderable                 (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_column_view_set_enable_rubberband           (SitColumnView          *self,
                                                                  gboolean                enable_rubberband);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_column_view_get_enable_rubberband           (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_set_tab_behavior                (SitColumnView          *self,
                                                                  SitListTabBehavior      tab_behavior);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListTabBehavior
                 sit_column_view_get_tab_behavior                (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_set_row_factory                 (SitColumnView          *self,
                                                                  SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListItemFactory *
                 sit_column_view_get_row_factory                 (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_set_header_factory              (SitColumnView          *self,
                                                                  SitListItemFactory     *factory);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 SitListItemFactory *
                 sit_column_view_get_header_factory              (SitColumnView          *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_column_view_scroll_to                       (SitColumnView          *self,
                                                                  guint                   pos,
                                                                  SitColumnViewColumn    *column,

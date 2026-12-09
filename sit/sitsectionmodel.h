@@ -29,7 +29,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SECTION_MODEL       (sit_section_model_get_type ())
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 G_DECLARE_INTERFACE (SitSectionModel, sit_section_model, SIT, SECTION_MODEL, GListModel)
 
 /**
@@ -56,14 +56,14 @@ struct _SitSectionModelInterface
                                                                  guint                *out_end);
 };
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_section_model_get_section           (SitSectionModel      *self,
                                                                  guint                 position,
                                                                  guint                *out_start,
                                                                  guint                *out_end);
 
 /* for implementations only */
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void                    sit_section_model_sections_changed      (SitSectionModel      *self,
                                                                  guint                 position,
                                                                  guint                 n_items);

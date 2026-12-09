@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -30,7 +30,7 @@
 #include "sitmountoperationprivate.h"
 
 SitMountOperationLookupContext *
-_sit_mount_operation_lookup_context_get (GdkDisplay *display)
+_sit_mount_operation_lookup_context_get (SitDisplay *display)
 {
   return NULL;
 }
@@ -46,7 +46,7 @@ _sit_mount_operation_lookup_info (SitMountOperationLookupContext *context,
                                   int                             size_pixels,
                                   char                          **out_name,
                                   char                          **out_command_line,
-                                  GdkTexture                    **out_texture)
+                                  SitTexture                    **out_texture)
 {
   return FALSE;
 }

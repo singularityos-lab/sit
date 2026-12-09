@@ -53,7 +53,7 @@ sit_color_picker_portal_initable_init (GInitable     *initable,
   GVariant *ret;
   guint version = 0;
 
-  if (!gdk_display_should_use_portal (gdk_display_get_default (), PORTAL_SCREENSHOT_INTERFACE, 2))
+  if (!sit_display_should_use_portal (sit_display_get_default (), PORTAL_SCREENSHOT_INTERFACE, 2))
     {
       g_debug ("Should not use portal %s", PORTAL_SCREENSHOT_INTERFACE);
       g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
@@ -166,7 +166,7 @@ portal_response_received (GDBusConnection *connection,
 
       if (g_variant_lookup (ret, "color", "(ddd)", &d1, &d2, &d3))
         g_task_return_pointer (picker->task,
-                               gdk_rgba_copy (&(GdkRGBA){d1, d2, d3, 1.0f}), (GDestroyNotify)gdk_rgba_free);
+                               sit_rgba_copy (&(SitRGBA){d1, d2, d3, 1.0f}), (GDestroyNotify)sit_rgba_free);
       else
         g_task_return_new_error (picker->task,
                                  G_IO_ERROR,
@@ -230,7 +230,7 @@ sit_color_picker_portal_pick (SitColorPicker      *cp,
                      NULL);
 }
 
-static GdkRGBA *
+static SitRGBA *
 sit_color_picker_portal_pick_finish (SitColorPicker  *cp,
                                      GAsyncResult    *res,
                                      GError         **error)

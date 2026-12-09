@@ -22,35 +22,6 @@
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-/* Don't copy this bad example; inline RGB data is always a better
- * idea than inline XPMs.
- */
-static const char *book_closed_xpm[] = {
-"16 16 6 1",
-"       c None s None",
-".      c black",
-"X      c red",
-"o      c yellow",
-"O      c #808080",
-"#      c white",
-"                ",
-"       ..       ",
-"     ..XX.      ",
-"   ..XXXXX.     ",
-" ..XXXXXXXX.    ",
-".ooXXXXXXXXX.   ",
-"..ooXXXXXXXXX.  ",
-".X.ooXXXXXXXXX. ",
-".XX.ooXXXXXX..  ",
-" .XX.ooXXX..#O  ",
-"  .XX.oo..##OO. ",
-"   .XX..##OO..  ",
-"    .X.#OO..    ",
-"     ..O..      ",
-"      ..        ",
-"                "
-};
-
 static void run_automated_tests (void);
 
 /* This custom model is to test custom model use. */
@@ -151,7 +122,7 @@ get_model_types (void)
     {
       column_types[0] = G_TYPE_STRING;
       column_types[1] = G_TYPE_STRING;
-      column_types[2] = GDK_TYPE_PIXBUF;
+      column_types[2] = G_TYPE_STRING;
       column_types[3] = G_TYPE_FLOAT;
       column_types[4] = G_TYPE_UINT;
       column_types[5] = G_TYPE_UCHAR;
@@ -304,7 +275,6 @@ set_columns_type (SitTreeView *tree_view, ColumnsType type)
 {
   SitTreeViewColumn *col;
   SitCellRenderer *rend;
-  GdkPixbuf *pixbuf;
   SitWidget *image;
   SitAdjustment *adjustment;
 
@@ -336,9 +306,9 @@ set_columns_type (SitTreeView *tree_view, ColumnsType type)
       col = sit_tree_view_column_new();
       sit_tree_view_column_set_title (col, "Column 2");
       
-      rend = sit_cell_renderer_pixbuf_new ();
+      rend = sit_cell_renderer_image_new ();
       sit_tree_view_column_pack_start (col, rend, FALSE);
-      sit_tree_view_column_add_attribute (col, rend, "pixbuf", 2);
+      sit_tree_view_column_add_attribute (col, rend, "icon-name", 2);
       rend = sit_cell_renderer_text_new ();
       sit_tree_view_column_pack_start (col, rend, TRUE);
       sit_tree_view_column_add_attribute (col, rend, "text", 0);
@@ -359,11 +329,7 @@ set_columns_type (SitTreeView *tree_view, ColumnsType type)
 
       sit_tree_view_append_column (SIT_TREE_VIEW (tree_view), col);
 
-      pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **)book_closed_xpm);
-
-      image = sit_image_new_from_pixbuf (pixbuf);
-
-      g_object_unref (pixbuf);
+      image = sit_image_new_from_icon_name ("folder");
 
       sit_tree_view_column_set_widget (col, image);
       
@@ -472,7 +438,7 @@ get_columns_type (void)
   return current_column_type;
 }
 
-static GdkPixbuf *our_pixbuf;
+static const char *our_icon_name = "folder";
   
 typedef enum
 {
@@ -524,7 +490,7 @@ create_list_model (void)
       msg = g_strdup_printf ("%d", i);
       
       sit_list_store_set (store, &iter, 0, msg, 1, "Foo! Foo! Foo!",
-                          2, our_pixbuf,
+                          2, our_icon_name,
                           3, 7.0, 4, (guint) 9000,
                           5, 'f', 6, 'g',
                           7, TRUE, 8, 23245454,
@@ -553,7 +519,7 @@ typesystem_recurse (GType        type,
 
   str = g_strdup_printf ("%ld", (glong)type);
   sit_tree_store_set (store, &iter, 0, str, 1, g_type_name (type),
-                      2, our_pixbuf,
+                      2, our_icon_name,
                       3, 7.0, 4, (guint) 9000,
                       5, 'f', 6, 'g',
                       7, TRUE, 8, 23245454,
@@ -664,7 +630,7 @@ main (int    argc,
   SitWidget *box;
   SitWidget *combo_box;
   SitTreeModel *model;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
   int i;
   gboolean done = FALSE;
   
@@ -673,8 +639,6 @@ main (int    argc,
   if (g_getenv ("RTL"))
     sit_widget_set_default_direction (SIT_TEXT_DIR_RTL);
 
-  our_pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **) book_closed_xpm);  
-  
 #if 0
   models[MODEL_TYPES] = SIT_TREE_MODEL (sit_tree_model_types_new ());
 #endif
@@ -707,16 +671,16 @@ main (int    argc,
   tv = sit_tree_view_new_with_model (models[0]);
   g_signal_connect (tv, "row-activated", G_CALLBACK (on_row_activated), NULL);
 
-  targets = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+  targets = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (tv),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
                                           targets,
-					  GDK_ACTION_MOVE | GDK_ACTION_COPY);
+					  SIT_ACTION_MOVE | SIT_ACTION_COPY);
 
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (tv),
                                         targets,
-					GDK_ACTION_MOVE | GDK_ACTION_COPY);
-  gdk_content_formats_unref (targets);
+					SIT_ACTION_MOVE | SIT_ACTION_COPY);
+  sit_content_formats_unref (targets);
   
   /* Model menu */
   combo_box = sit_combo_box_text_new ();

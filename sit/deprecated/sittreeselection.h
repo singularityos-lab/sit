@@ -73,69 +73,69 @@ typedef void (* SitTreeSelectionForeachFunc) (SitTreeModel      *model,
 					      gpointer           data);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_tree_selection_get_type            (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_set_mode            (SitTreeSelection            *selection,
 							 SitSelectionMode             type);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitSelectionMode sit_tree_selection_get_mode        (SitTreeSelection            *selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_set_select_function (SitTreeSelection            *selection,
 							 SitTreeSelectionFunc         func,
 							 gpointer                     data,
 							 GDestroyNotify               destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gpointer         sit_tree_selection_get_user_data       (SitTreeSelection            *selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitTreeView*     sit_tree_selection_get_tree_view       (SitTreeSelection            *selection);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitTreeSelectionFunc sit_tree_selection_get_select_function (SitTreeSelection        *selection);
 
 /* Only meaningful if SIT_SELECTION_SINGLE or SIT_SELECTION_BROWSE is set */
 /* Use selected_foreach or get_selected_rows for SIT_SELECTION_MULTIPLE */
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_tree_selection_get_selected        (SitTreeSelection            *selection,
 							 SitTreeModel               **model,
 							 SitTreeIter                 *iter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GList *          sit_tree_selection_get_selected_rows   (SitTreeSelection            *selection,
                                                          SitTreeModel               **model);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int              sit_tree_selection_count_selected_rows (SitTreeSelection            *selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_selected_foreach    (SitTreeSelection            *selection,
 							 SitTreeSelectionForeachFunc  func,
 							 gpointer                     data);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_select_path         (SitTreeSelection            *selection,
 							 SitTreePath                 *path);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_unselect_path       (SitTreeSelection            *selection,
 							 SitTreePath                 *path);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_select_iter         (SitTreeSelection            *selection,
 							 SitTreeIter                 *iter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_unselect_iter       (SitTreeSelection            *selection,
 							 SitTreeIter                 *iter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_tree_selection_path_is_selected    (SitTreeSelection            *selection,
 							 SitTreePath                 *path);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_tree_selection_iter_is_selected    (SitTreeSelection            *selection,
 							 SitTreeIter                 *iter);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_select_all          (SitTreeSelection            *selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_unselect_all        (SitTreeSelection            *selection);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_select_range        (SitTreeSelection            *selection,
 							 SitTreePath                 *start_path,
 							 SitTreePath                 *end_path);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_tree_selection_unselect_range      (SitTreeSelection            *selection,
                                                          SitTreePath                 *start_path,
 							 SitTreePath                 *end_path);

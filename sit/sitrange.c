@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2004.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 #include "config.h"
@@ -43,7 +43,7 @@
 #include "sitorientable.h"
 #include "sitprivate.h"
 #include "sitscale.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
 
@@ -214,7 +214,7 @@ static void sit_range_move_slider              (SitRange         *range,
 /* Internals */
 static void          sit_range_compute_slider_position  (SitRange      *range,
                                                          double         adjustment_value,
-                                                         GdkRectangle  *slider_rect);
+                                                         SitRectangle  *slider_rect);
 static gboolean      sit_range_scroll                   (SitRange      *range,
                                                          SitScrollType  scroll);
 static void          sit_range_calc_marks               (SitRange      *range);
@@ -231,7 +231,7 @@ static gboolean      sit_range_real_change_value        (SitRange      *range,
 static gboolean      sit_range_key_controller_key_pressed (SitEventControllerKey *controller,
                                                            guint                  keyval,
                                                            guint                  keycode,
-                                                           GdkModifierType        state,
+                                                           SitModifierType        state,
                                                            SitWidget             *widget);
 static void          sit_range_direction_changed        (SitWidget     *widget,
                                                          SitTextDirection  previous_direction);
@@ -360,11 +360,11 @@ sit_range_class_init (SitRangeClass *class)
    * that occurred and the resultant new value. The application can
    * handle the event itself and return %TRUE to prevent further
    * processing. Or, by returning %FALSE, it can pass the event to
-   * other handlers until the default GTK handler is reached.
+   * other handlers until the default SIT handler is reached.
    *
    * The value parameter is unrounded. An application that overrides
    * the ::change-value signal is responsible for clamping the value
-   * to the desired number of decimal digits; the default GTK
+   * to the desired number of decimal digits; the default SIT
    * handler clamps the value based on [property@Sit.Range:round-digits].
    *
    * Returns: %TRUE to prevent other handlers from being invoked for
@@ -987,7 +987,7 @@ sit_range_get_slider_size_fixed (SitRange *range)
  */
 void
 sit_range_get_range_rect (SitRange     *range,
-                          GdkRectangle *range_rect)
+                          SitRectangle *range_rect)
 {
   SitRangePrivate *priv = sit_range_get_instance_private (range);
   graphene_rect_t r;
@@ -997,11 +997,11 @@ sit_range_get_range_rect (SitRange     *range,
 
   if (!sit_widget_compute_bounds (priv->trough_widget, SIT_WIDGET (range), &r))
     {
-      *range_rect = (GdkRectangle) { 0, 0, 0, 0 };
+      *range_rect = (SitRectangle) { 0, 0, 0, 0 };
     }
   else
     {
-      *range_rect = (GdkRectangle) {
+      *range_rect = (SitRectangle) {
         floorf (r.origin.x),
         floorf (r.origin.y),
         ceilf (r.size.width),
@@ -1780,7 +1780,7 @@ range_grab_add (SitRange  *range,
 {
   SitRangePrivate *priv = sit_range_get_instance_private (range);
 
-  /* Don't perform any GDK/GTK grab here. Since a button
+  /* Don't perform any SIT/SIT grab here. Since a button
    * is down, there's an ongoing implicit grab on
    * the widget, which pretty much guarantees this
    * is the only widget receiving the pointer events.
@@ -1888,14 +1888,14 @@ coord_to_value (SitRange *range,
 
 static double
 scroll_delta_to_value (SitRange      *range,
-                       GdkScrollUnit  scroll_unit,
+                       SitScrollUnit  scroll_unit,
                        double         delta)
 {
   SitRangePrivate *priv = sit_range_get_instance_private (range);
 
-  if (scroll_unit == GDK_SCROLL_UNIT_WHEEL)
+  if (scroll_unit == SIT_SCROLL_UNIT_WHEEL)
     return delta * sit_adjustment_get_page_increment (priv->adjustment);
-  else if (scroll_unit == GDK_SCROLL_UNIT_SURFACE && SIT_IS_SCALE (range))
+  else if (scroll_unit == SIT_SCROLL_UNIT_SURFACE && SIT_IS_SCALE (range))
     {
       double frac;
       int trough_length, slider_length;
@@ -1938,28 +1938,28 @@ static gboolean
 sit_range_key_controller_key_pressed (SitEventControllerKey *controller,
                                       guint                  keyval,
                                       guint                  keycode,
-                                      GdkModifierType        state,
+                                      SitModifierType        state,
                                       SitWidget             *widget)
 {
   SitRange *range = SIT_RANGE (widget);
   SitRangePrivate *priv = sit_range_get_instance_private (range);
 
   if (sit_gesture_is_active (priv->drag_gesture) &&
-      keyval == GDK_KEY_Escape &&
+      keyval == SIT_KEY_Escape &&
       priv->grab_location != NULL)
     {
       stop_scrolling (range);
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
   else if (priv->in_drag &&
-           (keyval == GDK_KEY_Shift_L ||
-            keyval == GDK_KEY_Shift_R))
+           (keyval == SIT_KEY_Shift_L ||
+            keyval == SIT_KEY_Shift_R))
     {
       graphene_rect_t slider_bounds;
 
       if (!sit_widget_compute_bounds (priv->slider_widget, priv->trough_widget, &slider_bounds))
-        return GDK_EVENT_STOP;
+        return SIT_EVENT_STOP;
 
       if (priv->orientation == SIT_ORIENTATION_VERTICAL)
         priv->slide_initial_slider_position = slider_bounds.origin.y;
@@ -1967,10 +1967,10 @@ sit_range_key_controller_key_pressed (SitEventControllerKey *controller,
         priv->slide_initial_slider_position = slider_bounds.origin.x;
       update_zoom_state (range, !priv->zoom);
 
-      return GDK_EVENT_STOP;
+      return SIT_EVENT_STOP;
     }
 
-  return GDK_EVENT_PROPAGATE;
+  return SIT_EVENT_PROPAGATE;
 }
 
 static void
@@ -2024,14 +2024,14 @@ sit_range_click_gesture_pressed (SitGestureClick *gesture,
 {
   SitWidget *widget = SIT_WIDGET (range);
   SitRangePrivate *priv = sit_range_get_instance_private (range);
-  GdkDevice *source_device;
-  GdkEventSequence *sequence;
-  GdkEvent *event;
-  GdkInputSource source;
+  SitDevice *source_device;
+  SitEventSequence *sequence;
+  SitEvent *event;
+  SitInputSource source;
   gboolean primary_warps;
   gboolean shift_pressed;
   guint button;
-  GdkModifierType state_mask;
+  SitModifierType state_mask;
   SitWidget *mouse_location;
 
   if (!sit_widget_has_focus (widget))
@@ -2040,14 +2040,14 @@ sit_range_click_gesture_pressed (SitGestureClick *gesture,
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-  state_mask = gdk_event_get_modifier_state (event);
-  shift_pressed = (state_mask & GDK_SHIFT_MASK) != 0;
+  state_mask = sit_event_get_modifier_state (event);
+  shift_pressed = (state_mask & SIT_SHIFT_MASK) != 0;
 
-  source_device = gdk_event_get_device ((GdkEvent *) event);
-  source = gdk_device_get_source (source_device);
+  source_device = sit_event_get_device ((SitEvent *) event);
+  source = sit_device_get_source (source_device);
 
   g_object_get (sit_widget_get_settings (widget),
-                "gtk-primary-button-warps-slider", &primary_warps,
+                "sit-primary-button-warps-slider", &primary_warps,
                 NULL);
 
   mouse_location = sit_widget_pick (widget, x, y, 0);
@@ -2068,10 +2068,10 @@ sit_range_click_gesture_pressed (SitGestureClick *gesture,
       range_grab_add (range, priv->slider_widget);
     }
   else if (mouse_location == priv->trough_widget &&
-           (source == GDK_SOURCE_TOUCHSCREEN ||
-            (primary_warps && !shift_pressed && button == GDK_BUTTON_PRIMARY) ||
-            (!primary_warps && shift_pressed && button == GDK_BUTTON_PRIMARY) ||
-            (!primary_warps && button == GDK_BUTTON_MIDDLE)))
+           (source == SIT_SOURCE_TOUCHSCREEN ||
+            (primary_warps && !shift_pressed && button == SIT_BUTTON_PRIMARY) ||
+            (!primary_warps && shift_pressed && button == SIT_BUTTON_PRIMARY) ||
+            (!primary_warps && button == SIT_BUTTON_MIDDLE)))
     {
       graphene_point_t p;
       graphene_rect_t slider_bounds;
@@ -2096,9 +2096,9 @@ sit_range_click_gesture_pressed (SitGestureClick *gesture,
       update_slider_position (range, x, y);
     }
   else if (mouse_location == priv->trough_widget &&
-           ((primary_warps && shift_pressed && button == GDK_BUTTON_PRIMARY) ||
-            (!primary_warps && !shift_pressed && button == GDK_BUTTON_PRIMARY) ||
-            (primary_warps && button == GDK_BUTTON_MIDDLE)))
+           ((primary_warps && shift_pressed && button == SIT_BUTTON_PRIMARY) ||
+            (!primary_warps && !shift_pressed && button == SIT_BUTTON_PRIMARY) ||
+            (primary_warps && button == SIT_BUTTON_MIDDLE)))
     {
       /* jump by pages */
       SitScrollType scroll;
@@ -2115,7 +2115,7 @@ sit_range_click_gesture_pressed (SitGestureClick *gesture,
       sit_range_add_step_timer (range, scroll);
     }
   else if (mouse_location == priv->trough_widget &&
-           button == GDK_BUTTON_SECONDARY)
+           button == SIT_BUTTON_SECONDARY)
     {
       /* autoscroll */
       double click_value;
@@ -2245,7 +2245,7 @@ remove_autoscroll (SitRange *range)
 
 static gboolean
 autoscroll_cb (SitWidget     *widget,
-               GdkFrameClock *frame_clock,
+               SitFrameClock *frame_clock,
                gpointer       data)
 {
   SitRange *range = SIT_RANGE (data);
@@ -2366,12 +2366,12 @@ sit_range_scroll_controller_scroll (SitEventControllerScroll *scroll,
   double delta, value;
   gboolean handled;
   SitOrientation move_orientation;
-  GdkScrollUnit scroll_unit;
+  SitScrollUnit scroll_unit;
 
   scroll_unit = sit_event_controller_scroll_get_unit (scroll);
 
   if (priv->orientation == SIT_ORIENTATION_HORIZONTAL &&
-      scroll_unit == GDK_SCROLL_UNIT_SURFACE)
+      scroll_unit == SIT_SCROLL_UNIT_SURFACE)
     {
       move_orientation = SIT_ORIENTATION_HORIZONTAL;
       delta = dx;
@@ -2399,7 +2399,7 @@ sit_range_scroll_controller_scroll (SitEventControllerScroll *scroll,
                  SIT_SCROLL_JUMP, value,
                  &handled);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static void
@@ -2745,7 +2745,7 @@ sit_range_move_slider (SitRange     *range,
 static void
 sit_range_compute_slider_position (SitRange     *range,
                                    double        adjustment_value,
-                                   GdkRectangle *slider_rect)
+                                   SitRectangle *slider_rect)
 {
   SitRangePrivate *priv = sit_range_get_instance_private (range);
   const double upper = sit_adjustment_get_upper (priv->adjustment);
@@ -2842,7 +2842,7 @@ static void
 sit_range_calc_marks (SitRange *range)
 {
   SitRangePrivate *priv = sit_range_get_instance_private (range);
-  GdkRectangle slider;
+  SitRectangle slider;
   graphene_point_t p;
   int i;
 
@@ -2922,7 +2922,7 @@ initial_timeout (gpointer data)
   SitRangePrivate *priv = sit_range_get_instance_private (range);
 
   priv->timer->timeout_id = g_timeout_add (TIMEOUT_REPEAT, second_timeout, range);
-  gdk_source_set_static_name_by_id (priv->timer->timeout_id, "[gtk] second_timeout");
+  sit_source_set_static_name_by_id (priv->timer->timeout_id, "[sit] second_timeout");
   return G_SOURCE_REMOVE;
 }
 
@@ -2938,7 +2938,7 @@ sit_range_add_step_timer (SitRange      *range,
   priv->timer = g_new (SitRangeStepTimer, 1);
 
   priv->timer->timeout_id = g_timeout_add (TIMEOUT_INITIAL, initial_timeout, range);
-  gdk_source_set_static_name_by_id (priv->timer->timeout_id, "[gtk] initial_timeout");
+  sit_source_set_static_name_by_id (priv->timer->timeout_id, "[sit] initial_timeout");
   priv->timer->step = step;
 
   sit_range_scroll (range, priv->timer->step);

@@ -56,15 +56,15 @@ struct _SitIMMulticontextClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_im_multicontext_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIMContext *sit_im_multicontext_new      (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char  * sit_im_multicontext_get_context_id   (SitIMMulticontext *context);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_im_multicontext_set_context_id   (SitIMMulticontext *context,
                                                     const char        *context_id);
 

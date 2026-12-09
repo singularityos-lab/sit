@@ -10,9 +10,9 @@ static gboolean opt_quiet;
 int
 main (int argc, char **argv)
 {
-  GdkTexture *image1;
-  GdkTexture *image2;
-  GdkTexture *diff;
+  SitTexture *image1;
+  SitTexture *image2;
+  SitTexture *diff;
   GOptionEntry entries[] = {
     {"output", 'o', 0, G_OPTION_ARG_FILENAME, &opt_filename, "Output location", "FILE" },
     {"quiet", 'q', 0, G_OPTION_ARG_NONE, &opt_quiet, "Don't talk", NULL },
@@ -38,13 +38,13 @@ main (int argc, char **argv)
       exit (1);
     }
 
-  image1 = gdk_texture_new_from_filename (argv[1], &error);
+  image1 = sit_texture_new_from_filename (argv[1], &error);
   if (image1 == NULL)
     {
       g_printerr ("Error loading %s: %s\n", argv[1], error->message);
       exit (1);
     }
-  image2 = gdk_texture_new_from_filename (argv[2], &error);
+  image2 = sit_texture_new_from_filename (argv[2], &error);
   if (image2 == NULL)
     {
       g_printerr ("Error loading %s: %s\n", argv[2], error->message);
@@ -55,7 +55,7 @@ main (int argc, char **argv)
 
   if (opt_filename && diff)
     {
-      if (!gdk_texture_save_to_png (diff, opt_filename))
+      if (!sit_texture_save_to_png (diff, opt_filename))
         {
           g_printerr ("Could not save diff image to %s\n", opt_filename);
           exit (1);

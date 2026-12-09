@@ -28,7 +28,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_NATIVE_DIALOG             (sit_native_dialog_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitNativeDialog, sit_native_dialog, SIT, NATIVE_DIALOG, GObject)
 
 /**
@@ -56,28 +56,28 @@ struct _SitNativeDialogClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_show (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_hide (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_destroy (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_native_dialog_get_visible (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_set_modal (SitNativeDialog *self,
                                                    gboolean modal);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_native_dialog_get_modal (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_set_title (SitNativeDialog *self,
                                                    const char *title);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *          sit_native_dialog_get_title (SitNativeDialog *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_native_dialog_set_transient_for (SitNativeDialog *self,
                                                            SitWindow *parent);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWindow *           sit_native_dialog_get_transient_for (SitNativeDialog *self);
 
 G_END_DECLS

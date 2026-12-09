@@ -266,7 +266,7 @@ create_trash_button (void)
 
   button = sit_button_new_with_mnemonic ("_Delete");
 
-  dest = sit_drop_target_new (SIT_TYPE_NOTEBOOK_PAGE, GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (SIT_TYPE_NOTEBOOK_PAGE, SIT_ACTION_MOVE);
   g_signal_connect (dest, "drop", G_CALLBACK (on_button_drag_drop), NULL);
   sit_widget_add_controller (button, SIT_EVENT_CONTROLLER (dest));
 

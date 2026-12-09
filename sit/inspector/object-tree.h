@@ -67,7 +67,7 @@ void       sit_inspector_object_tree_activate_object     (SitInspectorObjectTree
 GObject   *sit_inspector_object_tree_get_selected        (SitInspectorObjectTree *wt);
 
 void       sit_inspector_object_tree_set_display         (SitInspectorObjectTree *wt,
-                                                          GdkDisplay             *display);
+                                                          SitDisplay             *display);
 
 G_END_DECLS
 

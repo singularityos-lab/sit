@@ -23,13 +23,13 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_MEDIA_STREAM             (sit_media_stream_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitMediaStream, sit_media_stream, SIT, MEDIA_STREAM, GObject)
 
 struct _SitMediaStreamClass
@@ -44,9 +44,9 @@ struct _SitMediaStreamClass
                                                                  gboolean        muted,
                                                                  double          volume);
   void                  (* realize)                             (SitMediaStream *self,
-                                                                 GdkSurface      *surface);
+                                                                 SitSurface      *surface);
   void                  (* unrealize)                           (SitMediaStream *self,
-                                                                 GdkSurface      *surface);
+                                                                 SitSurface      *surface);
 
   /* Padding for future expansion */
   void (*_sit_reserved1) (void);
@@ -59,101 +59,101 @@ struct _SitMediaStreamClass
   void (*_sit_reserved8) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_is_prepared            (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const GError *          sit_media_stream_get_error              (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_has_audio              (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_has_video              (SitMediaStream *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_play                   (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_pause                  (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_get_playing            (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_set_playing            (SitMediaStream *self,
                                                                  gboolean        playing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_get_ended              (SitMediaStream *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gint64                  sit_media_stream_get_timestamp          (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gint64                  sit_media_stream_get_duration           (SitMediaStream *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_is_seekable            (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_is_seeking             (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_seek                   (SitMediaStream *self,
                                                                  gint64          timestamp);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_get_loop               (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_set_loop               (SitMediaStream *self,
                                                                  gboolean        loop);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_media_stream_get_muted              (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_set_muted              (SitMediaStream *self,
                                                                  gboolean        muted);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double                  sit_media_stream_get_volume             (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_set_volume             (SitMediaStream *self,
                                                                  double          volume);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_realize                (SitMediaStream *self,
-                                                                 GdkSurface      *surface);
-GDK_AVAILABLE_IN_ALL
+                                                                 SitSurface      *surface);
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_unrealize              (SitMediaStream *self,
-                                                                 GdkSurface      *surface);
+                                                                 SitSurface      *surface);
 
 /* for implementations only */
-GDK_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_prepared)
+SIT_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_prepared)
 void                    sit_media_stream_prepared               (SitMediaStream *self,
                                                                  gboolean        has_audio,
                                                                  gboolean        has_video,
                                                                  gboolean        seekable,
                                                                  gint64          duration);
-GDK_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_unprepared)
+SIT_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_unprepared)
 void                    sit_media_stream_unprepared             (SitMediaStream *self);
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void                    sit_media_stream_stream_prepared        (SitMediaStream *self,
                                                                  gboolean        has_audio,
                                                                  gboolean        has_video,
                                                                  gboolean        seekable,
                                                                  gint64          duration);
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void                    sit_media_stream_stream_unprepared      (SitMediaStream *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_update                 (SitMediaStream *self,
                                                                  gint64          timestamp);
-GDK_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_ended)
+SIT_DEPRECATED_IN_4_4_FOR(sit_media_stream_stream_ended)
 void                    sit_media_stream_ended                  (SitMediaStream *self);
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void                    sit_media_stream_stream_ended           (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_seek_success           (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_seek_failed            (SitMediaStream *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_gerror                 (SitMediaStream *self,
                                                                  GError         *error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_error                  (SitMediaStream *self,
                                                                  GQuark          domain,
                                                                  int             code,
                                                                  const char     *format,
                                                                  ...) G_GNUC_PRINTF (4, 5);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_stream_error_valist           (SitMediaStream *self,
                                                                  GQuark          domain,
                                                                  int             code,

@@ -106,9 +106,9 @@
  *
  * ## Accessibility
  *
- * Until GTK 4.10, `SitTreeExpander` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitTreeExpander` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Since GTK 4.12, `SitTreeExpander` uses the [enum@Sit.AccessibleRole.button] role.
+ * Since SIT 4.12, `SitTreeExpander` uses the [enum@Sit.AccessibleRole.button] role.
  * Toggling it will change the `SIT_ACCESSIBLE_STATE_EXPANDED` state.
  */
 
@@ -204,7 +204,7 @@ sit_tree_expander_update_for_list_row (SitTreeExpander *self)
               sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture),
                                                  FALSE);
               sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                             GDK_BUTTON_PRIMARY);
+                                             SIT_BUTTON_PRIMARY);
               g_signal_connect (gesture, "released",
                                 G_CALLBACK (sit_tree_expander_click_gesture_released), NULL);
               sit_widget_add_controller (self->expander_icon, SIT_EVENT_CONTROLLER (gesture));
@@ -656,49 +656,49 @@ sit_tree_expander_class_init (SitTreeExpanderClass *klass)
                                    NULL,
                                    sit_tree_expander_toggle_expand);
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_plus, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_plus, 0,
                                        "listitem.expand", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Add, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Add, 0,
                                        "listitem.expand", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_asterisk, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_asterisk, 0,
                                        "listitem.expand", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Multiply, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Multiply, 0,
                                        "listitem.expand", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_minus, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_minus, 0,
                                        "listitem.collapse", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Subtract, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Subtract, 0,
                                        "listitem.collapse", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_slash, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_slash, 0,
                                        "listitem.collapse", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Divide, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Divide, 0,
                                        "listitem.collapse", NULL);
 
-  sit_widget_class_add_binding (widget_class, GDK_KEY_Right, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_Right, SIT_SHIFT_MASK,
                                 expand_collapse_right, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_KP_Right, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_KP_Right, SIT_SHIFT_MASK,
                                 expand_collapse_right, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_Right, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_Right, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 expand_collapse_right, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_KP_Right, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_KP_Right, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 expand_collapse_right, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_Left, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_Left, SIT_SHIFT_MASK,
                                 expand_collapse_left, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_KP_Left, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_KP_Left, SIT_SHIFT_MASK,
                                 expand_collapse_left, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_Left, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_Left, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 expand_collapse_left, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_KP_Left, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding (widget_class, SIT_KEY_KP_Left, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                 expand_collapse_left, NULL);
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_space, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_space, SIT_CONTROL_MASK,
                                        "listitem.toggle-expand", NULL);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Space, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Space, SIT_CONTROL_MASK,
                                        "listitem.toggle-expand", NULL);
 
 #if 0
   /* These can't be implements yet. */
-  sit_widget_class_add_binding (widget_class, GDK_KEY_BackSpace, 0, go_to_parent_row, NULL, NULL);
-  sit_widget_class_add_binding (widget_class, GDK_KEY_BackSpace, GDK_CONTROL_MASK, go_to_parent_row, NULL, NULL);
+  sit_widget_class_add_binding (widget_class, SIT_KEY_BackSpace, 0, go_to_parent_row, NULL, NULL);
+  sit_widget_class_add_binding (widget_class, SIT_KEY_BackSpace, SIT_CONTROL_MASK, go_to_parent_row, NULL, NULL);
 #endif
 
   sit_widget_class_set_layout_manager_type (widget_class, SIT_TYPE_BOX_LAYOUT);
@@ -734,7 +734,7 @@ sit_tree_expander_drag_enter (SitDropControllerMotion *motion,
       !self->expand_timer)
     {
       self->expand_timer = g_timeout_add (TIMEOUT_EXPAND, (GSourceFunc) sit_tree_expander_expand_timeout, self);
-      gdk_source_set_static_name_by_id (self->expand_timer, "[gtk] sit_tree_expander_expand_timeout");
+      sit_source_set_static_name_by_id (self->expand_timer, "[sit] sit_tree_expander_expand_timeout");
     }
 }
 

@@ -29,10 +29,10 @@
 G_DECLARE_FINAL_TYPE (PathEditor, path_editor, PATH, EDITOR, SitWidget)
 
 
-PathEditor *    path_editor_new         (GskPath    *path,
+PathEditor *    path_editor_new         (SitPath    *path,
                                          double      width,
                                          double      height);
 
 void            path_editor_set_path    (PathEditor *self,
-                                         GskPath    *path);
-GskPath *       path_editor_get_path    (PathEditor *self);
+                                         SitPath    *path);
+SitPath *       path_editor_get_path    (PathEditor *self);

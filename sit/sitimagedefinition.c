@@ -47,7 +47,7 @@ struct _SitImageDefinitionPaintable {
   SitImageType type;
   int ref_count;
 
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 };
 
 union _SitImageDefinition
@@ -116,7 +116,7 @@ sit_image_definition_new_gicon (GIcon *gicon)
 }
 
 SitImageDefinition *
-sit_image_definition_new_paintable (GdkPaintable *paintable)
+sit_image_definition_new_paintable (SitPaintable *paintable)
 {
   SitImageDefinition *def;
 
@@ -221,7 +221,7 @@ sit_image_definition_get_gicon (const SitImageDefinition *def)
   return gicon->gicon;
 }
 
-GdkPaintable *
+SitPaintable *
 sit_image_definition_get_paintable (const SitImageDefinition *def)
 {
   const SitImageDefinitionPaintable *paintable = (const SitImageDefinitionPaintable *) def;

@@ -30,22 +30,22 @@
 
 #include <glib/gi18n-lib.h>
 #include "sitmarshalers.h"
-#include "gdk/gdkmarshalers.h"
+#include "sit/display/sitdisplaymarshalers.h"
 #include "sitprivate.h"
 
 #include "sitprintoperation-private.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 /**
  * SitPrintOperation:
  *
  * High-level, portable printing API.
  *
- * It looks a bit different than other GTK dialogs such as the
+ * It looks a bit different than other SIT dialogs such as the
  * `SitFileChooser`, since some platforms don’t expose enough
  * infrastructure to implement a good print dialog. On such
  * platforms, `SitPrintOperation` uses the native print dialog.
- * On platforms which do not provide a native print dialog, GTK
+ * On platforms which do not provide a native print dialog, SIT
  * uses its own, see [class@Sit.PrintUnixDialog].
  *
  * The typical way to use the high-level printing API is to create
@@ -175,7 +175,7 @@ sit_print_error_quark (void)
 {
   static GQuark quark = 0;
   if (quark == 0)
-    quark = g_quark_from_static_string ("gtk-print-error-quark");
+    quark = g_quark_from_static_string ("sit-print-error-quark");
   return quark;
 }
      
@@ -635,7 +635,7 @@ preview_ready (SitPrintOperationPreview *preview,
                         preview_print_idle,
                         pop,
                         preview_print_idle_done);
-  g_source_set_static_name (g_main_context_find_source_by_id (NULL, id), "[gtk] preview_print_idle");
+  g_source_set_static_name (g_main_context_find_source_by_id (NULL, id), "[sit] preview_print_idle");
 }
 
 
@@ -829,11 +829,11 @@ sit_print_operation_class_init (SitPrintOperationClass *class)
                   G_SIGNAL_RUN_LAST,
                   G_STRUCT_OFFSET (SitPrintOperationClass, paginate),
                   paginate_accumulator, NULL,
-                  _gdk_marshal_BOOLEAN__OBJECT,
+                  _sit_display_marshal_BOOLEAN__OBJECT,
                   G_TYPE_BOOLEAN, 1, SIT_TYPE_PRINT_CONTEXT);
   g_signal_set_va_marshaller (signals[PAGINATE],
                               G_TYPE_FROM_CLASS (gobject_class),
-                              _gdk_marshal_BOOLEAN__OBJECTv);
+                              _sit_display_marshal_BOOLEAN__OBJECTv);
 
   /**
    * SitPrintOperation::request-page-setup:
@@ -1128,7 +1128,7 @@ sit_print_operation_class_init (SitPrintOperationClass *class)
    * A string used to identify the job (e.g. in monitoring
    * applications like eggcups).
    *
-   * If you don't set a job name, GTK picks a default one
+   * If you don't set a job name, SIT picks a default one
    * by numbering successive print jobs.
    */
   g_object_class_install_property (gobject_class,
@@ -1316,7 +1316,7 @@ sit_print_operation_class_init (SitPrintOperationClass *class)
    *
    * Note that this property may be ignored on some platforms.
    *
-   * If this is %NULL, GTK uses a default label.
+   * If this is %NULL, SIT uses a default label.
    */
   g_object_class_install_property (gobject_class,
 				   PROP_CUSTOM_TAB_LABEL,
@@ -1520,7 +1520,7 @@ sit_print_operation_get_print_settings (SitPrintOperation *op)
  * The name is used to identify the job (e.g. in monitoring
  * applications like eggcups).
  *
- * If you don’t set a job name, GTK picks a default one by
+ * If you don’t set a job name, SIT picks a default one by
  * numbering successive print jobs.
  */
 void
@@ -2383,7 +2383,7 @@ sit_print_operation_get_embed_page_setup (SitPrintOperation *op)
  * It is called after completion of page drawing (e.g. drawing
  * in another thread). If [method@Sit.PrintOperation.set_defer_drawing]
  * was called before, then this function has to be called by application.
- * Otherwise it is called by GTK itself.
+ * Otherwise it is called by SIT itself.
  */
 void
 sit_print_operation_draw_page_finish (SitPrintOperation *op)
@@ -2924,7 +2924,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         g_timeout_add (SHOW_PROGRESS_TIME,
                        (GSourceFunc) show_progress_timeout,
                        data);
-      g_source_set_static_name (g_main_context_find_source_by_id (NULL, priv->show_progress_timeout_id), "[gtk] show_progress_timeout");
+      g_source_set_static_name (g_main_context_find_source_by_id (NULL, priv->show_progress_timeout_id), "[sit] show_progress_timeout");
 
       data->progress = progress;
     }
@@ -2995,7 +2995,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
                                                print_pages_idle,
                                                data,
                                                print_pages_idle_done);
-  g_source_set_static_name (g_main_context_find_source_by_id (NULL, priv->print_pages_idle_id), "[gtk] print_pages_idle");
+  g_source_set_static_name (g_main_context_find_source_by_id (NULL, priv->print_pages_idle_id), "[sit] print_pages_idle");
   
   /* Recursive main loop to make sure we don't exit  on sync operations  */
   if (priv->is_sync)
@@ -3159,7 +3159,6 @@ sit_print_operation_run (SitPrintOperation        *op,
       do_print = TRUE;
       result = priv->is_sync ? SIT_PRINT_OPERATION_RESULT_APPLY : SIT_PRINT_OPERATION_RESULT_IN_PROGRESS;
     }
-#ifndef G_OS_WIN32
   else if (priv->allow_async)
     {
       priv->is_sync = FALSE;
@@ -3170,7 +3169,6 @@ sit_print_operation_run (SitPrintOperation        *op,
       result = SIT_PRINT_OPERATION_RESULT_IN_PROGRESS;
       run_print_pages = FALSE; /* print_pages is called asynchronously from dialog */
     }
-#endif
   else
     {
       priv->is_sync = TRUE;

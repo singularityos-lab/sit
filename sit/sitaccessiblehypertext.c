@@ -145,9 +145,9 @@ sit_accessible_hyperlink_get_at_context (SitAccessible *accessible)
   if (self->at_context == NULL)
     {
       SitAccessibleRole role = SIT_ACCESSIBLE_ROLE_LINK;
-      GdkDisplay *display;
+      SitDisplay *display;
 
-      display = gdk_display_get_default ();
+      display = sit_display_get_default ();
 
       self->at_context = sit_at_context_create (role, accessible, display);
       if (self->at_context == NULL)

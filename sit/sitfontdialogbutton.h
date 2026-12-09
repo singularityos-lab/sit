@@ -30,16 +30,16 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FONT_DIALOG_BUTTON (sit_font_dialog_button_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitFontDialogButton, sit_font_dialog_button, SIT, FONT_DIALOG_BUTTON, SitWidget)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitWidget *      sit_font_dialog_button_new              (SitFontDialog       *dialog);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFontDialog *  sit_font_dialog_button_get_dialog       (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_dialog       (SitFontDialogButton *self,
                                                           SitFontDialog       *dialog);
 
@@ -66,48 +66,48 @@ typedef enum
   SIT_FONT_LEVEL_FEATURES
 } SitFontLevel;
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitFontLevel     sit_font_dialog_button_get_level        (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_level        (SitFontDialogButton *self,
                                                           SitFontLevel         level);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoFontDescription *
                  sit_font_dialog_button_get_font_desc    (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_font_desc    (SitFontDialogButton        *self,
                                                           const PangoFontDescription *font_desc);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *     sit_font_dialog_button_get_font_features
                                                          (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_font_features
                                                          (SitFontDialogButton  *self,
                                                           const char           *font_features);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 PangoLanguage *  sit_font_dialog_button_get_language     (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_language     (SitFontDialogButton  *self,
                                                           PangoLanguage        *language);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_font_dialog_button_get_use_font     (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_use_font     (SitFontDialogButton  *self,
                                                           gboolean              use_font);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean         sit_font_dialog_button_get_use_size     (SitFontDialogButton *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void             sit_font_dialog_button_set_use_size     (SitFontDialogButton  *self,
                                                           gboolean              use_size);
 

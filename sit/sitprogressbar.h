@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -40,46 +40,46 @@ G_BEGIN_DECLS
 typedef struct _SitProgressBar              SitProgressBar;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_progress_bar_get_type             (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_progress_bar_new                  (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_progress_bar_pulse                (SitProgressBar *pbar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_progress_bar_set_text             (SitProgressBar *pbar,
                                                   const char     *text);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_progress_bar_set_fraction         (SitProgressBar *pbar,
                                                   double          fraction);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_progress_bar_set_pulse_step       (SitProgressBar *pbar,
                                                   double          fraction);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_progress_bar_set_inverted         (SitProgressBar *pbar,
                                                   gboolean        inverted);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *      sit_progress_bar_get_text       (SitProgressBar *pbar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double             sit_progress_bar_get_fraction   (SitProgressBar *pbar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double             sit_progress_bar_get_pulse_step (SitProgressBar *pbar);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_progress_bar_get_inverted    (SitProgressBar *pbar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_progress_bar_set_ellipsize (SitProgressBar     *pbar,
                                                    PangoEllipsizeMode  mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoEllipsizeMode sit_progress_bar_get_ellipsize (SitProgressBar     *pbar);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void               sit_progress_bar_set_show_text (SitProgressBar     *pbar,
                                                    gboolean            show_text);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean           sit_progress_bar_get_show_text (SitProgressBar     *pbar);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitProgressBar, g_object_unref)

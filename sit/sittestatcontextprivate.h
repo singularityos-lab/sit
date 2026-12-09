@@ -32,6 +32,6 @@ G_DECLARE_FINAL_TYPE (SitTestATContext, sit_test_at_context, SIT, TEST_AT_CONTEX
 SitATContext *
 sit_test_at_context_new (SitAccessibleRole  accessible_role,
                          SitAccessible     *accessible,
-                         GdkDisplay        *display);
+                         SitDisplay        *display);
 
 G_END_DECLS

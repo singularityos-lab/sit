@@ -59,75 +59,75 @@ struct _SitGLAreaClass
 
   /*< public >*/
   gboolean       (* render)         (SitGLArea        *area,
-                                     GdkGLContext     *context);
+                                     SitGLContext     *context);
   void           (* resize)         (SitGLArea        *area,
                                      int               width,
                                      int               height);
-  GdkGLContext * (* create_context) (SitGLArea        *area);
+  SitGLContext * (* create_context) (SitGLArea        *area);
 
   /*< private >*/
   gpointer _padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_gl_area_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_gl_area_new                         (void);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void            sit_gl_area_set_allowed_apis            (SitGLArea    *area,
-                                                         GdkGLAPI      apis);
-GDK_AVAILABLE_IN_4_12
-GdkGLAPI        sit_gl_area_get_allowed_apis            (SitGLArea    *area);
-GDK_AVAILABLE_IN_4_12
-GdkGLAPI        sit_gl_area_get_api                     (SitGLArea    *area);
+                                                         SitGLAPI      apis);
+SIT_AVAILABLE_IN_4_12
+SitGLAPI        sit_gl_area_get_allowed_apis            (SitGLArea    *area);
+SIT_AVAILABLE_IN_4_12
+SitGLAPI        sit_gl_area_get_api                     (SitGLArea    *area);
 
-GDK_DEPRECATED_IN_4_12_FOR(sit_gl_area_set_allowed_apis)
+SIT_DEPRECATED_IN_4_12_FOR(sit_gl_area_set_allowed_apis)
 void            sit_gl_area_set_use_es                  (SitGLArea    *area,
                                                          gboolean      use_es);
-GDK_DEPRECATED_IN_4_12_FOR(sit_gl_area_get_api)
+SIT_DEPRECATED_IN_4_12_FOR(sit_gl_area_get_api)
 gboolean        sit_gl_area_get_use_es                  (SitGLArea    *area);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_set_required_version        (SitGLArea    *area,
                                                          int           major,
                                                          int           minor);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_get_required_version        (SitGLArea    *area,
                                                          int          *major,
                                                          int          *minor);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_gl_area_get_has_depth_buffer        (SitGLArea    *area);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_set_has_depth_buffer        (SitGLArea    *area,
                                                          gboolean      has_depth_buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_gl_area_get_has_stencil_buffer      (SitGLArea    *area);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_set_has_stencil_buffer      (SitGLArea    *area,
                                                          gboolean      has_stencil_buffer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_gl_area_get_auto_render             (SitGLArea    *area);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_set_auto_render             (SitGLArea    *area,
                                                          gboolean      auto_render);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_gl_area_queue_render                 (SitGLArea    *area);
 
 
-GDK_AVAILABLE_IN_ALL
-GdkGLContext *  sit_gl_area_get_context                 (SitGLArea    *area);
+SIT_AVAILABLE_IN_ALL
+SitGLContext *  sit_gl_area_get_context                 (SitGLArea    *area);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_make_current                (SitGLArea    *area);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_attach_buffers              (SitGLArea    *area);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_gl_area_set_error                   (SitGLArea    *area,
                                                          const GError *error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GError *        sit_gl_area_get_error                   (SitGLArea    *area);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGLArea, g_object_unref)

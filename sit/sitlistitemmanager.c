@@ -168,7 +168,7 @@ potentially_empty_rectangle_union (cairo_rectangle_int_t       *self,
       return;
     }
 
-  gdk_rectangle_union (self, area, self);
+  sit_rectangle_union (self, area, self);
 }
 
 static void
@@ -275,7 +275,7 @@ sit_list_item_manager_has_sections (SitListItemManager *self)
 
 void
 sit_list_item_manager_get_tile_bounds (SitListItemManager *self,
-                                       GdkRectangle       *out_bounds)
+                                       SitRectangle       *out_bounds)
 {
   SitListTile *tile;
   SitListTileAugment *aug;
@@ -283,7 +283,7 @@ sit_list_item_manager_get_tile_bounds (SitListItemManager *self,
   tile = sit_rb_tree_get_root (self->items);
   if (tile == NULL)
     {
-      *out_bounds = (GdkRectangle) { 0, 0, 0, 0 };
+      *out_bounds = (SitRectangle) { 0, 0, 0, 0 };
       return;
     }
 
@@ -678,7 +678,7 @@ sit_list_tile_set_area (SitListItemManager          *self,
   if (!area)
     area = &empty_area;
 
-  if (gdk_rectangle_equal (&tile->area, area))
+  if (sit_rectangle_equal (&tile->area, area))
     return;
 
   tile->area = *area;

@@ -28,20 +28,17 @@
 
 #include <math.h>
 
-#ifdef GDK_WINDOWING_WIN32
-#include <gdk/win32/gdkwin32.h>
-#endif
 
 struct _SitGstPaintable
 {
   GObject parent_instance;
 
-  GdkPaintable *image;
+  SitPaintable *image;
   double pixel_aspect_ratio;
   graphene_rect_t viewport;
   int orientation;
 
-  GdkSurface *surface;
+  SitSurface *surface;
 };
 
 struct _SitGstPaintableClass
@@ -65,8 +62,8 @@ is_orientation_rotated (int orientation)
 }
 
 static void
-sit_gst_paintable_paintable_snapshot (GdkPaintable *paintable,
-                                      GdkSnapshot  *snapshot,
+sit_gst_paintable_paintable_snapshot (SitPaintable *paintable,
+                                      SitSnapshotBase  *snapshot,
                                       double        width,
                                       double        height)
 {
@@ -78,8 +75,8 @@ sit_gst_paintable_paintable_snapshot (GdkPaintable *paintable,
 
   sit_snapshot_save (snapshot);
 
-  sx = gdk_paintable_get_intrinsic_width (self->image) / self->viewport.size.width;
-  sy = gdk_paintable_get_intrinsic_height (self->image) / self->viewport.size.height;
+  sx = sit_paintable_get_intrinsic_width (self->image) / self->viewport.size.width;
+  sy = sit_paintable_get_intrinsic_height (self->image) / self->viewport.size.height;
 
   sit_snapshot_push_clip (snapshot, &GRAPHENE_RECT_INIT (0, 0, width, height));
 
@@ -128,27 +125,27 @@ sit_gst_paintable_paintable_snapshot (GdkPaintable *paintable,
     }
 
   if (is_orientation_rotated (self->orientation))
-    gdk_paintable_snapshot (self->image, snapshot, height * sy, width * sx);
+    sit_paintable_snapshot (self->image, snapshot, height * sy, width * sx);
   else
-    gdk_paintable_snapshot (self->image, snapshot, width * sx, height *sy);
+    sit_paintable_snapshot (self->image, snapshot, width * sx, height *sy);
 
   sit_snapshot_pop (snapshot);
   sit_snapshot_restore (snapshot);
 }
 
-static GdkPaintable *
-sit_gst_paintable_paintable_get_current_image (GdkPaintable *paintable)
+static SitPaintable *
+sit_gst_paintable_paintable_get_current_image (SitPaintable *paintable)
 {
   SitGstPaintable *self = SIT_GST_PAINTABLE (paintable);
 
   if (self->image)
-    return GDK_PAINTABLE (g_object_ref (self->image));
+    return SIT_PAINTABLE (g_object_ref (self->image));
 
-  return gdk_paintable_new_empty (0, 0);
+  return sit_paintable_new_empty (0, 0);
 }
 
 static int
-sit_gst_paintable_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_gst_paintable_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitGstPaintable *self = SIT_GST_PAINTABLE (paintable);
 
@@ -164,7 +161,7 @@ sit_gst_paintable_paintable_get_intrinsic_width (GdkPaintable *paintable)
 }
 
 static int
-sit_gst_paintable_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_gst_paintable_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitGstPaintable *self = SIT_GST_PAINTABLE (paintable);
 
@@ -180,7 +177,7 @@ sit_gst_paintable_paintable_get_intrinsic_height (GdkPaintable *paintable)
 }
 
 static double
-sit_gst_paintable_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+sit_gst_paintable_paintable_get_intrinsic_aspect_ratio (SitPaintable *paintable)
 {
   SitGstPaintable *self = SIT_GST_PAINTABLE (paintable);
 
@@ -196,7 +193,7 @@ sit_gst_paintable_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
 };
 
 static void
-sit_gst_paintable_paintable_init (GdkPaintableInterface *iface)
+sit_gst_paintable_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_gst_paintable_paintable_snapshot;
   iface->get_current_image = sit_gst_paintable_paintable_get_current_image;
@@ -212,24 +209,24 @@ sit_gst_paintable_video_renderer_create_video_sink (GstPlayVideoRenderer *render
   SitGstPaintable *self = SIT_GST_PAINTABLE (renderer);
   GstElement *sink;
   gboolean uses_gl;
-  GdkDisplay *display;
-  GdkGLContext *context;
+  SitDisplay *display;
+  SitGLContext *context;
   GError *error = NULL;
 
   if (self->surface)
-    display = gdk_surface_get_display (self->surface);
+    display = sit_surface_get_display (self->surface);
   else
-    display = gdk_display_get_default ();
+    display = sit_display_get_default ();
 
-  context = gdk_display_create_gl_context (display, &error);
+  context = sit_display_create_gl_context (display, &error);
   if (context == NULL)
     {
-      GST_INFO ("failed to create GDK GL context: %s", error->message);
+      GST_INFO ("failed to create SIT GL context: %s", error->message);
       g_error_free (error);
     }
-  else if (!gdk_gl_context_realize (context, &error))
+  else if (!sit_gl_context_realize (context, &error))
     {
-      GST_INFO ("failed to realize GDK GL context: %s", error->message);
+      GST_INFO ("failed to realize SIT GL context: %s", error->message);
       g_clear_object (&context);
       g_error_free (error);
     }
@@ -242,40 +239,6 @@ sit_gst_paintable_video_renderer_create_video_sink (GstPlayVideoRenderer *render
 
   g_object_get (SIT_GST_SINK (sink), "uses-gl", &uses_gl, NULL);
 
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    {
-      GstElement *bin, *convert, *upload;
-      GstPad *pad, *ghostpad;
-      gboolean res = TRUE;
-
-      convert = gst_element_factory_make ("d3d12convert", NULL);
-      if (convert)
-      {
-        bin = gst_bin_new ("d3d12sinkbin");
-        res &= gst_bin_add (GST_BIN (bin), convert);
-        res &= gst_bin_add (GST_BIN (bin), sink);
-        res &= gst_element_link_pads (convert, "src", sink, "sink");
-        upload = gst_element_factory_make ("d3d12upload", NULL);
-        if (upload)
-          {
-            res &= gst_bin_add (GST_BIN (bin), upload);
-            res &= gst_element_link_pads (upload, "src", convert, "sink");
-            pad = gst_element_get_static_pad (upload, "sink");
-          }
-        else
-          {
-            pad = gst_element_get_static_pad (convert, "sink");
-          }
-        ghostpad = gst_ghost_pad_new ("sink", pad);
-        gst_element_add_pad (bin, ghostpad);
-        gst_object_unref (pad);
-        g_assert (res);
-        sink = bin;
-      }
-    }
-  else
-#endif
   if (uses_gl)
     {
       GstElement *glsinkbin;
@@ -314,7 +277,7 @@ sit_gst_paintable_video_renderer_init (GstPlayVideoRendererInterface *iface)
 }
 
 G_DEFINE_TYPE_WITH_CODE (SitGstPaintable, sit_gst_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 sit_gst_paintable_paintable_init)
                          G_IMPLEMENT_INTERFACE (GST_TYPE_PLAY_VIDEO_RENDERER,
                                                 sit_gst_paintable_video_renderer_init));
@@ -342,7 +305,7 @@ sit_gst_paintable_init (SitGstPaintable *self)
 {
 }
 
-GdkPaintable *
+SitPaintable *
 sit_gst_paintable_new (void)
 {
   return g_object_new (SIT_TYPE_GST_PAINTABLE, NULL);
@@ -350,7 +313,7 @@ sit_gst_paintable_new (void)
 
 void
 sit_gst_paintable_realize (SitGstPaintable *self,
-                           GdkSurface      *surface)
+                           SitSurface      *surface)
 {
   if (self->surface)
     return;
@@ -360,7 +323,7 @@ sit_gst_paintable_realize (SitGstPaintable *self,
 
 void
 sit_gst_paintable_unrealize (SitGstPaintable *self,
-                             GdkSurface      *surface)
+                             SitSurface      *surface)
 {
   /* XXX: We could be smarter here and:
    * - track how often we were realized with that surface
@@ -373,7 +336,7 @@ sit_gst_paintable_unrealize (SitGstPaintable *self,
 
 static void
 sit_gst_paintable_set_paintable (SitGstPaintable       *self,
-                                 GdkPaintable          *paintable,
+                                 SitPaintable          *paintable,
                                  double                 pixel_aspect_ratio,
                                  const graphene_rect_t *viewport,
                                  int                    orientation)
@@ -385,12 +348,12 @@ sit_gst_paintable_set_paintable (SitGstPaintable       *self,
 
   if (self->image == NULL ||
       is_orientation_rotated (self->orientation) != is_orientation_rotated (orientation) ||
-      gdk_paintable_get_intrinsic_height (self->image) != gdk_paintable_get_intrinsic_height (paintable) ||
-      !G_APPROX_VALUE (self->pixel_aspect_ratio * gdk_paintable_get_intrinsic_width (self->image),
-                       pixel_aspect_ratio * gdk_paintable_get_intrinsic_width (paintable),
+      sit_paintable_get_intrinsic_height (self->image) != sit_paintable_get_intrinsic_height (paintable) ||
+      !G_APPROX_VALUE (self->pixel_aspect_ratio * sit_paintable_get_intrinsic_width (self->image),
+                       pixel_aspect_ratio * sit_paintable_get_intrinsic_width (paintable),
                        FLT_EPSILON) ||
-      !G_APPROX_VALUE (gdk_paintable_get_intrinsic_aspect_ratio (self->image),
-                       gdk_paintable_get_intrinsic_aspect_ratio (paintable),
+      !G_APPROX_VALUE (sit_paintable_get_intrinsic_aspect_ratio (self->image),
+                       sit_paintable_get_intrinsic_aspect_ratio (paintable),
                        FLT_EPSILON) ||
       !graphene_rect_equal (viewport, &self->viewport))
     size_changed = TRUE;
@@ -403,16 +366,16 @@ sit_gst_paintable_set_paintable (SitGstPaintable       *self,
   self->orientation = orientation;
 
   if (size_changed)
-    gdk_paintable_invalidate_size (GDK_PAINTABLE (self));
+    sit_paintable_invalidate_size (SIT_PAINTABLE (self));
 
-  gdk_paintable_invalidate_contents (GDK_PAINTABLE (self));
+  sit_paintable_invalidate_contents (SIT_PAINTABLE (self));
 }
 
 typedef struct _SetTextureInvocation SetTextureInvocation;
 
 struct _SetTextureInvocation {
   SitGstPaintable *paintable;
-  GdkTexture      *texture;
+  SitTexture      *texture;
   double           pixel_aspect_ratio;
   graphene_rect_t  viewport;
   int              orientation;
@@ -433,7 +396,7 @@ sit_gst_paintable_set_texture_invoke (gpointer data)
   SetTextureInvocation *invoke = data;
 
   sit_gst_paintable_set_paintable (invoke->paintable,
-                                   GDK_PAINTABLE (invoke->texture),
+                                   SIT_PAINTABLE (invoke->texture),
                                    invoke->pixel_aspect_ratio,
                                    &invoke->viewport,
                                    invoke->orientation);
@@ -443,7 +406,7 @@ sit_gst_paintable_set_texture_invoke (gpointer data)
 
 void
 sit_gst_paintable_queue_set_texture (SitGstPaintable       *self,
-                                     GdkTexture            *texture,
+                                     SitTexture            *texture,
                                      double                 pixel_aspect_ratio,
                                      const graphene_rect_t *viewport,
                                      int                    orientation)

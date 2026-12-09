@@ -1,0 +1,83 @@
+package sit.glib
+
+import std.collections
+
+test "native text keeps every byte before the terminator" {
+    const native = NewCText("héllo, wörld")
+    expect(TextFromPointer(native.Pointer()) == "héllo, wörld")
+}
+
+test "an empty native text gives an empty string" {
+    const native = NewCText("")
+    expect(TextFromPointer(native.Pointer()) == "")
+}
+
+test "a null pointer gives an empty string" {
+    // SAFETY: a null pointer is a valid argument and is never read.
+    unsafe {
+        expect(TextFromPointer(null<*const u8>()) == "")
+    }
+}
+
+test "a native text list keeps every value and ends with null" {
+    const values = ["one", "", "tré"]
+    const native = NewCTextList(values)
+    // SAFETY: the vector holds three texts and a null end while alive.
+    unsafe {
+        const slots = native.Pointer()
+        expect(TextFromPointer(*(slots + 0)) == "one")
+        expect(TextFromPointer(*(slots + 1)) == "")
+        expect(TextFromPointer(*(slots + 2)) == "tré")
+        expect(isNull(*(slots + 3)))
+    }
+}
+
+test "an empty native text list is only the null end" {
+    const native = NewCTextList([])
+    // SAFETY: the vector holds only its null end while alive.
+    unsafe {
+        expect(isNull(*native.Pointer()))
+    }
+}
+
+extern c fn testStrdupv(values **u8) **u8 as g_strdupv
+
+fn nextText(&values collections.List<String>) String {
+    match values.PopFront() {
+        Some(value): value
+        None: "missing"
+    }
+}
+
+test "a native text vector is copied into a list" {
+    const native = NewCTextList(["one", "", "tré"])
+    // SAFETY: the vector stays alive and owned by native during the copy.
+    unsafe {
+        var values = TextListFromPointer(
+            pointerCast<**const u8>(native.Pointer())
+        )
+        expect(values.Len() == 3)
+        expect(nextText(&values) == "one")
+        expect(nextText(&values) == "")
+        expect(nextText(&values) == "tré")
+    }
+}
+
+test "a transferred native text vector is copied and released" {
+    const native = NewCTextList(["left", "right"])
+    // SAFETY: g_strdupv gives an owned copy that TextListFromFull frees.
+    unsafe {
+        var values = TextListFromFull(testStrdupv(native.Pointer()))
+        expect(values.Len() == 2)
+        expect(nextText(&values) == "left")
+        expect(nextText(&values) == "right")
+    }
+}
+
+test "a null native text vector gives an empty list" {
+    // SAFETY: a null pointer is a valid argument and is never read.
+    unsafe {
+        expect(TextListFromPointer(null<**const u8>()).Len() == 0)
+        expect(TextListFromFull(null<**u8>()).Len() == 0)
+    }
+}

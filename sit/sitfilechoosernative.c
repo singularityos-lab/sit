@@ -61,7 +61,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * [class@Sit.NativeDialog] functions.
  *
  * Note that unlike `SitFileChooserDialog`, `SitFileChooserNative` objects
- * are not toplevel widgets, and GTK does not keep them alive. It is your
+ * are not toplevel widgets, and SIT does not keep them alive. It is your
  * responsibility to keep a reference until you are done with the
  * object.
 
@@ -178,7 +178,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * When the `org.freedesktop.portal.FileChooser` portal is available on
  * the session bus, it is used to bring up an out-of-process file chooser.
  * Depending on the kind of session the application is running in, this may
- * or may not be a GTK file chooser.
+ * or may not be a SIT file chooser.
  *
  * ## macOS details
  *
@@ -712,20 +712,8 @@ sit_file_chooser_native_show (SitNativeDialog *native)
 
   self->mode = MODE_FALLBACK;
 
-#ifdef GDK_WINDOWING_WIN32
-  if (sit_file_chooser_native_win32_show (self))
-    self->mode = MODE_WIN32;
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-  if (sit_file_chooser_native_quartz_show (self))
-    self->mode = MODE_QUARTZ;
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-  if (sit_file_chooser_native_android_show (self))
-    self->mode = MODE_ANDROID;
-#endif
 
   if (self->mode == MODE_FALLBACK &&
       sit_file_chooser_native_portal_show (self))
@@ -746,19 +734,10 @@ sit_file_chooser_native_hide (SitNativeDialog *native)
       hide_dialog (self);
       break;
     case MODE_WIN32:
-#ifdef GDK_WINDOWING_WIN32
-      sit_file_chooser_native_win32_hide (self);
-#endif
       break;
     case MODE_QUARTZ:
-#ifdef GDK_WINDOWING_MACOS
-      sit_file_chooser_native_quartz_hide (self);
-#endif
       break;
     case MODE_ANDROID:
-#ifdef GDK_WINDOWING_ANDROID
-      sit_file_chooser_native_android_hide (self);
-#endif
       break;
     case MODE_PORTAL:
       sit_file_chooser_native_portal_hide (self);

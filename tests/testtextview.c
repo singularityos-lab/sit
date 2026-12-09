@@ -147,22 +147,22 @@ static void
 snapshot_background (SitWidget   *widget,
                      SitSnapshot *snapshot)
 {
-  GdkRectangle visible_rect;
+  SitRectangle visible_rect;
 
   sit_text_view_get_visible_rect (SIT_TEXT_VIEW (widget), &visible_rect);
 
   sit_snapshot_append_color (snapshot,
-                             &(GdkRGBA) { CHECK_DARK, CHECK_DARK, CHECK_DARK, 1.0 },
+                             &(SitRGBA) { CHECK_DARK, CHECK_DARK, CHECK_DARK, 1.0 },
                              &GRAPHENE_RECT_INIT(visible_rect.x, visible_rect.y, visible_rect.width, visible_rect.height));
 
   sit_snapshot_push_repeat (snapshot,
                             &GRAPHENE_RECT_INIT(visible_rect.x, visible_rect.y, visible_rect.width, visible_rect.height),
                             &GRAPHENE_RECT_INIT(visible_rect.x, visible_rect.y, CHECK_SIZE * 2, CHECK_SIZE * 2));
   sit_snapshot_append_color (snapshot,
-                             &(GdkRGBA) { CHECK_LIGHT, CHECK_LIGHT, CHECK_LIGHT, 1.0 },
+                             &(SitRGBA) { CHECK_LIGHT, CHECK_LIGHT, CHECK_LIGHT, 1.0 },
                              &GRAPHENE_RECT_INIT(visible_rect.x, visible_rect.y, CHECK_SIZE, CHECK_SIZE));
   sit_snapshot_append_color (snapshot,
-                             &(GdkRGBA) { CHECK_LIGHT, CHECK_LIGHT, CHECK_LIGHT, 1.0 },
+                             &(SitRGBA) { CHECK_LIGHT, CHECK_LIGHT, CHECK_LIGHT, 1.0 },
                              &GRAPHENE_RECT_INIT(visible_rect.x + CHECK_SIZE, visible_rect.y + CHECK_SIZE, CHECK_SIZE, CHECK_SIZE));
   sit_snapshot_pop (snapshot);
 }

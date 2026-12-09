@@ -35,7 +35,7 @@ static SitCssImage *
 sit_css_image_url_load_image (SitCssImageUrl  *url,
                               GError         **error)
 {
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *local_error = NULL;
 
   if (url->loaded_image)
@@ -47,7 +47,7 @@ sit_css_image_url_load_image (SitCssImageUrl  *url,
       return url->loaded_image;
     }
 
-  texture = gdk_texture_new_from_file (url->file, &local_error);
+  texture = sit_texture_new_from_file (url->file, &local_error);
 
   if (texture == NULL)
     {
@@ -67,7 +67,7 @@ sit_css_image_url_load_image (SitCssImageUrl  *url,
     }
   else
     {
-      url->loaded_image = sit_css_image_paintable_new (GDK_PAINTABLE (texture), GDK_PAINTABLE (texture));
+      url->loaded_image = sit_css_image_paintable_new (SIT_PAINTABLE (texture), SIT_PAINTABLE (texture));
       g_object_unref (texture);
     }
 
@@ -194,13 +194,13 @@ sit_css_image_url_parse (SitCssImage  *image,
       bytes = sit_css_data_url_parse (url, NULL, &error);
       if (bytes)
         {
-          GdkTexture *texture;
+          SitTexture *texture;
 
-          texture = gdk_texture_new_from_bytes (bytes, &error);
+          texture = sit_texture_new_from_bytes (bytes, &error);
           g_bytes_unref (bytes);
           if (texture)
             {
-              GdkPaintable *paintable = GDK_PAINTABLE (texture);
+              SitPaintable *paintable = SIT_PAINTABLE (texture);
               self->loaded_image = sit_css_image_paintable_new (paintable, paintable);
             }
           else

@@ -103,64 +103,64 @@ struct _SitFontChooserIface
   PangoFontMap *    (* get_font_map)            (SitFontChooser   *fontchooser);
 
   /*< private >*/
-  /* Padding; remove in GTK-next */
+  /* Padding; remove in SIT-next */
   gpointer padding[10];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_font_chooser_get_type                 (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 PangoFontFamily *sit_font_chooser_get_font_family          (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 PangoFontFace   *sit_font_chooser_get_font_face            (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 int              sit_font_chooser_get_font_size            (SitFontChooser   *fontchooser);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 PangoFontDescription *
                  sit_font_chooser_get_font_desc            (SitFontChooser             *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_font_desc            (SitFontChooser             *fontchooser,
                                                             const PangoFontDescription *font_desc);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *           sit_font_chooser_get_font                 (SitFontChooser   *fontchooser);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_font                 (SitFontChooser   *fontchooser,
                                                             const char       *fontname);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *           sit_font_chooser_get_preview_text         (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_preview_text         (SitFontChooser   *fontchooser,
                                                             const char       *text);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 gboolean         sit_font_chooser_get_show_preview_entry   (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_show_preview_entry   (SitFontChooser   *fontchooser,
                                                             gboolean          show_preview_entry);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_filter_func          (SitFontChooser   *fontchooser,
                                                             SitFontFilterFunc filter,
                                                             gpointer          user_data,
                                                             GDestroyNotify    destroy);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_font_map             (SitFontChooser   *fontchooser,
                                                             PangoFontMap     *fontmap);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 PangoFontMap *   sit_font_chooser_get_font_map             (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_level                (SitFontChooser   *fontchooser,
                                                             SitFontChooserLevel level);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitFontChooserLevel
                  sit_font_chooser_get_level                (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *           sit_font_chooser_get_font_features        (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *           sit_font_chooser_get_language             (SitFontChooser   *fontchooser);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void             sit_font_chooser_set_language             (SitFontChooser   *fontchooser,
                                                             const char       *language);
 

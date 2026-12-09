@@ -28,16 +28,6 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#ifdef G_OS_WIN32
-#ifndef S_ISDIR
-#define S_ISDIR(mode) ((mode)&_S_IFDIR)
-#endif
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <shellapi.h>
-#include "win32/gdkwin32.h"
-#include "win32/gdkprivate-win32.h"
-#endif /* G_OS_WIN32 */
 
 #include "siticonthemeprivate.h"
 #include "sitcsspalettevalueprivate.h"
@@ -48,22 +38,22 @@
 #include "sitmain.h"
 #include "sitprivate.h"
 #include "sitsettingsprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "sitstyleproviderprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "sitwidgetprivate.h"
-#include "gdktextureutilsprivate.h"
-#include "gdk/gdktextureprivate.h"
-#include "gdk/gdkprofilerprivate.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sittextureutilsprivate.h"
+#include "sit/display/sittextureprivate.h"
+#include "sit/display/sitprofilerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
-#define GDK_ARRAY_ELEMENT_TYPE char *
-#define GDK_ARRAY_NULL_TERMINATED 1
-#define GDK_ARRAY_FREE_FUNC g_free
-#define GDK_ARRAY_TYPE_NAME SitStrvBuilder
-#define GDK_ARRAY_NAME sit_strv_builder
-#define GDK_ARRAY_PREALLOC 16
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_ELEMENT_TYPE char *
+#define SIT_ARRAY_NULL_TERMINATED 1
+#define SIT_ARRAY_FREE_FUNC g_free
+#define SIT_ARRAY_TYPE_NAME SitStrvBuilder
+#define SIT_ARRAY_NAME sit_strv_builder
+#define SIT_ARRAY_PREALLOC 16
+#include "sit/display/sitarrayimpl.c"
 
 /**
  * SitIconTheme:
@@ -88,7 +78,7 @@
  * ```c
  * SitIconTheme *icon_theme;
  * SitIconPaintable *icon;
- * GdkPaintable *paintable;
+ * SitPaintable *paintable;
  *
  * icon_theme = sit_icon_theme_get_for_display (sit_widget_get_display (my_widget));
  * icon = sit_icon_theme_lookup_icon (icon_theme,
@@ -96,7 +86,7 @@
  *                                    48, // icon size
  *                                    1,  // scale
  *                                    0,  // flags);
- * paintable = GDK_PAINTABLE (icon);
+ * paintable = SIT_PAINTABLE (icon);
  * // Use the paintable
  * g_object_unref (icon);
  * ```
@@ -243,7 +233,7 @@ sit_string_set_add (SitStringSet *set,
  *
  * SitIconTheme is partially threadsafe, construction and setup can
  * only be done on the main thread (and this is not really fixable
- * since it uses other things like GdkDisplay and GSettings and
+ * since it uses other things like SitDisplay and GSettings and
  * signals on those. However, once the icon theme is set up on the
  * main thread we can pass it to a thread and do basic lookups on
  * it. This will cause any parallel calls on the main thread (or any
@@ -348,8 +338,8 @@ struct _SitIconTheme
   GList *themes;
   GHashTable *unthemed_icons;
 
-  /* GdkDisplay for the icon theme (may be NULL) */
-  GdkDisplay *display;
+  /* SitDisplay for the icon theme (may be NULL) */
+  SitDisplay *display;
   SitSettings *display_settings;
 
   gboolean dark;
@@ -447,7 +437,7 @@ static inline IconCacheFlag
                          suffix_from_name                 (const char       *name);
 static void              sit_icon_theme_unset_display     (SitIconTheme     *self);
 static void              sit_icon_theme_set_display       (SitIconTheme     *self,
-                                                           GdkDisplay       *display);
+                                                           SitDisplay       *display);
 static void              update_current_theme__mainthread (SitIconTheme     *self);
 static gboolean          ensure_valid_themes              (SitIconTheme     *self);
 
@@ -828,7 +818,7 @@ sit_icon_theme_load_in_thread (SitIconTheme *self)
 
 /**
  * sit_icon_theme_get_for_display:
- * @display: a `GdkDisplay`
+ * @display: a `SitDisplay`
  *
  * Gets the icon theme object associated with @display.
  *
@@ -844,18 +834,18 @@ sit_icon_theme_load_in_thread (SitIconTheme *self)
  *   and can be used as long as the display is open. Do not ref or unref it.
  */
 SitIconTheme *
-sit_icon_theme_get_for_display (GdkDisplay *display)
+sit_icon_theme_get_for_display (SitDisplay *display)
 {
   SitIconTheme *self;
 
-  g_return_val_if_fail (GDK_IS_DISPLAY (display), NULL);
+  g_return_val_if_fail (SIT_IS_DISPLAY (display), NULL);
 
-  self = g_object_get_data (G_OBJECT (display), "gtk-icon-theme");
+  self = g_object_get_data (G_OBJECT (display), "sit-icon-theme");
   if (!self)
     {
       self = sit_icon_theme_new ();
       self->is_display_singleton = TRUE;
-      g_object_set_data (G_OBJECT (display), I_("gtk-icon-theme"), self);
+      g_object_set_data (G_OBJECT (display), I_("sit-icon-theme"), self);
 
       /* Call this after setting the user-data, because it recurses into sit_icon_theme_get_for_display via the thememing machinery */
       sit_icon_theme_set_display (self, display);
@@ -963,7 +953,7 @@ sit_icon_theme_class_init (SitIconThemeClass *klass)
    * Emitted when the icon theme changes.
    *
    * This can happen because current icon theme is switched or
-   * because GTK detects that a change has occurred in the
+   * because SIT detects that a change has occurred in the
    * contents of the current icon theme.
    */
   signal_changed = g_signal_new (I_("changed"),
@@ -981,7 +971,7 @@ sit_icon_theme_class_init (SitIconThemeClass *klass)
    */
   props[PROP_DISPLAY] =
       g_param_spec_object ("display", NULL, NULL,
-                           GDK_TYPE_DISPLAY,
+                           SIT_TYPE_DISPLAY,
                            G_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -999,7 +989,7 @@ sit_icon_theme_class_init (SitIconThemeClass *klass)
    *
    * The search path for this icon theme.
    *
-   * When looking for icons, GTK will search for a subdirectory of
+   * When looking for icons, SIT will search for a subdirectory of
    * one or more of the directories in the search path with the same
    * name as the icon theme containing an index.theme file. (Themes
    * from multiple of the path elements are combined to allow themes
@@ -1033,7 +1023,7 @@ sit_icon_theme_class_init (SitIconThemeClass *klass)
    * The name of the icon theme that is being used.
    *
    * Unless set to a different value, this will be the value of
-   * the `SitSettings:gtk-icon-theme-name` property of the `SitSettings`
+   * the `SitSettings:sit-icon-theme-name` property of the `SitSettings`
    * object associated to the display of the icontheme object. 
    */
   props[PROP_THEME_NAME] =
@@ -1050,7 +1040,7 @@ sit_icon_theme_class_init (SitIconThemeClass *klass)
  * for the display, drop the reference
  */
 static void
-display_closed__mainthread_unlocked (GdkDisplay      *display,
+display_closed__mainthread_unlocked (SitDisplay      *display,
                                      gboolean         is_error,
                                      SitIconThemeRef *ref)
 {
@@ -1063,7 +1053,7 @@ display_closed__mainthread_unlocked (GdkDisplay      *display,
       was_display_singleton = self->is_display_singleton;
       if (was_display_singleton)
         {
-          g_object_set_data (G_OBJECT (display), I_("gtk-icon-theme"), NULL);
+          g_object_set_data (G_OBJECT (display), I_("sit-icon-theme"), NULL);
           self->is_display_singleton = FALSE;
         }
 
@@ -1090,10 +1080,10 @@ update_current_theme__mainthread (SitIconTheme *self)
       gboolean dark = FALSE;
       char *accent = NULL;
       guint32 rgb = 0xffffffffu;
-      GdkRGBA color;
+      SitRGBA color;
 
-      g_object_get (settings, "gtk-icon-dark", &dark, "gtk-icon-accent", &accent, NULL);
-      if (accent && accent[0] && gdk_rgba_parse (&color, accent))
+      g_object_get (settings, "sit-icon-dark", &dark, "sit-icon-accent", &accent, NULL);
+      if (accent && accent[0] && sit_rgba_parse (&color, accent))
         rgb = ((guint32) (color.red * 255 + 0.5) << 16) |
               ((guint32) (color.green * 255 + 0.5) << 8) |
               (guint32) (color.blue * 255 + 0.5);
@@ -1117,7 +1107,7 @@ update_current_theme__mainthread (SitIconTheme *self)
       if (self->display)
         {
           SitSettings *settings = sit_settings_get_for_display (self->display);
-          g_object_get (settings, "gtk-icon-theme-name", &theme, NULL);
+          g_object_get (settings, "sit-icon-theme-name", &theme, NULL);
         }
 
       if (theme_changed (self->current_theme, theme))
@@ -1176,10 +1166,10 @@ sit_icon_theme_unset_display (SitIconTheme *self)
 
 void
 sit_icon_theme_set_display (SitIconTheme *self,
-                            GdkDisplay   *display)
+                            SitDisplay   *display)
 {
   g_return_if_fail (SIT_ICON_THEME (self));
-  g_return_if_fail (display == NULL || GDK_IS_DISPLAY (display));
+  g_return_if_fail (display == NULL || SIT_IS_DISPLAY (display));
 
   sit_icon_theme_lock (self);
 
@@ -1197,17 +1187,17 @@ sit_icon_theme_set_display (SitIconTheme *self,
                              sit_icon_theme_ref_ref (self->ref),
                              (GClosureNotify)sit_icon_theme_ref_unref,
                              0);
-      g_signal_connect_data (self->display_settings, "notify::gtk-icon-theme-name",
+      g_signal_connect_data (self->display_settings, "notify::sit-icon-theme-name",
                              G_CALLBACK (theme_changed__mainthread_unlocked),
                              sit_icon_theme_ref_ref (self->ref),
                              (GClosureNotify)sit_icon_theme_ref_unref,
                              0);
-      g_signal_connect_data (self->display_settings, "notify::gtk-icon-dark",
+      g_signal_connect_data (self->display_settings, "notify::sit-icon-dark",
                              G_CALLBACK (theme_changed__mainthread_unlocked),
                              sit_icon_theme_ref_ref (self->ref),
                              (GClosureNotify)sit_icon_theme_ref_unref,
                              0);
-      g_signal_connect_data (self->display_settings, "notify::gtk-icon-accent",
+      g_signal_connect_data (self->display_settings, "notify::sit-icon-accent",
                              G_CALLBACK (theme_changed__mainthread_unlocked),
                              sit_icon_theme_ref_ref (self->ref),
                              (GClosureNotify)sit_icon_theme_ref_unref,
@@ -1269,7 +1259,7 @@ sit_icon_theme_init (SitIconTheme *self)
   self->search_path[i] = NULL;
 
   self->resource_path = g_new (char *, 2);
-  self->resource_path[0] = g_strdup ("/org/gtk/libgtk/icons/");
+  self->resource_path[0] = g_strdup ("/org/sinty/sit/icons/");
   self->resource_path[1] = NULL;
 
   self->themes_valid = FALSE;
@@ -1282,7 +1272,7 @@ theme_changed_idle__mainthread_unlocked (gpointer user_data)
 {
   SitIconThemeRef *ref = (SitIconThemeRef *)user_data;
   SitIconTheme *self;
-  GdkDisplay *display = NULL;
+  SitDisplay *display = NULL;
 
   self = sit_icon_theme_ref_aquire (ref);
   if (self)
@@ -1324,7 +1314,7 @@ queue_theme_changed (SitIconTheme *self)
                                                   theme_changed_idle__mainthread_unlocked,
                                                   sit_icon_theme_ref_ref (self->ref),
                                                   (GDestroyNotify)sit_icon_theme_ref_unref);
-      gdk_source_set_static_name_by_id (self->theme_changed_idle, "[gtk] theme_changed_idle");
+      sit_source_set_static_name_by_id (self->theme_changed_idle, "[sit] theme_changed_idle");
     }
 }
 
@@ -1422,7 +1412,7 @@ sit_icon_theme_finalize (GObject *object)
  *
  * Sets the search path for the icon theme object.
  *
- * When looking for an icon theme, GTK will search for a subdirectory
+ * When looking for an icon theme, SIT will search for a subdirectory
  * of one or more of the directories in @path with the same name
  * as the icon theme containing an index.theme file. (Themes from
  * multiple of the path elements are combined to allow themes to be
@@ -1685,7 +1675,7 @@ sit_icon_theme_get_theme_name (SitIconTheme *self)
       if (self->display)
         {
           SitSettings *settings = sit_settings_get_for_display (self->display);
-          g_object_get (settings, "gtk-icon-theme-name", &theme_name, NULL);
+          g_object_get (settings, "sit-icon-theme-name", &theme_name, NULL);
         }
       else
         theme_name = NULL;
@@ -1759,7 +1749,7 @@ insert_theme (SitIconTheme *self,
     {
       if (strcmp (theme_name, FALLBACK_ICON_THEME) == 0)
         {
-          const char *resource_path = "/org/gtk/libgtk/icons/hicolor.index.theme";
+          const char *resource_path = "/org/sinty/sit/icons/hicolor.index.theme";
           GBytes *index;
 
           index = g_resources_lookup_data (resource_path,
@@ -1997,7 +1987,7 @@ load_themes (SitIconTheme *self)
           g_string_append (s, theme->name);
           g_string_append_c (s, ' ');
         }
-      gdk_debug_message ("%s", s->str);
+      sit_debug_message ("%s", s->str);
       g_string_free (s, TRUE);
 
 #if 0
@@ -2029,11 +2019,11 @@ ensure_valid_themes (SitIconTheme *self)
     {
       gint64 before G_GNUC_UNUSED;
 
-      before = GDK_PROFILER_CURRENT_TIME;
+      before = SIT_PROFILER_CURRENT_TIME;
 
       load_themes (self);
 
-      gdk_profiler_end_mark (before, "Icon theme load", self->current_theme);
+      sit_profiler_end_mark (before, "Icon theme load", self->current_theme);
 
       if (was_valid)
         queue_theme_changed (self);
@@ -2081,7 +2071,7 @@ real_choose_icon (SitIconTheme      *self,
   if (SIT_DISPLAY_DEBUG_CHECK (self->display, ICONTHEME))
     {
       for (i = 0; icon_names[i]; i++)
-        gdk_debug_message ("\tlookup name: %s", icon_names[i]);
+        sit_debug_message ("\tlookup name: %s", icon_names[i]);
     }
 
   icon = icon_cache_lookup (self, &key);
@@ -2156,37 +2146,6 @@ real_choose_icon (SitIconTheme      *self,
         }
     }
 
-#ifdef G_OS_WIN32
-  /* Still not found an icon, check if reference to a Win32 resource */
-  {
-      char **resources;
-      HICON hIcon = NULL;
-
-      resources = g_strsplit (icon_names[0], ",", 0);
-      if (resources[0])
-        {
-          wchar_t *wfile = g_utf8_to_utf16 (resources[0], -1, NULL, NULL, NULL);
-          ExtractIconExW (wfile, resources[1] ? atoi (resources[1]) : 0, &hIcon, NULL, 1);
-          g_free (wfile);
-        }
-
-      if (hIcon)
-        {
-          GdkPixbuf *win32_icon;
-          GdkTexture *texture;
-          win32_icon = gdk_win32_icon_to_pixbuf_libgtk_only (hIcon, NULL, NULL);
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-          texture = gdk_texture_new_for_pixbuf (win32_icon);
-G_GNUC_END_IGNORE_DEPRECATIONS
-          icon = sit_icon_paintable_new_for_texture (texture, size, scale);
-          g_object_unref (texture);
-          g_object_unref (win32_icon);
-          DestroyIcon (hIcon);
-          goto out;
-        }
-      g_strfreev (resources);
-    }
-#endif
 
 
   /* Fall back to missing icon */
@@ -2195,7 +2154,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
       if (SIT_DEBUG_CHECK (ICONFALLBACK))
         {
           char *s = g_strjoinv (", ", (char **)icon_names);
-          gdk_debug_message ("No icon found in %s (or fallbacks) for: %s", self->current_theme, s);
+          sit_debug_message ("No icon found in %s (or fallbacks) for: %s", self->current_theme, s);
           g_free (s);
         }
       
@@ -2376,7 +2335,7 @@ load_icon_thread (GTask        *task,
  * Looks up a named icon for a desired size and window scale,
  * returning a `SitIconPaintable`.
  *
- * The icon can then be rendered by using it as a `GdkPaintable`,
+ * The icon can then be rendered by using it as a `SitPaintable`,
  * or you can get information such as the filename and size.
  *
  * If the available @icon_name is not available and @fallbacks are
@@ -2474,7 +2433,7 @@ sit_icon_theme_lookup_icon (SitIconTheme       *self,
 GQuark
 sit_icon_theme_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-icon-theme-error-quark");
+  return g_quark_from_static_string ("sit-icon-theme-error-quark");
 }
 
 /**
@@ -3347,7 +3306,7 @@ theme_subdir_load (SitIconTheme *self,
  *
  * Looks up a icon for a desired size and window scale.
  *
- * The icon can then be rendered by using it as a `GdkPaintable`,
+ * The icon can then be rendered by using it as a `SitPaintable`,
  * or you can get information such as the filename and size.
  *
  * Returns: (transfer full): a `SitIconPaintable` containing
@@ -3373,17 +3332,9 @@ sit_icon_theme_lookup_by_gicon (SitIconTheme       *self,
     gicon = g_emblemed_icon_get_icon (G_EMBLEMED_ICON (gicon));
   g_assert (gicon); /* shut up gcc -Wnull-dereference */
 
-  if (GDK_IS_TEXTURE (gicon))
+  if (SIT_IS_TEXTURE (gicon))
     {
-      paintable = sit_icon_paintable_new_for_texture (GDK_TEXTURE (gicon), size, scale);
-    }
-  else if (GDK_IS_PIXBUF (gicon))
-    {
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      GdkTexture *texture = gdk_texture_new_for_pixbuf (GDK_PIXBUF (gicon));
-      paintable = sit_icon_paintable_new_for_texture (texture, size, scale);
-      g_object_unref (texture);
-G_GNUC_END_IGNORE_DEPRECATIONS
+      paintable = sit_icon_paintable_new_for_texture (SIT_TEXTURE (gicon), size, scale);
     }
   else if (G_IS_FILE_ICON (gicon))
     {
@@ -3421,7 +3372,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
  *
  * Returns: (nullable) (transfer none): the display of @icon_theme
  */
-GdkDisplay *
+SitDisplay *
 sit_icon_theme_get_display (SitIconTheme *self)
 {
   g_return_val_if_fail (SIT_IS_ICON_THEME (self), NULL);

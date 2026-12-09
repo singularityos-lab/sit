@@ -2,7 +2,7 @@
 
 #include "sitsearchenginesitprivate.h"
 #include "sitquery.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 #include <string.h>
 

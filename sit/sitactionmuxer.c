@@ -23,7 +23,7 @@
 
 #include "sitactionobservableprivate.h"
 #include "sitactionobserverprivate.h"
-#include "sitbitmaskprivate.h"
+#include "sit/render/sitbitmaskprivate.h"
 #include "sitmarshalers.h"
 #include "sitwidgetprivate.h"
 #include "gsettings-mapping.h"
@@ -45,13 +45,13 @@ sit_accel_clear (SitAccel *accel)
   g_free (accel->accel);
 }
 
-#define GDK_ARRAY_NAME sit_accels
-#define GDK_ARRAY_TYPE_NAME SitAccels
-#define GDK_ARRAY_ELEMENT_TYPE SitAccel
-#define GDK_ARRAY_FREE_FUNC sit_accel_clear
-#define GDK_ARRAY_BY_VALUE 1
-#define GDK_ARRAY_PREALLOC 2
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_accels
+#define SIT_ARRAY_TYPE_NAME SitAccels
+#define SIT_ARRAY_ELEMENT_TYPE SitAccel
+#define SIT_ARRAY_FREE_FUNC sit_accel_clear
+#define SIT_ARRAY_BY_VALUE 1
+#define SIT_ARRAY_PREALLOC 2
+#include "sit/display/sitarrayimpl.c"
 
 static guint
 sit_accels_find (SitAccels  *accels,

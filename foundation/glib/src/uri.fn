@@ -1,0 +1,117 @@
+package sit.glib
+
+extern c fn nativeUriParse(
+    value *const u8,
+    flags u32,
+    error **void
+) *void as g_uri_parse
+
+extern c fn nativeUriUnref(uri *void) void as g_uri_unref
+
+extern c fn nativeUriToString(uri *void) *u8 as g_uri_to_string
+
+extern c fn nativeUriGetScheme(uri *void) *const u8 as g_uri_get_scheme
+
+extern c fn nativeUriGetUserinfo(uri *void) *const u8 as g_uri_get_userinfo
+
+extern c fn nativeUriGetHost(uri *void) *const u8 as g_uri_get_host
+
+extern c fn nativeUriGetPort(uri *void) i32 as g_uri_get_port
+
+extern c fn nativeUriGetPath(uri *void) *const u8 as g_uri_get_path
+
+extern c fn nativeUriGetQuery(uri *void) *const u8 as g_uri_get_query
+
+extern c fn nativeUriGetFragment(uri *void) *const u8 as g_uri_get_fragment
+
+// Holds a parsed absolute URI.
+struct Uri {
+    pointer *void
+
+    // Returns the scheme, in lower case.
+    fn Scheme(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetScheme(self.pointer))
+        }
+    }
+
+    // Returns the user information, or an empty value.
+    fn Userinfo(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetUserinfo(self.pointer))
+        }
+    }
+
+    // Returns the host, or an empty value.
+    fn Host(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetHost(self.pointer))
+        }
+    }
+
+    // Returns the port, or -1 when the URI has none.
+    fn Port(self) i32 {
+        // SAFETY: the URI is alive while self is.
+        unsafe {
+            return nativeUriGetPort(self.pointer)
+        }
+    }
+
+    // Returns the path, possibly empty.
+    fn Path(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetPath(self.pointer))
+        }
+    }
+
+    // Returns the query, or an empty value.
+    fn Query(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetQuery(self.pointer))
+        }
+    }
+
+    // Returns the fragment, or an empty value.
+    fn Fragment(self) String {
+        // SAFETY: the component belongs to the live URI and is copied.
+        unsafe {
+            return TextFromPointer(nativeUriGetFragment(self.pointer))
+        }
+    }
+
+    // Returns the URI as a string.
+    fn String(self) String {
+        // SAFETY: the URI is alive; the string is owned.
+        unsafe {
+            return TextFromFull(nativeUriToString(self.pointer))
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeUriUnref(self.pointer)
+        }
+    }
+}
+
+// Parses an absolute URI; flags come from the UriFlags functions combined
+// with |.
+fn UriParse(value String, flags u32) Result<Uri, Error> {
+    const valueText = NewCText(value)
+    // SAFETY: the text outlives the call; the URI reference is owned.
+    unsafe {
+        var error = null<*void>()
+        const raw = nativeUriParse(valueText.Pointer(), flags, addressOf(error))
+        if !isNull(error) {
+            return .Err(ErrorFrom(error))
+        }
+        return .Ok(Uri { pointer = raw })
+    }
+}

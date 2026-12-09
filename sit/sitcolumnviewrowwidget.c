@@ -491,13 +491,13 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
 		    guint             keysym,
 		    SitDirectionType  direction)
 {
-  guint keypad_keysym = keysym - GDK_KEY_Left + GDK_KEY_KP_Left;
+  guint keypad_keysym = keysym - SIT_KEY_Left + SIT_KEY_KP_Left;
 
   sit_widget_class_add_binding_signal (widget_class, keysym, 0,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -505,7 +505,7 @@ add_arrow_bindings (SitWidgetClass   *widget_class,
                                        "move-focus",
                                        "(i)",
                                        direction);
-  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_signal (widget_class, keypad_keysym, SIT_CONTROL_MASK,
                                        "move-focus",
                                        "(i)",
                                        direction);
@@ -534,8 +534,8 @@ sit_column_view_row_widget_class_init (SitColumnViewRowWidgetClass *klass)
 
   object_class->dispose = sit_column_view_row_widget_dispose;
 
-  add_arrow_bindings (widget_class, GDK_KEY_Left, SIT_DIR_LEFT);
-  add_arrow_bindings (widget_class, GDK_KEY_Right, SIT_DIR_RIGHT);
+  add_arrow_bindings (widget_class, SIT_KEY_Left, SIT_DIR_LEFT);
+  add_arrow_bindings (widget_class, SIT_KEY_Right, SIT_DIR_RIGHT);
 
   /* This gets overwritten by sit_column_view_row_widget_new() but better safe than sorry */
   sit_widget_class_set_css_name (widget_class, g_intern_static_string ("row"));

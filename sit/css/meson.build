@@ -37,13 +37,13 @@ sit_css_enums = gnome.mkenums('sitcssenumtypes',
 
 sit_css_enum_h = sit_css_enums[1]
 
-libgtk_css = static_library('sit_css',
+libsit_css = static_library('sit_css',
   sources: [
     sit_css_public_sources,
     sit_css_private_sources,
     sit_css_enums,
-    gdkversionmacros_h,
-    gdk_visibility_h,
+    sitversionmacros_h,
+    sit_visibility_h,
   ],
   dependencies: sit_css_deps,
   include_directories: [ confinc, ],
@@ -55,8 +55,8 @@ libgtk_css = static_library('sit_css',
 
 # We don't have link_with: to internal static libs here on purpose, just
 # list the dependencies and generated headers and such, for use in the
-# "public" libgtk_dep used by internal executables.
-libgtk_css_dep = declare_dependency(include_directories: [ confinc, ],
+# "public" libsit_dep used by internal executables.
+libsit_css_dep = declare_dependency(include_directories: [ confinc, ],
   sources: [ sit_css_enum_h ],
   dependencies: sit_css_deps,
 )

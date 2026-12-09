@@ -19,29 +19,14 @@
 #pragma once
 
 #include <sit/sitfilefilter.h>
-#include <gdk/gdkconfig.h>
+#include <sit/display/sitdisplayconfig.h>
 
-#ifdef GDK_WINDOWING_MACOS
-#import <Foundation/Foundation.h>
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-#include <jni.h>
-#endif
 
 G_BEGIN_DECLS
 
-#ifdef GDK_WINDOWING_WIN32
-char ** _sit_file_filter_get_as_patterns (SitFileFilter      *filter);
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-NSArray * _sit_file_filter_get_as_pattern_nsstrings (SitFileFilter *filter);
-#endif
 
-#ifdef GDK_WINDOWING_ANDROID
-void _sit_file_filter_store_types_in_list (SitFileFilter *filter, jobject list);
-#endif
 
 G_END_DECLS
 

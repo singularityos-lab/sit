@@ -55,7 +55,7 @@ void         _sit_tree_view_add_editable              (SitTreeView       *tree_v
                                                        SitTreeViewColumn *column,
                                                        SitTreePath       *path,
                                                        SitCellEditable   *cell_editable,
-                                                       GdkRectangle      *cell_area);
+                                                       SitRectangle      *cell_area);
 void         _sit_tree_view_remove_editable           (SitTreeView       *tree_view,
                                                        SitTreeViewColumn *column,
                                                        SitCellEditable   *cell_editable);
@@ -100,28 +100,28 @@ void _sit_tree_view_column_unset_model      (SitTreeViewColumn *column,
 void _sit_tree_view_column_unset_tree_view  (SitTreeViewColumn *column);
 void _sit_tree_view_column_start_drag       (SitTreeView       *tree_view,
 					     SitTreeViewColumn *column,
-                                             GdkDevice         *device);
+                                             SitDevice         *device);
 gboolean _sit_tree_view_column_cell_event   (SitTreeViewColumn  *tree_column,
-					     GdkEvent           *event,
-					     const GdkRectangle *cell_area,
+					     SitEvent           *event,
+					     const SitRectangle *cell_area,
 					     guint               flags);
 gboolean          _sit_tree_view_column_has_editable_cell(SitTreeViewColumn  *column);
 SitCellRenderer  *_sit_tree_view_column_get_edited_cell  (SitTreeViewColumn  *column);
 SitCellRenderer  *_sit_tree_view_column_get_cell_at_pos  (SitTreeViewColumn  *column,
-                                                          GdkRectangle       *cell_area,
-                                                          GdkRectangle       *background_area,
+                                                          SitRectangle       *cell_area,
+                                                          SitRectangle       *background_area,
                                                           int                 x,
                                                           int                 y);
 gboolean          _sit_tree_view_column_is_blank_at_pos  (SitTreeViewColumn  *column,
-                                                          GdkRectangle       *cell_area,
-                                                          GdkRectangle       *background_area,
+                                                          SitRectangle       *cell_area,
+                                                          SitRectangle       *background_area,
                                                           int                 x,
                                                           int                 y);
 
 void		  sit_tree_view_column_cell_snapshot     (SitTreeViewColumn  *tree_column,
 							  SitSnapshot        *snapshot,
-							  const GdkRectangle *background_area,
-							  const GdkRectangle *cell_area,
+							  const SitRectangle *background_area,
+							  const SitRectangle *cell_area,
 							  guint               flags,
                                                           gboolean            draw_focus);
 void		  _sit_tree_view_column_cell_set_dirty	 (SitTreeViewColumn  *tree_column,

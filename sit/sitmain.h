@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -29,7 +29,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwidget.h>
 #ifdef G_PLATFORM_WIN32
 #include <sit/sitbox.h>
@@ -43,8 +43,8 @@ G_BEGIN_DECLS
  *
  * Use this priority for functionality related to size allocation.
  *
- * It is used internally by GTK+ to compute the sizes of widgets.
- * This priority is higher than %GDK_PRIORITY_REDRAW to avoid
+ * It is used internally by SIT to compute the sizes of widgets.
+ * This priority is higher than %SIT_PRIORITY_REDRAW to avoid
  * resizing a widget which was just redrawn.
  */
 #define SIT_PRIORITY_RESIZE (G_PRIORITY_HIGH_IDLE + 10)
@@ -52,46 +52,28 @@ G_BEGIN_DECLS
 /* Initialization, exit, mainloop and miscellaneous routines
  */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_init                 (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_init_check           (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_is_initialized       (void);
 
-#ifdef G_OS_WIN32
 
-/* Variants that are used to check for correct struct packing
- * when building GTK+-using code.
- */
-GDK_AVAILABLE_IN_ALL
-void     sit_init_abi_check       (int     num_checks,
-                                   size_t  sizeof_GtkWindow,
-                                   size_t  sizeof_GtkBox);
-GDK_AVAILABLE_IN_ALL
-gboolean sit_init_check_abi_check (int     num_checks,
-                                   size_t  sizeof_GtkWindow,
-                                   size_t  sizeof_GtkBox);
-
-#define sit_init() sit_init_abi_check (2, sizeof (SitWindow), sizeof (SitBox))
-#define sit_init_check() sit_init_check_abi_check (2, sizeof (SitWindow), sizeof (SitBox))
-
-#endif
-
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_disable_setlocale    (void);
 
-GDK_AVAILABLE_IN_4_18
+SIT_AVAILABLE_IN_4_18
 void              sit_disable_portals      (void);
 
-GDK_AVAILABLE_IN_4_22
+SIT_AVAILABLE_IN_4_22
 void              sit_disable_portal_interfaces (const char **portal_interfaces);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoLanguage *   sit_get_default_language (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextDirection  sit_get_locale_direction (void);
 
 

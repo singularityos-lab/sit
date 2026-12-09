@@ -23,35 +23,6 @@
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-/* Don't copy this bad example; inline RGB data is always a better
- * idea than inline XPMs.
- */
-static const char *book_closed_xpm[] = {
-"16 16 6 1",
-"       c None s None",
-".      c black",
-"X      c red",
-"o      c yellow",
-"O      c #808080",
-"#      c white",
-"                ",
-"       ..       ",
-"     ..XX.      ",
-"   ..XXXXX.     ",
-" ..XXXXXXXX.    ",
-".ooXXXXXXXXX.   ",
-"..ooXXXXXXXXX.  ",
-".X.ooXXXXXXXXX. ",
-".XX.ooXXXXXX..  ",
-" .XX.ooXXX..#O  ",
-"  .XX.oo..##OO. ",
-"   .XX..##OO..  ",
-"    .X.#OO..    ",
-"     ..O..      ",
-"      ..        ",
-"                "
-};
-
 static SitWidget *window = NULL;
 
 
@@ -127,32 +98,30 @@ create_completion_model (void)
 {
   SitListStore *store;
   SitTreeIter iter;
-  GdkPixbuf *pixbuf;
+  const char *icon_name = "folder";
 
-  pixbuf = gdk_pixbuf_new_from_xpm_data ((const char **)book_closed_xpm);
-
-  store = sit_list_store_new (2, GDK_TYPE_PIXBUF, G_TYPE_STRING);
+  store = sit_list_store_new (2, G_TYPE_STRING, G_TYPE_STRING);
 
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "ambient", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "ambient", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "ambidextrously", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "ambidextrously", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "ambidexter", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "ambidexter", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "ambiguity", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "ambiguity", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "American Party", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "American Party", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "American mountain ash", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "American mountain ash", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "amelioration", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "amelioration", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "Amelia Earhart", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "Amelia Earhart", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "Totten trust", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "Totten trust", -1);
   sit_list_store_append (store, &iter);
-  sit_list_store_set (store, &iter, 0, pixbuf, 1, "Laminated arch", -1);
+  sit_list_store_set (store, &iter, 0, icon_name, 1, "Laminated arch", -1);
  
   return SIT_TREE_MODEL (store);
 }
@@ -359,10 +328,10 @@ main (int argc, char *argv[])
   g_object_unref (completion_model);
   
   /* Use model column 1 as the text column */
-  cell = sit_cell_renderer_pixbuf_new ();
+  cell = sit_cell_renderer_image_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (completion), cell, FALSE);
   sit_cell_layout_set_attributes (SIT_CELL_LAYOUT (completion), cell, 
-				  "pixbuf", 0, NULL); 
+				  "icon-name", 0, NULL); 
 
   cell = sit_cell_renderer_text_new ();
   sit_cell_layout_pack_start (SIT_CELL_LAYOUT (completion), cell, FALSE);

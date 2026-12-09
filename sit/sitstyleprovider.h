@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 #include <sit/sittypes.h>
 
@@ -75,7 +75,7 @@ G_BEGIN_DECLS
  * SIT_STYLE_PROVIDER_PRIORITY_USER:
  *
  * The priority used for the style information from
- * `$XDG_CONFIG_HOME/gtk-4.0/gtk.css`.
+ * `$XDG_CONFIG_HOME/sit-1/sit.css`.
  *
  * You should not use priorities higher than this, to
  * give the user the last word.
@@ -84,17 +84,17 @@ G_BEGIN_DECLS
 
 typedef struct _SitStyleProvider SitStyleProvider; /* dummy typedef */
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_style_provider_get_type (void) G_GNUC_CONST;
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitStyleProvider, g_object_unref)
 
-GDK_AVAILABLE_IN_ALL
-void sit_style_context_add_provider_for_display    (GdkDisplay       *display,
+SIT_AVAILABLE_IN_ALL
+void sit_style_context_add_provider_for_display    (SitDisplay       *display,
                                                     SitStyleProvider *provider,
                                                     guint             priority);
-GDK_AVAILABLE_IN_ALL
-void sit_style_context_remove_provider_for_display (GdkDisplay       *display,
+SIT_AVAILABLE_IN_ALL
+void sit_style_context_remove_provider_for_display (SitDisplay       *display,
                                                     SitStyleProvider *provider);
 
 

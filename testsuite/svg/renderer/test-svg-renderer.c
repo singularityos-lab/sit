@@ -21,7 +21,7 @@
 #include <string.h>
 #include <glib/gstdio.h>
 #include <sit/sit.h>
-#include "sit/sitsvgprivate.h"
+#include "sit/render/loaders/svg/sitsvgprivate.h"
 #include "testsuite/testutils.h"
 
 typedef enum {
@@ -238,7 +238,7 @@ render_svg_file (GFile *file, TestFlags flags)
   GBytes *bytes;
   char *diff;
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   GString *errors;
   GError *error = NULL;
 
@@ -282,13 +282,13 @@ render_svg_file (GFile *file, TestFlags flags)
   sit_svg_play (svg);
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (GDK_PAINTABLE (svg), snapshot,
-                          gdk_paintable_get_intrinsic_width (GDK_PAINTABLE (svg)),
-                          gdk_paintable_get_intrinsic_height (GDK_PAINTABLE (svg)));
+  sit_paintable_snapshot (SIT_PAINTABLE (svg), snapshot,
+                          sit_paintable_get_intrinsic_width (SIT_PAINTABLE (svg)),
+                          sit_paintable_get_intrinsic_height (SIT_PAINTABLE (svg)));
   node = sit_snapshot_free_to_node (snapshot);
 
   if (node)
-    bytes = gsk_render_node_serialize (node);
+    bytes = sit_render_node_serialize (node);
   else
     bytes = g_bytes_new_static ("", 0);
 
@@ -379,7 +379,7 @@ out:
   g_free (svg_file);
   g_object_unref (svg);
   g_clear_pointer (&bytes, g_bytes_unref);
-  g_clear_pointer (&node, gsk_render_node_unref);
+  g_clear_pointer (&node, sit_render_node_unref);
 }
 
 static void
@@ -535,7 +535,7 @@ main (int argc, char **argv)
   GOptionContext *context;
   GError *error = NULL;
 
-  g_setenv ("GSK_SUBSET_FONTS", "1", TRUE);
+  g_setenv ("SIT_SUBSET_FONTS", "1", TRUE);
 
   if (argc >= 2 && strcmp (argv[1], "--generate") == 0)
     {

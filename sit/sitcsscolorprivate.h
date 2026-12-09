@@ -22,8 +22,8 @@
 
 #include "sit/css/sitcssparserprivate.h"
 #include "sitcsstypesprivate.h"
-#include "gdk/gdkcolorprivate.h"
-#include "gsk/gskrendernodeprivate.h"
+#include "sit/display/sitcolorprivate.h"
+#include "sit/render/sitrendernodeprivate.h"
 
 G_BEGIN_DECLS
 
@@ -107,7 +107,7 @@ void sit_css_color_space_get_coord_range (SitCssColorSpace  color_space,
                                           float            *lower,
                                           float            *upper);
 
-GdkColorState *sit_css_color_space_get_color_state (SitCssColorSpace color_space);
+SitColorState *sit_css_color_space_get_color_state (SitCssColorSpace color_space);
 
 gboolean sit_css_color_interpolation_method_can_parse (SitCssParser *parser);
 
@@ -119,7 +119,7 @@ void sit_css_color_interpolation_method_print (SitCssColorSpace        in,
                                                SitCssHueInterpolation  interp,
                                                GString                *string);
 
-GskHueInterpolation sit_css_hue_interpolation_to_hue_interpolation (SitCssHueInterpolation interp);
+SitHueInterpolation sit_css_hue_interpolation_to_hue_interpolation (SitCssHueInterpolation interp);
 
 static inline gboolean
 sit_css_color_is_clear (const SitCssColor *color)
@@ -128,6 +128,6 @@ sit_css_color_is_clear (const SitCssColor *color)
 }
 
 void sit_css_color_to_color (const SitCssColor *css,
-                             GdkColor          *color);
+                             SitColor          *color);
 
 G_END_DECLS

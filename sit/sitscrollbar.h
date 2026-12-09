@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -42,15 +42,15 @@ G_BEGIN_DECLS
 typedef struct _SitScrollbar        SitScrollbar;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_scrollbar_get_type (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_scrollbar_new      (SitOrientation  orientation,
                                     SitAdjustment  *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_scrollbar_set_adjustment (SitScrollbar  *self,
                                              SitAdjustment *adjustment);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAdjustment *sit_scrollbar_get_adjustment (SitScrollbar  *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitScrollbar, g_object_unref)

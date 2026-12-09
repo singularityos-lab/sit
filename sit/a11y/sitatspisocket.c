@@ -119,7 +119,7 @@ sit_at_spi_socket_initable_init (GInitable     *initable,
 
   self->at_context = sit_at_context_create (self->accessible_role,
                                             SIT_ACCESSIBLE (self),
-                                            gdk_display_get_default ());
+                                            sit_display_get_default ());
 
   /* Sockets are strictly specific to AT-SPI */
   if (self->at_context != NULL && !SIT_IS_AT_SPI_CONTEXT (self->at_context))

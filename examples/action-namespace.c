@@ -119,7 +119,7 @@ main(int    argc,
 {
   SitApplication *app;
 
-  app = sit_application_new ("org.gtk.Example", 0);
+  app = sit_application_new ("org.sinty.sit.Example", 0);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
 
   return g_application_run (G_APPLICATION (app), argc, argv);

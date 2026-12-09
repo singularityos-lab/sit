@@ -3,7 +3,7 @@
 static gboolean
 overlay_get_child_position (SitOverlay *overlay,
                             SitWidget *child,
-                            GdkRectangle *allocation,
+                            SitRectangle *allocation,
                             gpointer user_data)
 {
   SitWidget *custom_child = user_data;
@@ -38,7 +38,7 @@ main (int argc, char *argv[])
     ".bottom { border-bottom-style: none; border-bottom-right-radius: 0px; border-bottom-left-radius: 0px; }"
     ".left { border-left-style: none; border-top-left-radius: 0px; border-bottom-left-radius: 0px; }"
     ".right { border-right-style: none; border-top-right-radius: 0px; border-bottom-right-radius: 0px; }");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 

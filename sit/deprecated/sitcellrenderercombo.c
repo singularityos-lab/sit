@@ -88,11 +88,11 @@ static void sit_cell_renderer_combo_set_property (GObject      *object,
 						  GParamSpec   *pspec);
 
 static SitCellEditable *sit_cell_renderer_combo_start_editing (SitCellRenderer     *cell,
-                                                               GdkEvent            *event,
+                                                               SitEvent            *event,
                                                                SitWidget           *widget,
                                                                const char          *path,
-                                                               const GdkRectangle  *background_area,
-                                                               const GdkRectangle  *cell_area,
+                                                               const SitRectangle  *background_area,
+                                                               const SitRectangle  *cell_area,
                                                                SitCellRendererState flags);
 
 enum {
@@ -109,7 +109,7 @@ enum {
 
 static guint cell_renderer_combo_signals[LAST_SIGNAL] = { 0, };
 
-#define SIT_CELL_RENDERER_COMBO_PATH "gtk-cell-renderer-combo-path"
+#define SIT_CELL_RENDERER_COMBO_PATH "sit-cell-renderer-combo-path"
 
 G_DEFINE_TYPE_WITH_PRIVATE (SitCellRendererCombo, sit_cell_renderer_combo, SIT_TYPE_CELL_RENDERER_TEXT)
 
@@ -433,11 +433,11 @@ find_text (SitTreeModel *model,
 
 static SitCellEditable *
 sit_cell_renderer_combo_start_editing (SitCellRenderer     *cell,
-                                       GdkEvent            *event,
+                                       SitEvent            *event,
                                        SitWidget           *widget,
                                        const char          *path,
-                                       const GdkRectangle  *background_area,
-                                       const GdkRectangle  *cell_area,
+                                       const SitRectangle  *background_area,
+                                       const SitRectangle  *cell_area,
                                        SitCellRendererState flags)
 {
   SitCellRendererCombo *cell_combo = SIT_CELL_RENDERER_COMBO (cell);

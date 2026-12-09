@@ -163,7 +163,7 @@ sit_focus_widget_snapshot (SitWidget *widget, SitSnapshot *snapshot)
       char *text;
       SitAllocation alloc;
       graphene_rect_t bounds;
-      GdkRGBA black = {0, 0, 0, 1};
+      SitRGBA black = {0, 0, 0, 1};
 
       sit_widget_get_allocation (widget, &alloc);
 
@@ -288,7 +288,7 @@ main(int argc, char **argv)
 
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_data (provider, css, -1);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER (provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 

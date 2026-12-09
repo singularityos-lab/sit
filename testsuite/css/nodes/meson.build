@@ -1,6 +1,6 @@
 nodetest_env = environment()
 nodetest_env.set('SIT_A11Y', 'test')
-nodetest_env.set('GSK_RENDERER', 'cairo')
+nodetest_env.set('SIT_RENDERER', 'cairo')
 nodetest_env.set('G_TEST_SRCDIR', meson.current_source_dir())
 nodetest_env.set('G_TEST_BUILDDIR', meson.current_build_dir())
 nodetest_env.set('GSETTINGS_BACKEND', 'memory')
@@ -10,7 +10,7 @@ test_nodes = executable('test-css-nodes',
   sources: ['test-css-nodes.c'],
   c_args: common_cflags,
   link_with: testutils_lib,
-  dependencies: libgtk_dep,
+  dependencies: libsit_dep,
 )
 
 test('nodes', test_nodes,

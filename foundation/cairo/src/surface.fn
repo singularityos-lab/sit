@@ -1,0 +1,159 @@
+package sit.cairo
+
+import sit.glib as glib
+import std.bytes
+
+extern c fn imageSurfaceCreate(
+    format i32,
+    width i32,
+    height i32
+) *void as cairo_image_surface_create
+
+extern c fn pdfSurfaceCreate(
+    filename *const u8,
+    width f64,
+    height f64
+) *void as cairo_pdf_surface_create
+
+extern c fn surfaceDestroy(surface *void) void as cairo_surface_destroy
+
+extern c fn surfaceFlush(surface *void) void as cairo_surface_flush
+
+extern c fn surfaceFinish(surface *void) void as cairo_surface_finish
+
+extern c fn surfaceStatus(surface *void) i32 as cairo_surface_status
+
+extern c fn surfaceWriteToPng(
+    surface *void,
+    filename *const u8
+) i32 as cairo_surface_write_to_png
+
+extern c fn imageSurfaceGetData(
+    surface *void
+) *u8 as cairo_image_surface_get_data
+
+extern c fn imageSurfaceGetStride(
+    surface *void
+) i32 as cairo_image_surface_get_stride
+
+extern c fn imageSurfaceGetWidth(
+    surface *void
+) i32 as cairo_image_surface_get_width
+
+extern c fn imageSurfaceGetHeight(
+    surface *void
+) i32 as cairo_image_surface_get_height
+
+// Something cairo draws into: an image in memory or a document file.
+struct Surface {
+    handle *void
+
+    // Reports whether the surface was made and still works.
+    fn IsValid(self) bool {
+        if isNull(self.handle) return false
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            return surfaceStatus(self.handle) == 0
+        }
+    }
+
+    // Finishes pending drawing so the pixels can be read.
+    fn Flush(self) void {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            surfaceFlush(self.handle)
+        }
+    }
+
+    // Finishes the surface; document surfaces write their file here.
+    fn Finish(self) void {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            surfaceFinish(self.handle)
+        }
+    }
+
+    // Writes an image surface to a PNG file.
+    fn WritePng(self, path String) bool {
+        const name = glib.NewCText(path)
+        // SAFETY: the handle is live and the name stays alive for the call.
+        unsafe {
+            return surfaceWriteToPng(self.handle, name.Pointer()) == 0
+        }
+    }
+
+    // Returns the width of an image surface in pixels.
+    fn Width(self) i32 {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            return imageSurfaceGetWidth(self.handle)
+        }
+    }
+
+    // Returns the height of an image surface in pixels.
+    fn Height(self) i32 {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            return imageSurfaceGetHeight(self.handle)
+        }
+    }
+
+    // Returns the bytes in one row of an image surface.
+    fn Stride(self) i32 {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            return imageSurfaceGetStride(self.handle)
+        }
+    }
+
+    // Copies the pixels of an image surface, premultiplied BGRA on little
+    // endian machines, row by row with Stride bytes per row.
+    fn Pixels(self) Result<own bytes.Bytes, bytes.Error> {
+        self.Flush()
+        const rows = u64.From(self.Height()) else {
+            return bytes.CopyFromRaw(emptyByte(), 0)
+        }
+        const stride = u64.From(self.Stride()) else {
+            return bytes.CopyFromRaw(emptyByte(), 0)
+        }
+        // SAFETY: the data spans stride times height bytes while alive.
+        unsafe {
+            const data = imageSurfaceGetData(self.handle)
+            return bytes.CopyFromRaw(data, rows * stride)
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the surface was created here and is released once.
+        unsafe {
+            surfaceDestroy(self.handle)
+        }
+    }
+}
+
+fn emptyByte() *const u8 {
+    // SAFETY: a zero length copy never reads the pointer.
+    unsafe {
+        return null<*const u8>()
+    }
+}
+
+// Makes a transparent ARGB image of a size in pixels.
+fn NewImageSurface(width i32, height i32) own Surface {
+    // SAFETY: cairo returns an error surface rather than null on failure.
+    unsafe {
+        return own Surface { handle = imageSurfaceCreate(0, width, height) }
+    }
+}
+
+// Makes a PDF document written to a file, page size in points.
+fn NewPdfSurface(path String, width f64, height f64) own Surface {
+    const name = glib.NewCText(path)
+    // SAFETY: the name stays alive for the call; cairo copies it.
+    unsafe {
+        return own Surface {
+            handle = pdfSurfaceCreate(name.Pointer(), width, height)
+        }
+    }
+}

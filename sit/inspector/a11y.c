@@ -579,7 +579,7 @@ sit_inspector_a11y_class_init (SitInspectorA11yClass *klass)
 
   object_class->dispose = dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/a11y.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/a11y.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorA11y, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorA11y, role);
   sit_widget_class_bind_template_child (widget_class, SitInspectorA11y, name);

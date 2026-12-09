@@ -15,7 +15,7 @@ struct _SitRootInterface
   GTypeInterface g_iface;
 
   /*< public >*/
-  GdkDisplay * (* get_display)  (SitRoot *self);
+  SitDisplay * (* get_display)  (SitRoot *self);
 
   SitWidget *  (* get_focus)    (SitRoot   *self);
   void         (* set_focus)    (SitRoot   *self,

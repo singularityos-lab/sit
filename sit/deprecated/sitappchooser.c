@@ -89,7 +89,7 @@ sit_app_chooser_default_init (SitAppChooserIface *iface)
  *
  * Returns: the content type of @self. Free with g_free()
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 char *
 sit_app_chooser_get_content_type (SitAppChooser *self)
@@ -114,7 +114,7 @@ sit_app_chooser_get_content_type (SitAppChooser *self)
  * Returns: (nullable) (transfer full): a `GAppInfo` for the
  *   currently selected application
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 GAppInfo *
 sit_app_chooser_get_app_info (SitAppChooser *self)
@@ -128,7 +128,7 @@ sit_app_chooser_get_app_info (SitAppChooser *self)
  *
  * Reloads the list of applications.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_refresh (SitAppChooser *self)

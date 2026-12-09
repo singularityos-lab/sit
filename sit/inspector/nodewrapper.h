@@ -19,7 +19,7 @@
 
 #include <sit.h>
 
-#include "gsk/gskdebugnodeprivate.h"
+#include "sit/render/sitdebugnodeprivate.h"
 
 G_BEGIN_DECLS
 
@@ -37,18 +37,18 @@ G_DECLARE_FINAL_TYPE (SitInspectorNodeWrapper, sit_inspector_node_wrapper, SIT, 
 
 
 SitInspectorNodeWrapper *
-                        sit_inspector_node_wrapper_new                  (GskRenderNode                  *node,
-                                                                         GskRenderNode                  *perf_node,
-                                                                         GskRenderNode                  *draw_node,
+                        sit_inspector_node_wrapper_new                  (SitRenderNode                  *node,
+                                                                         SitRenderNode                  *perf_node,
+                                                                         SitRenderNode                  *draw_node,
                                                                          const char                     *role);
 
-GskRenderNode *         sit_inspector_node_wrapper_get_node             (SitInspectorNodeWrapper        *self);
-GskRenderNode *         sit_inspector_node_wrapper_get_draw_node        (SitInspectorNodeWrapper        *self);
-GskRenderNode *         sit_inspector_node_wrapper_get_profile_node     (SitInspectorNodeWrapper        *self);
-const GskDebugProfile * sit_inspector_node_wrapper_get_profile          (SitInspectorNodeWrapper        *self);
+SitRenderNode *         sit_inspector_node_wrapper_get_node             (SitInspectorNodeWrapper        *self);
+SitRenderNode *         sit_inspector_node_wrapper_get_draw_node        (SitInspectorNodeWrapper        *self);
+SitRenderNode *         sit_inspector_node_wrapper_get_profile_node     (SitInspectorNodeWrapper        *self);
+const SitDebugProfile * sit_inspector_node_wrapper_get_profile          (SitInspectorNodeWrapper        *self);
 const char *            sit_inspector_node_wrapper_get_role             (SitInspectorNodeWrapper        *self);
 
-GskRenderNode *         sit_inspector_node_wrapper_render               (SitInspectorNodeWrapper        *self,
+SitRenderNode *         sit_inspector_node_wrapper_render               (SitInspectorNodeWrapper        *self,
                                                                          NodeWrapperRendering            rendering);
 GListModel *            sit_inspector_node_wrapper_create_children_model(SitInspectorNodeWrapper        *self);
 

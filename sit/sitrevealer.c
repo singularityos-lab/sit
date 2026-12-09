@@ -31,7 +31,7 @@
 #include "sitwidgetprivate.h"
 #include "sitbuildable.h"
 #include "sitbuilderprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
 /**
  * SitRevealer:
@@ -41,7 +41,7 @@
  * The style of transition can be controlled with
  * [method@Sit.Revealer.set_transition_type].
  *
- * These animations respect the [property@Sit.Settings:gtk-enable-animations]
+ * These animations respect the [property@Sit.Settings:sit-enable-animations]
  * setting.
  *
  * # CSS nodes
@@ -250,14 +250,14 @@ sit_revealer_set_position (SitRevealer *revealer,
 
 static gboolean
 sit_revealer_animate_cb (SitWidget     *widget,
-                         GdkFrameClock *frame_clock,
+                         SitFrameClock *frame_clock,
                          gpointer       user_data)
 {
   SitRevealer *revealer = SIT_REVEALER (widget);
   double ease;
 
   sit_progress_tracker_advance_frame (&revealer->tracker,
-                                      gdk_frame_clock_get_frame_time (frame_clock));
+                                      sit_frame_clock_get_frame_time (frame_clock));
   ease = sit_progress_tracker_get_ease_out_cubic (&revealer->tracker, FALSE);
   sit_revealer_set_position (revealer,
                              revealer->source_pos + (ease * (revealer->target_pos - revealer->source_pos)));
@@ -447,7 +447,7 @@ sit_revealer_size_allocate (SitWidget *widget,
                             int        baseline)
 {
   SitRevealer *revealer = SIT_REVEALER (widget);
-  GskTransform *transform;
+  SitTransform *transform;
   double hscale, vscale;
   int child_width, child_height;
 
@@ -536,40 +536,40 @@ sit_revealer_size_allocate (SitWidget *widget,
     {
     case SIT_REVEALER_TRANSITION_TYPE_SLIDE_RIGHT:
     case SIT_REVEALER_TRANSITION_TYPE_FADE_SLIDE_RIGHT:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (width - child_width, 0));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (width - child_width, 0));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_SLIDE_DOWN:
     case SIT_REVEALER_TRANSITION_TYPE_FADE_SLIDE_DOWN:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (0, height - child_height));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (0, height - child_height));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_SWING_LEFT:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (width, height / 2));
-      transform = gsk_transform_perspective (transform, 2 * MAX (width, height));
-      transform = gsk_transform_rotate_3d (transform, -90 * (1.0 - revealer->current_pos), graphene_vec3_y_axis ());
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width, - child_height / 2));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (width, height / 2));
+      transform = sit_transform_perspective (transform, 2 * MAX (width, height));
+      transform = sit_transform_rotate_3d (transform, -90 * (1.0 - revealer->current_pos), graphene_vec3_y_axis ());
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width, - child_height / 2));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_SWING_RIGHT:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (0, height / 2));
-      transform = gsk_transform_perspective (transform, 2 * MAX (width, height));
-      transform = gsk_transform_rotate_3d (transform, 90 * (1.0 - revealer->current_pos), graphene_vec3_y_axis ());
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (0, - child_height / 2));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (0, height / 2));
+      transform = sit_transform_perspective (transform, 2 * MAX (width, height));
+      transform = sit_transform_rotate_3d (transform, 90 * (1.0 - revealer->current_pos), graphene_vec3_y_axis ());
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (0, - child_height / 2));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_SWING_DOWN:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (width / 2, 0));
-      transform = gsk_transform_perspective (transform, 2 * MAX (width, height));
-      transform = gsk_transform_rotate_3d (transform, -90 * (1.0 - revealer->current_pos), graphene_vec3_x_axis ());
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width / 2, 0));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (width / 2, 0));
+      transform = sit_transform_perspective (transform, 2 * MAX (width, height));
+      transform = sit_transform_rotate_3d (transform, -90 * (1.0 - revealer->current_pos), graphene_vec3_x_axis ());
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width / 2, 0));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_SWING_UP:
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (width / 2, height));
-      transform = gsk_transform_perspective (transform, 2 * MAX (width, height));
-      transform = gsk_transform_rotate_3d (transform, 90 * (1.0 - revealer->current_pos), graphene_vec3_x_axis ());
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width / 2, - child_height));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (width / 2, height));
+      transform = sit_transform_perspective (transform, 2 * MAX (width, height));
+      transform = sit_transform_rotate_3d (transform, 90 * (1.0 - revealer->current_pos), graphene_vec3_x_axis ());
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (- child_width / 2, - child_height));
       break;
 
     case SIT_REVEALER_TRANSITION_TYPE_NONE:

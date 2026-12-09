@@ -160,7 +160,7 @@ _cairo_ellipsis_negative (cairo_t *cr,
 }
 
 double
-_sit_rounded_box_guess_length (const GskRoundedRect *box,
+_sit_rounded_box_guess_length (const SitRoundedRect *box,
                                SitCssSide            side)
 {
   double length;
@@ -187,7 +187,7 @@ _sit_rounded_box_guess_length (const GskRoundedRect *box,
 }
 
 void
-_sit_rounded_box_path_side (const GskRoundedRect *box,
+_sit_rounded_box_path_side (const SitRoundedRect *box,
                             cairo_t              *cr,
                             SitCssSide            side)
 {
@@ -195,58 +195,58 @@ _sit_rounded_box_path_side (const GskRoundedRect *box,
     {
     case SIT_CSS_TOP:
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->corner[GSK_CORNER_TOP_LEFT].width,
-                       box->bounds.origin.y + box->corner[GSK_CORNER_TOP_LEFT].height,
-                       box->corner[GSK_CORNER_TOP_LEFT].width,
-                       box->corner[GSK_CORNER_TOP_LEFT].height,
+                       box->bounds.origin.x + box->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                       box->bounds.origin.y + box->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                       box->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                       box->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                        5 * G_PI_4, 3 * G_PI_2);
       _cairo_ellipsis (cr, 
-                       box->bounds.origin.x + box->bounds.size.width - box->corner[GSK_CORNER_TOP_RIGHT].width,
-                       box->bounds.origin.y + box->corner[GSK_CORNER_TOP_RIGHT].height,
-                       box->corner[GSK_CORNER_TOP_RIGHT].width,
-                       box->corner[GSK_CORNER_TOP_RIGHT].height,
+                       box->bounds.origin.x + box->bounds.size.width - box->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                       box->bounds.origin.y + box->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                       box->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                       box->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                        - G_PI_2, -G_PI_4);
       break;
     case SIT_CSS_RIGHT:
       _cairo_ellipsis (cr, 
-                       box->bounds.origin.x + box->bounds.size.width - box->corner[GSK_CORNER_TOP_RIGHT].width,
-                       box->bounds.origin.y + box->corner[GSK_CORNER_TOP_RIGHT].height,
-                       box->corner[GSK_CORNER_TOP_RIGHT].width,
-                       box->corner[GSK_CORNER_TOP_RIGHT].height,
+                       box->bounds.origin.x + box->bounds.size.width - box->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                       box->bounds.origin.y + box->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                       box->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                       box->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                        - G_PI_4, 0);
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->bounds.size.width - box->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                       box->bounds.origin.y + box->bounds.size.height - box->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                       box->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                       box->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                       box->bounds.origin.x + box->bounds.size.width - box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                       box->bounds.origin.y + box->bounds.size.height - box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                        0, G_PI_4);
       break;
     case SIT_CSS_BOTTOM:
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->bounds.size.width - box->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                       box->bounds.origin.y + box->bounds.size.height - box->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                       box->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                       box->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                       box->bounds.origin.x + box->bounds.size.width - box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                       box->bounds.origin.y + box->bounds.size.height - box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                        G_PI_4, G_PI_2);
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                       box->bounds.origin.y + box->bounds.size.height - box->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                       box->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                       box->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                       box->bounds.origin.x + box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                       box->bounds.origin.y + box->bounds.size.height - box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                        G_PI_2, 3 * G_PI_4);
       break;
     case SIT_CSS_LEFT:
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                       box->bounds.origin.y + box->bounds.size.height - box->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                       box->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                       box->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                       box->bounds.origin.x + box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                       box->bounds.origin.y + box->bounds.size.height - box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                       box->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                        3 * G_PI_4, G_PI);
       _cairo_ellipsis (cr,
-                       box->bounds.origin.x + box->corner[GSK_CORNER_TOP_LEFT].width,
-                       box->bounds.origin.y + box->corner[GSK_CORNER_TOP_LEFT].height,
-                       box->corner[GSK_CORNER_TOP_LEFT].width,
-                       box->corner[GSK_CORNER_TOP_LEFT].height,
+                       box->bounds.origin.x + box->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                       box->bounds.origin.y + box->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                       box->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                       box->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                        G_PI, 5 * G_PI_4);
       break;
     default:
@@ -256,8 +256,8 @@ _sit_rounded_box_path_side (const GskRoundedRect *box,
 }
 
 void
-_sit_rounded_box_path_top (const GskRoundedRect *outer,
-                           const GskRoundedRect *inner,
+_sit_rounded_box_path_top (const SitRoundedRect *outer,
+                           const SitRoundedRect *inner,
                            cairo_t              *cr)
 {
   double start_angle, middle_angle, end_angle;
@@ -278,37 +278,37 @@ _sit_rounded_box_path_top (const GskRoundedRect *outer,
   cairo_new_sub_path (cr);
 
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->corner[GSK_CORNER_TOP_LEFT].width,
-                   outer->bounds.origin.y + outer->corner[GSK_CORNER_TOP_LEFT].height,
-                   outer->corner[GSK_CORNER_TOP_LEFT].width,
-                   outer->corner[GSK_CORNER_TOP_LEFT].height,
+                   outer->bounds.origin.x + outer->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                   outer->bounds.origin.y + outer->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                   outer->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                   outer->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                    start_angle, middle_angle);
   _cairo_ellipsis (cr, 
-                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[GSK_CORNER_TOP_RIGHT].width,
-                   outer->bounds.origin.y + outer->corner[GSK_CORNER_TOP_RIGHT].height,
-                   outer->corner[GSK_CORNER_TOP_RIGHT].width,
-                   outer->corner[GSK_CORNER_TOP_RIGHT].height,
+                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                   outer->bounds.origin.y + outer->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                   outer->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                   outer->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                    middle_angle, end_angle);
 
   _cairo_ellipsis_negative (cr, 
-                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[GSK_CORNER_TOP_RIGHT].width,
-                            inner->bounds.origin.y + inner->corner[GSK_CORNER_TOP_RIGHT].height,
-                            inner->corner[GSK_CORNER_TOP_RIGHT].width,
-                            inner->corner[GSK_CORNER_TOP_RIGHT].height,
+                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                            inner->bounds.origin.y + inner->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                            inner->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                            inner->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                             end_angle, middle_angle);
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->corner[GSK_CORNER_TOP_LEFT].width,
-                            inner->bounds.origin.y + inner->corner[GSK_CORNER_TOP_LEFT].height,
-                            inner->corner[GSK_CORNER_TOP_LEFT].width,
-                            inner->corner[GSK_CORNER_TOP_LEFT].height,
+                            inner->bounds.origin.x + inner->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                            inner->bounds.origin.y + inner->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                            inner->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                            inner->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                             middle_angle, start_angle);
 
   cairo_close_path (cr);
 }
 
 void
-_sit_rounded_box_path_right (const GskRoundedRect *outer,
-                             const GskRoundedRect *inner,
+_sit_rounded_box_path_right (const SitRoundedRect *outer,
+                             const SitRoundedRect *inner,
                              cairo_t              *cr)
 {
   double start_angle, middle_angle, end_angle;
@@ -329,37 +329,37 @@ _sit_rounded_box_path_right (const GskRoundedRect *outer,
   cairo_new_sub_path (cr);
 
   _cairo_ellipsis (cr, 
-                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[GSK_CORNER_TOP_RIGHT].width,
-                   outer->bounds.origin.y + outer->corner[GSK_CORNER_TOP_RIGHT].height,
-                   outer->corner[GSK_CORNER_TOP_RIGHT].width,
-                   outer->corner[GSK_CORNER_TOP_RIGHT].height,
+                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                   outer->bounds.origin.y + outer->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                   outer->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                   outer->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                    start_angle, middle_angle);
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                   outer->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                   outer->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                    middle_angle, end_angle);
 
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                            inner->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                            inner->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                             end_angle, middle_angle);
   _cairo_ellipsis_negative (cr, 
-                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[GSK_CORNER_TOP_RIGHT].width,
-                            inner->bounds.origin.y + inner->corner[GSK_CORNER_TOP_RIGHT].height,
-                            inner->corner[GSK_CORNER_TOP_RIGHT].width,
-                            inner->corner[GSK_CORNER_TOP_RIGHT].height,
+                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                            inner->bounds.origin.y + inner->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
+                            inner->corner[SIT_RECT_CORNER_TOP_RIGHT].width,
+                            inner->corner[SIT_RECT_CORNER_TOP_RIGHT].height,
                             middle_angle, start_angle);
 
   cairo_close_path (cr);
 }
 
 void
-_sit_rounded_box_path_bottom (const GskRoundedRect *outer,
-                              const GskRoundedRect *inner,
+_sit_rounded_box_path_bottom (const SitRoundedRect *outer,
+                              const SitRoundedRect *inner,
                               cairo_t              *cr)
 {
   double start_angle, middle_angle, end_angle;
@@ -380,37 +380,37 @@ _sit_rounded_box_path_bottom (const GskRoundedRect *outer,
   cairo_new_sub_path (cr);
 
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                   outer->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                   outer->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                   outer->bounds.origin.x + outer->bounds.size.width - outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                    start_angle, middle_angle);
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                   outer->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                   outer->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                   outer->bounds.origin.x + outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                    middle_angle, end_angle);
 
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                            inner->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                            inner->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                            inner->bounds.origin.x + inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                             end_angle, middle_angle);
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[GSK_CORNER_BOTTOM_RIGHT].height,
-                            inner->corner[GSK_CORNER_BOTTOM_RIGHT].width,
-                            inner->corner[GSK_CORNER_BOTTOM_RIGHT].height,
+                            inner->bounds.origin.x + inner->bounds.size.width - inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].width,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_RIGHT].height,
                             middle_angle, start_angle);
 
   cairo_close_path (cr);
 }
 
 void
-_sit_rounded_box_path_left (const GskRoundedRect *outer,
-                            const GskRoundedRect *inner,
+_sit_rounded_box_path_left (const SitRoundedRect *outer,
+                            const SitRoundedRect *inner,
                             cairo_t              *cr)
 {
   double start_angle, middle_angle, end_angle;
@@ -431,29 +431,29 @@ _sit_rounded_box_path_left (const GskRoundedRect *outer,
   cairo_new_sub_path (cr);
 
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                   outer->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                   outer->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                   outer->bounds.origin.x + outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                   outer->bounds.origin.y + outer->bounds.size.height - outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                   outer->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                    start_angle, middle_angle);
   _cairo_ellipsis (cr,
-                   outer->bounds.origin.x + outer->corner[GSK_CORNER_TOP_LEFT].width,
-                   outer->bounds.origin.y + outer->corner[GSK_CORNER_TOP_LEFT].height,
-                   outer->corner[GSK_CORNER_TOP_LEFT].width,
-                   outer->corner[GSK_CORNER_TOP_LEFT].height,
+                   outer->bounds.origin.x + outer->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                   outer->bounds.origin.y + outer->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                   outer->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                   outer->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                    middle_angle, end_angle);
 
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->corner[GSK_CORNER_TOP_LEFT].width,
-                            inner->bounds.origin.y + inner->corner[GSK_CORNER_TOP_LEFT].height,
-                            inner->corner[GSK_CORNER_TOP_LEFT].width,
-                            inner->corner[GSK_CORNER_TOP_LEFT].height,
+                            inner->bounds.origin.x + inner->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                            inner->bounds.origin.y + inner->corner[SIT_RECT_CORNER_TOP_LEFT].height,
+                            inner->corner[SIT_RECT_CORNER_TOP_LEFT].width,
+                            inner->corner[SIT_RECT_CORNER_TOP_LEFT].height,
                             end_angle, middle_angle);
   _cairo_ellipsis_negative (cr,
-                            inner->bounds.origin.x + inner->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[GSK_CORNER_BOTTOM_LEFT].height,
-                            inner->corner[GSK_CORNER_BOTTOM_LEFT].width,
-                            inner->corner[GSK_CORNER_BOTTOM_LEFT].height,
+                            inner->bounds.origin.x + inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                            inner->bounds.origin.y + inner->bounds.size.height - inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].width,
+                            inner->corner[SIT_RECT_CORNER_BOTTOM_LEFT].height,
                             middle_angle, start_angle);
 
   cairo_close_path (cr);

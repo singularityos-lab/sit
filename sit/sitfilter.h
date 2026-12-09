@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -111,7 +111,7 @@ typedef enum {
 
 #define SIT_TYPE_FILTER             (sit_filter_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitFilter, sit_filter, SIT, FILTER, GObject)
 
 struct _SitFilterClass
@@ -135,14 +135,14 @@ struct _SitFilterClass
   void (*_sit_reserved8) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_filter_match                        (SitFilter              *self,
                                                                  gpointer                item);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitFilterMatch          sit_filter_get_strictness               (SitFilter              *self);
 
 /* for filter implementations */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_filter_changed                      (SitFilter              *self,
                                                                  SitFilterChange         change);
 

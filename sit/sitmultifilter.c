@@ -25,12 +25,12 @@
 #include "sitbuildable.h"
 #include "sittypebuiltins.h"
 
-#define GDK_ARRAY_TYPE_NAME SitFilters
-#define GDK_ARRAY_NAME sit_filters
-#define GDK_ARRAY_ELEMENT_TYPE SitFilter *
-#define GDK_ARRAY_FREE_FUNC g_object_unref
+#define SIT_ARRAY_TYPE_NAME SitFilters
+#define SIT_ARRAY_NAME sit_filters
+#define SIT_ARRAY_ELEMENT_TYPE SitFilter *
+#define SIT_ARRAY_FREE_FUNC g_object_unref
 
-#include "gdk/gdkarrayimpl.c"
+#include "sit/display/sitarrayimpl.c"
 
 /*** MULTI FILTER ***/
 

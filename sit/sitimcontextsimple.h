@@ -27,7 +27,7 @@
 G_BEGIN_DECLS
 
 /*
- * No longer used by GTK, just left here on the off chance that some
+ * No longer used by SIT, just left here on the off chance that some
  * 3rd party code used this define.
  */
 /**
@@ -35,7 +35,7 @@ G_BEGIN_DECLS
  *
  * Evaluates to the maximum length of a compose sequence.
  *
- * This macro is longer used by GTK.
+ * This macro is longer used by SIT.
  */
 #define SIT_MAX_COMPOSE_LEN 7
 
@@ -64,17 +64,17 @@ struct _SitIMContextSimpleClass
   SitIMContextClass parent_class;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_im_context_simple_get_type  (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIMContext *sit_im_context_simple_new       (void);
 
-GDK_DEPRECATED_IN_4_4_FOR(sit_im_context_simple_add_compose_file)
+SIT_DEPRECATED_IN_4_4_FOR(sit_im_context_simple_add_compose_file)
 void          sit_im_context_simple_add_table (SitIMContextSimple *context_simple,
                                                guint16            *data,
                                                int                 max_seq_len,
                                                int                 n_seqs);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_im_context_simple_add_compose_file (SitIMContextSimple *context_simple,
                                                       const char         *compose_file);
 

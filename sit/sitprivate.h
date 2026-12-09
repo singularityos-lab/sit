@@ -19,15 +19,15 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
-#include <gdk/gdkprivate.h>
-#include <gdk/gdkdebugprivate.h>
+#include <sit/display.h>
+#include <sit/display/sitdisplayprivate.h>
+#include <sit/display/sitdisplaydebugprivate.h>
 
 #include "sitcsstypesprivate.h"
 #include "sitenumsprivate.h"
@@ -44,16 +44,6 @@ G_BEGIN_DECLS
 #define SIT_PARAM_READWRITE G_PARAM_READWRITE|G_PARAM_STATIC_NAME|G_PARAM_STATIC_NICK|G_PARAM_STATIC_BLURB
 
 #define OPPOSITE_ORIENTATION(_orientation) (1 - (_orientation))
-
-#ifndef G_ENABLE_CONSISTENCY_CHECKS
-/* This is true for buildtypes release and debugoptimized */
-#define sit_internal_return_if_fail(__expr) G_STMT_START{ (void)0; }G_STMT_END
-#define sit_internal_return_val_if_fail(__expr, __val) G_STMT_START{ (void)0; }G_STMT_END
-#else
-/* This is true for debug builds */
-#define sit_internal_return_if_fail(__expr) g_return_if_fail(__expr)
-#define sit_internal_return_val_if_fail(__expr, __val) g_return_val_if_fail(__expr, __val)
-#endif
 
 const char * _sit_get_datadir            (void) G_GNUC_CONST;
 const char * _sit_get_libdir             (void) G_GNUC_CONST;
@@ -90,13 +80,13 @@ gboolean _sit_single_string_accumulator   (GSignalInvocationHint *ihint,
                                            gpointer               dummy);
 
 gboolean         sit_propagate_event_internal  (SitWidget       *widget,
-                                                GdkEvent        *event,
+                                                SitEvent        *event,
                                                 SitWidget       *topmost);
 gboolean   sit_propagate_event          (SitWidget       *widget,
-                                         GdkEvent        *event);
-gboolean   sit_main_do_event            (GdkEvent        *event);
+                                         SitEvent        *event);
+gboolean   sit_main_do_event            (SitEvent        *event);
 
-SitWidget *sit_get_event_widget         (GdkEvent  *event);
+SitWidget *sit_get_event_widget         (SitEvent  *event);
 
 guint32    sit_get_current_event_time   (void);
 
@@ -123,9 +113,9 @@ guint sit_get_portal_interface_version (GDBusConnection *connection,
 #define PORTAL_INHIBIT_INTERFACE "org.freedesktop.portal.Inhibit"
 #define PORTAL_OPENURI_INTERFACE "org.freedesktop.portal.OpenURI"
 
-void            sit_set_display_debug_flags        (GdkDisplay    *display,
+void            sit_set_display_debug_flags        (SitDisplay    *display,
                                                     SitDebugFlags  flags);
-SitDebugFlags   sit_get_display_debug_flags        (GdkDisplay    *display);
+SitDebugFlags   sit_get_display_debug_flags        (SitDisplay    *display);
 gboolean        sit_get_any_display_debug_flag_set (void);
 
 GBytes *get_emoji_data (void);
@@ -137,13 +127,13 @@ GBytes *get_emoji_data (void);
 #define SIT_DEBUG(type,...)                                     \
   G_STMT_START {                                                \
     if (SIT_DEBUG_CHECK (type))                                 \
-      gdk_debug_message (__VA_ARGS__);                          \
+      sit_debug_message (__VA_ARGS__);                          \
   } G_STMT_END
 
 #define SIT_DISPLAY_DEBUG(display,type,...)                     \
   G_STMT_START {                                                \
     if (SIT_DISPLAY_DEBUG_CHECK (display,type))                 \
-      gdk_debug_message (__VA_ARGS__);                          \
+      sit_debug_message (__VA_ARGS__);                          \
   } G_STMT_END
 
 char * _sit_elide_underscores (const char *original);
@@ -156,14 +146,9 @@ void sit_synthesize_crossing_events (SitRoot         *toplevel,
                                      SitWidget       *new_target,
                                      double           surface_x,
                                      double           surface_y,
-                                     GdkCrossingMode  mode,
-                                     GdkDrop         *drop);
+                                     SitCrossingMode  mode,
+                                     SitDropOperation         *drop);
 
-#ifdef G_OS_WIN32
-
-void _sit_load_dll_with_libgtk3_manifest (const wchar_t *dllname);
-
-#endif /* G_OS_WIN32 */
 
 G_END_DECLS
 

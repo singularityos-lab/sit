@@ -240,7 +240,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
       (Iter)->user_data3 = NULL; \
     }G_STMT_END
 
-#define ROW_REF_DATA_STRING "gtk-tree-row-refs"
+#define ROW_REF_DATA_STRING "sit-tree-row-refs"
 
 enum {
   ROW_CHANGED,
@@ -2453,7 +2453,7 @@ sit_tree_row_reference_new (SitTreeModel *model,
  *
  * These functions must be called exactly once per proxy when the
  * corresponding signal on the model is emitted. This single call
- * updates all row references for that proxy. Since built-in GTK
+ * updates all row references for that proxy. Since built-in SIT
  * objects like `SitTreeView` already use this mechanism internally,
  * using them as the proxy object will produce unpredictable results.
  * Further more, passing the same object as @model and @proxy

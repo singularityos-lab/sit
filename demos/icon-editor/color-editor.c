@@ -28,7 +28,7 @@ struct _ColorEditor
   SitWidget parent_instance;
 
   unsigned int color_type;
-  GdkRGBA color;
+  SitRGBA color;
 
   SitDropDown *paint;
   SitStack *stack;
@@ -168,7 +168,7 @@ color_editor_class_init (ColorEditorClass *class)
 
   properties[PROP_COLOR] =
     g_param_spec_boxed ("color", NULL, NULL,
-                        GDK_TYPE_RGBA,
+                        SIT_TYPE_RGBA,
                         G_PARAM_READWRITE | G_PARAM_STATIC_NAME);
 
   properties[PROP_ALPHA] =
@@ -178,7 +178,7 @@ color_editor_class_init (ColorEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/color-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/color-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, ColorEditor, paint);
   sit_widget_class_bind_template_child (widget_class, ColorEditor, stack);
@@ -232,7 +232,7 @@ color_editor_get_color_type (ColorEditor *self)
 
 void
 color_editor_set_color (ColorEditor   *self,
-                        const GdkRGBA *color)
+                        const SitRGBA *color)
 {
   g_return_if_fail (COLOR_IS_EDITOR (self));
 
@@ -244,7 +244,7 @@ color_editor_set_color (ColorEditor   *self,
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_ALPHA]);
 }
 
-const GdkRGBA *
+const SitRGBA *
 color_editor_get_color (ColorEditor *self)
 {
   g_return_val_if_fail (COLOR_IS_EDITOR (self), NULL);

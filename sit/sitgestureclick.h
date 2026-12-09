@@ -37,10 +37,10 @@ G_BEGIN_DECLS
 typedef struct _SitGestureClick SitGestureClick;
 typedef struct _SitGestureClickClass SitGestureClickClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_gesture_click_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture * sit_gesture_click_new      (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGestureClick, g_object_unref)

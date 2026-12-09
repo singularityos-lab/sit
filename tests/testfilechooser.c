@@ -27,13 +27,6 @@
 #endif
 #include <sit/sit.h>
 
-#ifdef G_OS_WIN32
-#  include <io.h>
-#  define localtime_r(t,b) *(b) = *localtime (t)
-#  ifndef S_ISREG
-#    define S_ISREG(m) ((m) & _S_IFREG)
-#  endif
-#endif
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
@@ -337,7 +330,7 @@ main (int argc, char **argv)
 
   filter = sit_file_filter_new ();
   sit_file_filter_set_name (filter, "Images");
-  sit_file_filter_add_pixbuf_formats (filter);
+  sit_file_filter_add_image_formats (filter);
   sit_file_chooser_add_filter (SIT_FILE_CHOOSER (dialog), filter);
   g_object_unref (filter);
 

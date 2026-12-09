@@ -31,10 +31,10 @@ G_BEGIN_DECLS
 
 typedef struct _SitColorChooserWidget        SitColorChooserWidget;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_color_chooser_widget_get_type (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitWidget * sit_color_chooser_widget_new      (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitColorChooserWidget, g_object_unref)

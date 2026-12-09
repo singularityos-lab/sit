@@ -1,0 +1,104 @@
+package sit.display
+
+import sit.gobject
+
+extern c fn nativeDisplayMonitors(
+    display *void
+) *void as sit_display_get_monitors
+
+extern c fn nativeModelCount(model *void) u32 as g_list_model_get_n_items
+
+extern c fn nativeModelItem(
+    model *void,
+    position u32
+) *void as g_list_model_get_item
+
+// Counts the monitors of a display.
+fn DisplayMonitorCount(display IsDisplay) u32 {
+    // SAFETY: the display is alive and owns its monitor list.
+    unsafe {
+        return nativeModelCount(nativeDisplayMonitors(display.Pointer()))
+    }
+}
+
+// Returns the monitor at a position of the display's monitor list.
+fn DisplayMonitorAt(display IsDisplay, position u32) Option<Monitor> {
+    // SAFETY: the display is alive and the item comes back with a reference.
+    unsafe {
+        const raw = nativeModelItem(
+            nativeDisplayMonitors(display.Pointer()),
+            position
+        )
+        return MonitorFromOptional(raw, true)
+    }
+}
+
+// Calls handler with position, removed and added when monitors come and go.
+fn ConnectMonitorsChanged(
+    display IsDisplay,
+    $handler fn(u32, u32, u32) void
+) u64 {
+    const callback = cCallback<
+    extern c fn(*void, u32, u32, u32, *void) void
+    >(
+        fn(model *void, position u32, removed u32, added u32) void capture(
+            $handler
+        ) {
+            discard model
+            handler(position, removed, added)
+        },
+        userData = 5
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: the display is alive and owns its monitor list.
+    unsafe {
+        return gobject.Connect(
+            nativeDisplayMonitors(display.Pointer()),
+            "items-changed",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+}
+
+// Removes a handler added by ConnectMonitorsChanged.
+fn DisconnectMonitorsChanged(display IsDisplay, handler u64) void {
+    // SAFETY: the display is alive and owns its monitor list.
+    unsafe {
+        gobject.Disconnect(nativeDisplayMonitors(display.Pointer()), handler)
+    }
+}
+
+// Writes x, y, width and height of a monitor into four integers.
+//
+// SAFETY: area must hold four integers.
+fn MonitorGeometry(monitor IsMonitor, area *i32) void {
+    const geometry = MonitorFrom(monitor.Pointer(), false).GetGeometry()
+    // SAFETY: the caller passes four integers.
+    unsafe {
+        copyMemory(area, addressOf(geometry), sizeOf<Rectangle>())
+    }
+}
+
+// Calls handler when the connector name of a monitor changes.
+fn ConnectMonitorConnector(monitor IsMonitor, $handler fn() void) u64 {
+    const callback = cCallback<
+    extern c fn(*void, *void, *void) void
+    >(
+        fn(instance *void, property *void) void capture($handler) {
+            discard instance
+            discard property
+            handler()
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    gobject.Connect(
+        monitor.Pointer(),
+        "notify::connector",
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}

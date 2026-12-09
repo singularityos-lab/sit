@@ -1,0 +1,81 @@
+package sit.glib
+
+extern c fn nativeStrdup(source *const u8) *void as g_strdup
+
+extern c fn nativeDateUtc(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) *void as g_date_time_new_utc
+
+extern c fn nativeDateAddSeconds(
+    moment *void,
+    seconds f64
+) *void as g_date_time_add_seconds
+
+extern c fn nativeDateToLocal(moment *void) *void as g_date_time_to_local
+
+extern c fn nativeDateFormat(
+    moment *void,
+    format *const u8
+) *u8 as g_date_time_format
+
+// Returns zeroed native storage of a size, released with FreeMemory.
+//
+// SAFETY: the caller owns the storage and releases it exactly once.
+fn ZeroedMemory(size usize) *u8 {
+    // SAFETY: g_malloc0 returns zeroed storage or aborts.
+    unsafe {
+        return nativeMalloc0(size)
+    }
+}
+
+// Releases native storage from GLib.
+//
+// SAFETY: the pointer must be null or storage GLib allocated, not used
+// after this call.
+fn FreeMemory(pointer *void) void {
+    // SAFETY: the caller passes storage GLib allocated.
+    unsafe {
+        nativeFree(pointer)
+    }
+}
+
+// Copies a NUL-terminated text into GLib storage, released with FreeMemory.
+//
+// SAFETY: the source must be null or a valid NUL-terminated text.
+fn DuplicateText(source *const u8) *u8 {
+    // SAFETY: the caller passes a valid text; g_strdup copies it.
+    unsafe {
+        return pointerCast<*u8>(nativeStrdup(source))
+    }
+}
+
+// Formats a moment of a UTC calendar day in local time.
+//
+// The moment is given as seconds after midnight UTC of the day, and the
+// format follows g_date_time_format, such as "%H:%M".
+fn FormatUtcAsLocal(
+    year i32,
+    month i32,
+    day i32,
+    seconds f64,
+    format String
+) String {
+    const pattern = NewCText(format)
+    // SAFETY: each GDateTime is created here and released exactly once.
+    unsafe {
+        const midnight = nativeDateUtc(year, month, day, 0, 0, 0.0)
+        if isNull(midnight) return ""
+        const moved = nativeDateAddSeconds(midnight, seconds)
+        nativeDateUnref(midnight)
+        const local = nativeDateToLocal(moved)
+        nativeDateUnref(moved)
+        const written = TextFromFull(nativeDateFormat(local, pattern.Pointer()))
+        nativeDateUnref(local)
+        return written
+    }
+}

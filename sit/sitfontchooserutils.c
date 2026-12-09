@@ -105,7 +105,7 @@ _sit_font_chooser_delegate_get_quark (void)
   static GQuark quark = 0;
 
   if (G_UNLIKELY (quark == 0))
-    quark = g_quark_from_static_string ("gtk-font-chooser-delegate");
+    quark = g_quark_from_static_string ("sit-font-chooser-delegate");
 
   return quark;
 }

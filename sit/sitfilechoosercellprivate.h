@@ -26,7 +26,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_FILE_CHOOSER_CELL (sit_file_chooser_cell_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitFileChooserCell, sit_file_chooser_cell, SIT, FILE_CHOOSER_CELL, SitWidget)
 
 SitFileChooserCell * sit_file_chooser_cell_new (void);

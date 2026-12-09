@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -59,15 +59,15 @@
 #include "sitshortcutmanagerprivate.h"
 #include "sitshortcuttrigger.h"
 #include "sitsizegroup-private.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "deprecated/sitstylecontextprivate.h"
 #include "sittooltipprivate.h"
-#include "gsktransformprivate.h"
+#include "sittransformprivate.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetpaintableprivate.h"
 #include "sitwindowgroup.h"
 #include "sitwindowprivate.h"
-#include "gsk/gskroundedrectprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
 #include "sittestatcontextprivate.h"
 
 #include "inspector/window.h"
@@ -75,12 +75,12 @@
 #include "a11y/sitaccesskitcontextprivate.h"
 #endif
 
-#include "gdk/gdkdisplayprivate.h"
-#include "gdk/gdkeventsprivate.h"
-#include "gdk/gdkprofilerprivate.h"
-#include "gdk/gdkmonitorprivate.h"
-#include "gsk/gskdebugprivate.h"
-#include "gsk/gskrendererprivate.h"
+#include "sit/display/sitdisplaydisplayprivate.h"
+#include "sit/display/siteventsprivate.h"
+#include "sit/display/sitprofilerprivate.h"
+#include "sit/display/sitmonitorprivate.h"
+#include "sit/render/sitrenderdebugprivate.h"
+#include "sit/render/sitrendererprivate.h"
 
 #include <cairo-gobject.h>
 #include <locale.h>
@@ -97,14 +97,14 @@
  *
  * ### Height-for-width Geometry Management
  *
- * GTK uses a height-for-width (and width-for-height) geometry management
+ * SIT uses a height-for-width (and width-for-height) geometry management
  * system. Height-for-width means that a widget can change how much
  * vertical space it needs, depending on the amount of horizontal space
  * that it is given (and similar for width-for-height). The most common
  * example is a label that reflows to fill up the available width, wraps
  * to fewer lines, and therefore needs less height.
  *
- * Height-for-width geometry management is implemented in GTK by way
+ * Height-for-width geometry management is implemented in SIT by way
  * of two virtual methods:
  *
  * - [vfunc@Sit.Widget.get_request_mode]
@@ -223,7 +223,7 @@
  *
  * If a widget used the wrappers inside its virtual method implementations,
  * then the adjustments (such as widget margins) would be applied
- * twice. GTK therefore does not allow this and will warn if you try
+ * twice. SIT therefore does not allow this and will warn if you try
  * to do it.
  *
  * Of course if you are getting the size request for another widget, such
@@ -231,7 +231,7 @@
  * would not properly consider widget margins, [class@Sit.SizeGroup], and
  * so forth.
  *
- * GTK also supports baseline vertical alignment of widgets. This
+ * SIT also supports baseline vertical alignment of widgets. This
  * means that widgets are positioned such that the typographical baseline of
  * widgets in the same row are aligned. This happens if a widget supports
  * baselines, has a vertical alignment using baselines, and is inside
@@ -767,7 +767,7 @@ sit_widget_real_contains (SitWidget *widget,
 
   sit_css_boxes_init (&boxes, widget);
 
-  return gsk_rounded_rect_contains_point (sit_css_boxes_get_border_box (&boxes),
+  return sit_rounded_rect_contains_point (sit_css_boxes_get_border_box (&boxes),
                                           &GRAPHENE_POINT_INIT (x, y));
 }
 
@@ -1184,12 +1184,12 @@ sit_widget_class_init (SitWidgetClass *klass)
   g_type_class_adjust_private_offset (klass, &SitWidget_private_offset);
   sit_widget_parent_class = g_type_class_peek_parent (klass);
 
-  quark_pango_context = g_quark_from_static_string ("gtk-pango-context");
-  quark_mnemonic_labels = g_quark_from_static_string ("gtk-mnemonic-labels");
-  quark_size_groups = g_quark_from_static_string ("gtk-widget-size-groups");
-  quark_auto_children = g_quark_from_static_string ("gtk-widget-auto-children");
-  quark_font_options = g_quark_from_static_string ("gtk-widget-font-options");
-  quark_font_map = g_quark_from_static_string ("gtk-widget-font-map");
+  quark_pango_context = g_quark_from_static_string ("sit-pango-context");
+  quark_mnemonic_labels = g_quark_from_static_string ("sit-mnemonic-labels");
+  quark_size_groups = g_quark_from_static_string ("sit-widget-size-groups");
+  quark_auto_children = g_quark_from_static_string ("sit-widget-auto-children");
+  quark_font_options = g_quark_from_static_string ("sit-widget-font-options");
+  quark_font_map = g_quark_from_static_string ("sit-widget-font-map");
 
   gobject_class->constructed = sit_widget_constructed;
   gobject_class->dispose = sit_widget_dispose;
@@ -1383,7 +1383,7 @@ sit_widget_class_init (SitWidgetClass *klass)
  */
   widget_props[PROP_CURSOR] =
       g_param_spec_object("cursor", NULL, NULL,
-                          GDK_TYPE_CURSOR,
+                          SIT_TYPE_CURSOR,
                           SIT_PARAM_READWRITE|G_PARAM_EXPLICIT_NOTIFY);
 
 /**
@@ -1764,7 +1764,7 @@ sit_widget_class_init (SitWidgetClass *klass)
    * SitWidget::realize:
    * @widget: the widget which emitted the signal
    *
-   * Emitted when @widget is associated with a `GdkSurface`.
+   * Emitted when @widget is associated with a `SitSurface`.
    *
    * This means that [method@Sit.Widget.realize] has been called
    * or the widget has been mapped (that is, it is going to be drawn).
@@ -1782,7 +1782,7 @@ sit_widget_class_init (SitWidgetClass *klass)
    * SitWidget::unrealize:
    * @widget: the widget which emitted the signal
    *
-   * Emitted when the `GdkSurface` associated with @widget is destroyed.
+   * Emitted when the `SitSurface` associated with @widget is destroyed.
    *
    * This means that [method@Sit.Widget.unrealize] has been called
    * or the widget has been unmapped (that is, it is going to be hidden).
@@ -1981,26 +1981,26 @@ sit_widget_base_class_finalize (SitWidgetClass *klass)
 
 static void
 _sit_widget_emulate_press (SitWidget      *widget,
-                           GdkEvent       *event,
+                           SitEvent       *event,
                            SitWidget      *event_widget)
 {
   SitWidget *next_child, *parent;
-  GdkEvent *press;
+  SitEvent *press;
   double x, y;
   graphene_point_t p;
 
   if (event_widget == widget)
     return;
 
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-    case GDK_MOTION_NOTIFY:
-      gdk_event_get_position (event, &x, &y);
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+    case SIT_MOTION_NOTIFY:
+      sit_event_get_position (event, &x, &y);
       if (!sit_widget_compute_point (event_widget,
                                      SIT_WIDGET (sit_widget_get_root (event_widget)),
                                      &GRAPHENE_POINT_INIT (x, y),
@@ -2011,54 +2011,54 @@ _sit_widget_emulate_press (SitWidget      *widget,
       return;
     }
 
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_TOUCH_BEGIN:
-    case GDK_TOUCH_UPDATE:
-    case GDK_TOUCH_END:
-      press = gdk_touch_event_new (GDK_TOUCH_BEGIN,
-                                   gdk_event_get_event_sequence (event),
-                                   gdk_event_get_surface (event),
-                                   gdk_event_get_device (event),
-                                   gdk_event_get_time (event),
-                                   gdk_event_get_modifier_state (event),
+    case SIT_TOUCH_BEGIN:
+    case SIT_TOUCH_UPDATE:
+    case SIT_TOUCH_END:
+      press = sit_touch_event_new (SIT_TOUCH_BEGIN,
+                                   sit_event_get_event_sequence (event),
+                                   sit_event_get_surface (event),
+                                   sit_event_get_device (event),
+                                   sit_event_get_time (event),
+                                   sit_event_get_modifier_state (event),
                                    p.x, p.y,
                                    NULL,
-                                   gdk_touch_event_get_emulating_pointer (event));
+                                   sit_touch_event_get_emulating_pointer (event));
       break;
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
-      press = gdk_button_event_new (GDK_BUTTON_PRESS,
-                                    gdk_event_get_surface (event),
-                                    gdk_event_get_device (event),
-                                    gdk_event_get_device_tool (event),
-                                    gdk_event_get_time (event),
-                                    gdk_event_get_modifier_state (event),
-                                    gdk_button_event_get_button (event),
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
+      press = sit_button_event_new (SIT_BUTTON_PRESS,
+                                    sit_event_get_surface (event),
+                                    sit_event_get_device (event),
+                                    sit_event_get_device_tool (event),
+                                    sit_event_get_time (event),
+                                    sit_event_get_modifier_state (event),
+                                    sit_button_event_get_button (event),
                                     p.x, p.y,
                                     NULL);
       break;
-    case GDK_MOTION_NOTIFY:
+    case SIT_MOTION_NOTIFY:
       {
-        GdkModifierType state = gdk_event_get_modifier_state (event);
+        SitModifierType state = sit_event_get_modifier_state (event);
         int button;
-        if (state & GDK_BUTTON3_MASK)
+        if (state & SIT_BUTTON3_MASK)
           button = 3;
-        else if (state & GDK_BUTTON2_MASK)
+        else if (state & SIT_BUTTON2_MASK)
           button = 2;
         else
           {
-            if ((state & GDK_BUTTON1_MASK) == 0)
+            if ((state & SIT_BUTTON1_MASK) == 0)
               g_critical ("Guessing button number 1 on generated button press event");
             button = 1;
           }
 
-        press = gdk_button_event_new (GDK_BUTTON_PRESS,
-                                      gdk_event_get_surface (event),
-                                      gdk_event_get_device (event),
-                                      gdk_event_get_device_tool (event),
-                                      gdk_event_get_time (event),
-                                      gdk_event_get_modifier_state (event),
+        press = sit_button_event_new (SIT_BUTTON_PRESS,
+                                      sit_event_get_surface (event),
+                                      sit_event_get_device (event),
+                                      sit_event_get_device_tool (event),
+                                      sit_event_get_time (event),
+                                      sit_event_get_modifier_state (event),
                                       button,
                                       p.x, p.y,
                                       NULL);
@@ -2079,17 +2079,17 @@ _sit_widget_emulate_press (SitWidget      *widget,
 
   /* Perform propagation state starting from the next child in the chain */
   sit_propagate_event_internal (event_widget, press, next_child);
-  gdk_event_unref (press);
+  sit_event_unref (press);
 }
 
-static GdkEvent *
+static SitEvent *
 _sit_widget_get_last_event (SitWidget         *widget,
-                            GdkEventSequence  *sequence,
+                            SitEventSequence  *sequence,
                             SitWidget        **target)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   SitEventController *controller;
-  GdkEvent *event;
+  SitEvent *event;
   GList *l;
 
   for (l = priv->event_controllers; l; l = l->next)
@@ -2113,8 +2113,8 @@ _sit_widget_get_last_event (SitWidget         *widget,
 
 static gboolean
 _sit_widget_get_emulating_sequence (SitWidget         *widget,
-                                    GdkEventSequence  *sequence,
-                                    GdkEventSequence **sequence_out)
+                                    SitEventSequence  *sequence,
+                                    SitEventSequence **sequence_out)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
 
@@ -2122,16 +2122,16 @@ _sit_widget_get_emulating_sequence (SitWidget         *widget,
 
   if (sequence)
     {
-      GdkEvent *last_event;
+      SitEvent *last_event;
       SitWidget *target;
 
       last_event = _sit_widget_get_last_event (widget, sequence, &target);
 
       if (last_event &&
-          (gdk_event_get_event_type (last_event) == GDK_TOUCH_BEGIN ||
-           gdk_event_get_event_type (last_event) == GDK_TOUCH_UPDATE ||
-           gdk_event_get_event_type (last_event) == GDK_TOUCH_END) &&
-           gdk_touch_event_get_emulating_pointer (last_event))
+          (sit_event_get_event_type (last_event) == SIT_TOUCH_BEGIN ||
+           sit_event_get_event_type (last_event) == SIT_TOUCH_UPDATE ||
+           sit_event_get_event_type (last_event) == SIT_TOUCH_END) &&
+           sit_touch_event_get_emulating_pointer (last_event))
         return TRUE;
     }
   else
@@ -2157,7 +2157,7 @@ _sit_widget_get_emulating_sequence (SitWidget         *widget,
 
 static gboolean
 sit_widget_needs_press_emulation (SitWidget        *widget,
-                                  GdkEventSequence *sequence)
+                                  SitEventSequence *sequence)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   gboolean sequence_press_handled = FALSE;
@@ -2208,17 +2208,17 @@ gesture_phase_is_before (SitEventController *controller,
 
 static int
 _sit_widget_set_sequence_state_internal (SitWidget             *widget,
-                                         GdkEventSequence      *sequence,
+                                         SitEventSequence      *sequence,
                                          SitEventSequenceState  state,
                                          SitGesture            *emitter)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   gboolean emulates_pointer, sequence_handled = FALSE;
-  GdkEvent *mimic_event;
+  SitEvent *mimic_event;
   SitWidget *target;
   GList *controllers;
   GList *group = NULL, *l;
-  GdkEventSequence *seq;
+  SitEventSequence *seq;
   int n_handled = 0;
 
   if (!priv->event_controllers && state != SIT_EVENT_SEQUENCE_CLAIMED)
@@ -2326,7 +2326,7 @@ _sit_widget_set_sequence_state_internal (SitWidget             *widget,
 
 static void
 _sit_widget_cancel_sequence (SitWidget        *widget,
-                             GdkEventSequence *sequence)
+                             SitEventSequence *sequence)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   GList *l;
@@ -2348,7 +2348,7 @@ _sit_widget_cancel_sequence (SitWidget        *widget,
 
 static void
 _sit_widget_deny_sequence (SitWidget *widget,
-                           GdkEventSequence *sequence)
+                           SitEventSequence *sequence)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   GList *l;
@@ -2371,7 +2371,7 @@ _sit_widget_deny_sequence (SitWidget *widget,
 
 static void
 _sit_widget_cancel_or_deny_sequence (SitWidget        *widget,
-                                     GdkEventSequence *sequence,
+                                     SitEventSequence *sequence,
                                      SitGesture       *owner)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -2495,7 +2495,7 @@ sit_widget_init (GTypeInstance *instance, gpointer g_class)
   if (g_list_model_get_n_items (G_LIST_MODEL (SIT_WIDGET_CLASS (g_class)->priv->shortcuts)) > 0)
     {
       controller = sit_shortcut_controller_new_for_model (G_LIST_MODEL (SIT_WIDGET_CLASS (g_class)->priv->shortcuts));
-      sit_event_controller_set_static_name (controller, "gtk-widget-class-shortcuts");
+      sit_event_controller_set_static_name (controller, "sit-widget-class-shortcuts");
       sit_widget_add_controller (widget, controller);
     }
 
@@ -2533,7 +2533,7 @@ sit_widget_unroot_at_context (SitWidget *self)
 
   if (priv->at_context != NULL)
     {
-      sit_at_context_set_display (priv->at_context, gdk_display_get_default ());
+      sit_at_context_set_display (priv->at_context, sit_display_get_default ());
       sit_at_context_unrealize (priv->at_context);
     }
 }
@@ -2557,7 +2557,7 @@ sit_widget_unrealize_at_context (SitWidget *widget)
 
   if (priv->at_context != NULL)
     {
-      sit_at_context_set_display (priv->at_context, gdk_display_get_default ());
+      sit_at_context_set_display (priv->at_context, sit_display_get_default ());
       sit_at_context_unrealize (priv->at_context);
     }
 }
@@ -2620,7 +2620,7 @@ sit_widget_unroot (SitWidget *widget)
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   if (priv->context)
-    sit_style_context_set_display (priv->context, gdk_display_get_default ());
+    sit_style_context_set_display (priv->context, sit_display_get_default ());
 G_GNUC_END_IGNORE_DEPRECATIONS
 
   if (priv->layout_manager)
@@ -2921,11 +2921,11 @@ sit_widget_real_hide (SitWidget *widget)
   if (_sit_widget_get_mapped (widget))
     sit_widget_unmap (widget);
 
-  g_clear_pointer (&priv->allocated_transform, gsk_transform_unref);
+  g_clear_pointer (&priv->allocated_transform, sit_transform_unref);
   priv->allocated_width = 0;
   priv->allocated_height = 0;
   priv->allocated_baseline = 0;
-  g_clear_pointer (&priv->transform, gsk_transform_unref);
+  g_clear_pointer (&priv->transform, sit_transform_unref);
   clear_sit_allocation (widget);
   priv->width = 0;
   priv->height = 0;
@@ -3063,10 +3063,10 @@ unref_tick_callback_info (SitWidget           *widget,
 
   if (priv->tick_callbacks == NULL && priv->clock_tick_id)
     {
-      GdkFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
+      SitFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
       g_signal_handler_disconnect (frame_clock, priv->clock_tick_id);
       priv->clock_tick_id = 0;
-      gdk_frame_clock_end_updating (frame_clock);
+      sit_frame_clock_end_updating (frame_clock);
     }
 }
 
@@ -3097,7 +3097,7 @@ destroy_tick_callbacks (SitWidget *widget)
 }
 
 static void
-sit_widget_on_frame_clock_update (GdkFrameClock *frame_clock,
+sit_widget_on_frame_clock_update (SitFrameClock *frame_clock,
                                   SitWidget     *widget)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -3154,13 +3154,13 @@ static guint tick_callback_id;
  * then you will have to call [method@Sit.Widget.queue_resize] or
  * [method@Sit.Widget.queue_draw] yourself.
  *
- * [method@Gdk.FrameClock.get_frame_time] should generally be used
+ * [method@Sit.FrameClock.get_frame_time] should generally be used
  * for timing continuous animations and
- * [method@Gdk.FrameTimings.get_predicted_presentation_time] should be
+ * [method@Sit.FrameTimings.get_predicted_presentation_time] should be
  * used if you are trying to display isolated frames at particular times.
  *
  * This is a more convenient alternative to connecting directly to the
- * [signal@Gdk.FrameClock::update] signal of the frame clock, since you
+ * [signal@Sit.FrameClock::update] signal of the frame clock, since you
  * don't have to worry about when a frame clock is assigned to a widget.
  *
  * To remove a tick callback, pass the ID that is returned by this function
@@ -3176,7 +3176,7 @@ sit_widget_add_tick_callback (SitWidget       *widget,
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   SitTickCallbackInfo *info;
-  GdkFrameClock *frame_clock;
+  SitFrameClock *frame_clock;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), 0);
 
@@ -3189,7 +3189,7 @@ sit_widget_add_tick_callback (SitWidget       *widget,
           priv->clock_tick_id = g_signal_connect (frame_clock, "update",
                                                   G_CALLBACK (sit_widget_on_frame_clock_update),
                                                   widget);
-          gdk_frame_clock_begin_updating (frame_clock);
+          sit_frame_clock_begin_updating (frame_clock);
         }
     }
 
@@ -3324,7 +3324,7 @@ sync_widget_surface_transform (SitWidget *widget)
 
   if (SIT_IS_NATIVE (widget))
     {
-      gsk_transform_to_matrix (priv->transform,
+      sit_transform_to_matrix (priv->transform,
                                &surface_transform_data->cached_surface_transform);
       surface_transform_data->cached_surface_transform_valid = TRUE;
     }
@@ -3515,7 +3515,7 @@ sit_widget_remove_surface_transform_changed_callback (SitWidget *widget,
     }
 }
 
-GdkSurface *
+SitSurface *
 sit_widget_get_surface (SitWidget *widget)
 {
   SitNative *native = sit_widget_get_native (widget);
@@ -3530,7 +3530,7 @@ sit_widget_get_surface (SitWidget *widget)
  * sit_widget_realize:
  * @widget: a widget
  *
- * Creates the GDK resources associated with a widget.
+ * Creates the SIT resources associated with a widget.
  *
  * Normally realization happens implicitly; if you show a widget
  * and all its parent containers, then the widget will be realized
@@ -3590,7 +3590,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
  *
  * Causes a widget to be unrealized.
  *
- * This frees all GDK resources associated with the widget.
+ * This frees all SIT resources associated with the widget.
  *
  * This function is only useful in widget implementations.
  */
@@ -3651,9 +3651,9 @@ sit_widget_queue_draw (SitWidget *widget)
         break;
 
       priv->draw_needed = TRUE;
-      g_clear_pointer (&priv->render_node, gsk_render_node_unref);
+      g_clear_pointer (&priv->render_node, sit_render_node_unref);
       if (SIT_IS_NATIVE (w) && _sit_widget_get_realized (w))
-        gdk_surface_queue_render (sit_native_get_surface (SIT_NATIVE (w)));
+        sit_surface_queue_render (sit_native_get_surface (SIT_NATIVE (w)));
     }
 
   sit_widget_pop_verify_invariants (widget);
@@ -3771,13 +3771,13 @@ sit_widget_queue_resize (SitWidget *widget)
  *
  * The frame clock is a global “ticker” that can be used to drive
  * animations and repaints. The most common reason to get the frame
- * clock is to call [method@Gdk.FrameClock.get_frame_time], in order
+ * clock is to call [method@Sit.FrameClock.get_frame_time], in order
  * to get a time to use for animating. For example you might record
  * the start of the animation with an initial value from
- * [method@Gdk.FrameClock.get_frame_time], and then update the animation
- * by calling [method@Gdk.FrameClock.get_frame_time] again during each repaint.
+ * [method@Sit.FrameClock.get_frame_time], and then update the animation
+ * by calling [method@Sit.FrameClock.get_frame_time] again during each repaint.
  *
- * [method@Gdk.FrameClock.request_phase] will result in a new frame on the
+ * [method@Sit.FrameClock.request_phase] will result in a new frame on the
  * clock, but won’t necessarily repaint any widgets. To repaint a widget,
  * you have to use [method@Sit.Widget.queue_draw] which invalidates the
  * widget (thus scheduling it to receive a draw on the next frame).
@@ -3792,7 +3792,7 @@ sit_widget_queue_resize (SitWidget *widget)
  *
  * Returns: (nullable) (transfer none): the frame clock
  */
-GdkFrameClock*
+SitFrameClock*
 sit_widget_get_frame_clock (SitWidget *widget)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -3801,9 +3801,9 @@ sit_widget_get_frame_clock (SitWidget *widget)
 
   if (priv->realized)
     {
-      GdkSurface *surface = sit_widget_get_surface (widget);
+      SitSurface *surface = sit_widget_get_surface (widget);
 
-      return gdk_surface_get_frame_clock (surface);
+      return sit_surface_get_frame_clock (surface);
     }
   else
     {
@@ -3868,10 +3868,10 @@ sit_widget_size_allocate (SitWidget           *widget,
                           const SitAllocation *allocation,
                           int                  baseline)
 {
-  GskTransform *transform;
+  SitTransform *transform;
 
   if (allocation->x || allocation->y)
-    transform = gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (allocation->x, allocation->y));
+    transform = sit_transform_translate (NULL, &GRAPHENE_POINT_INIT (allocation->x, allocation->y));
   else
     transform = NULL;
 
@@ -4130,9 +4130,9 @@ sit_widget_ensure_allocate_on_children (SitWidget *widget)
 
 typedef struct
 {
-  GskTransform *allocation;
-  GskTransform *visual;
-  GskRoundedRect clip;
+  SitTransform *allocation;
+  SitTransform *visual;
+  SitRoundedRect clip;
   gboolean has_clip;
   gboolean retain_opacity;
 } SitWidgetTransform;
@@ -4150,8 +4150,8 @@ free_sit_transform (gpointer data)
 {
   SitWidgetTransform *state = data;
 
-  gsk_transform_unref (state->allocation);
-  gsk_transform_unref (state->visual);
+  sit_transform_unref (state->allocation);
+  sit_transform_unref (state->visual);
   g_free (state);
 }
 
@@ -4164,7 +4164,7 @@ ensure_sit_transform (SitWidget *widget)
   if (state == NULL)
     {
       state = g_new0 (SitWidgetTransform, 1);
-      state->allocation = gsk_transform_ref (priv->transform);
+      state->allocation = sit_transform_ref (priv->transform);
       if (quark_sit_transform == 0)
         quark_sit_transform = g_quark_from_static_string ("sit-widget-transform");
       g_object_set_qdata_full (G_OBJECT (widget), quark_sit_transform, state, free_sit_transform);
@@ -4179,12 +4179,12 @@ clear_sit_allocation (SitWidget *widget)
   SitWidgetTransform *state = get_sit_transform (widget);
 
   if (state != NULL)
-    g_clear_pointer (&state->allocation, gsk_transform_unref);
+    g_clear_pointer (&state->allocation, sit_transform_unref);
 }
 
 gboolean
 _sit_widget_set_visual_transform (SitWidget    *widget,
-                                  GskTransform *transform)
+                                  SitTransform *transform)
 {
   SitWidgetPrivate *priv;
   SitWidgetTransform *state;
@@ -4199,7 +4199,7 @@ _sit_widget_set_visual_transform (SitWidget    *widget,
       graphene_matrix_t matrix;
       float values[16];
 
-      gsk_transform_to_matrix (transform, &matrix);
+      sit_transform_to_matrix (transform, &matrix);
       graphene_matrix_to_float (&matrix, values);
       for (unsigned i = 0; i < G_N_ELEMENTS (values); i++)
         if (!isfinite (values[i]))
@@ -4215,13 +4215,13 @@ _sit_widget_set_visual_transform (SitWidget    *widget,
 
       state = ensure_sit_transform (widget);
     }
-  else if (gsk_transform_equal (state->visual, transform))
+  else if (sit_transform_equal (state->visual, transform))
     return TRUE;
 
-  gsk_transform_unref (state->visual);
-  state->visual = gsk_transform_ref (transform);
-  gsk_transform_unref (priv->transform);
-  priv->transform = gsk_transform_transform (gsk_transform_ref (state->allocation), transform);
+  sit_transform_unref (state->visual);
+  state->visual = sit_transform_ref (transform);
+  sit_transform_unref (priv->transform);
+  priv->transform = sit_transform_transform (sit_transform_ref (state->allocation), transform);
 
   if (priv->surface_transform_data)
     sync_widget_surface_transform (widget);
@@ -4237,7 +4237,7 @@ _sit_widget_set_visual_transform (SitWidget    *widget,
   return TRUE;
 }
 
-GskTransform *
+SitTransform *
 _sit_widget_get_visual_transform (SitWidget *widget)
 {
   SitWidgetTransform *state;
@@ -4271,11 +4271,11 @@ _sit_widget_set_visual_opacity (SitWidget *widget,
 
 gboolean
 _sit_widget_set_visual_clip (SitWidget            *widget,
-                             const GskRoundedRect *clip)
+                             const SitRoundedRect *clip)
 {
   SitWidgetPrivate *priv;
   SitWidgetTransform *state;
-  GskRoundedRect normalized;
+  SitRoundedRect normalized;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), FALSE);
 
@@ -4292,14 +4292,14 @@ _sit_widget_set_visual_clip (SitWidget            *widget,
             clip->corner[i].width < 0 || clip->corner[i].height < 0)
           return FALSE;
       normalized = *clip;
-      gsk_rounded_rect_normalize (&normalized);
+      sit_rounded_rect_normalize (&normalized);
     }
 
   state = get_sit_transform (widget);
   if (clip == NULL && (state == NULL || !state->has_clip))
     return TRUE;
   if (state != NULL && state->has_clip && clip != NULL &&
-      gsk_rounded_rect_equal (&state->clip, &normalized))
+      sit_rounded_rect_equal (&state->clip, &normalized))
     return TRUE;
   state = ensure_sit_transform (widget);
   state->has_clip = clip != NULL;
@@ -4318,7 +4318,7 @@ _sit_widget_set_visual_clip (SitWidget            *widget,
 
 gboolean
 _sit_widget_get_visual_clip (SitWidget      *widget,
-                             GskRoundedRect *clip)
+                             SitRoundedRect *clip)
 {
   SitWidgetTransform *state = get_sit_transform (widget);
 
@@ -4337,7 +4337,7 @@ sit_clip_contains (SitWidget *widget,
   SitWidgetTransform *state = get_sit_transform (widget);
 
   return state == NULL || !state->has_clip ||
-         gsk_rounded_rect_contains_point (&state->clip, &GRAPHENE_POINT_INIT (x, y));
+         sit_rounded_rect_contains_point (&state->clip, &GRAPHENE_POINT_INIT (x, y));
 }
 
 /**
@@ -4365,17 +4365,17 @@ sit_widget_allocate (SitWidget    *widget,
                      int           width,
                      int           height,
                      int           baseline,
-                     GskTransform *transform)
+                     SitTransform *transform)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
-  GdkRectangle adjusted;
+  SitRectangle adjusted;
   gboolean alloc_needed;
   gboolean size_changed;
   gboolean baseline_changed;
   gboolean transform_changed;
   SitCssStyle *style;
   SitBorder margin, border, padding;
-  GskTransform *css_transform;
+  SitTransform *css_transform;
 
   g_return_if_fail (SIT_IS_WIDGET (widget));
   g_return_if_fail (baseline >= -1);
@@ -4384,7 +4384,7 @@ sit_widget_allocate (SitWidget    *widget,
 
   if (!priv->visible && !SIT_IS_ROOT (widget))
     {
-      gsk_transform_unref (transform);
+      sit_transform_unref (transform);
       goto out;
     }
 
@@ -4451,10 +4451,10 @@ sit_widget_allocate (SitWidget    *widget,
   priv->alloc_needed = FALSE;
 
   baseline_changed = priv->allocated_baseline != baseline;
-  transform_changed = !gsk_transform_equal (priv->allocated_transform, transform);
+  transform_changed = !sit_transform_equal (priv->allocated_transform, transform);
 
-  gsk_transform_unref (priv->allocated_transform);
-  priv->allocated_transform = gsk_transform_ref (transform);
+  sit_transform_unref (priv->allocated_transform);
+  priv->allocated_transform = sit_transform_ref (transform);
   priv->allocated_width = width;
   priv->allocated_height = height;
   priv->allocated_baseline = baseline;
@@ -4501,14 +4501,14 @@ sit_widget_allocate (SitWidget    *widget,
       origin_x = _sit_css_position_value_get_x (style->other->transform_origin, adjusted.width);
       origin_y = _sit_css_position_value_get_y (style->other->transform_origin, adjusted.height);
 
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (adjusted.x, adjusted.y));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (adjusted.x, adjusted.y));
       adjusted.x = adjusted.y = 0;
 
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (origin_x, origin_y));
-      transform = gsk_transform_transform (transform, css_transform);
-      transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (- origin_x, - origin_y));
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (origin_x, origin_y));
+      transform = sit_transform_transform (transform, css_transform);
+      transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (- origin_x, - origin_y));
 
-      gsk_transform_unref (css_transform);
+      sit_transform_unref (css_transform);
     }
 
   adjusted.x += border.left + padding.left;
@@ -4517,17 +4517,17 @@ sit_widget_allocate (SitWidget    *widget,
   if (baseline >= 0)
     baseline -= margin.top + border.top + padding.top;
   if (adjusted.x || adjusted.y)
-    transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (adjusted.x, adjusted.y));
+    transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (adjusted.x, adjusted.y));
 
   SitWidgetTransform *sit = get_sit_transform (widget);
   if (sit != NULL)
     {
-      gsk_transform_unref (sit->allocation);
-      sit->allocation = gsk_transform_ref (transform);
-      transform = gsk_transform_transform (transform, sit->visual);
+      sit_transform_unref (sit->allocation);
+      sit->allocation = sit_transform_ref (transform);
+      transform = sit_transform_transform (transform, sit->visual);
     }
 
-  gsk_transform_unref (priv->transform);
+  sit_transform_unref (priv->transform);
   priv->transform = transform;
 
   if (priv->surface_transform_data)
@@ -4733,7 +4733,7 @@ sit_widget_compute_point (SitWidget              *widget,
       return FALSE;
     }
 
-  gsk_matrix_transform_point (&transform, point, out_point);
+  sit_matrix_transform_point (&transform, point, out_point);
 
   return TRUE;
 }
@@ -4762,7 +4762,7 @@ sit_widget_compute_point (SitWidget              *widget,
 void
 sit_widget_class_add_binding (SitWidgetClass  *widget_class,
                               guint            keyval,
-                              GdkModifierType  mods,
+                              SitModifierType  mods,
                               SitShortcutFunc  callback,
                               const char      *format_string,
                               ...)
@@ -4809,7 +4809,7 @@ sit_widget_class_add_binding (SitWidgetClass  *widget_class,
 void
 sit_widget_class_add_binding_signal (SitWidgetClass  *widget_class,
                                      guint            keyval,
-                                     GdkModifierType  mods,
+                                     SitModifierType  mods,
                                      const char      *signal,
                                      const char      *format_string,
                                      ...)
@@ -4858,7 +4858,7 @@ sit_widget_class_add_binding_signal (SitWidgetClass  *widget_class,
 void
 sit_widget_class_add_binding_action (SitWidgetClass  *widget_class,
                                      guint            keyval,
-                                     GdkModifierType  mods,
+                                     SitModifierType  mods,
                                      const char      *action_name,
                                      const char      *format_string,
                                      ...)
@@ -4998,11 +4998,11 @@ sit_widget_real_mnemonic_activate (SitWidget *widget,
 }
 
 #define WIDGET_REALIZED_FOR_EVENT(widget, event) \
-     (gdk_event_get_event_type (event) == GDK_FOCUS_CHANGE || _sit_widget_get_realized (widget))
+     (sit_event_get_event_type (event) == SIT_FOCUS_CHANGE || _sit_widget_get_realized (widget))
 
 gboolean
 sit_widget_run_controllers (SitWidget           *widget,
-                            GdkEvent            *event,
+                            SitEvent            *event,
                             SitWidget           *target,
                             double               x,
                             double               y,
@@ -5047,13 +5047,13 @@ sit_widget_run_controllers (SitWidget           *widget,
 
               if (SIT_DEBUG_CHECK (KEYBINDINGS))
                 {
-                  GdkEventType type = gdk_event_get_event_type (event);
+                  SitEventType type = sit_event_get_event_type (event);
                   if (this_handled &&
-                      (type == GDK_KEY_PRESS || type == GDK_KEY_RELEASE))
+                      (type == SIT_KEY_PRESS || type == SIT_KEY_RELEASE))
                     {
                       g_message ("key %s (keyval %d) handled at widget %s by controller %s",
-                                 type == GDK_KEY_PRESS ? "press" : "release",
-                                 gdk_key_event_get_keyval (event),
+                                 type == SIT_KEY_PRESS ? "press" : "release",
+                                 sit_key_event_get_keyval (event),
                                  G_OBJECT_TYPE_NAME (widget),
                                  sit_event_controller_get_name (controller));
                     }
@@ -5120,32 +5120,32 @@ sit_widget_handle_crossing (SitWidget             *widget,
 }
 
 static gboolean
-event_surface_is_still_viewable (GdkEvent *event)
+event_surface_is_still_viewable (SitEvent *event)
 {
   /* Check that we think the event's window is viewable before
    * delivering the event, to prevent surprises. We do this here
    * at the last moment, since the event may have been queued
    * up behind other events, held over a recursive main loop, etc.
    */
-  switch ((guint) gdk_event_get_event_type (event))
+  switch ((guint) sit_event_get_event_type (event))
     {
-    case GDK_MOTION_NOTIFY:
-    case GDK_BUTTON_PRESS:
-    case GDK_KEY_PRESS:
-    case GDK_ENTER_NOTIFY:
-    case GDK_PROXIMITY_IN:
-    case GDK_SCROLL:
-      return gdk_surface_get_mapped (gdk_event_get_surface (event));
+    case SIT_MOTION_NOTIFY:
+    case SIT_BUTTON_PRESS:
+    case SIT_KEY_PRESS:
+    case SIT_ENTER_NOTIFY:
+    case SIT_PROXIMITY_IN:
+    case SIT_SCROLL:
+      return sit_surface_get_mapped (sit_event_get_surface (event));
 
 #if 0
     /* The following events are the second half of paired events;
      * we always deliver them to deal with widgets that clean up
      * on the second half.
      */
-    case GDK_BUTTON_RELEASE:
-    case GDK_KEY_RELEASE:
-    case GDK_LEAVE_NOTIFY:
-    case GDK_PROXIMITY_OUT:
+    case SIT_BUTTON_RELEASE:
+    case SIT_KEY_RELEASE:
+    case SIT_LEAVE_NOTIFY:
+    case SIT_PROXIMITY_OUT:
 #endif
 
     default:
@@ -5157,7 +5157,7 @@ event_surface_is_still_viewable (GdkEvent *event)
 }
 
 static gboolean
-translate_event_coordinates (GdkEvent  *event,
+translate_event_coordinates (SitEvent  *event,
                              double    *x,
                              double    *y,
                              SitWidget *widget)
@@ -5170,7 +5170,7 @@ translate_event_coordinates (GdkEvent  *event,
 
   *x = *y = 0;
 
-  if (!gdk_event_get_position (event, &event_x, &event_y))
+  if (!sit_event_get_position (event, &event_x, &event_y))
     return FALSE;
 
   event_widget = sit_get_event_widget (event);
@@ -5193,7 +5193,7 @@ translate_event_coordinates (GdkEvent  *event,
 
 gboolean
 _sit_widget_captured_event (SitWidget *widget,
-                            GdkEvent  *event,
+                            SitEvent  *event,
                             SitWidget *target)
 {
   gboolean return_val = FALSE;
@@ -5215,7 +5215,7 @@ _sit_widget_captured_event (SitWidget *widget,
 
 gboolean
 sit_widget_event (SitWidget *widget,
-                  GdkEvent  *event,
+                  SitEvent  *event,
                   SitWidget *target)
 {
   gboolean return_val = FALSE;
@@ -6204,11 +6204,11 @@ _sit_widget_set_visible_flag (SitWidget *widget,
 
   if (!visible)
     {
-      g_clear_pointer (&priv->allocated_transform, gsk_transform_unref);
+      g_clear_pointer (&priv->allocated_transform, sit_transform_unref);
       priv->allocated_width = 0;
       priv->allocated_height = 0;
       priv->allocated_baseline = 0;
-      g_clear_pointer (&priv->transform, gsk_transform_unref);
+      g_clear_pointer (&priv->transform, sit_transform_unref);
       clear_sit_allocation (widget);
       priv->width = 0;
       priv->height = 0;
@@ -6919,7 +6919,7 @@ sit_widget_update_pango_context (SitWidget        *widget,
   settings = sit_widget_get_settings (widget);
 
   if (settings)
-    g_object_get (settings, "gtk-font-rendering", &font_rendering, NULL);
+    g_object_get (settings, "sit-font-rendering", &font_rendering, NULL);
   else
     font_rendering = SIT_FONT_RENDERING_AUTOMATIC;
 
@@ -6933,7 +6933,7 @@ sit_widget_update_pango_context (SitWidget        *widget,
       if (font_options)
         cairo_font_options_merge (options, font_options);
 
-      g_object_get (settings, "gtk-hint-font-metrics", &hint_font_metrics, NULL);
+      g_object_get (settings, "sit-hint-font-metrics", &hint_font_metrics, NULL);
 
       cairo_font_options_set_hint_metrics (options,
                                            hint_font_metrics == 1 ? CAIRO_HINT_METRICS_ON
@@ -6984,7 +6984,7 @@ sit_widget_update_default_pango_context (SitWidget *widget)
  * Sets the `cairo_font_options_t` used for text rendering
  * in the widget.
  *
- * When not set, the default font options for the `GdkDisplay`
+ * When not set, the default font options for the `SitDisplay`
  * will be used.
  *
  * Deprecated: 4.16
@@ -7286,12 +7286,12 @@ sit_widget_monitor_changed (SitWidget *widget)
  * On traditional systems this is 1, on high density outputs,
  * it can be a higher value (typically 2).
  *
- * See [method@Gdk.Surface.get_scale_factor].
+ * See [method@Sit.Surface.get_scale_factor].
  *
  * Note that modern systems may support *fractional* scaling,
  * where the scale factor is not an integer. On such systems,
  * this function will return the next higher integer value,
- * but you probably want to use [method@Gdk.Surface.get_scale]
+ * but you probably want to use [method@Sit.Surface.get_scale]
  * to get the fractional scale value.
  *
  * Returns: the scale factor for @widget
@@ -7299,18 +7299,18 @@ sit_widget_monitor_changed (SitWidget *widget)
 int
 sit_widget_get_scale_factor (SitWidget *widget)
 {
-  GdkSurface *surface;
-  GdkDisplay *display;
+  SitSurface *surface;
+  SitDisplay *display;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), 1);
 
   surface = sit_widget_get_surface (widget);
   if (surface)
-    return gdk_surface_get_scale_factor (surface);
+    return sit_surface_get_scale_factor (surface);
 
   display = _sit_widget_get_display (widget);
   if (display)
-    return gdk_display_guess_scale_factor (display);
+    return sit_display_guess_scale_factor (display);
 
   return 1;
 }
@@ -7330,7 +7330,7 @@ sit_widget_get_scale_factor (SitWidget *widget)
  *
  * Returns: (transfer none): the display for this widget
  */
-GdkDisplay *
+SitDisplay *
 sit_widget_get_display (SitWidget *widget)
 {
   g_return_val_if_fail (SIT_IS_WIDGET (widget), NULL);
@@ -7443,10 +7443,10 @@ sit_widget_keynav_failed (SitWidget        *widget,
  *
  * Notifies the user about an input-related error on the widget.
  *
- * If the [property@Sit.Settings:gtk-error-bell] setting is true,
- * it calls [method@Gdk.Surface.beep], otherwise it does nothing.
+ * If the [property@Sit.Settings:sit-error-bell] setting is true,
+ * it calls [method@Sit.Surface.beep], otherwise it does nothing.
  *
- * Note that the effect of [method@Gdk.Surface.beep] can be configured
+ * Note that the effect of [method@Sit.Surface.beep] can be configured
  * in many ways, depending on the windowing backend and the desktop
  * environment or window manager that is used.
  */
@@ -7455,7 +7455,7 @@ sit_widget_error_bell (SitWidget *widget)
 {
   SitSettings* settings;
   gboolean beep;
-  GdkSurface *surface;
+  SitSurface *surface;
 
   g_return_if_fail (SIT_IS_WIDGET (widget));
 
@@ -7466,11 +7466,11 @@ sit_widget_error_bell (SitWidget *widget)
   surface = sit_widget_get_surface (widget);
 
   g_object_get (settings,
-                "gtk-error-bell", &beep,
+                "sit-error-bell", &beep,
                 NULL);
 
   if (beep && surface)
-    gdk_surface_beep (surface);
+    sit_surface_beep (surface);
 }
 
 static void
@@ -8087,8 +8087,8 @@ sit_widget_finalize (GObject *object)
   g_free (priv->tooltip_markup);
   g_free (priv->tooltip_text);
 
-  g_clear_pointer (&priv->transform, gsk_transform_unref);
-  g_clear_pointer (&priv->allocated_transform, gsk_transform_unref);
+  g_clear_pointer (&priv->transform, sit_transform_unref);
+  g_clear_pointer (&priv->allocated_transform, sit_transform_unref);
 
   sit_css_widget_node_widget_destroyed (SIT_CSS_WIDGET_NODE (priv->cssnode));
   g_object_unref (priv->cssnode);
@@ -8199,12 +8199,12 @@ sit_widget_real_realize (SitWidget *widget)
   /* Connect frame clock */
   if (priv->tick_callbacks != NULL && !priv->clock_tick_id)
     {
-      GdkFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
+      SitFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
 
       priv->clock_tick_id = g_signal_connect (frame_clock, "update",
                                               G_CALLBACK (sit_widget_on_frame_clock_update),
                                               widget);
-      gdk_frame_clock_begin_updating (frame_clock);
+      sit_frame_clock_begin_updating (frame_clock);
     }
 
   sit_css_node_invalidate_frame_clock (priv->cssnode, FALSE);
@@ -8218,9 +8218,9 @@ sit_widget_real_unrealize (SitWidget *widget)
   g_assert (!priv->mapped);
 
    /* We must do unrealize child widget BEFORE container widget.
-    * gdk_surface_destroy() destroys specified xwindow and its sub-xwindows.
+    * sit_surface_destroy() destroys specified xwindow and its sub-xwindows.
     * So, unrealizing container widget before its children causes the problem
-    * (for example, gdk_ic_destroy () with destroyed window causes crash.)
+    * (for example, sit_ic_destroy () with destroyed window causes crash.)
     */
 
   sit_widget_forall (widget, (SitCallback)sit_widget_unrealize, NULL);
@@ -8230,11 +8230,11 @@ sit_widget_real_unrealize (SitWidget *widget)
 
   if (priv->clock_tick_id)
     {
-      GdkFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
+      SitFrameClock *frame_clock = sit_widget_get_frame_clock (widget);
 
       g_signal_handler_disconnect (frame_clock, priv->clock_tick_id);
       priv->clock_tick_id = 0;
-      gdk_frame_clock_end_updating (frame_clock);
+      sit_frame_clock_end_updating (frame_clock);
     }
 
   priv->realized = FALSE;
@@ -8295,12 +8295,12 @@ sit_widget_adjust_baseline_request (SitWidget *widget,
  * _sit_widget_list_devices:
  * @widget: a widget
  *
- * Returns the list of pointer `GdkDevice`s that are currently
+ * Returns the list of pointer `SitDevice`s that are currently
  * on top of @widget. Free the list
- * with g_free(), the elements are owned by GTK and must
+ * with g_free(), the elements are owned by SIT and must
  * not be freed.
  */
-static GdkDevice **
+static SitDevice **
 _sit_widget_list_devices (SitWidget *widget,
                           guint     *out_n_devices)
 {
@@ -8330,17 +8330,17 @@ _sit_widget_list_devices (SitWidget *widget,
  * _sit_widget_synthesize_crossing:
  * @from: the `SitWidget` the virtual pointer is leaving.
  * @to: the `SitWidget` the virtual pointer is moving to.
- * @mode: the `GdkCrossingMode` to place on the synthesized events.
+ * @mode: the `SitCrossingMode` to place on the synthesized events.
  *
- * Generate crossing event(s) on widget state (sensitivity) or GTK grab change.
+ * Generate crossing event(s) on widget state (sensitivity) or SIT grab change.
  */
 void
 _sit_widget_synthesize_crossing (SitWidget       *from,
                                  SitWidget       *to,
-                                 GdkDevice       *device,
-                                 GdkCrossingMode  mode)
+                                 SitDevice       *device,
+                                 SitCrossingMode  mode)
 {
-  GdkSurface *from_surface = NULL, *to_surface = NULL;
+  SitSurface *from_surface = NULL, *to_surface = NULL;
   SitCrossingData crossing;
   double x, y;
 
@@ -8358,7 +8358,7 @@ _sit_widget_synthesize_crossing (SitWidget       *from,
       crossing.direction = SIT_CROSSING_OUT;
 
       from_surface = sit_widget_get_surface (from);
-      gdk_surface_get_device_position (from_surface, device, &x, &y, NULL);
+      sit_surface_get_device_position (from_surface, device, &x, &y, NULL);
       sit_widget_handle_crossing (from, &crossing, x, y);
     }
 
@@ -8367,7 +8367,7 @@ _sit_widget_synthesize_crossing (SitWidget       *from,
       to_surface = sit_widget_get_surface (to);
 
       crossing.direction = SIT_CROSSING_IN;
-      gdk_surface_get_device_position (to_surface, device, &x, &y, NULL);
+      sit_surface_get_device_position (to_surface, device, &x, &y, NULL);
       sit_widget_handle_crossing (to, &crossing, x, y);
     }
 }
@@ -8428,22 +8428,22 @@ sit_widget_propagate_state (SitWidget          *widget,
           (new_flags & SIT_STATE_FLAG_INSENSITIVE) != (old_flags & SIT_STATE_FLAG_INSENSITIVE))
         {
           guint i, n_devices;
-          GdkDevice **devices;
+          SitDevice **devices;
 
           devices = _sit_widget_list_devices (widget, &n_devices);
 
           for (i = 0; i < n_devices; i++)
             {
-              GdkDevice *device;
+              SitDevice *device;
 
               device = devices[i];
 
               if (!sit_widget_is_sensitive (widget))
                 _sit_widget_synthesize_crossing (widget, NULL, device,
-                                                 GDK_CROSSING_STATE_CHANGED);
+                                                 SIT_CROSSING_STATE_CHANGED);
               else
                 _sit_widget_synthesize_crossing (NULL, widget, device,
-                                                 GDK_CROSSING_STATE_CHANGED);
+                                                 SIT_CROSSING_STATE_CHANGED);
             }
 
           g_free (devices);
@@ -8974,7 +8974,7 @@ create_at_context (SitWidget *self)
 
   priv->accessible_role = role;
 
-  return sit_at_context_create (role, SIT_ACCESSIBLE (self), gdk_display_get_default ());
+  return sit_at_context_create (role, SIT_ACCESSIBLE (self), sit_display_get_default ());
 }
 
 static SitATContext *
@@ -9142,7 +9142,7 @@ sit_widget_buildable_add_child (SitBuildable  *buildable,
 static void
 sit_widget_buildable_interface_init (SitBuildableIface *iface)
 {
-  quark_builder_set_id = g_quark_from_static_string ("gtk-builder-set-id");
+  quark_builder_set_id = g_quark_from_static_string ("sit-builder-set-id");
 
   iface->set_id = sit_widget_buildable_set_id;
   iface->get_id = sit_widget_buildable_get_id;
@@ -10184,12 +10184,12 @@ sit_widget_set_margin_bottom (SitWidget *widget,
  *
  * Returns: (transfer none): the appropriate clipboard object
  */
-GdkClipboard *
+SitClipboard *
 sit_widget_get_clipboard (SitWidget *widget)
 {
   g_return_val_if_fail (SIT_IS_WIDGET (widget), NULL);
 
-  return gdk_display_get_clipboard (_sit_widget_get_display (widget));
+  return sit_display_get_clipboard (_sit_widget_get_display (widget));
 }
 
 /**
@@ -10206,12 +10206,12 @@ sit_widget_get_clipboard (SitWidget *widget)
  *
  * Returns: (transfer none): the appropriate clipboard object
  **/
-GdkClipboard *
+SitClipboard *
 sit_widget_get_primary_clipboard (SitWidget *widget)
 {
   g_return_val_if_fail (SIT_IS_WIDGET (widget), NULL);
 
-  return gdk_display_get_primary_clipboard (_sit_widget_get_display (widget));
+  return sit_display_get_primary_clipboard (_sit_widget_get_display (widget));
 }
 
 /**
@@ -10600,8 +10600,8 @@ sit_widget_get_allocation (SitWidget     *widget,
   sit_css_boxes_init (&boxes, widget);
   margin_rect = sit_css_boxes_get_margin_rect (&boxes);
 
-  if (gsk_transform_get_category (priv->transform) >= GSK_TRANSFORM_CATEGORY_2D_TRANSLATE)
-    gsk_transform_to_translate (priv->transform, &dx, &dy);
+  if (sit_transform_get_category (priv->transform) >= SIT_TRANSFORM_CATEGORY_2D_TRANSLATE)
+    sit_transform_to_translate (priv->transform, &dx, &dy);
   else
     dx = dy = 0;
 
@@ -10675,7 +10675,7 @@ sit_widget_do_pick (SitWidget    *widget,
 
       sit_css_boxes_init (&boxes, widget);
 
-      if (!gsk_rounded_rect_contains_point (sit_css_boxes_get_padding_box (&boxes),
+      if (!sit_rounded_rect_contains_point (sit_css_boxes_get_padding_box (&boxes),
                                             &GRAPHENE_POINT_INIT (x, y)))
         return NULL;
     }
@@ -10696,11 +10696,11 @@ sit_widget_do_pick (SitWidget    *widget,
 
       if (child_priv->transform)
         {
-          if (gsk_transform_get_category (child_priv->transform) >= GSK_TRANSFORM_CATEGORY_2D_TRANSLATE)
+          if (sit_transform_get_category (child_priv->transform) >= SIT_TRANSFORM_CATEGORY_2D_TRANSLATE)
             {
               graphene_point_t transformed_p;
 
-              gsk_transform_transform_point (child_priv->transform,
+              sit_transform_transform_point (child_priv->transform,
                                              &(graphene_point_t) { 0, 0 },
                                              &transformed_p);
 
@@ -10708,16 +10708,16 @@ sit_widget_do_pick (SitWidget    *widget,
             }
           else
             {
-              GskTransform *transform;
+              SitTransform *transform;
               graphene_matrix_t inv;
               graphene_point3d_t p0, p1;
 
-              transform = gsk_transform_invert (gsk_transform_ref (child_priv->transform));
+              transform = sit_transform_invert (sit_transform_ref (child_priv->transform));
               if (transform == NULL)
                 continue;
 
-              gsk_transform_to_matrix (transform, &inv);
-              gsk_transform_unref (transform);
+              sit_transform_to_matrix (transform, &inv);
+              sit_transform_unref (transform);
               graphene_point3d_init (&p0, x, y, 0);
               graphene_point3d_init (&p1, x, y, 1);
               graphene_matrix_transform_point3d (&inv, &p0, &p0);
@@ -10819,7 +10819,7 @@ sit_widget_compute_transform (SitWidget         *widget,
   /* optimization for common case: parent wants coordinates of a direct child */
   if (target == widget->priv->parent)
     {
-      gsk_transform_to_matrix (widget->priv->transform, out_transform);
+      sit_transform_to_matrix (widget->priv->transform, out_transform);
       return TRUE;
     }
 
@@ -10834,7 +10834,7 @@ sit_widget_compute_transform (SitWidget         *widget,
   for (iter = widget; iter != ancestor; iter = iter->priv->parent)
     {
       SitWidgetPrivate *priv = sit_widget_get_instance_private (iter);
-      gsk_transform_to_matrix (priv->transform, &tmp);
+      sit_transform_to_matrix (priv->transform, &tmp);
       graphene_matrix_multiply (&transform, &tmp, &transform);
     }
 
@@ -10849,7 +10849,7 @@ sit_widget_compute_transform (SitWidget         *widget,
   for (iter = target; iter != ancestor; iter = iter->priv->parent)
     {
       SitWidgetPrivate *priv = sit_widget_get_instance_private (iter);
-      gsk_transform_to_matrix (priv->transform, &tmp);
+      sit_transform_to_matrix (priv->transform, &tmp);
       graphene_matrix_multiply (&inverse, &tmp, &inverse);
     }
   if (!graphene_matrix_inverse (&inverse, &inverse))
@@ -10903,7 +10903,7 @@ sit_widget_compute_bounds (SitWidget       *widget,
     }
 
   sit_css_boxes_init (&boxes, widget);
-  gsk_matrix_transform_bounds (&transform,
+  sit_matrix_transform_bounds (&transform,
                                sit_css_boxes_get_border_rect (&boxes),
                                out_bounds);
 
@@ -11028,7 +11028,7 @@ sit_widget_get_baseline (SitWidget *widget)
  * there are some limitations: For toplevel widgets, applying opacity
  * depends on the capabilities of the windowing system. On X11, this
  * has any effect only on X displays with a compositing manager, see
- * [method@Gdk.Display.is_composited]. On Windows and Wayland it will
+ * [method@Sit.Display.is_composited]. On Windows and Wayland it will
  * always work, although setting a window’s opacity after the window
  * has been shown may cause some flicker.
  *
@@ -11259,7 +11259,7 @@ sit_widget_ensure_allocate (SitWidget *widget)
                            priv->allocated_width,
                            priv->allocated_height,
                            priv->allocated_baseline,
-                           gsk_transform_ref (priv->allocated_transform));
+                           sit_transform_ref (priv->allocated_transform));
     }
   else
     {
@@ -11372,7 +11372,7 @@ sit_widget_system_setting_changed (SitWidget        *widget,
 }
 
 void
-sit_system_setting_changed (GdkDisplay       *display,
+sit_system_setting_changed (SitDisplay       *display,
                             SitSystemSetting  setting)
 {
   GList *list, *toplevels;
@@ -11418,7 +11418,7 @@ _sit_widget_peek_style_context (SitWidget *widget)
  *
  * Returns: (transfer none): the widgets style context
  *
- * Deprecated: 4.10: Style contexts will be removed in GTK 5
+ * Deprecated: 4.10: Style contexts will be removed in SIT 5
  */
 SitStyleContext *
 sit_widget_get_style_context (SitWidget *widget)
@@ -11429,7 +11429,7 @@ sit_widget_get_style_context (SitWidget *widget)
 
   if (G_UNLIKELY (priv->context == NULL))
     {
-      GdkDisplay *display;
+      SitDisplay *display;
 
       priv->context = sit_style_context_new_for_node (priv->cssnode);
 
@@ -11850,7 +11850,7 @@ sit_widget_class_set_template_from_resource (SitWidgetClass    *widget_class,
   g_return_if_fail (resource_name && resource_name[0]);
 
   /* This is a hack, because class initializers now access resources
-   * and GIR/gtk-doc initializes classes without initializing GTK,
+   * and GIR/sit-doc initializes classes without initializing SIT,
    * we ensure that our base resources are registered here and
    * avoid warnings which building GIRs/documentation.
    */
@@ -12138,14 +12138,14 @@ sit_widget_activate_default (SitWidget *widget)
 void
 sit_widget_propagate_event_sequence_state (SitWidget             *widget,
                                            SitGesture            *owning_gesture,
-                                           GdkEventSequence      *sequence,
+                                           SitEventSequence      *sequence,
                                            SitEventSequenceState  state)
 {
   gboolean handled = FALSE;
   SitPropagationPhase phase;
   SitWidget *event_widget;
   gboolean in_child_widget = TRUE;
-  GdkEvent *event;
+  SitEvent *event;
 
   /* First, set the state on the gesture (group) setting the state */
   handled = _sit_widget_set_sequence_state_internal (widget, sequence,
@@ -12290,7 +12290,7 @@ sit_widget_list_controllers (SitWidget           *widget,
   return (SitEventController **)g_ptr_array_free (controllers, FALSE);
 }
 
-static GskRenderNode *
+static SitRenderNode *
 sit_widget_create_render_node (SitWidget   *widget,
                                SitSnapshot *snapshot)
 {
@@ -12317,7 +12317,7 @@ sit_widget_create_render_node (SitWidget   *widget,
 
   if (SIT_IS_WINDOW (widget))
     {
-      GskRoundedRect border;
+      SitRoundedRect border;
 
       if (_sit_window_update_border_geometry (SIT_WINDOW (widget), &border))
         {
@@ -12348,7 +12348,7 @@ sit_widget_create_render_node (SitWidget   *widget,
 
   if (has_backdrop_filter)
     {
-      const GskRoundedRect *border_box = sit_css_boxes_get_border_box (&boxes);
+      const SitRoundedRect *border_box = sit_css_boxes_get_border_box (&boxes);
       graphene_rect_t bounds;
       double extra_size;
 
@@ -12362,7 +12362,7 @@ sit_widget_create_render_node (SitWidget   *widget,
           sit_snapshot_push_repeat2 (snapshot,
                                      &enlarged,
                                      &bounds,
-                                     GSK_REPEAT_REFLECT);
+                                     SIT_REPEAT_REFLECT);
           sit_snapshot_append_paste (snapshot,
                                      &bounds,
                                      0);
@@ -12416,7 +12416,7 @@ sit_widget_do_snapshot (SitWidget   *widget,
                         SitSnapshot *snapshot)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
-  GskRenderNode *render_node;
+  SitRenderNode *render_node;
 
   if (!priv->draw_needed)
     return;
@@ -12435,7 +12435,7 @@ sit_widget_do_snapshot (SitWidget   *widget,
   /* This can happen when nested drawing happens and a widget contains itself
    * or when we replace a clipped area
    */
-  g_clear_pointer (&priv->render_node, gsk_render_node_unref);
+  g_clear_pointer (&priv->render_node, sit_render_node_unref);
   priv->render_node = render_node;
 
   priv->draw_needed = FALSE;
@@ -12444,40 +12444,40 @@ sit_widget_do_snapshot (SitWidget   *widget,
   sit_widget_update_paintables (widget);
 }
 
-static GskRenderNode *
+static SitRenderNode *
 wrap_sit_node (SitWidget     *widget,
-               GskRenderNode *node,
+               SitRenderNode *node,
                gboolean       visual_transform)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   SitWidgetTransform *state = get_sit_transform (widget);
-  GskRenderNode *result = gsk_render_node_ref (node);
-  GskRenderNode *next;
+  SitRenderNode *result = sit_render_node_ref (node);
+  SitRenderNode *next;
 
   if (state == NULL)
     return result;
   if (state->has_clip)
     {
-      next = gsk_rounded_clip_node_new (result, &state->clip);
-      gsk_render_node_unref (result);
+      next = sit_rounded_clip_node_new (result, &state->clip);
+      sit_render_node_unref (result);
       result = next;
     }
   if (state->retain_opacity && priv->user_alpha != 255)
     {
-      next = gsk_opacity_node_new (result, priv->user_alpha / 255.0);
-      gsk_render_node_unref (result);
+      next = sit_opacity_node_new (result, priv->user_alpha / 255.0);
+      sit_render_node_unref (result);
       result = next;
     }
   if (visual_transform && state->visual != NULL)
     {
-      next = gsk_transform_node_new (result, state->visual);
-      gsk_render_node_unref (result);
+      next = sit_transform_node_new (result, state->visual);
+      sit_render_node_unref (result);
       result = next;
     }
   return result;
 }
 
-GskRenderNode *
+SitRenderNode *
 _sit_widget_get_visual_node (SitWidget *widget)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -12490,13 +12490,13 @@ _sit_widget_get_visual_node (SitWidget *widget)
 static void
 append_sit_node (SitWidget     *widget,
                  SitSnapshot   *snapshot,
-                 GskRenderNode *node,
+                 SitRenderNode *node,
                  gboolean       visual_transform)
 {
-  GskRenderNode *visual = wrap_sit_node (widget, node, visual_transform);
+  SitRenderNode *visual = wrap_sit_node (widget, node, visual_transform);
 
   sit_snapshot_append_node (snapshot, visual);
-  gsk_render_node_unref (visual);
+  sit_render_node_unref (visual);
 }
 
 void
@@ -12516,7 +12516,7 @@ sit_widget_snapshot (SitWidget   *widget,
 
 void
 sit_widget_render (SitWidget            *widget,
-                   GdkSurface           *surface,
+                   SitSurface           *surface,
                    const cairo_region_t *region)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -12524,13 +12524,13 @@ sit_widget_render (SitWidget            *widget,
   SitATContext *at_ctx;
 #endif
   SitSnapshot *snapshot;
-  GskRenderer *renderer;
-  GskRenderNode *root;
+  SitRenderer *renderer;
+  SitRenderNode *root;
   double x, y;
   gint64 before_snapshot G_GNUC_UNUSED;
   gint64 before_render G_GNUC_UNUSED;
 
-  before_snapshot = GDK_PROFILER_CURRENT_TIME;
+  before_snapshot = SIT_PROFILER_CURRENT_TIME;
   before_render = 0;
 
   if (!SIT_IS_NATIVE (widget))
@@ -12553,10 +12553,10 @@ sit_widget_render (SitWidget            *widget,
   sit_widget_snapshot (widget, snapshot);
   root = sit_snapshot_free_to_node (snapshot);
 
-  if (GDK_PROFILER_IS_RUNNING)
+  if (SIT_PROFILER_IS_RUNNING)
     {
-      before_render = GDK_PROFILER_CURRENT_TIME;
-      gdk_profiler_add_mark (before_snapshot, (before_render - before_snapshot), "Widget snapshot", "");
+      before_render = SIT_PROFILER_CURRENT_TIME;
+      sit_profiler_add_mark (before_snapshot, (before_render - before_snapshot), "Widget snapshot", "");
     }
 
   if (root != NULL)
@@ -12568,11 +12568,11 @@ sit_widget_render (SitWidget            *widget,
                                            root,
                                            priv->render_node);
 
-      gsk_renderer_render (renderer, root, region);
+      sit_renderer_render (renderer, root, region);
 
-      gsk_render_node_unref (root);
+      sit_render_node_unref (root);
 
-      gdk_profiler_end_mark (before_render, "Widget render", "");
+      sit_profiler_end_mark (before_render, "Widget render", "");
     }
 }
 
@@ -12931,25 +12931,25 @@ sit_widget_snapshot_child (SitWidget   *widget,
 
   if (get_sit_transform (child) != NULL)
     {
-      GskRenderNode *node = wrap_sit_node (child, priv->render_node, FALSE);
+      SitRenderNode *node = wrap_sit_node (child, priv->render_node, FALSE);
 
       if (priv->transform != NULL)
         {
-          GskRenderNode *transformed = gsk_transform_node_new (node, priv->transform);
+          SitRenderNode *transformed = sit_transform_node_new (node, priv->transform);
 
-          gsk_render_node_unref (node);
+          sit_render_node_unref (node);
           node = transformed;
         }
       sit_snapshot_append_node (snapshot, node);
-      gsk_render_node_unref (node);
+      sit_render_node_unref (node);
     }
   else if (priv->transform)
     {
-      GskRenderNode *transform_node = gsk_transform_node_new (priv->render_node,
+      SitRenderNode *transform_node = sit_transform_node_new (priv->render_node,
                                                               priv->transform);
 
       sit_snapshot_append_node (snapshot, transform_node);
-      gsk_render_node_unref (transform_node);
+      sit_render_node_unref (transform_node);
     }
   else
     {
@@ -13025,13 +13025,13 @@ sit_widget_get_focus_child (SitWidget *widget)
  */
 void
 sit_widget_set_cursor (SitWidget *widget,
-                       GdkCursor *cursor)
+                       SitCursor *cursor)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   SitRoot *root;
 
   g_return_if_fail (SIT_IS_WIDGET (widget));
-  g_return_if_fail (cursor == NULL || GDK_IS_CURSOR (cursor));
+  g_return_if_fail (cursor == NULL || SIT_IS_CURSOR (cursor));
 
   if (!g_set_object (&priv->cursor, cursor))
     return;
@@ -13052,7 +13052,7 @@ sit_widget_set_cursor (SitWidget *widget,
  * the widget.
  *
  * This is a utility function that creates a cursor via
- * [ctor@Gdk.Cursor.new_from_name] and then sets it on @widget
+ * [ctor@Sit.Cursor.new_from_name] and then sets it on @widget
  * with [method@Sit.Widget.set_cursor]. See those functions for
  * details.
  *
@@ -13068,9 +13068,9 @@ sit_widget_set_cursor_from_name (SitWidget  *widget,
 
   if (name)
     {
-      GdkCursor *cursor;
+      SitCursor *cursor;
 
-      cursor = gdk_cursor_new_from_name (name, NULL);
+      cursor = sit_cursor_new_from_name (name, NULL);
       sit_widget_set_cursor (widget, cursor);
       g_object_unref (cursor);
     }
@@ -13091,7 +13091,7 @@ sit_widget_set_cursor_from_name (SitWidget  *widget,
  * Returns: (nullable) (transfer none): the cursor
  *   that is set on @widget
  */
-GdkCursor *
+SitCursor *
 sit_widget_get_cursor (SitWidget *widget)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
@@ -13753,7 +13753,7 @@ sit_widget_set_css_classes (SitWidget   *widget,
  */
 void
 sit_widget_get_color (SitWidget *widget,
-                      GdkRGBA   *color)
+                      SitRGBA   *color)
 {
   SitWidgetPrivate *priv = sit_widget_get_instance_private (widget);
   SitCssStyle *style;

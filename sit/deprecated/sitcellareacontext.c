@@ -35,7 +35,7 @@
  * row also be used for the same row when calling other `SitCellArea` APIs
  * such as sit_cell_area_render() and sit_cell_area_event().
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 
 #include "config.h"
@@ -110,7 +110,7 @@ sit_cell_area_context_class_init (SitCellAreaContextClass *class)
    *
    * The `SitCellArea` this context was created by
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    PROP_CELL_AREA,
@@ -125,7 +125,7 @@ sit_cell_area_context_class_init (SitCellAreaContextClass *class)
    * for all `SitTreeModel` rows that this context was requested
    * for using sit_cell_area_get_preferred_width().
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    PROP_MIN_WIDTH,
@@ -140,7 +140,7 @@ sit_cell_area_context_class_init (SitCellAreaContextClass *class)
    * for all `SitTreeModel` rows that this context was requested
    * for using sit_cell_area_get_preferred_width().
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    PROP_NAT_WIDTH,
@@ -155,7 +155,7 @@ sit_cell_area_context_class_init (SitCellAreaContextClass *class)
    * for all `SitTreeModel` rows that this context was requested
    * for using sit_cell_area_get_preferred_height().
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    PROP_MIN_HEIGHT,
@@ -170,7 +170,7 @@ sit_cell_area_context_class_init (SitCellAreaContextClass *class)
    * for all `SitTreeModel` rows that this context was requested
    * for using sit_cell_area_get_preferred_height().
    *
-   * Deprecated: 4.10: This object will be removed in GTK 5
+   * Deprecated: 4.10: This object will be removed in SIT 5
    */
   g_object_class_install_property (object_class,
                                    PROP_NAT_HEIGHT,
@@ -321,7 +321,7 @@ sit_cell_area_context_real_allocate (SitCellAreaContext *context,
  *
  * Returns: (transfer none): the `SitCellArea` this context was created by.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 SitCellArea *
 sit_cell_area_context_get_area (SitCellAreaContext *context)
@@ -360,7 +360,7 @@ sit_cell_area_context_get_area (SitCellAreaContext *context)
  * of all the displayed row heights using
  * sit_cell_area_get_preferred_height_for_width().
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_reset (SitCellAreaContext *context)
@@ -389,7 +389,7 @@ sit_cell_area_context_reset (SitCellAreaContext *context)
  * rows. This is generally the case for `SitTreeView` when
  * `SitTreeView:fixed-height-mode` is enabled.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_allocate (SitCellAreaContext *context,
@@ -413,7 +413,7 @@ sit_cell_area_context_allocate (SitCellAreaContext *context,
  * After sit_cell_area_context_reset() is called and/or before ever
  * requesting the size of a `SitCellArea`, the returned values are 0.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_get_preferred_width (SitCellAreaContext *context,
@@ -443,7 +443,7 @@ sit_cell_area_context_get_preferred_width (SitCellAreaContext *context,
  * After sit_cell_area_context_reset() is called and/or before ever
  * requesting the size of a `SitCellArea`, the returned values are 0.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_get_preferred_height (SitCellAreaContext *context,
@@ -474,7 +474,7 @@ sit_cell_area_context_get_preferred_height (SitCellAreaContext *context,
  * After sit_cell_area_context_reset() is called and/or before ever
  * requesting the size of a `SitCellArea`, the returned values are -1.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_get_preferred_height_for_width (SitCellAreaContext *context,
@@ -504,7 +504,7 @@ sit_cell_area_context_get_preferred_height_for_width (SitCellAreaContext *contex
  * After sit_cell_area_context_reset() is called and/or before ever
  * requesting the size of a `SitCellArea`, the returned values are -1.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_get_preferred_width_for_height (SitCellAreaContext *context,
@@ -533,7 +533,7 @@ sit_cell_area_context_get_preferred_width_for_height (SitCellAreaContext *contex
  * context was recently reset with sit_cell_area_context_reset(),
  * the returned value will be -1.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_get_allocation (SitCellAreaContext *context,
@@ -565,7 +565,7 @@ sit_cell_area_context_get_allocation (SitCellAreaContext *context,
  * progressively push the requested width over a series of
  * sit_cell_area_get_preferred_width() requests.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_push_preferred_width (SitCellAreaContext *context,
@@ -609,7 +609,7 @@ sit_cell_area_context_push_preferred_width (SitCellAreaContext *context,
  * progressively push the requested height over a series of
  * sit_cell_area_get_preferred_height() requests.
  *
- * Deprecated: 4.10: This object will be removed in GTK 5
+ * Deprecated: 4.10: This object will be removed in SIT 5
  */
 void
 sit_cell_area_context_push_preferred_height (SitCellAreaContext *context,

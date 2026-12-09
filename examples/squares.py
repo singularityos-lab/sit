@@ -1,11 +1,11 @@
-#!/usr/bin/env -S GI_TYPELIB_PATH=${PWD}/build/gtk:${GI_TYPELIB_PATH} LD_PRELOAD=${LD_PRELOAD}:${PWD}/build/gtk/libgtk-4.so python3
+#!/usr/bin/env -S GI_TYPELIB_PATH=${PWD}/build/sit:${GI_TYPELIB_PATH} LD_PRELOAD=${LD_PRELOAD}:${PWD}/build/sit/libsit-4.so python3
 
 import gi
 
-gi.require_version('Gdk', '4.0')
-gi.require_version('Sit', '4.0')
+gi.require_version('Sit', '1')
+gi.require_version('Sit', '1')
 
-from gi.repository import Gdk
+from gi.repository import Sit
 from gi.repository import Sit
 from gi.repository import Graphene
 
@@ -23,25 +23,25 @@ class DemoWidget(Sit.Widget):
 
     def do_snapshot(self, snapshot):
         # Draw four color squares
-        color = Gdk.RGBA()
+        color = Sit.RGBA()
         rect = Graphene.Rect.alloc()
 
         width = self.get_width() / 2
         height = self.get_height() / 2
 
-        Gdk.RGBA.parse(color, "red")
+        Sit.RGBA.parse(color, "red")
         rect.init(0, 0, width, height)
         snapshot.append_color(color, rect)
 
-        Gdk.RGBA.parse(color, "green")
+        Sit.RGBA.parse(color, "green")
         rect.init(width, 0, width, height)
         snapshot.append_color(color, rect)
 
-        Gdk.RGBA.parse(color, "yellow")
+        Sit.RGBA.parse(color, "yellow")
         rect.init(0, height, width, height)
         snapshot.append_color(color, rect)
 
-        Gdk.RGBA.parse(color, "blue")
+        Sit.RGBA.parse(color, "blue")
         rect.init(width, height, width, height)
         snapshot.append_color(color, rect)
 
@@ -54,7 +54,7 @@ def on_activate(app):
     win.present()
 
 # Create a new application
-app = Sit.Application(application_id='org.gtk.exampleapp')
+app = Sit.Application(application_id='org.sinty.sit.exampleapp')
 app.connect('activate', on_activate)
 
 # Run the application

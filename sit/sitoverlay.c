@@ -1,6 +1,6 @@
 /*
  * sitoverlay.c
- * This file is part of gtk
+ * This file is part of sit
  *
  * Copyright (C) 2011 - Ignacio Casal Quinteiro, Mike Krüger
  *
@@ -23,12 +23,14 @@
 #include "sitoverlay.h"
 
 #include "sitoverlaylayout.h"
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_layout.h"
 #include "sitbuildable.h"
 #include "sitbuilderprivate.h"
 #include "sitmarshalers.h"
 #include "sitprivate.h"
 #include "sitscrolledwindow.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 
 /**
@@ -138,56 +140,17 @@ sit_overlay_get_child_position (SitOverlay    *overlay,
   width = sit_widget_get_width (SIT_WIDGET (overlay));
   height = sit_widget_get_height (SIT_WIDGET (overlay));
 
-  alloc->x = 0;
-  alloc->width = MAX (min.width, MIN (width, req.width));
-
   direction = _sit_widget_get_direction (widget);
+  halign = effective_align (sit_widget_get_halign (widget), direction);
 
-  halign = sit_widget_get_halign (widget);
-  switch (effective_align (halign, direction))
-    {
-    case SIT_ALIGN_START:
-      /* nothing to do */
-      break;
-    case SIT_ALIGN_FILL:
-      alloc->width = MAX (alloc->width, width);
-      break;
-    case SIT_ALIGN_CENTER:
-      alloc->x += width / 2 - alloc->width / 2;
-      break;
-    case SIT_ALIGN_END:
-      alloc->x += width - alloc->width;
-      break;
-    case SIT_ALIGN_BASELINE_FILL:
-    case SIT_ALIGN_BASELINE_CENTER:
-    default:
-      g_assert_not_reached ();
-      break;
-    }
+  if (!sit_layout_overlay_place (width, min.width, req.width, halign,
+                                 &alloc->x, &alloc->width))
+    g_assert_not_reached ();
 
-  alloc->y = 0;
-  alloc->height = MAX  (min.height, MIN (height, req.height));
-
-  switch (sit_widget_get_valign (widget))
-    {
-    case SIT_ALIGN_START:
-      /* nothing to do */
-      break;
-    case SIT_ALIGN_FILL:
-      alloc->height = MAX (alloc->height, height);
-      break;
-    case SIT_ALIGN_CENTER:
-      alloc->y += height / 2 - alloc->height / 2;
-      break;
-    case SIT_ALIGN_END:
-      alloc->y += height - alloc->height;
-      break;
-    case SIT_ALIGN_BASELINE_FILL:
-    case SIT_ALIGN_BASELINE_CENTER:
-    default:
-      g_assert_not_reached ();
-      break;
-    }
+  if (!sit_layout_overlay_place (height, min.height, req.height,
+                                 sit_widget_get_valign (widget),
+                                 &alloc->y, &alloc->height))
+    g_assert_not_reached ();
 
   return TRUE;
 }
@@ -335,7 +298,7 @@ sit_overlay_class_init (SitOverlayClass *klass)
    * SitOverlay::get-child-position:
    * @overlay: the `SitOverlay`
    * @widget: the child widget to position
-   * @allocation: (type Gdk.Rectangle) (out caller-allocates): return
+   * @allocation: (type Sit.Rectangle) (out caller-allocates): return
    *   location for the allocation
    *
    * Emitted to determine the position and size of any overlay
@@ -364,7 +327,7 @@ sit_overlay_class_init (SitOverlayClass *klass)
                   _sit_marshal_BOOLEAN__OBJECT_BOXED,
                   G_TYPE_BOOLEAN, 2,
                   SIT_TYPE_WIDGET,
-                  GDK_TYPE_RECTANGLE | G_SIGNAL_TYPE_STATIC_SCOPE);
+                  SIT_TYPE_RECTANGLE | G_SIGNAL_TYPE_STATIC_SCOPE);
   g_signal_set_va_marshaller (signals[GET_CHILD_POSITION],
                               G_TYPE_FROM_CLASS (object_class),
                               _sit_marshal_BOOLEAN__OBJECT_BOXEDv);

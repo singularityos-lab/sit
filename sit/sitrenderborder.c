@@ -34,14 +34,14 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitroundedboxprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
-#include "gdk/gdkhslaprivate.h"
-#include "gdk/gdkrgbaprivate.h"
-#include "gdk/gdkcolorprivate.h"
-#include "gdk/gdkcairoprivate.h"
-#include "gsk/gskroundedrectprivate.h"
-#include "gsk/gskrectprivate.h"
+#include "sit/display/sithslaprivate.h"
+#include "sit/display/sitrgbaprivate.h"
+#include "sit/display/sitcolorprivate.h"
+#include "sit/display/sitcairoprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
+#include "sit/render/sitrectprivate.h"
 
 typedef struct _SitBorderImage SitBorderImage;
 
@@ -336,28 +336,28 @@ sit_border_image_render (SitBorderImage        *image,
 
 static void
 snapshot_frame_fill (SitSnapshot          *snapshot,
-                     const GskRoundedRect *outline,
+                     const SitRoundedRect *outline,
                      const float           border_width[4],
-                     const GdkColor        colors[4],
+                     const SitColor        colors[4],
                      guint                 hidden_side)
 {
   if (hidden_side)
     {
-      GdkColor real_colors[4];
+      SitColor real_colors[4];
       guint i;
 
       for (i = 0; i < 4; i++)
         {
           if (hidden_side & (1 << i))
-            gdk_color_init_from_rgba (&real_colors[i], &GDK_RGBA_TRANSPARENT);
+            sit_color_init_from_rgba (&real_colors[i], &SIT_RGBA_TRANSPARENT);
           else
-            gdk_color_init_copy (&real_colors[i], &colors[i]);
+            sit_color_init_copy (&real_colors[i], &colors[i]);
         }
 
       snapshot_frame_fill (snapshot, outline, border_width, real_colors, 0);
 
       for (i = 0; i < 4; i++)
-        gdk_color_finish (&real_colors[i]);
+        sit_color_finish (&real_colors[i]);
       return;
     }
 
@@ -413,25 +413,25 @@ set_stroke_style (cairo_t        *cr,
 
 static void
 render_frame_stroke (cairo_t              *cr,
-                     const GskRoundedRect *border_box,
+                     const SitRoundedRect *border_box,
                      const double          border_width[4],
-                     const GdkColor        colors[4],
+                     const SitColor        colors[4],
                      guint                 hidden_side,
                      SitBorderStyle        stroke_style)
 {
   gboolean different_colors, different_borders;
-  GskRoundedRect stroke_box;
+  SitRoundedRect stroke_box;
   guint i;
 
-  different_colors = !gdk_color_equal (&colors[0], &colors[1]) ||
-                     !gdk_color_equal (&colors[0], &colors[2]) ||
-                     !gdk_color_equal (&colors[0], &colors[3]);
+  different_colors = !sit_color_equal (&colors[0], &colors[1]) ||
+                     !sit_color_equal (&colors[0], &colors[2]) ||
+                     !sit_color_equal (&colors[0], &colors[3]);
   different_borders = border_width[0] != border_width[1] ||
                       border_width[0] != border_width[2] ||
                       border_width[0] != border_width[3] ;
 
   stroke_box = *border_box;
-  gsk_rounded_rect_shrink (&stroke_box,
+  sit_rounded_rect_shrink (&stroke_box,
                            border_width[SIT_CSS_TOP] / 2.0,
                            border_width[SIT_CSS_RIGHT] / 2.0,
                            border_width[SIT_CSS_BOTTOM] / 2.0,
@@ -449,17 +449,17 @@ render_frame_stroke (cairo_t              *cr,
           length += _sit_rounded_box_guess_length (&stroke_box, i);
         }
 
-      gsk_rounded_rect_path (&stroke_box, cr);
-      gdk_cairo_set_source_color (cr, GDK_COLOR_STATE_SRGB, &colors[0]);
+      sit_rounded_rect_path (&stroke_box, cr);
+      sit_cairo_set_source_color (cr, SIT_COLOR_STATE_SRGB, &colors[0]);
       set_stroke_style (cr, border_width[0], stroke_style, length);
       cairo_stroke (cr);
     }
   else
     {
-      GskRoundedRect padding_box;
+      SitRoundedRect padding_box;
 
       padding_box = *border_box;
-      gsk_rounded_rect_shrink (&padding_box,
+      sit_rounded_rect_shrink (&padding_box,
                                border_width[SIT_CSS_TOP],
                                border_width[SIT_CSS_RIGHT],
                                border_width[SIT_CSS_BOTTOM],
@@ -487,7 +487,7 @@ render_frame_stroke (cairo_t              *cr,
 
           _sit_rounded_box_path_side (&stroke_box, cr, i);
 
-          gdk_cairo_set_source_color (cr, GDK_COLOR_STATE_SRGB, &colors[i]);
+          sit_cairo_set_source_color (cr, SIT_COLOR_STATE_SRGB, &colors[i]);
           set_stroke_style (cr,
                             border_width[i],
                             stroke_style,
@@ -501,9 +501,9 @@ render_frame_stroke (cairo_t              *cr,
 
 static void
 snapshot_frame_stroke (SitSnapshot          *snapshot,
-                       const GskRoundedRect *outline,
+                       const SitRoundedRect *outline,
                        const float           border_width[4],
-                       const GdkColor        colors[4],
+                       const SitColor        colors[4],
                        guint                 hidden_side,
                        SitBorderStyle        stroke_style)
 {
@@ -516,25 +516,25 @@ snapshot_frame_stroke (SitSnapshot          *snapshot,
 }
 
 static void
-color_shade (const GdkColor *color,
+color_shade (const SitColor *color,
              double          factor,
-             GdkColor       *color_return)
+             SitColor       *color_return)
 {
-  GdkRGBA rgba;
-  GdkHSLA hsla;
+  SitRGBA rgba;
+  SitHSLA hsla;
 
-  gdk_color_to_float (color, GDK_COLOR_STATE_SRGB, (float *) &rgba);
-  _gdk_hsla_init_from_rgba (&hsla, &rgba);
-  _gdk_hsla_shade (&hsla, &hsla, factor);
-  _gdk_rgba_init_from_hsla (&rgba, &hsla);
-  gdk_color_from_rgba (color_return, color->color_state, &rgba);
+  sit_color_to_float (color, SIT_COLOR_STATE_SRGB, (float *) &rgba);
+  _sit_hsla_init_from_rgba (&hsla, &rgba);
+  _sit_hsla_shade (&hsla, &hsla, factor);
+  _sit_rgba_init_from_hsla (&rgba, &hsla);
+  sit_color_from_rgba (color_return, color->color_state, &rgba);
 }
 
 static void
 snapshot_border (SitSnapshot          *snapshot,
-                 const GskRoundedRect *border_box,
+                 const SitRoundedRect *border_box,
                  const float           border_width[4],
-                 GdkColor              colors[4],
+                 SitColor              colors[4],
                  SitBorderStyle        border_style[4])
 {
   guint hidden_side = 0;
@@ -584,7 +584,7 @@ snapshot_border (SitSnapshot          *snapshot,
           break;
         case SIT_BORDER_STYLE_DOUBLE:
           {
-            GskRoundedRect other_box;
+            SitRoundedRect other_box;
             float other_border[4];
             guint dont_draw = hidden_side;
 
@@ -601,7 +601,7 @@ snapshot_border (SitSnapshot          *snapshot,
             snapshot_frame_fill (snapshot, border_box, other_border, colors, dont_draw);
 
             other_box = *border_box;
-            gsk_rounded_rect_shrink (&other_box,
+            sit_rounded_rect_shrink (&other_box,
                                      2 * other_border[SIT_CSS_TOP],
                                      2 * other_border[SIT_CSS_RIGHT],
                                      2 * other_border[SIT_CSS_BOTTOM],
@@ -612,8 +612,8 @@ snapshot_border (SitSnapshot          *snapshot,
         case SIT_BORDER_STYLE_GROOVE:
         case SIT_BORDER_STYLE_RIDGE:
           {
-            GskRoundedRect other_box;
-            GdkColor other_colors[4];
+            SitRoundedRect other_box;
+            SitColor other_colors[4];
             guint dont_draw = hidden_side;
             float other_border[4];
 
@@ -635,7 +635,7 @@ snapshot_border (SitSnapshot          *snapshot,
             snapshot_frame_fill (snapshot, border_box, other_border, colors, dont_draw);
 
             other_box = *border_box;
-            gsk_rounded_rect_shrink (&other_box,
+            sit_rounded_rect_shrink (&other_box,
                                      other_border[SIT_CSS_TOP],
                                      other_border[SIT_CSS_RIGHT],
                                      other_border[SIT_CSS_BOTTOM],
@@ -684,11 +684,11 @@ sit_css_style_snapshot_border (SitCssBoxes *boxes,
   else
     {
       SitBorderStyle border_style[4];
-      GdkColor colors[4];
+      SitColor colors[4];
       graphene_simd4f_t alpha_test_vector;
 
       /* Optimize the most common case of "This widget has no border" */
-      if (gsk_rect_equal (sit_css_boxes_get_border_rect (boxes),
+      if (sit_rect_equal (sit_css_boxes_get_border_rect (boxes),
                           sit_css_boxes_get_padding_rect (boxes)))
         return;
 
@@ -736,10 +736,10 @@ sit_css_style_snapshot_border (SitCssBoxes *boxes,
            sit_snapshot_pop (snapshot);
         }
 
-      gdk_color_finish (&colors[0]);
-      gdk_color_finish (&colors[1]);
-      gdk_color_finish (&colors[2]);
-      gdk_color_finish (&colors[3]);
+      sit_color_finish (&colors[0]);
+      sit_color_finish (&colors[1]);
+      sit_color_finish (&colors[2]);
+      sit_color_finish (&colors[3]);
     }
 }
 
@@ -750,18 +750,18 @@ sit_css_style_snapshot_outline (SitCssBoxes *boxes,
   SitCssStyle *style = boxes->style;
   SitBorderStyle border_style[4];
   float border_width[4];
-  GdkColor colors[4];
+  SitColor colors[4];
 
   border_style[0] = _sit_css_border_style_value_get (style->outline->outline_style);
   if (border_style[0] != SIT_BORDER_STYLE_NONE)
     {
-      GdkColor color;
+      SitColor color;
 
       sit_css_color_to_color (sit_css_color_value_get_color (style->used->outline_color), &color);
 
-      if (gdk_color_is_clear (&color))
+      if (sit_color_is_clear (&color))
         {
-          gdk_color_finish (&color);
+          sit_color_finish (&color);
           return;
         }
 
@@ -781,6 +781,6 @@ sit_css_style_snapshot_outline (SitCssBoxes *boxes,
                        colors,
                        border_style);
       sit_snapshot_pop (snapshot);
-      gdk_color_finish (&color);
+      sit_color_finish (&color);
     }
 }

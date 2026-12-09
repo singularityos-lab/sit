@@ -26,7 +26,7 @@ G_BEGIN_DECLS
  *
  * The default name of the extension point.
  */
-#define SIT_IM_MODULE_EXTENSION_POINT_NAME "gtk-im-module"
+#define SIT_IM_MODULE_EXTENSION_POINT_NAME "sit-im-module"
 
 G_END_DECLS
 

@@ -147,7 +147,7 @@ sit_text_line_display_cache_delay_eviction (SitTextLineDisplayCache *cache)
                                    sit_text_line_display_cache_blow_cb,
                                    cache);
       cache->evict_source = g_main_context_find_source_by_id (NULL, tag);
-      g_source_set_static_name (cache->evict_source, "[gtk+] sit_text_line_display_cache_blow_cb");
+      g_source_set_static_name (cache->evict_source, "[sit+] sit_text_line_display_cache_blow_cb");
     }
 }
 
@@ -265,7 +265,7 @@ sit_text_line_display_cache_invalidate_display (SitTextLineDisplayCache *cache,
   if (cursors_only)
     {
       g_clear_pointer (&display->cursors, g_array_unref);
-      g_clear_pointer (&display->node, gsk_render_node_unref);
+      g_clear_pointer (&display->node, sit_render_node_unref);
       display->cursors_invalid = TRUE;
       display->has_block_cursor = FALSE;
     }
@@ -299,7 +299,7 @@ sit_text_line_display_cache_invalidate_display (SitTextLineDisplayCache *cache,
                                                       purge_text_line_display_in_idle,
                                                       NULL, NULL);
               source = g_main_context_find_source_by_id (NULL, purge_in_idle_source);
-              g_source_set_static_name (source, "[gtk+ line-display-cache-gc]");
+              g_source_set_static_name (source, "[sit+ line-display-cache-gc]");
             }
         }
     }

@@ -1,7 +1,7 @@
 /* GTK - The GIMP Toolkit
  * Copyright (C) 1995-1997 Peter Mattis, Spencer Kimball and Josh MacDonald
  *
- * GTK Calendar Widget
+ * SIT Calendar Widget
  * Copyright (C) 1998 Cesar Miquel, Shawn T. Amundson and Mattias Groenlund
  *
  * This library is free software; you can redistribute it and/or
@@ -22,7 +22,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -100,9 +100,6 @@
 
 #include <glib.h>
 
-#ifdef G_OS_WIN32
-#include <windows.h>
-#endif
 
 #include "sitcalendar.h"
 #include "sitdroptarget.h"
@@ -112,7 +109,7 @@
 #include "sittooltip.h"
 #include "sitprivate.h"
 #include "sitrendericonprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 #include "sitgestureclick.h"
 #include "sitgesturedrag.h"
@@ -271,7 +268,7 @@ static void     sit_calendar_button_press   (SitGestureClick *gesture,
 static gboolean sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
                                                          guint                  keyval,
                                                          guint                  keycode,
-                                                         GdkModifierType        state,
+                                                         SitModifierType        state,
                                                          SitWidget             *widget);
 static void     sit_calendar_focus_controller_focus     (SitEventController    *controller,
                                                          SitWidget             *widget);
@@ -398,7 +395,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * This property gets initially set to the current year.
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -414,7 +411,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * This property gets initially set to the current month.
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -428,7 +425,7 @@ sit_calendar_class_init (SitCalendarClass *class)
    *
    * The selected day (as a number between 1 and 31).
    *
-   * Deprecated: 4.20: This property will be removed in GTK 5.
+   * Deprecated: 4.20: This property will be removed in SIT 5.
    *   Use [property@Calendar:date] instead.
    */
   g_object_class_install_property (gobject_class,
@@ -548,7 +545,7 @@ sit_calendar_class_init (SitCalendarClass *class)
   sit_widget_class_set_css_name (widget_class, I_("calendar"));
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_calendar_drag_prepare (SitDragSource *source,
                            double         x,
                            double         y,
@@ -563,7 +560,7 @@ sit_calendar_drag_prepare (SitDragSource *source,
   g_date_strftime (str, 127, "%x", date);
   g_free (date);
 
-  return gdk_content_provider_new_typed (G_TYPE_STRING, str);
+  return sit_content_provider_new_typed (G_TYPE_STRING, str);
 }
 
 #pragma GCC diagnostic push
@@ -578,13 +575,9 @@ sit_calendar_init (SitCalendar *calendar)
   SitDragSource *source;
   SitDropTarget *target;
   int i;
-#ifdef G_OS_WIN32
-  wchar_t wbuffer[100];
-#else
   static const char *month_format = NULL;
   char buffer[255];
   time_t tmp_time;
-#endif
   char *year_before;
 #ifdef HAVE__NL_TIME_FIRST_WEEKDAY
   union { unsigned int word; char *string; } langinfo;
@@ -662,20 +655,6 @@ sit_calendar_init (SitCalendar *calendar)
                     calendar);
   sit_widget_add_controller (SIT_WIDGET (calendar), controller);
 
-#ifdef G_OS_WIN32
-  calendar->week_start = 0;
-  week_start = NULL;
-
-  if (GetLocaleInfoW (GetThreadLocale (), LOCALE_IFIRSTDAYOFWEEK,
-                      wbuffer, G_N_ELEMENTS (wbuffer)))
-    week_start = g_utf16_to_utf8 (wbuffer, -1, NULL, NULL, NULL);
-
-  if (week_start != NULL)
-    {
-      calendar->week_start = (week_start[0] - '0' + 1) % 7;
-      g_free(week_start);
-    }
-#else
 #ifdef HAVE__NL_TIME_FIRST_WEEKDAY
   langinfo.string = nl_langinfo (_NL_TIME_FIRST_WEEKDAY);
   first_weekday = langinfo.string[0];
@@ -707,28 +686,18 @@ sit_calendar_init (SitCalendar *calendar)
       calendar->week_start = 0;
     }
 #endif
-#endif
 
   if (!default_abbreviated_dayname[0])
     for (i=0; i<7; i++)
       {
-#ifndef G_OS_WIN32
         tmp_time= (i+3)*86400; /* epoch was a Thursday, so add 3 days for Sunday */
         strftime (buffer, sizeof (buffer), "%a", gmtime (&tmp_time));
         default_abbreviated_dayname[i] = g_locale_to_utf8 (buffer, -1, NULL, NULL, NULL);
-#else
-        if (!GetLocaleInfoW (GetThreadLocale (), LOCALE_SABBREVDAYNAME1 + (i+6)%7,
-                             wbuffer, G_N_ELEMENTS (wbuffer)))
-          default_abbreviated_dayname[i] = g_strdup_printf ("(%d)", i);
-        else
-          default_abbreviated_dayname[i] = g_utf16_to_utf8 (wbuffer, -1, NULL, NULL, NULL);
-#endif
       }
 
   if (!default_monthname[0])
     for (i=0; i<12; i++)
       {
-#ifndef G_OS_WIN32
         tmp_time=i*2764800;
         if (G_UNLIKELY (month_format == NULL))
           {
@@ -746,13 +715,6 @@ sit_calendar_init (SitCalendar *calendar)
           strftime (buffer, sizeof (buffer), month_format, gmtime (&tmp_time));
 
         default_monthname[i] = g_locale_to_utf8 (buffer, -1, NULL, NULL, NULL);
-#else
-        if (!GetLocaleInfoW (GetThreadLocale (), LOCALE_SMONTHNAME1 + i,
-                             wbuffer, G_N_ELEMENTS (wbuffer)))
-          default_monthname[i] = g_strdup_printf ("(%d)", i);
-        else
-          default_monthname[i] = g_utf16_to_utf8 (wbuffer, -1, NULL, NULL, NULL);
-#endif
       }
 
   for (i = 0; i < 12; i ++)
@@ -827,7 +789,7 @@ sit_calendar_init (SitCalendar *calendar)
   calendar->focus_row = -1;
   calendar->focus_col = -1;
 
-  target = sit_drop_target_new (G_TYPE_STRING, GDK_ACTION_COPY);
+  target = sit_drop_target_new (G_TYPE_STRING, SIT_ACTION_COPY);
   sit_drop_target_set_preload (target, TRUE);
   g_signal_connect (target, "notify::value", G_CALLBACK (sit_calendar_drag_notify_value), calendar);
   g_signal_connect (target, "drop", G_CALLBACK (sit_calendar_drag_drop), calendar);
@@ -1125,7 +1087,7 @@ calendar_select_day_internal (SitCalendar *calendar,
   tm->tm_year = new_year - 1900;
 
   /* Translators: This dictates how the year is displayed in
-   * gtkcalendar widget.  See strftime() manual for the format.
+   * sitcalendar widget.  See strftime() manual for the format.
    * Use only ASCII in the translation.
    *
    * "%Y" is appropriate for most locales.
@@ -1376,7 +1338,7 @@ sit_calendar_scroll_controller_scroll (SitEventControllerScroll *scroll,
   else if (dy > 0)
     calendar_set_month_next (calendar);
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 
@@ -1463,24 +1425,20 @@ static gboolean
 sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
                                          guint                  keyval,
                                          guint                  keycode,
-                                         GdkModifierType        state,
+                                         SitModifierType        state,
                                          SitWidget             *widget)
 {
   SitCalendar *calendar = SIT_CALENDAR (widget);
   int return_val;
   int row, col, day;
-#ifdef __APPLE__
-  GdkModifierType modifier = GDK_META_MASK;
-#else
-  GdkModifierType modifier = GDK_CONTROL_MASK;
-#endif
+  SitModifierType modifier = SIT_CONTROL_MASK;
 
   return_val = FALSE;
 
   switch (keyval)
     {
-    case GDK_KEY_KP_Left:
-    case GDK_KEY_Left:
+    case SIT_KEY_KP_Left:
+    case SIT_KEY_Left:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[0]))
@@ -1490,8 +1448,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, -1, 0);
       break;
-    case GDK_KEY_KP_Right:
-    case GDK_KEY_Right:
+    case SIT_KEY_KP_Right:
+    case SIT_KEY_Right:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[1]))
@@ -1501,8 +1459,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 1, 0);
       break;
-    case GDK_KEY_KP_Up:
-    case GDK_KEY_Up:
+    case SIT_KEY_KP_Up:
+    case SIT_KEY_Up:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[2]))
@@ -1512,8 +1470,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 0, 1);
       break;
-    case GDK_KEY_KP_Down:
-    case GDK_KEY_Down:
+    case SIT_KEY_KP_Down:
+    case SIT_KEY_Down:
       return_val = TRUE;
       if (state & modifier)
         if (!sit_widget_is_sensitive (calendar->arrow_widgets[3]))
@@ -1523,8 +1481,8 @@ sit_calendar_key_controller_key_pressed (SitEventControllerKey *controller,
       else
         move_focus (calendar, 0, -1);
       break;
-    case GDK_KEY_KP_Space:
-    case GDK_KEY_space:
+    case SIT_KEY_KP_Space:
+    case SIT_KEY_space:
       row = calendar->focus_row;
       col = calendar->focus_col;
 

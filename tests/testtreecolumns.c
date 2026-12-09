@@ -287,7 +287,7 @@ view_column_model_tree_model_init (SitTreeModelIface *iface)
   iface->iter_parent = view_column_model_iter_parent;
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 view_column_model_drag_data_get (SitTreeDragSource *drag_source,
 				 SitTreePath       *path)
 {
@@ -734,7 +734,7 @@ main (int argc, char *argv[])
   SitCellRenderer *cell;
   SitWidget *swindow;
   SitTreeModel *sample_model;
-  GdkContentFormats *targets;
+  SitContentFormats *targets;
   int i;
   gboolean done = FALSE;
 
@@ -879,31 +879,31 @@ main (int argc, char *argv[])
 
 
   /* Drag and Drop */
-  targets = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+  targets = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (left_tree_view),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
                                           targets,
-					  GDK_ACTION_MOVE);
+					  SIT_ACTION_MOVE);
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (left_tree_view),
 					targets,
-					GDK_ACTION_MOVE);
+					SIT_ACTION_MOVE);
 
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (top_right_tree_view),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
 					  targets,
-					  GDK_ACTION_MOVE);
+					  SIT_ACTION_MOVE);
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (top_right_tree_view),
 					targets,
-					GDK_ACTION_MOVE);
+					SIT_ACTION_MOVE);
 
   sit_tree_view_enable_model_drag_source (SIT_TREE_VIEW (bottom_right_tree_view),
-					  GDK_BUTTON1_MASK,
+					  SIT_BUTTON1_MASK,
 					  targets,
-					  GDK_ACTION_MOVE);
+					  SIT_ACTION_MOVE);
   sit_tree_view_enable_model_drag_dest (SIT_TREE_VIEW (bottom_right_tree_view),
 					targets,
-					GDK_ACTION_MOVE);
-  gdk_content_formats_unref (targets);
+					SIT_ACTION_MOVE);
+  sit_content_formats_unref (targets);
 
   sit_box_append (SIT_BOX (vbox), sit_separator_new (SIT_ORIENTATION_HORIZONTAL));
 

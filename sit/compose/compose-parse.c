@@ -4,13 +4,13 @@
 #include <stdlib.h>
 
 /* This program reads a Compose file and generates files with sequences,
- * character data, and definitions for the builtin compose table of GTK.
+ * character data, and definitions for the builtin compose table of SIT.
  * Run it like this:
  *
  *   cpp -DXCOMM='#' Compose.pre | sed -e 's/^ *#/#/' > Compose
  *   compose-parse Compose sequences-little-endian sequences-big-endian chars sitcomposedata.h
  *
- * The GTK build expects the output files to be in the source tree, in
+ * The SIT build expects the output files to be in the source tree, in
  * the sit/compose directory.
  */
 int

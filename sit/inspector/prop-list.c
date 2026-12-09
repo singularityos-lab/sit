@@ -440,7 +440,7 @@ sit_inspector_prop_list_class_init (SitInspectorPropListClass *klass)
       g_param_spec_object ("search-entry", NULL, NULL,
                            SIT_TYPE_WIDGET, G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/prop-list.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/prop-list.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorPropList, list);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorPropList, name);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorPropList, type);

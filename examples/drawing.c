@@ -151,14 +151,14 @@ activate (SitApplication *app,
   g_signal_connect_after (drawing_area, "resize", G_CALLBACK (resize_cb), NULL);
 
   drag = sit_gesture_drag_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (drag), GDK_BUTTON_PRIMARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (drag), SIT_BUTTON_PRIMARY);
   sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (drag));
   g_signal_connect (drag, "drag-begin", G_CALLBACK (drag_begin), drawing_area);
   g_signal_connect (drag, "drag-update", G_CALLBACK (drag_update), drawing_area);
   g_signal_connect (drag, "drag-end", G_CALLBACK (drag_end), drawing_area);
 
   press = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (press), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (press), SIT_BUTTON_SECONDARY);
   sit_widget_add_controller (drawing_area, SIT_EVENT_CONTROLLER (press));
 
   g_signal_connect (press, "pressed", G_CALLBACK (pressed), drawing_area);
@@ -173,7 +173,7 @@ main (int    argc,
   SitApplication *app;
   int status;
 
-  app = sit_application_new ("org.gtk.example", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.sinty.sit.example", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate), NULL);
   status = g_application_run (G_APPLICATION (app), argc, argv);
   g_object_unref (app);

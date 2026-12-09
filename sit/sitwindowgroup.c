@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 #include "config.h"
@@ -35,7 +35,7 @@
  *
  * Creates groups of windows that behave like separate applications.
  *
- * It achieves this by limiting the effect of GTK grabs and modality
+ * It achieves this by limiting the effect of SIT grabs and modality
  * to windows in the same group.
  *
  * A window can be a member in at most one window group at a time.
@@ -55,7 +55,7 @@ typedef struct _SitDeviceGrabInfo SitDeviceGrabInfo;
 struct _SitDeviceGrabInfo
 {
   SitWidget *widget;
-  GdkDevice *device;
+  SitDevice *device;
   guint block_others : 1;
 };
 
@@ -222,7 +222,7 @@ sit_window_group_get_current_grab (SitWindowGroup *window_group)
 
 static void
 revoke_implicit_grabs (SitWindowGroup *window_group,
-                       GdkDevice      *device,
+                       SitDevice      *device,
                        SitWidget      *grab_widget)
 {
   GList *windows, *l;

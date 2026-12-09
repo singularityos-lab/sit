@@ -1,0 +1,61 @@
+namespace Gio 2.0
+type Cancellable
+type AsyncResult
+type File
+type Settings
+call g_cancellable_new
+call g_cancellable_cancel
+call g_file_new_for_path
+call g_file_get_path
+call g_file_get_basename
+call g_settings_new
+call g_settings_get_string
+call g_settings_get_boolean
+call g_settings_get_double
+type Application
+type ApplicationCommandLine
+type ApplicationFlags
+type MenuModel
+type Menu
+type Action
+type ActionGroup
+type ActionMap
+type SimpleAction
+type SimpleActionGroup
+type DBusConnection
+type Icon
+type ThemedIcon
+call g_application_register
+call g_application_get_is_remote
+call g_application_hold
+call g_application_release
+call g_application_quit
+call g_application_activate
+call g_application_get_dbus_connection
+call g_application_get_dbus_object_path
+call g_application_get_application_id
+call g_application_command_line_get_cwd
+call g_application_command_line_set_exit_status
+signal Application activate
+signal Application command-line
+signal Application startup
+call g_menu_new
+call g_menu_append
+call g_menu_append_section
+call g_menu_append_submenu
+call g_simple_action_new
+call g_simple_action_set_enabled
+signal SimpleAction activate
+call g_simple_action_group_new
+call g_action_map_add_action
+call g_action_group_activate_action
+call g_settings_get_int
+call g_settings_set_int
+call g_settings_set_string
+call g_settings_set_boolean
+call g_settings_reset
+call g_settings_sync
+call g_settings_set_strv
+call g_settings_get_strv
+call g_themed_icon_new
+call g_icon_to_string

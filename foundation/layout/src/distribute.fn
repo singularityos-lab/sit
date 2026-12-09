@@ -1,0 +1,145 @@
+package sit.layout
+
+// What a child asks for in one orientation, laid out as `SitRequestedSize`.
+@layout(c)
+struct RequestedSize {
+    // The caller's own pointer, carried along untouched.
+    Data usize
+    // The smallest size the child accepts; distribution grows it.
+    Minimum i32
+    // The size the child would like.
+    Natural i32
+}
+
+// Shares `extra` among `count` requests at `sizes`, growing each one from
+// its minimum toward its natural size, and returns what is left once every
+// request is natural. `order` and `scratch` hold `count` slots each for the
+// work.
+//
+// Requests with the smallest gap between minimum and natural are served
+// first, so as many as possible reach their natural size, every request
+// left short gets at least as much as any request that was served, and one
+// more unit of space never moves more than one unit between requests.
+//
+// SAFETY: sizes, order and scratch point to count live slots each, which
+// the caller does not touch during the call.
+extern c fn Distribute(
+    extra i32,
+    count u32,
+    sizes *RequestedSize,
+    order *u32,
+    scratch *u32
+) i32 as sit_layout_distribute {
+    if extra < 0 return 0
+    if count == 0 || extra == 0 return extra
+    const length = usize.From(count)
+    // SAFETY: the caller hands count live slots at each pointer.
+    unsafe {
+        sortByGap(length, sizes, order, scratch)
+        var left = extra
+        var index = length
+        while left > 0 && index > 0 {
+            index -= 1
+            const remaining = i32.From(index + 1) else {
+                return left
+            }
+            const at = usize.From(*(order + index))
+            var request = *(sizes + at)
+            const glue = (left + remaining - 1) / remaining
+            const gap = request.Natural - request.Minimum
+            const given = if glue < gap { glue } else { gap }
+            request.Minimum = request.Minimum + given
+            *(sizes + at) = request
+            left -= given
+        }
+        return left
+    }
+    extra
+}
+
+// SAFETY: sizes holds count requests; at indexes one of them.
+fn gapAt(sizes *RequestedSize, at u32) i32 {
+    const place = usize.From(at)
+    var gap i32 = 0
+    // SAFETY: place is below the count the caller vouched for.
+    unsafe {
+        const request = *(sizes + place)
+        gap = request.Natural - request.Minimum
+    }
+    if gap < 0 return 0
+    gap
+}
+
+// SAFETY: sizes holds the requests first and second index.
+fn comesFirst(sizes *RequestedSize, first u32, second u32) bool {
+    const one = gapAt(sizes, first)
+    const two = gapAt(sizes, second)
+    if one != two return one > two
+    first > second
+}
+
+// SAFETY: sizes, order and scratch hold count slots each.
+fn sortByGap(count usize, sizes *RequestedSize, order *u32, scratch *u32) void {
+    var index usize = 0
+    // SAFETY: every slot written is below count.
+    unsafe {
+        while index < count {
+            const position = u32.From(index) else {
+                return
+            }
+            *(order + index) = position
+            index += 1
+        }
+    }
+    var width usize = 1
+    while width < count {
+        var start usize = 0
+        while start < count {
+            mergeRuns(count, sizes, order, scratch, start, width)
+            start += width * 2
+        }
+        index = 0
+        // SAFETY: every slot copied is below count.
+        unsafe {
+            while index < count {
+                *(order + index) = *(scratch + index)
+                index += 1
+            }
+        }
+        width *= 2
+    }
+}
+
+// SAFETY: sizes, order and scratch hold count slots each.
+fn mergeRuns(
+    count usize,
+    sizes *RequestedSize,
+    order *u32,
+    scratch *u32,
+    start usize,
+    width usize
+) void {
+    const middle = if start + width < count { start + width } else { count }
+    const pair = start + width * 2
+    const end = if pair < count { pair } else { count }
+    var left = start
+    var right = middle
+    var out = start
+    // SAFETY: left, right and out stay below count.
+    unsafe {
+        while out < end {
+            var takeLeft = right >= end
+            if !takeLeft && left < middle {
+                takeLeft = !comesFirst(sizes, *(order + right), *(order + left))
+            }
+            if takeLeft {
+                *(scratch + out) = *(order + left)
+                left += 1
+            } else {
+                *(scratch + out) = *(order + right)
+                right += 1
+            }
+            out += 1
+        }
+    }
+}

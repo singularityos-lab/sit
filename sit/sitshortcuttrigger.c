@@ -25,7 +25,7 @@
  * Tracks how a `SitShortcut` can be activated.
  *
  * To find out if a `SitShortcutTrigger` triggers, you can call
- * [method@Sit.ShortcutTrigger.trigger] on a `GdkEvent`.
+ * [method@Sit.ShortcutTrigger.trigger] on a `SitEvent`.
  *
  * `SitShortcutTriggers` contain functions that allow easy presentation
  * to end users as well as being printed for debugging.
@@ -56,8 +56,8 @@ struct _SitShortcutTriggerClass
 {
   GObjectClass parent_class;
 
-  GdkKeyMatch     (* trigger)     (SitShortcutTrigger  *trigger,
-                                   GdkEvent            *event,
+  SitKeyMatch     (* trigger)     (SitShortcutTrigger  *trigger,
+                                   SitEvent            *event,
                                    gboolean             enable_mnemonics);
   guint           (* hash)        (SitShortcutTrigger  *trigger);
   int             (* compare)     (SitShortcutTrigger  *trigger1,
@@ -65,7 +65,7 @@ struct _SitShortcutTriggerClass
   void            (* print)       (SitShortcutTrigger  *trigger,
                                    GString             *string);
   gboolean        (* print_label) (SitShortcutTrigger  *trigger,
-                                   GdkDisplay          *display,
+                                   SitDisplay          *display,
                                    GString             *string);
 };
 
@@ -93,12 +93,12 @@ sit_shortcut_trigger_init (SitShortcutTrigger *self)
  *
  * Returns: Whether the event triggered the shortcut
  */
-GdkKeyMatch
+SitKeyMatch
 sit_shortcut_trigger_trigger (SitShortcutTrigger *self,
-                              GdkEvent           *event,
+                              SitEvent           *event,
                               gboolean            enable_mnemonics)
 {
-  g_return_val_if_fail (SIT_IS_SHORTCUT_TRIGGER (self), GDK_KEY_MATCH_NONE);
+  g_return_val_if_fail (SIT_IS_SHORTCUT_TRIGGER (self), SIT_KEY_MATCH_NONE);
 
   return SIT_SHORTCUT_TRIGGER_GET_CLASS (self)->trigger (self, event, enable_mnemonics);
 }
@@ -129,7 +129,7 @@ sit_shortcut_trigger_trigger (SitShortcutTrigger *self,
 SitShortcutTrigger *
 sit_shortcut_trigger_parse_string (const char *string)
 {
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
   guint keyval;
   const char *sep;
 
@@ -180,9 +180,9 @@ sit_shortcut_trigger_parse_string (const char *string)
 
   if (string[0] == '_')
     {
-      keyval = gdk_keyval_from_name (string + 1);
-      if (keyval != GDK_KEY_VoidSymbol)
-        return sit_mnemonic_trigger_new (gdk_keyval_to_lower (keyval));
+      keyval = sit_keyval_from_name (string + 1);
+      if (keyval != SIT_KEY_VoidSymbol)
+        return sit_mnemonic_trigger_new (sit_keyval_to_lower (keyval));
     }
 
   if (sit_accelerator_parse (string, &keyval, &modifiers))
@@ -240,7 +240,7 @@ sit_shortcut_trigger_print (SitShortcutTrigger *self,
 /**
  * sit_shortcut_trigger_to_label:
  * @self: a `SitShortcutTrigger`
- * @display: `GdkDisplay` to print for
+ * @display: `SitDisplay` to print for
  *
  * Gets textual representation for the given trigger.
  *
@@ -259,7 +259,7 @@ sit_shortcut_trigger_print (SitShortcutTrigger *self,
  */
 char *
 sit_shortcut_trigger_to_label (SitShortcutTrigger *self,
-                               GdkDisplay         *display)
+                               SitDisplay         *display)
 {
   GString *string;
 
@@ -274,7 +274,7 @@ sit_shortcut_trigger_to_label (SitShortcutTrigger *self,
 /**
  * sit_shortcut_trigger_print_label:
  * @self: a `SitShortcutTrigger`
- * @display: `GdkDisplay` to print for
+ * @display: `SitDisplay` to print for
  * @string: a `GString` to print into
  *
  * Prints the given trigger into a string.
@@ -295,11 +295,11 @@ sit_shortcut_trigger_to_label (SitShortcutTrigger *self,
  **/
 gboolean
 sit_shortcut_trigger_print_label (SitShortcutTrigger *self,
-                                  GdkDisplay         *display,
+                                  SitDisplay         *display,
                                   GString            *string)
 {
   g_return_val_if_fail (SIT_IS_SHORTCUT_TRIGGER (self), FALSE);
-  g_return_val_if_fail (GDK_IS_DISPLAY (display), FALSE);
+  g_return_val_if_fail (SIT_IS_DISPLAY (display), FALSE);
   g_return_val_if_fail (string != NULL, FALSE);
 
   return SIT_SHORTCUT_TRIGGER_GET_CLASS (self)->print_label (self, display, string);
@@ -313,7 +313,7 @@ sit_shortcut_trigger_print_label (SitShortcutTrigger *self,
  *
  * The output of this function is guaranteed to be the same for a given
  * value only per-process. It may change between different processor
- * architectures or even different versions of GTK. Do not use this
+ * architectures or even different versions of SIT. Do not use this
  * function as a basis for building protocols or file formats.
  *
  * The types of @trigger is `gconstpointer` only to allow use of this
@@ -435,12 +435,12 @@ sit_never_trigger_constructor (GType                  type,
   return g_object_ref (G_OBJECT (never_singleton));
 }
 
-static GdkKeyMatch
+static SitKeyMatch
 sit_never_trigger_trigger (SitShortcutTrigger *trigger,
-                           GdkEvent           *event,
+                           SitEvent           *event,
                            gboolean            enable_mnemonics)
 {
-  return GDK_KEY_MATCH_NONE;
+  return SIT_KEY_MATCH_NONE;
 }
 
 static guint
@@ -465,7 +465,7 @@ sit_never_trigger_print (SitShortcutTrigger *trigger,
 
 static gboolean
 sit_never_trigger_print_label (SitShortcutTrigger *trigger,
-                               GdkDisplay         *display,
+                               SitDisplay         *display,
                                GString            *string)
 {
   return FALSE;
@@ -523,7 +523,7 @@ struct _SitKeyvalTrigger
   SitShortcutTrigger parent_instance;
 
   guint keyval;
-  GdkModifierType modifiers;
+  SitModifierType modifiers;
 };
 
 struct _SitKeyvalTriggerClass
@@ -542,17 +542,17 @@ enum
 
 static GParamSpec *keyval_props[KEYVAL_N_PROPS];
 
-static GdkKeyMatch
+static SitKeyMatch
 sit_keyval_trigger_trigger (SitShortcutTrigger *trigger,
-                            GdkEvent           *event,
+                            SitEvent           *event,
                             gboolean            enable_mnemonics)
 {
   SitKeyvalTrigger *self = SIT_KEYVAL_TRIGGER (trigger);
 
-  if (gdk_event_get_event_type (event) != GDK_KEY_PRESS)
-    return GDK_KEY_MATCH_NONE;
+  if (sit_event_get_event_type (event) != SIT_KEY_PRESS)
+    return SIT_KEY_MATCH_NONE;
 
-  return gdk_key_event_matches (event, self->keyval, self->modifiers);
+  return sit_key_event_matches (event, self->keyval, self->modifiers);
 }
 
 static guint
@@ -593,7 +593,7 @@ sit_keyval_trigger_print (SitShortcutTrigger *trigger,
 
 static gboolean
 sit_keyval_trigger_print_label (SitShortcutTrigger *trigger,
-                                GdkDisplay         *display,
+                                SitDisplay         *display,
                                 GString            *string)
 {
   SitKeyvalTrigger *self = SIT_KEYVAL_TRIGGER (trigger);
@@ -618,10 +618,10 @@ sit_keyval_trigger_set_property (GObject      *gobject,
         guint keyval = g_value_get_uint (value);
 
         /* We store keyvals as lower key */
-        if (keyval == GDK_KEY_ISO_Left_Tab)
-          self->keyval = GDK_KEY_Tab;
+        if (keyval == SIT_KEY_ISO_Left_Tab)
+          self->keyval = SIT_KEY_Tab;
         else
-          self->keyval = gdk_keyval_to_lower (keyval);
+          self->keyval = sit_keyval_to_lower (keyval);
       }
       break;
 
@@ -692,8 +692,8 @@ sit_keyval_trigger_class_init (SitKeyvalTriggerClass *klass)
    */
   keyval_props[KEYVAL_PROP_MODIFIERS] =
     g_param_spec_flags (I_("modifiers"), NULL, NULL,
-                        GDK_TYPE_MODIFIER_TYPE,
-                        GDK_NO_MODIFIER_MASK,
+                        SIT_TYPE_MODIFIER_TYPE,
+                        SIT_NO_MODIFIER_MASK,
                         G_PARAM_STATIC_STRINGS |
                         G_PARAM_CONSTRUCT_ONLY |
                         G_PARAM_READWRITE);
@@ -718,7 +718,7 @@ sit_keyval_trigger_init (SitKeyvalTrigger *self)
  */
 SitShortcutTrigger *
 sit_keyval_trigger_new (guint           keyval,
-                        GdkModifierType modifiers)
+                        SitModifierType modifiers)
 {
   return g_object_new (SIT_TYPE_KEYVAL_TRIGGER,
                        "keyval", keyval,
@@ -735,7 +735,7 @@ sit_keyval_trigger_new (guint           keyval,
  *
  * Returns: the modifiers
  */
-GdkModifierType
+SitModifierType
 sit_keyval_trigger_get_modifiers (SitKeyvalTrigger *self)
 {
   g_return_val_if_fail (SIT_IS_KEYVAL_TRIGGER (self), 0);
@@ -784,32 +784,32 @@ enum
 
 static GParamSpec *mnemonic_props[MNEMONIC_N_PROPS];
 
-static GdkKeyMatch
+static SitKeyMatch
 sit_mnemonic_trigger_trigger (SitShortcutTrigger *trigger,
-                              GdkEvent           *event,
+                              SitEvent           *event,
                               gboolean            enable_mnemonics)
 {
   SitMnemonicTrigger *self = SIT_MNEMONIC_TRIGGER (trigger);
   guint keyval;
 
   if (!enable_mnemonics)
-    return GDK_KEY_MATCH_NONE;
+    return SIT_KEY_MATCH_NONE;
 
-  if (gdk_event_get_event_type (event) != GDK_KEY_PRESS)
-    return GDK_KEY_MATCH_NONE;
+  if (sit_event_get_event_type (event) != SIT_KEY_PRESS)
+    return SIT_KEY_MATCH_NONE;
 
   /* XXX: This needs to deal with groups */
-  keyval = gdk_key_event_get_keyval (event);
+  keyval = sit_key_event_get_keyval (event);
 
-  if (keyval == GDK_KEY_ISO_Left_Tab)
-    keyval = GDK_KEY_Tab;
+  if (keyval == SIT_KEY_ISO_Left_Tab)
+    keyval = SIT_KEY_Tab;
   else
-    keyval = gdk_keyval_to_lower (keyval);
+    keyval = sit_keyval_to_lower (keyval);
 
   if (keyval != self->keyval)
-    return GDK_KEY_MATCH_NONE;
+    return SIT_KEY_MATCH_NONE;
 
-  return GDK_KEY_MATCH_EXACT;
+  return SIT_KEY_MATCH_EXACT;
 }
 
 static guint
@@ -838,7 +838,7 @@ sit_mnemonic_trigger_print (SitShortcutTrigger *trigger,
   SitMnemonicTrigger *self = SIT_MNEMONIC_TRIGGER (trigger);
   const char *keyval_str;
 
-  keyval_str = gdk_keyval_name (self->keyval);
+  keyval_str = sit_keyval_name (self->keyval);
   if (keyval_str == NULL)
     keyval_str = "???";
 
@@ -848,13 +848,13 @@ sit_mnemonic_trigger_print (SitShortcutTrigger *trigger,
 
 static gboolean
 sit_mnemonic_trigger_print_label (SitShortcutTrigger *trigger,
-                                  GdkDisplay         *display,
+                                  SitDisplay         *display,
                                   GString            *string)
 {
   SitMnemonicTrigger *self = SIT_MNEMONIC_TRIGGER (trigger);
   const char *keyval_str;
 
-  keyval_str = gdk_keyval_name (self->keyval);
+  keyval_str = sit_keyval_name (self->keyval);
   if (keyval_str == NULL)
     return FALSE;
 
@@ -878,10 +878,10 @@ sit_mnemonic_trigger_set_property (GObject      *gobject,
         guint keyval = g_value_get_uint (value);
 
         /* We store keyvals as lower key */
-        if (keyval == GDK_KEY_ISO_Left_Tab)
-          self->keyval = GDK_KEY_Tab;
+        if (keyval == SIT_KEY_ISO_Left_Tab)
+          self->keyval = SIT_KEY_Tab;
         else
-          self->keyval = gdk_keyval_to_lower (keyval);
+          self->keyval = sit_keyval_to_lower (keyval);
       }
       break;
 
@@ -1018,9 +1018,9 @@ sit_alternative_trigger_dispose (GObject *gobject)
   G_OBJECT_CLASS (sit_alternative_trigger_parent_class)->dispose (gobject);
 }
 
-static GdkKeyMatch
+static SitKeyMatch
 sit_alternative_trigger_trigger (SitShortcutTrigger *trigger,
-                                 GdkEvent           *event,
+                                 SitEvent           *event,
                                  gboolean            enable_mnemonics)
 {
   SitAlternativeTrigger *self = SIT_ALTERNATIVE_TRIGGER (trigger);
@@ -1072,7 +1072,7 @@ sit_alternative_trigger_print (SitShortcutTrigger *trigger,
 
 static gboolean
 sit_alternative_trigger_print_label (SitShortcutTrigger *trigger,
-                                     GdkDisplay         *display,
+                                     SitDisplay         *display,
                                      GString            *string)
 {
   SitAlternativeTrigger *self = SIT_ALTERNATIVE_TRIGGER (trigger);

@@ -73,7 +73,7 @@ static void
 example_app_prefs_init (ExampleAppPrefs *prefs)
 {
   sit_widget_init_template (SIT_WIDGET (prefs));
-  prefs->settings = g_settings_new ("org.gtk.exampleapp");
+  prefs->settings = g_settings_new ("org.sinty.sit.exampleapp");
 
   g_settings_bind_with_mapping (prefs->settings, "font",
                                 prefs->font, "font-desc",
@@ -107,7 +107,7 @@ example_app_prefs_class_init (ExampleAppPrefsClass *class)
   G_OBJECT_CLASS (class)->dispose = example_app_prefs_dispose;
 
   sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
-                                               "/org/gtk/exampleapp/prefs.ui");
+                                               "/org/sinty/sit/exampleapp/prefs.ui");
   sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppPrefs, font);
   sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppPrefs, transition);
 }

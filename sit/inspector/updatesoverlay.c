@@ -24,12 +24,12 @@
 #include "sitwidget.h"
 #include "sitnative.h"
 
-#include "gsk/gskrendernodeprivate.h"
+#include "sit/render/sitrendernodeprivate.h"
 
 /* duration before we start fading in us */
-#define GDK_DRAW_REGION_MIN_DURATION 50 * 1000
+#define SIT_DRAW_REGION_MIN_DURATION 50 * 1000
 /* duration when fade is finished in us */
-#define GDK_DRAW_REGION_MAX_DURATION 200 * 1000
+#define SIT_DRAW_REGION_MAX_DURATION 200 * 1000
 
 typedef struct {
   gint64 timestamp;
@@ -38,7 +38,7 @@ typedef struct {
 
 typedef struct {
   GQueue *updates;
-  GskRenderNode *last;
+  SitRenderNode *last;
   SitWidget *widget;
   guint tick_callback;
   gulong unmap_callback;
@@ -73,7 +73,7 @@ sit_widget_updates_free (gpointer data)
   SitWidgetUpdates *updates = data;
 
   g_queue_free_full (updates->updates, sit_update_free);
-  g_clear_pointer (&updates->last, gsk_render_node_unref);
+  g_clear_pointer (&updates->last, sit_render_node_unref);
   g_signal_handler_disconnect (updates->widget, updates->unmap_callback);
   if (updates->tick_callback)
     sit_widget_remove_tick_callback (updates->widget, updates->tick_callback);
@@ -91,23 +91,23 @@ sit_widget_updates_unmap_widget (SitWidget         *widget,
 
 static gboolean
 sit_widget_updates_tick (SitWidget     *widget,
-                         GdkFrameClock *clock,
+                         SitFrameClock *clock,
                          gpointer       data)
 {
   SitWidgetUpdates *updates = data;
   SitUpdate *draw;
   gint64 now;
 
-  now = gdk_frame_clock_get_frame_time (clock);
+  now = sit_frame_clock_get_frame_time (clock);
 
   for (draw = g_queue_pop_tail (updates->updates);
-       draw != NULL && (now - draw->timestamp >= GDK_DRAW_REGION_MAX_DURATION);
+       draw != NULL && (now - draw->timestamp >= SIT_DRAW_REGION_MAX_DURATION);
        draw = g_queue_pop_tail (updates->updates))
     {
       sit_update_free (draw);
     }
 
-  gdk_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
+  sit_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
   if (draw)
     {
       g_queue_push_tail (updates->updates, draw);
@@ -163,7 +163,7 @@ sit_widget_updates_add (SitWidgetUpdates *updates,
 static void
 sit_updates_overlay_snapshot (SitInspectorOverlay *overlay,
                               SitSnapshot         *snapshot,
-                              GskRenderNode       *node,
+                              SitRenderNode       *node,
                               SitWidget           *widget)
 {
   SitUpdatesOverlay *self = SIT_UPDATES_OVERLAY (overlay);
@@ -176,14 +176,14 @@ sit_updates_overlay_snapshot (SitInspectorOverlay *overlay,
     return;
 
   updates = sit_update_overlay_lookup_for_widget (self, widget, TRUE);
-  now = gdk_frame_clock_get_frame_time (sit_widget_get_frame_clock (widget));
+  now = sit_frame_clock_get_frame_time (sit_widget_get_frame_clock (widget));
 
   if (updates->last)
     {
       cairo_region_t *diff;
 
       diff = cairo_region_create ();
-      gsk_render_node_diff (updates->last, node, &(GskDiffData) { diff, NULL });
+      sit_render_node_diff (updates->last, node, &(SitDiffData) { diff, NULL });
       if (cairo_region_is_empty (diff))
         cairo_region_destroy (diff);
       else
@@ -194,7 +194,7 @@ sit_updates_overlay_snapshot (SitInspectorOverlay *overlay,
       cairo_region_t *region;
       graphene_rect_t bounds;
 
-      gsk_render_node_get_bounds (node, &bounds);
+      sit_render_node_get_bounds (node, &bounds);
       region = cairo_region_create_rectangle (&(cairo_rectangle_int_t) {
                                                   floor (bounds.origin.x),
                                                   floor (bounds.origin.y),
@@ -203,8 +203,8 @@ sit_updates_overlay_snapshot (SitInspectorOverlay *overlay,
                                               });
       sit_widget_updates_add (updates, now, region);
     }
-  g_clear_pointer (&updates->last, gsk_render_node_unref);
-  updates->last = gsk_render_node_ref (node);
+  g_clear_pointer (&updates->last, sit_render_node_unref);
+  updates->last = sit_render_node_ref (node);
 
   for (l = g_queue_peek_head_link (updates->updates); l != NULL; l = l->next)
     {
@@ -213,21 +213,21 @@ sit_updates_overlay_snapshot (SitInspectorOverlay *overlay,
 
       draw = l->data;
 
-      if (now - draw->timestamp < GDK_DRAW_REGION_MIN_DURATION)
+      if (now - draw->timestamp < SIT_DRAW_REGION_MIN_DURATION)
         progress = 0.0;
-      else if (now - draw->timestamp < GDK_DRAW_REGION_MAX_DURATION)
-        progress = (double) (now - draw->timestamp - GDK_DRAW_REGION_MIN_DURATION)
-                   / (GDK_DRAW_REGION_MAX_DURATION - GDK_DRAW_REGION_MIN_DURATION);
+      else if (now - draw->timestamp < SIT_DRAW_REGION_MAX_DURATION)
+        progress = (double) (now - draw->timestamp - SIT_DRAW_REGION_MIN_DURATION)
+                   / (SIT_DRAW_REGION_MAX_DURATION - SIT_DRAW_REGION_MIN_DURATION);
       else
         break;
 
       for (i = 0; i < cairo_region_num_rectangles (draw->region); i++)
         {
-          GdkRectangle rect;
+          SitRectangle rect;
 
           cairo_region_get_rectangle (draw->region, i, &rect);
           sit_snapshot_append_color (snapshot,
-                                     &(GdkRGBA) { 1, 0, 0, 0.4 * (1 - progress) },
+                                     &(SitRGBA) { 1, 0, 0, 0.4 * (1 - progress) },
                                      &GRAPHENE_RECT_INIT(rect.x, rect.y,
                                                          rect.width, rect.height));
         }
@@ -243,7 +243,7 @@ sit_updates_overlay_queue_draw (SitInspectorOverlay *overlay)
 
   g_hash_table_iter_init (&iter, self->toplevels);
   while (g_hash_table_iter_next (&iter, &widget, NULL))
-    gdk_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
+    sit_surface_queue_render (sit_native_get_surface (sit_widget_get_native (widget)));
 }
 
 static void

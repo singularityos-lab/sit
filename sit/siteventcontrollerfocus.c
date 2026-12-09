@@ -41,7 +41,7 @@
 #include "sitmain.h"
 #include "sittypebuiltins.h"
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 struct _SitEventControllerFocus
 {

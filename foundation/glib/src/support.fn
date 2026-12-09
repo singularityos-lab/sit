@@ -1,0 +1,430 @@
+package sit.glib
+
+import std.bytes
+import std.collections
+import std.text
+
+extern c fn nativeMalloc0(size usize) *u8 as g_malloc0
+
+extern c fn nativeFree(pointer *void) void as g_free
+
+extern c fn nativeErrorFree(error *void) void as g_error_free
+
+extern c fn nativeIteration(
+    context *void,
+    block i32
+) i32 as g_main_context_iteration
+
+// Mirrors the native GError layout.
+@layout(c)
+struct NativeError {
+    // Identifies the error domain.
+    Domain u32
+    // Holds the code within the domain.
+    Code i32
+    // Points at the message text.
+    Message *const u8
+}
+
+// Holds a NUL-terminated copy of a String for native calls.
+struct CText {
+    pointer *u8
+
+    // Returns the text, or null for an absent value.
+    //
+    // SAFETY: the pointer is valid only while this CText is alive.
+    fn Pointer(self) *const u8 {
+        self.pointer
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the storage came from g_malloc0 and is released once.
+        unsafe {
+            nativeFree(self.pointer)
+        }
+    }
+}
+
+// Describes a failure reported by a native call.
+struct Error {
+    // Identifies the error domain.
+    Domain u32
+    // Holds the code within the domain.
+    Code i32
+    // Holds the human readable message.
+    Message String
+}
+
+// Copies a String into native storage for one call.
+fn NewCText(value String) CText {
+    const length = text.ByteLen(value)
+    const size = usize.From(length + 1)
+    const data = bytes.FromText(value)
+    // SAFETY: the buffer holds length + 1 zeroed bytes.
+    unsafe {
+        const target = nativeMalloc0(size)
+        data.CopyToRaw(target, length + 1) else {
+            panic("text copy failed")
+        }
+        return CText { pointer = target }
+    }
+}
+
+// Copies a String for a call where an empty value means null.
+fn NewCTextOrNull(value String) CText {
+    if value != "" return NewCText(value)
+    // SAFETY: a null pointer is never dereferenced or released.
+    unsafe {
+        return CText { pointer = null<*u8>() }
+    }
+}
+
+// Counts the bytes before the terminating NUL.
+//
+// SAFETY: the pointer must be a valid NUL-terminated string.
+fn terminatedLength(pointer *const u8) usize {
+    var length usize = 0
+    // SAFETY: every byte up to the terminator belongs to the string.
+    unsafe {
+        while *(pointer + length) != 0 {
+            length += 1
+        }
+    }
+    length
+}
+
+// Copies a NUL-terminated native string; null gives an empty String.
+//
+// SAFETY: the pointer must be null or a valid NUL-terminated string.
+fn TextFromPointer(pointer *const u8) String {
+    if isNull(pointer) return ""
+    // SAFETY: the caller passes a valid NUL-terminated string.
+    unsafe {
+        const length = u64.From(terminatedLength(pointer))
+        const copied = bytes.CopyFromRaw(pointer, length) else {
+            return ""
+        }
+        const decoded = copied.Text() else {
+            return ""
+        }
+        return text.Copy(decoded)
+    }
+}
+
+// Copies a native string and releases it with g_free.
+//
+// SAFETY: the pointer must be null or a g_malloc string owned by the caller.
+fn TextFromFull(pointer *u8) String {
+    const value = TextFromPointer(pointer)
+    if isNull(pointer) return value
+    // SAFETY: the caller transfers the string, released exactly once.
+    unsafe {
+        nativeFree(pointer)
+    }
+    value
+}
+
+// Returns the native gboolean for a bool.
+fn FromBool(value bool) i32 {
+    if value return 1
+    0
+}
+
+// Converts and releases a GError.
+//
+// SAFETY: the pointer must be a GError owned by the caller.
+fn ErrorFrom(pointer *void) Error {
+    // SAFETY: the caller owns a live GError, freed after copying.
+    unsafe {
+        const native = pointerCast<*NativeError>(pointer)
+        const result = Error {
+            Domain = (*native).Domain
+            Code = (*native).Code
+            Message = TextFromPointer((*native).Message)
+        }
+        nativeErrorFree(pointer)
+        return result
+    }
+}
+
+// Runs one iteration of the default main context.
+//
+// Waits for an event when block is true. Returns true when something ran.
+fn Iterate(block bool) bool {
+    // SAFETY: the default context is selected by a null pointer.
+    unsafe {
+        return nativeIteration(null<*void>(), FromBool(block)) != 0
+    }
+}
+
+extern c fn nativeQueueNew() *void as g_async_queue_new
+
+extern c fn nativeQueuePush(
+    queue *void,
+    data *void
+) void as g_async_queue_push
+
+extern c fn nativeQueuePop(queue *void) *void as g_async_queue_try_pop
+
+extern c fn nativeQueueUnref(queue *void) void as g_async_queue_unref
+
+extern c fn nativeObjectUnref(instance *void) void as g_object_unref
+
+extern c fn nativeWakeup(context *void) void as g_main_context_wakeup
+
+// Carries one queued message: a code and an optional native instance.
+@layout(c)
+struct Message {
+    // Identifies the message.
+    Code u64
+    // Points at an instance the receiver adopts, or null.
+    Item *void
+}
+
+// Refers to a message queue without owning it.
+//
+// It is a plain value, so callbacks can capture it and post messages.
+struct QueueRef {
+    pointer *void
+
+    // Posts a message with an optional instance and wakes the main loop.
+    //
+    // SAFETY: item must be null or a reference the receiver adopts.
+    fn Push(self, code u64, item *void) void {
+        const size usize = 16
+        // SAFETY: the queue outlives every callback that captures it.
+        unsafe {
+            const storage = pointerCast<*Message>(nativeMalloc0(size))
+            *storage = Message { Code = code Item = item }
+            nativeQueuePush(self.pointer, pointerCast<*void>(storage))
+            nativeWakeup(null<*void>())
+        }
+    }
+}
+
+// Owns a queue of messages.
+struct Queue {
+    pointer *void
+
+    // Returns a reference callbacks can capture.
+    fn Ref(self) QueueRef {
+        QueueRef { pointer = self.pointer }
+    }
+
+    // Takes the next message, if one is waiting.
+    fn Pop(self) Option<Message> {
+        // SAFETY: the queue is alive while its owner is.
+        unsafe {
+            const item = nativeQueuePop(self.pointer)
+            if isNull(item) return .None
+            const message = *pointerCast<*Message>(item)
+            nativeFree(item)
+            return .Some(message)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: pending messages own their storage and item reference.
+        unsafe {
+            var pending = nativeQueuePop(self.pointer)
+            while !isNull(pending) {
+                const message = *pointerCast<*Message>(pending)
+                if !isNull(message.Item) {
+                    nativeObjectUnref(message.Item)
+                }
+                nativeFree(pending)
+                pending = nativeQueuePop(self.pointer)
+            }
+            nativeQueueUnref(self.pointer)
+        }
+    }
+}
+
+// Creates an empty message queue.
+fn NewQueue() Queue {
+    // SAFETY: g_async_queue_new returns a new owned queue.
+    unsafe {
+        return Queue { pointer = nativeQueueNew() }
+    }
+}
+
+extern c fn nativeNowLocal() *void as g_date_time_new_now_local
+
+extern c fn nativeDateHour(moment *void) i32 as g_date_time_get_hour
+
+extern c fn nativeDateMinute(moment *void) i32 as g_date_time_get_minute
+
+extern c fn nativeDateSecond(moment *void) i32 as g_date_time_get_second
+
+extern c fn nativeDateUnref(moment *void) void as g_date_time_unref
+
+// Holds the local wall clock time of day.
+struct ClockTime {
+    // Minutes since local midnight.
+    Minutes i32
+    // Seconds into the current minute.
+    Seconds i32
+}
+
+// Reads the local wall clock time of day.
+fn LocalClock() ClockTime {
+    // SAFETY: the date time is created here and released before returning.
+    unsafe {
+        const moment = nativeNowLocal()
+        if isNull(moment) {
+            return ClockTime { Minutes = 0 Seconds = 0 }
+        }
+        const clock = ClockTime {
+            Minutes = nativeDateHour(moment) * 60 + nativeDateMinute(moment)
+            Seconds = nativeDateSecond(moment)
+        }
+        nativeDateUnref(moment)
+        return clock
+    }
+}
+
+// Refers to a native number cell without owning it.
+//
+// It is a plain value, so callbacks can capture it and update the number.
+struct CellRef {
+    pointer *u32
+
+    // Returns the number.
+    fn Get(self) u32 {
+        // SAFETY: the cell outlives every callback that captures it.
+        unsafe {
+            return *self.pointer
+        }
+    }
+
+    // Replaces the number.
+    fn Set(self, value u32) void {
+        // SAFETY: the cell outlives every callback that captures it.
+        unsafe {
+            *self.pointer = value
+        }
+    }
+}
+
+// Owns a native number shared with the callbacks that hold a CellRef.
+struct Cell {
+    pointer *u32
+
+    // Returns a reference callbacks can capture.
+    fn Ref(self) CellRef {
+        CellRef { pointer = self.pointer }
+    }
+
+    // Returns the number.
+    fn Get(self) u32 {
+        self.Ref().Get()
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the storage came from g_malloc0 and is released once.
+        unsafe {
+            nativeFree(pointerCast<*void>(self.pointer))
+        }
+    }
+}
+
+// Creates a cell holding zero.
+fn NewCell() Cell {
+    const size usize = 4
+    // SAFETY: g_malloc0 returns zeroed storage the cell owns.
+    unsafe {
+        return Cell { pointer = pointerCast<*u32>(nativeMalloc0(size)) }
+    }
+}
+
+extern c fn nativeStrfreev(values **u8) void as g_strfreev
+
+// Holds a null-terminated vector of native texts, as GLib takes a
+// gchar** or a GStrv.
+struct CTextList {
+    pointer **u8
+
+    // Returns the vector, ended by a null entry.
+    //
+    // SAFETY: the pointer is valid only while this list is alive; callers
+    // must not release it.
+    fn Pointer(self) **u8 {
+        self.pointer
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: g_strfreev releases the g_malloc0 vector and texts once.
+        unsafe {
+            nativeStrfreev(self.pointer)
+        }
+    }
+}
+
+// Copies each String into a null-terminated native vector.
+fn NewCTextList(values [String]) CTextList {
+    const count = usize.From(len(values))
+    // SAFETY: count + 1 zeroed slots; the last one stays null.
+    unsafe {
+        const slots = pointerCast<**u8>(nativeMalloc0((count + 1) * 8))
+        var index usize = 0
+        while index < count {
+            *(slots + index) = copyText(values[index])
+            index = index + 1
+        }
+        return CTextList { pointer = slots }
+    }
+}
+
+fn copyText(value String) *u8 {
+    const length = text.ByteLen(value)
+    const size = usize.From(length + 1)
+    const data = bytes.FromText(value)
+    // SAFETY: the buffer holds length + 1 zeroed bytes.
+    unsafe {
+        const target = nativeMalloc0(size)
+        data.CopyToRaw(target, length + 1) else {
+            panic("text copy failed")
+        }
+        return target
+    }
+}
+
+// Copies a NULL-terminated native text vector; the vector stays owned by
+// the caller. A null pointer gives an empty list.
+//
+// SAFETY: the pointer must be null or a valid NULL-terminated vector of
+// UTF-8 texts.
+fn TextListFromPointer(pointer **const u8) own collections.List<String> {
+    var values = collections.NewList<String>()
+    if isNull(pointer) return values
+    // SAFETY: the caller passes a vector that ends with a null entry.
+    unsafe {
+        var index usize = 0
+        while !isNull(*(pointer + index)) {
+            index = index + 1
+        }
+        while index > 0 {
+            index = index - 1
+            var value = TextFromPointer(*(pointer + index))
+            values.PushFront($value)
+        }
+    }
+    values
+}
+
+// Copies a vector transferred to the caller and releases it with
+// g_strfreev. A null pointer gives an empty list.
+//
+// SAFETY: the pointer must be null or a g_malloc NULL-terminated vector
+// owned by the caller.
+fn TextListFromFull(pointer **u8) own collections.List<String> {
+    if isNull(pointer) return collections.NewList<String>()
+    // SAFETY: the transferred vector is copied, then released once.
+    unsafe {
+        const values = TextListFromPointer(pointerCast<**const u8>(pointer))
+        nativeStrfreev(pointer)
+        return values
+    }
+}

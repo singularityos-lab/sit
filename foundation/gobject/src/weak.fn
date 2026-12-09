@@ -1,0 +1,43 @@
+package sit.gobject
+
+extern c fn nativeWeakRef(
+    instance *void,
+    notify extern c fn(*void, *void) void,
+    data *void
+) void as g_object_weak_ref
+
+extern c fn nativeWeakUnref(
+    instance *void,
+    notify extern c fn(*void, *void) void,
+    data *void
+) void as g_object_weak_unref
+
+// Calls notify with data and the dying instance once the instance is
+// disposed, without keeping it alive.
+//
+// SAFETY: instance must be live and data must stay valid until notify
+// runs or WeakUnref removes it.
+fn WeakRef(
+    instance *void,
+    notify extern c fn(*void, *void) void,
+    data *void
+) void {
+    // SAFETY: the caller keeps data valid while the notify is attached.
+    unsafe {
+        nativeWeakRef(instance, notify, data)
+    }
+}
+
+// Removes a notify added with WeakRef with the same data.
+//
+// SAFETY: instance must be live and the pair must have been added.
+fn WeakUnref(
+    instance *void,
+    notify extern c fn(*void, *void) void,
+    data *void
+) void {
+    // SAFETY: the caller passes a pair added with WeakRef.
+    unsafe {
+        nativeWeakUnref(instance, notify, data)
+    }
+}

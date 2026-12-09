@@ -137,7 +137,7 @@ color_picked (GObject      *source,
         g_task_return_new_error (picker->task, G_IO_ERROR, G_IO_ERROR_FAILED, "No color received");
       else
         g_task_return_pointer (picker->task,
-                               gdk_rgba_copy (&(GdkRGBA){d1, d2, d3, 1.0f}), (GDestroyNotify)gdk_rgba_free);
+                               sit_rgba_copy (&(SitRGBA){d1, d2, d3, 1.0f}), (GDestroyNotify)sit_rgba_free);
 
       g_variant_unref (dict);
       g_variant_unref (ret);
@@ -168,7 +168,7 @@ sit_color_picker_shell_pick (SitColorPicker      *cp,
                      picker);
 }
 
-static GdkRGBA *
+static SitRGBA *
 sit_color_picker_shell_pick_finish (SitColorPicker  *cp,
                                      GAsyncResult    *res,
                                      GError         **error)

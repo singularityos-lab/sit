@@ -1,0 +1,313 @@
+package sit.layout
+
+// One row or column of a grid during a size request, laid out as the
+// GridLine of the grid layout.
+@layout(c)
+struct GridLine {
+    // The smallest size the line accepts.
+    Minimum i32
+    // The size the line would like.
+    Natural i32
+    // The minimum height above the baseline, or -1 without one.
+    MinimumAbove i32
+    // The minimum height below the baseline.
+    MinimumBelow i32
+    // The natural height above the baseline.
+    NaturalAbove i32
+    // The natural height below the baseline.
+    NaturalBelow i32
+    // Where the line starts once placed.
+    Position i32
+    // The size the line receives.
+    Allocation i32
+    // The baseline within the line, or -1 without one.
+    AllocatedBaseline i32
+    // Nonzero when a child spanning the line asks to expand.
+    NeedExpand u8
+    // Nonzero when the line expands.
+    Expand u8
+    // Nonzero when no child occupies the line.
+    Empty u8
+}
+
+// What a grid asks for along one orientation.
+@layout(c)
+struct GridTotals {
+    // The summed minimum size.
+    Minimum i32
+    // The summed natural size.
+    Natural i32
+    // The minimum baseline, when HasBaseline is set.
+    MinimumBaseline i32
+    // The natural baseline, when HasBaseline is set.
+    NaturalBaseline i32
+    // Nonzero when the baseline line carries a baseline.
+    HasBaseline u8
+}
+
+// Sums the lines of a grid with `spacing` between occupied lines. The line
+// at `baseline`, when it has a baseline, gives the grid its baseline.
+// `nonempty` counts the occupied lines.
+//
+// SAFETY: lines points to count live lines and totals to one value.
+extern c fn GridSum(
+    lines *GridLine,
+    count u32,
+    spacing i32,
+    nonempty u32,
+    baseline i32,
+    totals *GridTotals
+) void as sit_layout_grid_sum {
+    var sums = GridTotals {
+        Minimum = 0
+        Natural = 0
+        MinimumBaseline = 0
+        NaturalBaseline = 0
+        HasBaseline = 0
+    }
+    var index usize = 0
+    // SAFETY: the caller hands count live lines and one totals value.
+    unsafe {
+        while index < usize.From(count) {
+            const line = *(lines + index)
+            if isBaseline(line, index, baseline) {
+                sums.MinimumBaseline = sums.Minimum + line.MinimumAbove
+                sums.NaturalBaseline = sums.Natural + line.NaturalAbove
+                sums.HasBaseline = 1
+            }
+            const gap = if line.Empty == 0 { spacing } else { 0 }
+            sums.Minimum += line.Minimum + gap
+            sums.Natural += line.Natural + gap
+            index += 1
+        }
+        if nonempty > 0 {
+            sums.Minimum -= spacing
+            sums.Natural -= spacing
+        }
+        *totals = sums
+    }
+}
+
+// Shares `size` among the occupied lines from `from` up to `to`, first
+// toward each natural size, then evenly among the `expand` expanding
+// lines. `nonempty` counts the occupied lines in that range; sizes, order
+// and scratch hold that many slots each for the work.
+//
+// SAFETY: lines points past `to` live lines, the work pointers to nonempty
+// slots each.
+extern c fn GridShare(
+    lines *GridLine,
+    from u32,
+    to u32,
+    nonempty u32,
+    expand i32,
+    size i32,
+    sizes *RequestedSize,
+    order *u32,
+    scratch *u32
+) void as sit_layout_grid_share {
+    if nonempty == 0 return
+    // SAFETY: the caller hands the lines and nonempty work slots.
+    unsafe {
+        const left = gather(lines, from, to, size, sizes)
+        const room = Distribute(
+            if left > 0 { left } else { 0 },
+            nonempty,
+            sizes,
+            order,
+            scratch
+        )
+        const extra = if expand > 0 { room / expand } else { 0 }
+        const rest = if expand > 0 { room % expand } else { 0 }
+        grant(lines, from, to, sizes, extra, rest)
+    }
+}
+
+// Gives every occupied line the same share of a homogeneous grid. The
+// lines on each side of a baseline split share `size` and `after`; the
+// smaller share wins.
+//
+// SAFETY: lines points to count live lines.
+extern c fn GridSpread(
+    lines *GridLine,
+    count u32,
+    nonempty u32,
+    size i32,
+    following u32,
+    after i32
+) void as sit_layout_grid_spread {
+    const before = i32.From(nonempty) else {
+        return
+    }
+    const later = i32.From(following) else {
+        return
+    }
+    var extra = if before > 0 { size / before } else { 0 }
+    var rest = if before > 0 { size % before } else { 0 }
+    if later > 0 {
+        const second = after / later
+        if second < extra || before == 0 {
+            extra = second
+            rest = after % later
+        }
+    }
+    var index usize = 0
+    // SAFETY: the caller hands count live lines.
+    unsafe {
+        while index < usize.From(count) {
+            var line = *(lines + index)
+            if line.Empty == 0 {
+                const bonus = if rest > 0 { 1 } else { 0 }
+                line.Allocation = extra + bonus
+                rest -= bonus
+                *(lines + index) = line
+            }
+            index += 1
+        }
+    }
+}
+
+// Places the occupied lines one after another with `spacing` between
+// them. When `allocated` is not -1, the line at `baseline` moves so its
+// baseline lands there, earlier lines follow it, and it records that
+// baseline.
+//
+// SAFETY: lines points to count live lines.
+extern c fn GridPosition(
+    lines *GridLine,
+    count u32,
+    spacing i32,
+    baseline i32,
+    allocated i32
+) void as sit_layout_grid_position {
+    var position = 0
+    var index usize = 0
+    // SAFETY: the caller hands count live lines.
+    unsafe {
+        while index < usize.From(count) {
+            const line = *(lines + index)
+            const anchored = allocated != -1 &&
+                isBaseline(line, index, baseline)
+            if anchored {
+                const moved = allocated - line.MinimumAbove
+                shift(lines, index, moved - position)
+                position = moved
+            }
+            position = placeLine(lines + index, position, spacing, anchored,
+                allocated)
+            index += 1
+        }
+    }
+}
+
+// Places one line at `position` and returns where the next one starts.
+//
+// SAFETY: at points to one live line.
+fn placeLine(
+    at *GridLine,
+    position i32,
+    spacing i32,
+    anchored bool,
+    allocated i32
+) i32 {
+    // SAFETY: the caller hands one live line.
+    unsafe {
+        var line = *at
+        if line.Empty != 0 return position
+        line.Position = position
+        if anchored {
+            line.AllocatedBaseline = allocated - position
+        }
+        *at = line
+        return position + line.Allocation + spacing
+    }
+}
+
+// Sets each occupied line from `from` up to `to` to its share in sizes,
+// plus `extra` and one of the `rest` units for expanding lines.
+//
+// SAFETY: lines points past `to` live lines and sizes to one slot per
+// occupied line in the range.
+fn grant(
+    lines *GridLine,
+    from u32,
+    to u32,
+    sizes *RequestedSize,
+    extra i32,
+    rest i32
+) void {
+    var left = rest
+    var slot usize = 0
+    var index = usize.From(from)
+    // SAFETY: the caller hands the lines and the slots.
+    unsafe {
+        while index < usize.From(to) {
+            var line = *(lines + index)
+            if line.Empty == 0 {
+                line.Allocation = (*(sizes + slot)).Minimum
+                const bonus = if line.Expand != 0 && left > 0 { 1 } else { 0 }
+                const share = if line.Expand != 0 { extra } else { 0 }
+                line.Allocation += share + bonus
+                left -= bonus
+                *(lines + index) = line
+                slot += 1
+            }
+            index += 1
+        }
+    }
+}
+
+fn isBaseline(line GridLine, index usize, baseline i32) bool {
+    if baseline < 0 || line.MinimumAbove == -1 return false
+    const wanted = usize.From(baseline) else {
+        return false
+    }
+    index == wanted
+}
+
+// SAFETY: lines points to at least `to` live lines and sizes to one slot
+// per occupied line in the range.
+fn gather(
+    lines *GridLine,
+    from u32,
+    to u32,
+    size i32,
+    sizes *RequestedSize
+) i32 {
+    var left = size
+    var slot usize = 0
+    var index = usize.From(from)
+    // SAFETY: the caller hands the lines and the slots.
+    unsafe {
+        while index < usize.From(to) {
+            const line = *(lines + index)
+            if line.Empty == 0 {
+                left -= line.Minimum
+                *(sizes + slot) = RequestedSize {
+                    Data = index
+                    Minimum = line.Minimum
+                    Natural = line.Natural
+                }
+                slot += 1
+            }
+            index += 1
+        }
+    }
+    left
+}
+
+// SAFETY: lines points to at least `count` live lines.
+fn shift(lines *GridLine, count usize, by i32) void {
+    var index usize = 0
+    // SAFETY: the caller hands count live lines.
+    unsafe {
+        while index < count {
+            var line = *(lines + index)
+            if line.Empty == 0 {
+                line.Position += by
+                *(lines + index) = line
+            }
+            index += 1
+        }
+    }
+}

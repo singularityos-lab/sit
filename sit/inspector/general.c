@@ -36,49 +36,33 @@
 #include "sitimmoduleprivate.h"
 #include "sitstringpairprivate.h"
 
-#include "gdk/gdkdebugprivate.h"
-#include "gdk/gdkdisplayprivate.h"
-#include "gdk/gdkmonitorprivate.h"
-#include "gdk/gdkglcontextprivate.h"
-#include "gdk/gdkvulkancontextprivate.h"
+#include "sit/display/sitdisplaydebugprivate.h"
+#include "sit/display/sitdisplaydisplayprivate.h"
+#include "sit/display/sitmonitorprivate.h"
+#include "sit/display/sitglcontextprivate.h"
+#include "sit/display/sitvulkancontextprivate.h"
 
 #include "profile_conf.h"
 
 #include <epoxy/gl.h>
 
-#ifdef GDK_WINDOWING_X11
-#include "x11/gdkx.h"
-#include <epoxy/glx.h>
-#include <epoxy/egl.h>
-#endif
 
-#ifdef GDK_WINDOWING_WIN32
-#include "win32/gdkwin32.h"
-#include "gdkglcontextprivate.h"
-#include <epoxy/wgl.h>
-#ifdef GDK_WIN32_ENABLE_EGL
-#include <epoxy/egl.h>
-#endif
-#endif
 
-#ifdef GDK_WINDOWING_MACOS
-#include "macos/gdkmacos.h"
-#endif
 
-#ifdef GDK_WINDOWING_WAYLAND
-#include "wayland/gdkwayland.h"
+#ifdef SIT_WINDOWING_WAYLAND
+#include "wayland/sitwayland.h"
 #include <epoxy/egl.h>
 #include <xkbcommon/xkbcommon.h>
-#include "wayland/gdkdisplay-wayland.h"
-#include "wayland/gdkwaylandcolor-private.h"
+#include "wayland/sitdisplay-wayland.h"
+#include "wayland/sitwaylandcolor-private.h"
 #include "sit/sitimcontextwaylandprivate.h"
 #endif
 
-#ifdef GDK_WINDOWING_BROADWAY
-#include "broadway/gdkbroadway.h"
+#ifdef SIT_WINDOWING_BROADWAY
+#include "broadway/sitbroadway.h"
 #endif
 
-#ifdef GDK_RENDERING_VULKAN
+#ifdef SIT_RENDERING_VULKAN
 #include <vulkan/vulkan.h>
 #endif
 
@@ -114,8 +98,8 @@ struct _SitInspectorGeneral
   SitWidget *device_box;
   SitWidget *os_info;
   SitWidget *sit_version;
-  SitWidget *gdk_backend;
-  SitWidget *gsk_renderer;
+  SitWidget *sit_backend;
+  SitWidget *sit_renderer;
   SitWidget *pango_fontmap;
   SitWidget *media_backend;
   SitWidget *im_module;
@@ -154,7 +138,7 @@ struct _SitInspectorGeneral
   SitWidget *display_composited;
   SitWidget *overlay;
 
-  GdkDisplay *display;
+  SitDisplay *display;
 };
 
 typedef struct _SitInspectorGeneralClass
@@ -269,7 +253,7 @@ init_os_info (SitInspectorGeneral *gen)
 }
 
 static void
-dump_os_info (GdkDisplay *display,
+dump_os_info (SitDisplay *display,
               GString    *string)
 {
   char *os_info = g_get_os_info (G_OS_INFO_KEY_PRETTY_NAME);
@@ -282,60 +266,45 @@ dump_os_info (GdkDisplay *display,
 /* {{{ Version */
 
 static const char *
-get_display_kind (GdkDisplay *display)
+get_display_kind (SitDisplay *display)
 {
-#ifdef GDK_WINDOWING_X11
-  if (GDK_IS_X11_DISPLAY (display))
-    return "X11";
-  else
-#endif
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     return "Wayland";
   else
 #endif
-#ifdef GDK_WINDOWING_BROADWAY
-  if (GDK_IS_BROADWAY_DISPLAY (display))
+#ifdef SIT_WINDOWING_BROADWAY
+  if (SIT_IS_BROADWAY_DISPLAY (display))
     return "Broadway";
-  else
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    return "Windows";
-  else
-#endif
-#ifdef GDK_WINDOWING_MACOS
-  if (GDK_IS_MACOS_DISPLAY (display))
-    return "MacOS";
   else
 #endif
     return "Unknown";
 }
 
 static const char *
-get_renderer_kind (GdkDisplay *display)
+get_renderer_kind (SitDisplay *display)
 {
-  GdkSurface *surface;
-  GskRenderer *gsk_renderer;
+  SitSurface *surface;
+  SitRenderer *sit_renderer;
   const char *renderer;
 
-  surface = gdk_surface_new_toplevel (display);
-  gsk_renderer = gsk_renderer_new_for_surface (surface);
+  surface = sit_surface_new_toplevel (display);
+  sit_renderer = sit_renderer_new_for_surface (surface);
 
-  if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskVulkanRenderer") == 0)
+  if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitVulkanRenderer") == 0)
     renderer = "Vulkan";
-  else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskGLRenderer") == 0)
+  else if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitGLRenderer") == 0)
     renderer = "GL";
-  else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskCairoRenderer") == 0)
+  else if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitCairoRenderer") == 0)
     renderer = "Cairo";
-  else if (strcmp (G_OBJECT_TYPE_NAME (gsk_renderer), "GskNglRenderer") == 0)
+  else if (strcmp (G_OBJECT_TYPE_NAME (sit_renderer), "SitNglRenderer") == 0)
     renderer = "GL (new)";
   else
     renderer = "Unknown";
 
-  gsk_renderer_unrealize (gsk_renderer);
-  g_object_unref (gsk_renderer);
-  gdk_surface_destroy (surface);
+  sit_renderer_unrealize (sit_renderer);
+  g_object_unref (sit_renderer);
+  sit_surface_destroy (surface);
 
   return renderer;
 }
@@ -358,21 +327,21 @@ init_version (SitInspectorGeneral *gen)
   sit_label_set_text (SIT_LABEL (gen->sit_version), version);
   g_free (version);
 
-  sit_label_set_text (SIT_LABEL (gen->gdk_backend), get_display_kind (gen->display));
-  sit_label_set_text (SIT_LABEL (gen->gsk_renderer), get_renderer_kind (gen->display));
+  sit_label_set_text (SIT_LABEL (gen->sit_backend), get_display_kind (gen->display));
+  sit_label_set_text (SIT_LABEL (gen->sit_renderer), get_renderer_kind (gen->display));
 }
 
 static void
-dump_version (GdkDisplay *display,
+dump_version (SitDisplay *display,
               GString    *string)
 {
   char *version;
 
   version = get_version_string ();
-  g_string_append_printf (string, "| GTK Version | %s |\n", version);
+  g_string_append_printf (string, "| SIT Version | %s |\n", version);
   g_free (version);
-  g_string_append_printf (string, "| GDK Backend | %s |\n", get_display_kind (display));
-  g_string_append_printf (string, "| GSK Renderer | %s |\n", get_renderer_kind (display));
+  g_string_append_printf (string, "| SIT Backend | %s |\n", get_display_kind (display));
+  g_string_append_printf (string, "| SIT Renderer | %s |\n", get_renderer_kind (display));
 }
 
 /* }}} */
@@ -404,7 +373,7 @@ init_pango (SitInspectorGeneral *gen)
 }
 
 static void
-dump_pango (GdkDisplay *display,
+dump_pango (SitDisplay *display,
             GString    *string)
 {
   g_string_append_printf (string, "| Pango Fontmap | %s |\n", get_fontmap_kind ());
@@ -429,7 +398,7 @@ init_media (SitInspectorGeneral *gen)
 }
 
 static void
-dump_media (GdkDisplay *display,
+dump_media (SitDisplay *display,
             GString    *string)
 {
   g_string_append_printf (string, "| Media Backend | %s |\n", get_media_backend_kind ());
@@ -451,7 +420,7 @@ im_module_changed (SitSettings         *settings,
 }
 
 static const char *
-get_im_module_kind (GdkDisplay *display)
+get_im_module_kind (SitDisplay *display)
 {
   return _sit_im_module_get_default_context_id (display);
 }
@@ -473,13 +442,13 @@ init_im_module (SitInspectorGeneral *gen)
     }
 
   g_signal_connect_object (settings,
-                           "notify::gtk-im-module",
+                           "notify::sit-im-module",
                            G_CALLBACK (im_module_changed),
                            gen, 0);
 }
 
 static void
-dump_im_module (GdkDisplay *display,
+dump_im_module (SitDisplay *display,
                 GString    *string)
 {
   g_string_append_printf (string, "| Input Method | %s |\n", get_im_module_kind (display));
@@ -489,7 +458,7 @@ dump_im_module (GdkDisplay *display,
 /* {{{ Accessibility */
 
 static const char *
-get_a11y_backend (GdkDisplay *display)
+get_a11y_backend (SitDisplay *display)
 {
   SitWidget *widget;
   SitATContext *ctx;
@@ -523,7 +492,7 @@ init_a11y_backend (SitInspectorGeneral *gen)
 }
 
 static void
-dump_a11y_backend (GdkDisplay *display,
+dump_a11y_backend (SitDisplay *display,
                    GString    *string)
 {
   g_string_append_printf (string, "| Accessibility backend | %s |\n", get_a11y_backend (display));
@@ -551,7 +520,7 @@ init_app_id (SitInspectorGeneral *gen)
 }
 
 static void
-dump_app_id (GdkDisplay *display,
+dump_app_id (SitDisplay *display,
              GString    *string)
 {
   GApplication *app;
@@ -570,15 +539,15 @@ dump_app_id (GdkDisplay *display,
 static void
 add_gl_features (SitInspectorGeneral *gen)
 {
-  GdkGLContext *context;
+  SitGLContext *context;
 
-  context = gdk_display_get_gl_context (gen->display);
+  context = sit_display_get_gl_context (gen->display);
 
-  for (int i = 0; i < GDK_GL_N_FEATURES; i++)
+  for (int i = 0; i < SIT_GL_N_FEATURES; i++)
     {
       add_check_row (gen, SIT_LIST_BOX (gen->gl_features_box),
-                     gdk_gl_feature_keys[i].key,
-                     gdk_gl_context_has_feature (context, gdk_gl_feature_keys[i].value),
+                     sit_gl_feature_keys[i].key,
+                     sit_gl_context_has_feature (context, sit_gl_feature_keys[i].value),
                      0);
     }
 }
@@ -606,25 +575,13 @@ append_extensions (SitStringList *list,
   g_strfreev (items);
 }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(SIT_WINDOWING_WAYLAND)
 static EGLDisplay
-get_egl_display (GdkDisplay *display)
+get_egl_display (SitDisplay *display)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-  if (GDK_IS_WAYLAND_DISPLAY (display))
-    return gdk_wayland_display_get_egl_display (display);
-  else
-#endif
-#ifdef GDK_WINDOWING_X11
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (GDK_IS_X11_DISPLAY (display))
-    return gdk_x11_display_get_egl_display (display);
-  else
-G_GNUC_END_IGNORE_DEPRECATIONS
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display))
-    return gdk_win32_display_get_egl_display (display);
+#ifdef SIT_WINDOWING_WAYLAND
+  if (SIT_IS_WAYLAND_DISPLAY (display))
+    return sit_wayland_display_get_egl_display (display);
   else
 #endif
    return NULL;
@@ -634,13 +591,13 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 static void
 init_gl (SitInspectorGeneral *gen)
 {
-  GdkGLContext *context;
+  SitGLContext *context;
   GError *error = NULL;
   int major, minor;
   int num_extensions, i;
   char *s;
 
-  if (!gdk_display_prepare_gl (gen->display, &error))
+  if (!sit_display_prepare_gl (gen->display, &error))
     {
       sit_label_set_text (SIT_LABEL (gen->gl_renderer), C_("GL renderer", "None"));
       sit_widget_set_visible (gen->gl_error_row, TRUE);
@@ -658,7 +615,7 @@ init_gl (SitInspectorGeneral *gen)
       return;
     }
 
-  gdk_gl_context_make_current (gdk_display_get_gl_context (gen->display));
+  sit_gl_context_make_current (sit_display_get_gl_context (gen->display));
 
   glGetIntegerv (GL_NUM_EXTENSIONS, &num_extensions);
   for (i = 0; i < num_extensions; i++)
@@ -669,7 +626,7 @@ init_gl (SitInspectorGeneral *gen)
       sit_string_list_append (SIT_STRING_LIST (gen->gl_extensions_list), gl_ext);
     }
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(SIT_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (gen->display);
   if (egl_display)
     {
@@ -686,68 +643,16 @@ init_gl (SitInspectorGeneral *gen)
     }
   else
 #endif
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (GDK_IS_X11_DISPLAY (gen->display))
-    {
-      Display *dpy = GDK_DISPLAY_XDISPLAY (gen->display);
-      int error_base, event_base, screen;
-      char *version;
-
-      if (!glXQueryExtension (dpy, &error_base, &event_base))
-        return;
-
-      version = g_strconcat ("GLX ", glXGetClientString (dpy, GLX_VERSION), NULL);
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_version), version);
-      g_free (version);
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_vendor), glXGetClientString (dpy, GLX_VENDOR));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      screen = XScreenNumberOfScreen (gdk_x11_display_get_xscreen (gen->display));
-G_GNUC_END_IGNORE_DEPRECATIONS
-      sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "GLX extensions");
-      append_extensions (gen->egl_extensions_list, glXQueryExtensionsString (dpy, screen));
-    }
-  else
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (gen->display) &&
-      gdk_gl_backend_can_be_used (GDK_GL_WGL, NULL))
-    {
-      PFNWGLGETEXTENSIONSSTRINGARBPROC my_wglGetExtensionsStringARB;
-
-      sit_label_set_text (SIT_LABEL (gen->gl_backend_vendor), "Microsoft WGL");
-      sit_widget_set_visible (gen->gl_backend_version, FALSE);
-
-      my_wglGetExtensionsStringARB = (PFNWGLGETEXTENSIONSSTRINGARBPROC) wglGetProcAddress("wglGetExtensionsStringARB");
-
-      if (my_wglGetExtensionsStringARB)
-        {
-          sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "WGL extensions");
-          append_extensions (gen->egl_extensions_list, my_wglGetExtensionsStringARB (wglGetCurrentDC ()));
-        }
-      else
-        {
-          sit_label_set_text (SIT_LABEL (gen->egl_extensions_row_name), "WGL extensions: none");
-        }
-    }
-  else
-#endif
     {
       sit_label_set_text (SIT_LABEL (gen->gl_backend_version), C_("GL version", "Unknown"));
       sit_widget_set_visible (gen->egl_extensions_row, FALSE);
     }
 
-  context = gdk_display_get_gl_context (gen->display);
-  gdk_gl_context_make_current (context);
-  gdk_gl_context_get_version (context, &major, &minor);
+  context = sit_display_get_gl_context (gen->display);
+  sit_gl_context_make_current (context);
+  sit_gl_context_get_version (context, &major, &minor);
   s = g_strdup_printf ("%s %u.%u",
-                       gdk_gl_context_get_use_es (context) ? "GLES " : "OpenGL ",
+                       sit_gl_context_get_use_es (context) ? "GLES " : "OpenGL ",
                        major, minor);
   sit_label_set_text (SIT_LABEL (gen->gl_version), s);
   g_free (s);
@@ -760,17 +665,17 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 }
 
 static void
-dump_gl (GdkDisplay *display,
+dump_gl (SitDisplay *display,
          GString    *string)
 {
-  GdkGLContext *context;
+  SitGLContext *context;
   GError *error = NULL;
   int major, minor;
   int num_extensions;
   char *s;
   GString *ext;
 
-  if (!gdk_display_prepare_gl (display, &error))
+  if (!sit_display_prepare_gl (display, &error))
     {
       g_string_append (string, "| GL Renderer | None |\n");
       g_string_append_printf (string, "| | %s |\n", error->message);
@@ -778,11 +683,11 @@ dump_gl (GdkDisplay *display,
       return;
     }
 
-  gdk_gl_context_make_current (gdk_display_get_gl_context (display));
+  sit_gl_context_make_current (sit_display_get_gl_context (display));
 
   ext = g_string_new ("");
 
-#if defined(GDK_WINDOWING_X11) || defined(GDK_WINDOWING_WAYLAND) || (defined(GDK_WINDOWING_WIN32) && defined(GDK_WIN32_ENABLE_EGL))
+#if defined(SIT_WINDOWING_WAYLAND)
   EGLDisplay egl_display = get_egl_display (display);
   if (egl_display)
     {
@@ -805,80 +710,15 @@ dump_gl (GdkDisplay *display,
     }
   else
 #endif
-#ifdef GDK_WINDOWING_X11
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-
-  if (GDK_IS_X11_DISPLAY (display))
-    {
-      Display *dpy = GDK_DISPLAY_XDISPLAY (display);
-      int error_base, event_base, screen;
-      char *version;
-      guint count;
-      char *prefix;
-
-      if (!glXQueryExtension (dpy, &error_base, &event_base))
-        return;
-
-      version = g_strconcat ("GLX ", glXGetClientString (dpy, GLX_VERSION), NULL);
-      g_string_append_printf (string, "| GL Backend Version | %s |\n", version);
-      g_free (version);
-
-      g_string_append_printf (string, "| GL Backend Vendor | %s |\n", glXGetClientString (dpy, GLX_VENDOR));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-      screen = XScreenNumberOfScreen (gdk_x11_display_get_xscreen (display));
-G_GNUC_END_IGNORE_DEPRECATIONS
-      g_string_assign (ext, glXQueryExtensionsString (dpy, screen));
-      count = g_string_replace (ext, " ", "<br>", 0);
-      prefix = g_strdup_printf ("| GLX Extensions | <details><summary>%u Extensions</summary>", count + 1);
-      g_string_prepend (ext, prefix);
-      g_string_append (ext, "</details> |\n");
-      g_free (prefix);
-    }
-  else
-
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-#endif
-#ifdef GDK_WINDOWING_WIN32
-  if (GDK_IS_WIN32_DISPLAY (display) &&
-      gdk_gl_backend_can_be_used (GDK_GL_WGL, NULL))
-    {
-      PFNWGLGETEXTENSIONSSTRINGARBPROC my_wglGetExtensionsStringARB;
-
-      g_string_append (string, "| GL Backend Vendor | Microsoft WGL |\n");
-
-      my_wglGetExtensionsStringARB = (PFNWGLGETEXTENSIONSSTRINGARBPROC) wglGetProcAddress("wglGetExtensionsStringARB");
-
-      if (my_wglGetExtensionsStringARB)
-        {
-          guint count;
-          char *prefix;
-
-          g_string_assign (ext, my_wglGetExtensionsStringARB (wglGetCurrentDC ()));
-          count = g_string_replace (ext, " ", "<br>", 0);
-          prefix = g_strdup_printf ("| WGL Extensions | <details><summary>%u Extensions</summary>", count + 1);
-          g_string_prepend (ext, prefix);
-          g_string_append (ext, "</details> |\n");
-          g_free (prefix);
-        }
-      else
-        {
-          g_string_append (ext, "| WGL Extensions | None |\n");
-        }
-    }
-  else
-#endif
     {
       g_string_append (string, "| GL Backend Version | Unknown |\n");
     }
 
-  context = gdk_display_get_gl_context (display);
-  gdk_gl_context_make_current (context);
-  gdk_gl_context_get_version (context, &major, &minor);
+  context = sit_display_get_gl_context (display);
+  sit_gl_context_make_current (context);
+  sit_gl_context_get_version (context, &major, &minor);
   s = g_strdup_printf ("%s %u.%u",
-                       gdk_gl_context_get_use_es (context) ? "GLES " : "OpenGL ",
+                       sit_gl_context_get_use_es (context) ? "GLES " : "OpenGL ",
                        major, minor);
   g_string_append_printf (string, "| GL Version | %s |\n", s);
   g_free (s);
@@ -901,10 +741,10 @@ G_GNUC_END_IGNORE_DEPRECATIONS
   g_string_free (ext, TRUE);
 
   g_string_append (string, "| Features | ");
-  for (int i = 0; i < GDK_GL_N_FEATURES; i++)
+  for (int i = 0; i < SIT_GL_N_FEATURES; i++)
     {
-      if (gdk_gl_context_has_feature (context, gdk_gl_feature_keys[i].value))
-        g_string_append_printf (string, "%s%s", i > 0 ? "<br>" : "", gdk_gl_feature_keys[i].key);
+      if (sit_gl_context_has_feature (context, sit_gl_feature_keys[i].value))
+        g_string_append_printf (string, "%s%s", i > 0 ? "<br>" : "", sit_gl_feature_keys[i].key);
     }
   g_string_append (string, " |\n");
 }
@@ -912,10 +752,10 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 /* }}} */
 /* {{{ Vulkan */
 
-#ifdef GDK_RENDERING_VULKAN
+#ifdef SIT_RENDERING_VULKAN
 static gboolean
-gdk_vulkan_has_feature (GdkDisplay        *display,
-                        GdkVulkanFeatures  feature)
+sit_vulkan_has_feature (SitDisplay        *display,
+                        SitVulkanFeatures  feature)
 {
   return (display->vulkan_features & feature) ? TRUE : FALSE;
 }
@@ -923,11 +763,11 @@ gdk_vulkan_has_feature (GdkDisplay        *display,
 static void
 add_vulkan_features (SitInspectorGeneral *gen)
 {
-  for (int i = 0; i < GDK_VULKAN_N_FEATURES; i++)
+  for (int i = 0; i < SIT_VULKAN_N_FEATURES; i++)
     {
       add_check_row (gen, SIT_LIST_BOX (gen->vulkan_features_box),
-                     gdk_vulkan_feature_keys[i].key,
-                     gdk_vulkan_has_feature (gen->display, gdk_vulkan_feature_keys[i].value),
+                     sit_vulkan_feature_keys[i].key,
+                     sit_vulkan_has_feature (gen->display, sit_vulkan_feature_keys[i].value),
                      0);
     }
 }
@@ -982,7 +822,7 @@ add_layers (SitStringList *list)
 static void
 init_vulkan (SitInspectorGeneral *gen)
 {
-#ifdef GDK_RENDERING_VULKAN
+#ifdef SIT_RENDERING_VULKAN
   VkPhysicalDevice vk_device;
   VkPhysicalDeviceProperties props;
   char *device_name;
@@ -991,7 +831,7 @@ init_vulkan (SitInspectorGeneral *gen)
   const char *types[] = { "other", "integrated GPU", "discrete GPU", "virtual GPU", "CPU" };
   GError *error = NULL;
 
-  if (!gdk_display_prepare_vulkan (gen->display, &error))
+  if (!sit_display_prepare_vulkan (gen->display, &error))
     {
       sit_label_set_text (SIT_LABEL (gen->vk_device), C_("Vulkan device", "None"));
       sit_widget_set_visible (gen->vk_error_row, TRUE);
@@ -1041,10 +881,10 @@ init_vulkan (SitInspectorGeneral *gen)
 }
 
 static void
-dump_vulkan (GdkDisplay *display,
+dump_vulkan (SitDisplay *display,
              GString    *string)
 {
-#ifdef GDK_RENDERING_VULKAN
+#ifdef SIT_RENDERING_VULKAN
   VkPhysicalDevice vk_device;
   VkPhysicalDeviceProperties props;
   char *device_name;
@@ -1059,7 +899,7 @@ dump_vulkan (GdkDisplay *display,
   VkExtensionProperties *instance_extensions;
   VkExtensionProperties *device_extensions;
 
-  if (!gdk_display_prepare_vulkan (display, &error))
+  if (!sit_display_prepare_vulkan (display, &error))
     {
       g_string_append (string, "| Vulkan Device | None |\n");
       g_string_append_printf (string, "| | %s |\n", error->message);
@@ -1116,10 +956,10 @@ dump_vulkan (GdkDisplay *display,
   g_string_append (string, "</details> |\n");
 
   g_string_append (string, "| Features | ");
-  for (int i = 0; i < GDK_VULKAN_N_FEATURES; i++)
+  for (int i = 0; i < SIT_VULKAN_N_FEATURES; i++)
     {
-      if (gdk_vulkan_has_feature (display, gdk_vulkan_feature_keys[i].value))
-        g_string_append_printf (string, "%s%s", i > 0 ? "<br>" : "", gdk_vulkan_feature_keys[i].key);
+      if (sit_vulkan_has_feature (display, sit_vulkan_feature_keys[i].value))
+        g_string_append_printf (string, "%s%s", i > 0 ? "<br>" : "", sit_vulkan_feature_keys[i].key);
     }
   g_string_append (string, " |\n");
 #endif
@@ -1133,25 +973,25 @@ static const char *env_list[] = {
   "BROADWAY_DISPLAY",
   "DESKTOP_AUTOSTART_ID",
   "DISPLAY",
-  "GDK_BACKEND",
-  "GDK_DEBUG",
-  "GDK_DISABLE",
-  "GDK_GL_DISABLE",
-  "GDK_SCALE",
-  "GDK_SYNCHRONIZE",
-  "GDK_VULKAN_DISABLE",
-  "GDK_WAYLAND_DISABLE",
-  "GDK_WIN32_CAIRO_DB",
-  "GDK_WIN32_DISABLE_HIDPI",
-  "GDK_WIN32_PER_MONITOR_HIDPI",
-  "GDK_WIN32_TABLET_INPUT_API",
+  "SIT_BACKEND",
+  "SIT_DISPLAY_DEBUG",
+  "SIT_DISABLE",
+  "SIT_GL_DISABLE",
+  "SIT_DISPLAY_SCALE",
+  "SIT_SYNCHRONIZE",
+  "SIT_VULKAN_DISABLE",
+  "SIT_WAYLAND_DISABLE",
+  "SIT_WIN32_CAIRO_DB",
+  "SIT_WIN32_DISABLE_HIDPI",
+  "SIT_WIN32_PER_MONITOR_HIDPI",
+  "SIT_WIN32_TABLET_INPUT_API",
   "GOBJECT_DEBUG",
   "GSETINGS_SCHEMA_DIR",
-  "GSK_CACHE_TIMEOUT",
-  "GSK_DEBUG",
-  "GSK_GPU_DISABLE",
-  "GSK_RENDERER",
-  "GSK_SUBSET_FONTS",
+  "SIT_CACHE_TIMEOUT",
+  "SIT_RENDER_DEBUG",
+  "SIT_GPU_DISABLE",
+  "SIT_RENDERER",
+  "SIT_SUBSET_FONTS",
   "SIT_A11Y",
   "SIT_CSD",
   "SIT_CSS_DEBUG",
@@ -1206,7 +1046,7 @@ init_env (SitInspectorGeneral *gen)
 }
 
 static void
-dump_env (GdkDisplay *display,
+dump_env (SitDisplay *display,
           GString    *s)
 {
   g_string_append_printf (s, "| Prefix | %s |\n", _sit_get_data_prefix ());
@@ -1226,21 +1066,21 @@ dump_env (GdkDisplay *display,
 /* {{{ Display */
 
 static const char *
-translate_subpixel_layout (GdkSubpixelLayout subpixel)
+translate_subpixel_layout (SitSubpixelLayout subpixel)
 {
   switch (subpixel)
     {
-    case GDK_SUBPIXEL_LAYOUT_NONE: return "none";
-    case GDK_SUBPIXEL_LAYOUT_UNKNOWN: return "unknown";
-    case GDK_SUBPIXEL_LAYOUT_HORIZONTAL_RGB: return "horizontal rgb";
-    case GDK_SUBPIXEL_LAYOUT_HORIZONTAL_BGR: return "horizontal bgr";
-    case GDK_SUBPIXEL_LAYOUT_VERTICAL_RGB: return "vertical rgb";
-    case GDK_SUBPIXEL_LAYOUT_VERTICAL_BGR: return "vertical bgr";
+    case SIT_SUBPIXEL_LAYOUT_NONE: return "none";
+    case SIT_SUBPIXEL_LAYOUT_UNKNOWN: return "unknown";
+    case SIT_SUBPIXEL_LAYOUT_HORIZONTAL_RGB: return "horizontal rgb";
+    case SIT_SUBPIXEL_LAYOUT_HORIZONTAL_BGR: return "horizontal bgr";
+    case SIT_SUBPIXEL_LAYOUT_VERTICAL_RGB: return "vertical rgb";
+    case SIT_SUBPIXEL_LAYOUT_VERTICAL_BGR: return "vertical bgr";
     default: g_assert_not_reached (); return "none";
     }
 }
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 static void
 append_wayland_protocol_row (SitInspectorGeneral *gen,
                              struct wl_proxy     *proxy)
@@ -1279,19 +1119,18 @@ append_wayland_protocol (GString         *string,
 }
 
 static void
-add_wayland_protocols (GdkDisplay          *display,
+add_wayland_protocols (SitDisplay          *display,
                        SitInspectorGeneral *gen)
 {
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     {
-      GdkWaylandDisplay *d = (GdkWaylandDisplay *) display;
+      SitWaylandDisplay *d = (SitWaylandDisplay *) display;
 
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->compositor);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->shm);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->linux_dmabuf);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->xdg_wm_base);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->zxdg_shell_v6);
-      append_wayland_protocol_row (gen, (struct wl_proxy *)d->gtk_shell);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->data_device_manager);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->subcompositor);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->pointer_gestures);
@@ -1310,8 +1149,8 @@ add_wayland_protocols (GdkDisplay          *display,
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->viewporter);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->presentation);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->single_pixel_buffer);
-      append_wayland_protocol_row (gen, d->color ? gdk_wayland_color_get_color_manager (d->color) : NULL);
-      append_wayland_protocol_row (gen, d->color ? gdk_wayland_color_get_color_representation_manager (d->color) : NULL);
+      append_wayland_protocol_row (gen, d->color ? sit_wayland_color_get_color_manager (d->color) : NULL);
+      append_wayland_protocol_row (gen, d->color ? sit_wayland_color_get_color_representation_manager (d->color) : NULL);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->system_bell);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->cursor_shape);
       append_wayland_protocol_row (gen, (struct wl_proxy *)d->toplevel_icon);
@@ -1321,12 +1160,12 @@ add_wayland_protocols (GdkDisplay          *display,
 }
 
 static void
-dump_wayland_protocols (GdkDisplay *display,
+dump_wayland_protocols (SitDisplay *display,
                         GString    *string)
 {
-  if (GDK_IS_WAYLAND_DISPLAY (display))
+  if (SIT_IS_WAYLAND_DISPLAY (display))
     {
-      GdkWaylandDisplay *d = (GdkWaylandDisplay *) display;
+      SitWaylandDisplay *d = (SitWaylandDisplay *) display;
       guint count = 0;
 
       g_string_append (string, "| Protocols | ");
@@ -1336,7 +1175,6 @@ dump_wayland_protocols (GdkDisplay *display,
       append_wayland_protocol (string, (struct wl_proxy *)d->linux_dmabuf, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->xdg_wm_base, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->zxdg_shell_v6, &count);
-      append_wayland_protocol (string, (struct wl_proxy *)d->gtk_shell, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->data_device_manager, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->subcompositor, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->pointer_gestures, &count);
@@ -1355,8 +1193,8 @@ dump_wayland_protocols (GdkDisplay *display,
       append_wayland_protocol (string, (struct wl_proxy *)d->viewporter, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->presentation, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->single_pixel_buffer, &count);
-      append_wayland_protocol (string, d->color ? gdk_wayland_color_get_color_manager (d->color) : NULL, &count);
-      append_wayland_protocol (string, d->color ? gdk_wayland_color_get_color_representation_manager (d->color) : NULL, &count);
+      append_wayland_protocol (string, d->color ? sit_wayland_color_get_color_manager (d->color) : NULL, &count);
+      append_wayland_protocol (string, d->color ? sit_wayland_color_get_color_representation_manager (d->color) : NULL, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->system_bell, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->cursor_shape, &count);
       append_wayland_protocol (string, (struct wl_proxy *)d->toplevel_icon, &count);
@@ -1369,7 +1207,7 @@ dump_wayland_protocols (GdkDisplay *display,
 #endif
 
 static void
-populate_display (GdkDisplay *display, SitInspectorGeneral *gen)
+populate_display (SitDisplay *display, SitInspectorGeneral *gen)
 {
   GList *children, *l;
   SitWidget *child;
@@ -1397,18 +1235,18 @@ populate_display (GdkDisplay *display, SitInspectorGeneral *gen)
     }
   g_list_free (children);
 
-  sit_label_set_label (SIT_LABEL (gen->display_name), gdk_display_get_name (display));
+  sit_label_set_label (SIT_LABEL (gen->display_name), sit_display_get_name (display));
 
   sit_widget_set_visible (gen->display_rgba,
-                          gdk_display_is_rgba (display));
+                          sit_display_is_rgba (display));
   sit_widget_set_visible (gen->display_composited,
-                          gdk_display_is_composited (display));
+                          sit_display_is_composited (display));
 
   list = SIT_LIST_BOX (gen->display_extensions_box);
   while ((child = sit_widget_get_first_child (SIT_WIDGET (list))) != NULL)
     sit_list_box_remove (list, child);
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
   add_wayland_protocols (display, gen);
 #endif
 
@@ -1417,7 +1255,7 @@ populate_display (GdkDisplay *display, SitInspectorGeneral *gen)
 }
 
 static void
-populate_display_notify_cb (GdkDisplay          *display,
+populate_display_notify_cb (SitDisplay          *display,
                             GParamSpec          *pspec,
                             SitInspectorGeneral *gen)
 {
@@ -1433,13 +1271,13 @@ init_display (SitInspectorGeneral *gen)
 }
 
 static void
-dump_display (GdkDisplay *display,
+dump_display (SitDisplay *display,
               GString    *string)
 {
-  g_string_append_printf (string, "| Display | %s |\n", gdk_display_get_name (display));
-  g_string_append_printf (string, "| RGBA Visual | %s |\n", gdk_display_is_rgba (display) ? "✓" : "✗");
-  g_string_append_printf (string, "| Composited | %s |\n", gdk_display_is_composited (display) ? "✓" : "✗");
-#ifdef GDK_WINDOWING_WAYLAND
+  g_string_append_printf (string, "| Display | %s |\n", sit_display_get_name (display));
+  g_string_append_printf (string, "| RGBA Visual | %s |\n", sit_display_is_rgba (display) ? "✓" : "✗");
+  g_string_append_printf (string, "| Composited | %s |\n", sit_display_is_composited (display) ? "✓" : "✗");
+#ifdef SIT_WINDOWING_WAYLAND
   dump_wayland_protocols (display, string);
 #endif
 }
@@ -1449,12 +1287,12 @@ dump_display (GdkDisplay *display,
 
 static void
 add_monitor (SitInspectorGeneral *gen,
-             GdkMonitor          *monitor,
+             SitMonitor          *monitor,
              guint                i)
 {
   SitListBox *list;
   char *value;
-  GdkRectangle rect;
+  SitRectangle rect;
   double scale;
   char *name;
   char *scale_str = NULL;
@@ -1464,8 +1302,8 @@ add_monitor (SitInspectorGeneral *gen,
   list = SIT_LIST_BOX (gen->monitor_box);
 
   name = g_strdup_printf ("Monitor %u", i);
-  manufacturer = gdk_monitor_get_manufacturer (monitor);
-  model = gdk_monitor_get_model (monitor);
+  manufacturer = sit_monitor_get_manufacturer (monitor);
+  model = sit_monitor_get_model (monitor);
   value = g_strdup_printf ("%s%s%s",
                            manufacturer ? manufacturer : "",
                            manufacturer || model ? " " : "",
@@ -1474,11 +1312,11 @@ add_monitor (SitInspectorGeneral *gen,
   g_free (value);
   g_free (name);
 
-  add_label_row (gen, list, "Description", gdk_monitor_get_description (monitor), 10);
-  add_label_row (gen, list, "Connector", gdk_monitor_get_connector (monitor), 10);
+  add_label_row (gen, list, "Description", sit_monitor_get_description (monitor), 10);
+  add_label_row (gen, list, "Connector", sit_monitor_get_connector (monitor), 10);
 
-  gdk_monitor_get_geometry (monitor, &rect);
-  scale = gdk_monitor_get_scale (monitor);
+  sit_monitor_get_geometry (monitor, &rect);
+  scale = sit_monitor_get_scale (monitor);
   if (scale != 1.0)
     scale_str = g_strdup_printf (" @ %.2f", scale);
 
@@ -1497,45 +1335,45 @@ add_monitor (SitInspectorGeneral *gen,
   g_free (value);
 
   value = g_strdup_printf ("%d × %d mm²",
-                           gdk_monitor_get_width_mm (monitor),
-                           gdk_monitor_get_height_mm (monitor));
+                           sit_monitor_get_width_mm (monitor),
+                           sit_monitor_get_height_mm (monitor));
   add_label_row (gen, list, "Size", value, 10);
   g_free (value);
 
-  value = g_strdup_printf ("%.1f dpi", gdk_monitor_get_dpi (monitor));
+  value = g_strdup_printf ("%.1f dpi", sit_monitor_get_dpi (monitor));
   add_label_row (gen, list, "Resolution", value, 10);
   g_free (value);
 
-  if (gdk_monitor_get_refresh_rate (monitor) != 0)
+  if (sit_monitor_get_refresh_rate (monitor) != 0)
     {
       value = g_strdup_printf ("%.2f Hz",
-                               0.001 * gdk_monitor_get_refresh_rate (monitor));
+                               0.001 * sit_monitor_get_refresh_rate (monitor));
       add_label_row (gen, list, "Refresh rate", value, 10);
       g_free (value);
     }
 
-  if (gdk_monitor_get_subpixel_layout (monitor) != GDK_SUBPIXEL_LAYOUT_UNKNOWN)
+  if (sit_monitor_get_subpixel_layout (monitor) != SIT_SUBPIXEL_LAYOUT_UNKNOWN)
     {
       add_label_row (gen, list, "Subpixel layout",
-                     translate_subpixel_layout (gdk_monitor_get_subpixel_layout (monitor)),
+                     translate_subpixel_layout (sit_monitor_get_subpixel_layout (monitor)),
                      10);
     }
 }
 
 static void
-dump_monitor (GdkMonitor *monitor,
+dump_monitor (SitMonitor *monitor,
               guint       i,
               GString    *string)
 {
   const char *manufacturer;
   const char *model;
   char *value;
-  GdkRectangle rect;
+  SitRectangle rect;
   double scale;
   char *scale_str = NULL;
 
-  manufacturer = gdk_monitor_get_manufacturer (monitor);
-  model = gdk_monitor_get_model (monitor);
+  manufacturer = sit_monitor_get_manufacturer (monitor);
+  model = sit_monitor_get_model (monitor);
   value = g_strdup_printf ("%s%s%s",
                            manufacturer ? manufacturer : "",
                            manufacturer || model ? " " : "",
@@ -1543,11 +1381,11 @@ dump_monitor (GdkMonitor *monitor,
   g_string_append_printf (string, "| Monitor %u | %s |\n", i, value);
   g_free (value);
 
-  g_string_append_printf (string, "| Description | %s |\n", gdk_monitor_get_description (monitor));
-  g_string_append_printf (string, "| Connector | %s |\n", gdk_monitor_get_connector (monitor));
+  g_string_append_printf (string, "| Description | %s |\n", sit_monitor_get_description (monitor));
+  g_string_append_printf (string, "| Connector | %s |\n", sit_monitor_get_connector (monitor));
 
-  gdk_monitor_get_geometry (monitor, &rect);
-  scale = gdk_monitor_get_scale (monitor);
+  sit_monitor_get_geometry (monitor, &rect);
+  scale = sit_monitor_get_scale (monitor);
   if (scale != 1.0)
     scale_str = g_strdup_printf (" @ %.2f", scale);
 
@@ -1566,32 +1404,32 @@ dump_monitor (GdkMonitor *monitor,
   g_free (value);
 
   value = g_strdup_printf ("%d × %d mm²",
-                           gdk_monitor_get_width_mm (monitor),
-                           gdk_monitor_get_height_mm (monitor));
+                           sit_monitor_get_width_mm (monitor),
+                           sit_monitor_get_height_mm (monitor));
   g_string_append_printf (string, "| Size | %s |\n", value);
   g_free (value);
 
-  value = g_strdup_printf ("%.1f dpi", gdk_monitor_get_dpi (monitor));
+  value = g_strdup_printf ("%.1f dpi", sit_monitor_get_dpi (monitor));
   g_string_append_printf (string, "| Resolution | %s |\n", value);
   g_free (value);
 
-  if (gdk_monitor_get_refresh_rate (monitor) != 0)
+  if (sit_monitor_get_refresh_rate (monitor) != 0)
     {
       value = g_strdup_printf ("%.2f Hz",
-                               0.001 * gdk_monitor_get_refresh_rate (monitor));
+                               0.001 * sit_monitor_get_refresh_rate (monitor));
       g_string_append_printf (string, "| Refresh Rate | %s |\n", value);
       g_free (value);
     }
 
-  if (gdk_monitor_get_subpixel_layout (monitor) != GDK_SUBPIXEL_LAYOUT_UNKNOWN)
+  if (sit_monitor_get_subpixel_layout (monitor) != SIT_SUBPIXEL_LAYOUT_UNKNOWN)
     {
       g_string_append_printf (string, "| Subpixel Layout | %s |\n",
-                              translate_subpixel_layout (gdk_monitor_get_subpixel_layout (monitor)));
+                              translate_subpixel_layout (sit_monitor_get_subpixel_layout (monitor)));
     }
 }
 
 static void
-populate_monitors (GdkDisplay          *display,
+populate_monitors (SitDisplay          *display,
                    SitInspectorGeneral *gen)
 {
   SitWidget *child;
@@ -1600,27 +1438,27 @@ populate_monitors (GdkDisplay          *display,
   while ((child = sit_widget_get_first_child (gen->monitor_box)))
     sit_list_box_remove (SIT_LIST_BOX (gen->monitor_box), child);
 
-  list = gdk_display_get_monitors (gen->display);
+  list = sit_display_get_monitors (gen->display);
 
   for (guint i = 0; i < g_list_model_get_n_items (list); i++)
     {
-      GdkMonitor *monitor = g_list_model_get_item (list, i);
+      SitMonitor *monitor = g_list_model_get_item (list, i);
       add_monitor (gen, monitor, i);
       g_object_unref (monitor);
     }
 }
 
 static void
-dump_monitors (GdkDisplay *display,
+dump_monitors (SitDisplay *display,
                GString    *string)
 {
   GListModel *list;
 
-  list = gdk_display_get_monitors (display);
+  list = sit_display_get_monitors (display);
 
   for (guint i = 0; i < g_list_model_get_n_items (list); i++)
     {
-      GdkMonitor *monitor = g_list_model_get_item (list, i);
+      SitMonitor *monitor = g_list_model_get_item (list, i);
       dump_monitor (monitor, i, string);
       g_object_unref (monitor);
     }
@@ -1639,7 +1477,7 @@ monitors_changed_cb (GListModel          *monitors,
 static void
 init_monitors (SitInspectorGeneral *gen)
 {
-  g_signal_connect (gdk_display_get_monitors (gen->display), "items-changed",
+  g_signal_connect (sit_display_get_monitors (gen->display), "items-changed",
                     G_CALLBACK (monitors_changed_cb), gen);
 
   populate_monitors (gen->display, gen);
@@ -1652,9 +1490,9 @@ static void populate_seats (SitInspectorGeneral *gen);
 
 static void
 add_tool (SitInspectorGeneral *gen,
-          GdkDeviceTool       *tool)
+          SitDeviceTool       *tool)
 {
-  GdkAxisFlags axes;
+  SitAxisFlags axes;
   GString *str;
   char *val;
   GEnumClass *eclass;
@@ -1662,18 +1500,18 @@ add_tool (SitInspectorGeneral *gen,
   GFlagsClass *fclass;
   GFlagsValue *fvalue;
 
-  val = g_strdup_printf ("Serial %" G_GUINT64_FORMAT, gdk_device_tool_get_serial (tool));
+  val = g_strdup_printf ("Serial %" G_GUINT64_FORMAT, sit_device_tool_get_serial (tool));
   add_label_row (gen, SIT_LIST_BOX (gen->device_box), "Tool", val, 10);
   g_free (val);
 
-  eclass = g_type_class_ref (GDK_TYPE_DEVICE_TOOL_TYPE);
-  evalue = g_enum_get_value (eclass, gdk_device_tool_get_tool_type (tool));
+  eclass = g_type_class_ref (SIT_TYPE_DEVICE_TOOL_TYPE);
+  evalue = g_enum_get_value (eclass, sit_device_tool_get_tool_type (tool));
   add_label_row (gen, SIT_LIST_BOX (gen->device_box), "Type", evalue->value_nick, 20);
   g_type_class_unref (eclass);
 
-  fclass = g_type_class_ref (GDK_TYPE_AXIS_FLAGS);
+  fclass = g_type_class_ref (SIT_TYPE_AXIS_FLAGS);
   str = g_string_new ("");
-  axes = gdk_device_tool_get_axes (tool);
+  axes = sit_device_tool_get_axes (tool);
   while ((fvalue = g_flags_get_first_value (fclass, axes)))
     {
       if (str->len > 0)
@@ -1690,10 +1528,10 @@ add_tool (SitInspectorGeneral *gen,
 }
 
 static void
-dump_tool (GdkDeviceTool *tool,
+dump_tool (SitDeviceTool *tool,
            GString       *string)
 {
-  GdkAxisFlags axes;
+  SitAxisFlags axes;
   GString *str;
   char *val;
   GEnumClass *eclass;
@@ -1701,18 +1539,18 @@ dump_tool (GdkDeviceTool *tool,
   GFlagsClass *fclass;
   GFlagsValue *fvalue;
 
-  val = g_strdup_printf ("Serial %" G_GUINT64_FORMAT, gdk_device_tool_get_serial (tool));
+  val = g_strdup_printf ("Serial %" G_GUINT64_FORMAT, sit_device_tool_get_serial (tool));
   g_string_append_printf (string, "| Tool | %s |\n", val);
   g_free (val);
 
-  eclass = g_type_class_ref (GDK_TYPE_DEVICE_TOOL_TYPE);
-  evalue = g_enum_get_value (eclass, gdk_device_tool_get_tool_type (tool));
+  eclass = g_type_class_ref (SIT_TYPE_DEVICE_TOOL_TYPE);
+  evalue = g_enum_get_value (eclass, sit_device_tool_get_tool_type (tool));
   g_string_append_printf (string, "| Type | %s |\n", evalue->value_nick);
   g_type_class_unref (eclass);
 
-  fclass = g_type_class_ref (GDK_TYPE_AXIS_FLAGS);
+  fclass = g_type_class_ref (SIT_TYPE_AXIS_FLAGS);
   str = g_string_new ("");
-  axes = gdk_device_tool_get_axes (tool);
+  axes = sit_device_tool_get_axes (tool);
   while ((fvalue = g_flags_get_first_value (fclass, axes)))
     {
       if (str->len > 0)
@@ -1730,7 +1568,7 @@ dump_tool (GdkDeviceTool *tool,
 
 static void
 add_device (SitInspectorGeneral *gen,
-            GdkDevice           *device)
+            SitDevice           *device)
 {
   const char *name;
   guint n_touches;
@@ -1738,10 +1576,10 @@ add_device (SitInspectorGeneral *gen,
   GEnumClass *class;
   GEnumValue *value;
 
-  name = gdk_device_get_name (device);
+  name = sit_device_get_name (device);
 
-  class = g_type_class_ref (GDK_TYPE_INPUT_SOURCE);
-  value = g_enum_get_value (class, gdk_device_get_source (device));
+  class = g_type_class_ref (SIT_TYPE_INPUT_SOURCE);
+  value = g_enum_get_value (class, sit_device_get_source (device));
 
   add_label_row (gen, SIT_LIST_BOX (gen->device_box), name, value->value_nick, 10);
 
@@ -1753,18 +1591,18 @@ add_device (SitInspectorGeneral *gen,
       g_free (text);
     }
 
-  if (gdk_device_get_source (device) == GDK_SOURCE_KEYBOARD)
+  if (sit_device_get_source (device) == SIT_SOURCE_KEYBOARD)
     {
       GString *s;
       char **layout_names;
 
       s = g_string_new ("");
-      layout_names = gdk_device_get_layout_names (device);
+      layout_names = sit_device_get_layout_names (device);
       if (layout_names)
         {
           int n_layouts, active_layout;
 
-          active_layout = gdk_device_get_active_layout_index (device);
+          active_layout = sit_device_get_active_layout_index (device);
           n_layouts = g_strv_length (layout_names);
           for (int i = 0; i < n_layouts; i++)
             {
@@ -1788,7 +1626,7 @@ add_device (SitInspectorGeneral *gen,
 }
 
 static void
-dump_device (GdkDevice *device,
+dump_device (SitDevice *device,
              GString   *string)
 {
   const char *name;
@@ -1796,10 +1634,10 @@ dump_device (GdkDevice *device,
   GEnumClass *class;
   GEnumValue *value;
 
-  name = gdk_device_get_name (device);
+  name = sit_device_get_name (device);
 
-  class = g_type_class_ref (GDK_TYPE_INPUT_SOURCE);
-  value = g_enum_get_value (class, gdk_device_get_source (device));
+  class = g_type_class_ref (SIT_TYPE_INPUT_SOURCE);
+  value = g_enum_get_value (class, sit_device_get_source (device));
 
   g_string_append_printf (string, "| %s | %s |\n", name, value->value_nick);
 
@@ -1807,14 +1645,14 @@ dump_device (GdkDevice *device,
   if (n_touches > 0)
     g_string_append_printf (string, "| Touches | %d |\n", n_touches);
 
-  if (gdk_device_get_source (device) == GDK_SOURCE_KEYBOARD)
+  if (sit_device_get_source (device) == SIT_SOURCE_KEYBOARD)
     {
       char **layout_names;
       int n_layouts, active_layout;
       GString *s;
 
-      layout_names = gdk_device_get_layout_names (device);
-      active_layout = gdk_device_get_active_layout_index (device);
+      layout_names = sit_device_get_layout_names (device);
+      active_layout = sit_device_get_active_layout_index (device);
       n_layouts = g_strv_length (layout_names);
       s = g_string_new ("");
       for (int i = 0; i < n_layouts; i++)
@@ -1834,24 +1672,24 @@ dump_device (GdkDevice *device,
 }
 
 static char *
-get_seat_capabilities (GdkSeat *seat)
+get_seat_capabilities (SitSeat *seat)
 {
   struct {
-    GdkSeatCapabilities cap;
+    SitSeatCapabilities cap;
     const char *name;
   } caps[] = {
-    { GDK_SEAT_CAPABILITY_POINTER,       "Pointer" },
-    { GDK_SEAT_CAPABILITY_TOUCH,         "Touch" },
-    { GDK_SEAT_CAPABILITY_TABLET_STYLUS, "Tablet" },
-    { GDK_SEAT_CAPABILITY_KEYBOARD,      "Keyboard" },
+    { SIT_SEAT_CAPABILITY_POINTER,       "Pointer" },
+    { SIT_SEAT_CAPABILITY_TOUCH,         "Touch" },
+    { SIT_SEAT_CAPABILITY_TABLET_STYLUS, "Tablet" },
+    { SIT_SEAT_CAPABILITY_KEYBOARD,      "Keyboard" },
     { 0, NULL }
   };
   GString *str;
-  GdkSeatCapabilities capabilities;
+  SitSeatCapabilities capabilities;
   int i;
 
   str = g_string_new ("");
-  capabilities = gdk_seat_get_capabilities (seat);
+  capabilities = sit_seat_get_capabilities (seat);
   for (i = 0; caps[i].cap != 0; i++)
     {
       if (capabilities & caps[i].cap)
@@ -1867,7 +1705,7 @@ get_seat_capabilities (GdkSeat *seat)
 
 static void
 add_seat (SitInspectorGeneral *gen,
-          GdkSeat             *seat,
+          SitSeat             *seat,
           int                  num)
 {
   char *text;
@@ -1890,14 +1728,14 @@ add_seat (SitInspectorGeneral *gen,
   g_free (text);
   g_free (caps);
 
-  list = gdk_seat_get_devices (seat, GDK_SEAT_CAPABILITY_ALL);
+  list = sit_seat_get_devices (seat, SIT_SEAT_CAPABILITY_ALL);
 
   for (l = list; l; l = l->next)
-    add_device (gen, GDK_DEVICE (l->data));
+    add_device (gen, SIT_DEVICE (l->data));
 
   g_list_free (list);
 
-  list = gdk_seat_get_tools (seat);
+  list = sit_seat_get_tools (seat);
 
   for (l = list; l; l = l->next)
     add_tool (gen, l->data);
@@ -1906,7 +1744,7 @@ add_seat (SitInspectorGeneral *gen,
 }
 
 static void
-dump_seat (GdkSeat *seat,
+dump_seat (SitSeat *seat,
            int      i,
            GString *string)
 {
@@ -1917,14 +1755,14 @@ dump_seat (GdkSeat *seat,
   g_string_append_printf (string, "| Seat %d | %s |\n", i, caps);
   g_free (caps);
 
-  list = gdk_seat_get_devices (seat, GDK_SEAT_CAPABILITY_ALL);
+  list = sit_seat_get_devices (seat, SIT_SEAT_CAPABILITY_ALL);
 
   for (l = list; l; l = l->next)
-    dump_device (GDK_DEVICE (l->data), string);
+    dump_device (SIT_DEVICE (l->data), string);
 
   g_list_free (list);
 
-  list = gdk_seat_get_tools (seat);
+  list = sit_seat_get_tools (seat);
 
   for (l = list; l; l = l->next)
     dump_tool (l->data, string);
@@ -1934,7 +1772,7 @@ dump_seat (GdkSeat *seat,
 
 static void
 disconnect_seat (SitInspectorGeneral *gen,
-                 GdkSeat             *seat)
+                 SitSeat             *seat)
 {
   g_signal_handlers_disconnect_by_func (seat, G_CALLBACK (populate_seats), gen);
 }
@@ -1949,40 +1787,40 @@ populate_seats (SitInspectorGeneral *gen)
   while ((child = sit_widget_get_first_child (gen->device_box)))
     sit_list_box_remove (SIT_LIST_BOX (gen->device_box), child);
 
-  list = gdk_display_list_seats (gen->display);
+  list = sit_display_list_seats (gen->display);
 
   for (l = list, i = 0; l; l = l->next, i++)
-    add_seat (gen, GDK_SEAT (l->data), i);
+    add_seat (gen, SIT_SEAT (l->data), i);
 
   g_list_free (list);
 }
 
 static void
-dump_seats (GdkDisplay *display,
+dump_seats (SitDisplay *display,
             GString    *string)
 {
   GList *list, *l;
   int i;
 
-  list = gdk_display_list_seats (display);
+  list = sit_display_list_seats (display);
 
   for (l = list, i = 0; l; l = l->next, i++)
-    dump_seat (GDK_SEAT (l->data), i, string);
+    dump_seat (SIT_SEAT (l->data), i, string);
 
   g_list_free (list);
 }
 
 static void
-seat_added (GdkDisplay          *display,
-            GdkSeat             *seat,
+seat_added (SitDisplay          *display,
+            SitSeat             *seat,
             SitInspectorGeneral *gen)
 {
   populate_seats (gen);
 }
 
 static void
-seat_removed (GdkDisplay          *display,
-              GdkSeat             *seat,
+seat_removed (SitDisplay          *display,
+              SitSeat             *seat,
               SitInspectorGeneral *gen)
 {
   disconnect_seat (gen, seat);
@@ -2072,11 +1910,11 @@ sit_inspector_general_dispose (GObject *object)
   g_signal_handlers_disconnect_by_func (gen->display, G_CALLBACK (seat_added), gen);
   g_signal_handlers_disconnect_by_func (gen->display, G_CALLBACK (seat_removed), gen);
   g_signal_handlers_disconnect_by_func (gen->display, G_CALLBACK (populate_display_notify_cb), gen);
-  g_signal_handlers_disconnect_by_func (gdk_display_get_monitors (gen->display), G_CALLBACK (monitors_changed_cb), gen);
+  g_signal_handlers_disconnect_by_func (sit_display_get_monitors (gen->display), G_CALLBACK (monitors_changed_cb), gen);
 
-  list = gdk_display_list_seats (gen->display);
+  list = sit_display_list_seats (gen->display);
   for (l = list; l; l = l->next)
-    disconnect_seat (gen, GDK_SEAT (l->data));
+    disconnect_seat (gen, SIT_SEAT (l->data));
   g_list_free (list);
 
   sit_widget_dispose_template (SIT_WIDGET (gen), SIT_TYPE_INSPECTOR_GENERAL);
@@ -2095,7 +1933,7 @@ sit_inspector_general_class_init (SitInspectorGeneralClass *klass)
   object_class->constructed = sit_inspector_general_constructed;
   object_class->dispose = sit_inspector_general_dispose;
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/general.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/general.ui");
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, swin);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, box);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, version_box);
@@ -2121,8 +1959,8 @@ sit_inspector_general_class_init (SitInspectorGeneralClass *klass)
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, vulkan_layers_list);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, os_info);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, sit_version);
-  sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, gdk_backend);
-  sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, gsk_renderer);
+  sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, sit_backend);
+  sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, sit_renderer);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, pango_fontmap);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, media_backend);
   sit_widget_class_bind_template_child (widget_class, SitInspectorGeneral, im_module);
@@ -2169,7 +2007,7 @@ sit_inspector_general_class_init (SitInspectorGeneralClass *klass)
 
 void
 sit_inspector_general_set_display (SitInspectorGeneral *gen,
-                                   GdkDisplay *display)
+                                   SitDisplay *display)
 {
   gen->display = display;
 
@@ -2189,7 +2027,7 @@ sit_inspector_general_set_display (SitInspectorGeneral *gen,
 }
 
 static char *
-generate_dump (GdkDisplay *display)
+generate_dump (SitDisplay *display)
 {
   GString *string;
 
@@ -2256,12 +2094,12 @@ sit_inspector_general_clip (SitButton           *button,
                             SitInspectorGeneral *gen)
 {
   char *text;
-  GdkClipboard *clipboard;
+  SitClipboard *clipboard;
 
   text = generate_dump (gen->display);
 
   clipboard = sit_widget_get_clipboard (SIT_WIDGET (gen));
-  gdk_clipboard_set_text (clipboard, text);
+  sit_clipboard_set_text (clipboard, text);
 
   g_free (text);
 }

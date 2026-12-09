@@ -60,24 +60,24 @@ struct _SitApplicationWindowClass
   gpointer padding[8];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_application_window_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_application_window_new               (SitApplication      *application);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_application_window_set_show_menubar (SitApplicationWindow *window,
                                                      gboolean              show_menubar);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_application_window_get_show_menubar (SitApplicationWindow *window);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint       sit_application_window_get_id           (SitApplicationWindow *window);
 
-GDK_DEPRECATED_IN_4_18
+SIT_DEPRECATED_IN_4_18
 void        sit_application_window_set_help_overlay (SitApplicationWindow *window,
                                                      SitShortcutsWindow   *help_overlay);
-GDK_DEPRECATED_IN_4_18
+SIT_DEPRECATED_IN_4_18
 SitShortcutsWindow *
             sit_application_window_get_help_overlay (SitApplicationWindow *window);
 

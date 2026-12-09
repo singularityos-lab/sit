@@ -226,7 +226,7 @@ split_decorations (SitSettings *settings,
   sheader = (SitWidget *)sit_builder_get_object (builder, "sidebar-header");
   mheader = (SitWidget *)sit_builder_get_object (builder, "main-header");
 
-  g_object_get (settings, "gtk-decoration-layout", &layout, NULL);
+  g_object_get (settings, "sit-decoration-layout", &layout, NULL);
 
   p = g_strsplit (layout, ":", -1);
 
@@ -271,12 +271,12 @@ create_split_headerbar (SitApplication *app)
 
   settings = sit_widget_get_settings (win);
 
-  g_signal_connect (settings, "notify::gtk-decoration-layout",
+  g_signal_connect (settings, "notify::sit-decoration-layout",
                     G_CALLBACK (split_decorations), builder);
   split_decorations (settings, NULL, builder);
 
   entry = (SitWidget *)sit_builder_get_object (builder, "layout-entry");
-  g_object_bind_property (settings, "gtk-decoration-layout",
+  g_object_bind_property (settings, "sit-decoration-layout",
                           entry, "text",
                           G_BINDING_BIDIRECTIONAL|G_BINDING_SYNC_CREATE);
   check = (SitWidget *)sit_builder_get_object (builder, "decorations");
@@ -580,7 +580,7 @@ main (int    argc,
 {
   SitApplication *app;
 
-  app = sit_application_new ("org.gtk.Test.headerbar2", 0);
+  app = sit_application_new ("org.sinty.sit.Test.headerbar2", 0);
 
   g_signal_connect (app,
                     "activate",

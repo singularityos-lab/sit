@@ -36,13 +36,13 @@
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssstyleprivate.h"
 #include "sitcsstypesprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
 #include <math.h>
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
-#include "gsk/gskroundedrectprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
 
 static void
 sit_theming_background_snapshot_color (SitCssBoxes       *boxes,
@@ -51,15 +51,15 @@ sit_theming_background_snapshot_color (SitCssBoxes       *boxes,
                                        guint              n_bg_values)
 {
   SitCssStyle *style = boxes->style;
-  const GskRoundedRect *box;
+  const SitRoundedRect *box;
   SitCssArea clip;
-  GdkColor color;
+  SitColor color;
 
   clip = _sit_css_area_value_get (_sit_css_array_value_get_nth (style->background->background_clip, n_bg_values - 1));
   box = sit_css_boxes_get_box (boxes, clip);
 
   sit_css_color_to_color (bg_color, &color);
-  if (gsk_rounded_rect_is_rectilinear (box))
+  if (sit_rounded_rect_is_rectilinear (box))
     {
       sit_snapshot_add_color (snapshot, &color, &box->bounds);
     }
@@ -69,7 +69,7 @@ sit_theming_background_snapshot_color (SitCssBoxes       *boxes,
       sit_snapshot_add_color (snapshot, &color, &box->bounds);
       sit_snapshot_pop (snapshot);
     }
-  gdk_color_finish (&color);
+  sit_color_finish (&color);
 }
 
 static void
@@ -81,7 +81,7 @@ sit_theming_background_snapshot_layer (SitCssBoxes *bg,
   SitCssRepeatStyle hrepeat, vrepeat;
   const SitCssValue *pos, *repeat;
   SitCssImage *image;
-  const GskRoundedRect *origin, *clip;
+  const SitRoundedRect *origin, *clip;
   double image_width, image_height;
   double width, height;
   double x, y;
@@ -283,13 +283,13 @@ sit_css_style_snapshot_background (SitCssBoxes *boxes,
   if (has_bg_image)
     {
       SitCssValue *blend_modes = style->background->background_blend_mode;
-      GskBlendMode *blend_mode_values = g_alloca (sizeof (GskBlendMode) * number_of_layers);
+      SitBlendMode *blend_mode_values = g_alloca (sizeof (SitBlendMode) * number_of_layers);
 
       for (idx = number_of_layers - 1; idx >= 0; idx--)
         {
           blend_mode_values[idx] = _sit_css_blend_mode_value_get (_sit_css_array_value_get_nth (blend_modes, idx));
 
-          if (blend_mode_values[idx] != GSK_BLEND_MODE_DEFAULT)
+          if (blend_mode_values[idx] != SIT_BLEND_MODE_DEFAULT)
             sit_snapshot_push_blend (snapshot, blend_mode_values[idx]);
         }
 
@@ -298,7 +298,7 @@ sit_css_style_snapshot_background (SitCssBoxes *boxes,
 
       for (idx = number_of_layers - 1; idx >= 0; idx--)
         {
-          if (blend_mode_values[idx] == GSK_BLEND_MODE_DEFAULT)
+          if (blend_mode_values[idx] == SIT_BLEND_MODE_DEFAULT)
             {
               sit_theming_background_snapshot_layer (boxes, idx, snapshot);
             }

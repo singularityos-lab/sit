@@ -57,7 +57,7 @@ get_portal_request_path (GDBusConnection  *connection,
   int i;
   char *path;
 
-  *token = g_strdup_printf ("gtk%d", g_random_int_range (0, G_MAXINT));
+  *token = g_strdup_printf ("sit%d", g_random_int_range (0, G_MAXINT));
   /* +1 to skip the leading : */
   sender = g_strdup (g_dbus_connection_get_unique_name (connection) + 1);
   for (i = 0; sender[i]; i++)
@@ -482,7 +482,7 @@ prepare_print_response (GDBusConnection *connection,
           char *uri;
           gboolean is_file_printer = !!sit_print_settings_get(settings, SIT_PRINT_SETTINGS_OUTPUT_URI);
 
-          fd = g_file_open_tmp ("gtkprintXXXXXX", &filename, NULL);
+          fd = g_file_open_tmp ("sitprintXXXXXX", &filename, NULL);
           uri = g_filename_to_uri (filename, NULL, NULL);
           sit_print_settings_set (settings, SIT_PRINT_SETTINGS_OUTPUT_URI, uri);
           g_free (uri);

@@ -11,5 +11,5 @@ executable('exampleapp7',
   'exampleappprefs.c',
   app7_resources,
   app7_schemas,
-  dependencies: libgtk_dep,
+  dependencies: libsit_dep,
   c_args: common_cflags)

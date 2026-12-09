@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2001.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -199,8 +199,8 @@ sit_button_get_request_mode (SitWidget *widget)
 static void
 sit_button_class_init (SitButtonClass *klass)
 {
-  const guint activate_keyvals[] = { GDK_KEY_space, GDK_KEY_KP_Space, GDK_KEY_Return,
-                                     GDK_KEY_ISO_Enter, GDK_KEY_KP_Enter };
+  const guint activate_keyvals[] = { SIT_KEY_space, SIT_KEY_KP_Space, SIT_KEY_Return,
+                                     SIT_KEY_ISO_Enter, SIT_KEY_KP_Enter };
   GObjectClass *gobject_class;
   SitWidgetClass *widget_class;
   SitShortcutAction *activate_action;
@@ -382,7 +382,7 @@ click_released_cb (SitGestureClick *gesture,
 
 static void
 click_gesture_cancel_cb (SitGesture       *gesture,
-                         GdkEventSequence *sequence,
+                         SitEventSequence *sequence,
                          SitButton        *button)
 {
   SitButtonPrivate *priv = sit_button_get_instance_private (button);
@@ -471,7 +471,7 @@ sit_button_init (SitButton *button)
 
   priv->gesture = sit_gesture_click_new ();
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (priv->gesture), FALSE);
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (priv->gesture), GDK_BUTTON_PRIMARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (priv->gesture), SIT_BUTTON_PRIMARY);
   g_signal_connect (priv->gesture, "pressed", G_CALLBACK (click_pressed_cb), button);
   g_signal_connect (priv->gesture, "released", G_CALLBACK (click_released_cb), button);
   g_signal_connect (priv->gesture, "cancel", G_CALLBACK (click_gesture_cancel_cb), button);
@@ -834,7 +834,7 @@ sit_real_button_activate (SitButton *button)
   if (sit_widget_get_realized (widget) && !priv->activate_timeout)
     {
       priv->activate_timeout = g_timeout_add (ACTIVATE_TIMEOUT, button_activate_timeout, button);
-      gdk_source_set_static_name_by_id (priv->activate_timeout, "[gtk] button_activate_timeout");
+      sit_source_set_static_name_by_id (priv->activate_timeout, "[sit] button_activate_timeout");
 
       sit_widget_add_css_class (SIT_WIDGET (button), "keyboard-activating");
       priv->button_down = TRUE;

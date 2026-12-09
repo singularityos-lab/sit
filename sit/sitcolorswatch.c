@@ -32,7 +32,7 @@
 #include "sitmodelbuttonprivate.h"
 #include "sitpopovermenu.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
 #include "siteventcontrollerkey.h"
 #include "sitnative.h"
@@ -53,7 +53,7 @@ struct _SitColorSwatch
 {
   SitWidget parent_instance;
 
-  GdkRGBA color;
+  SitRGBA color;
   char *icon;
   guint    has_color        : 1;
   guint    use_alpha        : 1;
@@ -95,7 +95,7 @@ swatch_snapshot (SitWidget   *widget,
   SitColorSwatch *swatch = SIT_COLOR_SWATCH (widget);
   const int width = sit_widget_get_width (widget);
   const int height = sit_widget_get_height (widget);
-  const GdkRGBA *color;
+  const SitRGBA *color;
 
   color = &swatch->color;
   if (swatch->dest)
@@ -108,7 +108,7 @@ swatch_snapshot (SitWidget   *widget,
 
   if (swatch->has_color)
     {
-      if (swatch->use_alpha && !gdk_rgba_is_opaque (color))
+      if (swatch->use_alpha && !sit_rgba_is_opaque (color))
         {
           _sit_color_chooser_snapshot_checkered_pattern (snapshot, width, height);
 
@@ -118,7 +118,7 @@ swatch_snapshot (SitWidget   *widget,
         }
       else
         {
-          GdkRGBA opaque = *color;
+          SitRGBA opaque = *color;
 
           opaque.alpha = 1.0;
 
@@ -188,16 +188,16 @@ static gboolean
 key_controller_key_pressed (SitEventControllerKey *controller,
                             guint                  keyval,
                             guint                  keycode,
-                            GdkModifierType        state,
+                            SitModifierType        state,
                             SitWidget             *widget)
 {
   SitColorSwatch *swatch = SIT_COLOR_SWATCH (widget);
 
-  if (keyval == GDK_KEY_space ||
-      keyval == GDK_KEY_Return ||
-      keyval == GDK_KEY_ISO_Enter||
-      keyval == GDK_KEY_KP_Enter ||
-      keyval == GDK_KEY_KP_Space)
+  if (keyval == SIT_KEY_space ||
+      keyval == SIT_KEY_Return ||
+      keyval == SIT_KEY_ISO_Enter||
+      keyval == SIT_KEY_KP_Enter ||
+      keyval == SIT_KEY_KP_Space)
     {
       if (swatch->has_color &&
           swatch->selectable &&
@@ -293,14 +293,14 @@ tap_action (SitGestureClick *gesture,
 
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
 
-  if (button == GDK_BUTTON_PRIMARY)
+  if (button == SIT_BUTTON_PRIMARY)
     {
       if (n_press == 1)
         swatch_primary_action (swatch);
       else if (n_press > 1)
         sit_color_swatch_activate (swatch);
     }
-  else if (button == GDK_BUTTON_SECONDARY)
+  else if (button == SIT_BUTTON_SECONDARY)
     {
       if (swatch->has_color && swatch->has_menu)
         do_popup (swatch);
@@ -413,7 +413,7 @@ swatch_get_property (GObject    *object,
                      GParamSpec *pspec)
 {
   SitColorSwatch *swatch = SIT_COLOR_SWATCH (object);
-  GdkRGBA color;
+  SitRGBA color;
 
   switch (prop_id)
     {
@@ -509,7 +509,7 @@ sit_color_swatch_class_init (SitColorSwatchClass *class)
 
   g_object_class_install_property (object_class, PROP_RGBA,
       g_param_spec_boxed ("rgba", NULL, NULL,
-                          GDK_TYPE_RGBA, SIT_PARAM_READWRITE));
+                          SIT_TYPE_RGBA, SIT_PARAM_READWRITE));
   g_object_class_install_property (object_class, PROP_SELECTABLE,
       g_param_spec_boolean ("selectable", NULL, NULL,
                             TRUE, SIT_PARAM_READWRITE));
@@ -531,11 +531,11 @@ sit_color_swatch_class_init (SitColorSwatchClass *class)
   sit_widget_class_install_action (widget_class, "menu.popup", NULL, swatch_popup_menu);
 
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_F10, GDK_SHIFT_MASK,
+                                       SIT_KEY_F10, SIT_SHIFT_MASK,
                                        "menu.popup",
                                        NULL);
   sit_widget_class_add_binding_action (widget_class,
-                                       GDK_KEY_Menu, 0,
+                                       SIT_KEY_Menu, 0,
                                        "menu.popup",
                                        NULL);
 
@@ -597,18 +597,18 @@ sit_color_swatch_new (void)
   return (SitWidget *) g_object_new (SIT_TYPE_COLOR_SWATCH, NULL);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 sit_color_swatch_drag_prepare (SitDragSource  *source,
                                double          x,
                                double          y,
                                SitColorSwatch *swatch)
 {
-  return gdk_content_provider_new_typed (GDK_TYPE_RGBA, &swatch->color);
+  return sit_content_provider_new_typed (SIT_TYPE_RGBA, &swatch->color);
 }
 
 void
 sit_color_swatch_set_rgba (SitColorSwatch *swatch,
-                           const GdkRGBA  *color)
+                           const SitRGBA  *color)
 {
   swatch->has_color = TRUE;
   swatch->color = *color;
@@ -632,7 +632,7 @@ sit_color_swatch_set_rgba (SitColorSwatch *swatch,
 
 gboolean
 sit_color_swatch_get_rgba (SitColorSwatch *swatch,
-                           GdkRGBA        *color)
+                           SitRGBA        *color)
 {
   if (swatch->has_color)
     {
@@ -670,7 +670,7 @@ sit_color_swatch_set_can_drop (SitColorSwatch *swatch,
 
   if (can_drop && !swatch->dest)
     {
-      swatch->dest = sit_drop_target_new (GDK_TYPE_RGBA, GDK_ACTION_COPY);
+      swatch->dest = sit_drop_target_new (SIT_TYPE_RGBA, SIT_ACTION_COPY);
       sit_drop_target_set_preload (swatch->dest, TRUE);
       g_signal_connect (swatch->dest, "drop", G_CALLBACK (swatch_drag_drop), swatch);
       g_signal_connect_swapped (swatch->dest, "notify::value", G_CALLBACK (sit_widget_queue_draw), swatch);

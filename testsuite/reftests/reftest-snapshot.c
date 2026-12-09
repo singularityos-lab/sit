@@ -24,10 +24,6 @@
 
 #include "reftest-module.h"
 
-#ifdef GDK_WINDOWING_X11
-#include <gdk/x11/gdkx.h>
-#include <cairo-xlib.h>
-#endif
 
 #include <string.h>
 
@@ -67,13 +63,7 @@ reftest_scope_create_closure (SitBuilderScope        *scope,
       break;
 
     case 2:
-#ifdef _MSC_VER
-      char *modulefile = g_strconcat (split[0], ".", G_MODULE_SUFFIX, NULL);
-      module = reftest_module_new (self->directory, modulefile);
-      g_free (modulefile);
-#else
       module = reftest_module_new (self->directory, split[0]);
-#endif
       if (module == NULL)
         {
           g_set_error (error,
@@ -220,22 +210,22 @@ reftest_uninhibit_snapshot (void)
 }
 
 static void
-draw_paintable (GdkPaintable *paintable,
+draw_paintable (SitPaintable *paintable,
                 gpointer      out_texture)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
-  GdkTexture *texture;
-  GskRenderer *renderer;
+  SitRenderNode *node;
+  SitTexture *texture;
+  SitRenderer *renderer;
 
   if (inhibit_count > 0)
     return;
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable,
+  sit_paintable_snapshot (paintable,
                           snapshot,
-                          gdk_paintable_get_intrinsic_width (paintable),
-                          gdk_paintable_get_intrinsic_height (paintable));
+                          sit_paintable_get_intrinsic_width (paintable),
+                          sit_paintable_get_intrinsic_height (paintable));
   node = sit_snapshot_free_to_node (snapshot);
 
   /* If the window literally draws nothing, we assume it hasn't been mapped yet and as such
@@ -247,30 +237,30 @@ draw_paintable (GdkPaintable *paintable,
   renderer = sit_native_get_renderer (
                  sit_widget_get_native (
                      sit_widget_paintable_get_widget (SIT_WIDGET_PAINTABLE (paintable))));
-  texture = gsk_renderer_render_texture (renderer,
+  texture = sit_renderer_render_texture (renderer,
                                          node,
                                          &GRAPHENE_RECT_INIT (
                                            0, 0,
-                                           gdk_paintable_get_intrinsic_width (paintable),
-                                           gdk_paintable_get_intrinsic_height (paintable)
+                                           sit_paintable_get_intrinsic_width (paintable),
+                                           sit_paintable_get_intrinsic_height (paintable)
                                          ));
   g_object_set_data_full (G_OBJECT (texture),
                           "source-render-node",
                           node,
-                          (GDestroyNotify) gsk_render_node_unref);
+                          (GDestroyNotify) sit_render_node_unref);
 
   g_signal_handlers_disconnect_by_func (paintable, draw_paintable, out_texture);
 
-  *(GdkTexture **) out_texture = texture;
+  *(SitTexture **) out_texture = texture;
 
   g_idle_add (quit_when_idle, loop);
 }
 
-static GdkTexture *
+static SitTexture *
 snapshot_widget (SitWidget *widget)
 {
-  GdkPaintable *paintable;
-  GdkTexture *texture = NULL;
+  SitPaintable *paintable;
+  SitTexture *texture = NULL;
 
   g_assert_true (sit_widget_get_realized (widget));
 
@@ -292,7 +282,7 @@ snapshot_widget (SitWidget *widget)
   return texture;
 }
 
-GdkTexture *
+SitTexture *
 reftest_snapshot_ui_file (const char *ui_file)
 {
   SitWidget *window;

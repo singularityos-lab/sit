@@ -32,7 +32,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * `SitFileChooser` is an interface that can be implemented by file
  * selection widgets.
  *
- * In GTK, the main objects that implement this interface are
+ * In SIT, the main objects that implement this interface are
  * [class@Sit.FileChooserWidget] and [class@Sit.FileChooserDialog].
  *
  * You do not need to write an object that implements the `SitFileChooser`
@@ -174,7 +174,7 @@ sit_file_chooser_default_init (SitFileChooserInterface *iface)
 GQuark
 sit_file_chooser_error_quark (void)
 {
-  return g_quark_from_static_string ("gtk-file-chooser-error-quark");
+  return g_quark_from_static_string ("sit-file-chooser-error-quark");
 }
 
 /**

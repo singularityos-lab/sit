@@ -46,7 +46,7 @@ sit_gst_uri_handler_get_type (GType type)
 static const char * const *
 sit_gst_uri_handler_get_protocols (GType type)
 {
-  static const char *protocols[] = { "gtk-media-stream", NULL };
+  static const char *protocols[] = { "sit-media-stream", NULL };
 
   return protocols;
 }

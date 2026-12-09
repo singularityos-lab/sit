@@ -23,7 +23,6 @@ pango_req          = '>= @0@.@1@'.format(pango_major_req, pango_minor_req)
 harfbuzz_req       = '>= 8.4.0'
 fribidi_req        = '>= 1.0.6'
 cairo_req          = '>= 1.18.2'
-gdk_pixbuf_req     = '>= 2.30.0'
 wayland_proto_req  = '>= 1.44'
 wayland_req        = '>= 1.24.0'
 graphene_req       = '>= 1.10.0'
@@ -74,14 +73,6 @@ add_project_arguments('-DSIT_VERSION="@0@"'.format(sit_version), language: 'c')
 
 add_project_arguments('-D_GNU_SOURCE', language: 'c')
 
-if host_machine.system() == 'windows'
-  add_project_arguments(['-DUNICODE',
-                         '-D_UNICODE',
-                         '-DCOBJMACROS',
-                         '-DWINVER=_WIN32_WINNT_WIN10',
-                         '-D_WIN32_WINNT=_WIN32_WINNT_WIN10'], language: 'c')
-endif
-
 # Use debug/optimization flags to determine whether to enable debug or disable
 # cast checks
 sit_debug_cflags = []
@@ -102,7 +93,7 @@ add_project_arguments(sit_debug_cflags, language: 'c')
 # backwards binary compatibility with for all interfaces a module
 # might. Unless we add module-only API with lower stability
 # guarantees, this should be unchanged until we break binary compat
-# for GTK+.
+# for SIT.
 sit_binary_version = '4.0.0'
 
 sit_binary_age = 100 * sit_minor_version + sit_micro_version
@@ -110,71 +101,20 @@ sit_binary_age = 100 * sit_minor_version + sit_micro_version
 sit_soversion = '1'
 sit_library_version = '1.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit_interface_age)
 
-sit_api_version = '4.0'
+sit_api_version = '1'
 
-x11_enabled      = get_option('x11-backend')
 wayland_enabled  = get_option('wayland-backend')
 broadway_enabled = get_option('broadway-backend')
-macos_enabled    = get_option('macos-backend')
-win32_enabled    = get_option('win32-backend')
-android_enabled  = get_option('android-backend')
 vulkan_enabled   = get_option('vulkan')
 
-os_unix   = false
-os_linux  = false
-os_win32  = false
-os_darwin = false
-os_android = false
+if host_machine.system() != 'linux'
+  error('SIT builds only for Linux')
+endif
+
+os_unix  = true
+os_linux = true
 
 cc = meson.get_compiler('c')
-
-# Some windowing system backends depend on the platform we're
-# building for, so we need to ensure they are disabled; in other
-# cases, they are the only windowing system available, so we need
-# to ensure they are enabled
-if host_machine.system() == 'darwin'
-
-  if not cc.compiles('''
-    #include <Availability.h>
-    #if __MAC_OS_X_VERSION_MIN_REQUIRED < 101500L
-    # error message "Minimal macOS SDK version not met"
-    #endif
-    ''',
-    name: 'macOS SDK version >= 10.15',
-  )
-    error('macOS SDK 10.15 or newer is required to build GTK')
-  endif
-
-  os_darwin = true
-elif host_machine.system() == 'windows'
-  os_win32 = true
-elif host_machine.system() == 'android'
-  os_android = true
-elif host_machine.system() == 'linux'
-  os_linux = true
-endif
-os_unix = not os_win32
-
-if os_darwin
-  wayland_enabled = false
-  x11_enabled = false
-else
-  macos_enabled = false
-endif
-
-if os_win32
-  wayland_enabled = false
-  x11_enabled = false
-else
-  win32_enabled = false
-endif
-
-if os_android
-  wayland_enabled = false
-  x11_enabled = false
-else
-  android_enabled = false
-endif
 
 sit_prefix = get_option('prefix')
 sit_includedir = join_paths(sit_prefix, get_option('includedir'))
@@ -269,7 +209,7 @@ cdata.set('HAVE_BACKTRACE', cc.has_function('backtrace', prefix: '#include <exec
 
 # Disable deprecation checks for all libraries we depend on on stable branches.
 # This is so newer versions of those libraries don't cause more warnings with
-# a stable GTK version.
+# a stable SIT version.
 #
 # We don't ever want to turn off deprecation warnings for development cycles,
 # however, because that's where we get rid of deprecated API we use.
@@ -278,56 +218,7 @@ if sit_minor_version.is_even()
 endif
 
 # Compiler flags
-if cc.get_id() == 'msvc'
-  required_cflags = []
-  required_debug_cflags = '-Zc:preprocessor'
-  test_cflags = [
-    '-FI@0@/build-aux/msvc/msvc_recommended_pragmas.h'.format(meson.project_source_root()),
-    '-D_USE_MATH_DEFINES',
-    required_debug_cflags
-  ]
-  # Extra warning flags and those that should be disabled because they are too common or
-  # break features.
-  test_cflags += [
-    '/wd4018', # signed/unsigned mismatch, gcc/clang don't warn about it so the codes littered with it
-    '/wd4068', # unknown pragma, triggers for all gcc/clang pragmas
-    '/wd4090', # VC2017 is way too aggressive with this
-    '/wd4100', # same as -Wunused-parameter
-    '/wd4116', # breaks G_ALIGNOF()
-    '/wd4127', # conditional expression is constant - also triggers in macros...
-    '/wd4146', # unary minus operator applied to unsigned type, result still unsigned
-    '/wd4152', # nonstandard function to data covnversion - g_task_set_source_tag() uses it
-    '/wd4189', # MSVC can't handle G_GNUC_UNUSED
-    '/wd4200', # zero-sized array in struct/union
-    '/wd4201', # nameless struct/union is required with GTK
-    '/wd4206', # empty file - gdkkeys-win32-impl-wow64.c qualifies
-    '/wd4232', # non-static DLL imports - we do that in lots of places with functions, particularly get_type()
-    '/wd4245', # conversion from signed to unsigned (no gcc warning, so GTK's littered with it)
-    '/wd4267', # conversion from $64BIT to $32BIT, possible loss of data (no gcc warning, so GTK's littered with it)
-    '/wd4324', # structure was padded due to alignment specifier - why are you warning about doing what I told you?!
-    '/wd4334', # '<<': result of 32-bit shift implicitly converted to 64 bits (was 64-bit shift intended?)
-    '/wd4389', # comparison between signed and unsigned (no gcc warning, so GTK's littered with it)
-    '/wd4701', # potentially uninitialized variable - triggers all the time in debug builds
-    '/wd4702', # unreachable code, triggers after assert_not_reached() which can be compiled out
-  ]
-
-  msvc_supported_cflags = cc.get_supported_arguments(test_cflags)
-  if debug
-    required_cflags += required_debug_cflags
-  endif
-  foreach f : required_cflags
-    if not msvc_supported_cflags.contains(f)
-      error('@0@ required for this build'.format(f))
-    endif
-  endforeach
-  add_project_arguments(msvc_supported_cflags, language: 'c')
-
-  add_languages('cpp')
-  cxx = meson.get_compiler('cpp')
-  if cxx.get_id() == 'msvc'
-    add_project_arguments(cxx.get_supported_arguments(test_cflags), language: 'cpp')
-  endif
-elif cc.get_id() == 'gcc' or cc.get_id() == 'clang'
+if cc.get_id() == 'gcc' or cc.get_id() == 'clang'
   test_cflags = [
     '-fno-strict-aliasing',
     '-Wno-c++11-extensions',
@@ -407,11 +298,7 @@ endif
 
 # Symbol visibility
 if get_option('default_library') != 'static'
-  if os_win32
-    cdata.set('DLL_EXPORT', true)
-  else
-    test_cflags += ['-fvisibility=hidden']
-  endif
+  test_cflags += ['-fvisibility=hidden']
 endif
 
 common_cflags = cc.get_supported_arguments(test_cflags)
@@ -423,9 +310,9 @@ common_ldflags = cc.get_supported_link_arguments([
 ])
 
 confinc = include_directories('.')
-gdkinc = include_directories('gdk')
-gskinc = include_directories('gsk')
-gtkinc = include_directories('sit')
+sitdisplayinc = include_directories('sit/display')
+sitrenderinc = include_directories('sit/render')
+sitinc = include_directories('sit')
 testinc = include_directories('tests')
 
 harfbuzz_fallback_options = [
@@ -451,12 +338,7 @@ glib_dep       = dependency('glib-2.0', version: glib_req)
 gio_dep        = dependency('gio-2.0', version: glib_req)
 gi_dep         = dependency('gobject-introspection-1.0', version: gi_req, required: get_option('introspection').enabled())
 gobject_dep    = dependency('gobject-2.0', version: glib_req)
-if os_win32
-  giowin32_dep = dependency('gio-windows-2.0', version: glib_req, required: win32_enabled)
-endif
-if os_unix
-  giounix_dep  = dependency('gio-unix-2.0', version: glib_req, required: false)
-endif
+giounix_dep    = dependency('gio-unix-2.0', version: glib_req, required: false)
 gmodule_dep    = dependency('gmodule-2.0', version: glib_req)
 pango_dep      = dependency('pango', version: pango_req)
 cairo_dep      = dependency('cairo', version: cairo_req,
@@ -468,21 +350,19 @@ harfbuzz_dep   = dependency('harfbuzz', version: harfbuzz_req,
                             default_options: harfbuzz_fallback_options)
 hb_subset_dep  = dependency('harfbuzz-subset', version: harfbuzz_req)
 
-# Require PangoFT2 if on X11 or wayland
 pangoft_dep    = dependency('pangoft2', version: pango_req,
-                            required: wayland_enabled or x11_enabled)
-
-if win32_enabled
-  # for SIT_IM_CONTEXT_IME
-  pangowin32_dep = dependency('pangowin32')
-endif
+                            required: wayland_enabled)
 
 pangocairo_dep    = dependency('pangocairo', version: pango_req)
-pixbuf_dep        = dependency('gdk-pixbuf-2.0', version: gdk_pixbuf_req,
-                               default_options: ['png=enabled', 'jpeg=enabled', 'gif=enabled', 'glycin=disabled', 'builtin_loaders=all', 'man=false', 'documentation=false'])
 png_dep           = dependency('libpng', 'png')
 tiff_dep          = dependency('libtiff-4', 'tiff')
 jpeg_dep          = dependency('libjpeg', 'jpeg')
+webp_dep          = dependency('libwebp')
+webpdemux_dep     = dependency('libwebpdemux')
+gif_dep           = dependency('giflib', required: false)
+if not gif_dep.found()
+  gif_dep = cc.find_library('gif', has_headers: 'gif_lib.h')
+endif
 epoxy_dep         = dependency('epoxy', version: epoxy_req)
 xkbdep            = dependency('xkbcommon', version: xkbcommon_req, required: wayland_enabled)
 graphene_dep      = dependency('graphene-gobject-1.0', version: graphene_req,
@@ -497,22 +377,11 @@ gstgl_dep         = dependency('gstreamer-gl-1.0', version: gstreamer_req,
                                required: get_option('media-gstreamer'))
 gstallocators_dep = dependency('gstreamer-allocators-1.0', version: gstreamer_req,
                                required: get_option('media-gstreamer'))
-if os_win32
-  gstd3d12_dep    = dependency('gstreamer-d3d12-1.0', version: gstreamer_req,
-                               required: get_option('media-gstreamer'))
-else
-  gstd3d12_dep = dependency('', required: false)
-endif
+gstd3d12_dep = dependency('', required: false)
 
 
-fontconfig_dep = [] # only used in x11 backend
 
-if os_win32
-  platform_gio_dep = giowin32_dep
-endif
-if os_unix
-  platform_gio_dep = giounix_dep
-endif
+platform_gio_dep = giounix_dep
 
 iride_dep = cc.find_library('iride',
                             has_headers: 'libiride.h',
@@ -525,18 +394,14 @@ cdata.set('HAVE_TRACKER3', tracker3_dep.found())
 colord_dep = dependency('colord', version: '>= 0.1.9', required: get_option('colord'))
 cdata.set('HAVE_COLORD', colord_dep.found())
 
-if not os_win32
-  if iso_codes_dep.found()
-    cdata.set_quoted('ISO_CODES_PREFIX', iso_codes_dep.get_variable(pkgconfig: 'prefix'))
-  else
-    cdata.set_quoted('ISO_CODES_PREFIX', '/usr')
-  endif
+if iso_codes_dep.found()
+  cdata.set_quoted('ISO_CODES_PREFIX', iso_codes_dep.get_variable(pkgconfig: 'prefix'))
+else
+  cdata.set_quoted('ISO_CODES_PREFIX', '/usr')
 endif
 
 cairo_backends = []
-foreach backend: [ ['cairo-xlib', cairo_req, x11_enabled],
-                   ['cairo-win32', cairo_req, win32_enabled],
-                   ['cairo-quartz', cairo_req, macos_enabled],
+foreach backend: [
                    ['cairo', cairo_req, broadway_enabled or wayland_enabled], ]
  backend_enabled = backend.get(2)
  cairo_backend_req = backend.get(1)
@@ -574,10 +439,6 @@ if have_egl
 endif
 cdata.set('HAVE_HARFBUZZ', harfbuzz_dep.found())
 cdata.set('HAVE_PANGOFT', pangoft_dep.found())
-if win32_enabled
-  cdata.set('HAVE_PANGOWIN32', pangowin32_dep.found())
-  cdata.set('CONST_VTABLE', 1)
-endif
 
 wayland_pkgs = []
 if wayland_enabled
@@ -594,87 +455,7 @@ if wayland_enabled
   ]
 endif
 
-x11_pkgs = []
-if x11_enabled
-  xrandr_dep     = dependency('xrandr', version: '>= 1.2.99')
-  xrandr15_dep   = dependency('xrandr', version: '>= 1.5', required: false)
-  x11_dep        = dependency('x11')
-  xrender_dep    = dependency('xrender')
-  xi_dep         = dependency('xi')
-  xext_dep       = dependency('xext')
-  xcursor_dep    = dependency('xcursor')
-  xdamage_dep    = dependency('xdamage')
-  xfixes_dep     = dependency('xfixes')
-  fontconfig_dep = dependency('fontconfig')
-
-  x11_pkgs = ['fontconfig', 'x11', 'xext', 'xi', 'xrandr', 'xcursor', 'xdamage', 'xfixes', 'xinerama']
-
-  cdata.set('HAVE_XCURSOR', 1)
-  cdata.set('HAVE_XDAMAGE', 1)
-  cdata.set('HAVE_XFIXES', 1)
-
-  if not cc.has_function('XkbQueryExtension', dependencies: x11_dep,
-                         prefix : '#include <X11/XKBlib.h>')
-    error('X11 backend enabled, but Xkb not found.')
-  endif
-  cdata.set('HAVE_XKB', 1)
-
-  if not cc.has_function('XSyncQueryExtension', dependencies: xext_dep,
-                         prefix: '''#include <X11/Xlib.h>
-                                    #include <X11/extensions/sync.h>''')
-    error('X11 backend enabled, but Xsync not found.')
-  endif
-  cdata.set('HAVE_XSYNC', 1)
-
-  if not cc.has_function('XGetEventData', dependencies: x11_dep)
-    error('X11 backend enabled, but no generic event support.')
-  endif
-  cdata.set('HAVE_XGENERICEVENTS', 1)
-
-  if not xi_dep.found() or not cc.has_header('X11/extensions/XInput2.h', dependencies: xi_dep)
-    error('X11 backend enabled, but XInput2 not found.')
-  endif
-
-  # Note that we also check that the XIScrollClassInfo struct is defined,
-  # because at least Ubuntu Oneiric seems to have XIAllowTouchEvents(),
-  #   but not the XIScrollClassInfo struct
-  has_allow_touch_events = cc.has_function('XIAllowTouchEvents', dependencies: xi_dep)
-  has_scroll_class_info = cc.has_member('XIScrollClassInfo', 'number', dependencies: xi_dep,
-                                        prefix: '''#include <X11/Xlib.h>
-                                                   #include <X11/extensions/XInput2.h>''')
-  if not has_allow_touch_events or not has_scroll_class_info
-    error('X11 backend enabled, but XInput2.2 not found.')
-  endif
-  cdata.set('XINPUT_2_2', 1)
-
-  has_gesture_pinch_event = cc.has_member('XIGesturePinchEvent', 'type', dependencies: xi_dep,
-                                          prefix: '''#include <X11/Xlib.h>
-                                                     #include <X11/extensions/XInput2.h>''')
-  if has_gesture_pinch_event
-    cdata.set('XINPUT_2_4', 1)
-  endif
-
-  xinerama_dep = dependency('xinerama')
-  if not cc.has_header_symbol('X11/extensions/Xinerama.h', 'XineramaQueryExtension', dependencies: xinerama_dep)
-    error('X11 backend enabled, but Xinerama extension does not work.')
-  endif
-  cdata.set('HAVE_XFREE_XINERAMA', 1)
-
-  cdata.set('HAVE_RANDR', xrandr_dep.found())
-  cdata.set('HAVE_RANDR15', xrandr15_dep.found())
-endif
-
 extra_demo_ldflags = []
-if win32_enabled
-  if cc.get_id() == 'msvc'
-    # Since the demo programs are now built as pure GUI programs, we
-    # need to pass in /entry:mainCRTStartup so that they will properly
-    # link on Visual Studio builds
-    extra_demo_ldflags = ['/entry:mainCRTStartup']
-  endif
-
-  # Check whether libepoxy is built with EGL support on Windows
-endif
 
 # Check for bind_textdomain_codeset, including -lintl if GLib brings it in by
 # doing the same check as glib. We can't check that by linking to glib because
@@ -727,7 +508,7 @@ libdrm_dep = libdrm_dep.partial_dependency(includes: true, compile_args: true)
 cdata.set('HAVE_DRM_FOURCC_H', libdrm_dep.found())
 
 if not libdrm_dep.found()
-  have_drm_fourcc = cc.has_header('drm/drm_fourcc.h', required: os_android)
+  have_drm_fourcc = cc.has_header('drm/drm_fourcc.h', required: false)
   cdata.set('HAVE_DRM_DRM_FOURCC_H', have_drm_fourcc)
 endif
 
@@ -753,7 +534,7 @@ if not get_option('sysprof').disabled()
     default_options: [
       'agent=false',
       'examples=false',
-      'gtk=false',
+      'sit=false',
       'tests=false',
       'tools=false',
       'libsysprof=true',
@@ -780,10 +561,6 @@ endif
 
 if graphene_has_sse2 or graphene_has_gcc
   message('Need aligned memory due to the use of SSE2 or GCC vector instructions')
-
-  if os_win32 and cc.get_id() == 'gcc'
-    add_project_arguments(['-mstackrealign'], language: 'c')
-  endif
 endif
 
 f16c_cflags = []
@@ -825,11 +602,7 @@ int main () {
 
     return ifunc_test ();
 }'''
-  if cc.get_id() != 'msvc'
-    test_f16c_cflags = [ '-mf16c' ]
-  else
-    test_f16c_cflags = []
-  endif
+  test_f16c_cflags = [ '-mf16c' ]
 
   if cc.compiles(f16c_prog, args: test_f16c_cflags, name: 'F16C intrinsics')
     cdata.set('HAVE_F16C', 1)
@@ -905,10 +678,10 @@ profile_conf_h = declare_dependency(
   )
 )
 
-subdir('gdk/version')
+subdir('sit/display/version')
 subdir('sit/css')
-subdir('gdk')
-subdir('gsk')
+subdir('sit/display')
+subdir('sit/render')
 subdir('sit')
 if host_machine.system() == 'linux'
   subdir('sitvfs')
@@ -930,13 +703,6 @@ if get_option('build-examples')
   subdir('examples')
 endif
 
-if get_option('gtk-compat')
-  meson.add_install_script(find_program('build-aux/meson/gen-compat.py'),
-                           get_option('includedir'),
-                           get_option('libdir'),
-                           meson.project_version())
-endif
-
 vapidir = get_option('datadir') / 'vala' / 'vapi'
 install_data('vapi/sit-1.vapi', 'vapi/sit-1.deps', install_dir: vapidir)
 if wayland_enabled
@@ -951,29 +717,28 @@ configure_file(output: 'config.h',
                configuration: cdata)
 
 # Requires
-pango_pkgname = win32_enabled ? 'pangowin32' : 'pango'
-gdk_packages = [
+pango_pkgname = 'pango'
+sit_display_packages = [
   '@0@ @1@'.format(pango_pkgname, pango_req),
   'pangocairo @0@'.format(pango_req),
-  'gdk-pixbuf-2.0 @0@'.format(gdk_pixbuf_req),
 ]
 
 if cairo_pkg_found
-  gdk_packages += 'cairo @0@'.format(cairo_req)
+  sit_display_packages += 'cairo @0@'.format(cairo_req)
 endif
 if cairogobj_pkg_found
-  gdk_packages += 'cairo-gobject @0@'.format(cairo_req)
+  sit_display_packages += 'cairo-gobject @0@'.format(cairo_req)
 endif
 
 if vulkan_pkg_found
-  gdk_packages += ' vulkan'
+  sit_display_packages += ' vulkan'
 endif
 
-gsk_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
+sit_render_packages = [ 'graphene-gobject-1.0 @0@'.format(graphene_req) ]
 sit_packages = [ 'gio-2.0 @0@'.format(glib_req) ]
 
 enabled_backends = []
-foreach backend: [ 'android', 'broadway', 'macos', 'wayland', 'win32', 'x11', ]
+foreach backend: [ 'broadway', 'wayland', ]
   if get_variable('@0@_enabled'.format(backend))
     enabled_backends += backend
   endif
@@ -985,15 +750,15 @@ common_pc_variables = [
   'sit_host=@0@-@1@'.format(host_machine.cpu_family(), host_machine.system()), # FIXME
 ]
 
-pkg_config.generate(libgtk,
+pkg_config.generate(libsit,
   filebase: 'sit-1',
   unescaped_variables: common_pc_variables,
   name: 'SIT',
   description: 'Singularity Interface Toolkit',
-  requires: gdk_packages + gsk_packages + sit_packages,
+  requires: sit_display_packages + sit_render_packages + sit_packages,
   subdirs: ['sit-1'],
 )
-meson.override_dependency('sit-1', libgtk_dep)
+meson.override_dependency('sit-1', libsit_dep)
 
 foreach backend: enabled_backends
   pkg = 'sit-1-@0@'.format(backend)
@@ -1004,7 +769,7 @@ foreach backend: enabled_backends
     description: 'Singularity Interface Toolkit',
     requires: ['sit-1', get_variable('@0@_public_deps'.format(backend), [])],
   )
-  meson.override_dependency(pkg, libgtk_dep)
+  meson.override_dependency(pkg, libsit_dep)
 endforeach
 
 foreach a11y_backend: sit_a11y_backends
@@ -1016,7 +781,7 @@ foreach a11y_backend: sit_a11y_backends
     description: sit_a11y_backend_info[a11y_backend]['description'],
     requires: ['sit-1', get_variable('@0@_public_deps'.format(a11y_backend), [])],
   )
-  meson.override_dependency(pkg, libgtk_dep)
+  meson.override_dependency(pkg, libsit_dep)
 endforeach
 
 if os_unix
@@ -1028,7 +793,7 @@ if os_unix
     requires: 'sit-1',
     subdirs: ['sit-1/unix-print'],
   )
-  meson.override_dependency('sit-1-unix-print', libgtk_dep)
+  meson.override_dependency('sit-1-unix-print', libsit_dep)
 endif
 
 
@@ -1046,12 +811,8 @@ if not meson.is_subproject()
   meson.add_dist_script('build-aux/meson/dist-data.py')
 endif
 
-if host_machine.system() != 'windows'
-  # Install Valgrind suppression files (except on Windows,
-  # as Valgrind is currently not supported on Windows)
-  install_data('gtk.supp',
-    install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
-endif
+install_data('sit.supp',
+  install_dir : join_paths(sit_datadir, 'sit-1', 'valgrind'))
 
 
 #### Summary ####

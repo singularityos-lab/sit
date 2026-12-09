@@ -71,7 +71,7 @@ recurse_child_widgets (SitWidget   *widget,
   SitCssStyle *style;
   SitWidget *child;
   SitBorder boxes[4];
-  const GdkRGBA colors[4] = {
+  const SitRGBA colors[4] = {
     {0.7, 0.0, 0.7, 0.6}, /* Padding */
     {0.0, 0.0, 0.0, 0.0}, /* Border */
     {0.7, 0.7, 0.0, 0.6}, /* CSS Margin */
@@ -104,10 +104,10 @@ recurse_child_widgets (SitWidget   *widget,
 
   for (i = 0; i < G_N_ELEMENTS (boxes); i ++)
     {
-      const GdkRGBA *color = &colors[i];
+      const SitRGBA *color = &colors[i];
       const SitBorder *box = &boxes[i];
 
-      if (gdk_rgba_is_clear (color))
+      if (sit_rgba_is_clear (color))
         goto next;
 
       if (box->top > 0)
@@ -162,7 +162,7 @@ next:
 static void
 sit_layout_overlay_snapshot (SitInspectorOverlay *overlay,
                              SitSnapshot         *snapshot,
-                             GskRenderNode       *node,
+                             SitRenderNode       *node,
                              SitWidget           *widget)
 {
   recurse_child_widgets (widget, snapshot);

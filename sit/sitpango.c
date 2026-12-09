@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -69,7 +69,7 @@ attribute_from_text (SitBuilder  *builder,
   PangoAttrType type;
   PangoLanguage *language;
   PangoFontDescription *font_desc;
-  GdkRGBA *color;
+  SitRGBA *color;
   GValue val = G_VALUE_INIT;
 
   if (!sit_builder_value_from_string_type (builder, PANGO_TYPE_ATTR_TYPE, name, &val, error))
@@ -156,7 +156,7 @@ attribute_from_text (SitBuilder  *builder,
       break;
       /* PangoAttrColor */
     case PANGO_ATTR_FOREGROUND:
-      if (sit_builder_value_from_string_type (builder, GDK_TYPE_RGBA, value, &val, error))
+      if (sit_builder_value_from_string_type (builder, SIT_TYPE_RGBA, value, &val, error))
         {
           color = g_value_get_boxed (&val);
           attribute = pango_attr_foreground_new (color->red * 65535,
@@ -165,7 +165,7 @@ attribute_from_text (SitBuilder  *builder,
         }
       break;
     case PANGO_ATTR_BACKGROUND:
-      if (sit_builder_value_from_string_type (builder, GDK_TYPE_RGBA, value, &val, error))
+      if (sit_builder_value_from_string_type (builder, SIT_TYPE_RGBA, value, &val, error))
         {
           color = g_value_get_boxed (&val);
           attribute = pango_attr_background_new (color->red * 65535,
@@ -174,7 +174,7 @@ attribute_from_text (SitBuilder  *builder,
         }
       break;
     case PANGO_ATTR_UNDERLINE_COLOR:
-      if (sit_builder_value_from_string_type (builder, GDK_TYPE_RGBA, value, &val, error))
+      if (sit_builder_value_from_string_type (builder, SIT_TYPE_RGBA, value, &val, error))
         {
           color = g_value_get_boxed (&val);
           attribute = pango_attr_underline_color_new (color->red * 65535,
@@ -183,7 +183,7 @@ attribute_from_text (SitBuilder  *builder,
         }
       break;
     case PANGO_ATTR_STRIKETHROUGH_COLOR:
-      if (sit_builder_value_from_string_type (builder, GDK_TYPE_RGBA, value, &val, error))
+      if (sit_builder_value_from_string_type (builder, SIT_TYPE_RGBA, value, &val, error))
         {
           color = g_value_get_boxed (&val);
           attribute = pango_attr_strikethrough_color_new (color->red * 65535,
@@ -240,7 +240,7 @@ attribute_from_text (SitBuilder  *builder,
         attribute = pango_attr_overline_new (g_value_get_enum (&val));
       break;
     case PANGO_ATTR_OVERLINE_COLOR:
-      if (sit_builder_value_from_string_type (builder, GDK_TYPE_RGBA, value, &val, error))
+      if (sit_builder_value_from_string_type (builder, SIT_TYPE_RGBA, value, &val, error))
         {
           color = g_value_get_boxed (&val);
           attribute = pango_attr_overline_color_new (color->red * 65535,
@@ -1250,44 +1250,5 @@ sit_pango_get_string_at (PangoLayout                  *layout,
   g_assert (start <= end);
 
   return g_utf8_substring (text, start, end);
-}
-
-gboolean
-sit_pango_glyph_item_has_color_glyphs (PangoGlyphItem *run)
-{
-  for (int i = 0; i < run->glyphs->num_glyphs; i++)
-    {
-      if (run->glyphs->glyphs[i].attr.is_color)
-        return TRUE;
-   }
-
-  return FALSE;
-}
-
-gboolean
-sit_pango_layout_has_color_glyphs (PangoLayout *layout)
-{
-  gboolean ret = FALSE;
-  PangoLayoutIter *iter;
-
-  iter = pango_layout_get_iter (layout);
-
-  while (pango_layout_iter_next_run (iter) && !ret)
-    {
-      PangoLayoutRun *run = pango_layout_iter_get_run_readonly (iter);
-
-      if (!run)
-        continue;
-
-      if (sit_pango_glyph_item_has_color_glyphs (run))
-        {
-          ret = TRUE;
-          break;
-        }
-    }
-
-  pango_layout_iter_free (iter);
-
-  return ret;
 }
 

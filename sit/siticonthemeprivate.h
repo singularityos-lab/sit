@@ -24,7 +24,7 @@ typedef struct _SitStringSet SitStringSet;
 const char *sit_string_set_add (SitStringSet *set,
                                 const char   *string);
 
-#define IMAGE_MISSING_RESOURCE_PATH "/org/gtk/libgtk/icons/16x16/status/image-missing.png"
+#define IMAGE_MISSING_RESOURCE_PATH "/org/sinty/sit/icons/16x16/status/image-missing.png"
 
 int sit_icon_theme_get_serial (SitIconTheme *self);
 

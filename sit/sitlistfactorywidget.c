@@ -372,30 +372,30 @@ sit_list_factory_widget_class_init (SitListFactoryWidgetClass *klass)
                                    NULL,
                                    sit_list_factory_widget_scroll_to_action);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Return, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Return, 0,
                                        "activate-keybinding", 0);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_ISO_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_ISO_Enter, 0,
                                        "activate-keybinding", 0);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Enter, 0,
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Enter, 0,
                                        "activate-keybinding", 0);
 
   /* note that some of these may get overwritten by child widgets,
    * such as SitTreeExpander */
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_space, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_space, 0,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_space, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_space, SIT_CONTROL_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_space, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_space, SIT_SHIFT_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_space, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_space, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Space, 0,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Space, 0,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Space, GDK_CONTROL_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Space, SIT_CONTROL_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Space, GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Space, SIT_SHIFT_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_KP_Space, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_KP_Space, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "listitem.select", "(bb)", TRUE, FALSE);
 
   /* This gets overwritten by sit_list_factory_widget_new() but better safe than sorry */
@@ -445,18 +445,15 @@ sit_list_factory_widget_click_gesture_released (SitGestureClick      *gesture,
 
   if (priv->selectable)
     {
-      GdkModifierType state;
-      GdkEvent *event;
+      SitModifierType state;
+      SitEvent *event;
       gboolean extend, modify;
 
       event = sit_gesture_get_last_event (SIT_GESTURE (gesture),
                                           sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture)));
-      state = gdk_event_get_modifier_state (event);
-      extend = (state & GDK_SHIFT_MASK) != 0;
-      modify = (state & GDK_CONTROL_MASK) != 0;
-#ifdef __APPLE__
-      modify = modify | ((state & GDK_META_MASK) != 0);
-#endif
+      state = sit_event_get_modifier_state (event);
+      extend = (state & SIT_SHIFT_MASK) != 0;
+      modify = (state & SIT_CONTROL_MASK) != 0;
 
       sit_widget_activate_action (SIT_WIDGET (self),
                                   "list.select-item",
@@ -512,7 +509,7 @@ sit_list_factory_widget_init (SitListFactoryWidget *self)
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture),
                                      FALSE);
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                 GDK_BUTTON_PRIMARY);
+                                 SIT_BUTTON_PRIMARY);
   g_signal_connect (gesture, "pressed",
                     G_CALLBACK (sit_list_factory_widget_click_gesture_pressed), self);
   g_signal_connect (gesture, "released",

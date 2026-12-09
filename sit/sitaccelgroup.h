@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -29,47 +29,47 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 G_BEGIN_DECLS
 
 
 /* --- Accelerators--- */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_accelerator_valid		      (guint	        keyval,
-					       GdkModifierType  modifiers) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+					       SitModifierType  modifiers) G_GNUC_CONST;
+SIT_AVAILABLE_IN_ALL
 gboolean sit_accelerator_parse		      (const char      *accelerator,
 					       guint	       *accelerator_key,
-					       GdkModifierType *accelerator_mods);
-GDK_AVAILABLE_IN_ALL
+					       SitModifierType *accelerator_mods);
+SIT_AVAILABLE_IN_ALL
 gboolean sit_accelerator_parse_with_keycode   (const char      *accelerator,
-                                               GdkDisplay      *display,
+                                               SitDisplay      *display,
                                                guint           *accelerator_key,
                                                guint          **accelerator_codes,
-                                               GdkModifierType *accelerator_mods);
-GDK_AVAILABLE_IN_ALL
+                                               SitModifierType *accelerator_mods);
+SIT_AVAILABLE_IN_ALL
 char *	 sit_accelerator_name		      (guint	        accelerator_key,
-					       GdkModifierType  accelerator_mods);
-GDK_AVAILABLE_IN_ALL
-char *	 sit_accelerator_name_with_keycode    (GdkDisplay      *display,
+					       SitModifierType  accelerator_mods);
+SIT_AVAILABLE_IN_ALL
+char *	 sit_accelerator_name_with_keycode    (SitDisplay      *display,
                                                guint            accelerator_key,
                                                guint            keycode,
-                                               GdkModifierType  accelerator_mods);
-GDK_AVAILABLE_IN_ALL
+                                               SitModifierType  accelerator_mods);
+SIT_AVAILABLE_IN_ALL
 char *   sit_accelerator_get_label            (guint           accelerator_key,
-                                               GdkModifierType accelerator_mods);
-GDK_AVAILABLE_IN_ALL
-char *   sit_accelerator_get_label_with_keycode (GdkDisplay      *display,
+                                               SitModifierType accelerator_mods);
+SIT_AVAILABLE_IN_ALL
+char *   sit_accelerator_get_label_with_keycode (SitDisplay      *display,
                                                  guint            accelerator_key,
                                                  guint            keycode,
-                                                 GdkModifierType  accelerator_mods);
-GDK_AVAILABLE_IN_4_22
+                                                 SitModifierType  accelerator_mods);
+SIT_AVAILABLE_IN_4_22
 char *   sit_accelerator_get_accessible_label (guint           accelerator_key,
-                                               GdkModifierType accelerator_mods);
-GDK_AVAILABLE_IN_ALL
-GdkModifierType sit_accelerator_get_default_mod_mask (void) G_GNUC_CONST;
+                                               SitModifierType accelerator_mods);
+SIT_AVAILABLE_IN_ALL
+SitModifierType sit_accelerator_get_default_mod_mask (void) G_GNUC_CONST;
 
 
 G_END_DECLS

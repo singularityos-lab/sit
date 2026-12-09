@@ -1,0 +1,53 @@
+package sit
+
+import sit.gobject
+
+test "widgets answer for their registered types" {
+    openDisplay()
+    const toggle = NewToggleButton()
+    expect(gobject.InstanceIsA(toggle.Pointer(), ToggleButtonType()))
+    expect(gobject.InstanceIsA(toggle.Pointer(), WidgetType()))
+    expect(!gobject.InstanceIsA(toggle.Pointer(), LabelType()))
+    const check = NewCheckButton()
+    expect(!gobject.InstanceIsA(check.Pointer(), ToggleButtonType()))
+    expect(gobject.InstanceType(check.Pointer()) == CheckButtonType())
+}
+
+test "bitsets hold ranges and single values" {
+    const range = NewBitsetRange(2, 3)
+    expect(range.GetSize() == 3)
+    expect(range.GetMinimum() == 2)
+    expect(range.GetNth(1) == 3)
+    expect(range.Contains(4) && !range.Contains(5))
+    const single = NewBitsetEmpty()
+    expect(single.IsEmpty())
+    expect(single.Add(7))
+    expect(!single.Add(7))
+    expect(!single.IsEmpty())
+    expect(single.GetMaximum() == 7)
+    const copy = BitsetFrom(single.Pointer(), false)
+    expect(copy.Pointer() == single.Pointer())
+}
+
+test "window sizes and selection bounds come back as values" {
+    openDisplay()
+    const window = NewWindow()
+    window.SetDefaultSize(320, 200)
+    const size = window.GetDefaultSize()
+    expect(size.Width == 320 && size.Height == 200)
+    const entry = NewEntry()
+    entry.SetText("hello")
+    match entry.GetSelectionBounds() {
+        Some(found): {
+            discard found
+            fail("nothing was selected yet")
+        }
+        None: {}
+    }
+    entry.SelectRegion(1, 4)
+    match entry.GetSelectionBounds() {
+        Some(found): expect(found.StartPos == 1 && found.EndPos == 4)
+        None: fail("the selection was lost")
+    }
+    window.Destroy()
+}

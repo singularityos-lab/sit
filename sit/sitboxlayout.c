@@ -20,6 +20,9 @@
 
 #include "sitboxlayout.h"
 
+#define FOUNDATION_LIBRARY_STATIC
+#include "sit_layout.h"
+
 #include "sitcsspositionvalueprivate.h"
 #include "sitorientable.h"
 #include "sitprivate.h"
@@ -916,9 +919,10 @@ sit_box_layout_allocate (SitLayoutManager *layout_manager,
   int n_inconstant = 0;
   int extra_space;
   int children_minimum_size = 0;
-  int size_given_to_child;
-  int n_extra_widgets = 0; /* Number of widgets that receive 1 extra px */
-  int x = 0, y = 0, i;
+  guint8 *expand;
+  guint *order;
+  int *offsets;
+  int i;
   int child_size;
   int spacing;
 
@@ -1004,36 +1008,8 @@ sit_box_layout_allocate (SitLayoutManager *layout_manager,
       i++;
     }
 
-  if (self->homogeneous)
-    {
-      /* We still need to run the above loop to populate the minimum sizes for
-       * children that aren't going to fill.
-       */
-      size_given_to_child = extra_space / nvis_children;
-      n_extra_widgets = extra_space % nvis_children;
-    }
-  else
-    {
-      /* Bring children up to size first */
-      extra_space -= children_minimum_size;
-      extra_space = MAX (0, extra_space);
-      extra_space = sit_distribute_natural_allocation (extra_space, nvis_children, sizes);
-
-      /* Calculate space which hasn't distributed yet,
-       * and is available for expanding children.
-       */
-      if (nexpand_children > 0)
-        {
-          size_given_to_child = extra_space / nexpand_children;
-          n_extra_widgets = extra_space % nexpand_children;
-        }
-      else
-        {
-          size_given_to_child = 0;
-        }
-    }
-
-  /* Allocate child sizes. */
+  expand = g_newa (guint8, nvis_children);
+  order = g_newa (guint, nvis_children * 2);
   for (i = 0, child = _sit_widget_get_first_child (widget);
        child != NULL;
        child = _sit_widget_get_next_sibling (child))
@@ -1041,34 +1017,22 @@ sit_box_layout_allocate (SitLayoutManager *layout_manager,
       if (!sit_widget_should_layout (child))
         continue;
 
-      /* Assign the child's size. */
-      if (self->homogeneous)
-        {
-          child_size = size_given_to_child;
+      expand[i] = sit_widget_compute_expand (child, self->orientation);
+      i++;
+    }
 
-          if (n_extra_widgets > 0)
-            {
-              child_size++;
-              n_extra_widgets--;
-            }
-        }
-      else
-        {
-          child_size = sizes[i].minimum_size;
+  sit_layout_box_share (extra_space, children_minimum_size, nvis_children,
+                        (sit_layout_RequestedSize *) sizes, expand,
+                        self->homogeneous, order, order + nvis_children);
 
-          if (sit_widget_compute_expand (child, self->orientation))
-            {
-              child_size += size_given_to_child;
+  for (i = 0, child = _sit_widget_get_first_child (widget);
+       child != NULL;
+       child = _sit_widget_get_next_sibling (child))
+    {
+      if (!sit_widget_should_layout (child))
+        continue;
 
-              if (n_extra_widgets > 0)
-                {
-                  child_size++;
-                  n_extra_widgets--;
-                }
-            }
-        }
-
-      sizes[i].natural_size = child_size;
+      child_size = sizes[i].natural_size;
 
       if (self->orientation == SIT_ORIENTATION_HORIZONTAL &&
           (sit_widget_get_valign (child) == SIT_ALIGN_BASELINE_FILL ||
@@ -1125,18 +1089,21 @@ sit_box_layout_allocate (SitLayoutManager *layout_manager,
         }
     }
 
-  /* Allocate child positions. */
+  offsets = g_newa (int, nvis_children);
   if (self->orientation == SIT_ORIENTATION_HORIZONTAL)
     {
+      sit_layout_box_place (nvis_children, (sit_layout_RequestedSize *) sizes,
+                            spacing, width, direction == SIT_TEXT_DIR_RTL,
+                            offsets);
       child_allocation.y = 0;
       child_allocation.height = height;
-      x = 0;
     }
   else
     {
+      sit_layout_box_place (nvis_children, (sit_layout_RequestedSize *) sizes,
+                            spacing, height, FALSE, offsets);
       child_allocation.x = 0;
       child_allocation.width = width;
-      y = 0;
     }
 
   for (i = 0, child = _sit_widget_get_first_child (widget);
@@ -1148,24 +1115,15 @@ sit_box_layout_allocate (SitLayoutManager *layout_manager,
 
       child_size = sizes[i].natural_size;
 
-      /* Assign the child's position. */
       if (self->orientation == SIT_ORIENTATION_HORIZONTAL)
         {
           child_allocation.width = child_size;
-          child_allocation.x = x;
-
-          x += child_size + spacing;
-
-          if (direction == SIT_TEXT_DIR_RTL)
-            child_allocation.x = width - child_allocation.x - child_allocation.width;
-
+          child_allocation.x = offsets[i];
         }
-      else /* (self->orientation == SIT_ORIENTATION_VERTICAL) */
+      else
         {
           child_allocation.height = child_size;
-          child_allocation.y = y;
-
-          y += child_size + spacing;
+          child_allocation.y = offsets[i];
         }
 
       sit_widget_size_allocate (child, &child_allocation, baseline);

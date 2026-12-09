@@ -33,17 +33,17 @@ struct _SitGestureClass
   gboolean (* check)  (SitGesture       *gesture);
 
   void     (* begin)  (SitGesture       *gesture,
-                       GdkEventSequence *sequence);
+                       SitEventSequence *sequence);
   void     (* update) (SitGesture       *gesture,
-                       GdkEventSequence *sequence);
+                       SitEventSequence *sequence);
   void     (* end)    (SitGesture       *gesture,
-                       GdkEventSequence *sequence);
+                       SitEventSequence *sequence);
 
   void     (* cancel) (SitGesture       *gesture,
-                       GdkEventSequence *sequence);
+                       SitEventSequence *sequence);
 
   void     (* sequence_state_changed) (SitGesture            *gesture,
-                                       GdkEventSequence      *sequence,
+                                       SitEventSequence      *sequence,
                                        SitEventSequenceState  state);
 
   /*< private >*/
@@ -56,21 +56,21 @@ G_BEGIN_DECLS
 gboolean _sit_gesture_check                  (SitGesture       *gesture);
 
 gboolean _sit_gesture_handled_sequence_press (SitGesture       *gesture,
-                                              GdkEventSequence *sequence);
+                                              SitEventSequence *sequence);
 
 gboolean _sit_gesture_get_pointer_emulating_sequence
                                                 (SitGesture        *gesture,
-                                                 GdkEventSequence **sequence);
+                                                 SitEventSequence **sequence);
 
 gboolean _sit_gesture_cancel_sequence        (SitGesture       *gesture,
-                                              GdkEventSequence *sequence);
+                                              SitEventSequence *sequence);
 
 gboolean _sit_gesture_get_last_update_time   (SitGesture       *gesture,
-                                              GdkEventSequence *sequence,
+                                              SitEventSequence *sequence,
                                               guint32          *evtime);
 
 SitWidget  *sit_gesture_get_last_target      (SitGesture       *gesture,
-                                              GdkEventSequence *sequence);
+                                              SitEventSequence *sequence);
 
 
 G_END_DECLS

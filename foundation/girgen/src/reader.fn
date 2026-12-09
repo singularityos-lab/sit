@@ -1,0 +1,527 @@
+package sit.girgen
+
+import std.bytes
+import std.fs
+import std.text
+import texts
+import xml
+
+struct repository {
+    namespace String
+    typeNames texts.List
+    typeKinds texts.List
+    typeCTypes texts.List
+    typeParents texts.List
+    typeInterfaces texts.List
+    typeMembers texts.List
+    typeDocs texts.List
+    typeLifetimes texts.List
+    typeGetTypes texts.List
+    typeFieldDocs texts.List
+    callables texts.List
+}
+
+struct cursor {
+    namespace String
+    owner String
+    ownerKind String
+    ownerCType String
+    ownerParent String
+    ownerDoc String
+    ownerLifetime String
+    ownerGetType String
+    ownerOpaque bool
+    ownerCalls texts.List
+    inCallable bool
+    current callable
+    currentParam param
+    inParam bool
+    inResult bool
+    arrayDepth i32
+    inDoc bool
+    docTarget String
+    members texts.List
+    interfaces texts.List
+    fieldDocs texts.List
+}
+
+fn newRepository() repository {
+    repository {
+        namespace = ""
+        typeNames = texts.NewList()
+        typeKinds = texts.NewList()
+        typeCTypes = texts.NewList()
+        typeParents = texts.NewList()
+        typeInterfaces = texts.NewList()
+        typeMembers = texts.NewList()
+        typeDocs = texts.NewList()
+        typeLifetimes = texts.NewList()
+        typeGetTypes = texts.NewList()
+        typeFieldDocs = texts.NewList()
+        callables = texts.NewList()
+    }
+}
+
+fn newCursor() cursor {
+    cursor {
+        namespace = ""
+        owner = ""
+        ownerKind = ""
+        ownerCType = ""
+        ownerParent = ""
+        ownerDoc = ""
+        ownerLifetime = ""
+        ownerGetType = ""
+        ownerOpaque = false
+        ownerCalls = texts.NewList()
+        inCallable = false
+        current = emptyCallable()
+        currentParam = emptyParam()
+        inParam = false
+        inResult = false
+        arrayDepth = 0
+        inDoc = false
+        docTarget = ""
+        members = texts.NewList()
+        interfaces = texts.NewList()
+        fieldDocs = texts.NewList()
+    }
+}
+
+fn emptyCallable() callable {
+    callable {
+        kind = ""
+        owner = ""
+        name = ""
+        cName = ""
+        throws = false
+        doc = ""
+        result = emptyParam()
+        params = texts.NewList()
+    }
+}
+
+fn isTypeElement(local String) bool {
+    local == "class" || local == "interface" || local == "record" ||
+        local == "enumeration" || local == "bitfield"
+}
+
+fn isCallableElement(local String) bool {
+    local == "method" || local == "constructor" || local == "function" ||
+        local == "signal"
+}
+
+fn isSkippedElement(local String) bool {
+    local == "field" || local == "property" || local == "virtual-method" ||
+        local == "union" || local == "constant" || local == "alias" ||
+        local == "docsection" || local == "function-macro" ||
+        local == "doc-deprecated" || local == "source-position" ||
+        local == "attribute"
+}
+
+fn qualified(namespace String, name String) String {
+    if text.Contains(name, ".") return text.Copy(name)
+    namespace + "." + name
+}
+
+fn firstSentence(value String) String {
+    const flat = texts.Replace(texts.Trim(value), "\n", " ")
+    match text.Find(flat, ". ") {
+        None: flat
+        Some(stop): texts.Slice(flat, 0, stop + 1)
+    }
+}
+
+fn readRepository(path String) Result<repository, String> {
+    const data = fs.ReadBytesSync(path, 67108864) else {
+        return .Err("cannot read " + path)
+    }
+    var decoder = xml.NewDecoder($data)
+    var target = newRepository()
+    var state = newCursor()
+    var reading = true
+    while reading {
+        const next = decoder.Token() else error {
+            if decoder.Ended() return .Ok(target)
+            return .Err(path + ": " + error)
+        }
+        if next.IsStart() && next.Local == "field" &&
+            state.ownerKind == "record" && !state.inCallable {
+            readField(&decoder, &state, next)
+            continue
+        }
+        if next.IsStart() && isSkippedElement(next.Local) {
+            discardSkip(&decoder)
+            continue
+        }
+        visit(&target, &state, next)
+    }
+    .Ok(target)
+}
+
+fn readField(&decoder xml.Decoder, &state cursor, start xml.Token) void {
+    const name = plainAttribute(start, "name")
+    var kind = ""
+    var doc = ""
+    var inDoc = false
+    var depth = 1
+    while depth > 0 {
+        const next = decoder.Token() else {
+            return
+        }
+        if next.IsEnd() {
+            depth -= 1
+            inDoc = false
+            continue
+        }
+        if !next.IsStart() {
+            if inDoc {
+                doc = doc + next.Data
+            }
+            continue
+        }
+        depth += 1
+        inDoc = depth == 2 && next.Local == "doc"
+        if kind != "" continue
+        kind = fieldKind(state.namespace, next, depth)
+    }
+    state.members.Append(name + "=" + kind)
+    state.fieldDocs.Append(firstSentence(doc))
+}
+
+fn fieldKind(namespace String, next xml.Token, depth i32) String {
+    if next.Local == "type" && depth == 2 {
+        return qualifiedType(namespace, next.Attribute("name"))
+    }
+    if next.Local == "doc" || next.Local == "type" return ""
+    text.Copy(next.Local)
+}
+
+fn discardSkip(&decoder xml.Decoder) void {
+    // The skipped subtree carries nothing the generator needs.
+    discard decoder.Skip()
+}
+
+fn visit(&target repository, &state cursor, next xml.Token) void {
+    if next.IsStart() {
+        opened(&target, &state, next)
+        return
+    }
+    if next.IsEnd() {
+        closed(&target, &state, next.Local)
+        return
+    }
+    if state.inDoc {
+        state.docTarget = state.docTarget + next.Data
+    }
+}
+
+fn opened(&target repository, &state cursor, next xml.Token) void {
+    const local = text.Copy(next.Local)
+    if local == "namespace" {
+        state.namespace = next.Attribute("name")
+        target.namespace = next.Attribute("name")
+        return
+    }
+    if local == "doc" {
+        state.inDoc = true
+        state.docTarget = ""
+        return
+    }
+    if state.inCallable {
+        openedInCallable(&state, next)
+        return
+    }
+    if isTypeElement(local) {
+        openedType(&state, next)
+        return
+    }
+    if local == "callback" && state.owner == "" {
+        openedCallable(&state, next, "callback")
+        return
+    }
+    if isCallableElement(local) {
+        openedCallable(&state, next, local)
+        return
+    }
+    openedMember(&state, next)
+}
+
+fn openedMember(&state cursor, next xml.Token) void {
+    if next.Local == "member" && state.owner != "" {
+        state.members.Append(
+            plainAttribute(next, "name") + "=" + next.Attribute("value")
+        )
+        return
+    }
+    if next.Local == "implements" && state.owner != "" {
+        state.interfaces.Append(
+            qualified(state.namespace, next.Attribute("name"))
+        )
+    }
+}
+
+fn openedType(&state cursor, next xml.Token) void {
+    state.owner = qualified(state.namespace, next.Attribute("name"))
+    state.ownerKind = text.Copy(next.Local)
+    state.members = texts.NewList()
+    state.interfaces = texts.NewList()
+    state.fieldDocs = texts.NewList()
+    state.ownerCType = next.Attribute("type")
+    state.ownerParent = next.Attribute("parent")
+    state.ownerDoc = ""
+    state.ownerLifetime = lifetime(next)
+    state.ownerGetType = next.Attribute("get-type")
+    state.ownerOpaque = next.Attribute("opaque") == "1"
+    state.ownerCalls = texts.NewList()
+}
+
+fn openedCallable(&state cursor, next xml.Token, kind String) void {
+    var item = emptyCallable()
+    item.kind = text.Copy(kind)
+    item.owner = text.Copy(state.owner)
+    if kind == "callback" {
+        item.owner = qualified(state.namespace, next.Attribute("name"))
+    }
+    if item.owner == "" {
+        item.owner = text.Copy(state.namespace)
+    }
+    item.name = next.Attribute("name")
+    item.cName = next.Attribute("identifier")
+    if kind == "method" && state.owner != "" {
+        state.ownerCalls.Append(item.name + "=" + item.cName)
+    }
+    item.throws = next.Attribute("throws") == "1"
+    if next.Attribute("introspectable") == "0" {
+        item.kind = "skip"
+    }
+    if next.Attribute("shadowed-by") != "" {
+        item.kind = "skip"
+    }
+    state.inCallable = true
+    state.current = item
+}
+
+fn openedInCallable(&state cursor, next xml.Token) void {
+    const local = text.Copy(next.Local)
+    if local == "return-value" {
+        state.inResult = true
+        state.currentParam = emptyParam()
+        state.currentParam.transfer = next.Attribute("transfer-ownership")
+        state.currentParam.nullable = next.Attribute("nullable") == "1"
+        return
+    }
+    if local == "parameter" || local == "instance-parameter" {
+        openedParam(&state, next)
+        return
+    }
+    openedParamPart(&state, next)
+}
+
+fn openedParam(&state cursor, next xml.Token) void {
+    state.inParam = true
+    var item = emptyParam()
+    item.name = next.Attribute("name")
+    if next.Local == "instance-parameter" {
+        item.name = "self"
+    }
+    item.transfer = next.Attribute("transfer-ownership")
+    item.nullable = next.Attribute("nullable") == "1" ||
+        next.Attribute("allow-none") == "1"
+    item.allocated = next.Attribute("caller-allocates") == "1"
+    const direction = next.Attribute("direction")
+    if direction != "" {
+        item.direction = direction
+    }
+    item.closure = parsed(next.Attribute("closure"))
+    item.destroy = parsed(next.Attribute("destroy"))
+    item.scope = next.Attribute("scope")
+    state.currentParam = item
+}
+
+fn openedParamPart(&state cursor, next xml.Token) void {
+    const local = text.Copy(next.Local)
+    if local == "array" {
+        state.arrayDepth += 1
+        state.currentParam.array = true
+        state.currentParam.terminated = terminatedArray(next)
+        return
+    }
+    if local == "varargs" {
+        state.currentParam.varargs = true
+        return
+    }
+    if local == "type" && state.arrayDepth == 1 {
+        state.currentParam.cType = next.Attribute("type")
+        if state.currentParam.typeName == "" {
+            state.currentParam.typeName = qualifiedType(
+                state.namespace,
+                next.Attribute("name")
+            )
+        }
+        return
+    }
+    if local == "type" && state.arrayDepth == 0 {
+        if state.currentParam.typeName == "" {
+            state.currentParam.typeName = qualifiedType(
+                state.namespace,
+                next.Attribute("name")
+            )
+            state.currentParam.cType = next.Attribute("type")
+        }
+    }
+}
+
+fn terminatedArray(next xml.Token) bool {
+    if next.Attribute("length") != "" return false
+    if next.Attribute("fixed-size") != "" return false
+    next.Attribute("zero-terminated") != "0"
+}
+
+fn qualifiedType(namespace String, name String) String {
+    if isFundamental(name) return text.Copy(name)
+    qualified(namespace, name)
+}
+
+fn isFundamental(name String) bool {
+    name == "none" || name == "gboolean" || name == "utf8" ||
+        name == "filename" || name == "gpointer" || name == "gconstpointer" ||
+        text.StartsWith(name, "gint") || text.StartsWith(name, "guint") ||
+        name == "gdouble" || name == "gfloat" || name == "gsize" ||
+        name == "gssize" || name == "gchar" || name == "guchar" ||
+        name == "gunichar" || name == "glong" || name == "gulong" ||
+        name == "GType" || name == "gshort" || name == "gushort" ||
+        name == "va_list" || name == "gint8" || name == "goffset"
+}
+
+fn closed(&target repository, &state cursor, local String) void {
+    if local == "doc" {
+        closedDoc(&state)
+        return
+    }
+    if state.inCallable {
+        closedInCallable(&target, &state, local)
+        return
+    }
+    if isTypeElement(local) && state.owner != "" {
+        closedType(&target, &state)
+    }
+}
+
+fn closedDoc(&state cursor) void {
+    state.inDoc = false
+    const sentence = firstSentence(state.docTarget)
+    if state.inCallable && !state.inParam && !state.inResult {
+        state.current.doc = sentence
+        return
+    }
+    if !state.inCallable && state.owner != "" && state.ownerDoc == "" {
+        state.ownerDoc = sentence
+    }
+}
+
+fn closedType(&target repository, &state cursor) void {
+    target.typeNames.Append(text.Copy(state.owner))
+    target.typeKinds.Append(text.Copy(state.ownerKind))
+    target.typeCTypes.Append(text.Copy(state.ownerCType))
+    target.typeParents.Append(parentOf(state))
+    target.typeInterfaces.Append(texts.Join(state.interfaces, ","))
+    target.typeMembers.Append(texts.Join(state.members, ","))
+    target.typeDocs.Append(text.Copy(state.ownerDoc))
+    target.typeLifetimes.Append(ownedLifetime(state))
+    target.typeGetTypes.Append(text.Copy(state.ownerGetType))
+    target.typeFieldDocs.Append(texts.Join(state.fieldDocs, "\n"))
+    state.owner = ""
+    state.ownerKind = ""
+}
+
+fn ownedLifetime(state cursor) String {
+    if state.ownerLifetime != "" return text.Copy(state.ownerLifetime)
+    if state.ownerKind != "record" || !state.ownerOpaque return ""
+    if state.ownerGetType == "" return ""
+    const counted = pairOf(state.ownerCalls, "ref", "unref")
+    if counted != "" return counted
+    pairOf(state.ownerCalls, "copy", "free")
+}
+
+fn pairOf(calls texts.List, take String, release String) String {
+    const first = callNamed(calls, take)
+    const second = callNamed(calls, release)
+    if first == "" || second == "" return ""
+    first + "," + second
+}
+
+fn callNamed(calls texts.List, name String) String {
+    var index = 0
+    while index < calls.Len() {
+        const halves = texts.Cut(calls.At(index), "=")
+        index += 1
+        if halves.Before == name return text.Copy(halves.After)
+    }
+    ""
+}
+
+fn lifetime(next xml.Token) String {
+    const reference = next.Attribute("ref-func")
+    const release = next.Attribute("unref-func")
+    if reference == "" || release == "" return ""
+    reference + "," + release
+}
+
+fn parentOf(state cursor) String {
+    if state.ownerParent == "" return ""
+    qualified(state.namespace, state.ownerParent)
+}
+
+fn closedInCallable(&target repository, &state cursor, local String) void {
+    if local == "array" {
+        state.arrayDepth -= 1
+        return
+    }
+    if local == "return-value" {
+        state.inResult = false
+        state.current.result = replace state.currentParam with emptyParam()
+        state.currentParam = emptyParam()
+        return
+    }
+    if local == "parameter" || local == "instance-parameter" {
+        state.inParam = false
+        state.current.params.Append(encodeParam(state.currentParam))
+        state.currentParam = emptyParam()
+        return
+    }
+    closedCallable(&target, &state, local)
+}
+
+fn closedCallable(&target repository, &state cursor, local String) void {
+    if !isCallableElement(local) && local != "callback" return
+    state.inCallable = false
+    if state.current.kind == "callback" {
+        target.typeNames.Append(text.Copy(state.current.owner))
+        target.typeKinds.Append("callback")
+        target.typeCTypes.Append("")
+        target.typeParents.Append("")
+        target.typeInterfaces.Append("")
+        target.typeMembers.Append("")
+        target.typeDocs.Append("")
+        target.typeLifetimes.Append("")
+        target.typeGetTypes.Append("")
+        target.typeFieldDocs.Append("")
+    }
+    if state.current.kind != "skip" {
+        target.callables.Append(encodeCallable(state.current))
+    }
+    state.current = emptyCallable()
+}
+
+fn plainAttribute(token xml.Token, local String) String {
+    var index = token.AttributeNames.Len() - 1
+    while index >= 0 {
+        if token.AttributeSpaces.At(index) == "" &&
+            token.AttributeNames.At(index) == local {
+            return token.AttributeValues.At(index)
+        }
+        index -= 1
+    }
+    ""
+}

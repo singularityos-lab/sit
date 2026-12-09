@@ -25,8 +25,8 @@
 #include "sitfilechoosernativeprivate.h"
 #include "sitdialogerror.h"
 #include <glib/gi18n-lib.h>
-#include "gdk/gdkprivate.h"
-#include "gdk/gdkdebugprivate.h"
+#include "sit/display/sitdisplayprivate.h"
+#include "sit/display/sitdisplaydebugprivate.h"
 #include "sittextencodingprivate.h"
 
 /**

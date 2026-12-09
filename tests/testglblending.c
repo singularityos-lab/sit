@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <sit/sit.h>
 
-#include "gtkgears.h"
+#include "sitgears.h"
 
 static void
 quit_cb (SitWidget *widget,
@@ -23,7 +23,7 @@ main (int argc, char *argv[])
   sit_init ();
 
   window = sit_window_new ();
-  sit_window_set_title (SIT_WINDOW (window), "Test GL/gtk inter-blending");
+  sit_window_set_title (SIT_WINDOW (window), "Test GL/sit inter-blending");
   sit_window_set_default_size (SIT_WINDOW (window), 250, 250);
   g_signal_connect (window, "destroy", G_CALLBACK (quit_cb), &done);
 

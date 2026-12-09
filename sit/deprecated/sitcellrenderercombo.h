@@ -32,9 +32,9 @@ G_BEGIN_DECLS
 
 typedef struct _SitCellRendererCombo              SitCellRendererCombo;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_cell_renderer_combo_get_type (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 SitCellRenderer *sit_cell_renderer_combo_new      (void);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitCellRendererCombo, g_object_unref)

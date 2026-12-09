@@ -63,8 +63,8 @@
 #include "sitnative.h"
 #include "sitpopover.h"
 
-#include "gdk/gdkeventsprivate.h"
-#include "gdk/gdktextureprivate.h"
+#include "sit/display/siteventsprivate.h"
+#include "sit/display/sittextureprivate.h"
 
 #include <math.h>
 #include <string.h>
@@ -160,7 +160,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  * Each column header consists of a `button`, which among other content, has a
  * child with name `sort-indicator`, which carries the `.ascending` or `.descending`
  * style classes when the column header should show a sort indicator. The CSS
- * is expected to provide a suitable image using the `-gtk-icon-source` property.
+ * is expected to provide a suitable image using the `-sit-icon-source` property.
  *
  * For rubberband selection, a subnode with name `rubberband` is used.
  *
@@ -266,9 +266,9 @@ typedef enum {
        };                               }G_STMT_END
 #endif
 
-#define SIT_TREE_VIEW_PRIORITY_VALIDATE (GDK_PRIORITY_REDRAW + 5)
+#define SIT_TREE_VIEW_PRIORITY_VALIDATE (SIT_PRIORITY_REDRAW + 5)
 #define SIT_TREE_VIEW_PRIORITY_SCROLL_SYNC (SIT_TREE_VIEW_PRIORITY_VALIDATE + 2)
-/* 3/5 of gdkframeclockidle.c's FRAME_INTERVAL (16667 microsecs) */
+/* 3/5 of sitframeclockidle.c's FRAME_INTERVAL (16667 microsecs) */
 #define SIT_TREE_VIEW_TIME_MS_PER_IDLE 10
 #define SCROLL_EDGE_SIZE 15
 #define SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT 5000
@@ -312,14 +312,14 @@ struct _SitTreeViewChild
 typedef struct _TreeViewDragInfo TreeViewDragInfo;
 struct _TreeViewDragInfo
 {
-  GdkContentFormats *source_formats;
-  GdkDragAction source_actions;
-  GdkDrag *drag;
+  SitContentFormats *source_formats;
+  SitDragAction source_actions;
+  SitDragOperation *drag;
   SitTreeRowReference *source_item;
 
   SitCssNode *cssnode;
   SitDropTargetAsync *dest;
-  GdkModifierType start_button_mask;
+  SitModifierType start_button_mask;
 
   guint source_set : 1;
   guint dest_set : 1;
@@ -479,13 +479,13 @@ typedef struct
 
   int expander_size;
 
-  GdkRGBA grid_line_color; /* Color used in the textures */
-  GdkTexture *horizontal_grid_line_texture;
-  GdkTexture *vertical_grid_line_texture;
+  SitRGBA grid_line_color; /* Color used in the textures */
+  SitTexture *horizontal_grid_line_texture;
+  SitTexture *vertical_grid_line_texture;
 
-  GdkRGBA tree_line_color; /* Color used in the textures */
-  GdkTexture *horizontal_tree_line_texture;
-  GdkTexture *vertical_tree_line_texture;
+  SitRGBA tree_line_color; /* Color used in the textures */
+  SitTexture *horizontal_tree_line_texture;
+  SitTexture *vertical_tree_line_texture;
 
   /* Here comes the bitfield */
   guint scroll_to_use_align : 1;
@@ -603,7 +603,7 @@ static void     sit_tree_view_get_property         (GObject         *object,
 						    GValue          *value,
 						    GParamSpec      *pspec);
 
-/* gtkwidget signals */
+/* sitwidget signals */
 static void     sit_tree_view_realize              (SitWidget        *widget);
 static void     sit_tree_view_unrealize            (SitWidget        *widget);
 static void     sit_tree_view_unroot               (SitWidget        *widget);
@@ -625,17 +625,17 @@ static void     sit_tree_view_snapshot             (SitWidget        *widget,
 static gboolean sit_tree_view_forward_controller_key_pressed  (SitEventControllerKey *key,
                                                                guint                  keyval,
                                                                guint                  keycode,
-                                                               GdkModifierType        state,
+                                                               SitModifierType        state,
                                                                SitTreeView           *tree_view);
 static gboolean sit_tree_view_key_controller_key_pressed  (SitEventControllerKey *key,
                                                            guint                  keyval,
                                                            guint                  keycode,
-                                                           GdkModifierType        state,
+                                                           SitModifierType        state,
                                                            SitTreeView           *tree_view);
 static void     sit_tree_view_key_controller_key_released (SitEventControllerKey *key,
                                                            guint                  keyval,
                                                            guint                  keycode,
-                                                           GdkModifierType        state,
+                                                           SitModifierType        state,
                                                            SitTreeView           *tree_view);
 static void     sit_tree_view_focus_controller_focus_out  (SitEventController    *focus,
                                                            SitTreeView           *tree_view);
@@ -650,22 +650,22 @@ static void     sit_tree_view_remove               (SitTreeView      *tree_view,
                                                     SitWidget        *widget);
 
 /* Source side drag signals */
-static void sit_tree_view_dnd_finished_cb  (GdkDrag          *drag,
+static void sit_tree_view_dnd_finished_cb  (SitDragOperation          *drag,
                                             SitWidget        *widget);
-static GdkContentProvider * sit_tree_view_drag_data_get   (SitTreeView           *tree_view,
+static SitContentProvider * sit_tree_view_drag_data_get   (SitTreeView           *tree_view,
                                                            SitTreePath           *source_row);
 
 /* Target side drag signals */
 static void     sit_tree_view_drag_leave                  (SitDropTargetAsync    *dest,
-                                                           GdkDrop               *drop,
+                                                           SitDropOperation               *drop,
                                                            SitTreeView           *tree_view);
-static GdkDragAction sit_tree_view_drag_motion            (SitDropTargetAsync    *dest,
-                                                           GdkDrop               *drop,
+static SitDragAction sit_tree_view_drag_motion            (SitDropTargetAsync    *dest,
+                                                           SitDropOperation               *drop,
                                                            double                 x,
                                                            double                 y,
                                                            SitTreeView           *tree_view);
 static gboolean sit_tree_view_drag_drop                   (SitDropTargetAsync    *dest,
-                                                           GdkDrop               *drop,
+                                                           SitDropOperation               *drop,
                                                            double                 x,
                                                            double                 y,
                                                            SitTreeView           *tree_view);
@@ -832,7 +832,7 @@ static gboolean sit_tree_view_search_scroll_event       (SitWidget        *entry
 static gboolean sit_tree_view_search_key_pressed        (SitEventControllerKey *key,
                                                          guint                  keyval,
                                                          guint                  keycode,
-                                                         GdkModifierType        state,
+                                                         SitModifierType        state,
                                                          SitTreeView           *tree_view);
 static gboolean sit_tree_view_search_move               (SitWidget        *window,
 							 SitTreeView      *tree_view,
@@ -1428,173 +1428,168 @@ sit_tree_view_class_init (SitTreeViewClass *class)
                               _sit_marshal_BOOLEAN__VOIDv);
 
   /* Key bindings */
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Up, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Up, 0, TRUE,
 				  SIT_MOVEMENT_DISPLAY_LINES, -1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Up, 0, TRUE,
-				  SIT_MOVEMENT_DISPLAY_LINES, -1);
-
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Down, 0, TRUE,
-				  SIT_MOVEMENT_DISPLAY_LINES, 1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Down, 0, TRUE,
-				  SIT_MOVEMENT_DISPLAY_LINES, 1);
-
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_p, GDK_CONTROL_MASK, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Up, 0, TRUE,
 				  SIT_MOVEMENT_DISPLAY_LINES, -1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_n, GDK_CONTROL_MASK, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Down, 0, TRUE,
+				  SIT_MOVEMENT_DISPLAY_LINES, 1);
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Down, 0, TRUE,
 				  SIT_MOVEMENT_DISPLAY_LINES, 1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Home, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_p, SIT_CONTROL_MASK, FALSE,
+				  SIT_MOVEMENT_DISPLAY_LINES, -1);
+
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_n, SIT_CONTROL_MASK, FALSE,
+				  SIT_MOVEMENT_DISPLAY_LINES, 1);
+
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Home, 0, TRUE,
 				  SIT_MOVEMENT_BUFFER_ENDS, -1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Home, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Home, 0, TRUE,
 				  SIT_MOVEMENT_BUFFER_ENDS, -1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_End, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_End, 0, TRUE,
 				  SIT_MOVEMENT_BUFFER_ENDS, 1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_End, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_End, 0, TRUE,
 				  SIT_MOVEMENT_BUFFER_ENDS, 1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Page_Up, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Page_Up, 0, TRUE,
 				  SIT_MOVEMENT_PAGES, -1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Page_Up, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Page_Up, 0, TRUE,
 				  SIT_MOVEMENT_PAGES, -1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Page_Down, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Page_Down, 0, TRUE,
 				  SIT_MOVEMENT_PAGES, 1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Page_Down, 0, TRUE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Page_Down, 0, TRUE,
 				  SIT_MOVEMENT_PAGES, 1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Right, 0, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Right, 0, FALSE,
                                   SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_Left, 0, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_Left, 0, FALSE,
                                   SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Right, 0, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Right, 0, FALSE,
                                   SIT_MOVEMENT_VISUAL_POSITIONS, 1);
-  sit_tree_view_add_move_binding (widget_class, GDK_KEY_KP_Left, 0, FALSE,
+  sit_tree_view_add_move_binding (widget_class, SIT_KEY_KP_Left, 0, FALSE,
                                   SIT_MOVEMENT_VISUAL_POSITIONS, -1);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, GDK_CONTROL_MASK, "toggle-cursor-row", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, GDK_CONTROL_MASK, "toggle-cursor-row", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_space, SIT_CONTROL_MASK, "toggle-cursor-row", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Space, SIT_CONTROL_MASK, "toggle-cursor-row", NULL);
 
 
-#ifdef __APPLE__
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_a, GDK_META_MASK, "select-all", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_A, GDK_META_MASK | GDK_SHIFT_MASK, "unselect-all", NULL);
-#else
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_a, GDK_CONTROL_MASK, "select-all", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_slash, GDK_CONTROL_MASK, "select-all", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_a, SIT_CONTROL_MASK, "select-all", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_slash, SIT_CONTROL_MASK, "select-all", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_A, GDK_CONTROL_MASK | GDK_SHIFT_MASK, "unselect-all", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_backslash, GDK_CONTROL_MASK, "unselect-all", NULL);
-#endif
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_A, SIT_CONTROL_MASK | SIT_SHIFT_MASK, "unselect-all", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_backslash, SIT_CONTROL_MASK, "unselect-all", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, GDK_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, GDK_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_space, SIT_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Space, SIT_SHIFT_MASK, "select-cursor-row", "(b)", TRUE);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_space, 0, "select-cursor-row", "(b)", TRUE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Space, 0, "select-cursor-row", "(b)", TRUE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_Return, 0, "select-cursor-row", "(b)", TRUE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_ISO_Enter, 0, "select-cursor-row", "(b)", TRUE);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_KP_Enter, 0, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_space, 0, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Space, 0, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_Return, 0, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_ISO_Enter, 0, "select-cursor-row", "(b)", TRUE);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_KP_Enter, 0, "select-cursor-row", "(b)", TRUE);
 
   /* expand and collapse rows */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_plus, 0,
+                                       SIT_KEY_plus, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, FALSE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_asterisk, 0,
+                                       SIT_KEY_asterisk, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Multiply, 0,
+                                       SIT_KEY_KP_Multiply, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, TRUE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_slash, 0,
+                                       SIT_KEY_slash, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Divide, 0,
+                                       SIT_KEY_KP_Divide, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, FALSE);
 
   /* Not doable on US keyboards */
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_plus, GDK_SHIFT_MASK,
+                                       SIT_KEY_plus, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Add, 0,
+                                       SIT_KEY_KP_Add, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Add, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Add, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Add, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Add, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Right, GDK_SHIFT_MASK,
+                                       SIT_KEY_Right, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Right, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Right, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Right, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_Right, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, TRUE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Right, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Right, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, TRUE, TRUE);
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_minus, 0,
+                                       SIT_KEY_minus, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_minus, GDK_SHIFT_MASK,
+                                       SIT_KEY_minus, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Subtract, 0,
+                                       SIT_KEY_KP_Subtract, 0,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, FALSE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Subtract, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Subtract, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", TRUE, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Left, GDK_SHIFT_MASK,
+                                       SIT_KEY_Left, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Left, GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Left, SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_Left, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_Left, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, FALSE, TRUE);
   sit_widget_class_add_binding_signal (widget_class,
-                                       GDK_KEY_KP_Left, GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                       SIT_KEY_KP_Left, SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                        "expand-collapse-cursor-row",
                                        "(bbb)", FALSE, FALSE, TRUE);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_BackSpace, 0, "select-cursor-parent", NULL);
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_BackSpace, GDK_CONTROL_MASK, "select-cursor-parent", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_BackSpace, 0, "select-cursor-parent", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_BackSpace, SIT_CONTROL_MASK, "select-cursor-parent", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_f, GDK_CONTROL_MASK, "start-interactive-search", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_f, SIT_CONTROL_MASK, "start-interactive-search", NULL);
 
-  sit_widget_class_add_binding_signal (widget_class, GDK_KEY_F, GDK_CONTROL_MASK, "start-interactive-search", NULL);
+  sit_widget_class_add_binding_signal (widget_class, SIT_KEY_F, SIT_CONTROL_MASK, "start-interactive-search", NULL);
 
   sit_widget_class_set_css_name (widget_class, I_("treeview"));
 }
@@ -2569,7 +2564,7 @@ sit_tree_view_size_allocate (SitWidget *widget,
     {
       SitTreeViewChild *child = tmp_list->data;
       SitTreePath *path;
-      GdkRectangle child_rect;
+      SitRectangle child_rect;
       int min_x, max_x, min_y, max_y;
       int size;
       SitTextDirection direction;
@@ -2719,14 +2714,11 @@ get_current_selection_modifiers (SitEventController *controller,
                                  gboolean           *modify,
                                  gboolean           *extend)
 {
-  GdkModifierType state;
+  SitModifierType state;
 
   state = sit_event_controller_get_current_event_state (controller);
-  *modify = (state & GDK_CONTROL_MASK) != 0;
-#ifdef __APPLE__
-  *modify = *modify | ((state & GDK_META_MASK) != 0);
-#endif
-  *extend = (state & GDK_SHIFT_MASK) != 0;
+  *modify = (state & SIT_CONTROL_MASK) != 0;
+  *extend = (state & SIT_SHIFT_MASK) != 0;
 }
 
 static void
@@ -2738,11 +2730,11 @@ sit_tree_view_click_gesture_pressed (SitGestureClick *gesture,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitWidget *widget = SIT_WIDGET (tree_view);
-  GdkRectangle background_area, cell_area;
+  SitRectangle background_area, cell_area;
   SitTreeViewColumn *column = NULL;
-  GdkEventSequence *sequence;
-  GdkModifierType modifiers;
-  GdkEvent *event;
+  SitEventSequence *sequence;
+  SitModifierType modifiers;
+  SitEvent *event;
   int new_y, y_offset;
   int bin_x, bin_y;
   SitTreePath *path;
@@ -2795,7 +2787,7 @@ sit_tree_view_click_gesture_pressed (SitGestureClick *gesture,
       priv->arrow_prelit &&
       sit_tree_view_draw_expanders (tree_view))
     {
-      if (button == GDK_BUTTON_PRIMARY)
+      if (button == SIT_BUTTON_PRIMARY)
         {
           priv->button_pressed_node = priv->prelight_node;
           priv->button_pressed_tree = priv->prelight_tree;
@@ -2892,10 +2884,10 @@ sit_tree_view_click_gesture_pressed (SitGestureClick *gesture,
   _sit_tree_view_set_focus_column (tree_view, column);
 
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
-  modifiers = gdk_event_get_modifier_state (event);
+  modifiers = sit_event_get_modifier_state (event);
 
   /* decide if we edit */
-  if (button == GDK_BUTTON_PRIMARY &&
+  if (button == SIT_BUTTON_PRIMARY &&
       !(modifiers & sit_accelerator_get_default_mod_mask ()))
     {
       SitTreePath *anchor;
@@ -2922,7 +2914,7 @@ sit_tree_view_click_gesture_pressed (SitGestureClick *gesture,
           guint flags = 0;
 
           if (_sit_tree_view_column_cell_event (column,
-                                                (GdkEvent *)event,
+                                                (SitEvent *)event,
                                                 &cell_area, flags))
             {
               SitCellArea *area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (column));
@@ -2984,7 +2976,7 @@ sit_tree_view_click_gesture_pressed (SitGestureClick *gesture,
       priv->extend_selection_pressed = FALSE;
     }
 
-  if (button == GDK_BUTTON_PRIMARY && n_press == 2)
+  if (button == SIT_BUTTON_PRIMARY && n_press == 2)
     {
       sit_tree_view_row_activated (tree_view, path, column);
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
@@ -3115,7 +3107,7 @@ sit_tree_view_column_drag_gesture_begin (SitGestureDrag *gesture,
       priv->in_column_resize = TRUE;
 
       /* block attached dnd signal handler */
-      drag_data = g_object_get_data (G_OBJECT (tree_view), "gtk-site-data");
+      drag_data = g_object_get_data (G_OBJECT (tree_view), "sit-site-data");
       if (drag_data)
         g_signal_handlers_block_matched (tree_view,
                                          G_SIGNAL_MATCH_DATA,
@@ -3215,7 +3207,7 @@ sit_tree_view_button_release_column_resize (SitTreeView *tree_view)
   priv->drag_pos = -1;
 
   /* unblock attached dnd signal handler */
-  drag_data = g_object_get_data (G_OBJECT (tree_view), "gtk-site-data");
+  drag_data = g_object_get_data (G_OBJECT (tree_view), "sit-site-data");
   if (drag_data)
     g_signal_handlers_unblock_matched (tree_view,
 				       G_SIGNAL_MATCH_DATA,
@@ -3233,7 +3225,7 @@ sit_tree_view_column_drag_gesture_end (SitGestureDrag *gesture,
                                        SitTreeView    *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 
@@ -3264,14 +3256,14 @@ sit_tree_view_click_gesture_released (SitGestureClick *gesture,
                                       SitTreeView     *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   gboolean modify, extend;
   guint button;
 
   button = sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture));
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 
-  if (button != GDK_BUTTON_PRIMARY ||
+  if (button != SIT_BUTTON_PRIMARY ||
       priv->button_pressed_node == NULL ||
       priv->button_pressed_node != priv->prelight_node)
     return;
@@ -3324,7 +3316,7 @@ coords_are_over_arrow (SitTreeView   *tree_view,
                        int            x,
                        int            y)
 {
-  GdkRectangle arrow;
+  SitRectangle arrow;
   int x2;
 
   if (!sit_widget_get_realized (SIT_WIDGET (tree_view)))
@@ -3462,7 +3454,7 @@ do_prelight (SitTreeView   *tree_view,
     {
       priv->auto_expand_timeout =
         g_timeout_add (AUTO_EXPAND_TIMEOUT, auto_expand_timeout, tree_view);
-      gdk_source_set_static_name_by_id (priv->auto_expand_timeout, "[gtk] auto_expand_timeout");
+      sit_source_set_static_name_by_id (priv->auto_expand_timeout, "[sit] auto_expand_timeout");
     }
 }
 
@@ -3576,7 +3568,7 @@ sit_tree_view_update_current_reorder (SitTreeView *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitTreeViewColumnReorder *reorder = NULL;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   GList *list;
   double x;
 
@@ -3601,13 +3593,13 @@ static void
 sit_tree_view_vertical_autoscroll (SitTreeView *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkRectangle visible_rect;
+  SitRectangle visible_rect;
   int y;
   int offset;
 
   if (sit_gesture_is_recognized (priv->drag_gesture))
     {
-      GdkEventSequence *sequence;
+      SitEventSequence *sequence;
       double py;
 
       sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (priv->drag_gesture));
@@ -3641,8 +3633,8 @@ static void
 sit_tree_view_horizontal_autoscroll (SitTreeView *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkEventSequence *sequence;
-  GdkRectangle visible_rect;
+  SitEventSequence *sequence;
+  SitRectangle visible_rect;
   double x;
   int offset;
 
@@ -4018,7 +4010,7 @@ sit_tree_view_snapshot_rubber_band (SitTreeView *tree_view,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   double start_x, start_y, offset_x, offset_y;
-  GdkRectangle rect;
+  SitRectangle rect;
   SitStyleContext *context;
   int bin_x, bin_y;
 
@@ -4061,7 +4053,7 @@ sit_tree_view_column_drag_gesture_update (SitGestureDrag *gesture,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   double start_x, start_y, x, y;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
 
@@ -4191,13 +4183,13 @@ sit_tree_view_snapshot_grid_line (SitTreeView            *tree_view,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitStyleContext *context;
-  const GdkRGBA *grid_line_color;
+  const SitRGBA *grid_line_color;
 
   context = sit_widget_get_style_context (SIT_WIDGET (tree_view));
   grid_line_color = sit_css_color_value_get_rgba (_sit_style_context_peek_property (context,
                                                                                     SIT_CSS_PROPERTY_BORDER_TOP_COLOR));
 
-  if (!gdk_rgba_equal (grid_line_color, &priv->grid_line_color) ||
+  if (!sit_rgba_equal (grid_line_color, &priv->grid_line_color) ||
       (orientation == SIT_ORIENTATION_HORIZONTAL && !priv->horizontal_grid_line_texture) ||
       (orientation == SIT_ORIENTATION_VERTICAL && !priv->vertical_grid_line_texture))
     {
@@ -4216,7 +4208,7 @@ sit_tree_view_snapshot_grid_line (SitTreeView            *tree_view,
       data[2] = round (CLAMP (grid_line_color->red,   0, 1)   * 255);
       data[3] = round (CLAMP (grid_line_color->alpha, 0, 1) * 255);
 
-      priv->horizontal_grid_line_texture = gdk_texture_new_for_surface (surface);
+      priv->horizontal_grid_line_texture = sit_texture_new_for_surface (surface);
       cairo_surface_destroy (surface);
 
       surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 1, 2);
@@ -4226,7 +4218,7 @@ sit_tree_view_snapshot_grid_line (SitTreeView            *tree_view,
       data[2] = round (CLAMP (grid_line_color->red,   0, 1)   * 255);
       data[3] = round (CLAMP (grid_line_color->alpha, 0, 1) * 255);
 
-      priv->vertical_grid_line_texture = gdk_texture_new_for_surface (surface);
+      priv->vertical_grid_line_texture = sit_texture_new_for_surface (surface);
       cairo_surface_destroy (surface);
     }
 
@@ -4266,13 +4258,13 @@ sit_tree_view_snapshot_tree_line (SitTreeView            *tree_view,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitStyleContext *context;
-  const GdkRGBA *tree_line_color;
+  const SitRGBA *tree_line_color;
 
   context = sit_widget_get_style_context (SIT_WIDGET (tree_view));
   tree_line_color = sit_css_color_value_get_rgba (_sit_style_context_peek_property (context,
                                                                                     SIT_CSS_PROPERTY_BORDER_LEFT_COLOR));
 
-  if (!gdk_rgba_equal (tree_line_color, &priv->tree_line_color) ||
+  if (!sit_rgba_equal (tree_line_color, &priv->tree_line_color) ||
       (orientation == SIT_ORIENTATION_HORIZONTAL && !priv->horizontal_tree_line_texture) ||
       (orientation == SIT_ORIENTATION_VERTICAL && !priv->vertical_tree_line_texture))
     {
@@ -4291,7 +4283,7 @@ sit_tree_view_snapshot_tree_line (SitTreeView            *tree_view,
       data[2] = round (CLAMP (tree_line_color->red,   0, 1) * 255);
       data[3] = round (CLAMP (tree_line_color->alpha, 0, 1) * 255);
 
-      priv->horizontal_tree_line_texture = gdk_texture_new_for_surface (surface);
+      priv->horizontal_tree_line_texture = sit_texture_new_for_surface (surface);
       cairo_surface_destroy (surface);
 
       surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, 1, 2);
@@ -4301,7 +4293,7 @@ sit_tree_view_snapshot_tree_line (SitTreeView            *tree_view,
       data[2] = round (CLAMP (tree_line_color->red,   0, 1) * 255);
       data[3] = round (CLAMP (tree_line_color->alpha, 0, 1) * 255);
 
-      priv->vertical_tree_line_texture = gdk_texture_new_for_surface (surface);
+      priv->vertical_tree_line_texture = sit_texture_new_for_surface (surface);
       cairo_surface_destroy (surface);
     }
 
@@ -4399,9 +4391,9 @@ sit_tree_view_bin_snapshot (SitWidget   *widget,
   int y_offset, cell_offset;
   int max_height;
   int depth;
-  GdkRectangle background_area;
-  GdkRectangle cell_area;
-  GdkRectangle clip;
+  SitRectangle background_area;
+  SitRectangle cell_area;
+  SitRectangle clip;
   guint flags;
   int bin_window_width;
   int bin_window_height;
@@ -4423,7 +4415,7 @@ sit_tree_view_bin_snapshot (SitWidget   *widget,
   bin_window_width = sit_widget_get_width (SIT_WIDGET (tree_view));
   bin_window_height = sit_widget_get_height(SIT_WIDGET (tree_view));
 
-  clip = (GdkRectangle) { 0, 0, bin_window_width, bin_window_height };
+  clip = (SitRectangle) { 0, 0, bin_window_width, bin_window_height };
   new_y = TREE_WINDOW_Y_TO_RBTREE_Y (priv, clip.y);
   y_offset = -sit_tree_rbtree_find_offset (priv->tree, new_y, &tree, &node);
 
@@ -4608,7 +4600,7 @@ sit_tree_view_bin_snapshot (SitWidget   *widget,
 	      cell_area.height -= _TREE_VIEW_GRID_LINE_WIDTH;
 	    }
 
-	  if (!gdk_rectangle_intersect (&clip, &background_area, NULL))
+	  if (!sit_rectangle_intersect (&clip, &background_area, NULL))
 	    {
 	      cell_offset += sit_tree_view_column_get_width (column);
 	      continue;
@@ -4668,7 +4660,7 @@ sit_tree_view_bin_snapshot (SitWidget   *widget,
 
 	      if (is_separator)
                 {
-                  GdkRGBA color;
+                  SitRGBA color;
 
                   sit_style_context_save (context);
                   sit_style_context_add_class (context, "separator");
@@ -4708,7 +4700,7 @@ sit_tree_view_bin_snapshot (SitWidget   *widget,
 	    {
 	      if (is_separator)
                 {
-                  GdkRGBA color;
+                  SitRGBA color;
 
                   sit_style_context_save (context);
                   sit_style_context_add_class (context, "separator");
@@ -5281,17 +5273,17 @@ sit_tree_view_get_drop_column (SitTreeView       *tree_view,
 static gboolean
 sit_tree_view_search_key_cancels_search (guint keyval)
 {
-  return keyval == GDK_KEY_Escape
-      || keyval == GDK_KEY_Tab
-      || keyval == GDK_KEY_KP_Tab
-      || keyval == GDK_KEY_ISO_Left_Tab;
+  return keyval == SIT_KEY_Escape
+      || keyval == SIT_KEY_Tab
+      || keyval == SIT_KEY_KP_Tab
+      || keyval == SIT_KEY_ISO_Left_Tab;
 }
 
 static gboolean
 sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
                                           guint                  keyval,
                                           guint                  keycode,
-                                          GdkModifierType        state,
+                                          SitModifierType        state,
                                           SitTreeView           *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
@@ -5300,7 +5292,7 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
 
   if (priv->rubber_band_status)
     {
-      if (keyval == GDK_KEY_Escape)
+      if (keyval == SIT_KEY_Escape)
 	sit_tree_view_stop_rubber_band (tree_view);
 
       return TRUE;
@@ -5308,7 +5300,7 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
 
   if (priv->in_column_drag)
     {
-      if (keyval == GDK_KEY_Escape)
+      if (keyval == SIT_KEY_Escape)
         sit_gesture_set_state (SIT_GESTURE (priv->column_drag_gesture),
                                SIT_EVENT_SEQUENCE_DENIED);
       return TRUE;
@@ -5333,9 +5325,9 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
         }
 
       if (focus_column &&
-          (state & GDK_SHIFT_MASK) && (state & GDK_ALT_MASK) &&
-          (keyval == GDK_KEY_Left || keyval == GDK_KEY_KP_Left
-           || keyval == GDK_KEY_Right || keyval == GDK_KEY_KP_Right))
+          (state & SIT_SHIFT_MASK) && (state & SIT_ALT_MASK) &&
+          (keyval == SIT_KEY_Left || keyval == SIT_KEY_KP_Left
+           || keyval == SIT_KEY_Right || keyval == SIT_KEY_KP_Right))
         {
           SitTreeViewColumn *column = SIT_TREE_VIEW_COLUMN (focus_column->data);
           int column_width;
@@ -5348,13 +5340,13 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
 
 	  column_width = sit_tree_view_column_get_width (column);
 
-          if (keyval == (rtl ? GDK_KEY_Right : GDK_KEY_Left)
-              || keyval == (rtl ? GDK_KEY_KP_Right : GDK_KEY_KP_Left))
+          if (keyval == (rtl ? SIT_KEY_Right : SIT_KEY_Left)
+              || keyval == (rtl ? SIT_KEY_KP_Right : SIT_KEY_KP_Left))
             {
 	      column_width = MAX (column_width - 2, 0);
             }
-          else if (keyval == (rtl ? GDK_KEY_Left : GDK_KEY_Right)
-                   || keyval == (rtl ? GDK_KEY_KP_Left : GDK_KEY_KP_Right))
+          else if (keyval == (rtl ? SIT_KEY_Left : SIT_KEY_Right)
+                   || keyval == (rtl ? SIT_KEY_KP_Left : SIT_KEY_KP_Right))
             {
 	      column_width = column_width + 2;
             }
@@ -5365,16 +5357,16 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
         }
 
       if (focus_column &&
-          (state & GDK_ALT_MASK) &&
-          (keyval == GDK_KEY_Left || keyval == GDK_KEY_KP_Left
-           || keyval == GDK_KEY_Right || keyval == GDK_KEY_KP_Right
-           || keyval == GDK_KEY_Home || keyval == GDK_KEY_KP_Home
-           || keyval == GDK_KEY_End || keyval == GDK_KEY_KP_End))
+          (state & SIT_ALT_MASK) &&
+          (keyval == SIT_KEY_Left || keyval == SIT_KEY_KP_Left
+           || keyval == SIT_KEY_Right || keyval == SIT_KEY_KP_Right
+           || keyval == SIT_KEY_Home || keyval == SIT_KEY_KP_Home
+           || keyval == SIT_KEY_End || keyval == SIT_KEY_KP_End))
         {
           SitTreeViewColumn *column = SIT_TREE_VIEW_COLUMN (focus_column->data);
 
-          if (keyval == (rtl ? GDK_KEY_Right : GDK_KEY_Left)
-              || keyval == (rtl ? GDK_KEY_KP_Right : GDK_KEY_KP_Left))
+          if (keyval == (rtl ? SIT_KEY_Right : SIT_KEY_Left)
+              || keyval == (rtl ? SIT_KEY_KP_Right : SIT_KEY_KP_Left))
             {
               SitTreeViewColumn *col;
               col = sit_tree_view_get_drop_column (tree_view, column, DROP_LEFT);
@@ -5383,8 +5375,8 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
               else
                 sit_widget_error_bell (widget);
             }
-          else if (keyval == (rtl ? GDK_KEY_Left : GDK_KEY_Right)
-                   || keyval == (rtl ? GDK_KEY_KP_Left : GDK_KEY_KP_Right))
+          else if (keyval == (rtl ? SIT_KEY_Left : SIT_KEY_Right)
+                   || keyval == (rtl ? SIT_KEY_KP_Left : SIT_KEY_KP_Right))
             {
               SitTreeViewColumn *col;
               col = sit_tree_view_get_drop_column (tree_view, column, DROP_RIGHT);
@@ -5393,7 +5385,7 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
               else
                 sit_widget_error_bell (widget);
             }
-          else if (keyval == GDK_KEY_Home || keyval == GDK_KEY_KP_Home)
+          else if (keyval == SIT_KEY_Home || keyval == SIT_KEY_KP_Home)
             {
               SitTreeViewColumn *col;
               col = sit_tree_view_get_drop_column (tree_view, column, DROP_HOME);
@@ -5402,7 +5394,7 @@ sit_tree_view_key_controller_key_pressed (SitEventControllerKey *key,
               else
                 sit_widget_error_bell (widget);
             }
-          else if (keyval == GDK_KEY_End || keyval == GDK_KEY_KP_End)
+          else if (keyval == SIT_KEY_End || keyval == SIT_KEY_KP_End)
             {
               SitTreeViewColumn *col;
               col = sit_tree_view_get_drop_column (tree_view, column, DROP_END);
@@ -5423,7 +5415,7 @@ static gboolean
 sit_tree_view_forward_controller_key_pressed (SitEventControllerKey *key,
                                               guint                  keyval,
                                               guint                  keycode,
-                                              GdkModifierType        state,
+                                              SitModifierType        state,
                                               SitTreeView           *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
@@ -5465,7 +5457,7 @@ static void
 sit_tree_view_key_controller_key_released (SitEventControllerKey *key,
                                            guint                  keyval,
                                            guint                  keycode,
-                                           GdkModifierType        state,
+                                           SitModifierType        state,
                                            SitTreeView           *tree_view)
 {
 }
@@ -6350,7 +6342,7 @@ do_presize_handler (SitTreeView *tree_view)
 
 static gboolean
 presize_handler_callback (SitWidget     *widget,
-                          GdkFrameClock *clock,
+                          SitFrameClock *clock,
                           gpointer       unused)
 {
   do_presize_handler (SIT_TREE_VIEW (widget));
@@ -6401,7 +6393,7 @@ install_presize_handler (SitTreeView *tree_view)
     {
       priv->validate_rows_timer =
 	g_idle_add_full (SIT_TREE_VIEW_PRIORITY_VALIDATE, (GSourceFunc) validate_rows, tree_view, NULL);
-      gdk_source_set_static_name_by_id (priv->validate_rows_timer, "[gtk] validate_rows");
+      sit_source_set_static_name_by_id (priv->validate_rows_timer, "[sit] validate_rows");
     }
 }
 
@@ -6434,7 +6426,7 @@ install_scroll_sync_handler (SitTreeView *tree_view)
     {
       priv->scroll_sync_timer =
 	g_idle_add_full (SIT_TREE_VIEW_PRIORITY_SCROLL_SYNC, (GSourceFunc) scroll_sync_handler, tree_view, NULL);
-      gdk_source_set_static_name_by_id (priv->scroll_sync_timer, "[gtk] scroll_sync_handler");
+      sit_source_set_static_name_by_id (priv->scroll_sync_timer, "[sit] scroll_sync_handler");
     }
 }
 
@@ -6614,7 +6606,7 @@ dest_row_free (gpointer data)
 }
 
 static void
-set_dest_row (GdkDrop      *drop,
+set_dest_row (SitDropOperation      *drop,
               SitTreeModel *model,
               SitTreePath  *dest_row,
               gboolean      path_down_mode,
@@ -6625,7 +6617,7 @@ set_dest_row (GdkDrop      *drop,
 
   if (!dest_row)
     {
-      g_object_set_data_full (G_OBJECT (drop), I_("gtk-tree-view-dest-row"),
+      g_object_set_data_full (G_OBJECT (drop), I_("sit-tree-view-dest-row"),
                               NULL, NULL);
       return;
     }
@@ -6637,16 +6629,16 @@ set_dest_row (GdkDrop      *drop,
   dr->empty_view_drop = empty_view_drop != FALSE;
   dr->drop_append_mode = drop_append_mode != FALSE;
 
-  g_object_set_data_full (G_OBJECT (drop), I_("gtk-tree-view-dest-row"),
+  g_object_set_data_full (G_OBJECT (drop), I_("sit-tree-view-dest-row"),
                           dr, (GDestroyNotify) dest_row_free);
 }
 
 static SitTreePath*
-get_dest_row (GdkDrop  *drop,
+get_dest_row (SitDropOperation  *drop,
               gboolean *path_down_mode)
 {
   DestRow *dr =
-    g_object_get_data (G_OBJECT (drop), "gtk-tree-view-dest-row");
+    g_object_get_data (G_OBJECT (drop), "sit-tree-view-dest-row");
 
   if (dr)
     {
@@ -6676,31 +6668,31 @@ get_dest_row (GdkDrop  *drop,
  * since the data doesn’t result from a drop.
  */
 static void
-set_status_pending (GdkDrop       *drop,
-                    GdkDragAction  suggested_action)
+set_status_pending (SitDropOperation       *drop,
+                    SitDragAction  suggested_action)
 {
   g_object_set_data (G_OBJECT (drop),
-                     I_("gtk-tree-view-status-pending"),
+                     I_("sit-tree-view-status-pending"),
                      GINT_TO_POINTER (suggested_action));
 }
 
-static GdkDragAction
-get_status_pending (GdkDrop *drop)
+static SitDragAction
+get_status_pending (SitDropOperation *drop)
 {
   return GPOINTER_TO_INT (g_object_get_data (G_OBJECT (drop),
-                                             "gtk-tree-view-status-pending"));
+                                             "sit-tree-view-status-pending"));
 }
 
 static TreeViewDragInfo*
 get_info (SitTreeView *tree_view)
 {
-  return g_object_get_data (G_OBJECT (tree_view), "gtk-tree-view-drag-info");
+  return g_object_get_data (G_OBJECT (tree_view), "sit-tree-view-drag-info");
 }
 
 static void
 destroy_info (TreeViewDragInfo *di)
 {
-  g_clear_pointer (&di->source_formats, gdk_content_formats_unref);
+  g_clear_pointer (&di->source_formats, sit_content_formats_unref);
   g_clear_pointer (&di->source_item, sit_tree_row_reference_free);
   g_clear_object (&di->dest);
 
@@ -6719,7 +6711,7 @@ ensure_info (SitTreeView *tree_view)
       di = g_slice_new0 (TreeViewDragInfo);
 
       g_object_set_data_full (G_OBJECT (tree_view),
-                              I_("gtk-tree-view-drag-info"),
+                              I_("sit-tree-view-drag-info"),
                               di,
                               (GDestroyNotify) destroy_info);
     }
@@ -6735,7 +6727,7 @@ remove_info (SitTreeView *tree_view)
   di = get_info (tree_view);
   if (di && di->dest)
     sit_widget_remove_controller (SIT_WIDGET (tree_view), SIT_EVENT_CONTROLLER (di->dest));
-  g_object_set_data (G_OBJECT (tree_view), I_("gtk-tree-view-drag-info"), NULL);
+  g_object_set_data (G_OBJECT (tree_view), I_("sit-tree-view-drag-info"), NULL);
 }
 
 static void
@@ -6746,7 +6738,7 @@ add_scroll_timeout (SitTreeView *tree_view)
   if (priv->scroll_timeout == 0)
     {
       priv->scroll_timeout = g_timeout_add (150, scroll_row_timeout, tree_view);
-      gdk_source_set_static_name_by_id (priv->scroll_timeout, "[gtk] scroll_row_timeout");
+      sit_source_set_static_name_by_id (priv->scroll_timeout, "[sit] scroll_row_timeout");
     }
 }
 
@@ -6772,8 +6764,8 @@ check_model_dnd (SitTreeModel *model,
                  "g_signal_stop_emission_by_name() in your signal handler to prevent "
                  "the default handler from running. Look at the source code "
                  "for the default handler in sittreeview.c to get an idea what "
-                 "your handler should do. (sittreeview.c is in the GTK source "
-                 "code.) If you're using GTK from a language other than C, "
+                 "your handler should do. (sittreeview.c is in the SIT source "
+                 "code.) If you're using SIT from a language other than C, "
                  "there may be a more natural way to override default handlers, e.g. via derivation.",
                  signal, g_type_name (required_iface), signal);
       return FALSE;
@@ -6838,28 +6830,28 @@ scroll_row_timeout (gpointer data)
   return TRUE;
 }
 
-static GdkDragAction
+static SitDragAction
 sit_tree_view_get_action (SitWidget *widget,
-                          GdkDrop   *drop)
+                          SitDropOperation   *drop)
 {
   SitTreeView *tree_view = SIT_TREE_VIEW (widget);
   TreeViewDragInfo *di;
-  GdkDrag *drag = gdk_drop_get_drag (drop);
-  GdkDragAction actions;
+  SitDragOperation *drag = sit_drop_operation_get_drag (drop);
+  SitDragAction actions;
 
   di = get_info (tree_view);
 
-  actions = gdk_drop_get_actions (drop);
+  actions = sit_drop_operation_get_actions (drop);
 
   if (di && di->drag == drag &&
-      actions & GDK_ACTION_MOVE)
-    return GDK_ACTION_MOVE;
+      actions & SIT_ACTION_MOVE)
+    return SIT_ACTION_MOVE;
 
-  if (actions & GDK_ACTION_COPY)
-    return GDK_ACTION_COPY;
+  if (actions & SIT_ACTION_COPY)
+    return SIT_ACTION_COPY;
 
-  if (actions & GDK_ACTION_MOVE)
-    return GDK_ACTION_MOVE;
+  if (actions & SIT_ACTION_MOVE)
+    return SIT_ACTION_MOVE;
 
   return 0;
 }
@@ -6867,12 +6859,12 @@ sit_tree_view_get_action (SitWidget *widget,
 /* Returns TRUE if event should not be propagated to parent widgets */
 static gboolean
 set_destination_row (SitTreeView         *tree_view,
-                     GdkDrop             *drop,
+                     SitDropOperation             *drop,
                      SitDropTargetAsync  *dest,
                      /* coordinates relative to the widget */
                      int                  x,
                      int                  y,
-                     GdkDragAction       *suggested_action,
+                     SitDragAction       *suggested_action,
                      GType               *target)
 {
   SitTreePath *path = NULL;
@@ -6882,7 +6874,7 @@ set_destination_row (SitTreeView         *tree_view,
   SitWidget *widget;
   SitTreePath *old_dest_path = NULL;
   gboolean can_drop = FALSE;
-  GdkContentFormats *formats;
+  SitContentFormats *formats;
 
   *suggested_action = 0;
   *target = G_TYPE_INVALID;
@@ -6908,7 +6900,7 @@ set_destination_row (SitTreeView         *tree_view,
     }
 
   formats = sit_drop_target_async_get_formats (dest);
-  *target = gdk_content_formats_match_gtype (formats, formats);
+  *target = sit_content_formats_match_gtype (formats, formats);
   if (*target == G_TYPE_INVALID)
     return FALSE;
 
@@ -7051,11 +7043,11 @@ sit_tree_view_maybe_begin_dragging_row (SitTreeView *tree_view)
   SitTreeModel *model;
   gboolean retval = FALSE;
   int bin_x, bin_y;
-  GdkSurface *surface;
-  GdkDevice *device;
-  GdkContentProvider *content;
-  GdkDrag *drag;
-  GdkPaintable *icon;
+  SitSurface *surface;
+  SitDevice *device;
+  SitContentProvider *content;
+  SitDragOperation *drag;
+  SitPaintable *icon;
 
   di = get_info (tree_view);
 
@@ -7097,7 +7089,7 @@ sit_tree_view_maybe_begin_dragging_row (SitTreeView *tree_view)
 					   path))
     goto out;
 
-  if (!(GDK_BUTTON1_MASK << (button - 1) & di->start_button_mask))
+  if (!(SIT_BUTTON1_MASK << (button - 1) & di->start_button_mask))
     goto out;
 
   /* Now we can begin the drag */
@@ -7112,7 +7104,7 @@ sit_tree_view_maybe_begin_dragging_row (SitTreeView *tree_view)
 
   retval = TRUE;
 
-  drag = gdk_drag_begin (surface, device, content, di->source_actions, start_x, start_y);
+  drag = sit_drag_operation_begin (surface, device, content, di->source_actions, start_x, start_y);
 
   g_object_unref (content);
 
@@ -7136,7 +7128,7 @@ sit_tree_view_maybe_begin_dragging_row (SitTreeView *tree_view)
 }
 
 static void
-sit_tree_view_dnd_finished_cb (GdkDrag   *drag,
+sit_tree_view_dnd_finished_cb (SitDragOperation   *drag,
                                SitWidget *widget)
 {
   SitTreeView *tree_view = SIT_TREE_VIEW (widget);
@@ -7148,7 +7140,7 @@ sit_tree_view_dnd_finished_cb (GdkDrag   *drag,
   priv->event_last_x = -10000;
   priv->event_last_y = -10000;
 
-  if (gdk_drag_get_selected_action (drag) != GDK_ACTION_MOVE)
+  if (sit_drag_operation_get_selected_action (drag) != SIT_ACTION_MOVE)
     return;
 
   tree_view = SIT_TREE_VIEW (widget);
@@ -7175,12 +7167,12 @@ sit_tree_view_dnd_finished_cb (GdkDrag   *drag,
 }
 
 /* Default signal implementations for the drag signals */
-static GdkContentProvider *
+static SitContentProvider *
 sit_tree_view_drag_data_get (SitTreeView *tree_view,
                              SitTreePath *source_row)
 {
   SitTreeModel *model;
-  GdkContentProvider *content;
+  SitContentProvider *content;
 
   model = sit_tree_view_get_model (tree_view);
 
@@ -7206,7 +7198,7 @@ sit_tree_view_drag_data_get (SitTreeView *tree_view,
 
 static void
 sit_tree_view_drag_leave (SitDropTargetAsync *dest,
-                          GdkDrop            *drop,
+                          SitDropOperation            *drop,
                           SitTreeView        *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
@@ -7224,9 +7216,9 @@ sit_tree_view_drag_leave (SitDropTargetAsync *dest,
 }
 
 
-static GdkDragAction
+static SitDragAction
 sit_tree_view_drag_motion (SitDropTargetAsync *dest,
-                           GdkDrop            *drop,
+                           SitDropOperation            *drop,
                            double              x,
                            double              y,
                            SitTreeView        *tree_view)
@@ -7235,7 +7227,7 @@ sit_tree_view_drag_motion (SitDropTargetAsync *dest,
   gboolean empty;
   SitTreePath *path = NULL;
   SitTreeViewDropPosition pos;
-  GdkDragAction suggested_action = 0;
+  SitDragAction suggested_action = 0;
   GType target;
 
   if (!set_destination_row (tree_view, drop, dest, x, y, &suggested_action, &target))
@@ -7261,7 +7253,7 @@ sit_tree_view_drag_motion (SitDropTargetAsync *dest,
         {
           priv->open_dest_timeout =
             g_timeout_add (AUTO_EXPAND_TIMEOUT, open_row_timeout, tree_view);
-          gdk_source_set_static_name_by_id (priv->open_dest_timeout, "[gtk] open_row_timeout");
+          sit_source_set_static_name_by_id (priv->open_dest_timeout, "[sit] open_row_timeout");
         }
       else
         {
@@ -7274,7 +7266,7 @@ sit_tree_view_drag_motion (SitDropTargetAsync *dest,
            * determining whether to accept the drop
            */
           set_status_pending (drop, suggested_action);
-          gdk_drop_read_value_async (drop, SIT_TYPE_TREE_ROW_DATA, G_PRIORITY_DEFAULT, NULL, sit_tree_view_drag_data_received, tree_view);
+          sit_drop_operation_read_value_async (drop, SIT_TYPE_TREE_ROW_DATA, G_PRIORITY_DEFAULT, NULL, sit_tree_view_drag_data_received, tree_view);
         }
       else
         {
@@ -7291,14 +7283,14 @@ sit_tree_view_drag_motion (SitDropTargetAsync *dest,
 
 static gboolean
 sit_tree_view_drag_drop (SitDropTargetAsync *dest,
-                         GdkDrop            *drop,
+                         SitDropOperation            *drop,
                          double              x,
                          double              y,
                          SitTreeView        *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitTreePath *path;
-  GdkDragAction suggested_action = 0;
+  SitDragAction suggested_action = 0;
   GType target = G_TYPE_INVALID;
   TreeViewDragInfo *di;
   SitTreeModel *model;
@@ -7344,7 +7336,7 @@ sit_tree_view_drag_drop (SitDropTargetAsync *dest,
 
   if (target != G_TYPE_INVALID)
     {
-      gdk_drop_read_value_async (drop, SIT_TYPE_TREE_ROW_DATA, G_PRIORITY_DEFAULT, NULL, sit_tree_view_drag_data_received, tree_view);
+      sit_drop_operation_read_value_async (drop, SIT_TYPE_TREE_ROW_DATA, G_PRIORITY_DEFAULT, NULL, sit_tree_view_drag_data_received, tree_view);
       return TRUE;
     }
   else
@@ -7358,17 +7350,17 @@ sit_tree_view_drag_data_received (GObject      *source,
 {
   SitTreeView *tree_view = SIT_TREE_VIEW (data);
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkDrop *drop = GDK_DROP (source);
+  SitDropOperation *drop = SIT_DROP_OPERATION (source);
   SitTreePath *path;
   TreeViewDragInfo *di;
   SitTreeModel *model;
   SitTreePath *dest_row;
-  GdkDragAction suggested_action;
+  SitDragAction suggested_action;
   gboolean path_down_mode;
   gboolean drop_append_mode;
   const GValue *value;
 
-  value = gdk_drop_read_value_finish (drop, result, NULL);
+  value = sit_drop_operation_read_value_finish (drop, result, NULL);
   if (value == NULL)
     return;
 
@@ -7453,7 +7445,7 @@ sit_tree_view_drag_data_received (GObject      *source,
                                               value))
     suggested_action = 0;
 
-  gdk_drop_finish (drop, suggested_action);
+  sit_drop_operation_finish (drop, suggested_action);
 
   if (sit_tree_path_get_depth (dest_row) == 1 &&
       sit_tree_path_get_indices (dest_row)[0] == 0 &&
@@ -8882,21 +8874,21 @@ sit_tree_view_add_move_binding (SitWidgetClass *widget_class,
 
   if (add_shifted_binding)
     sit_widget_class_add_binding_signal (widget_class,
-                                         keyval, GDK_SHIFT_MASK,
+                                         keyval, SIT_SHIFT_MASK,
                                          "move-cursor",
                                          "(iibb)", step, count, TRUE, FALSE);
 
-  if ((modmask & GDK_CONTROL_MASK) == GDK_CONTROL_MASK)
+  if ((modmask & SIT_CONTROL_MASK) == SIT_CONTROL_MASK)
    return;
 
   sit_widget_class_add_binding_signal (widget_class,
-                                       keyval, GDK_CONTROL_MASK,
+                                       keyval, SIT_CONTROL_MASK,
                                        "move-cursor",
                                        "(iibb)", step, count, FALSE, TRUE);
 
   if (add_shifted_binding)
     sit_widget_class_add_binding_signal (widget_class, keyval,
-                                         GDK_CONTROL_MASK | GDK_SHIFT_MASK,
+                                         SIT_CONTROL_MASK | SIT_SHIFT_MASK,
                                          "move-cursor",
                                          "(iibb)", step, count, TRUE, TRUE);
 }
@@ -9073,7 +9065,7 @@ sit_tree_view_set_column_drag_info (SitTreeView       *tree_view,
 void
 _sit_tree_view_column_start_drag (SitTreeView       *tree_view,
 				  SitTreeViewColumn *column,
-                                  GdkDevice         *device)
+                                  SitDevice         *device)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitAllocation button_allocation;
@@ -9211,7 +9203,7 @@ sit_tree_view_snapshot_arrow (SitTreeView   *tree_view,
                               SitTreeRBNode *node)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkRectangle area;
+  SitRectangle area;
   SitStateFlags state = 0;
   SitStyleContext *context;
   SitWidget *widget;
@@ -10126,7 +10118,7 @@ sit_tree_view_real_start_interactive_search (SitTreeView *tree_view,
     g_timeout_add (SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT,
                    (GSourceFunc) sit_tree_view_search_entry_flush_timeout,
                    tree_view);
-  gdk_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[gtk] sit_tree_view_search_entry_flush_timeout");
+  sit_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[sit] sit_tree_view_search_entry_flush_timeout");
 
   /* search first matching iter */
   sit_tree_view_search_init (priv->search_entry, tree_view);
@@ -11282,8 +11274,8 @@ sit_tree_view_scroll_to_cell (SitTreeView       *tree_view,
     }
   else
     {
-      GdkRectangle cell_rect;
-      GdkRectangle vis_rect;
+      SitRectangle cell_rect;
+      SitRectangle vis_rect;
       int dest_x, dest_y;
 
       sit_tree_view_get_background_area (tree_view, path, column, &cell_rect);
@@ -11904,18 +11896,18 @@ sit_tree_view_set_reorderable (SitTreeView *tree_view,
 
   if (reorderable)
     {
-      GdkContentFormats *formats;
+      SitContentFormats *formats;
 
-      formats = gdk_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
+      formats = sit_content_formats_new_for_gtype (SIT_TYPE_TREE_ROW_DATA);
 
       sit_tree_view_enable_model_drag_source (tree_view,
-					      GDK_BUTTON1_MASK,
+					      SIT_BUTTON1_MASK,
 					      formats,
-					      GDK_ACTION_MOVE);
+					      SIT_ACTION_MOVE);
       sit_tree_view_enable_model_drag_dest (tree_view,
 					    formats,
-					    GDK_ACTION_MOVE);
-      gdk_content_formats_unref (formats);
+					    SIT_ACTION_MOVE);
+      sit_content_formats_unref (formats);
     }
   else
     {
@@ -12344,7 +12336,7 @@ void
 sit_tree_view_get_cell_area (SitTreeView        *tree_view,
                              SitTreePath        *path,
                              SitTreeViewColumn  *column,
-                             GdkRectangle       *rect)
+                             SitRectangle       *rect)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitTreeRBTree *tree = NULL;
@@ -12472,7 +12464,7 @@ void
 sit_tree_view_get_background_area (SitTreeView        *tree_view,
                                    SitTreePath        *path,
                                    SitTreeViewColumn  *column,
-                                   GdkRectangle       *rect)
+                                   SitRectangle       *rect)
 {
   SitTreeRBTree *tree = NULL;
   SitTreeRBNode *node = NULL;
@@ -12522,7 +12514,7 @@ sit_tree_view_get_background_area (SitTreeView        *tree_view,
  **/
 void
 sit_tree_view_get_visible_rect (SitTreeView  *tree_view,
-                                GdkRectangle *visible_rect)
+                                SitRectangle *visible_rect)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitAllocation allocation;
@@ -12840,7 +12832,7 @@ sit_tree_view_is_blank_at_pos (SitTreeView       *tree_view,
   SitTreeIter iter;
   SitTreePath *real_path;
   SitTreeViewColumn *real_column;
-  GdkRectangle cell_area, background_area;
+  SitRectangle cell_area, background_area;
 
   g_return_val_if_fail (SIT_IS_TREE_VIEW (tree_view), FALSE);
 
@@ -12929,9 +12921,9 @@ unset_reorderable (SitTreeView *tree_view)
  **/
 void
 sit_tree_view_enable_model_drag_source (SitTreeView       *tree_view,
-					GdkModifierType    start_button_mask,
-					GdkContentFormats *formats,
-					GdkDragAction      actions)
+					SitModifierType    start_button_mask,
+					SitContentFormats *formats,
+					SitDragAction      actions)
 {
   TreeViewDragInfo *di;
 
@@ -12939,7 +12931,7 @@ sit_tree_view_enable_model_drag_source (SitTreeView       *tree_view,
 
   di = ensure_info (tree_view);
 
-  di->source_formats = gdk_content_formats_ref (formats);
+  di->source_formats = sit_content_formats_ref (formats);
   di->source_actions = actions;
   di->drag = NULL;
 
@@ -12963,8 +12955,8 @@ sit_tree_view_enable_model_drag_source (SitTreeView       *tree_view,
  **/
 void
 sit_tree_view_enable_model_drag_dest (SitTreeView       *tree_view,
-				      GdkContentFormats *formats,
-				      GdkDragAction      actions)
+				      SitContentFormats *formats,
+				      SitDragAction      actions)
 {
   TreeViewDragInfo *di;
   SitCssNode *widget_node;
@@ -12974,7 +12966,7 @@ sit_tree_view_enable_model_drag_dest (SitTreeView       *tree_view,
   di = ensure_info (tree_view);
   di->dest_set = TRUE;
 
-  di->dest = sit_drop_target_async_new (gdk_content_formats_ref (formats), actions);
+  di->dest = sit_drop_target_async_new (sit_content_formats_ref (formats), actions);
   g_signal_connect (di->dest, "drag-leave", G_CALLBACK (sit_tree_view_drag_leave), tree_view);
   g_signal_connect (di->dest, "drag-enter", G_CALLBACK (sit_tree_view_drag_motion), tree_view);
   g_signal_connect (di->dest, "drag-motion", G_CALLBACK (sit_tree_view_drag_motion), tree_view);
@@ -13015,7 +13007,7 @@ sit_tree_view_unset_rows_drag_source (SitTreeView *tree_view)
     {
       if (di->source_set)
         {
-          g_clear_pointer (&di->source_formats, gdk_content_formats_unref);
+          g_clear_pointer (&di->source_formats, sit_content_formats_unref);
           di->source_set = FALSE;
         }
 
@@ -13200,7 +13192,7 @@ sit_tree_view_get_dest_row_at_pos (SitTreeView             *tree_view,
   int bin_x, bin_y;
   double offset_into_row;
   double fourth;
-  GdkRectangle cell;
+  SitRectangle cell;
   SitTreeViewColumn *column = NULL;
   SitTreePath *tmp_path = NULL;
 
@@ -13276,15 +13268,15 @@ static void
 sit_treeview_snapshot_border (SitSnapshot           *snapshot,
                               const graphene_rect_t *rect)
 {
-  GskRoundedRect rounded;
+  SitRoundedRect rounded;
 
-  gsk_rounded_rect_init_from_rect (&rounded, rect, 0);
+  sit_rounded_rect_init_from_rect (&rounded, rect, 0);
 
 #define BLACK { 0, 0, 0, 1 }
   sit_snapshot_append_border (snapshot,
                               &rounded,
                               (float[4]) { 1, 1, 1, 1 },
-                              (GdkRGBA[4]) { BLACK, BLACK, BLACK, BLACK });
+                              (SitRGBA[4]) { BLACK, BLACK, BLACK, BLACK });
 #undef BLACK
 }
 
@@ -13301,7 +13293,7 @@ sit_treeview_snapshot_border (SitSnapshot           *snapshot,
  *
  * Deprecated: 4.10: Use [class@Sit.ListView] or [class@Sit.ColumnView] instead
  **/
-GdkPaintable *
+SitPaintable *
 sit_tree_view_create_row_drag_icon (SitTreeView  *tree_view,
                                     SitTreePath  *path)
 {
@@ -13312,10 +13304,10 @@ sit_tree_view_create_row_drag_icon (SitTreeView  *tree_view,
   SitStyleContext *context;
   int cell_offset;
   GList *list;
-  GdkRectangle background_area;
+  SitRectangle background_area;
   SitWidget *widget;
   SitSnapshot *snapshot;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   int depth;
   /* start drawing inside the black outline */
   int x = 1, y = 1;
@@ -13371,7 +13363,7 @@ sit_tree_view_create_row_drag_icon (SitTreeView  *tree_view,
       list = (rtl ? list->prev : list->next))
     {
       SitTreeViewColumn *column = list->data;
-      GdkRectangle cell_area;
+      SitRectangle cell_area;
 
       if (!sit_tree_view_column_get_visible (column))
         continue;
@@ -13404,7 +13396,7 @@ sit_tree_view_create_row_drag_icon (SitTreeView  *tree_view,
 	{
 	  if (is_separator)
             {
-              GdkRGBA color;
+              SitRGBA color;
 
               sit_style_context_save (context);
               sit_style_context_add_class (context, "separator");
@@ -13751,7 +13743,7 @@ sit_tree_view_search_preedit_changed (SitText      *text,
 	g_timeout_add (SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT,
                        (GSourceFunc) sit_tree_view_search_entry_flush_timeout,
 		       tree_view);
-      gdk_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[gtk] sit_tree_view_search_entry_flush_timeout");
+      sit_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[sit] sit_tree_view_search_entry_flush_timeout");
     }
 
 }
@@ -13807,13 +13799,13 @@ sit_tree_view_search_scroll_event (SitWidget   *widget,
 				   SitTreeView *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkScrollDirection direction;
+  SitScrollDirection direction;
 
-  direction = dy > 0 ? GDK_SCROLL_DOWN : GDK_SCROLL_UP;
+  direction = dy > 0 ? SIT_SCROLL_DOWN : SIT_SCROLL_UP;
 
-  if (direction == GDK_SCROLL_UP)
+  if (direction == SIT_SCROLL_UP)
     sit_tree_view_search_move (widget, tree_view, TRUE);
-  else if (direction == GDK_SCROLL_DOWN)
+  else if (direction == SIT_SCROLL_DOWN)
     sit_tree_view_search_move (widget, tree_view, FALSE);
 
   /* renew the flush timeout */
@@ -13825,26 +13817,22 @@ sit_tree_view_search_scroll_event (SitWidget   *widget,
 	g_timeout_add (SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT,
 		       (GSourceFunc) sit_tree_view_search_entry_flush_timeout,
 		       tree_view);
-      gdk_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[gtk] sit_tree_view_search_entry_flush_timeout");
+      sit_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[sit] sit_tree_view_search_entry_flush_timeout");
     }
 
-  return GDK_EVENT_STOP;
+  return SIT_EVENT_STOP;
 }
 
 static gboolean
 sit_tree_view_search_key_pressed (SitEventControllerKey *key,
                                   guint                  keyval,
                                   guint                  keycode,
-                                  GdkModifierType        state,
+                                  SitModifierType        state,
                                   SitTreeView           *tree_view)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitWidget *widget = priv->search_entry;
-#ifdef __APPLE__
-  GdkModifierType default_accel = GDK_META_MASK;
-#else
-  GdkModifierType default_accel = GDK_CONTROL_MASK;
-#endif
+  SitModifierType default_accel = SIT_CONTROL_MASK;
   gboolean retval = FALSE;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), FALSE);
@@ -13859,7 +13847,7 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
     }
 
   /* select previous matching iter */
-  if (keyval == GDK_KEY_Up || keyval == GDK_KEY_KP_Up)
+  if (keyval == SIT_KEY_Up || keyval == SIT_KEY_KP_Up)
     {
       if (!sit_tree_view_search_move (widget, tree_view, TRUE))
         sit_widget_error_bell (widget);
@@ -13867,8 +13855,8 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
       retval = TRUE;
     }
 
-  if (((state & (default_accel | GDK_SHIFT_MASK)) == (default_accel | GDK_SHIFT_MASK))
-      && (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+  if (((state & (default_accel | SIT_SHIFT_MASK)) == (default_accel | SIT_SHIFT_MASK))
+      && (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
     {
       if (!sit_tree_view_search_move (widget, tree_view, TRUE))
         sit_widget_error_bell (widget);
@@ -13877,7 +13865,7 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
     }
 
   /* select next matching iter */
-  if (keyval == GDK_KEY_Down || keyval == GDK_KEY_KP_Down)
+  if (keyval == SIT_KEY_Down || keyval == SIT_KEY_KP_Down)
     {
       if (!sit_tree_view_search_move (widget, tree_view, FALSE))
         sit_widget_error_bell (widget);
@@ -13885,8 +13873,8 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
       retval = TRUE;
     }
 
-  if (((state & (default_accel | GDK_SHIFT_MASK)) == default_accel)
-      && (keyval == GDK_KEY_g || keyval == GDK_KEY_G))
+  if (((state & (default_accel | SIT_SHIFT_MASK)) == default_accel)
+      && (keyval == SIT_KEY_g || keyval == SIT_KEY_G))
     {
       if (!sit_tree_view_search_move (widget, tree_view, FALSE))
         sit_widget_error_bell (widget);
@@ -13903,7 +13891,7 @@ sit_tree_view_search_key_pressed (SitEventControllerKey *key,
 	g_timeout_add (SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT,
 		       (GSourceFunc) sit_tree_view_search_entry_flush_timeout,
 		       tree_view);
-      gdk_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[gtk] sit_tree_view_search_entry_flush_timeout");
+      sit_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[sit] sit_tree_view_search_entry_flush_timeout");
     }
 
   if (!retval)
@@ -14161,7 +14149,7 @@ sit_tree_view_search_init (SitWidget   *entry,
 	g_timeout_add (SIT_TREE_VIEW_SEARCH_DIALOG_TIMEOUT,
 		       (GSourceFunc) sit_tree_view_search_entry_flush_timeout,
 		       tree_view);
-      gdk_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[gtk] sit_tree_view_search_entry_flush_timeout");
+      sit_source_set_static_name_by_id (priv->typeselect_flush_timeout, "[sit] sit_tree_view_search_entry_flush_timeout");
     }
 
   if (*text == '\0')
@@ -14208,7 +14196,7 @@ sit_tree_view_start_editing (SitTreeView *tree_view,
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
   SitTreeIter iter;
-  GdkRectangle cell_area;
+  SitRectangle cell_area;
   SitTreeViewColumn *focus_column;
   guint flags = 0; /* can be 0, as the flags are primarily for rendering */
   int retval = FALSE;
@@ -14254,10 +14242,10 @@ _sit_tree_view_add_editable (SitTreeView       *tree_view,
                              SitTreeViewColumn *column,
                              SitTreePath       *path,
                              SitCellEditable   *cell_editable,
-                             GdkRectangle      *cell_area)
+                             SitRectangle      *cell_area)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkRectangle full_area;
+  SitRectangle full_area;
   SitBorder border;
 
   priv->edited_column = column;
@@ -14786,7 +14774,7 @@ sit_tree_view_set_tooltip_cell (SitTreeView       *tree_view,
 				SitCellRenderer   *cell)
 {
   SitTreeViewPrivate *priv = sit_tree_view_get_instance_private (tree_view);
-  GdkRectangle rect;
+  SitRectangle rect;
 
   g_return_if_fail (SIT_IS_TREE_VIEW (tree_view));
   g_return_if_fail (SIT_IS_TOOLTIP (tooltip));
@@ -14796,7 +14784,7 @@ sit_tree_view_set_tooltip_cell (SitTreeView       *tree_view,
   /* Determine x values. */
   if (column && cell)
     {
-      GdkRectangle tmp;
+      SitRectangle tmp;
       int start, width;
 
       /* We always pass in path here, whether it is NULL or not.
@@ -14816,7 +14804,7 @@ sit_tree_view_set_tooltip_cell (SitTreeView       *tree_view,
     }
   else if (column)
     {
-      GdkRectangle tmp;
+      SitRectangle tmp;
 
       sit_tree_view_get_background_area (tree_view, NULL, column, &tmp);
       sit_tree_view_convert_bin_window_to_widget_coords (tree_view,
@@ -14833,7 +14821,7 @@ sit_tree_view_set_tooltip_cell (SitTreeView       *tree_view,
   /* Determine y values. */
   if (path)
     {
-      GdkRectangle tmp;
+      SitRectangle tmp;
 
       sit_tree_view_get_background_area (tree_view, path, NULL, &tmp);
       sit_tree_view_convert_bin_window_to_widget_coords (tree_view,

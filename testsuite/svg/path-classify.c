@@ -1,7 +1,7 @@
 #include <sit/sit.h>
-#include "gsk/gskroundedrectprivate.h"
-#include "gsk/gskpathprivate.h"
-#include "gsk/gskcontourprivate.h"
+#include "sit/render/sitroundedrectprivate.h"
+#include "sit/render/sitpathprivate.h"
+#include "sit/render/sitcontourprivate.h"
 
 /* Keep in sync with sitsvg.c */
 /* {{{ Path decomposition */
@@ -16,7 +16,7 @@ typedef enum
 } PathClassification;
 
 static gboolean
-path_is_rect (GskPathOperation *ops,
+path_is_rect (SitPathOperation *ops,
               size_t            n_ops,
               graphene_point_t *points,
               size_t            n_points,
@@ -27,11 +27,11 @@ path_is_rect (GskPathOperation *ops,
   if (n_ops != 5)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_LINE ||
-      ops[2] != GSK_PATH_LINE ||
-      ops[3] != GSK_PATH_LINE ||
-      ops[4] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_LINE ||
+      ops[2] != SIT_PATH_LINE ||
+      ops[3] != SIT_PATH_LINE ||
+      ops[4] != SIT_PATH_CLOSE)
     return FALSE;
 
   if (!((points[0].y == points[1].y &&
@@ -81,11 +81,11 @@ path_is_rect (GskPathOperation *ops,
 static const double quarter_circle_d = (M_SQRT2 - 1) * 4 / 3;
 
 static gboolean
-path_is_circle (GskPathOperation *ops,
+path_is_circle (SitPathOperation *ops,
                 size_t            n_ops,
                 graphene_point_t *points,
                 size_t            n_points,
-                GskRoundedRect   *rect)
+                SitRoundedRect   *rect)
 {
   /* Look for the path produced by the common way
    * to encode a circle: mccccz.
@@ -105,12 +105,12 @@ path_is_circle (GskPathOperation *ops,
   if (n_points != 14)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_CUBIC ||
-      ops[2] != GSK_PATH_CUBIC ||
-      ops[3] != GSK_PATH_CUBIC ||
-      ops[4] != GSK_PATH_CUBIC ||
-      ops[5] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_CUBIC ||
+      ops[2] != SIT_PATH_CUBIC ||
+      ops[3] != SIT_PATH_CUBIC ||
+      ops[4] != SIT_PATH_CUBIC ||
+      ops[5] != SIT_PATH_CLOSE)
     return FALSE;
 
   if (!(points[0].x == points[12].x &&
@@ -160,7 +160,7 @@ path_is_circle (GskPathOperation *ops,
   if (!G_APPROX_VALUE (fabs (points[0].y - points[1].y), quarter_circle_d * r, 0.01))
     return FALSE;
 
-  gsk_rounded_rect_init_uniform (rect,
+  sit_rounded_rect_init_uniform (rect,
                                  MIN (points[6].x, points[0].x),
                                  MIN (points[9].y, points[3].y),
                                  2 * r, 2 * r,
@@ -172,11 +172,11 @@ path_is_circle (GskPathOperation *ops,
 #define swap(a, b) { tmp = a; a = b; b = tmp; }
 
 static gboolean
-path_is_circle2 (GskPathOperation *ops,
+path_is_circle2 (SitPathOperation *ops,
                  size_t            n_ops,
                  graphene_point_t *points,
                  size_t            n_points,
-                 GskRoundedRect   *rect)
+                 SitRoundedRect   *rect)
 {
   graphene_point_t pts[14];
   float tmp;
@@ -204,9 +204,9 @@ path_is_circle2 (GskPathOperation *ops,
 
 static gboolean
 rounded_rect_from_points2 (graphene_point_t *points,
-                           GskRoundedRect   *rect)
+                           SitRoundedRect   *rect)
 {
-  GskCorner c;
+  SitRectCorner c;
 
   /* points are assumed to be for an mlclclclcz contour */
 
@@ -240,16 +240,16 @@ rounded_rect_from_points2 (graphene_point_t *points,
   if (points[1].x < points[4].x)
     {
       if (points[1].y < points[4].y)
-        c = GSK_CORNER_TOP_RIGHT;
+        c = SIT_RECT_CORNER_TOP_RIGHT;
       else
-        c = GSK_CORNER_BOTTOM_RIGHT;
+        c = SIT_RECT_CORNER_BOTTOM_RIGHT;
     }
   else
     {
       if (points[1].y < points[4].y)
-        c = GSK_CORNER_TOP_LEFT;
+        c = SIT_RECT_CORNER_TOP_LEFT;
       else
-        c = GSK_CORNER_BOTTOM_LEFT;
+        c = SIT_RECT_CORNER_BOTTOM_LEFT;
     }
 
   rect->corner[c].width = fabs (points[4].x - points[1].x);
@@ -262,16 +262,16 @@ rounded_rect_from_points2 (graphene_point_t *points,
   if (points[8].x < points[5].x)
     {
       if (points[5].y < points[8].y)
-        c = GSK_CORNER_BOTTOM_RIGHT;
+        c = SIT_RECT_CORNER_BOTTOM_RIGHT;
       else
-        c = GSK_CORNER_TOP_RIGHT;
+        c = SIT_RECT_CORNER_TOP_RIGHT;
     }
   else
     {
       if (points[5].y < points[8].y)
-        c = GSK_CORNER_BOTTOM_LEFT;
+        c = SIT_RECT_CORNER_BOTTOM_LEFT;
       else
-        c = GSK_CORNER_TOP_LEFT;
+        c = SIT_RECT_CORNER_TOP_LEFT;
     }
 
   rect->corner[c].width = fabs (points[5].x - points[8].x);
@@ -284,16 +284,16 @@ rounded_rect_from_points2 (graphene_point_t *points,
   if (points[12].x < points[9].x)
     {
       if (points[12].y < points[9].y)
-        c = GSK_CORNER_BOTTOM_LEFT;
+        c = SIT_RECT_CORNER_BOTTOM_LEFT;
       else
-        c = GSK_CORNER_TOP_LEFT;
+        c = SIT_RECT_CORNER_TOP_LEFT;
     }
   else
     {
       if (points[12].y < points[9].y)
-        c = GSK_CORNER_BOTTOM_RIGHT;
+        c = SIT_RECT_CORNER_BOTTOM_RIGHT;
       else
-        c = GSK_CORNER_TOP_RIGHT;
+        c = SIT_RECT_CORNER_TOP_RIGHT;
     }
 
   rect->corner[c].width = fabs (points[9].x - points[12].x);
@@ -306,16 +306,16 @@ rounded_rect_from_points2 (graphene_point_t *points,
   if (points[13].x < points[16].x)
     {
       if (points[16].y < points[13].y)
-        c = GSK_CORNER_TOP_LEFT;
+        c = SIT_RECT_CORNER_TOP_LEFT;
       else
-        c = GSK_CORNER_BOTTOM_LEFT;
+        c = SIT_RECT_CORNER_BOTTOM_LEFT;
     }
   else
     {
       if (points[16].y < points[13].y)
-        c = GSK_CORNER_TOP_RIGHT;
+        c = SIT_RECT_CORNER_TOP_RIGHT;
       else
-        c = GSK_CORNER_BOTTOM_RIGHT;
+        c = SIT_RECT_CORNER_BOTTOM_RIGHT;
     }
 
   rect->corner[c].width = fabs (points[16].x - points[13].x);
@@ -326,7 +326,7 @@ rounded_rect_from_points2 (graphene_point_t *points,
 
 static gboolean
 rounded_rect_from_points (graphene_point_t *points,
-                          GskRoundedRect   *rect)
+                          SitRoundedRect   *rect)
 {
   if (rounded_rect_from_points2 (points, rect))
     {
@@ -361,11 +361,11 @@ rounded_rect_from_points (graphene_point_t *points,
 }
 
 static gboolean
-path_is_rounded_rect (GskPathOperation *ops,
+path_is_rounded_rect (SitPathOperation *ops,
                       size_t            n_ops,
                       graphene_point_t *points,
                       size_t            n_points,
-                      GskRoundedRect   *rect)
+                      SitRoundedRect   *rect)
 {
   if (n_ops != 10)
     return FALSE;
@@ -373,27 +373,27 @@ path_is_rounded_rect (GskPathOperation *ops,
   if (n_points != 18)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_LINE ||
-      ops[2] != GSK_PATH_CUBIC ||
-      ops[3] != GSK_PATH_LINE ||
-      ops[4] != GSK_PATH_CUBIC ||
-      ops[5] != GSK_PATH_LINE ||
-      ops[6] != GSK_PATH_CUBIC ||
-      ops[7] != GSK_PATH_LINE ||
-      ops[8] != GSK_PATH_CUBIC ||
-      ops[9] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_LINE ||
+      ops[2] != SIT_PATH_CUBIC ||
+      ops[3] != SIT_PATH_LINE ||
+      ops[4] != SIT_PATH_CUBIC ||
+      ops[5] != SIT_PATH_LINE ||
+      ops[6] != SIT_PATH_CUBIC ||
+      ops[7] != SIT_PATH_LINE ||
+      ops[8] != SIT_PATH_CUBIC ||
+      ops[9] != SIT_PATH_CLOSE)
     return FALSE;
 
   return rounded_rect_from_points (points, rect);
 }
 
 static gboolean
-path_is_rounded_rect2 (GskPathOperation *ops,
+path_is_rounded_rect2 (SitPathOperation *ops,
                        size_t            n_ops,
                        graphene_point_t *points,
                        size_t            n_points,
-                       GskRoundedRect   *rect)
+                       SitRoundedRect   *rect)
 {
   graphene_point_t pts[18];
 
@@ -403,16 +403,16 @@ path_is_rounded_rect2 (GskPathOperation *ops,
   if (n_points != 18)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_CUBIC ||
-      ops[2] != GSK_PATH_LINE ||
-      ops[3] != GSK_PATH_CUBIC ||
-      ops[4] != GSK_PATH_LINE ||
-      ops[5] != GSK_PATH_CUBIC ||
-      ops[6] != GSK_PATH_LINE ||
-      ops[7] != GSK_PATH_CUBIC ||
-      ops[8] != GSK_PATH_LINE ||
-      ops[9] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_CUBIC ||
+      ops[2] != SIT_PATH_LINE ||
+      ops[3] != SIT_PATH_CUBIC ||
+      ops[4] != SIT_PATH_LINE ||
+      ops[5] != SIT_PATH_CUBIC ||
+      ops[6] != SIT_PATH_LINE ||
+      ops[7] != SIT_PATH_CUBIC ||
+      ops[8] != SIT_PATH_LINE ||
+      ops[9] != SIT_PATH_CLOSE)
     return FALSE;
 
   /* rotate the points to go from mclclclclz to mlclclclclz */
@@ -424,11 +424,11 @@ path_is_rounded_rect2 (GskPathOperation *ops,
 }
 
 static gboolean
-path_is_pill (GskPathOperation *ops,
+path_is_pill (SitPathOperation *ops,
               size_t            n_ops,
               graphene_point_t *points,
               size_t            n_points,
-              GskRoundedRect   *rect)
+              SitRoundedRect   *rect)
 {
   graphene_point_t pts[18];
 
@@ -442,14 +442,14 @@ path_is_pill (GskPathOperation *ops,
   if (n_points != 16)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_LINE ||
-      ops[2] != GSK_PATH_CUBIC ||
-      ops[3] != GSK_PATH_CUBIC ||
-      ops[4] != GSK_PATH_LINE ||
-      ops[5] != GSK_PATH_CUBIC ||
-      ops[6] != GSK_PATH_CUBIC ||
-      ops[7] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_LINE ||
+      ops[2] != SIT_PATH_CUBIC ||
+      ops[3] != SIT_PATH_CUBIC ||
+      ops[4] != SIT_PATH_LINE ||
+      ops[5] != SIT_PATH_CUBIC ||
+      ops[6] != SIT_PATH_CUBIC ||
+      ops[7] != SIT_PATH_CLOSE)
     return FALSE;
 
   /* duplicate points 4 and 11 to from mlcclccz to mlclclclcz */
@@ -461,11 +461,11 @@ path_is_pill (GskPathOperation *ops,
 }
 
 static gboolean
-path_is_pill2 (GskPathOperation *ops,
+path_is_pill2 (SitPathOperation *ops,
                size_t            n_ops,
                graphene_point_t *points,
                size_t            n_points,
-               GskRoundedRect   *rect)
+               SitRoundedRect   *rect)
 {
   graphene_point_t pts[18];
 
@@ -475,14 +475,14 @@ path_is_pill2 (GskPathOperation *ops,
   if (n_points != 16)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_CUBIC ||
-      ops[2] != GSK_PATH_CUBIC ||
-      ops[3] != GSK_PATH_LINE ||
-      ops[4] != GSK_PATH_CUBIC ||
-      ops[5] != GSK_PATH_CUBIC ||
-      ops[6] != GSK_PATH_LINE ||
-      ops[7] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_CUBIC ||
+      ops[2] != SIT_PATH_CUBIC ||
+      ops[3] != SIT_PATH_LINE ||
+      ops[4] != SIT_PATH_CUBIC ||
+      ops[5] != SIT_PATH_CUBIC ||
+      ops[6] != SIT_PATH_LINE ||
+      ops[7] != SIT_PATH_CLOSE)
     return FALSE;
 
   pts[0] = points[13];
@@ -495,11 +495,11 @@ path_is_pill2 (GskPathOperation *ops,
 }
 
 static gboolean
-path_is_pill3 (GskPathOperation *ops,
+path_is_pill3 (SitPathOperation *ops,
                size_t            n_ops,
                graphene_point_t *points,
                size_t            n_points,
-               GskRoundedRect   *rect)
+               SitRoundedRect   *rect)
 {
   graphene_point_t pts[18];
 
@@ -509,14 +509,14 @@ path_is_pill3 (GskPathOperation *ops,
   if (n_points != 16)
     return FALSE;
 
-  if (ops[0] != GSK_PATH_MOVE ||
-      ops[1] != GSK_PATH_CUBIC ||
-      ops[2] != GSK_PATH_LINE ||
-      ops[3] != GSK_PATH_CUBIC ||
-      ops[4] != GSK_PATH_CUBIC ||
-      ops[5] != GSK_PATH_LINE ||
-      ops[6] != GSK_PATH_CUBIC ||
-      ops[7] != GSK_PATH_CLOSE)
+  if (ops[0] != SIT_PATH_MOVE ||
+      ops[1] != SIT_PATH_CUBIC ||
+      ops[2] != SIT_PATH_LINE ||
+      ops[3] != SIT_PATH_CUBIC ||
+      ops[4] != SIT_PATH_CUBIC ||
+      ops[5] != SIT_PATH_LINE ||
+      ops[6] != SIT_PATH_CUBIC ||
+      ops[7] != SIT_PATH_CLOSE)
     return FALSE;
 
   memcpy (pts, points + 3, sizeof (graphene_point_t) * 5);
@@ -528,33 +528,33 @@ path_is_pill3 (GskPathOperation *ops,
 }
 
 static PathClassification
-classify_path (GskPath        *path,
-               GskRoundedRect *rect)
+classify_path (SitPath        *path,
+               SitRoundedRect *rect)
 {
-  const GskContour *contour;
+  const SitContour *contour;
   graphene_point_t center;
   float radius;
   gboolean ccw;
-  GskPathOperation ops[10];
+  SitPathOperation ops[10];
   graphene_point_t points[18];
   size_t n_ops;
   size_t n_points;
 
-  if (gsk_path_is_empty (path))
+  if (sit_path_is_empty (path))
     return PATH_EMPTY;
 
-  if (gsk_path_get_n_contours (path) > 2 ||
-      (gsk_path_get_n_contours (path) == 2 &&
-       gsk_contour_get_standard_ops (gsk_path_get_contour (path, 1), 0, NULL) > 1))
+  if (sit_path_get_n_contours (path) > 2 ||
+      (sit_path_get_n_contours (path) == 2 &&
+       sit_contour_get_standard_ops (sit_path_get_contour (path, 1), 0, NULL) > 1))
     return PATH_GENERAL;
 
-  contour = gsk_path_get_contour (path, 0);
+  contour = sit_path_get_contour (path, 0);
 
-  if (gsk_contour_get_rect (contour, &rect->bounds))
+  if (sit_contour_get_rect (contour, &rect->bounds))
     return PATH_RECT;
-  else if (gsk_contour_get_rounded_rect (contour, rect))
+  else if (sit_contour_get_rounded_rect (contour, rect))
     return PATH_ROUNDED_RECT;
-  else if (gsk_contour_get_circle (contour, &center, &radius, &ccw))
+  else if (sit_contour_get_circle (contour, &center, &radius, &ccw))
     {
       graphene_rect_init (&rect->bounds,
                           center.x - radius,
@@ -568,8 +568,8 @@ classify_path (GskPath        *path,
       return PATH_CIRCLE;
     }
 
-  n_ops = gsk_contour_get_standard_ops (contour, G_N_ELEMENTS (ops), ops);
-  n_points = gsk_contour_get_standard_points (contour, G_N_ELEMENTS (points), points);
+  n_ops = sit_contour_get_standard_ops (contour, G_N_ELEMENTS (ops), ops);
+  n_points = sit_contour_get_standard_points (contour, G_N_ELEMENTS (points), points);
 
   if (path_is_rect (ops, n_ops, points, n_points, &rect->bounds))
     return PATH_RECT;
@@ -606,9 +606,9 @@ static void
 test_path (gconstpointer data)
 {
   const TestData *d = data;
-  GskPath *path;
+  SitPath *path;
   PathClassification result;
-  GskRoundedRect rect;
+  SitRoundedRect rect;
   const char *kind[] = {
     "empty", "rect", "rounded", "circle", "general"
   };
@@ -616,13 +616,13 @@ test_path (gconstpointer data)
   if (g_test_verbose ())
     g_test_message ("Classify %s", d->path_str);
 
-  path = gsk_path_parse (d->path_str);
+  path = sit_path_parse (d->path_str);
 
   result = classify_path (path, &rect);
   if (result != d->expected)
     g_test_fail_printf ("Expected '%s', got '%s'", kind[d->expected], kind[result]);
 
-  gsk_path_unref (path);
+  sit_path_unref (path);
 }
 
 static void
@@ -644,29 +644,29 @@ add_test (int                 pos,
 
 static void
 add_path_test (int                 pos,
-               GskPath            *path,
+               SitPath            *path,
                PathClassification  c)
 {
   char *path_str;
 
-  path_str = gsk_path_to_string (path);
+  path_str = sit_path_to_string (path);
   add_test (pos, path_str, c);
   g_free (path_str);
 }
 
 static void
 add_rounded_rect_test (int                 pos,
-                       GskRoundedRect     *rr,
+                       SitRoundedRect     *rr,
                        PathClassification  c)
 {
-  GskPathBuilder *builder;
-  GskPath *path;
+  SitPathBuilder *builder;
+  SitPath *path;
 
-  builder = gsk_path_builder_new ();
-  gsk_path_builder_add_rounded_rect (builder, rr);
-  path = gsk_path_builder_free_to_path (builder);
+  builder = sit_path_builder_new ();
+  sit_path_builder_add_rounded_rect (builder, rr);
+  path = sit_path_builder_free_to_path (builder);
   add_path_test (pos, path, c);
-  gsk_path_unref (path);
+  sit_path_unref (path);
 }
 
 static void
@@ -674,18 +674,18 @@ add_rect_test (int                 pos,
                graphene_rect_t    *rect,
                PathClassification  c)
 {
-  GskPathBuilder *builder;
-  GskPath *path;
+  SitPathBuilder *builder;
+  SitPath *path;
 
-  builder = gsk_path_builder_new ();
-  gsk_path_builder_add_rect (builder, rect);
-  path = gsk_path_builder_free_to_path (builder);
+  builder = sit_path_builder_new ();
+  sit_path_builder_add_rect (builder, rect);
+  path = sit_path_builder_free_to_path (builder);
   add_path_test (pos, path, c);
-  gsk_path_unref (path);
+  sit_path_unref (path);
 }
 
 #define RR(x,y,w,h,r) \
-  (GskRoundedRect) { \
+  (SitRoundedRect) { \
   .bounds = { \
     .origin = { x, y, }, \
     .size = { w, h, }, \
@@ -829,7 +829,7 @@ int
 main (int   argc,
       char *argv[])
 {
-  GskRoundedRect r;
+  SitRoundedRect r;
   unsigned int i;
 
   sit_test_init (&argc, &argv, NULL);
@@ -843,7 +843,7 @@ main (int   argc,
   add_rounded_rect_test (i++, &RR (0, 0, 10, 10, 1), PATH_ROUNDED_RECT);
   add_rounded_rect_test (i++, &RR (0, 0, 10, 10, 0), PATH_GENERAL);
 
-  r = GSK_ROUNDED_RECT_INIT (0, 0, 10, 10);
+  r = SIT_ROUNDED_RECT_INIT (0, 0, 10, 10);
   r.corner[0].width = r.corner[1].height = 1;
 
   add_rounded_rect_test (i++, &r, PATH_GENERAL);

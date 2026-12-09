@@ -21,25 +21,25 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_ICON_PAINTABLE    (sit_icon_paintable_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitIconPaintable, sit_icon_paintable, SIT, ICON_PAINTABLE, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIconPaintable *      sit_icon_paintable_new_for_file         (GFile                  *file,
                                                                  int                     size,
                                                                  int                     scale);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GFile *                 sit_icon_paintable_get_file             (SitIconPaintable       *self);
-GDK_DEPRECATED_IN_4_20
+SIT_DEPRECATED_IN_4_20
 const char *            sit_icon_paintable_get_icon_name        (SitIconPaintable       *self);
-GDK_DEPRECATED_IN_4_20
+SIT_DEPRECATED_IN_4_20
 gboolean                sit_icon_paintable_is_symbolic          (SitIconPaintable       *self);
 
 G_END_DECLS

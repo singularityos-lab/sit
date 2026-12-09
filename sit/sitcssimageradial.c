@@ -28,7 +28,7 @@
 #include "sitcsspositionvalueprivate.h"
 #include "sitcsscolorvalueprivate.h"
 #include "sitcssprovider.h"
-#include "sitsnapshotprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 
 G_DEFINE_TYPE (SitCssImageRadial, _sit_css_image_radial, SIT_TYPE_CSS_IMAGE)
 
@@ -81,14 +81,14 @@ sit_css_image_radial_snapshot (SitCssImage *image,
                                double       height)
 {
   SitCssImageRadial *radial = SIT_CSS_IMAGE_RADIAL (image);
-  GskGradientStop *stops;
+  SitGradientStop *stops;
   double x, y;
   double hradius, vradius;
   double start, end;
   double r1, r2, r3, r4, r;
   double offset, hint;
   int i, last;
-  GskGradient *gradient;
+  SitGradient *gradient;
 
   x = _sit_css_position_value_get_x (radial->position, width);
   y = _sit_css_position_value_get_y (radial->position, height);
@@ -161,7 +161,7 @@ sit_css_image_radial_snapshot (SitCssImage *image,
 
   offset = start;
   last = -1;
-  stops = g_newa (GskGradientStop, radial->n_stops);
+  stops = g_newa (SitGradientStop, radial->n_stops);
   hint = start;
 
   for (i = 0; i < radial->n_stops; i++)
@@ -215,16 +215,16 @@ sit_css_image_radial_snapshot (SitCssImage *image,
       last = i;
     }
 
-  gradient = gsk_gradient_new ();
+  gradient = sit_gradient_new ();
   for (i = 0; i < radial->n_stops; i++)
-    gsk_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
+    sit_gradient_add_stop (gradient, stops[i].offset, stops[i].transition_hint, &stops[i].color);
 
   if (radial->color_space != SIT_CSS_COLOR_SPACE_SRGB)
     g_warning_once ("Gradient interpolation color spaces are not supported yet");
 
-  gsk_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (radial->color_space));
-  gsk_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (radial->hue_interp));
-  gsk_gradient_set_repeat (gradient, radial->repeating ? GSK_REPEAT_REPEAT : GSK_REPEAT_PAD);
+  sit_gradient_set_interpolation (gradient, sit_css_color_space_get_color_state (radial->color_space));
+  sit_gradient_set_hue_interpolation (gradient, sit_css_hue_interpolation_to_hue_interpolation (radial->hue_interp));
+  sit_gradient_set_repeat (gradient, radial->repeating ? SIT_REPEAT_REPEAT : SIT_REPEAT_PAD);
 
   sit_snapshot_add_radial_gradient (snapshot,
                                     &GRAPHENE_RECT_INIT (0, 0, width, height),
@@ -234,9 +234,9 @@ sit_css_image_radial_snapshot (SitCssImage *image,
                                     gradient);
 
   for (i = 0; i < radial->n_stops; i++)
-    gdk_color_finish (&stops[i].color);
+    sit_color_finish (&stops[i].color);
 
-  gsk_gradient_free (gradient);
+  sit_gradient_free (gradient);
 }
 
 static guint

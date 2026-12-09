@@ -6,5 +6,5 @@
 
 G_DECLARE_FINAL_TYPE (PathView, path_view, PATH, VIEW, SitWidget)
 
-SitWidget * path_view_new (GskPath *path1,
-                           GskPath *path2);
+SitWidget * path_view_new (SitPath *path1,
+                           SitPath *path2);

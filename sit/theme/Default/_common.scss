@@ -1,4 +1,4 @@
-@function gtkalpha($c,$a) {
+@function sitalpha($c,$a) {
   @return unquote("rgb(from #{$c} r g b / calc(alpha * #{$a}))");
 }
 
@@ -24,7 +24,7 @@ $popover_radius: $button_radius + 4;
 
   &:backdrop {
     text-shadow: none;
-    -gtk-icon-shadow: none;
+    -sit-icon-shadow: none;
   }
 }
 
@@ -33,15 +33,15 @@ dnd {
 }
 
 .normal-icons {
-  -gtk-icon-size: 16px;
+  -sit-icon-size: 16px;
 }
 
 .large-icons {
-  -gtk-icon-size: 32px;
+  -sit-icon-size: 32px;
 }
 
 image:disabled {
-  -gtk-icon-filter: opacity(0.5);
+  -sit-icon-filter: opacity(0.5);
 }
 
 picture:disabled {
@@ -220,7 +220,7 @@ window.assistant {
 }
 
 window.aboutdialog image.large-icons {
-  -gtk-icon-size: 128px;
+  -sit-icon-size: 128px;
 }
 
 %osd,
@@ -229,7 +229,7 @@ window.aboutdialog image.large-icons {
   border: none;
   background-color: $osd_bg_color;
   background-clip: padding-box;
-  -gtk-icon-shadow: 0 1px black;
+  -sit-icon-shadow: 0 1px black;
 
 }
 
@@ -244,7 +244,7 @@ window.aboutdialog image.large-icons {
 spinner {
   background: none;
   opacity: 0; // non spinning spinner makes no sense
-  -gtk-icon-source: -gtk-icontheme('process-working-symbolic');
+  -sit-icon-source: -sit-icontheme('process-working-symbolic');
 
   &:checked {
     opacity: 1;
@@ -528,7 +528,7 @@ button {
 
     &:hover {
       @include button(hover);
-      -gtk-icon-filter: brightness(1.2);
+      -sit-icon-filter: brightness(1.2);
     }
 
     &.keyboard-activating,
@@ -548,7 +548,7 @@ button {
 
         transition: $backdrop_transition;
 
-        &:not(:disabled) { -gtk-icon-filter: none; }
+        &:not(:disabled) { -sit-icon-filter: none; }
 
         &:active,
         &:checked { @include button(backdrop-active); }
@@ -564,7 +564,7 @@ button {
 
     &:disabled {
       @include button(insensitive);
-      -gtk-icon-filter: opacity(0.5);
+      -sit-icon-filter: opacity(0.5);
 
       &:active,
       &:checked { @include button(insensitive-active); }
@@ -703,7 +703,7 @@ button {
       @include button(undecorated);
 
       box-shadow: none;
-      -gtk-icon-shadow: 0 1px black;
+      -sit-icon-shadow: 0 1px black;
 
       &:hover { @include button(osd-hover); }
 
@@ -880,7 +880,7 @@ button {
   box-shadow: inset 0 1px transparentize(white, 1),
               0 1px transparentize(white, 1);
   text-shadow: none;
-  -gtk-icon-shadow: none;
+  -sit-icon-shadow: none;
 }
 
 .linked:not(.vertical) > menubutton,
@@ -936,9 +936,9 @@ modelbutton.flat arrow {
 
   &:hover { background: none; }
 
-  &.left { -gtk-icon-source: -gtk-icontheme("go-previous-symbolic"); }
+  &.left { -sit-icon-source: -sit-icontheme("go-previous-symbolic"); }
 
-  &.right { -gtk-icon-source: -gtk-icontheme("go-next-symbolic"); }
+  &.right { -sit-icon-source: -sit-icontheme("go-next-symbolic"); }
 }
 
 /* oldstyle toolbar buttons */
@@ -1142,7 +1142,7 @@ spinbutton {
       border-color: transparentize($osd_borders_color, 0.3);
       border-radius: 0;
       box-shadow: none;
-      -gtk-icon-shadow: 0 1px black;
+      -sit-icon-shadow: 0 1px black;
 
       &:dir(rtl) { border-style: none solid none none; }
 
@@ -1152,7 +1152,7 @@ spinbutton {
         color: $osd_fg_color;
         border-color: transparentize(opacify($osd_borders_color, 1), 0.5);
         background-color: darken($osd_bg_color,10%);
-        -gtk-icon-shadow: 0 1px black;
+        -sit-icon-shadow: 0 1px black;
         box-shadow: none;
       }
 
@@ -1161,7 +1161,7 @@ spinbutton {
 
         color: $osd_insensitive_fg_color;
         border-color: transparentize(opacify($osd_borders_color, 1), 0.5);
-        -gtk-icon-shadow: none;
+        -sit-icon-shadow: none;
         box-shadow: none;
       }
 
@@ -1272,7 +1272,7 @@ dropdown > button > box {
 dropdown,
 combobox {
   arrow {
-    -gtk-icon-source: -gtk-icontheme('pan-down-symbolic');
+    -sit-icon-source: -sit-icontheme('pan-down-symbolic');
     min-height: 16px;
     min-width: 16px;
   }
@@ -1623,7 +1623,7 @@ headerbar {
     }
 
     &.start > image.icon {
-      -gtk-icon-size: 20px;
+      -sit-icon-size: 20px;
     }
 
     &.end {
@@ -1668,11 +1668,11 @@ headerbar {
 window.devel {
   headerbar.titlebar {
     $c: darken($bg_color, 10%);
-    $gradient: cross-fade(10% -gtk-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
+    $gradient: cross-fade(10% -sit-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
                linear-gradient(to right, transparent 65%, transparentize($selected_bg_color, 0.8)),
                linear-gradient(to top, darken($c, 3%), $c 3px, lighten($c, 6%));
     @if $variant == 'dark' {
-      $gradient: cross-fade(10% -gtk-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
+      $gradient: cross-fade(10% -sit-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
                  linear-gradient(to right, transparent 65%, transparentize($selected_bg_color, 0.9)),
                  linear-gradient(to top, lighten($c, 3%) 3px, lighten($c, 5%));
     }
@@ -1680,7 +1680,7 @@ window.devel {
     background: $bg_color $gradient;
 
     &:backdrop {
-      background: $bg_color cross-fade(10% -gtk-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
+      background: $bg_color cross-fade(10% -sit-icontheme("system-run-symbolic"), image(transparent)) 90% 0/256px 256px no-repeat,
                   image($bg_color); /* background-color would flash */
     }
   }
@@ -1787,9 +1787,9 @@ treeview.view {
     // SitTreeView uses the larger of the expander’s min-width and min-height
     min-width: 16px;
     min-height: 16px;
-    -gtk-icon-source: -gtk-icontheme('pan-end-symbolic');
+    -sit-icon-source: -sit-icontheme('pan-end-symbolic');
 
-    &:dir(rtl) { -gtk-icon-source: -gtk-icontheme('pan-end-symbolic-rtl'); }
+    &:dir(rtl) { -sit-icon-source: -sit-icontheme('pan-end-symbolic-rtl'); }
 
     color: mix($text_color, $base_color, 70%);
 
@@ -1801,7 +1801,7 @@ treeview.view {
       &:hover { color: $selected_fg_color; }
     }
 
-    &:checked { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }
+    &:checked { -sit-icon-source: -sit-icontheme('pan-down-symbolic'); }
   }
 
   &.progressbar { // progress bar in treeviews
@@ -1874,10 +1874,10 @@ treeview.view {
       }
       sort-indicator {
         &.ascending {
-          -gtk-icon-source: -gtk-icontheme('pan-up-symbolic');
+          -sit-icon-source: -sit-icontheme('pan-up-symbolic');
         }
         &.descending {
-          -gtk-icon-source: -gtk-icontheme('pan-down-symbolic');
+          -sit-icon-source: -sit-icontheme('pan-down-symbolic');
         }
 
         min-height: 16px;
@@ -2043,7 +2043,7 @@ popover.menu {
   }
 
   accelerator {
-    color: gtkalpha(currentColor,0.55);
+    color: sitalpha(currentColor,0.55);
 
     &:dir(ltr) { margin-left: $_menu-padding; }
     &:dir(rtl) { margin-right: $_menu-padding; }
@@ -2214,9 +2214,9 @@ notebook {
       padding-left: 4px;
       padding-right: 4px;
 
-      &.down { -gtk-icon-source: -gtk-icontheme('pan-start-symbolic'); }
+      &.down { -sit-icon-source: -sit-icontheme('pan-start-symbolic'); }
 
-      &.up { -gtk-icon-source: -gtk-icontheme('pan-end-symbolic'); }
+      &.up { -sit-icon-source: -sit-icontheme('pan-end-symbolic'); }
     }
 
     &.left > tabs > arrow {
@@ -2237,9 +2237,9 @@ notebook {
       padding-top: 4px;
       padding-bottom: 4px;
 
-      &.down { -gtk-icon-source: -gtk-icontheme('pan-up-symbolic'); }
+      &.down { -sit-icon-source: -sit-icontheme('pan-up-symbolic'); }
 
-      &.up { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }
+      &.up { -sit-icon-source: -sit-icontheme('pan-down-symbolic'); }
     }
 
     > tabs > arrow {
@@ -2300,7 +2300,7 @@ notebook {
 
       // colors the button like the label, overridden otherwise
       button.flat {
-        color: gtkalpha(currentColor, 0.3);
+        color: sitalpha(currentColor, 0.3);
         &:hover { color: currentColor; }
 
         padding: 0;
@@ -2434,8 +2434,8 @@ scrollbar {
         margin: 0;
         min-width: 3px;
         min-height: 3px;
-        background-color: gtkalpha($fg_color, 0.4);
-        border: 1px solid gtkalpha(if($variant == 'light', white, black), 0.4);
+        background-color: sitalpha($fg_color, 0.4);
+        border: 1px solid sitalpha(if($variant == 'light', white, black), 0.4);
       }
 
       &.horizontal {
@@ -2455,8 +2455,8 @@ scrollbar {
 
     &.dragging,
     &.hovering {
-      background-color: gtkalpha($scrollbar_bg_color, 0.8);
-      border: 1px solid gtkalpha(if($variant == 'light', white, black), 0.8);
+      background-color: sitalpha($scrollbar_bg_color, 0.8);
+      border: 1px solid sitalpha(if($variant == 'light', white, black), 0.8);
     }
   }
 
@@ -2547,10 +2547,10 @@ switch {
   (':hover', 'none', 'transparent', $checkradio_bg_color),
   (':active', 'none', 'transparent', $checkradio_bg_color),
   (':backdrop', 'none', 'transparent', '#{desaturate($checkradio_bg_color, 100%)}'),
-  (':checked', '-gtk-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
-  (':checked:hover', '-gtk-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
-  (':checked:active', '-gtk-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
-  (':backdrop:checked', '-gtk-icontheme(\'object-select-symbolic\')', '#{transparentize($osd_fg_color, 0.2)}', '#{desaturate($checkradio_bg_color, 100%)}'), {
+  (':checked', '-sit-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
+  (':checked:hover', '-sit-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
+  (':checked:active', '-sit-icontheme(\'object-select-symbolic\')', $osd_fg_color, $checkradio_bg_color),
+  (':backdrop:checked', '-sit-icontheme(\'object-select-symbolic\')', '#{transparentize($osd_fg_color, 0.2)}', '#{desaturate($checkradio_bg_color, 100%)}'), {
 
   .view.content-view.check#{$check_state}:not(list),
   .content-view .tile check#{$check_state}:not(list) {
@@ -2564,8 +2564,8 @@ switch {
     transition: 200ms;
     box-shadow: none;
     border-width: 0;
-    -gtk-icon-source: #{$check_icon};
-    -gtk-icon-shadow: none;
+    -sit-icon-source: #{$check_icon};
+    -sit-icon-shadow: none;
   }
 }
 
@@ -2587,7 +2587,7 @@ radio {
   min-height: 14px;
   min-width: 14px;
   border: 1px solid;
-  -gtk-icon-source: none;
+  -sit-icon-source: none;
 
   & {
     // for unchecked
@@ -2637,21 +2637,21 @@ radio {
 %check,
 check {
   border-radius: 3px;
-  -gtk-icon-size: 14px;
+  -sit-icon-size: 14px;
 
-  &:checked { -gtk-icon-source: -gtk-recolor(url("#{$assets}/#{$asset_prefix}check-symbolic.svg")); }
+  &:checked { -sit-icon-source: -sit-recolor(url("#{$assets}/#{$asset_prefix}check-symbolic.svg")); }
 
-  &:indeterminate { -gtk-icon-source: -gtk-recolor(url("#{$assets}/#{$asset_prefix}dash-symbolic.svg")); }
+  &:indeterminate { -sit-icon-source: -sit-recolor(url("#{$assets}/#{$asset_prefix}dash-symbolic.svg")); }
 }
 
 %radio,
 radio {
   border-radius: 100%;
-  -gtk-icon-size: 14px;
+  -sit-icon-size: 14px;
 
-  &:checked { -gtk-icon-source: -gtk-recolor(url("#{$assets}/#{$asset_prefix}bullet-symbolic.svg")); }
+  &:checked { -sit-icon-source: -sit-recolor(url("#{$assets}/#{$asset_prefix}bullet-symbolic.svg")); }
 
-  &:indeterminate { -gtk-icon-source: -gtk-recolor(url("#{$assets}/#{$asset_prefix}dash-symbolic.svg")); }
+  &:indeterminate { -sit-icon-source: -sit-recolor(url("#{$assets}/#{$asset_prefix}dash-symbolic.svg")); }
 }
 
 treeview.view check,
@@ -2833,13 +2833,13 @@ scale {
   }
 
   > value {
-    color: gtkalpha(currentColor, 0.55);
+    color: sitalpha(currentColor, 0.55);
     font-feature-settings: "tnum";
   }
 
   &.horizontal {
     > marks {
-      color: gtkalpha(currentColor, 0.55);
+      color: sitalpha(currentColor, 0.55);
       &.top    { margin-bottom: $_marks_distance; }
       &.bottom { margin-top: $_marks_distance; }
 
@@ -2871,7 +2871,7 @@ scale {
 
   &.vertical {
     > marks {
-      color: gtkalpha(currentColor, 0.55);
+      color: sitalpha(currentColor, 0.55);
       &.top    { margin-right: $_marks_distance; }
       &.bottom { margin-left: $_marks_distance; }
 
@@ -2925,7 +2925,7 @@ scale {
               border-radius: 0;
 
               background-color: transparent;
-              background-image: -gtk-scaled(url('#{$_scale_asset}.png'), url('#{$_scale_asset}@2.png'));
+              background-image: -sit-scaled(url('#{$_scale_asset}.png'), url('#{$_scale_asset}@2.png'));
 
               $_scale_slider_bg_pos: bottom;
 
@@ -3378,7 +3378,7 @@ columnview {
 treeexpander {
   border-spacing: 4px;
   indent {
-    -gtk-icon-size: 8px;
+    -sit-icon-size: 8px;
   }
 }
 
@@ -3513,12 +3513,12 @@ columnview.complex {
 expander {
   min-width: 16px;
   min-height: 16px;
-  -gtk-icon-source: -gtk-icontheme('pan-end-symbolic');
-  &:dir(rtl) { -gtk-icon-source: -gtk-icontheme('pan-end-symbolic-rtl'); }
+  -sit-icon-source: -sit-icontheme('pan-end-symbolic');
+  &:dir(rtl) { -sit-icon-source: -sit-icontheme('pan-end-symbolic-rtl'); }
 
   &:disabled { color: $insensitive_fg_color; }
 
-  &:checked { -gtk-icon-source: -gtk-icontheme('pan-down-symbolic'); }
+  &:checked { -sit-icon-source: -sit-icontheme('pan-down-symbolic'); }
 }
 
 expander-widget {
@@ -3598,12 +3598,12 @@ calendar {
       }
 
       &:checked {
-        background-color: gtkalpha($selected_bg_color, 0.3);
+        background-color: sitalpha($selected_bg_color, 0.3);
       }
     }
 
     > label.day-number.other-month {
-      color: gtkalpha(currentColor, 0.3);
+      color: sitalpha(currentColor, 0.3);
     }
   }
 
@@ -3670,24 +3670,24 @@ filechooser {
     margin: 12px;
 
     &:hover {
-      background-color: gtkalpha(currentColor, .04);
+      background-color: sitalpha(currentColor, .04);
     }
 
     &:active {
-      background-color: gtkalpha(currentColor, .08);
+      background-color: sitalpha(currentColor, .08);
     }
 
     &:selected {
-      background-color: gtkalpha($selected_bg_color, .15);
+      background-color: sitalpha($selected_bg_color, .15);
       color: inherit;
     }
 
     &:selected:hover {
-      background-color: gtkalpha($selected_bg_color, .20);
+      background-color: sitalpha($selected_bg_color, .20);
     }
 
     &:selected:active {
-      background-color: gtkalpha($selected_bg_color, .25);
+      background-color: sitalpha($selected_bg_color, .25);
     }
 
     & filethumbnail image {
@@ -3886,12 +3886,12 @@ placessidebar {
 placesview {
   .server-list-button > image {
     transition: 200ms $ease-out-quad;
-    -gtk-icon-transform: rotate(0turn);
+    -sit-icon-transform: rotate(0turn);
   }
 
   .server-list-button:checked > image {
     transition: 200ms $ease-out-quad;
-    -gtk-icon-transform: rotate(-0.5turn);
+    -sit-icon-transform: rotate(-0.5turn);
   }
 
   row.activatable:hover {  }
@@ -3909,7 +3909,7 @@ paned {
   > separator {
     min-width: 1px;
     min-height: 1px;
-    -gtk-icon-source: none; // defeats the ugly default handle decoration
+    -sit-icon-source: none; // defeats the ugly default handle decoration
     border-style: none; // just to be sure
     background-color: transparent;
     // workaround, using background instead of a border since the border will get rendered twice (?)
@@ -4157,7 +4157,7 @@ colorchooser .popover.osd { border-radius: 5px; }
 .content-view {
   background-color: darken($bg_color,7%);
 
-  &:hover { -gtk-icon-filter: brightness(1.2); }
+  &:hover { -sit-icon-filter: brightness(1.2); }
 
   .tile {
     margin: 2px;
@@ -4309,19 +4309,19 @@ cursor-handle {
                   (':active','-active') { //no need for insensitive and backdrop
     &.top#{$s}:dir(ltr), &.bottom#{$s}:dir(rtl) {
       $_url: '#{$assets}/#{$asset_prefix}text-select-start#{$as}#{$asset_suffix}';
-      -gtk-icon-source: -gtk-scaled(url('#{$_url}.png'),
+      -sit-icon-source: -sit-scaled(url('#{$_url}.png'),
                                     url('#{$_url}@2.png'));
     }
 
     &.bottom#{$s}:dir(ltr), &.top#{$s}:dir(rtl) {
       $_url: '#{$assets}/#{$asset_prefix}text-select-end#{$as}#{$asset_suffix}';
-      -gtk-icon-source: -gtk-scaled(url('#{$_url}.png'),
+      -sit-icon-source: -sit-scaled(url('#{$_url}.png'),
                                     url('#{$_url}@2.png'));
     }
 
     &.insertion-cursor#{$s}:dir(ltr), &.insertion-cursor#{$s}:dir(rtl) {
       $_url: '#{$assets}/#{$asset_prefix}slider-horz-scale-has-marks-above#{$as}#{$asset_suffix}';
-      -gtk-icon-source: -gtk-scaled(url('#{$_url}.png'),
+      -sit-icon-source: -sit-scaled(url('#{$_url}.png'),
                                     url('#{$_url}@2.png'));
     }
   }
@@ -4386,7 +4386,7 @@ stackswitcher.circular {
  *************/
 /* Outline for low res icons */
 .lowres-icon {
-    -gtk-icon-shadow: 0 -1px rgba(0,0,0,0.05),
+    -sit-icon-shadow: 0 -1px rgba(0,0,0,0.05),
       1px 0 rgba(0,0,0,0.1),
       0 1px rgba(0,0,0,0.3),
       -1px 0 rgba(0,0,0,0.1);
@@ -4394,7 +4394,7 @@ stackswitcher.circular {
 
 /* Drapshadow for large icons */
 .icon-dropshadow {
-  -gtk-icon-shadow: 0 1px 12px rgba(0,0,0,0.05),
+  -sit-icon-shadow: 0 1px 12px rgba(0,0,0,0.05),
       0 -1px rgba(0,0,0,0.05),
       1px 0 rgba(0,0,0,0.1),
       0 1px rgba(0,0,0,0.3),
@@ -4488,19 +4488,19 @@ menubutton {
     min-height: 16px;
     min-width: 16px;
     &.none {
-      -gtk-icon-source: -gtk-icontheme('open-menu-symbolic');
+      -sit-icon-source: -sit-icontheme('open-menu-symbolic');
     }
     &.down {
-      -gtk-icon-source: -gtk-icontheme('pan-down-symbolic');
+      -sit-icon-source: -sit-icontheme('pan-down-symbolic');
     }
     &.up {
-      -gtk-icon-source: -gtk-icontheme('pan-up-symbolic');
+      -sit-icon-source: -sit-icontheme('pan-up-symbolic');
     }
     &.left {
-      -gtk-icon-source: -gtk-icontheme('pan-start-symbolic');
+      -sit-icon-source: -sit-icontheme('pan-start-symbolic');
     }
     &.right {
-      -gtk-icon-source: -gtk-icontheme('pan-end-symbolic');
+      -sit-icon-source: -sit-icontheme('pan-end-symbolic');
     }
   }
 }

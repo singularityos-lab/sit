@@ -348,7 +348,6 @@ sit_app_chooser_widget_real_add_items (SitAppChooserWidget *self)
         }
     }
 
-#ifndef G_OS_WIN32
   if ((self->content_type && self->show_recommended) || self->show_all)
     {
       if (self->content_type)
@@ -375,7 +374,6 @@ sit_app_chooser_widget_real_add_items (SitAppChooserWidget *self)
       exclude_apps = g_list_concat (exclude_apps,
                                     g_list_copy (fallback_apps));
     }
-#endif
 
   if (self->show_other || self->show_all)
     {
@@ -714,7 +712,7 @@ sit_app_chooser_widget_class_init (SitAppChooserWidgetClass *klass)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitappchooserwidget.ui");
+					       "/org/sinty/sit/ui/sitappchooserwidget.ui");
   sit_widget_class_bind_template_child (widget_class, SitAppChooserWidget, program_list);
   sit_widget_class_bind_template_child (widget_class, SitAppChooserWidget, no_apps_label);
   sit_widget_class_bind_template_child (widget_class, SitAppChooserWidget, no_apps);
@@ -953,7 +951,7 @@ sit_app_chooser_widget_iface_init (SitAppChooserIface *iface)
  *
  * Returns: a newly created `SitAppChooserWidget`
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 SitWidget *
 sit_app_chooser_widget_new (const char *content_type)
@@ -971,7 +969,7 @@ sit_app_chooser_widget_new (const char *content_type)
  * Sets whether the app chooser should show the default handler
  * for the content type in a separate section.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_show_default (SitAppChooserWidget *self,
@@ -998,7 +996,7 @@ sit_app_chooser_widget_set_show_default (SitAppChooserWidget *self,
  *
  * Returns: the value of [property@Sit.AppChooserWidget:show-default]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_widget_get_show_default (SitAppChooserWidget *self)
@@ -1016,7 +1014,7 @@ sit_app_chooser_widget_get_show_default (SitAppChooserWidget *self)
  * Sets whether the app chooser should show recommended applications
  * for the content type in a separate section.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_show_recommended (SitAppChooserWidget *self,
@@ -1043,7 +1041,7 @@ sit_app_chooser_widget_set_show_recommended (SitAppChooserWidget *self,
  *
  * Returns: the value of [property@Sit.AppChooserWidget:show-recommended]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_widget_get_show_recommended (SitAppChooserWidget *self)
@@ -1061,7 +1059,7 @@ sit_app_chooser_widget_get_show_recommended (SitAppChooserWidget *self)
  * Sets whether the app chooser should show related applications
  * for the content type in a separate section.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_show_fallback (SitAppChooserWidget *self,
@@ -1088,7 +1086,7 @@ sit_app_chooser_widget_set_show_fallback (SitAppChooserWidget *self,
  *
  * Returns: the value of [property@Sit.AppChooserWidget:show-fallback]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_widget_get_show_fallback (SitAppChooserWidget *self)
@@ -1106,7 +1104,7 @@ sit_app_chooser_widget_get_show_fallback (SitAppChooserWidget *self)
  * Sets whether the app chooser should show applications
  * which are unrelated to the content type.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_show_other (SitAppChooserWidget *self,
@@ -1133,7 +1131,7 @@ sit_app_chooser_widget_set_show_other (SitAppChooserWidget *self,
  *
  * Returns: the value of [property@Sit.AppChooserWidget:show-other]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_widget_get_show_other (SitAppChooserWidget *self)
@@ -1151,7 +1149,7 @@ sit_app_chooser_widget_get_show_other (SitAppChooserWidget *self)
  * Sets whether the app chooser should show all applications
  * in a flat list.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_show_all (SitAppChooserWidget *self,
@@ -1178,7 +1176,7 @@ sit_app_chooser_widget_set_show_all (SitAppChooserWidget *self,
  *
  * Returns: the value of [property@Sit.AppChooserWidget:show-all]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 gboolean
 sit_app_chooser_widget_get_show_all (SitAppChooserWidget *self)
@@ -1196,7 +1194,7 @@ sit_app_chooser_widget_get_show_all (SitAppChooserWidget *self)
  * Sets the text that is shown if there are not applications
  * that can handle the content type.
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 void
 sit_app_chooser_widget_set_default_text (SitAppChooserWidget *self,
@@ -1224,7 +1222,7 @@ sit_app_chooser_widget_set_default_text (SitAppChooserWidget *self,
  *
  * Returns: (nullable): the value of [property@Sit.AppChooserWidget:default-text]
  *
- * Deprecated: 4.10: This widget will be removed in GTK 5
+ * Deprecated: 4.10: This widget will be removed in SIT 5
  */
 const char *
 sit_app_chooser_widget_get_default_text (SitAppChooserWidget *self)

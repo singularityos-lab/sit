@@ -202,7 +202,7 @@ test_app_new (void)
   g_set_application_name ("Test List 4");
 
   test_app = g_object_new (test_app_get_type (),
-                           "application-id", "org.gtk.testlist4",
+                           "application-id", "org.sinty.sit.testlist4",
                            "flags", G_APPLICATION_DEFAULT_FLAGS,
                            NULL);
 

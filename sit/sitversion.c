@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 #include "config.h"
@@ -29,16 +29,16 @@
 /**
  * sit_get_major_version:
  *
- * Returns the major version number of the GTK library.
+ * Returns the major version number of the SIT library.
  *
- * For example, in GTK version 3.1.5 this is 3.
+ * For example, in SIT version 3.1.5 this is 3.
  *
- * This function is in the library, so it represents the GTK library
+ * This function is in the library, so it represents the SIT library
  * your code is running against. Contrast with the %SIT_MAJOR_VERSION
- * macro, which represents the major version of the GTK headers you
+ * macro, which represents the major version of the SIT headers you
  * have included when compiling your code.
  *
- * Returns: the major version number of the GTK library
+ * Returns: the major version number of the SIT library
  */
 guint
 sit_get_major_version (void)
@@ -49,16 +49,16 @@ sit_get_major_version (void)
 /**
  * sit_get_minor_version:
  *
- * Returns the minor version number of the GTK library.
+ * Returns the minor version number of the SIT library.
  *
- * For example, in GTK version 3.1.5 this is 1.
+ * For example, in SIT version 3.1.5 this is 1.
  *
- * This function is in the library, so it represents the GTK library
+ * This function is in the library, so it represents the SIT library
  * your code is are running against. Contrast with the
  * %SIT_MINOR_VERSION macro, which represents the minor version of the
- * GTK headers you have included when compiling your code.
+ * SIT headers you have included when compiling your code.
  *
- * Returns: the minor version number of the GTK library
+ * Returns: the minor version number of the SIT library
  */
 guint
 sit_get_minor_version (void)
@@ -69,16 +69,16 @@ sit_get_minor_version (void)
 /**
  * sit_get_micro_version:
  *
- * Returns the micro version number of the GTK library.
+ * Returns the micro version number of the SIT library.
  *
- * For example, in GTK version 3.1.5 this is 5.
+ * For example, in SIT version 3.1.5 this is 5.
  *
- * This function is in the library, so it represents the GTK library
+ * This function is in the library, so it represents the SIT library
  * your code is are running against. Contrast with the
  * %SIT_MICRO_VERSION macro, which represents the micro version of the
- * GTK headers you have included when compiling your code.
+ * SIT headers you have included when compiling your code.
  *
- * Returns: the micro version number of the GTK library
+ * Returns: the micro version number of the SIT library
  */
 guint
 sit_get_micro_version (void)
@@ -93,7 +93,7 @@ sit_get_micro_version (void)
  *
  * If `libtool` means nothing to you, don't worry about it.
  *
- * Returns: the binary age of the GTK library
+ * Returns: the binary age of the SIT library
  */
 guint
 sit_get_binary_age (void)
@@ -108,7 +108,7 @@ sit_get_binary_age (void)
  *
  * If `libtool` means nothing to you, don't worry about it.
  *
- * Returns: the interface age of the GTK library
+ * Returns: the interface age of the SIT library
  */
 guint
 sit_get_interface_age (void)
@@ -122,13 +122,13 @@ sit_get_interface_age (void)
  * @required_minor: the required minor version
  * @required_micro: the required micro version
  *
- * Checks that the GTK library in use is compatible with the
+ * Checks that the SIT library in use is compatible with the
  * given version.
  *
  * Generally you would pass in the constants %SIT_MAJOR_VERSION,
  * %SIT_MINOR_VERSION, %SIT_MICRO_VERSION as the three arguments
  * to this function; that produces a check that the library in
- * use is compatible with the version of GTK the application or
+ * use is compatible with the version of SIT the application or
  * module was compiled against.
  *
  * Compatibility is defined by two things: first the version
@@ -138,17 +138,17 @@ sit_get_interface_age (void)
  * version @required_major.required_minor.@required_micro
  * (same major version.)
  *
- * This function is primarily for GTK modules; the module
+ * This function is primarily for SIT modules; the module
  * can call this function to check that it wasn’t loaded
- * into an incompatible version of GTK. However, such a
+ * into an incompatible version of SIT. However, such a
  * check isn’t completely reliable, since the module may be
- * linked against an old version of GTK and calling the
+ * linked against an old version of SIT and calling the
  * old version of sit_check_version(), but still get loaded
- * into an application using a newer version of GTK.
+ * into an application using a newer version of SIT.
  *
- * Returns: (nullable): %NULL if the GTK library is compatible with the
+ * Returns: (nullable): %NULL if the SIT library is compatible with the
  *   given version, or a string describing the version mismatch.
- *   The returned string is owned by GTK and should not be modified
+ *   The returned string is owned by SIT and should not be modified
  *   or freed.
  */
 const char *
@@ -160,12 +160,12 @@ sit_check_version (guint required_major,
   int required_effective_micro = 100 * required_minor + required_micro;
 
   if (required_major > SIT_MAJOR_VERSION)
-    return "GTK version too old (major mismatch)";
+    return "SIT version too old (major mismatch)";
   if (required_major < SIT_MAJOR_VERSION)
-    return "GTK version too new (major mismatch)";
+    return "SIT version too new (major mismatch)";
   if (required_effective_micro < sit_effective_micro - SIT_BINARY_AGE)
-    return "GTK version too new (micro mismatch)";
+    return "SIT version too new (micro mismatch)";
   if (required_effective_micro > sit_effective_micro)
-    return "GTK version too old (micro mismatch)";
+    return "SIT version too old (micro mismatch)";
   return NULL;
 }

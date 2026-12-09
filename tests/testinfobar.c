@@ -101,7 +101,7 @@ main (int   argc,
   SitApplication *application;
   int result;
 
-  application = sit_application_new ("org.gtk.test.infobar",
+  application = sit_application_new ("org.sinty.sit.test.infobar",
                                      G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (application, "activate", G_CALLBACK (on_activate), NULL);
 

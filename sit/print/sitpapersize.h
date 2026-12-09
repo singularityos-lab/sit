@@ -23,7 +23,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 
 
@@ -83,89 +83,89 @@ typedef struct _SitPaperSize SitPaperSize;
  */
 #define SIT_PAPER_NAME_LEGAL "na_legal"
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_paper_size_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new          (const char   *name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new_from_ppd (const char   *ppd_name,
 					   const char   *ppd_display_name,
 					   double        width,
 					   double        height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new_from_ipp (const char   *ipp_name,
 					   double        width,
 					   double        height);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new_custom   (const char   *name,
 					   const char   *display_name,
 					   double        width,
 					   double        height,
 					   SitUnit       unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_copy         (SitPaperSize *other);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_paper_size_free         (SitPaperSize *size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean      sit_paper_size_is_equal     (SitPaperSize *size1,
 					   SitPaperSize *size2);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GList        *sit_paper_size_get_paper_sizes (gboolean include_custom);
 
 /* The width is always the shortest side, measure in mm */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_paper_size_get_name         (SitPaperSize *size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_paper_size_get_display_name (SitPaperSize *size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_paper_size_get_ppd_name     (SitPaperSize *size);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double   sit_paper_size_get_width        (SitPaperSize *size, SitUnit unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double   sit_paper_size_get_height       (SitPaperSize *size, SitUnit unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_paper_size_is_custom        (SitPaperSize *size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_paper_size_is_ipp           (SitPaperSize *size);
 
 /* Only for custom sizes: */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void    sit_paper_size_set_size                  (SitPaperSize *size, 
                                                   double        width, 
                                                   double        height, 
                                                   SitUnit       unit);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double sit_paper_size_get_default_top_margin     (SitPaperSize *size,
 						  SitUnit       unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double sit_paper_size_get_default_bottom_margin  (SitPaperSize *size,
 						  SitUnit       unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double sit_paper_size_get_default_left_margin    (SitPaperSize *size,
 						  SitUnit       unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double sit_paper_size_get_default_right_margin   (SitPaperSize *size,
 						  SitUnit       unit);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_paper_size_get_default (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new_from_key_file (GKeyFile    *key_file,
 					        const char *group_name,
 					        GError     **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void     sit_paper_size_to_key_file            (SitPaperSize *size,
 					        GKeyFile     *key_file,
 					        const char   *group_name);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPaperSize *sit_paper_size_new_from_gvariant (GVariant     *variant);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GVariant     *sit_paper_size_to_gvariant       (SitPaperSize *paper_size);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitPaperSize, sit_paper_size_free)

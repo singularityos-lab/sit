@@ -29,20 +29,20 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_BOOL_FILTER             (sit_bool_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitBoolFilter, sit_bool_filter, SIT, BOOL_FILTER, SitFilter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBoolFilter *         sit_bool_filter_new                     (SitExpression          *expression);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitExpression *         sit_bool_filter_get_expression          (SitBoolFilter          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_bool_filter_set_expression          (SitBoolFilter          *self,
                                                                  SitExpression          *expression);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_bool_filter_get_invert              (SitBoolFilter          *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_bool_filter_set_invert              (SitBoolFilter          *self,
                                                                  gboolean                invert);
 

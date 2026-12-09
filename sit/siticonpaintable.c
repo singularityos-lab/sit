@@ -23,12 +23,12 @@
 #include "siticonpaintableprivate.h"
 
 #include "siticonthemeprivate.h"
-#include "sitsnapshotprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "sit/render/sitrendersnapshotprivate.h"
+#include "sit/render/sitsymbolicpaintable.h"
 #include "sitversion.h"
-#include "gdktextureutilsprivate.h"
-#include "gdk/gdktextureprivate.h"
-#include "gdk/gdkprofilerprivate.h"
+#include "sittextureutilsprivate.h"
+#include "sit/display/sittextureprivate.h"
+#include "sit/display/sitprofilerprivate.h"
 
 #ifdef HAVE_IRIDE
 #include <libiride.h>
@@ -41,7 +41,7 @@
  * Contains information found when looking up an icon in `SitIconTheme`
  * or loading it from a file.
  *
- * `SitIconPaintable` implements `GdkPaintable` and `SitSymbolicPaintable`.
+ * `SitIconPaintable` implements `SitPaintable` and `SitSymbolicPaintable`.
  */
 
 /* {{{ Utilities */
@@ -102,7 +102,7 @@ new_resource_file (const char *filename)
 /* {{{ Icon loading */
 
 #ifdef HAVE_IRIDE
-static GdkTexture *
+static SitTexture *
 load_iride_sibling (const char *svg_filename,
                     gboolean    is_resource,
                     int         pixel_size,
@@ -111,7 +111,7 @@ load_iride_sibling (const char *svg_filename,
 {
   GString *path;
   GBytes *data = NULL;
-  GdkTexture *texture = NULL;
+  SitTexture *texture = NULL;
   const guint8 *png;
   gsize png_len;
   guint32 size;
@@ -147,7 +147,7 @@ load_iride_sibling (const char *svg_filename,
         {
           GBytes *bytes = g_bytes_new (png, png_len);
 
-          texture = gdk_texture_new_from_bytes (bytes, NULL);
+          texture = sit_texture_new_from_bytes (bytes, NULL);
           g_bytes_unref (bytes);
         }
       else
@@ -165,7 +165,7 @@ load_iride_sibling (const char *svg_filename,
             {
               GBytes *bytes = g_bytes_new_take (g_realloc (pixels, stride * size), stride * size);
 
-              texture = gdk_memory_texture_new (size, size, GDK_MEMORY_B8G8R8A8_PREMULTIPLIED, bytes, stride);
+              texture = sit_memory_texture_new (size, size, SIT_MEMORY_B8G8R8A8_PREMULTIPLIED, bytes, stride);
               g_bytes_unref (bytes);
             }
           else
@@ -217,12 +217,12 @@ raster_cache_path (const char *filename,
   return path;
 }
 
-static GdkTexture *
+static SitTexture *
 raster_cache_load (const char *path)
 {
   GMappedFile *file;
   GBytes *bytes;
-  GdkTexture *texture;
+  SitTexture *texture;
 
   file = g_mapped_file_new (path, FALSE, NULL);
   if (!file)
@@ -230,7 +230,7 @@ raster_cache_load (const char *path)
 
   bytes = g_mapped_file_get_bytes (file);
   g_mapped_file_unref (file);
-  texture = gdk_texture_new_from_bytes (bytes, NULL);
+  texture = sit_texture_new_from_bytes (bytes, NULL);
   g_bytes_unref (bytes);
 
   return texture;
@@ -289,7 +289,7 @@ raster_cache_trim (const char *dir)
 
 static void
 raster_cache_store (const char *path,
-                    GdkTexture *texture)
+                    SitTexture *texture)
 {
   GBytes *png;
   char *dir;
@@ -297,7 +297,7 @@ raster_cache_store (const char *path,
   dir = g_path_get_dirname (path);
   if (g_mkdir_with_parents (dir, 0700) == 0)
     {
-      png = gdk_texture_save_to_png_bytes (texture);
+      png = sit_texture_save_to_png_bytes (texture);
       if (g_file_set_contents_full (path,
                                     g_bytes_get_data (png, NULL),
                                     g_bytes_get_size (png),
@@ -320,7 +320,7 @@ icon_ensure_node__locked (SitIconPaintable *icon,
   gint64 before;
   int pixel_size;
   GError *load_error = NULL;
-  GdkTexture *texture = NULL;
+  SitTexture *texture = NULL;
   gboolean only_fg = FALSE;
   gboolean single_path = FALSE;
   gboolean has_strokes = FALSE;
@@ -330,7 +330,7 @@ icon_ensure_node__locked (SitIconPaintable *icon,
   if (icon->node)
     return;
 
-  before = GDK_PROFILER_CURRENT_TIME;
+  before = SIT_PROFILER_CURRENT_TIME;
 
   /* This is the natural pixel size for the requested icon size + scale in this directory.
    * We precalculate this so we can use it as a rasterization size for svgs.
@@ -347,14 +347,14 @@ icon_ensure_node__locked (SitIconPaintable *icon,
           if (icon->is_symbolic)
             {
               if (icon->allow_node)
-                icon->node = gsk_render_node_new_from_resource_symbolic (icon->filename,
+                icon->node = sit_render_node_new_from_resource_symbolic (icon->filename,
                                                                          &only_fg,
                                                                          &single_path,
                                                                          &has_strokes,
                                                                          &icon->width,
                                                                          &icon->height);
               if (!icon->node)
-                texture = gdk_texture_new_from_resource_symbolic (icon->filename,
+                texture = sit_texture_new_from_resource_symbolic (icon->filename,
                                                                   pixel_size, pixel_size,
                                                                   &only_fg,
                                                                   &load_error);
@@ -366,14 +366,14 @@ icon_ensure_node__locked (SitIconPaintable *icon,
 #endif
 
               if (!texture)
-                texture = gdk_texture_new_from_resource_at_scale (icon->filename,
+                texture = sit_texture_new_from_resource_at_scale (icon->filename,
                                                                   pixel_size, pixel_size,
                                                                   &only_fg,
                                                                   &load_error);
             }
         }
       else
-        texture = gdk_texture_new_from_resource_with_fg (icon->filename, &only_fg);
+        texture = sit_texture_new_from_resource_with_fg (icon->filename, &only_fg);
     }
   else if (icon->filename)
     {
@@ -382,14 +382,14 @@ icon_ensure_node__locked (SitIconPaintable *icon,
           if (icon->is_symbolic)
             {
               if (icon->allow_node)
-                icon->node = gsk_render_node_new_from_filename_symbolic (icon->filename,
+                icon->node = sit_render_node_new_from_filename_symbolic (icon->filename,
                                                                          &only_fg,
                                                                          &single_path,
                                                                          &has_strokes,
                                                                          &icon->width,
                                                                          &icon->height);
               if (!icon->node)
-                texture = gdk_texture_new_from_filename_symbolic (icon->filename,
+                texture = sit_texture_new_from_filename_symbolic (icon->filename,
                                                                   pixel_size, pixel_size,
                                                                   &only_fg,
                                                                   &load_error);
@@ -418,7 +418,7 @@ icon_ensure_node__locked (SitIconPaintable *icon,
 
               if (stream)
                 {
-                  texture = gdk_texture_new_from_stream_at_scale_full (stream,
+                  texture = sit_texture_new_from_stream_at_scale_full (stream,
                                                                        pixel_size, pixel_size,
                                                                        &only_fg,
                                                                        &vector,
@@ -435,7 +435,7 @@ icon_ensure_node__locked (SitIconPaintable *icon,
         }
       else
         {
-          texture = gdk_texture_new_from_filename_with_fg (icon->filename, &only_fg, &load_error);
+          texture = sit_texture_new_from_filename_with_fg (icon->filename, &only_fg, &load_error);
         }
     }
   else
@@ -451,13 +451,13 @@ icon_ensure_node__locked (SitIconPaintable *icon,
            * to the desired size
            */
           if (icon->is_svg)
-            texture = gdk_texture_new_from_stream_at_scale (stream,
+            texture = sit_texture_new_from_stream_at_scale (stream,
                                                             pixel_size, pixel_size,
                                                             &only_fg,
                                                             NULL,
                                                             &load_error);
           else
-            texture = gdk_texture_new_from_stream_with_fg (stream, &only_fg, NULL, &load_error);
+            texture = sit_texture_new_from_stream_with_fg (stream, &only_fg, NULL, &load_error);
 
           g_object_unref (stream);
         }
@@ -477,36 +477,36 @@ icon_ensure_node__locked (SitIconPaintable *icon,
         {
           g_warning ("Failed to load icon %s: %s", icon->filename, load_error ? load_error->message : "");
           g_clear_error (&load_error);
-          texture = gdk_texture_new_from_resource (IMAGE_MISSING_RESOURCE_PATH);
+          texture = sit_texture_new_from_resource (IMAGE_MISSING_RESOURCE_PATH);
           g_set_str (&icon->icon_name, "image-missing");
           icon->is_symbolic = FALSE;
           icon->only_fg = FALSE;
         }
 
-      icon->width = gdk_texture_get_width (texture);
-      icon->height = gdk_texture_get_height (texture);
-      icon->node = gsk_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
+      icon->width = sit_texture_get_width (texture);
+      icon->height = sit_texture_get_height (texture);
+      icon->node = sit_texture_node_new (texture, &GRAPHENE_RECT_INIT (0, 0,
                                                                        icon->width,
                                                                        icon->height));
       g_object_unref (texture);
     }
 
-  if (GDK_PROFILER_IS_RUNNING)
+  if (SIT_PROFILER_IS_RUNNING)
     {
-      gint64 end = GDK_PROFILER_CURRENT_TIME;
+      gint64 end = SIT_PROFILER_CURRENT_TIME;
       /* Don't report quick (< 0.5 msec) parses */
       if (end - before > 500000 || !in_thread)
         {
-          gdk_profiler_add_markf (before, (end - before), in_thread ?  "Icon load (thread)" : "Icon load" ,
+          sit_profiler_add_markf (before, (end - before), in_thread ?  "Icon load (thread)" : "Icon load" ,
                                   "%s size %d@%d", icon->filename, icon->desired_size, icon->desired_scale);
         }
     }
 }
 
-static GskRenderNode *
+static SitRenderNode *
 sit_icon_paintable_ensure_node (SitIconPaintable *self)
 {
-  GskRenderNode *node = NULL;
+  SitRenderNode *node = NULL;
 
   g_mutex_lock (&self->texture_lock);
 
@@ -527,19 +527,19 @@ sit_icon_paintable_ensure_node (SitIconPaintable *self)
 static void
 init_color_matrix (graphene_matrix_t *color_matrix,
                    graphene_vec4_t   *color_offset,
-                   const GdkRGBA     *foreground_color,
-                   const GdkRGBA     *success_color,
-                   const GdkRGBA     *warning_color,
-                   const GdkRGBA     *error_color)
+                   const SitRGBA     *foreground_color,
+                   const SitRGBA     *success_color,
+                   const SitRGBA     *warning_color,
+                   const SitRGBA     *error_color)
 {
-  const GdkRGBA fg_default = { 0.7450980392156863, 0.7450980392156863, 0.7450980392156863, 1.0};
-  const GdkRGBA success_default = { 0.3046921492332342,0.6015716792553597, 0.023437857633325704, 1.0};
-  const GdkRGBA warning_default = {0.9570458533607996, 0.47266346227206835, 0.2421911955443656, 1.0 };
-  const GdkRGBA error_default = { 0.796887159533074, 0 ,0, 1.0 };
-  const GdkRGBA *fg = foreground_color ? foreground_color : &fg_default;
-  const GdkRGBA *sc = success_color ? success_color : &success_default;
-  const GdkRGBA *wc = warning_color ? warning_color : &warning_default;
-  const GdkRGBA *ec = error_color ? error_color : &error_default;
+  const SitRGBA fg_default = { 0.7450980392156863, 0.7450980392156863, 0.7450980392156863, 1.0};
+  const SitRGBA success_default = { 0.3046921492332342,0.6015716792553597, 0.023437857633325704, 1.0};
+  const SitRGBA warning_default = {0.9570458533607996, 0.47266346227206835, 0.2421911955443656, 1.0 };
+  const SitRGBA error_default = { 0.796887159533074, 0 ,0, 1.0 };
+  const SitRGBA *fg = foreground_color ? foreground_color : &fg_default;
+  const SitRGBA *sc = success_color ? success_color : &success_default;
+  const SitRGBA *wc = warning_color ? warning_color : &warning_default;
+  const SitRGBA *ec = error_color ? error_color : &error_default;
 
   graphene_matrix_init_from_float (color_matrix,
                                    (float[16]) {
@@ -559,12 +559,12 @@ sit_icon_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
                                          SitSnapshot          *snapshot,
                                          double                width,
                                          double                height,
-                                         const GdkRGBA        *colors,
+                                         const SitRGBA        *colors,
                                          gsize                 n_colors,
                                          double                weight)
 {
   SitIconPaintable *icon = SIT_ICON_PAINTABLE (paintable);
-  GskRenderNode *node, *recolored;
+  SitRenderNode *node, *recolored;
   double render_width;
   double render_height;
   graphene_rect_t icon_rect;
@@ -572,7 +572,7 @@ sit_icon_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
   gboolean colors_opaque;
 
   node = sit_icon_paintable_ensure_node (icon);
-  gsk_render_node_ref (node);
+  sit_render_node_ref (node);
 
   if (icon->width >= icon->height)
     {
@@ -593,37 +593,37 @@ sit_icon_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
                       render_height);
 
   if (icon->only_fg)
-    colors_opaque = gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]);
+    colors_opaque = sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]);
   else
-    colors_opaque = gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]) &&
-                    SIT_SYMBOLIC_COLOR_SUCCESS < n_colors && gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_SUCCESS]) &&
-                    SIT_SYMBOLIC_COLOR_WARNING < n_colors && gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_WARNING]) &&
-                    SIT_SYMBOLIC_COLOR_ERROR < n_colors && gdk_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_ERROR]);
+    colors_opaque = sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_FOREGROUND]) &&
+                    SIT_SYMBOLIC_COLOR_SUCCESS < n_colors && sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_SUCCESS]) &&
+                    SIT_SYMBOLIC_COLOR_WARNING < n_colors && sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_WARNING]) &&
+                    SIT_SYMBOLIC_COLOR_ERROR < n_colors && sit_rgba_is_opaque (&colors[SIT_SYMBOLIC_COLOR_ERROR]);
 
   if (icon->is_symbolic && icon->allow_recolor &&
       (icon->single_path || colors_opaque) &&
-      gsk_render_node_recolor (node, colors, n_colors, weight, &recolored))
+      sit_render_node_recolor (node, colors, n_colors, weight, &recolored))
     {
       g_debug ("snapshot symbolic icon as recolored node");
 
       sit_snapshot_append_node_scaled (snapshot, recolored, &icon_rect, &render_rect);
-      gsk_render_node_unref (recolored);
+      sit_render_node_unref (recolored);
     }
   else if (icon->is_symbolic && icon->only_fg && icon->allow_mask)
     {
       g_debug ("snapshot symbolic icon %s using mask",
-               gsk_render_node_get_node_type (node) == GSK_TEXTURE_NODE
+               sit_render_node_get_node_type (node) == SIT_TEXTURE_NODE
                ? "as texture" : "as node");
 
-      if (!icon->has_strokes || !gsk_render_node_restroke (node, weight, &recolored))
-        recolored = gsk_render_node_ref (node);
+      if (!icon->has_strokes || !sit_render_node_restroke (node, weight, &recolored))
+        recolored = sit_render_node_ref (node);
 
-      sit_snapshot_push_mask (snapshot, GSK_MASK_MODE_ALPHA);
+      sit_snapshot_push_mask (snapshot, SIT_MASK_MODE_ALPHA);
       sit_snapshot_append_node_scaled (snapshot, recolored, &icon_rect, &render_rect);
       sit_snapshot_pop (snapshot);
       sit_snapshot_append_color (snapshot, &colors[0], &render_rect);
       sit_snapshot_pop (snapshot);
-      gsk_render_node_unref (recolored);
+      sit_render_node_unref (recolored);
     }
   else if (icon->is_symbolic)
     {
@@ -631,11 +631,11 @@ sit_icon_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
       graphene_vec4_t offset;
 
       g_debug ("snapshot symbolic icon %s using color-matrix",
-               gsk_render_node_get_node_type (node) == GSK_TEXTURE_NODE
+               sit_render_node_get_node_type (node) == SIT_TEXTURE_NODE
                ? "as texture" : "as node");
 
-      if (!icon->has_strokes || !gsk_render_node_restroke (node, weight, &recolored))
-        recolored = gsk_render_node_ref (node);
+      if (!icon->has_strokes || !sit_render_node_restroke (node, weight, &recolored))
+        recolored = sit_render_node_ref (node);
 
       init_color_matrix (&matrix, &offset,
                          &colors[SIT_SYMBOLIC_COLOR_FOREGROUND],
@@ -646,14 +646,14 @@ sit_icon_paintable_snapshot_with_weight (SitSymbolicPaintable *paintable,
       sit_snapshot_push_color_matrix (snapshot, &matrix, &offset);
       sit_snapshot_append_node_scaled (snapshot, recolored, &icon_rect, &render_rect);
       sit_snapshot_pop (snapshot);
-      gsk_render_node_unref (recolored);
+      sit_render_node_unref (recolored);
     }
   else
     {
       sit_snapshot_append_node_scaled (snapshot, node, &icon_rect, &render_rect);
     }
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 static void
@@ -661,7 +661,7 @@ sit_icon_paintable_snapshot_symbolic (SitSymbolicPaintable *paintable,
                                       SitSnapshot          *snapshot,
                                       double                width,
                                       double                height,
-                                      const GdkRGBA        *colors,
+                                      const SitRGBA        *colors,
                                       gsize                 n_colors)
 {
   sit_icon_paintable_snapshot_with_weight (paintable, snapshot,
@@ -678,10 +678,10 @@ icon_symbolic_paintable_init (SitSymbolicPaintableInterface *iface)
 }
 
 /* }}} */
-/* {{{ GdkPaintable implementation */
+/* {{{ SitPaintable implementation */
 
 static void
-icon_paintable_snapshot (GdkPaintable *paintable,
+icon_paintable_snapshot (SitPaintable *paintable,
                          SitSnapshot  *snapshot,
                          double        width,
                          double        height)
@@ -689,14 +689,14 @@ icon_paintable_snapshot (GdkPaintable *paintable,
   sit_symbolic_paintable_snapshot_symbolic (SIT_SYMBOLIC_PAINTABLE (paintable), snapshot, width, height, NULL, 0);
 }
 
-static GdkPaintableFlags
-icon_paintable_get_flags (GdkPaintable *paintable)
+static SitPaintableFlags
+icon_paintable_get_flags (SitPaintable *paintable)
 {
-  return GDK_PAINTABLE_STATIC_SIZE | GDK_PAINTABLE_STATIC_CONTENTS;
+  return SIT_PAINTABLE_STATIC_SIZE | SIT_PAINTABLE_STATIC_CONTENTS;
 }
 
 static int
-icon_paintable_get_intrinsic_width (GdkPaintable *paintable)
+icon_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitIconPaintable *icon = SIT_ICON_PAINTABLE (paintable);
 
@@ -704,7 +704,7 @@ icon_paintable_get_intrinsic_width (GdkPaintable *paintable)
 }
 
 static int
-icon_paintable_get_intrinsic_height (GdkPaintable *paintable)
+icon_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitIconPaintable *icon = SIT_ICON_PAINTABLE (paintable);
 
@@ -712,7 +712,7 @@ icon_paintable_get_intrinsic_height (GdkPaintable *paintable)
 }
 
 static void
-icon_paintable_init (GdkPaintableInterface *iface)
+icon_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = icon_paintable_snapshot;
   iface->get_flags = icon_paintable_get_flags;
@@ -739,7 +739,7 @@ enum
 };
 
 G_DEFINE_TYPE_WITH_CODE (SitIconPaintable, sit_icon_paintable, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 icon_paintable_init)
                          G_IMPLEMENT_INTERFACE (SIT_TYPE_SYMBOLIC_PAINTABLE,
                                                 icon_symbolic_paintable_init))
@@ -777,7 +777,7 @@ sit_icon_paintable_finalize (GObject *object)
   g_free (icon->icon_name);
 
   g_clear_object (&icon->loadable);
-  g_clear_pointer (&icon->node, gsk_render_node_unref);
+  g_clear_pointer (&icon->node, sit_render_node_unref);
 
   g_mutex_clear (&icon->texture_lock);
 
@@ -952,7 +952,7 @@ sit_icon_paintable_set_icon_name (SitIconPaintable *icon,
 }
 
 SitIconPaintable *
-sit_icon_paintable_new_for_texture (GdkTexture *texture,
+sit_icon_paintable_new_for_texture (SitTexture *texture,
                                     int         desired_size,
                                     int         desired_scale)
 {
@@ -961,9 +961,9 @@ sit_icon_paintable_new_for_texture (GdkTexture *texture,
   icon = g_object_new (SIT_TYPE_ICON_PAINTABLE, NULL);
   icon->desired_size = desired_size;
   icon->desired_scale = desired_scale;
-  icon->width = gdk_texture_get_width (texture);
-  icon->height = gdk_texture_get_height (texture);
-  icon->node = gsk_texture_node_new (texture,
+  icon->width = sit_texture_get_width (texture);
+  icon->height = sit_texture_get_height (texture);
+  icon->node = sit_texture_node_new (texture,
                                      &GRAPHENE_RECT_INIT (0, 0,
                                                           icon->width,
                                                           icon->height));
@@ -1016,7 +1016,7 @@ sit_icon_paintable_new_for_loadable (GLoadableIcon *loadable,
  *
  * Creates a `SitIconPaintable` for a file with a given size and scale.
  *
- * The icon can then be rendered by using it as a `GdkPaintable`.
+ * The icon can then be rendered by using it as a `SitPaintable`.
  *
  * Returns: (transfer full): a `SitIconPaintable` containing
  *   for the icon. Unref with g_object_unref()

@@ -29,7 +29,7 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SELECTION_MODEL       (sit_selection_model_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_INTERFACE (SitSelectionModel, sit_selection_model, SIT, SELECTION_MODEL, GListModel)
 
 /**
@@ -99,44 +99,44 @@ struct _SitSelectionModelInterface
                                                                  SitBitset              *mask);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_is_selected         (SitSelectionModel      *model,
                                                                  guint                   position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBitset *             sit_selection_model_get_selection       (SitSelectionModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBitset *             sit_selection_model_get_selection_in_range
                                                                 (SitSelectionModel      *model,
                                                                  guint                   position,
                                                                  guint                   n_items);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_select_item         (SitSelectionModel      *model,
                                                                  guint                   position,
                                                                  gboolean                unselect_rest);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_unselect_item       (SitSelectionModel      *model,
                                                                  guint                   position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_select_range        (SitSelectionModel      *model,
                                                                  guint                   position,
                                                                  guint                   n_items,
                                                                  gboolean                unselect_rest);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_unselect_range      (SitSelectionModel      *model,
                                                                  guint                   position,
                                                                  guint                   n_items);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_select_all          (SitSelectionModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_unselect_all        (SitSelectionModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_selection_model_set_selection       (SitSelectionModel      *model,
                                                                  SitBitset              *selected,
                                                                  SitBitset              *mask);
 
 /* for implementations only */
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_selection_model_selection_changed   (SitSelectionModel      *model,
                                                                  guint                   position,
                                                                  guint                   n_items);

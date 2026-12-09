@@ -1,0 +1,97 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+import std.text
+
+extern c fn nativeOpen(
+    path *const u8,
+    flags i32,
+    mode i32
+) i32 as g_open
+
+extern c fn nativeClose(fd i32, error *void) i32 as g_close
+
+extern c fn nativeFdListNew() *void as g_unix_fd_list_new
+
+extern c fn nativeFdListAppend(
+    list *void,
+    fd i32,
+    error **void
+) i32 as g_unix_fd_list_append
+
+extern c fn nativeCallWithFds(
+    connection *void,
+    name *const u8,
+    path *const u8,
+    iface *const u8,
+    method *const u8,
+    parameters *void,
+    replyType *void,
+    flags i32,
+    limit i32,
+    fds *void,
+    outFds *void,
+    cancellable *void,
+    error **void
+) *void as g_dbus_connection_call_with_unix_fd_list_sync
+
+// Calls a D-Bus method and sends a file, opened read only, as handle 0.
+//
+// SAFETY: the connection must be a live GDBusConnection and parameters a
+// GVariant tuple whose handle refers to index 0; a floating value is
+// consumed. The reply is owned by the caller.
+fn CallWithFileSync(
+    connection *void,
+    name String,
+    path String,
+    iface String,
+    method String,
+    parameters *void,
+    file String,
+    limit i32
+) Result<*void, String> {
+    const filePath = glib.NewCText(file)
+    const busName = glib.NewCText(name)
+    const objectPath = glib.NewCText(path)
+    const interfaceName = glib.NewCText(iface)
+    const methodName = glib.NewCText(method)
+    // SAFETY: texts outlive the call; fd and error are released once.
+    unsafe {
+        const fd = nativeOpen(filePath.Pointer(), 0, 0)
+        if fd < 0 return .Err("cannot open " + file)
+        const list = nativeFdListNew()
+        const error = pointerCast<**void>(glib.ZeroedMemory(8))
+        const index = nativeFdListAppend(list, fd, error)
+        discard nativeClose(fd, null<*void>())
+        if index < 0 {
+            const failure = glib.ErrorFrom(*error)
+            glib.FreeMemory(pointerCast<*void>(error))
+            gobject.Unref(list)
+            return .Err(text.Copy(failure.Message))
+        }
+        const reply = nativeCallWithFds(
+            connection,
+            busName.Pointer(),
+            objectPath.Pointer(),
+            interfaceName.Pointer(),
+            methodName.Pointer(),
+            parameters,
+            null<*void>(),
+            0,
+            limit,
+            list,
+            null<*void>(),
+            null<*void>(),
+            error
+        )
+        gobject.Unref(list)
+        if isNull(reply) {
+            const failure = glib.ErrorFrom(*error)
+            glib.FreeMemory(pointerCast<*void>(error))
+            return .Err(text.Copy(failure.Message))
+        }
+        glib.FreeMemory(pointerCast<*void>(error))
+        return .Ok(reply)
+    }
+}

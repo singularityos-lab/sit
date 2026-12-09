@@ -2,7 +2,7 @@
 
 #include "sitextras.h"
 #include "sitringprivate.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 #include <gio/gio.h>
 #include <errno.h>

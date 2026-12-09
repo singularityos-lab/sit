@@ -42,28 +42,28 @@ void            sit_inspector_recorder_set_highlight_sequences  (SitInspectorRec
                                                                  gboolean                highlight_sequences);
 
 void            sit_inspector_recorder_set_selected_sequence    (SitInspectorRecorder   *recorder,
-                                                                 GdkEventSequence       *sequence);
+                                                                 SitEventSequence       *sequence);
 
 void            sit_inspector_recorder_record_render            (SitInspectorRecorder   *recorder,
                                                                  SitWidget              *widget,
-                                                                 GskRenderer            *renderer,
-                                                                 GdkSurface             *surface,
+                                                                 SitRenderer            *renderer,
+                                                                 SitSurface             *surface,
                                                                  const cairo_region_t   *region,
-                                                                 GskRenderNode          *node);
+                                                                 SitRenderNode          *node);
 
 void            sit_inspector_recorder_record_event             (SitInspectorRecorder   *recorder,
                                                                  SitWidget              *widget,
-                                                                 GdkEvent               *event);
+                                                                 SitEvent               *event);
 void            sit_inspector_recorder_trace_event              (SitInspectorRecorder   *recorder,
-                                                                 GdkEvent               *event,
+                                                                 SitEvent               *event,
                                                                  SitPropagationPhase     phase,
                                                                  SitWidget              *widget,
                                                                  SitEventController     *controller,
                                                                  SitWidget              *target,
                                                                  gboolean                handled);
 void            sit_inspector_recorder_add_profile_node         (SitInspectorRecorder   *self,
-                                                                 GskRenderNode          *node,
-                                                                 GskRenderNode          *profile_node);
+                                                                 SitRenderNode          *node,
+                                                                 SitRenderNode          *profile_node);
 
 G_END_DECLS
 

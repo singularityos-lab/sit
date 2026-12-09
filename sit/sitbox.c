@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 /**
@@ -59,9 +59,9 @@
  *
  * # Accessibility
  *
- * Until GTK 4.10, `SitBox` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitBox` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Starting from GTK 4.12, `SitBox` uses the [enum@Sit.AccessibleRole.generic] role.
+ * Starting from SIT 4.12, `SitBox` uses the [enum@Sit.AccessibleRole.generic] role.
  */
 
 #include "config.h"

@@ -41,7 +41,7 @@ void               sit_text_handle_set_role (SitTextHandle     *handle,
 SitTextHandleRole  sit_text_handle_get_role (SitTextHandle     *handle);
 
 void               sit_text_handle_set_position (SitTextHandle      *handle,
-						 const GdkRectangle *rect);
+						 const SitRectangle *rect);
 
 gboolean           sit_text_handle_get_is_dragged (SitTextHandle *handle);
 

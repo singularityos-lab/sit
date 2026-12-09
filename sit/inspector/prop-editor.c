@@ -805,9 +805,9 @@ rgba_changed (GObject *object, GParamSpec *pspec, gpointer data)
 {
   SitColorChooser *cb = SIT_COLOR_CHOOSER (data);
   GValue val = G_VALUE_INIT;
-  GdkRGBA *color;
+  SitRGBA *color;
 
-  g_value_init (&val, GDK_TYPE_RGBA);
+  g_value_init (&val, SIT_TYPE_RGBA);
   get_property_value (object, pspec, &val);
 
   color = g_value_get_boxed (&val);
@@ -1248,7 +1248,7 @@ property_editor (GObject                *object,
                                  prop_edit, G_OBJECT (label));
     }
   else if (type == G_TYPE_PARAM_BOXED &&
-           G_PARAM_SPEC_VALUE_TYPE (spec) == GDK_TYPE_RGBA)
+           G_PARAM_SPEC_VALUE_TYPE (spec) == SIT_TYPE_RGBA)
     {
       prop_edit = sit_color_dialog_button_new (sit_color_dialog_new ());
 
@@ -1409,7 +1409,7 @@ attribute_mapping_changed (SitDropDown            *dropdown,
   SitCellArea *area;
 
   col = sit_drop_down_get_selected (dropdown) - 1;
-  layout = g_object_get_data (self->object, "gtk-inspector-cell-layout");
+  layout = g_object_get_data (self->object, "sit-inspector-cell-layout");
   if (SIT_IS_CELL_LAYOUT (layout))
     {
       cell = SIT_CELL_RENDERER (self->object);
@@ -1508,7 +1508,7 @@ attribute_editor (GObject                *object,
   AttributeHolder *holder;
   gboolean sensitive;
 
-  layout = g_object_get_data (object, "gtk-inspector-cell-layout");
+  layout = g_object_get_data (object, "sit-inspector-cell-layout");
   if (SIT_IS_CELL_LAYOUT (layout))
     {
       area = sit_cell_layout_get_area (SIT_CELL_LAYOUT (layout));
@@ -1666,7 +1666,7 @@ reset_setting (SitInspectorPropEditor *self)
 }
 
 static void
-add_gtk_settings_info (SitInspectorPropEditor *self)
+add_sit_settings_info (SitInspectorPropEditor *self)
 {
   GObject *object;
   const char *name;
@@ -1797,7 +1797,7 @@ constructed (GObject *object)
 
   add_attribute_info (self, spec);
   add_actionable_info (self);
-  add_gtk_settings_info (self);
+  add_sit_settings_info (self);
 }
 
 static void

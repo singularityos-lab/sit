@@ -1,0 +1,122 @@
+package sit
+
+import sit.glib
+
+extern c fn nativeBufferBounds(
+    buffer *void,
+    start *TextIter,
+    end *TextIter
+) void as sit_text_buffer_get_bounds
+
+extern c fn nativeBufferText(
+    buffer *void,
+    start *TextIter,
+    end *TextIter,
+    hidden i32
+) *u8 as sit_text_buffer_get_text
+
+// Mirrors the native SitTextIter storage.
+@layout(c)
+struct TextIter {
+    // Holds opaque native state.
+    A u64
+    // Holds opaque native state.
+    B u64
+    // Holds opaque native state.
+    C u64
+    // Holds opaque native state.
+    D u64
+    // Holds opaque native state.
+    E u64
+    // Holds opaque native state.
+    F u64
+    // Holds opaque native state.
+    G u64
+    // Holds opaque native state.
+    H u64
+    // Holds opaque native state.
+    I u64
+    // Holds opaque native state.
+    J u64
+}
+
+fn emptyIter() TextIter {
+    TextIter { A = 0 B = 0 C = 0 D = 0 E = 0 F = 0 G = 0 H = 0 I = 0 J = 0 }
+}
+
+// Returns the whole text of a buffer.
+fn TextBufferText(buffer IsTextBuffer) String {
+    var start = emptyIter()
+    var end = emptyIter()
+    // SAFETY: both iterators are 80 bytes, the size of a SitTextIter.
+    unsafe {
+        nativeBufferBounds(buffer.Pointer(), addressOf(start), addressOf(end))
+        return glib.TextFromFull(
+            nativeBufferText(
+                buffer.Pointer(),
+                addressOf(start),
+                addressOf(end),
+                0
+            )
+        )
+    }
+}
+
+extern c fn nativeSettingsType() usize as sit_settings_get_type
+
+extern c fn nativeClassRef(kind usize) *void as g_type_class_ref
+
+extern c fn nativeFindProperty(
+    klass *void,
+    name *const u8
+) *void as g_object_class_find_property
+
+// Tells whether the toolkit settings have a property.
+fn SettingsHasProperty(name String) bool {
+    const key = glib.NewCText(name)
+    // SAFETY: the settings class stays referenced for the process lifetime.
+    unsafe {
+        const klass = nativeClassRef(nativeSettingsType())
+        if isNull(klass) return false
+        return !isNull(nativeFindProperty(klass, key.Pointer()))
+    }
+}
+
+extern c fn nativeAddTickCallback(
+    widget *void,
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as sit_widget_add_tick_callback
+
+extern c fn nativeRemoveTickCallback(
+    widget *void,
+    id u32
+) void as sit_widget_remove_tick_callback
+
+// Runs callback at every frame of the widget's frame clock until it returns
+// false or is removed, and returns its id. destroy receives data once the
+// callback is gone.
+//
+// SAFETY: widget must be live and data valid until destroy runs.
+fn AddTickCallback(
+    widget *void,
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 {
+    // SAFETY: the caller keeps data valid until destroy runs.
+    unsafe {
+        return nativeAddTickCallback(widget, callback, data, destroy)
+    }
+}
+
+// Removes a callback added with AddTickCallback.
+//
+// SAFETY: widget must be live.
+fn RemoveTickCallback(widget *void, id u32) void {
+    // SAFETY: SIT ignores ids that are no longer attached.
+    unsafe {
+        nativeRemoveTickCallback(widget, id)
+    }
+}

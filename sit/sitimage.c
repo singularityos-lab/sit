@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -28,10 +28,10 @@
 
 #include "siticonhelperprivate.h"
 #include "sitprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sittypebuiltins.h"
 #include "sitwidgetprivate.h"
-#include "gdktextureutilsprivate.h"
+#include "sittextureutilsprivate.h"
 
 #include <math.h>
 #include <string.h>
@@ -48,7 +48,7 @@
  * </picture>
  *
  * Various kinds of object can be displayed as an image; most typically,
- * you would load a `GdkTexture` from a file, using the convenience function
+ * you would load a `SitTexture` from a file, using the convenience function
  * [ctor@Sit.Image.new_from_file], for instance:
  *
  * ```c
@@ -174,11 +174,11 @@ sit_image_class_init (SitImageClass *class)
   /**
    * SitImage:paintable: (getter get_paintable) (setter set_from_paintable)
    *
-   * The `GdkPaintable` to display.
+   * The `SitPaintable` to display.
    */
   image_props[PROP_PAINTABLE] =
       g_param_spec_object ("paintable", NULL, NULL,
-                           GDK_TYPE_PAINTABLE,
+                           SIT_TYPE_PAINTABLE,
                            SIT_PARAM_READWRITE);
 
   /**
@@ -461,44 +461,8 @@ sit_image_new_from_resource (const char *resource_path)
 }
 
 /**
- * sit_image_new_from_pixbuf:
- * @pixbuf: (nullable): a `GdkPixbuf`
- *
- * Creates a new `SitImage` displaying @pixbuf.
- *
- * The `SitImage` does not assume a reference to the pixbuf; you still
- * need to unref it if you own references. `SitImage` will add its own
- * reference rather than adopting yours.
- *
- * This is a helper for [ctor@Sit.Image.new_from_paintable], and you can't
- * get back the exact pixbuf once this is called, only a texture.
- *
- * Note that this function just creates an `SitImage` from the pixbuf.
- * The `SitImage` created will not react to state changes. Should you
- * want that, you should use [ctor@Sit.Image.new_from_icon_name].
- *
- * Returns: a new `SitImage`
- *
- * Deprecated: 4.12: Use [ctor@Sit.Image.new_from_paintable] and
- *   [ctor@Gdk.Texture.new_for_pixbuf] instead
- */
-SitWidget*
-sit_image_new_from_pixbuf (GdkPixbuf *pixbuf)
-{
-  SitImage *image;
-
-  image = g_object_new (SIT_TYPE_IMAGE, NULL);
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  sit_image_set_from_pixbuf (image, pixbuf);
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  return SIT_WIDGET (image);
-}
-
-/**
  * sit_image_new_from_paintable:
- * @paintable: (nullable): a `GdkPaintable`
+ * @paintable: (nullable): a `SitPaintable`
  *
  * Creates a new `SitImage` displaying @paintable.
  *
@@ -519,7 +483,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
  * Returns: a new `SitImage`
  */
 SitWidget*
-sit_image_new_from_paintable (GdkPaintable *paintable)
+sit_image_new_from_paintable (SitPaintable *paintable)
 {
   SitImage *image;
 
@@ -590,7 +554,7 @@ sit_image_new_from_gicon (GIcon *icon)
  * ::: warning
  *     Note that this function should not be used with untrusted data.
  *     Use a proper image loading framework such as libglycin, which can
- *     load many image formats into a `GdkTexture`, and then use
+ *     load many image formats into a `SitTexture`, and then use
  *     [method@Sit.Image.set_from_paintable].
  */
 void
@@ -598,7 +562,7 @@ sit_image_set_from_file (SitImage    *image,
                          const char *filename)
 {
   int scale_factor;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   g_return_if_fail (SIT_IS_IMAGE (image));
 
@@ -614,7 +578,7 @@ sit_image_set_from_file (SitImage    *image,
     }
 
   scale_factor = sit_widget_get_scale_factor (SIT_WIDGET (image));
-  paintable = gdk_paintable_new_from_filename_scaled (filename, scale_factor);
+  paintable = sit_paintable_new_from_filename_scaled (filename, scale_factor);
 
   if (paintable == NULL)
     {
@@ -632,36 +596,6 @@ sit_image_set_from_file (SitImage    *image,
   g_object_thaw_notify (G_OBJECT (image));
 }
 
-#ifndef GDK_PIXBUF_MAGIC_NUMBER
-#define GDK_PIXBUF_MAGIC_NUMBER (0x47646b50)    /* 'GdkP' */
-#endif
-
-static gboolean
-resource_is_pixdata (const char *resource_path)
-{
-  const guint8 *stream;
-  guint32 magic;
-  gsize data_size;
-  GBytes *bytes;
-  gboolean ret = FALSE;
-
-  bytes = g_resources_lookup_data (resource_path, 0, NULL);
-  if (bytes == NULL)
-    return FALSE;
-
-  stream = g_bytes_get_data (bytes, &data_size);
-  if (data_size < sizeof(guint32))
-    goto out;
-
-  magic = (((guint32)(stream[0])) << 24) | (((guint32)(stream[1])) << 16) | (((guint32)(stream[2])) << 8) | (guint32)(stream[3]);
-  if (magic == GDK_PIXBUF_MAGIC_NUMBER)
-    ret = TRUE;
-
-out:
-  g_bytes_unref (bytes);
-  return ret;
-}
-
 /**
  * sit_image_set_from_resource: (set-property resource)
  * @image: a `SitImage`
@@ -676,7 +610,7 @@ sit_image_set_from_resource (SitImage   *image,
                              const char *resource_path)
 {
   int scale_factor;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   g_return_if_fail (SIT_IS_IMAGE (image));
 
@@ -690,16 +624,8 @@ sit_image_set_from_resource (SitImage   *image,
       return;
     }
 
-  if (resource_is_pixdata (resource_path))
-    {
-      g_warning ("GdkPixdata format images are not supported, remove the \"to-pixdata\" option from your GResource files");
-      paintable = NULL;
-    }
-  else
-    {
-      scale_factor = sit_widget_get_scale_factor (SIT_WIDGET (image));
-      paintable = gdk_paintable_new_from_resource_scaled (resource_path, scale_factor);
-    }
+  scale_factor = sit_widget_get_scale_factor (SIT_WIDGET (image));
+  paintable = sit_paintable_new_from_resource_scaled (resource_path, scale_factor);
 
   if (paintable == NULL)
     {
@@ -719,43 +645,6 @@ sit_image_set_from_resource (SitImage   *image,
   g_object_thaw_notify (G_OBJECT (image));
 }
 
-
-/**
- * sit_image_set_from_pixbuf:
- * @image: a `SitImage`
- * @pixbuf: (nullable): a `GdkPixbuf` or `NULL`
- *
- * Sets a `SitImage` to show a `GdkPixbuf`.
- *
- * See [ctor@Sit.Image.new_from_pixbuf] for details.
- *
- * Note: This is a helper for [method@Sit.Image.set_from_paintable],
- * and you can't get back the exact pixbuf once this is called,
- * only a paintable.
- *
- * Deprecated: 4.12: Use [method@Sit.Image.set_from_paintable] instead
- */
-void
-sit_image_set_from_pixbuf (SitImage  *image,
-                           GdkPixbuf *pixbuf)
-{
-  GdkTexture *texture;
-
-  g_return_if_fail (SIT_IS_IMAGE (image));
-  g_return_if_fail (pixbuf == NULL || GDK_IS_PIXBUF (pixbuf));
-
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
-  if (pixbuf)
-    texture = gdk_texture_new_for_pixbuf (pixbuf);
-  else
-    texture = NULL;
-G_GNUC_END_IGNORE_DEPRECATIONS
-
-  sit_image_set_from_paintable (image, GDK_PAINTABLE (texture));
-
-  if (texture)
-    g_object_unref (texture);
-}
 
 /**
  * sit_image_set_from_icon_name: (set-property icon-name)
@@ -820,14 +709,14 @@ sit_image_set_from_gicon  (SitImage       *image,
 }
 
 static void
-sit_image_paintable_invalidate_contents (GdkPaintable *paintable,
+sit_image_paintable_invalidate_contents (SitPaintable *paintable,
                                          SitImage     *image)
 {
   sit_widget_queue_draw (SIT_WIDGET (image));
 }
 
 static void
-sit_image_paintable_invalidate_size (GdkPaintable *paintable,
+sit_image_paintable_invalidate_size (SitPaintable *paintable,
                                      SitImage     *image)
 {
   sit_icon_helper_invalidate (image->icon_helper);
@@ -836,18 +725,18 @@ sit_image_paintable_invalidate_size (GdkPaintable *paintable,
 /**
  * sit_image_set_from_paintable: (set-property paintable)
  * @image: a `SitImage`
- * @paintable: (nullable): a `GdkPaintable`
+ * @paintable: (nullable): a `SitPaintable`
  *
- * Sets a `SitImage` to show a `GdkPaintable`.
+ * Sets a `SitImage` to show a `SitPaintable`.
  *
  * See [ctor@Sit.Image.new_from_paintable] for details.
  */
 void
 sit_image_set_from_paintable (SitImage     *image,
-			      GdkPaintable *paintable)
+			      SitPaintable *paintable)
 {
   g_return_if_fail (SIT_IS_IMAGE (image));
-  g_return_if_fail (paintable == NULL || GDK_IS_PAINTABLE (paintable));
+  g_return_if_fail (paintable == NULL || SIT_IS_PAINTABLE (paintable));
 
   g_object_freeze_notify (G_OBJECT (image));
 
@@ -858,17 +747,17 @@ sit_image_set_from_paintable (SitImage     *image,
 
   if (paintable)
     {
-      const guint flags = gdk_paintable_get_flags (paintable);
+      const guint flags = sit_paintable_get_flags (paintable);
 
       _sit_icon_helper_set_paintable (image->icon_helper, paintable);
 
-      if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
         g_signal_connect (paintable,
                           "invalidate-contents",
                           G_CALLBACK (sit_image_paintable_invalidate_contents),
                           image);
 
-      if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
         g_signal_connect (paintable,
                           "invalidate-size",
                           G_CALLBACK (sit_image_paintable_invalidate_size),
@@ -906,7 +795,7 @@ sit_image_get_storage_type (SitImage *image)
  * sit_image_get_paintable:
  * @image: a `SitImage`
  *
- * Gets the image `GdkPaintable` being displayed by the `SitImage`.
+ * Gets the image `SitPaintable` being displayed by the `SitImage`.
  *
  * The storage type of the image must be %SIT_IMAGE_EMPTY or
  * %SIT_IMAGE_PAINTABLE (see [method@Sit.Image.get_storage_type]).
@@ -915,7 +804,7 @@ sit_image_get_storage_type (SitImage *image)
  *
  * Returns: (nullable) (transfer none): the displayed paintable
  */
-GdkPaintable *
+SitPaintable *
 sit_image_get_paintable (SitImage *image)
 {
   g_return_val_if_fail (SIT_IS_IMAGE (image), NULL);
@@ -1019,13 +908,13 @@ sit_image_snapshot (SitWidget   *widget,
 
   width = sit_widget_get_width (widget);
   height = sit_widget_get_height (widget);
-  ratio = gdk_paintable_get_intrinsic_aspect_ratio (GDK_PAINTABLE (image->icon_helper));
+  ratio = sit_paintable_get_intrinsic_aspect_ratio (SIT_PAINTABLE (image->icon_helper));
 
-  sit_snapshot_push_isolation (snapshot, GSK_ISOLATION_ALL);
+  sit_snapshot_push_isolation (snapshot, SIT_ISOLATION_ALL);
 
   if (ratio == 0)
     {
-      gdk_paintable_snapshot (GDK_PAINTABLE (image->icon_helper), snapshot, width, height);
+      sit_paintable_snapshot (SIT_PAINTABLE (image->icon_helper), snapshot, width, height);
     }
   else
     {
@@ -1054,12 +943,12 @@ sit_image_snapshot (SitWidget   *widget,
         {
           sit_snapshot_save (snapshot);
           sit_snapshot_translate (snapshot, &GRAPHENE_POINT_INIT (x, y));
-          gdk_paintable_snapshot (GDK_PAINTABLE (image->icon_helper), snapshot, w, h);
+          sit_paintable_snapshot (SIT_PAINTABLE (image->icon_helper), snapshot, w, h);
           sit_snapshot_restore (snapshot);
         }
       else
         {
-          gdk_paintable_snapshot (GDK_PAINTABLE (image->icon_helper), snapshot, w, h);
+          sit_paintable_snapshot (SIT_PAINTABLE (image->icon_helper), snapshot, w, h);
         }
     }
 
@@ -1152,15 +1041,15 @@ sit_image_clear_internal (SitImage *self,
 
   if (storage_type == SIT_IMAGE_PAINTABLE)
     {
-      GdkPaintable *paintable = _sit_icon_helper_peek_paintable (self->icon_helper);
-      const guint flags = gdk_paintable_get_flags (paintable);
+      SitPaintable *paintable = _sit_icon_helper_peek_paintable (self->icon_helper);
+      const guint flags = sit_paintable_get_flags (paintable);
 
-      if ((flags & GDK_PAINTABLE_STATIC_CONTENTS) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_CONTENTS) == 0)
         g_signal_handlers_disconnect_by_func (paintable,
                                               sit_image_paintable_invalidate_contents,
                                               self);
 
-      if ((flags & GDK_PAINTABLE_STATIC_SIZE) == 0)
+      if ((flags & SIT_PAINTABLE_STATIC_SIZE) == 0)
         g_signal_handlers_disconnect_by_func (paintable,
                                               sit_image_paintable_invalidate_size,
                                               self);

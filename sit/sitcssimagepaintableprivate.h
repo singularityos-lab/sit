@@ -37,8 +37,8 @@ struct _SitCssImagePaintable
 {
   SitCssImage parent;
 
-  GdkPaintable *paintable; /* the paintable we observe */
-  GdkPaintable *static_paintable; /* the paintable we render (only set for computed values) */
+  SitPaintable *paintable; /* the paintable we observe */
+  SitPaintable *static_paintable; /* the paintable we render (only set for computed values) */
 };
 
 struct _SitCssImagePaintableClass
@@ -48,8 +48,8 @@ struct _SitCssImagePaintableClass
 
 GType           sit_css_image_paintable_get_type              (void) G_GNUC_CONST;
 
-SitCssImage *   sit_css_image_paintable_new                   (GdkPaintable     *paintable,
-                                                               GdkPaintable     *static_paintable);
+SitCssImage *   sit_css_image_paintable_new                   (SitPaintable     *paintable,
+                                                               SitPaintable     *static_paintable);
 
 G_END_DECLS
 

@@ -23,9 +23,9 @@ G_BEGIN_DECLS
 
 SitWidget *sit_popover_get_contents_widget (SitPopover *popover);
 
-void sit_popover_offer_touch_slide    (GdkSurface       *surface,
-                                       GdkEventSequence *sequence);
-void sit_popover_withdraw_touch_slide (GdkEventSequence *sequence);
+void sit_popover_offer_touch_slide    (SitSurface       *surface,
+                                       SitEventSequence *sequence);
+void sit_popover_withdraw_touch_slide (SitEventSequence *sequence);
 
 G_END_DECLS
 

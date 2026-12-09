@@ -40,47 +40,47 @@ struct _SitColorChooserInterface
 
   /* Methods */
   void (* get_rgba)    (SitColorChooser *chooser,
-                        GdkRGBA         *color);
+                        SitRGBA         *color);
   void (* set_rgba)    (SitColorChooser *chooser,
-                        const GdkRGBA   *color);
+                        const SitRGBA   *color);
 
   void (* add_palette) (SitColorChooser *chooser,
                         SitOrientation   orientation,
                         int              colors_per_line,
                         int              n_colors,
-                        GdkRGBA         *colors);
+                        SitRGBA         *colors);
 
   /* Signals */
   void (* color_activated) (SitColorChooser *chooser,
-                            const GdkRGBA   *color);
+                            const SitRGBA   *color);
 
   /*< private >*/
-  /* Padding; remove in GTK-next */
+  /* Padding; remove in SIT-next */
   gpointer padding[12];
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType    sit_color_chooser_get_type        (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_color_chooser_get_rgba       (SitColorChooser *chooser,
-                                           GdkRGBA         *color);
-GDK_DEPRECATED_IN_4_10
+                                           SitRGBA         *color);
+SIT_DEPRECATED_IN_4_10
 void     sit_color_chooser_set_rgba       (SitColorChooser *chooser,
-                                           const GdkRGBA   *color);
-GDK_DEPRECATED_IN_4_10
+                                           const SitRGBA   *color);
+SIT_DEPRECATED_IN_4_10
 gboolean sit_color_chooser_get_use_alpha  (SitColorChooser *chooser);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_color_chooser_set_use_alpha  (SitColorChooser *chooser,
                                            gboolean         use_alpha);
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void     sit_color_chooser_add_palette    (SitColorChooser *chooser,
                                            SitOrientation   orientation,
                                            int              colors_per_line,
                                            int              n_colors,
-                                           GdkRGBA         *colors);
+                                           SitRGBA         *colors);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitColorChooser, g_object_unref)
 

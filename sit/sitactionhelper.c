@@ -419,7 +419,7 @@ sit_action_helper_set_action_name (SitActionHelper *helper,
   if (SIT_DEBUG_CHECK (ACTIONS))
     {
       if (action_name == NULL || !strchr (action_name, '.'))
-        gdk_debug_message ("%s: action name %s doesn't look like 'app.' or 'win.'; "
+        sit_debug_message ("%s: action name %s doesn't look like 'app.' or 'win.'; "
                            "it is unlikely to work",
                            "actionhelper", action_name);
     }

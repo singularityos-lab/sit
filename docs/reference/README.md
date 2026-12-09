@@ -1,8 +1,8 @@
-# How to contribute to GTK's documentation
+# How to contribute to SIT's documentation
 
-The GTK documentation is divided in two major components:
+The SIT documentation is divided in two major components:
 
- - the API reference, which is generated from special comments in the GTK
+ - the API reference, which is generated from special comments in the SIT
    source code
  - static pages that provide an overview of specific sections of the API
 
@@ -10,13 +10,13 @@ In both cases, the contents are parsed as markdown and cross-linked in order
 to match types, functions, signals, and properties. Ultimatively, we generate
 HTML, which can be used to read the documentation both offline and online.
 
-Contributing to the GTK documentation requires modifying files tracked in the
+Contributing to the SIT documentation requires modifying files tracked in the
 source control repository, and follows the same steps as any other code
-contribution as outlined in the GTK [contribution guide][contributing].
+contribution as outlined in the SIT [contribution guide][contributing].
 Please, refer to that document for any further question on the mechanics
-of contributing to GTK.
+of contributing to SIT.
 
-GTK uses [gi-docgen][gidocgen] to generate its documentation. Please, visit
+SIT uses [gi-docgen][gidocgen] to generate its documentation. Please, visit
 the gi-docgen website to read the project's documentation.
 
 [contributing]: ../../CONTRIBUTING.md
@@ -60,8 +60,8 @@ struct _SitFoo
 };
 ```
 
-The GTK documentation also contains a number of 'freestanding' chapters
-for which the source is in .md files in docs/reference/gtk.
+The SIT documentation also contains a number of 'freestanding' chapters
+for which the source is in .md files in docs/reference/sit.
 
 ## Style guide
 
@@ -77,7 +77,7 @@ unrelated reasons.
 
 ### Syntax
 
-The input syntax for GTK documentation is Markdown, in a flavor that is
+The input syntax for SIT documentation is Markdown, in a flavor that is
 similar to what you see on GitLab or GitHub. The markdown support for
 fragments that are extracted from sources is identical to the one for
 freestanding chapters. As an exception, man pages for tools are currently
@@ -85,7 +85,7 @@ maintained in docbook, since the conversion from markdown to docbook is
 losing too much of the expected formatting.
 
 In addition to typical markdown formatting such as \*emphasis\* or \_italics\_,
-the GTK documentation supports additional link formats, like:
+the SIT documentation supports additional link formats, like:
 
 `[class@Namespace.ClassName]`
  : Creates a link to the docs for a class
@@ -110,7 +110,7 @@ The purpose of the annotations for function arguments, properties, signals,
 etc., is to describe the API in a machine readable way. The annotations
 are consumed by language bindings and by the documentation tools.
 
-For more information about the annotations used by GTK, you should refer to
+For more information about the annotations used by SIT, you should refer to
 the [GObject Introspection documentation][gi-annotations].
 
 [gi-annotations]: https://gi.readthedocs.io/en/latest/annotations/giannotations.html
@@ -211,7 +211,7 @@ Checks whether the widget is set to be visible or not.
 
 ### Actions
 
- - Actions are new in GTK 4, and describe an action associated to
+ - Actions are new in SIT 4, and describe an action associated to
    a widget class
  - The syntax for action documentation is:
 

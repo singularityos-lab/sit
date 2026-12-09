@@ -40,7 +40,7 @@ sit_css_widget_node_finalize (GObject *object)
 
 static gboolean
 sit_css_widget_node_queue_callback (SitWidget     *widget,
-                                    GdkFrameClock *frame_clock,
+                                    SitFrameClock *frame_clock,
                                     gpointer       user_data)
 {
   SitCssNode *node = user_data;
@@ -116,7 +116,7 @@ sit_css_widget_node_get_style_provider (SitCssNode *node)
   return SIT_STYLE_PROVIDER (cascade);
 }
 
-static GdkFrameClock *
+static SitFrameClock *
 sit_css_widget_node_get_frame_clock (SitCssNode *node)
 {
   SitCssWidgetNode *widget_node = SIT_CSS_WIDGET_NODE (node);

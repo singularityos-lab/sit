@@ -21,30 +21,30 @@ def gen_versions_macros(args, current_major_version, current_minor_version, curr
         "r", encoding="utf-8"
     ) as ifile:
         for line in ifile.readlines():
-            if "@GDK_VERSIONS@" in line:
+            if "@SIT_VERSIONS@" in line:
                 ofile.write(
                     textwrap.dedent(
                         f"""\
                     /**
-                     * GDK_MAJOR_VERSION:
+                     * SIT_MAJOR_VERSION:
                      *
                      * The major version component of the library's version, e.g. "1" for "1.2.3".
                      */
-                    #define GDK_MAJOR_VERSION ({current_major_version})
+                    #define SIT_MAJOR_VERSION ({current_major_version})
 
                     /**
-                     * GDK_MINOR_VERSION:
+                     * SIT_MINOR_VERSION:
                      *
                      * The minor version component of the library's version, e.g. "2" for "1.2.3".
                      */
-                    #define GDK_MINOR_VERSION ({current_minor_version})
+                    #define SIT_MINOR_VERSION ({current_minor_version})
 
                     /**
-                     * GDK_MICRO_VERSION:
+                     * SIT_MICRO_VERSION:
                      *
                      * The micro version component of the library's version, e.g. "3" for "1.2.3".
                      */
-                    #define GDK_MICRO_VERSION ({current_micro_version})
+                    #define SIT_MICRO_VERSION ({current_micro_version})
                         """
                         )
                     )
@@ -53,14 +53,14 @@ def gen_versions_macros(args, current_major_version, current_minor_version, curr
                         textwrap.dedent(
                             f"""\
                         /**
-                         * GDK_VERSION_{current_major_version}_{minor}:
+                         * SIT_VERSION_{current_major_version}_{minor}:
                          *
-                         * A macro that evaluates to the {current_major_version}.{minor} version of GTK, in a format
+                         * A macro that evaluates to the {current_major_version}.{minor} version of SIT, in a format
                          * that can be used by the C pre-processor.
                          *
                          * Since: {current_major_version}.{minor}
                          */
-                        #define GDK_VERSION_{current_major_version}_{minor} (G_ENCODE_VERSION ({current_major_version}, {minor}))
+                        #define SIT_VERSION_{current_major_version}_{minor} (G_ENCODE_VERSION ({current_major_version}, {minor}))
                         """
                         )
                     )
@@ -70,23 +70,23 @@ def gen_versions_macros(args, current_major_version, current_minor_version, curr
 
 def gen_visibility_macros(args, current_major_version, current_minor_version, current_micro_version):
     """
-    Generates a set of macros for each minor stable version of GTK
+    Generates a set of macros for each minor stable version of SIT
 
-    - GDK_DEPRECATED
-    - GDK_DEPRECATED_IN_…
-    - GDK_DEPRECATED_MACRO_IN_…
-    - GDK_DEPRECATED_ENUMERATOR_IN_…
-    - GDK_DEPRECATED_TYPE_IN_…
+    - SIT_DEPRECATED
+    - SIT_DEPRECATED_IN_…
+    - SIT_DEPRECATED_MACRO_IN_…
+    - SIT_DEPRECATED_ENUMERATOR_IN_…
+    - SIT_DEPRECATED_TYPE_IN_…
 
-    - GDK_AVAILABLE_IN_ALL
-    - GDK_AVAILABLE_IN_…
-    - GDK_AVAILABLE_STATIC_INLINE_IN_…
-    - GDK_AVAILABLE_MACRO_IN_…
-    - GDK_AVAILABLE_ENUMERATOR_IN_…
-    - GDK_AVAILABLE_TYPE_IN_…
+    - SIT_AVAILABLE_IN_ALL
+    - SIT_AVAILABLE_IN_…
+    - SIT_AVAILABLE_STATIC_INLINE_IN_…
+    - SIT_AVAILABLE_MACRO_IN_…
+    - SIT_AVAILABLE_ENUMERATOR_IN_…
+    - SIT_AVAILABLE_TYPE_IN_…
 
-    - GDK_UNAVAILABLE(maj,min)
-    - GDK_UNAVAILABLE_STATIC_INLINE(maj,min)
+    - SIT_UNAVAILABLE(maj,min)
+    - SIT_UNAVAILABLE_STATIC_INLINE(maj,min)
     """
 
     ns = args.namespace
@@ -117,7 +117,7 @@ def gen_visibility_macros(args, current_major_version, current_minor_version, cu
             #define {ns}_VAR _{ns}_EXTERN
             #define {ns}_AVAILABLE_IN_ALL _{ns}_EXTERN
 
-            #ifdef GDK_DISABLE_DEPRECATION_WARNINGS
+            #ifdef SIT_DISABLE_DEPRECATION_WARNINGS
             #define {ns}_DEPRECATED _{ns}_EXTERN
             #define {ns}_DEPRECATED_FOR(f) _{ns}_EXTERN
             #define {ns}_UNAVAILABLE(maj,min) _{ns}_EXTERN
@@ -135,15 +135,15 @@ def gen_visibility_macros(args, current_major_version, current_minor_version, cu
             f.write(
                 textwrap.dedent(
                     f"""
-                #if GDK_VERSION_MIN_REQUIRED >= GDK_VERSION_4_{minor}
+                #if SIT_VERSION_MIN_REQUIRED >= SIT_VERSION_4_{minor}
                 #define {ns}_DEPRECATED_IN_{current_major_version}_{minor} {ns}_DEPRECATED
                 #define {ns}_DEPRECATED_IN_{current_major_version}_{minor}_FOR(f) {ns}_DEPRECATED_FOR (f)
-                #define {ns}_DEPRECATED_MACRO_IN_{current_major_version}_{minor} GDK_DEPRECATED_MACRO
-                #define {ns}_DEPRECATED_MACRO_IN_{current_major_version}_{minor}_FOR(f) GDK_DEPRECATED_MACRO_FOR (f)
-                #define {ns}_DEPRECATED_ENUMERATOR_IN_{current_major_version}_{minor} GDK_DEPRECATED_ENUMERATOR
-                #define {ns}_DEPRECATED_ENUMERATOR_IN_{current_major_version}_{minor}_FOR(f) GDK_DEPRECATED_ENUMERATOR_FOR (f)
-                #define {ns}_DEPRECATED_TYPE_IN_{current_major_version}_{minor} GDK_DEPRECATED_TYPE
-                #define {ns}_DEPRECATED_TYPE_IN_{current_major_version}_{minor}_FOR(f) GDK_DEPRECATED_TYPE_FOR (f)
+                #define {ns}_DEPRECATED_MACRO_IN_{current_major_version}_{minor} SIT_DEPRECATED_MACRO
+                #define {ns}_DEPRECATED_MACRO_IN_{current_major_version}_{minor}_FOR(f) SIT_DEPRECATED_MACRO_FOR (f)
+                #define {ns}_DEPRECATED_ENUMERATOR_IN_{current_major_version}_{minor} SIT_DEPRECATED_ENUMERATOR
+                #define {ns}_DEPRECATED_ENUMERATOR_IN_{current_major_version}_{minor}_FOR(f) SIT_DEPRECATED_ENUMERATOR_FOR (f)
+                #define {ns}_DEPRECATED_TYPE_IN_{current_major_version}_{minor} SIT_DEPRECATED_TYPE
+                #define {ns}_DEPRECATED_TYPE_IN_{current_major_version}_{minor}_FOR(f) SIT_DEPRECATED_TYPE_FOR (f)
                 #else
                 #define {ns}_DEPRECATED_IN_{current_major_version}_{minor} _{ns}_EXTERN
                 #define {ns}_DEPRECATED_IN_{current_major_version}_{minor}_FOR(f) _{ns}_EXTERN
@@ -155,12 +155,12 @@ def gen_visibility_macros(args, current_major_version, current_minor_version, cu
                 #define {ns}_DEPRECATED_TYPE_IN_{current_major_version}_{minor}_FOR(f)
                 #endif
 
-                #if GDK_VERSION_MAX_ALLOWED < GDK_VERSION_{current_major_version}_{minor}
+                #if SIT_VERSION_MAX_ALLOWED < SIT_VERSION_{current_major_version}_{minor}
                 #define {ns}_AVAILABLE_IN_{current_major_version}_{minor} {ns}_UNAVAILABLE ({current_major_version}, {minor})
-                #define {ns}_AVAILABLE_STATIC_INLINE_IN_{current_major_version}_{minor} GDK_UNAVAILABLE_STATIC_INLINE ({current_major_version}, {minor})
-                #define {ns}_AVAILABLE_MACRO_IN_{current_major_version}_{minor} GDK_UNAVAILABLE_MACRO ({current_major_version}, {minor})
-                #define {ns}_AVAILABLE_ENUMERATOR_IN_{current_major_version}_{minor} GDK_UNAVAILABLE_ENUMERATOR ({current_major_version}, {minor})
-                #define {ns}_AVAILABLE_TYPE_IN_{current_major_version}_{minor} GDK_UNAVAILABLE_TYPE ({current_major_version}, {minor})
+                #define {ns}_AVAILABLE_STATIC_INLINE_IN_{current_major_version}_{minor} SIT_UNAVAILABLE_STATIC_INLINE ({current_major_version}, {minor})
+                #define {ns}_AVAILABLE_MACRO_IN_{current_major_version}_{minor} SIT_UNAVAILABLE_MACRO ({current_major_version}, {minor})
+                #define {ns}_AVAILABLE_ENUMERATOR_IN_{current_major_version}_{minor} SIT_UNAVAILABLE_ENUMERATOR ({current_major_version}, {minor})
+                #define {ns}_AVAILABLE_TYPE_IN_{current_major_version}_{minor} SIT_UNAVAILABLE_TYPE ({current_major_version}, {minor})
                 #else
                 #define {ns}_AVAILABLE_IN_{current_major_version}_{minor} _{ns}_EXTERN
                 #define {ns}_AVAILABLE_STATIC_INLINE_IN_{current_major_version}_{minor}

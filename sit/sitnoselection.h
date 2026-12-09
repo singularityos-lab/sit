@@ -25,15 +25,15 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_NO_SELECTION (sit_no_selection_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitNoSelection, sit_no_selection, SIT, NO_SELECTION, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitNoSelection *        sit_no_selection_new                    (GListModel             *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_no_selection_get_model              (SitNoSelection         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_no_selection_set_model              (SitNoSelection         *self,
                                                                  GListModel             *model);
 

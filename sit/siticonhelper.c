@@ -30,10 +30,10 @@
 #include "siticonthemeprivate.h"
 #include "sitrendericonprivate.h"
 #include "sitscalerprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 #include "sitwidgetprivate.h"
-#include "gdk/gdkprofilerprivate.h"
-#include "sitsymbolicpaintable.h"
+#include "sit/display/sitprofilerprivate.h"
+#include "sit/render/sitsymbolicpaintable.h"
 
 struct _SitIconHelper
 {
@@ -48,7 +48,7 @@ struct _SitIconHelper
 
   SitWidget *owner;
   SitCssNode *node;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 };
 
 static SitIconLookupFlags
@@ -80,7 +80,7 @@ get_icon_lookup_flags (SitIconHelper *self,
   return flags;
 }
 
-static GdkPaintable *
+static SitPaintable *
 ensure_paintable_for_gicon (SitIconHelper    *self,
                             SitCssStyle      *style,
                             int               scale,
@@ -112,15 +112,15 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
   *symbolic = sit_icon_paintable_is_symbolic (icon);
 G_GNUC_END_IGNORE_DEPRECATIONS
 
-  return GDK_PAINTABLE (icon);
+  return SIT_PAINTABLE (icon);
 }
 
-static GdkPaintable *
+static SitPaintable *
 sit_icon_helper_load_paintable (SitIconHelper   *self,
                                 gboolean         preload,
                                 gboolean        *out_symbolic)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   GIcon *gicon;
   gboolean symbolic;
 
@@ -183,8 +183,8 @@ sit_icon_helper_ensure_paintable (SitIconHelper *self, gboolean preload)
 }
 
 static void
-sit_icon_helper_paintable_snapshot (GdkPaintable *paintable,
-                                    GdkSnapshot  *snapshot,
+sit_icon_helper_paintable_snapshot (SitPaintable *paintable,
+                                    SitSnapshotBase  *snapshot,
                                     double        width,
                                     double        height)
 {
@@ -200,7 +200,7 @@ sit_icon_helper_paintable_snapshot (GdkPaintable *paintable,
     return;
 
   image_ratio = (double) width / height;
-  ratio = gdk_paintable_get_intrinsic_aspect_ratio (self->paintable);
+  ratio = sit_paintable_get_intrinsic_aspect_ratio (self->paintable);
   if (ratio == 0)
     {
       w = MIN (width, sit_icon_helper_get_size (self));
@@ -239,8 +239,8 @@ sit_icon_helper_paintable_snapshot (GdkPaintable *paintable,
     }
 }
 
-static GdkPaintable *
-sit_icon_helper_paintable_get_current_image (GdkPaintable *paintable)
+static SitPaintable *
+sit_icon_helper_paintable_get_current_image (SitPaintable *paintable)
 {
   SitIconHelper *self = SIT_ICON_HELPER (paintable);
 
@@ -248,11 +248,11 @@ sit_icon_helper_paintable_get_current_image (GdkPaintable *paintable)
   if (self->paintable == NULL)
     return NULL;
 
-  return gdk_paintable_get_current_image (self->paintable);
+  return sit_paintable_get_current_image (self->paintable);
 }
 
 static int
-sit_icon_helper_paintable_get_intrinsic_width (GdkPaintable *paintable)
+sit_icon_helper_paintable_get_intrinsic_width (SitPaintable *paintable)
 {
   SitIconHelper *self = SIT_ICON_HELPER (paintable);
 
@@ -260,20 +260,20 @@ sit_icon_helper_paintable_get_intrinsic_width (GdkPaintable *paintable)
 }
 
 static int
-sit_icon_helper_paintable_get_intrinsic_height (GdkPaintable *paintable)
+sit_icon_helper_paintable_get_intrinsic_height (SitPaintable *paintable)
 {
   SitIconHelper *self = SIT_ICON_HELPER (paintable);
 
   return sit_icon_helper_get_size (self);
 }
 
-static double sit_icon_helper_paintable_get_intrinsic_aspect_ratio (GdkPaintable *paintable)
+static double sit_icon_helper_paintable_get_intrinsic_aspect_ratio (SitPaintable *paintable)
 {
   return 1.0;
 };
 
 static void
-sit_icon_helper_paintable_init (GdkPaintableInterface *iface)
+sit_icon_helper_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_icon_helper_paintable_snapshot;
   iface->get_current_image = sit_icon_helper_paintable_get_current_image;
@@ -283,7 +283,7 @@ sit_icon_helper_paintable_init (GdkPaintableInterface *iface)
 }
 
 G_DEFINE_TYPE_WITH_CODE (SitIconHelper, sit_icon_helper, G_TYPE_OBJECT,
-			 G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+			 G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
 						sit_icon_helper_paintable_init))
 
 void
@@ -437,7 +437,7 @@ _sit_icon_helper_set_icon_name (SitIconHelper *self,
 
 void
 _sit_icon_helper_set_paintable (SitIconHelper *self,
-			        GdkPaintable  *paintable)
+			        SitPaintable  *paintable)
 {
   sit_icon_helper_take_definition (self, sit_image_definition_new_paintable (paintable));
 }
@@ -498,7 +498,7 @@ _sit_icon_helper_peek_gicon (SitIconHelper *self)
   return sit_image_definition_get_gicon (self->def);
 }
 
-GdkPaintable *
+SitPaintable *
 _sit_icon_helper_peek_paintable (SitIconHelper *self)
 {
   return sit_image_definition_get_paintable (self->def);

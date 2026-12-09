@@ -502,11 +502,11 @@ sit_column_view_allocate (SitWidget *widget,
   dx = (_sit_widget_get_direction (widget) != SIT_TEXT_DIR_RTL) ? -x : width - full_width + x;
 
   sit_widget_allocate (self->header, full_width, header_height, -1,
-                       gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (dx, 0)));
+                       sit_transform_translate (NULL, &GRAPHENE_POINT_INIT (dx, 0)));
 
   sit_widget_allocate (SIT_WIDGET (self->listview),
                        full_width, height - header_height, -1,
-                       gsk_transform_translate (NULL, &GRAPHENE_POINT_INIT (dx, header_height)));
+                       sit_transform_translate (NULL, &GRAPHENE_POINT_INIT (dx, header_height)));
 
   sit_adjustment_configure (self->hadjustment, x, 0, MAX (full_width, width),
                             width * 0.1, width * 0.9, width);
@@ -983,7 +983,7 @@ static void update_column_reorder (SitColumnView *self,
 
 static gboolean
 autoscroll_cb (SitWidget     *widget,
-               GdkFrameClock *frame_clock,
+               SitFrameClock *frame_clock,
                gpointer       data)
 {
   SitColumnView *self = data;
@@ -1224,7 +1224,7 @@ header_drag_end (SitGestureDrag *gesture,
     }
   else if (self->in_column_reorder)
     {
-      GdkEventSequence *sequence;
+      SitEventSequence *sequence;
       SitColumnViewColumn *column;
       SitWidget *header;
       int i;
@@ -1312,7 +1312,7 @@ header_drag_update (SitGestureDrag *gesture,
                     double          offset_y,
                     SitColumnView  *self)
 {
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   double start_x, x;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
@@ -1399,12 +1399,12 @@ static gboolean
 header_key_pressed (SitEventControllerKey *controller,
                     guint                  keyval,
                     guint                  keycode,
-                    GdkModifierType        modifiers,
+                    SitModifierType        modifiers,
                     SitColumnView         *self)
 {
   if (self->in_column_reorder)
     {
-      if (keyval == GDK_KEY_Escape)
+      if (keyval == SIT_KEY_Escape)
         sit_gesture_set_state (self->drag_gesture, SIT_EVENT_SEQUENCE_DENIED);
       return TRUE;
     }

@@ -21,7 +21,7 @@
 
 #include "graphdata.h"
 
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 
 enum {
   PROP_0,
@@ -133,7 +133,7 @@ graph_renderer_snapshot (SitWidget   *widget,
   double minimum, maximum, diff;
   double x, y, width, height;
   cairo_t *cr;
-  GdkRGBA color;
+  SitRGBA color;
   guint i, n;
 
 #define LINE_WIDTH 1.0
@@ -188,11 +188,11 @@ graph_renderer_snapshot (SitWidget   *widget,
   cairo_line_to (cr, x + width, y + height);
   cairo_close_path (cr);
 
-  gdk_cairo_set_source_rgba (cr, &color);
+  sit_cairo_set_source_rgba (cr, &color);
   cairo_stroke_preserve (cr);
 
   color.alpha *= 0.2;
-  gdk_cairo_set_source_rgba (cr, &color);
+  sit_cairo_set_source_rgba (cr, &color);
   cairo_fill (cr);
 
   cairo_destroy (cr);

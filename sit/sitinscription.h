@@ -48,65 +48,65 @@ typedef enum {
   SIT_INSCRIPTION_OVERFLOW_ELLIPSIZE_END
 } SitInscriptionOverflow;
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 G_DECLARE_FINAL_TYPE (SitInscription, sit_inscription, SIT, INSCRIPTION, SitWidget)
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 SitWidget *             sit_inscription_new                     (const char             *text);
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 const char *            sit_inscription_get_text                (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_text                (SitInscription         *self,
                                                                  const char             *text);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 PangoAttrList *         sit_inscription_get_attributes          (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_attributes          (SitInscription         *self,
                                                                  PangoAttrList          *attrs);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_markup              (SitInscription         *self,
                                                                  const char             *markup);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 SitInscriptionOverflow  sit_inscription_get_text_overflow       (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_text_overflow       (SitInscription         *self,
                                                                  SitInscriptionOverflow  overflow);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 PangoWrapMode           sit_inscription_get_wrap_mode           (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_wrap_mode           (SitInscription         *self,
                                                                  PangoWrapMode           wrap_mode);
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 guint                   sit_inscription_get_min_chars           (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_min_chars           (SitInscription         *self,
                                                                  guint                   min_chars);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 guint                   sit_inscription_get_nat_chars           (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_nat_chars           (SitInscription         *self,
                                                                  guint                   nat_chars);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 guint                   sit_inscription_get_min_lines           (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_min_lines           (SitInscription         *self,
                                                                  guint                   min_lines);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 guint                   sit_inscription_get_nat_lines           (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_nat_lines           (SitInscription         *self,
                                                                  guint                   nat_lines);
 
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 float                   sit_inscription_get_xalign              (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_xalign              (SitInscription         *self,
                                                                  float                   xalign);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 float                   sit_inscription_get_yalign              (SitInscription         *self);
-GDK_AVAILABLE_IN_4_8
+SIT_AVAILABLE_IN_4_8
 void                    sit_inscription_set_yalign              (SitInscription         *self,
                                                                  float                   yalign);
 

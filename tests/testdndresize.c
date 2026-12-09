@@ -20,8 +20,8 @@ struct _SitAnimatedIconClass
 };
 
 static void
-sit_animated_icon_snapshot (GdkPaintable *paintable,
-                            GdkSnapshot  *snapshot,
+sit_animated_icon_snapshot (SitPaintable *paintable,
+                            SitSnapshotBase  *snapshot,
                             double        width,
                             double        height)
 {
@@ -33,18 +33,18 @@ sit_animated_icon_snapshot (GdkPaintable *paintable,
     t = 1 - t;
 
   sit_snapshot_append_color (snapshot,
-                             &(GdkRGBA) { 0, t + 0.5, 0, 1 },
+                             &(SitRGBA) { 0, t + 0.5, 0, 1 },
                              &GRAPHENE_RECT_INIT (0, 0, width, height));
 }
 
 static void
-sit_animated_icon_paintable_init (GdkPaintableInterface *iface)
+sit_animated_icon_paintable_init (SitPaintableInterface *iface)
 {
   iface->snapshot = sit_animated_icon_snapshot;
 }
 
 G_DEFINE_TYPE_WITH_CODE (SitAnimatedIcon, sit_animated_icon, G_TYPE_OBJECT,
-                         G_IMPLEMENT_INTERFACE (GDK_TYPE_PAINTABLE,
+                         G_IMPLEMENT_INTERFACE (SIT_TYPE_PAINTABLE,
                                                 sit_animated_icon_paintable_init))
 
 static void
@@ -58,9 +58,9 @@ sit_animated_icon_init (SitAnimatedIcon *nuclear)
 }
 
 static gboolean
-update_size (SitWidget *widget, GdkFrameClock *clock, gpointer data)
+update_size (SitWidget *widget, SitFrameClock *clock, gpointer data)
 {
-  GdkDrag *drag = data;
+  SitDragOperation *drag = data;
   gint64 now = g_get_monotonic_time ();
   float t;
   int width, height;
@@ -76,14 +76,14 @@ update_size (SitWidget *widget, GdkFrameClock *clock, gpointer data)
   height = size.height + t * 150;
 
   sit_widget_set_size_request (widget, width, height);
-  gdk_drag_set_hotspot (drag, width / 2, height / 2);
+  sit_drag_operation_set_hotspot (drag, width / 2, height / 2);
 
   return G_SOURCE_CONTINUE;
 }
 
 static void
 drag_begin (SitDragSource *source,
-            GdkDrag       *drag)
+            SitDragOperation       *drag)
 {
   SitWidget *widget;
   SitWidget *icon;
@@ -96,7 +96,7 @@ drag_begin (SitDragSource *source,
 
   sit_drag_icon_set_child (SIT_DRAG_ICON (icon), widget);
   sit_widget_set_size_request (widget, size.width, size.height);
-  gdk_drag_set_hotspot (drag, size.width / 2, size.height / 2);
+  sit_drag_operation_set_hotspot (drag, size.width / 2, size.height / 2);
 
   start_time = g_get_monotonic_time ();
   stop_update_size = FALSE;
@@ -105,7 +105,7 @@ drag_begin (SitDragSource *source,
 
 static void
 drag_end (SitDragSource *source,
-          GdkDrag       *drag,
+          SitDragOperation       *drag,
           gboolean       delete_data,
           gboolean       data)
 {
@@ -113,22 +113,22 @@ drag_end (SitDragSource *source,
 }
 
 static gboolean
-invalidate_contents (SitWidget *widget, GdkFrameClock *clock, gpointer data)
+invalidate_contents (SitWidget *widget, SitFrameClock *clock, gpointer data)
 {
-  GdkPaintable *paintable = data;
-  gdk_paintable_invalidate_contents (paintable);
+  SitPaintable *paintable = data;
+  sit_paintable_invalidate_contents (paintable);
   return G_SOURCE_CONTINUE;
 }
 
 static void
 drag_begin_non_resizing (SitDragSource *source,
-                         GdkDrag       *drag)
+                         SitDragOperation       *drag)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   SitWidget *widget;
   int width = 64, height = 32;
 
-  paintable = GDK_PAINTABLE (g_object_new (SIT_TYPE_ANIMATED_ICON, NULL));
+  paintable = SIT_PAINTABLE (g_object_new (SIT_TYPE_ANIMATED_ICON, NULL));
   sit_drag_icon_set_from_paintable (drag, paintable, width / 2, height / 2);
 
   widget = sit_drag_icon_get_child (SIT_DRAG_ICON (sit_drag_icon_get_for_drag (drag)));
@@ -155,7 +155,7 @@ main (int argc, char *argv[])
   SitWidget *box;
   SitWidget *label;
   SitDragSource *source;
-  GdkContentProvider *content;
+  SitContentProvider *content;
   gboolean done = FALSE;
 
   sit_init ();
@@ -166,7 +166,7 @@ main (int argc, char *argv[])
                                      "background-color: red;"
                                      "border-top: 10px solid rebeccapurple;"
                                      "}");
-  sit_style_context_add_provider_for_display (gdk_display_get_default (),
+  sit_style_context_add_provider_for_display (sit_display_get_default (),
                                               SIT_STYLE_PROVIDER(provider),
                                               SIT_STYLE_PROVIDER_PRIORITY_APPLICATION);
 
@@ -185,7 +185,7 @@ main (int argc, char *argv[])
                 NULL);
 
   source = sit_drag_source_new ();
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, "I'm data!");
+  content = sit_content_provider_new_typed (G_TYPE_STRING, "I'm data!");
   sit_drag_source_set_content (source, content);
   g_signal_connect (source, "drag-begin", G_CALLBACK (drag_begin), NULL);
   g_signal_connect (source, "drag-end", G_CALLBACK (drag_end), NULL);
@@ -203,7 +203,7 @@ main (int argc, char *argv[])
                 NULL);
 
   source = sit_drag_source_new ();
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, "I'm data!");
+  content = sit_content_provider_new_typed (G_TYPE_STRING, "I'm data!");
   sit_drag_source_set_content (source, content);
   g_signal_connect (source, "drag-begin", G_CALLBACK (drag_begin_non_resizing), NULL);
   sit_widget_add_controller (label, SIT_EVENT_CONTROLLER (source));

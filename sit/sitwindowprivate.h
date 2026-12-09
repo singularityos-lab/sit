@@ -18,8 +18,8 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
-#include <gsk/gsk.h>
+#include <sit/display.h>
+#include <sit/render.h>
 
 #include "sitwindow.h"
 #include "sitpointerfocusprivate.h"
@@ -30,9 +30,9 @@ gboolean        _sit_window_set_border_widget      (SitWindow *window,
                                                     SitWidget *widget);
 
 gboolean        _sit_window_get_border_box         (SitWindow      *window,
-                                                    GskRoundedRect *box);
+                                                    SitRoundedRect *box);
 gboolean        _sit_window_update_border_geometry (SitWindow      *window,
-                                                    GskRoundedRect *box);
+                                                    SitRoundedRect *box);
 
 void            _sit_window_group_add_grab    (SitWindowGroup *window_group,
                                                SitWidget      *widget);
@@ -44,7 +44,7 @@ void            _sit_window_unset_focus_and_default (SitWindow *window,
 
 void            _sit_window_update_focus_visible (SitWindow       *window,
                                                   guint            keyval,
-                                                  GdkModifierType  state,
+                                                  SitModifierType  state,
                                                   gboolean         visible);
 
 void            _sit_window_set_allocation         (SitWindow     *window,
@@ -54,7 +54,7 @@ void            _sit_window_set_allocation         (SitWindow     *window,
 
 typedef void (*SitWindowKeysForeachFunc) (SitWindow      *window,
                                           guint           keyval,
-                                          GdkModifierType modifiers,
+                                          SitModifierType modifiers,
                                           gpointer        data);
 
 gboolean sit_window_emit_close_request (SitWindow *window);
@@ -74,7 +74,7 @@ void            _sit_window_set_window_group (SitWindow      *window,
                                               SitWindowGroup *group);
 
 
-GdkPaintable *    sit_window_get_icon_for_size (SitWindow *window,
+SitPaintable *    sit_window_get_icon_for_size (SitWindow *window,
                                                 int        size);
 
 /* Exported handles */
@@ -90,24 +90,24 @@ void          sit_window_unexport_handle (SitWindow               *window,
                                           const char              *handle);
 
 SitWidget *      sit_window_lookup_pointer_focus_widget (SitWindow        *window,
-                                                         GdkDevice        *device,
-                                                         GdkEventSequence *sequence);
+                                                         SitDevice        *device,
+                                                         SitEventSequence *sequence);
 SitWidget *      sit_window_lookup_effective_pointer_focus_widget (SitWindow        *window,
-                                                                   GdkDevice        *device,
-                                                                   GdkEventSequence *sequence);
+                                                                   SitDevice        *device,
+                                                                   SitEventSequence *sequence);
 SitWidget *      sit_window_lookup_pointer_focus_implicit_grab (SitWindow        *window,
-                                                                GdkDevice        *device,
-                                                                GdkEventSequence *sequence);
+                                                                SitDevice        *device,
+                                                                SitEventSequence *sequence);
 
 void             sit_window_update_pointer_focus (SitWindow        *window,
-                                                  GdkDevice        *device,
-                                                  GdkEventSequence *sequence,
+                                                  SitDevice        *device,
+                                                  SitEventSequence *sequence,
                                                   SitWidget        *target,
                                                   double            x,
                                                   double            y);
 void             sit_window_set_pointer_focus_grab (SitWindow        *window,
-                                                    GdkDevice        *device,
-                                                    GdkEventSequence *sequence,
+                                                    SitDevice        *device,
+                                                    SitEventSequence *sequence,
                                                     SitWidget        *grab_widget);
 
 void             sit_window_update_pointer_focus_on_state_change (SitWindow *window,
@@ -116,16 +116,16 @@ void             sit_window_update_pointer_focus_on_transform (SitWindow *window
                                                                SitWidget *widget);
 
 void             sit_window_maybe_revoke_implicit_grab (SitWindow *window,
-                                                        GdkDevice *device,
+                                                        SitDevice *device,
                                                         SitWidget *grab_widget);
 void             sit_window_maybe_update_cursor (SitWindow *window,
                                                  SitWidget *widget,
-                                                 GdkDevice *device);
+                                                 SitDevice *device);
 SitWidget *      sit_window_pick_popover (SitWindow   *window,
                                           double       x,
                                           double       y,
                                           SitPickFlags flags);
-GdkDevice** sit_window_get_foci_on_widget (SitWindow *window,
+SitDevice** sit_window_get_foci_on_widget (SitWindow *window,
                                            SitWidget *widget,
                                            guint     *n_devices);
 void sit_window_grab_notify (SitWindow *window,

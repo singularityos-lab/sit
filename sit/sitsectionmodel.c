@@ -32,7 +32,7 @@
  * like `SitListView` and `SitGridView` then allow displaying section headers for
  * these sections by installing a header factory.
  *
- * Many GTK list models support sections inherently, or they pass through the sections
+ * Many SIT list models support sections inherently, or they pass through the sections
  * of a model they are wrapping.
  *
  * When the section groupings of a model change, the model will emit the

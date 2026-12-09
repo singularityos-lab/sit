@@ -66,10 +66,10 @@ typedef void (* SitCustomAllocateFunc) (SitWidget    *widget,
                                         int           height,
                                         int           baseline);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitCustomLayout, sit_custom_layout, SIT, CUSTOM_LAYOUT, SitLayoutManager)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayoutManager *      sit_custom_layout_new   (SitCustomRequestModeFunc request_mode,
                                                  SitCustomMeasureFunc     measure,
                                                  SitCustomAllocateFunc    allocate);

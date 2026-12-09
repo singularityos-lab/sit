@@ -34,62 +34,62 @@ typedef enum
   SIT_LAYER_SHELL_KEYBOARD_MODE_ENTRY_NUMBER
 } SitLayerShellKeyboardMode;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                  sit_layer_is_supported                (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                     sit_layer_get_protocol_version        (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_init_for_window             (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                  sit_layer_is_layer_window             (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_namespace               (SitWindow                 *window,
                                                                  const char                *name_space);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *              sit_layer_get_namespace               (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_layer                   (SitWindow                 *window,
                                                                  SitLayerShellLayer         layer);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayerShellLayer        sit_layer_get_layer                   (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_monitor                 (SitWindow                 *window,
-                                                                 GdkMonitor                *monitor);
-GDK_AVAILABLE_IN_ALL
-GdkMonitor *              sit_layer_get_monitor                 (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+                                                                 SitMonitor                *monitor);
+SIT_AVAILABLE_IN_ALL
+SitMonitor *              sit_layer_get_monitor                 (SitWindow                 *window);
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_anchor                  (SitWindow                 *window,
                                                                  SitLayerShellEdge          edge,
                                                                  gboolean                   anchor_to_edge);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                  sit_layer_get_anchor                  (SitWindow                 *window,
                                                                  SitLayerShellEdge          edge);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_margin                  (SitWindow                 *window,
                                                                  SitLayerShellEdge          edge,
                                                                  int                        margin_size);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                       sit_layer_get_margin                  (SitWindow                 *window,
                                                                  SitLayerShellEdge          edge);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_exclusive_zone          (SitWindow                 *window,
                                                                  int                        exclusive_zone);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                       sit_layer_get_exclusive_zone          (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_auto_exclusive_zone_enable  (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                  sit_layer_auto_exclusive_zone_is_enabled
                                                                 (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_keyboard_mode           (SitWindow                 *window,
                                                                  SitLayerShellKeyboardMode  mode);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitLayerShellKeyboardMode sit_layer_get_keyboard_mode           (SitWindow                 *window);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                      sit_layer_set_respect_close           (SitWindow                 *window,
                                                                  gboolean                   respect_close);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                  sit_layer_get_respect_close           (SitWindow                 *window);
 
 G_END_DECLS

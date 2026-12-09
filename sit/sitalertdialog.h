@@ -22,75 +22,75 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitwindow.h>
 
 G_BEGIN_DECLS
 
 #define SIT_TYPE_ALERT_DIALOG (sit_alert_dialog_get_type ())
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 G_DECLARE_FINAL_TYPE (SitAlertDialog, sit_alert_dialog, SIT, ALERT_DIALOG, GObject)
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitAlertDialog *sit_alert_dialog_new               (const char           *format,
                                                     ...) G_GNUC_PRINTF (1, 2);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean        sit_alert_dialog_get_modal          (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_modal          (SitAlertDialog      *self,
                                                      gboolean             modal);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_alert_dialog_get_message        (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_message        (SitAlertDialog      *self,
                                                      const char          *message);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char *    sit_alert_dialog_get_detail         (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_detail         (SitAlertDialog      *self,
                                                      const char          *detail);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 const char * const *
                 sit_alert_dialog_get_buttons        (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_buttons        (SitAlertDialog      *self,
                                                      const char * const  *labels);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 int             sit_alert_dialog_get_cancel_button  (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_cancel_button  (SitAlertDialog      *self,
                                                      int                  button);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 int             sit_alert_dialog_get_default_button (SitAlertDialog      *self);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_set_default_button (SitAlertDialog      *self,
                                                      int                  button);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_choose             (SitAlertDialog      *self,
                                                      SitWindow           *parent,
                                                      GCancellable        *cancellable,
                                                      GAsyncReadyCallback  callback,
                                                      gpointer             user_data);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 int             sit_alert_dialog_choose_finish      (SitAlertDialog      *self,
                                                      GAsyncResult        *result,
                                                      GError             **error);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void            sit_alert_dialog_show               (SitAlertDialog      *self,
                                                      SitWindow           *parent);
 

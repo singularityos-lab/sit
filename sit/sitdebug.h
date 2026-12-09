@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -29,7 +29,7 @@
 #endif
 
 #include <glib.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -45,7 +45,7 @@ G_BEGIN_DECLS
  * @SIT_DEBUG_BUILDER_TRACE: Trace SitBuilder operation
  * @SIT_DEBUG_SIZE_REQUEST: Information about size requests
  * @SIT_DEBUG_NO_CSS_CACHE: Disable the style property cache
- * @SIT_DEBUG_INTERACTIVE: Open the GTK inspector
+ * @SIT_DEBUG_INTERACTIVE: Open the SIT inspector
  * @SIT_DEBUG_ACTIONS: Information about actions and menu models
  * @SIT_DEBUG_LAYOUT: Information from layout managers
  * @SIT_DEBUG_SNAPSHOT: Include debug render nodes in the generated snapshots
@@ -54,9 +54,9 @@ G_BEGIN_DECLS
  *
  * Flags to use with sit_set_debug_flags().
  *
- * Settings these flags causes GTK to print out different
+ * Settings these flags causes SIT to print out different
  * types of debugging information. Some of these flags are
- * only available when GTK has been configured with `-Ddebug=true`.
+ * only available when SIT has been configured with `-Ddebug=true`.
  */
 
 /**
@@ -139,9 +139,9 @@ typedef enum {
  **/
 #define SIT_DEBUG_CHECK(type) G_UNLIKELY (sit_get_debug_flags () & SIT_DEBUG_##type)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitDebugFlags sit_get_debug_flags (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_set_debug_flags (SitDebugFlags flags);
 
 G_END_DECLS

@@ -2,23 +2,23 @@
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 
-static GdkContentProvider *
+static SitContentProvider *
 prepare (SitDragSource *source,
          double         x,
          double         y,
          SitWidget     *row)
 {
-  return gdk_content_provider_new_typed (SIT_TYPE_LIST_BOX_ROW, row);
+  return sit_content_provider_new_typed (SIT_TYPE_LIST_BOX_ROW, row);
 }
 
 static void
 drag_begin (SitDragSource *source,
-            GdkDrag       *drag,
+            SitDragOperation       *drag,
             SitWidget      *widget)
 {
   SitWidget *row;
   SitAllocation alloc;
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
   double x, y;
 
   row = sit_widget_get_ancestor (widget, SIT_TYPE_LIST_BOX_ROW);
@@ -76,12 +76,12 @@ create_row (const char *text)
   sit_box_append (SIT_BOX (box), image);
 
   source = sit_drag_source_new ();
-  sit_drag_source_set_actions (source, GDK_ACTION_MOVE);
+  sit_drag_source_set_actions (source, SIT_ACTION_MOVE);
   g_signal_connect (source, "drag-begin", G_CALLBACK (drag_begin), image);
   g_signal_connect (source, "prepare", G_CALLBACK (prepare), row);
   sit_widget_add_controller (image, SIT_EVENT_CONTROLLER (source));
 
-  dest = sit_drop_target_new (SIT_TYPE_LIST_BOX_ROW, GDK_ACTION_MOVE);
+  dest = sit_drop_target_new (SIT_TYPE_LIST_BOX_ROW, SIT_ACTION_MOVE);
   g_signal_connect (dest, "drop", G_CALLBACK (drag_drop), row);
   sit_widget_add_controller (SIT_WIDGET (row), SIT_EVENT_CONTROLLER (dest));
 
@@ -130,7 +130,7 @@ main (int argc, char *argv[])
 
   provider = sit_css_provider_new ();
   sit_css_provider_load_from_data (provider, css, -1);
-  sit_style_context_add_provider_for_display (gdk_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
+  sit_style_context_add_provider_for_display (sit_display_get_default (), SIT_STYLE_PROVIDER (provider), 800);
   window = sit_window_new ();
   sit_window_set_default_size (SIT_WINDOW (window), -1, 300);
 

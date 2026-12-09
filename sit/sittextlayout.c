@@ -72,7 +72,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -86,8 +86,8 @@
 #include "sittextiterprivate.h"
 #include "sittextlinedisplaycacheprivate.h"
 #include "sittextutilprivate.h"
-#include "gskpangoprivate.h"
-#include "sitsnapshotprivate.h"
+#include "sittextlayoutrendererprivate.h"
+#include "sit/render/sitrendersnapshotprivate.h"
 #include "sitwidgetprivate.h"
 #include "sittextviewprivate.h"
 #include "sitprivate.h"
@@ -1254,28 +1254,28 @@ sit_text_attr_appearance_destroy (PangoAttribute *attr)
   SitTextAttrAppearance *appearance_attr = (SitTextAttrAppearance *)attr;
 
   if (appearance_attr->appearance.fg_rgba)
-    gdk_rgba_free (appearance_attr->appearance.fg_rgba);
+    sit_rgba_free (appearance_attr->appearance.fg_rgba);
 
   if (appearance_attr->appearance.bg_rgba)
-    gdk_rgba_free (appearance_attr->appearance.bg_rgba);
+    sit_rgba_free (appearance_attr->appearance.bg_rgba);
 
   if (appearance_attr->appearance.underline_rgba)
-    gdk_rgba_free (appearance_attr->appearance.underline_rgba);
+    sit_rgba_free (appearance_attr->appearance.underline_rgba);
 
   if (appearance_attr->appearance.overline_rgba)
-    gdk_rgba_free (appearance_attr->appearance.overline_rgba);
+    sit_rgba_free (appearance_attr->appearance.overline_rgba);
 
   if (appearance_attr->appearance.strikethrough_rgba)
-    gdk_rgba_free (appearance_attr->appearance.strikethrough_rgba);
+    sit_rgba_free (appearance_attr->appearance.strikethrough_rgba);
 
   g_free (appearance_attr);
 }
 
 static gboolean
-rgba_equal (const GdkRGBA *rgba1, const GdkRGBA *rgba2)
+rgba_equal (const SitRGBA *rgba1, const SitRGBA *rgba2)
 {
   if (rgba1 && rgba2)
-    return gdk_rgba_equal (rgba1, rgba2);
+    return sit_rgba_equal (rgba1, rgba2);
 
   if (rgba1 || rgba2)
     return FALSE;
@@ -1288,8 +1288,8 @@ underline_equal (const SitTextAppearance *appearance1,
                  const SitTextAppearance *appearance2)
 {
   return (appearance1->underline == appearance2->underline) &&
-          rgba_equal ((const GdkRGBA *)appearance1->underline_rgba,
-                      (const GdkRGBA *)appearance2->underline_rgba);
+          rgba_equal ((const SitRGBA *)appearance1->underline_rgba,
+                      (const SitRGBA *)appearance2->underline_rgba);
 }
 
 static gboolean
@@ -1297,8 +1297,8 @@ overline_equal (const SitTextAppearance *appearance1,
                 const SitTextAppearance *appearance2)
 {
   return (appearance1->overline == appearance2->overline) &&
-          rgba_equal ((const GdkRGBA *)appearance1->overline_rgba,
-                      (const GdkRGBA *)appearance2->overline_rgba);
+          rgba_equal ((const SitRGBA *)appearance1->overline_rgba,
+                      (const SitRGBA *)appearance2->overline_rgba);
 }
 
 static gboolean
@@ -1306,8 +1306,8 @@ strikethrough_equal (const SitTextAppearance *appearance1,
                      const SitTextAppearance *appearance2)
 {
   return (appearance1->strikethrough == appearance2->strikethrough) &&
-          rgba_equal ((const GdkRGBA *)appearance1->strikethrough_rgba,
-                      (const GdkRGBA *)appearance2->strikethrough_rgba);
+          rgba_equal ((const SitRGBA *)appearance1->strikethrough_rgba,
+                      (const SitRGBA *)appearance2->strikethrough_rgba);
 }
 
 static gboolean
@@ -1325,8 +1325,8 @@ sit_text_attr_appearance_compare (const PangoAttribute *attr1,
          overline_equal (appearance1, appearance2);
 }
 
-static inline GdkRGBA *
-clamp_rgba (GdkRGBA *rgba)
+static inline SitRGBA *
+clamp_rgba (SitRGBA *rgba)
 {
   rgba->red = CLAMP (rgba->red, 0, 1);
   rgba->green = CLAMP (rgba->green, 0, 1);
@@ -1367,19 +1367,19 @@ sit_text_attr_appearance_new (const SitTextAppearance *appearance)
   result->appearance = *appearance;
 
   if (appearance->fg_rgba)
-    result->appearance.fg_rgba = clamp_rgba (gdk_rgba_copy (appearance->fg_rgba));
+    result->appearance.fg_rgba = clamp_rgba (sit_rgba_copy (appearance->fg_rgba));
 
   if (appearance->bg_rgba)
-    result->appearance.bg_rgba = clamp_rgba (gdk_rgba_copy (appearance->bg_rgba));
+    result->appearance.bg_rgba = clamp_rgba (sit_rgba_copy (appearance->bg_rgba));
 
   if (appearance->underline_rgba)
-    result->appearance.underline_rgba = clamp_rgba (gdk_rgba_copy (appearance->underline_rgba));
+    result->appearance.underline_rgba = clamp_rgba (sit_rgba_copy (appearance->underline_rgba));
 
   if (appearance->overline_rgba)
-    result->appearance.overline_rgba = clamp_rgba (gdk_rgba_copy (appearance->overline_rgba));
+    result->appearance.overline_rgba = clamp_rgba (sit_rgba_copy (appearance->overline_rgba));
 
   if (appearance->strikethrough_rgba)
-    result->appearance.strikethrough_rgba = clamp_rgba (gdk_rgba_copy (appearance->strikethrough_rgba));
+    result->appearance.strikethrough_rgba = clamp_rgba (sit_rgba_copy (appearance->strikethrough_rgba));
 
   return (PangoAttribute *)result;
 }
@@ -1646,15 +1646,15 @@ add_paintable_attrs (SitTextLayout      *layout,
   SitTextPaintable *paintable = &seg->body.paintable;
   int width, height;
 
-  width = gdk_paintable_get_intrinsic_width (paintable->paintable);
-  height = gdk_paintable_get_intrinsic_height (paintable->paintable);
+  width = sit_paintable_get_intrinsic_width (paintable->paintable);
+  height = sit_paintable_get_intrinsic_height (paintable->paintable);
 
   /* Pick *some* default size */
   if (width == 0)
     width = 32;
   if (height == 0)
     {
-      double aspect = gdk_paintable_get_intrinsic_aspect_ratio (paintable->paintable);
+      double aspect = sit_paintable_get_intrinsic_aspect_ratio (paintable->paintable);
       if (aspect == 0)
         aspect = 1.0;
       height = width / aspect;
@@ -1760,7 +1760,7 @@ get_block_cursor (SitTextLayout      *layout,
 		  SitTextLineDisplay *display,
 		  const SitTextIter  *insert_iter,
 		  int                 insert_index,
-		  GdkRectangle       *pos,
+		  SitRectangle       *pos,
 		  gboolean           *cursor_at_line_end)
 {
   PangoRectangle pango_pos;
@@ -1920,7 +1920,7 @@ sit_text_layout_update_children (SitTextLayout      *text_layout,
 }
 
 static void
-convert_color (GdkRGBA        *result,
+convert_color (SitRGBA        *result,
 	       PangoAttrColor *attr)
 {
   result->red = attr->color.red / 65535.;
@@ -1963,35 +1963,35 @@ add_preedit_attrs (SitTextLayout     *layout,
       pango_attr_iterator_get_font (iter, font_desc, &language, &extra_attrs);
 
       if (appearance.fg_rgba)
-	appearance.fg_rgba = gdk_rgba_copy (appearance.fg_rgba);
+	appearance.fg_rgba = sit_rgba_copy (appearance.fg_rgba);
       if (appearance.bg_rgba)
-	appearance.bg_rgba = gdk_rgba_copy (appearance.bg_rgba);
+	appearance.bg_rgba = sit_rgba_copy (appearance.bg_rgba);
       if (appearance.underline_rgba)
-	appearance.underline_rgba = gdk_rgba_copy (appearance.underline_rgba);
+	appearance.underline_rgba = sit_rgba_copy (appearance.underline_rgba);
       if (appearance.overline_rgba)
-	appearance.overline_rgba = gdk_rgba_copy (appearance.overline_rgba);
+	appearance.overline_rgba = sit_rgba_copy (appearance.overline_rgba);
       if (appearance.strikethrough_rgba)
-	appearance.strikethrough_rgba = gdk_rgba_copy (appearance.strikethrough_rgba);
+	appearance.strikethrough_rgba = sit_rgba_copy (appearance.strikethrough_rgba);
 
       tmp_list = extra_attrs;
       while (tmp_list)
 	{
 	  PangoAttribute *attr = tmp_list->data;
-	  GdkRGBA rgba;
+	  SitRGBA rgba;
 
 	  switch ((guint) attr->klass->type)
 	    {
 	    case PANGO_ATTR_FOREGROUND:
 	      convert_color (&rgba, (PangoAttrColor *)attr);
 	      if (appearance.fg_rgba)
-		gdk_rgba_free (appearance.fg_rgba);
-	      appearance.fg_rgba = gdk_rgba_copy (&rgba);
+		sit_rgba_free (appearance.fg_rgba);
+	      appearance.fg_rgba = sit_rgba_copy (&rgba);
 	      break;
 	    case PANGO_ATTR_BACKGROUND:
 	      convert_color (&rgba, (PangoAttrColor *)attr);
 	      if (appearance.bg_rgba)
-		gdk_rgba_free (appearance.bg_rgba);
-	      appearance.bg_rgba = gdk_rgba_copy (&rgba);
+		sit_rgba_free (appearance.bg_rgba);
+	      appearance.bg_rgba = sit_rgba_copy (&rgba);
 	      appearance.draw_bg = TRUE;
 	      break;
 	    case PANGO_ATTR_UNDERLINE:
@@ -2000,8 +2000,8 @@ add_preedit_attrs (SitTextLayout     *layout,
             case PANGO_ATTR_UNDERLINE_COLOR:
               convert_color (&rgba, (PangoAttrColor*)attr);
 	      if (appearance.underline_rgba)
-		gdk_rgba_free (appearance.underline_rgba);
-	      appearance.underline_rgba = gdk_rgba_copy (&rgba);
+		sit_rgba_free (appearance.underline_rgba);
+	      appearance.underline_rgba = sit_rgba_copy (&rgba);
 	      break;
 	    case PANGO_ATTR_OVERLINE:
 	      appearance.overline = ((PangoAttrInt *)attr)->value;
@@ -2009,8 +2009,8 @@ add_preedit_attrs (SitTextLayout     *layout,
             case PANGO_ATTR_OVERLINE_COLOR:
               convert_color (&rgba, (PangoAttrColor*)attr);
 	      if (appearance.overline_rgba)
-		gdk_rgba_free (appearance.overline_rgba);
-	      appearance.overline_rgba = gdk_rgba_copy (&rgba);
+		sit_rgba_free (appearance.overline_rgba);
+	      appearance.overline_rgba = sit_rgba_copy (&rgba);
 	      break;
 	    case PANGO_ATTR_STRIKETHROUGH:
 	      appearance.strikethrough = ((PangoAttrInt *)attr)->value;
@@ -2018,8 +2018,8 @@ add_preedit_attrs (SitTextLayout     *layout,
             case PANGO_ATTR_STRIKETHROUGH_COLOR:
               convert_color (&rgba, (PangoAttrColor*)attr);
 	      if (appearance.strikethrough_rgba)
-		gdk_rgba_free (appearance.strikethrough_rgba);
-	      appearance.strikethrough_rgba = gdk_rgba_copy (&rgba);
+		sit_rgba_free (appearance.strikethrough_rgba);
+	      appearance.strikethrough_rgba = sit_rgba_copy (&rgba);
 	      break;
             case PANGO_ATTR_RISE:
               appearance.rise = ((PangoAttrInt *)attr)->value;
@@ -2054,15 +2054,15 @@ add_preedit_attrs (SitTextLayout     *layout,
                          size_only, TRUE);
 
       if (appearance.fg_rgba)
-	gdk_rgba_free (appearance.fg_rgba);
+	sit_rgba_free (appearance.fg_rgba);
       if (appearance.bg_rgba)
-	gdk_rgba_free (appearance.bg_rgba);
+	sit_rgba_free (appearance.bg_rgba);
       if (appearance.underline_rgba)
-	gdk_rgba_free (appearance.underline_rgba);
+	sit_rgba_free (appearance.underline_rgba);
       if (appearance.overline_rgba)
-	gdk_rgba_free (appearance.overline_rgba);
+	sit_rgba_free (appearance.overline_rgba);
       if (appearance.strikethrough_rgba)
-	gdk_rgba_free (appearance.strikethrough_rgba);
+	sit_rgba_free (appearance.strikethrough_rgba);
 
       pango_font_description_free (font_desc);
     }
@@ -2570,7 +2570,7 @@ sit_text_line_display_finalize (SitTextLineDisplay *display)
 
   g_clear_object (&display->layout);
   g_clear_pointer (&display->cursors, g_array_unref);
-  g_clear_pointer (&display->node, gsk_render_node_unref);
+  g_clear_pointer (&display->node, sit_render_node_unref);
 }
 
 SitTextLineDisplay *
@@ -2782,8 +2782,8 @@ sit_text_layout_get_iter_at_position (SitTextLayout *layout,
 void
 sit_text_layout_get_cursor_locations (SitTextLayout  *layout,
                                       SitTextIter    *iter,
-                                      GdkRectangle   *strong_pos,
-                                      GdkRectangle   *weak_pos)
+                                      SitRectangle   *strong_pos,
+                                      SitRectangle   *weak_pos)
 {
   SitTextLine *line;
   SitTextLineDisplay *display;
@@ -2836,7 +2836,7 @@ sit_text_layout_get_cursor_locations (SitTextLayout  *layout,
 /**
  * _sit_text_layout_get_block_cursor:
  * @layout: a `SitTextLayout`
- * @pos: a `GdkRectangle` to store block cursor position
+ * @pos: a `SitRectangle` to store block cursor position
  *
  * If layout is to display a block cursor, calculates its position
  * and returns %TRUE. Otherwise it returns %FALSE. In case when
@@ -2846,12 +2846,12 @@ sit_text_layout_get_cursor_locations (SitTextLayout  *layout,
  **/
 gboolean
 _sit_text_layout_get_block_cursor (SitTextLayout *layout,
-				   GdkRectangle  *pos)
+				   SitRectangle  *pos)
 {
   SitTextLine *line;
   SitTextLineDisplay *display;
   SitTextIter iter;
-  GdkRectangle rect;
+  SitRectangle rect;
   gboolean block = FALSE;
 
   g_return_val_if_fail (layout != NULL, FALSE);
@@ -2933,7 +2933,7 @@ sit_text_layout_get_line_yrange (SitTextLayout     *layout,
 void
 sit_text_layout_get_iter_location (SitTextLayout     *layout,
                                    const SitTextIter *iter,
-                                   GdkRectangle      *rect)
+                                   SitRectangle      *rect)
 {
   PangoRectangle pango_rect;
   SitTextLine *line;
@@ -3130,7 +3130,7 @@ sit_text_layout_clamp_iter_to_vrange (SitTextLayout *layout,
                                       int            top,
                                       int            bottom)
 {
-  GdkRectangle iter_rect;
+  SitRectangle iter_rect;
 
   sit_text_layout_get_iter_location (layout, iter, &iter_rect);
 
@@ -3774,13 +3774,13 @@ sit_text_layout_after_buffer_delete_range (SitTextBuffer *textbuffer,
 }
 
 static void
-render_para (GskPangoRenderer   *crenderer,
-             SitTextLineDisplay *line_display,
-             int                 selection_start_index,
-             int                 selection_end_index,
-             const GdkColor     *selection_color,
-             gboolean            draw_selection_text,
-             float               cursor_alpha)
+render_para (SitTextLayoutRenderer *crenderer,
+             SitTextLineDisplay    *line_display,
+             int                    selection_start_index,
+             int                    selection_end_index,
+             const SitColor        *selection_color,
+             gboolean               draw_selection_text,
+             float                  cursor_alpha)
 {
   PangoLayout *layout = line_display->layout;
   int byte_offset = 0;
@@ -3832,9 +3832,9 @@ render_para (GskPangoRenderer   *crenderer,
        */
       if (selection_start_index < byte_offset &&
           selection_end_index > pango_layout_line_get_length (line) + byte_offset &&
-          gdk_color_is_opaque (selection_color))
+          sit_color_is_opaque (selection_color))
         {
-          sit_snapshot_add_color (crenderer->snapshot,
+          sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                   selection_color,
                                   &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                        selection_y,
@@ -3843,7 +3843,7 @@ render_para (GskPangoRenderer   *crenderer,
 
           if (draw_selection_text)
             {
-              gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_SELECTED);
+              sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_SELECTED);
               pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                line,
                                                line_rect.x,
@@ -3853,14 +3853,14 @@ render_para (GskPangoRenderer   *crenderer,
       else
         {
           if (line_display->pg_bg_rgba_set)
-            sit_snapshot_append_color (crenderer->snapshot,
+            sit_snapshot_append_color (crenderer->parent_instance.snapshot,
                                        &line_display->pg_bg_rgba,
                                        &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                             selection_y,
                                                             screen_width,
                                                             selection_height));
 
-          gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_NORMAL);
+          sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_NORMAL);
           pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                            line,
                                            line_rect.x,
@@ -3879,7 +3879,7 @@ render_para (GskPangoRenderer   *crenderer,
 
               pango_layout_line_get_x_ranges (line, selection_start_index, selection_end_index, &ranges, &n_ranges);
 
-              gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_SELECTED);
+              sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_SELECTED);
 
               for (i = 0; i < n_ranges; i++)
                 {
@@ -3901,16 +3901,16 @@ render_para (GskPangoRenderer   *crenderer,
                                            PANGO_PIXELS (line_rect.width) -
                                            bounds.origin.x);
 
-                  sit_snapshot_add_color (crenderer->snapshot, selection_color, &bounds);
+                  sit_snapshot_add_color (crenderer->parent_instance.snapshot, selection_color, &bounds);
 
                   if (draw_selection_text)
                     {
-                      sit_snapshot_push_clip (crenderer->snapshot, &bounds);
+                      sit_snapshot_push_clip (crenderer->parent_instance.snapshot, &bounds);
                       pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                        line,
                                                        line_rect.x,
                                                        baseline);
-                      sit_snapshot_pop (crenderer->snapshot);
+                      sit_snapshot_pop (crenderer->parent_instance.snapshot);
                     }
                 }
 
@@ -3920,7 +3920,7 @@ render_para (GskPangoRenderer   *crenderer,
               if (line_rect.x > line_display->left_margin * PANGO_SCALE &&
                   ((line_display->direction == SIT_TEXT_DIR_LTR && selection_start_index < byte_offset) ||
                    (line_display->direction == SIT_TEXT_DIR_RTL && selection_end_index > byte_offset + pango_layout_line_get_length (line))))
-                sit_snapshot_add_color (crenderer->snapshot,
+                sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                         selection_color,
                                         &GRAPHENE_RECT_INIT (line_display->left_margin,
                                                              selection_y,
@@ -3936,7 +3936,7 @@ render_para (GskPangoRenderer   *crenderer,
                                       + screen_width
                                       - PANGO_PIXELS (line_rect.x)
                                       - PANGO_PIXELS (line_rect.width);
-                  sit_snapshot_add_color (crenderer->snapshot,
+                  sit_snapshot_add_color (crenderer->parent_instance.snapshot,
                                           selection_color,
                                           &GRAPHENE_RECT_INIT (PANGO_PIXELS (line_rect.x) + PANGO_PIXELS (line_rect.width),
                                                                selection_y,
@@ -3953,7 +3953,7 @@ render_para (GskPangoRenderer   *crenderer,
             {
               SitCssNode *node;
               SitCssStyle *style;
-              GdkColor cursor_color;
+              SitColor cursor_color;
               graphene_rect_t bounds = {
                 .origin.x = line_display->x_offset + line_display->block_cursor.x,
                 .origin.y = line_display->block_cursor.y + line_display->top_margin,
@@ -3970,21 +3970,21 @@ render_para (GskPangoRenderer   *crenderer,
               sit_css_color_to_color (sit_css_color_value_get_color (style->used->caret_color),
                                       &cursor_color);
 
-              sit_snapshot_push_opacity (crenderer->snapshot, cursor_alpha);
-              sit_snapshot_add_color (crenderer->snapshot, &cursor_color, &bounds);
+              sit_snapshot_push_opacity (crenderer->parent_instance.snapshot, cursor_alpha);
+              sit_snapshot_add_color (crenderer->parent_instance.snapshot, &cursor_color, &bounds);
 
               /* draw text under the cursor if any */
               if (!line_display->cursor_at_line_end)
                 {
-                  gsk_pango_renderer_set_state (crenderer, GSK_PANGO_RENDERER_CURSOR);
-                  sit_snapshot_push_clip (crenderer->snapshot, &bounds);
+                  sit_text_layout_renderer_set_state (crenderer, SIT_TEXT_LAYOUT_RENDERER_CURSOR);
+                  sit_snapshot_push_clip (crenderer->parent_instance.snapshot, &bounds);
                   pango_renderer_draw_layout_line (PANGO_RENDERER (crenderer),
                                                    line,
                                                    line_rect.x,
                                                    baseline);
-                  sit_snapshot_pop (crenderer->snapshot);
+                  sit_snapshot_pop (crenderer->parent_instance.snapshot);
                 }
-              sit_snapshot_pop (crenderer->snapshot);
+              sit_snapshot_pop (crenderer->parent_instance.snapshot);
             }
         }
 
@@ -3997,13 +3997,13 @@ render_para (GskPangoRenderer   *crenderer,
 
 static gboolean
 snapshot_shape (PangoAttrShape         *attr,
-                GdkSnapshot            *snapshot,
+                SitSnapshotBase            *snapshot,
                 double                  width,
                 double                  height)
 {
-  if (GDK_IS_PAINTABLE (attr->data))
+  if (SIT_IS_PAINTABLE (attr->data))
     {
-      gdk_paintable_snapshot (GDK_PAINTABLE (attr->data), snapshot, width, height);
+      sit_paintable_snapshot (SIT_PAINTABLE (attr->data), snapshot, width, height);
       return TRUE;
     }
 
@@ -4019,14 +4019,14 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
                           float                  cursor_alpha)
 {
   SitTextLayoutPrivate *priv;
-  GskPangoRenderer *crenderer;
+  SitTextLayoutRenderer *crenderer;
   int offset_y;
   SitTextIter selection_start, selection_end;
   int selection_start_line;
   int selection_end_line;
   gboolean have_selection;
   gboolean draw_selection_text;
-  GdkColor selection_color;
+  SitColor selection_color;
   SitSnapshot *cursor_snapshot;
   SitTextBTree *btree;
   SitTextLine *first_line;
@@ -4062,14 +4062,14 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
 
   cursor_snapshot = NULL;
 
-  crenderer = gsk_pango_renderer_acquire ();
+  crenderer = sit_text_layout_renderer_acquire ();
 
-  gsk_pango_renderer_set_shape_handler (crenderer, snapshot_shape);
+  sit_pango_renderer_set_shape_handler (SIT_PANGO_RENDERER (crenderer), snapshot_shape);
 
   crenderer->widget = widget;
-  crenderer->snapshot = snapshot;
+  crenderer->parent_instance.snapshot = snapshot;
   sit_css_color_to_color (sit_css_color_value_get_color (style->used->color),
-                          &crenderer->fg_color);
+                          &crenderer->parent_instance.fg_color);
 
   have_selection = sit_text_buffer_get_selection_bounds (layout->buffer,
                                                          &selection_start,
@@ -4077,7 +4077,7 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
   if (have_selection)
     {
       SitCssNode *selection_node;
-      GdkColor text_color;
+      SitColor text_color;
 
       selection_start_line = sit_text_iter_get_line (&selection_start);
       selection_end_line = sit_text_iter_get_line (&selection_end);
@@ -4089,13 +4089,13 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
                               &selection_color);
       sit_css_color_to_color (sit_css_color_value_get_color (style->used->color), &text_color);
 
-      draw_selection_text = !gdk_color_is_clear (&text_color);
+      draw_selection_text = !sit_color_is_clear (&text_color);
     }
   else
     {
       selection_start_line = -1;
       selection_end_line = -1;
-      gdk_color_init (&selection_color, GDK_COLOR_STATE_SRGB, (float[]) { 0, 0, 0, 0 });
+      sit_color_init (&selection_color, SIT_COLOR_STATE_SRGB, (float[]) { 0, 0, 0, 0 });
       draw_selection_text = FALSE;
     }
 
@@ -4153,12 +4153,12 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
           if (line_display->node != NULL)
             {
               if (line_display->has_block_cursor && sit_widget_has_focus (widget))
-                g_clear_pointer (&line_display->node, gsk_render_node_unref);
+                g_clear_pointer (&line_display->node, sit_render_node_unref);
 
               if (selection_style_changed &&
                   (selection_start_index != -1 || selection_end_index != -1))
                 {
-                  g_clear_pointer (&line_display->node, gsk_render_node_unref);
+                  g_clear_pointer (&line_display->node, sit_render_node_unref);
                 }
             }
 
@@ -4178,11 +4178,11 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
 
           if (line_display->node != NULL)
             {
-              sit_snapshot_save (crenderer->snapshot);
-              sit_snapshot_translate (crenderer->snapshot,
+              sit_snapshot_save (crenderer->parent_instance.snapshot);
+              sit_snapshot_translate (crenderer->parent_instance.snapshot,
                                       &GRAPHENE_POINT_INIT (0, offset_y));
-              sit_snapshot_append_node (crenderer->snapshot, line_display->node);
-              sit_snapshot_restore (crenderer->snapshot);
+              sit_snapshot_append_node (crenderer->parent_instance.snapshot, line_display->node);
+              sit_snapshot_restore (crenderer->parent_instance.snapshot);
             }
 
           /* We paint the cursors last, because they overlap another chunk
@@ -4190,7 +4190,7 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
            */
           if (line_display->cursors != NULL)
             {
-              GdkDisplay *display;
+              SitDisplay *display;
               SitCssBoxes boxes;
 
               if (cursor_snapshot == NULL)
@@ -4230,22 +4230,22 @@ sit_text_layout_snapshot (SitTextLayout         *layout,
 
   if (cursor_snapshot)
     {
-      GskRenderNode *cursors;
+      SitRenderNode *cursors;
 
       cursors = sit_snapshot_free_to_node (cursor_snapshot);
       if (cursors)
         {
-          sit_snapshot_append_node (crenderer->snapshot, cursors);
-          gsk_render_node_unref (cursors);
+          sit_snapshot_append_node (crenderer->parent_instance.snapshot, cursors);
+          sit_render_node_unref (cursors);
         }
     }
 
   /* Only update eviction source once per snapshot */
   sit_text_line_display_cache_delay_eviction (priv->cache);
 
-  gdk_color_finish (&crenderer->fg_color);
+  sit_color_finish (&crenderer->parent_instance.fg_color);
 
-  gsk_pango_renderer_release (crenderer);
+  sit_text_layout_renderer_release (crenderer);
 }
 
 int

@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -28,7 +28,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <glib-object.h>
 #include <sit/sitwidget.h>
 
@@ -71,19 +71,19 @@ struct _SitTextChildAnchorClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_text_child_anchor_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTextChildAnchor *sit_text_child_anchor_new (void);
 
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 SitTextChildAnchor *sit_text_child_anchor_new_with_replacement (const char *character);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget **sit_text_child_anchor_get_widgets (SitTextChildAnchor *anchor,
                                                guint *out_len);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean sit_text_child_anchor_get_deleted (SitTextChildAnchor *anchor);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitTextChildAnchor, g_object_unref)

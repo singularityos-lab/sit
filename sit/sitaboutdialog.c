@@ -23,7 +23,7 @@
  * Modified by the GTK+ Team and others 1997-2004.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -79,13 +79,13 @@
  *
  * To specify a person with an email address, use a string like
  * `Edgar Allan Poe <edgar@poe.com>`. To specify a website with a title,
- * use a string like `GTK team https://www.gtk.org`.
+ * use a string like `SIT team https://www.gtk.org`.
  *
  * To make constructing an about dialog as convenient as possible, you can
  * use the function [func@Sit.show_about_dialog] which constructs and shows
  * a dialog and keeps it around so that it can be shown again.
  *
- * Note that GTK sets a default title of `_("About %s")` on the dialog
+ * Note that SIT sets a default title of `_("About %s")` on the dialog
  * window (where `%s` is replaced by the name of the application, but in
  * order to ensure proper translation of the title, applications should
  * set the title property explicitly when constructing an about dialog,
@@ -93,7 +93,7 @@
  *
  * ```c
  * GFile *logo_file = g_file_new_for_path ("./logo.png");
- * GdkTexture *example_logo = gdk_texture_new_from_file (logo_file, NULL);
+ * SitTexture *example_logo = sit_texture_new_from_file (logo_file, NULL);
  * g_object_unref (logo_file);
  *
  * sit_show_about_dialog (NULL,
@@ -272,7 +272,7 @@ static gboolean             emit_activate_link              (SitAboutDialog     
 static gboolean             text_view_key_pressed           (SitEventController *controller,
                                                              guint               keyval,
                                                              guint               keycode,
-                                                             GdkModifierType     state,
+                                                             SitModifierType     state,
 							     SitAboutDialog     *about);
 static void                 text_view_released              (SitGestureClick *press,
                                                              int                   n,
@@ -582,7 +582,7 @@ sit_about_dialog_class_init (SitAboutDialogClass *klass)
    */
   props[PROP_LOGO] =
     g_param_spec_object ("logo", NULL, NULL,
-                         GDK_TYPE_PAINTABLE,
+                         SIT_TYPE_PAINTABLE,
                          SIT_PARAM_READWRITE | G_PARAM_EXPLICIT_NOTIFY);
 
   /**
@@ -613,12 +613,12 @@ sit_about_dialog_class_init (SitAboutDialogClass *klass)
    * Key bindings
    */
 
-  sit_widget_class_add_binding_action (widget_class, GDK_KEY_Escape, 0, "window.close", NULL);
+  sit_widget_class_add_binding_action (widget_class, SIT_KEY_Escape, 0, "window.close", NULL);
 
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitaboutdialog.ui");
+					       "/org/sinty/sit/ui/sitaboutdialog.ui");
 
   sit_widget_class_bind_template_child (widget_class, SitAboutDialog, stack);
   sit_widget_class_bind_template_child (widget_class, SitAboutDialog, stack_switcher);
@@ -721,7 +721,7 @@ static void
 update_links_cb (SitAboutDialog *about)
 {
   SitCssStyle *style;
-  GdkRGBA link_color, visited_link_color;
+  SitRGBA link_color, visited_link_color;
   GSList *l;
 
   style = sit_css_node_get_style (about->link_node);
@@ -733,7 +733,7 @@ update_links_cb (SitAboutDialog *about)
   for (l = about->link_tags; l != NULL; l = l->next)
     {
       SitTextTag *tag = l->data;
-      GdkRGBA color;
+      SitRGBA color;
       const char *uri = g_object_get_data (G_OBJECT (tag), "uri");
 
       if (uri && g_ptr_array_find_with_equal_func (about->visited_links, uri, (GCompareFunc)strcmp, NULL))
@@ -1666,7 +1666,7 @@ sit_about_dialog_set_translator_credits (SitAboutDialog *about,
  *   logo or `NULL` if the logo is unset or has been set via
  *   [method@Sit.AboutDialog.set_logo_icon_name]
  */
-GdkPaintable *
+SitPaintable *
 sit_about_dialog_get_logo (SitAboutDialog *about)
 {
   g_return_val_if_fail (SIT_IS_ABOUT_DIALOG (about), NULL);
@@ -1680,16 +1680,16 @@ sit_about_dialog_get_logo (SitAboutDialog *about)
 /**
  * sit_about_dialog_set_logo:
  * @about: an about dialog
- * @logo: (nullable): a `GdkPaintable`
+ * @logo: (nullable): a `SitPaintable`
  *
  * Sets the logo in the about dialog.
  */
 void
 sit_about_dialog_set_logo (SitAboutDialog *about,
-                           GdkPaintable   *logo)
+                           SitPaintable   *logo)
 {
   g_return_if_fail (SIT_IS_ABOUT_DIALOG (about));
-  g_return_if_fail (logo == NULL || GDK_IS_PAINTABLE (logo));
+  g_return_if_fail (logo == NULL || SIT_IS_PAINTABLE (logo));
 
   g_object_freeze_notify (G_OBJECT (about));
 
@@ -1767,7 +1767,7 @@ follow_if_link (SitAboutDialog *about,
 
       if (uri && !g_ptr_array_find_with_equal_func (about->visited_links, uri, (GCompareFunc)strcmp, NULL))
         {
-          const GdkRGBA *visited_link_color;
+          const SitRGBA *visited_link_color;
           SitCssStyle *style;
 
           style = sit_css_node_get_style (about->visited_link_node);
@@ -1785,7 +1785,7 @@ static gboolean
 text_view_key_pressed (SitEventController *controller,
                        guint               keyval,
                        guint               keycode,
-                       GdkModifierType     state,
+                       SitModifierType     state,
                        SitAboutDialog     *about)
 {
   SitWidget *text_view;
@@ -1796,9 +1796,9 @@ text_view_key_pressed (SitEventController *controller,
 
   switch (keyval)
     {
-      case GDK_KEY_Return:
-      case GDK_KEY_ISO_Enter:
-      case GDK_KEY_KP_Enter:
+      case SIT_KEY_Return:
+      case SIT_KEY_ISO_Enter:
+      case SIT_KEY_KP_Enter:
         buffer = sit_text_view_get_buffer (SIT_TEXT_VIEW (text_view));
         sit_text_buffer_get_iter_at_mark (buffer, &iter,
                                           sit_text_buffer_get_insert (buffer));
@@ -1824,7 +1824,7 @@ text_view_released (SitGestureClick *gesture,
   SitTextBuffer *buffer;
   int tx, ty;
 
-  if (sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture)) != GDK_BUTTON_PRIMARY)
+  if (sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture)) != SIT_BUTTON_PRIMARY)
     return;
 
   text_view = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
@@ -1907,9 +1907,9 @@ text_buffer_new (SitAboutDialog  *about,
   char **p;
   char *q0, *q1, *q2, *r1, *r2;
   SitTextBuffer *buffer;
-  const GdkRGBA *color;
-  const GdkRGBA *link_color;
-  const GdkRGBA *visited_link_color;
+  const SitRGBA *color;
+  const SitRGBA *link_color;
+  const SitRGBA *visited_link_color;
   SitTextIter start_iter, end_iter;
   SitTextTag *tag;
   SitCssStyle *style;
@@ -2266,7 +2266,7 @@ sit_show_about_dialog (SitWindow   *parent,
   va_list var_args;
 
   if (parent)
-    dialog = g_object_get_data (G_OBJECT (parent), "gtk-about-dialog");
+    dialog = g_object_get_data (G_OBJECT (parent), "sit-about-dialog");
   else
     dialog = global_about_dialog;
 
@@ -2291,7 +2291,7 @@ sit_show_about_dialog (SitWindow   *parent,
           sit_window_set_transient_for (SIT_WINDOW (dialog), parent);
           sit_window_set_destroy_with_parent (SIT_WINDOW (dialog), TRUE);
           g_object_set_data_full (G_OBJECT (parent),
-                                  I_("gtk-about-dialog"),
+                                  I_("sit-about-dialog"),
                                   dialog, g_object_unref);
         }
       else

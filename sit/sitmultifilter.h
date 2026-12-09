@@ -29,26 +29,26 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_MULTI_FILTER             (sit_multi_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitMultiFilter, sit_multi_filter, SIT, MULTI_FILTER, SitFilter)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitMultiFilter, sit_multi_filter, SIT, MULTI_FILTER, SitFilter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_multi_filter_append                 (SitMultiFilter         *self,
                                                                  SitFilter              *filter);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_multi_filter_remove                 (SitMultiFilter         *self,
                                                                  guint                   position);
 
 #define SIT_TYPE_ANY_FILTER             (sit_any_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitAnyFilter, sit_any_filter, SIT, ANY_FILTER, SitMultiFilter)
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitAnyFilter, sit_any_filter, SIT, ANY_FILTER, SitMultiFilter)
+SIT_AVAILABLE_IN_ALL
 SitAnyFilter *          sit_any_filter_new                      (void);
 
 #define SIT_TYPE_EVERY_FILTER             (sit_every_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitEveryFilter, sit_every_filter, SIT, EVERY_FILTER, SitMultiFilter)
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitEveryFilter, sit_every_filter, SIT, EVERY_FILTER, SitMultiFilter)
+SIT_AVAILABLE_IN_ALL
 SitEveryFilter *        sit_every_filter_new                    (void);
 
 

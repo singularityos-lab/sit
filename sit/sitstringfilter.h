@@ -46,30 +46,30 @@ typedef enum {
 } SitStringFilterMatchMode;
 
 #define SIT_TYPE_STRING_FILTER             (sit_string_filter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitStringFilter, sit_string_filter, SIT, STRING_FILTER, SitFilter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStringFilter *       sit_string_filter_new                   (SitExpression          *expression);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *            sit_string_filter_get_search            (SitStringFilter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_string_filter_set_search            (SitStringFilter        *self,
                                                                  const char             *search);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitExpression *         sit_string_filter_get_expression        (SitStringFilter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_string_filter_set_expression        (SitStringFilter        *self,
                                                                  SitExpression          *expression);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_string_filter_get_ignore_case       (SitStringFilter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_string_filter_set_ignore_case       (SitStringFilter        *self,
                                                                  gboolean                ignore_case);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStringFilterMatchMode sit_string_filter_get_match_mode       (SitStringFilter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                     sit_string_filter_set_match_mode       (SitStringFilter        *self,
                                                                  SitStringFilterMatchMode mode);
 

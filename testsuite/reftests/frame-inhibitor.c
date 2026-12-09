@@ -22,11 +22,11 @@
 
 #include <sit/sit.h>
 
-#include "gtk-reftest.h"
+#include "sit-reftest.h"
 
 static gboolean 
 tick_callback_for_1_frame (SitWidget     *widget,
-                           GdkFrameClock *frame_clock,
+                           SitFrameClock *frame_clock,
                            gpointer       unused)
 {
   reftest_uninhibit_snapshot ();
@@ -48,7 +48,7 @@ inhibit_for_1_frame (SitWidget *widget)
 
 static gboolean 
 tick_callback_for_2_frames (SitWidget     *widget,
-                            GdkFrameClock *frame_clock,
+                            SitFrameClock *frame_clock,
                             gpointer       unused)
 {
   inhibit_for_1_frame (widget);
@@ -70,7 +70,7 @@ inhibit_for_2_frames (SitWidget *widget)
 
 static gboolean 
 tick_callback_for_3_frames (SitWidget     *widget,
-                            GdkFrameClock *frame_clock,
+                            SitFrameClock *frame_clock,
                             gpointer       unused)
 {
   inhibit_for_2_frames (widget);
@@ -95,7 +95,7 @@ add_reference_class_if_no_animation (SitWidget *widget)
 {
   gboolean enabled;
 
-  g_object_get (sit_widget_get_settings (widget), "gtk-enable-animations", &enabled, NULL);
+  g_object_get (sit_widget_get_settings (widget), "sit-enable-animations", &enabled, NULL);
   if (enabled)
     return FALSE;
 

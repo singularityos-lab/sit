@@ -1,4 +1,4 @@
-/*  gcc -g -Wall -O2 -o dialog-test dialog-test.c `pkg-config --cflags --libs gtk4` */
+/*  gcc -g -Wall -O2 -o dialog-test dialog-test.c `pkg-config --cflags --libs sit` */
 #include <sit/sit.h>
 
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
@@ -15,12 +15,12 @@ set_label_idle (gpointer user_data)
 {
   SitLabel *label = user_data;
   SitNative *native = sit_widget_get_native (SIT_WIDGET (label));
-  GdkSurface *surface = sit_native_get_surface (native);
+  SitSurface *surface = sit_native_get_surface (native);
   char *str;
 
   str = g_strdup_printf ("%d x %d",
-                         gdk_surface_get_width (surface),
-                         gdk_surface_get_height (surface));
+                         sit_surface_get_width (surface),
+                         sit_surface_get_height (surface));
   sit_label_set_label (label, str);
   g_free (str);
 
@@ -28,7 +28,7 @@ set_label_idle (gpointer user_data)
 }
 
 static void
-layout_cb (GdkSurface *surface, int width, int height, SitLabel *label)
+layout_cb (SitSurface *surface, int width, int height, SitLabel *label)
 {
   g_idle_add (set_label_idle, label);
 }

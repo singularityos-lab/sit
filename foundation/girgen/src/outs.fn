@@ -1,0 +1,118 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn outRecordName(item callable, name String) String {
+    if hasInstance(item) return shortName(item.owner) + name + "Result"
+    name + "Result"
+}
+
+fn keepsResult(item callable) bool {
+    item.result.typeName != "none" && item.result.typeName != "gboolean"
+}
+
+fn outFieldCount(item callable, shape plan) i32 {
+    if keepsResult(item) return shape.outs.Len() + 1
+    shape.outs.Len()
+}
+
+fn outValueType(
+    world universe,
+    home String,
+    item callable,
+    shape plan
+) String {
+    if outFieldCount(item, shape) > 1 return text.Copy(shape.recordName)
+    apiType(world, home, decodeParam(shape.outs.At(0)), false)
+}
+
+fn outResultType(
+    world universe,
+    home String,
+    item callable,
+    shape plan
+) String {
+    const value = outValueType(world, home, item, shape)
+    if item.result.typeName == "gboolean" return "Option<" + value + ">"
+    value
+}
+
+fn outFieldName(entry param) String {
+    pascal(entry.name)
+}
+
+fn emitOutRecord(
+    &out output,
+    world universe,
+    home String,
+    item callable,
+    shape plan
+) void {
+    if outFieldCount(item, shape) < 2 return
+    if out.recordNames.Contains(shape.recordName) return
+    out.recordNames.Append(text.Copy(shape.recordName))
+    out.records.Append("")
+    out.records.Append("// Holds the values returned by " + item.cName + ".")
+    out.records.Append("struct " + shape.recordName + " {")
+    var index = 0
+    while index < shape.outs.Len() {
+        const entry = decodeParam(shape.outs.At(index))
+        index += 1
+        out.records.Append("    // Holds the " + entry.name + " value.")
+        const kind = apiType(world, home, entry, false)
+        out.records.Append("    " + outFieldName(entry) + " " + kind)
+    }
+    if keepsResult(item) {
+        out.records.Append("    // Holds the returned value.")
+        out.records.Append(
+            "    Returned " + apiType(world, home, item.result, false)
+        )
+    }
+    out.records.Append("}")
+}
+
+fn emitOutReturn(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String,
+    item callable,
+    shape plan
+) void {
+    if item.result.typeName == "gboolean" {
+        lines.Append(indent + "if raw == 0 return .None")
+    }
+    var open = "return "
+    var close = ""
+    if item.result.typeName == "gboolean" {
+        open = "return .Some("
+        close = ")"
+    }
+    if outFieldCount(item, shape) == 1 {
+        const entry = decodeParam(shape.outs.At(0))
+        lines.Append(indent + open + outExpression(world, home, entry) + close)
+        return
+    }
+    lines.Append(indent + open + shape.recordName + " {")
+    var index = 0
+    while index < shape.outs.Len() {
+        const entry = decodeParam(shape.outs.At(index))
+        index += 1
+        lines.Append(
+            indent + "    " + outFieldName(entry) + " = " +
+            outExpression(world, home, entry)
+        )
+    }
+    if keepsResult(item) {
+        lines.Append(
+            indent + "    Returned = " +
+            resultExpression(world, home, item.result, "raw")
+        )
+    }
+    lines.Append(indent + "}" + close)
+}
+
+fn outExpression(world universe, home String, entry param) String {
+    incomingExpression(world, home, entry, outLocal(entry))
+}

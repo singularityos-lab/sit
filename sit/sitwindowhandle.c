@@ -52,9 +52,9 @@
  *
  * # Accessibility
  *
- * Until GTK 4.10, `SitWindowHandle` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitWindowHandle` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Starting from GTK 4.12, `SitWindowHandle` uses the [enum@Sit.AccessibleRole.generic]
+ * Starting from SIT 4.12, `SitWindowHandle` uses the [enum@Sit.AccessibleRole.generic]
  * role.
  */
 
@@ -84,10 +84,10 @@ G_DEFINE_TYPE_WITH_CODE (SitWindowHandle, sit_window_handle, SIT_TYPE_WIDGET,
 static void
 lower_window (SitWindowHandle *self)
 {
-  GdkSurface *surface =
+  SitSurface *surface =
     sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
 
-  gdk_toplevel_lower (GDK_TOPLEVEL (surface));
+  sit_toplevel_lower (SIT_TOPLEVEL (surface));
 }
 
 static SitWindow *
@@ -159,11 +159,11 @@ popup_menu_closed (SitPopover      *popover,
 
 static void
 do_popup_fallback (SitWindowHandle *self,
-                   GdkEvent        *event)
+                   SitEvent        *event)
 {
-  GdkRectangle rect = { 0, 0, 1, 1 };
-  GdkDevice *device;
-  GdkSeat *seat;
+  SitRectangle rect = { 0, 0, 1, 1 };
+  SitDevice *device;
+  SitSeat *seat;
   SitWidget *box, *menuitem;
   SitWindow *window;
   gboolean maximized, resizable, deletable;
@@ -192,23 +192,23 @@ do_popup_fallback (SitWindowHandle *self,
   sit_widget_set_halign (self->fallback_menu, SIT_ALIGN_START);
 
 
-  device = gdk_event_get_device (event);
-  seat = gdk_event_get_seat (event);
+  device = sit_event_get_device (event);
+  seat = sit_event_get_seat (event);
 
-  if (device == gdk_seat_get_keyboard (seat))
-    device = gdk_seat_get_pointer (seat);
+  if (device == sit_seat_get_keyboard (seat))
+    device = sit_seat_get_pointer (seat);
 
   if (device)
     {
       SitNative *native;
-      GdkSurface *surface;
+      SitSurface *surface;
       double px, py;
       double nx, ny;
       graphene_point_t p;
 
       native = sit_widget_get_native (SIT_WIDGET (self));
       surface = sit_native_get_surface (native);
-      gdk_surface_get_device_position (surface, device, &px, &py, NULL);
+      sit_surface_get_device_position (surface, device, &px, &py, NULL);
       sit_native_get_surface_transform (native, &nx, &ny);
 
       if (!sit_widget_compute_point (SIT_WIDGET (sit_widget_get_native (SIT_WIDGET (self))),
@@ -265,24 +265,24 @@ static void
 do_popup (SitWindowHandle *self,
           SitGestureClick *gesture)
 {
-  GdkSurface *surface =
+  SitSurface *surface =
     sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
-  GdkEventSequence *sequence;
-  GdkEvent *event;
+  SitEventSequence *sequence;
+  SitEvent *event;
 
   sequence = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
   event = sit_gesture_get_last_event (SIT_GESTURE (gesture), sequence);
   if (!event)
     return;
 
-  if (!gdk_toplevel_show_window_menu (GDK_TOPLEVEL (surface), event))
+  if (!sit_toplevel_show_window_menu (SIT_TOPLEVEL (surface), event))
     do_popup_fallback (self, event);
 }
 
 static gboolean
 perform_titlebar_action_fallback (SitWindowHandle    *self,
                                   SitGestureClick    *click_gesture,
-                                  GdkTitlebarGesture  gesture)
+                                  SitTitlebarGesture  gesture)
 {
   SitSettings *settings;
   char *action = NULL;
@@ -291,14 +291,14 @@ perform_titlebar_action_fallback (SitWindowHandle    *self,
   settings = sit_widget_get_settings (SIT_WIDGET (self));
   switch (gesture)
     {
-    case GDK_TITLEBAR_GESTURE_DOUBLE_CLICK:
-      g_object_get (settings, "gtk-titlebar-double-click", &action, NULL);
+    case SIT_TITLEBAR_GESTURE_DOUBLE_CLICK:
+      g_object_get (settings, "sit-titlebar-double-click", &action, NULL);
       break;
-    case GDK_TITLEBAR_GESTURE_MIDDLE_CLICK:
-      g_object_get (settings, "gtk-titlebar-middle-click", &action, NULL);
+    case SIT_TITLEBAR_GESTURE_MIDDLE_CLICK:
+      g_object_get (settings, "sit-titlebar-middle-click", &action, NULL);
       break;
-    case GDK_TITLEBAR_GESTURE_RIGHT_CLICK:
-      g_object_get (settings, "gtk-titlebar-right-click", &action, NULL);
+    case SIT_TITLEBAR_GESTURE_RIGHT_CLICK:
+      g_object_get (settings, "sit-titlebar-right-click", &action, NULL);
       break;
     default:
       break;
@@ -338,29 +338,29 @@ perform_titlebar_action (SitWindowHandle *self,
                          guint            button,
                          int              n_press)
 {
-  GdkSurface *surface =
+  SitSurface *surface =
     sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
-  GdkTitlebarGesture gesture;
+  SitTitlebarGesture gesture;
 
   switch (button)
     {
-    case GDK_BUTTON_PRIMARY:
+    case SIT_BUTTON_PRIMARY:
       if (n_press == 2)
-        gesture = GDK_TITLEBAR_GESTURE_DOUBLE_CLICK;
+        gesture = SIT_TITLEBAR_GESTURE_DOUBLE_CLICK;
       else
         return FALSE;
       break;
-    case GDK_BUTTON_MIDDLE:
-      gesture = GDK_TITLEBAR_GESTURE_MIDDLE_CLICK;
+    case SIT_BUTTON_MIDDLE:
+      gesture = SIT_TITLEBAR_GESTURE_MIDDLE_CLICK;
       break;
-    case GDK_BUTTON_SECONDARY:
-      gesture = GDK_TITLEBAR_GESTURE_RIGHT_CLICK;
+    case SIT_BUTTON_SECONDARY:
+      gesture = SIT_TITLEBAR_GESTURE_RIGHT_CLICK;
       break;
     default:
       return FALSE;
     }
 
-  if (gdk_toplevel_titlebar_gesture (GDK_TOPLEVEL (surface), gesture))
+  if (sit_toplevel_titlebar_gesture (SIT_TOPLEVEL (surface), gesture))
     return TRUE;
 
   return perform_titlebar_action_fallback (self, click_gesture, gesture);
@@ -382,7 +382,7 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
   if (n_press > 1)
     sit_gesture_set_state (self->drag_gesture, SIT_EVENT_SEQUENCE_DENIED);
 
-  if (gdk_display_device_is_grabbed (sit_widget_get_display (widget),
+  if (sit_display_device_is_grabbed (sit_widget_get_display (widget),
                                      sit_gesture_get_device (SIT_GESTURE (gesture))))
     {
       sit_gesture_set_state (self->drag_gesture, SIT_EVENT_SEQUENCE_DENIED);
@@ -391,7 +391,7 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
 
   switch (button)
     {
-    case GDK_BUTTON_PRIMARY:
+    case SIT_BUTTON_PRIMARY:
       if (n_press == 2)
         {
           perform_titlebar_action (self, gesture, button, n_press);
@@ -400,7 +400,7 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
         }
       break;
 
-    case GDK_BUTTON_SECONDARY:
+    case SIT_BUTTON_SECONDARY:
       if (perform_titlebar_action (self, gesture, button, n_press))
         sit_gesture_set_state (SIT_GESTURE (gesture),
 			       SIT_EVENT_SEQUENCE_CLAIMED);
@@ -409,7 +409,7 @@ click_gesture_pressed_cb (SitGestureClick *gesture,
       sit_event_controller_reset (SIT_EVENT_CONTROLLER (self->drag_gesture));
       break;
 
-    case GDK_BUTTON_MIDDLE:
+    case SIT_BUTTON_MIDDLE:
       if (perform_titlebar_action (self, gesture, button, n_press))
         sit_gesture_set_state (SIT_GESTURE (gesture),
 			       SIT_EVENT_SEQUENCE_CLAIMED);
@@ -432,7 +432,7 @@ drag_gesture_update_cb (SitGestureDrag  *gesture,
       double native_x, native_y;
       graphene_point_t p;
       SitNative *native;
-      GdkSurface *surface;
+      SitSurface *surface;
 
       sit_gesture_set_state (SIT_GESTURE (gesture), SIT_EVENT_SEQUENCE_CLAIMED);
 
@@ -454,8 +454,8 @@ drag_gesture_update_cb (SitGestureDrag  *gesture,
         sit_window_unfullscreen (SIT_WINDOW (native));
 
       surface = sit_native_get_surface (native);
-      if (GDK_IS_TOPLEVEL (surface))
-        gdk_toplevel_begin_move (GDK_TOPLEVEL (surface),
+      if (SIT_IS_TOPLEVEL (surface))
+        sit_toplevel_begin_move (SIT_TOPLEVEL (surface),
                                  sit_gesture_get_device (SIT_GESTURE (gesture)),
                                  sit_gesture_single_get_current_button (SIT_GESTURE_SINGLE (gesture)),
                                  p.x, p.y,

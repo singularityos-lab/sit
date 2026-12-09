@@ -2,49 +2,47 @@
 
 #ifdef HAVE_UNISTD_H
 #include <unistd.h>
-#elif defined (G_OS_WIN32)
-#include <io.h>
 #endif
 
-static GdkTexture *
-render_paintable_to_texture (GdkPaintable *paintable)
+static SitTexture *
+render_paintable_to_texture (SitPaintable *paintable)
 {
   SitSnapshot *snapshot;
-  GskRenderNode *node;
+  SitRenderNode *node;
   int width, height;
   cairo_surface_t *surface;
   cairo_t *cr;
-  GdkTexture *texture;
+  SitTexture *texture;
   GBytes *bytes;
 
-  width = gdk_paintable_get_intrinsic_width (paintable);
+  width = sit_paintable_get_intrinsic_width (paintable);
   if (width == 0)
     width = 32;
 
-  height = gdk_paintable_get_intrinsic_height (paintable);
+  height = sit_paintable_get_intrinsic_height (paintable);
   if (height == 0)
     height = 32;
 
   surface = cairo_image_surface_create (CAIRO_FORMAT_ARGB32, width, height);
 
   snapshot = sit_snapshot_new ();
-  gdk_paintable_snapshot (paintable, snapshot, width, height);
+  sit_paintable_snapshot (paintable, snapshot, width, height);
   node = sit_snapshot_free_to_node (snapshot);
 
   cr = cairo_create (surface);
-  gsk_render_node_draw (node, cr);
+  sit_render_node_draw (node, cr);
   cairo_destroy (cr);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 
   bytes = g_bytes_new_with_free_func (cairo_image_surface_get_data (surface),
                                       cairo_image_surface_get_height (surface)
                                       * cairo_image_surface_get_stride (surface),
                                       (GDestroyNotify) cairo_surface_destroy,
                                       cairo_surface_reference (surface));
-  texture = gdk_memory_texture_new (cairo_image_surface_get_width (surface),
+  texture = sit_memory_texture_new (cairo_image_surface_get_width (surface),
                                     cairo_image_surface_get_height (surface),
-                                    GDK_MEMORY_DEFAULT,
+                                    SIT_MEMORY_DEFAULT,
                                     bytes,
                                     cairo_image_surface_get_stride (surface));
   g_bytes_unref (bytes);
@@ -53,14 +51,14 @@ render_paintable_to_texture (GdkPaintable *paintable)
   return texture;
 }
 
-static GdkTexture *
+static SitTexture *
 get_image_texture (SitImage *image)
 {
   SitIconTheme *icon_theme;
   const char *icon_name;
   int width = 48;
-  GdkPaintable *paintable = NULL;
-  GdkTexture *texture = NULL;
+  SitPaintable *paintable = NULL;
+  SitTexture *texture = NULL;
   SitIconPaintable *icon;
 
   switch (sit_image_get_storage_type (image))
@@ -77,7 +75,7 @@ get_image_texture (SitImage *image)
                                          width, 1,
                                          sit_widget_get_direction (SIT_WIDGET (image)),
                                          0);
-      paintable = GDK_PAINTABLE (icon);
+      paintable = SIT_PAINTABLE (icon);
       break;
     case SIT_IMAGE_GICON:
     case SIT_IMAGE_EMPTY:
@@ -105,36 +103,36 @@ got_texture (GObject *source,
              GAsyncResult *result,
              gpointer data)
 {
-  GdkDrop *drop = GDK_DROP (source);
+  SitDropOperation *drop = SIT_DROP_OPERATION (source);
   SitWidget *image = data;
   const GValue *value;
   GError *error = NULL;
 
-  value = gdk_drop_read_value_finish (drop, result, &error);
+  value = sit_drop_operation_read_value_finish (drop, result, &error);
   if (value)
     {
-      GdkTexture *texture = g_value_get_object (value);
-      sit_image_set_from_paintable (SIT_IMAGE (image), GDK_PAINTABLE (texture));
-      gdk_drop_finish (drop, GDK_ACTION_COPY);
+      SitTexture *texture = g_value_get_object (value);
+      sit_image_set_from_paintable (SIT_IMAGE (image), SIT_PAINTABLE (texture));
+      sit_drop_operation_finish (drop, SIT_ACTION_COPY);
     }
   else
     {
       g_error_free (error);
-      gdk_drop_finish (drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (drop, SIT_ACTION_NONE);
     }
 
   g_object_set_data (G_OBJECT (image), "drop", NULL);
 }
 
 static void
-perform_drop (GdkDrop   *drop,
+perform_drop (SitDropOperation   *drop,
               SitWidget *image)
 {
-  if (gdk_content_formats_contain_gtype (gdk_drop_get_formats (drop), GDK_TYPE_TEXTURE))
-    gdk_drop_read_value_async (drop, GDK_TYPE_TEXTURE, G_PRIORITY_DEFAULT, NULL, got_texture, image);
+  if (sit_content_formats_contain_gtype (sit_drop_operation_get_formats (drop), SIT_TYPE_TEXTURE))
+    sit_drop_operation_read_value_async (drop, SIT_TYPE_TEXTURE, G_PRIORITY_DEFAULT, NULL, got_texture, image);
   else
     {
-      gdk_drop_finish (drop, GDK_ACTION_NONE);
+      sit_drop_operation_finish (drop, SIT_ACTION_NONE);
       g_object_set_data (G_OBJECT (image), "drop", NULL);
     }
 }
@@ -144,7 +142,7 @@ do_copy (SitWidget *button)
 {
   SitWidget *popover = sit_widget_get_ancestor (button, SIT_TYPE_POPOVER);
   SitWidget *image = sit_widget_get_parent (popover);
-  GdkDrop *drop = GDK_DROP (g_object_get_data (G_OBJECT (image), "drop"));
+  SitDropOperation *drop = SIT_DROP_OPERATION (g_object_get_data (G_OBJECT (image), "drop"));
 
   sit_popover_popdown (SIT_POPOVER (popover));
   perform_drop (drop, image);
@@ -155,16 +153,16 @@ do_cancel (SitWidget *button)
 {
   SitWidget *popover = sit_widget_get_ancestor (button, SIT_TYPE_POPOVER);
   SitWidget *image = sit_widget_get_parent (popover);
-  GdkDrop *drop = GDK_DROP (g_object_get_data (G_OBJECT (image), "drop"));
+  SitDropOperation *drop = SIT_DROP_OPERATION (g_object_get_data (G_OBJECT (image), "drop"));
 
   sit_popover_popdown (SIT_POPOVER (popover));
-  gdk_drop_finish (drop, GDK_ACTION_NONE);
+  sit_drop_operation_finish (drop, SIT_ACTION_NONE);
 
   g_object_set_data (G_OBJECT (image), "drop", NULL);
 }
 
 static void
-ask_actions (GdkDrop *drop,
+ask_actions (SitDropOperation *drop,
              SitWidget *image)
 {
   SitWidget *popover, *box, *button;
@@ -196,7 +194,7 @@ delayed_deny (gpointer data)
 {
   SitDropTargetAsync *dest = data;
   SitWidget *image = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (dest));
-  GdkDrop *drop = GDK_DROP (g_object_get_data (G_OBJECT (image), "drop"));
+  SitDropOperation *drop = SIT_DROP_OPERATION (g_object_get_data (G_OBJECT (image), "drop"));
 
   if (drop)
     {
@@ -209,7 +207,7 @@ delayed_deny (gpointer data)
 
 static gboolean
 image_drag_accept (SitDropTargetAsync *dest,
-                   GdkDrop            *drop,
+                   SitDropOperation            *drop,
                    gpointer            data)
 {
   SitWidget *image = data;
@@ -224,13 +222,13 @@ image_drag_accept (SitDropTargetAsync *dest,
 
 static gboolean
 image_drag_drop (SitDropTarget    *dest,
-                 GdkDrop          *drop,
+                 SitDropOperation          *drop,
                  double            x,
                  double            y,
                  gpointer          data)
 {
   SitWidget *image = data;
-  GdkDragAction action = gdk_drop_get_actions (drop);
+  SitDragAction action = sit_drop_operation_get_actions (drop);
   const char *name[] = { "copy", "move", "link", "ask" };
 
   g_object_set_data_full (G_OBJECT (image), "drop", g_object_ref (drop), g_object_unref);
@@ -247,7 +245,7 @@ image_drag_drop (SitDropTarget    *dest,
     }
   g_print ("\n");
 
-  if (!gdk_drag_action_is_unique (action))
+  if (!sit_drag_action_is_unique (action))
     ask_actions (drop, image);
   else
     perform_drop (drop, image);
@@ -290,26 +288,26 @@ update_source_icon (SitDragSource *source,
       hot_y = size;
       break;
     }
-  sit_drag_source_set_icon (source, GDK_PAINTABLE (icon), hot_x, hot_y);
+  sit_drag_source_set_icon (source, SIT_PAINTABLE (icon), hot_x, hot_y);
   g_object_unref (icon);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 drag_prepare (SitDragSource *source,
               double         x,
               double         y)
 {
   SitImage *image = SIT_IMAGE (sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (source)));
-  GdkTexture *texture;
-  GdkContentProvider *content;
+  SitTexture *texture;
+  SitContentProvider *content;
 
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, sit_image_get_icon_name (SIT_IMAGE (image)));
+  content = sit_content_provider_new_typed (G_TYPE_STRING, sit_image_get_icon_name (SIT_IMAGE (image)));
 
   texture = get_image_texture (image);
   if (texture)
     {
-      content = gdk_content_provider_new_union ((GdkContentProvider *[2]) {
-                                                  gdk_content_provider_new_typed (GDK_TYPE_TEXTURE, texture),
+      content = sit_content_provider_new_union ((SitContentProvider *[2]) {
+                                                  sit_content_provider_new_typed (SIT_TYPE_TEXTURE, texture),
                                                   content,
                                                 }, 2);
       g_object_unref (texture);
@@ -332,8 +330,8 @@ drag_end (SitDragSource *source)
 
 static gboolean
 drag_cancel (SitDragSource       *source,
-             GdkDrag             *drag,
-             GdkDragCancelReason  reason)
+             SitDragOperation             *drag,
+             SitDragCancelReason  reason)
 {
   const char *msg[] = { "no target", "user cancelled", "error" };
   g_print ("drag failed: %s\n", msg[reason]);
@@ -346,19 +344,19 @@ make_image (const char *icon_name, int hotspot)
   SitWidget *image;
   SitDragSource *source;
   SitDropTargetAsync *dest;
-  GdkContentFormats *formats;
-  GdkContentFormatsBuilder *builder;
+  SitContentFormats *formats;
+  SitContentFormatsBuilder *builder;
 
   image = sit_image_new_from_icon_name (icon_name);
   sit_image_set_icon_size (SIT_IMAGE (image), SIT_ICON_SIZE_LARGE);
 
-  builder = gdk_content_formats_builder_new ();
-  gdk_content_formats_builder_add_gtype (builder, GDK_TYPE_TEXTURE);
-  gdk_content_formats_builder_add_gtype (builder, G_TYPE_STRING);
-  formats = gdk_content_formats_builder_free_to_formats (builder);
+  builder = sit_content_formats_builder_new ();
+  sit_content_formats_builder_add_gtype (builder, SIT_TYPE_TEXTURE);
+  sit_content_formats_builder_add_gtype (builder, G_TYPE_STRING);
+  formats = sit_content_formats_builder_free_to_formats (builder);
 
   source = sit_drag_source_new ();
-  sit_drag_source_set_actions (source, GDK_ACTION_COPY|GDK_ACTION_MOVE|GDK_ACTION_ASK);
+  sit_drag_source_set_actions (source, SIT_ACTION_COPY|SIT_ACTION_MOVE|SIT_ACTION_ASK);
   update_source_icon (source, icon_name, hotspot);
 
   g_signal_connect (source, "prepare", G_CALLBACK (drag_prepare), NULL);
@@ -367,7 +365,7 @@ make_image (const char *icon_name, int hotspot)
   g_signal_connect (source, "drag-cancel", G_CALLBACK (drag_cancel), NULL);
   sit_widget_add_controller (image, SIT_EVENT_CONTROLLER (source));
 
-  dest = sit_drop_target_async_new (formats, GDK_ACTION_COPY|GDK_ACTION_MOVE|GDK_ACTION_ASK);
+  dest = sit_drop_target_async_new (formats, SIT_ACTION_COPY|SIT_ACTION_MOVE|SIT_ACTION_ASK);
   g_signal_connect (dest, "accept", G_CALLBACK (image_drag_accept), image);
   g_signal_connect (dest, "drop", G_CALLBACK (image_drag_drop), image);
   sit_widget_add_controller (image, SIT_EVENT_CONTROLLER (dest));
@@ -377,10 +375,10 @@ make_image (const char *icon_name, int hotspot)
 
 static void
 spinner_drag_begin (SitDragSource *source,
-                    GdkDrag       *drag,
+                    SitDragOperation       *drag,
                     SitWidget     *widget)
 {
-  GdkPaintable *paintable;
+  SitPaintable *paintable;
 
   paintable = sit_widget_paintable_new (widget);
   sit_drag_source_set_icon (source, paintable, 0, 0);
@@ -392,12 +390,12 @@ make_spinner (void)
 {
   SitWidget *spinner;
   SitDragSource *source;
-  GdkContentProvider *content;
+  SitContentProvider *content;
 
   spinner = sit_spinner_new ();
   sit_spinner_start (SIT_SPINNER (spinner));
 
-  content = gdk_content_provider_new_typed (G_TYPE_STRING, "ACTIVE");
+  content = sit_content_provider_new_typed (G_TYPE_STRING, "ACTIVE");
   source = sit_drag_source_new ();
   sit_drag_source_set_content (source, content);
   g_signal_connect (source, "drag-begin", G_CALLBACK (spinner_drag_begin), spinner);

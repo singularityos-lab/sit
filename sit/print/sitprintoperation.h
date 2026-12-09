@@ -208,7 +208,7 @@ struct _SitPrintOperationClass
  *   or paper size from a key file.
  *
  * Error codes that identify various errors that can occur while
- * using the GTK printing support.
+ * using the SIT printing support.
  */
 typedef enum
 {
@@ -218,92 +218,92 @@ typedef enum
   SIT_PRINT_ERROR_INVALID_FILE
 } SitPrintError;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark sit_print_error_quark (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                   sit_print_operation_get_type               (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintOperation *     sit_print_operation_new                    (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_default_page_setup (SitPrintOperation  *op,
                                                                     SitPageSetup       *default_page_setup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSetup *          sit_print_operation_get_default_page_setup (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_print_settings     (SitPrintOperation  *op,
                                                                     SitPrintSettings   *print_settings);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintSettings *      sit_print_operation_get_print_settings     (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_job_name           (SitPrintOperation  *op,
                                                                     const char         *job_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_n_pages            (SitPrintOperation  *op,
                                                                     int                 n_pages);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_current_page       (SitPrintOperation  *op,
                                                                     int                 current_page);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_use_full_page      (SitPrintOperation  *op,
                                                                     gboolean            full_page);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_unit               (SitPrintOperation  *op,
                                                                     SitUnit             unit);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_export_filename    (SitPrintOperation  *op,
                                                                     const char         *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_track_print_status (SitPrintOperation  *op,
                                                                     gboolean            track_status);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_show_progress      (SitPrintOperation  *op,
                                                                     gboolean            show_progress);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_allow_async        (SitPrintOperation  *op,
                                                                     gboolean            allow_async);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_custom_tab_label   (SitPrintOperation  *op,
                                                                     const char         *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintOperationResult sit_print_operation_run                    (SitPrintOperation  *op,
                                                                     SitPrintOperationAction action,
                                                                     SitWindow          *parent,
                                                                     GError            **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_get_error              (SitPrintOperation  *op,
                                                                     GError            **error);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrintStatus          sit_print_operation_get_status             (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *           sit_print_operation_get_status_string      (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_print_operation_is_finished            (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_cancel                 (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_draw_page_finish       (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_defer_drawing      (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_support_selection  (SitPrintOperation  *op,
                                                                     gboolean            support_selection);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_print_operation_get_support_selection  (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_has_selection      (SitPrintOperation  *op,
                                                                     gboolean            has_selection);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_print_operation_get_has_selection      (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_operation_set_embed_page_setup   (SitPrintOperation  *op,
                                                                     gboolean            embed);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_print_operation_get_embed_page_setup   (SitPrintOperation  *op);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int                     sit_print_operation_get_n_pages_to_print   (SitPrintOperation  *op);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPageSetup           *sit_print_run_page_setup_dialog            (SitWindow          *parent,
                                                                     SitPageSetup       *page_setup,
                                                                     SitPrintSettings   *settings);
@@ -324,7 +324,7 @@ SitPageSetup           *sit_print_run_page_setup_dialog            (SitWindow   
 typedef void  (* SitPageSetupDoneFunc) (SitPageSetup *page_setup,
                                         gpointer      data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_print_run_page_setup_dialog_async      (SitWindow            *parent,
                                                                     SitPageSetup         *page_setup,
                                                                     SitPrintSettings     *settings,

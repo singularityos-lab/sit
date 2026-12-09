@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/deprecated/sittreemodel.h>
 #include <sit/deprecated/sittreesortable.h>
 #include <stdarg.h>
@@ -57,65 +57,65 @@ struct _SitTreeStoreClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_tree_store_get_type         (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 SitTreeStore *sit_tree_store_new              (int           n_columns,
 					       ...);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 SitTreeStore *sit_tree_store_newv             (int           n_columns,
 					       GType        *types);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_set_column_types (SitTreeStore *tree_store,
 					       int           n_columns,
 					       GType        *types);
 
 /* NOTE: use sit_tree_model_get to get values from a SitTreeStore */
 
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_set_value        (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       int           column,
 					       GValue       *value);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_set              (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       ...);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_set_valuesv      (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       int          *columns,
 					       GValue       *values,
 					       int           n_values);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_set_valist       (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       va_list       var_args);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 gboolean      sit_tree_store_remove           (SitTreeStore *tree_store,
 					       SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_insert           (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *parent,
 					       int           position);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_insert_before    (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *parent,
 					       SitTreeIter  *sibling);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_insert_after     (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *parent,
 					       SitTreeIter  *sibling);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_insert_with_values (SitTreeStore *tree_store,
 						 SitTreeIter  *iter,
 						 SitTreeIter  *parent,
 						 int           position,
 						 ...);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_insert_with_valuesv (SitTreeStore *tree_store,
 						  SitTreeIter  *iter,
 						  SitTreeIter  *parent,
@@ -123,39 +123,39 @@ void          sit_tree_store_insert_with_valuesv (SitTreeStore *tree_store,
 						  int          *columns,
 						  GValue       *values,
 						  int           n_values);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_prepend          (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *parent);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_append           (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *parent);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 gboolean      sit_tree_store_is_ancestor      (SitTreeStore *tree_store,
 					       SitTreeIter  *iter,
 					       SitTreeIter  *descendant);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 int           sit_tree_store_iter_depth       (SitTreeStore *tree_store,
 					       SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_clear            (SitTreeStore *tree_store);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 gboolean      sit_tree_store_iter_is_valid    (SitTreeStore *tree_store,
                                                SitTreeIter  *iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_reorder          (SitTreeStore *tree_store,
                                                SitTreeIter  *parent,
                                                int          *new_order);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_swap             (SitTreeStore *tree_store,
                                                SitTreeIter  *a,
                                                SitTreeIter  *b);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_move_before      (SitTreeStore *tree_store,
                                                SitTreeIter  *iter,
                                                SitTreeIter  *position);
-GDK_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitTreeListModel)
 void          sit_tree_store_move_after       (SitTreeStore *tree_store,
                                                SitTreeIter  *iter,
                                                SitTreeIter  *position);

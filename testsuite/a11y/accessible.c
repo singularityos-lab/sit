@@ -31,7 +31,7 @@ test_object_accessible_get_at_context (SitAccessible *accessible)
   if (self->at_context == NULL)
     self->at_context = sit_at_context_create (self->role,
                                               accessible,
-                                              gdk_display_get_default ());
+                                              sit_display_get_default ());
 
   return g_object_ref (self->at_context);
 }

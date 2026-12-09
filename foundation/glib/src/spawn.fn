@@ -1,0 +1,128 @@
+package sit.glib
+
+import std.collections
+
+extern c fn nativeSpawnAsync(
+    directory *const u8,
+    arguments **u8,
+    environment **u8,
+    flags i32,
+    setup *void,
+    data *void,
+    pid *i32,
+    error **void
+) i32 as g_spawn_async
+
+extern c fn nativeChildWatch(
+    priority i32,
+    pid i32,
+    function extern c fn(i32, i32, *void) void,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as g_child_watch_add_full
+
+extern c fn nativeSpawnClose(pid i32) void as g_spawn_close_pid
+
+// Starts a command, a program found on PATH followed by its arguments,
+// without waiting for it.
+//
+// Exited gets the wait status once the program ends. Returns the process
+// id, or the error message.
+fn SpawnWatched(
+    $command own collections.Queue<String>,
+    $exited fn(i32) void
+) Result<i32, String> {
+    var words = $command
+    if words.Len() == 0 return .Err("no program to start")
+    var program = ""
+    const slotsWanted = usize.From(words.Len() + 1) else {
+        return .Err("too many arguments")
+    }
+    const size = slotsWanted * 8
+    // SAFETY: argv holds GLib copies and a null end, all released here.
+    unsafe {
+        const slots = pointerCast<**u8>(nativeMalloc0(size))
+        var index usize = 0
+        var count usize = 0
+        while true {
+            match words.Dequeue() {
+                Some(word): {
+                    const copied = NewCText(word)
+                    if count == 0 {
+                        program = $word
+                    }
+                    *(slots + count) = DuplicateText(copied.Pointer())
+                    count += 1
+                }
+                None: {
+                    break
+                }
+            }
+        }
+        index = count - 1
+        const pid = pointerCast<*i32>(nativeMalloc0(8))
+        const error = pointerCast<**void>(nativeMalloc0(8))
+        const started = nativeSpawnAsync(
+            null<*const u8>(),
+            slots,
+            null<**u8>(),
+            6,
+            null<*void>(),
+            null<*void>(),
+            pid,
+            error
+        )
+        var at usize = 0
+        while at <= index {
+            nativeFree(pointerCast<*void>(*(slots + at)))
+            at += 1
+        }
+        nativeFree(pointerCast<*void>(slots))
+        const child = *pid
+        nativeFree(pointerCast<*void>(pid))
+        const failure = *error
+        nativeFree(pointerCast<*void>(error))
+        if started == 0 {
+            var message = "cannot start " + program
+            if !isNull(failure) {
+                const field = pointerCast<*u8>(failure) + 8
+                message = TextFromPointer(*pointerCast<**const u8>(field))
+                nativeErrorFree(failure)
+            }
+            return .Err(message)
+        }
+        return watchChild(child, $exited)
+    }
+}
+
+fn closeChild(pid i32) void {
+    // SAFETY: the pid came from g_spawn_async and is closed once.
+    unsafe {
+        nativeSpawnClose(pid)
+    }
+}
+
+fn watchChild(child i32, $exited fn(i32) void) Result<i32, String> {
+    const watch = cCallback<
+    extern c fn(i32, i32, *void) void
+    >(
+        fn(ended i32, status i32) void capture($exited) {
+            closeChild(ended)
+            exited(status)
+        },
+        userData = 3
+    )
+    const native = $watch.IntoNative()
+    // SAFETY: the callback handle owns its data until GLib destroys it.
+    unsafe {
+        // The watch id is not needed: the watch ends with the child.
+        discard nativeChildWatch(
+            0,
+            child,
+            native.Function,
+            native.Data,
+            native.Destroy
+        )
+    }
+    .Ok(child)
+}

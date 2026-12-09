@@ -25,7 +25,7 @@
 #include "sitbuiltiniconprivate.h"
 #include "sitwidgetprivate.h"
 #include "sitrendericonprivate.h"
-#include "sitsnapshot.h"
+#include "sit/render/sitrendersnapshot.h"
 
 /* SitBuiltinIcon was a minimal widget wrapped around a SitBuiltinIcon gadget,
  * It should be used whenever builtin-icon functionality is desired

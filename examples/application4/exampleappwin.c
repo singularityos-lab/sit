@@ -21,7 +21,7 @@ example_app_window_init (ExampleAppWindow *win)
 
   sit_widget_init_template (SIT_WIDGET (win));
 
-  builder = sit_builder_new_from_resource ("/org/gtk/exampleapp/gears-menu.ui");
+  builder = sit_builder_new_from_resource ("/org/sinty/sit/exampleapp/gears-menu.ui");
   menu = G_MENU_MODEL (sit_builder_get_object (builder, "menu"));
   sit_menu_button_set_menu_model (SIT_MENU_BUTTON (win->gears), menu);
   g_object_unref (builder);
@@ -31,7 +31,7 @@ static void
 example_app_window_class_init (ExampleAppWindowClass *class)
 {
   sit_widget_class_set_template_from_resource (SIT_WIDGET_CLASS (class),
-                                               "/org/gtk/exampleapp/window.ui");
+                                               "/org/sinty/sit/exampleapp/window.ui");
   sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppWindow, stack);
   sit_widget_class_bind_template_child (SIT_WIDGET_CLASS (class), ExampleAppWindow, gears);
 }

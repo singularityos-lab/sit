@@ -32,7 +32,7 @@ SitInspectorMeasureGraph * sit_inspector_measure_graph_new      (void);
 void                    sit_inspector_measure_graph_clear       (SitInspectorMeasureGraph       *self);
 void                    sit_inspector_measure_graph_measure     (SitInspectorMeasureGraph       *self,
                                                                  SitWidget                      *widget);
-GdkTexture *            sit_inspector_measure_graph_get_texture (SitInspectorMeasureGraph       *self);
+SitTexture *            sit_inspector_measure_graph_get_texture (SitInspectorMeasureGraph       *self);
 
 G_END_DECLS
 

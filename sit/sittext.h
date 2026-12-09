@@ -23,7 +23,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -51,114 +51,114 @@ struct _SitText
   SitWidget  parent_instance;
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType           sit_text_get_type                       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_text_new                            (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *     sit_text_new_with_buffer                (SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitEntryBuffer *sit_text_get_buffer                     (SitText         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_buffer                     (SitText         *self,
                                                          SitEntryBuffer  *buffer);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_visibility                 (SitText         *self,
                                                          gboolean         visible);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_visibility                 (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_invisible_char             (SitText         *self,
                                                          gunichar         ch);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gunichar        sit_text_get_invisible_char             (SitText         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_unset_invisible_char           (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_overwrite_mode             (SitText         *self,
                                                          gboolean         overwrite);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_overwrite_mode             (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_max_length                 (SitText         *self,
                                                          int              length);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int             sit_text_get_max_length                 (SitText         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint16         sit_text_get_text_length                (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_activates_default          (SitText         *self,
                                                          gboolean         activates);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_activates_default          (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *    sit_text_get_placeholder_text           (SitText         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_placeholder_text           (SitText         *self,
                                                          const char      *text);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_input_purpose              (SitText         *self,
                                                          SitInputPurpose  purpose);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitInputPurpose sit_text_get_input_purpose              (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_input_hints                (SitText         *self,
                                                          SitInputHints    hints);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitInputHints   sit_text_get_input_hints                (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_attributes                 (SitText         *self,
                                                          PangoAttrList   *attrs);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoAttrList * sit_text_get_attributes                 (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_tabs                       (SitText         *self,
                                                          PangoTabArray   *tabs);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 PangoTabArray * sit_text_get_tabs                       (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_grab_focus_without_selecting   (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_extra_menu                 (SitText         *self,
                                                          GMenuModel      *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel *    sit_text_get_extra_menu                 (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_enable_emoji_completion    (SitText         *self,
                                                          gboolean         enable_emoji_completion);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_enable_emoji_completion    (SitText         *self);
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_propagate_text_width       (SitText         *self,
                                                          gboolean         propagate_text_width);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_propagate_text_width       (SitText         *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void            sit_text_set_truncate_multiline         (SitText         *self,
                                                          gboolean         truncate_multiline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean        sit_text_get_truncate_multiline         (SitText         *self);
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void            sit_text_compute_cursor_extents         (SitText         *self,
                                                          gsize            position,
                                                          graphene_rect_t *strong,

@@ -335,7 +335,7 @@ main (int argc, char **argv)
   /* First column */
   column = sit_tree_view_column_new ();
 
-  renderer = sit_cell_renderer_pixbuf_new ();
+  renderer = sit_cell_renderer_image_new ();
   g_object_set (renderer, "icon-size", SIT_ICON_SIZE_LARGE, NULL);
   sit_tree_view_column_pack_start (column, renderer, TRUE);
   sit_tree_view_column_set_attributes (column, renderer,

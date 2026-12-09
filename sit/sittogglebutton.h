@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -62,23 +62,23 @@ struct _SitToggleButtonClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_toggle_button_get_type          (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_toggle_button_new               (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_toggle_button_new_with_label    (const char      *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget* sit_toggle_button_new_with_mnemonic (const char      *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_toggle_button_set_active        (SitToggleButton *toggle_button,
                                                 gboolean         is_active);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_toggle_button_get_active        (SitToggleButton *toggle_button);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_toggle_button_toggled           (SitToggleButton *toggle_button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_toggle_button_set_group         (SitToggleButton *toggle_button,
                                                 SitToggleButton *group);
 

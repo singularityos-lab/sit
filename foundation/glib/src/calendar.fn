@@ -1,0 +1,246 @@
+package sit.glib
+
+extern c fn nativeDateYear(moment *void) i32 as g_date_time_get_year
+
+extern c fn nativeDateMonth(moment *void) i32 as g_date_time_get_month
+
+extern c fn nativeDateDay(
+    moment *void
+) i32 as g_date_time_get_day_of_month
+
+// Holds a local calendar date.
+struct CalendarDate {
+    // Holds the year.
+    Year i32
+    // Holds the month, 1 to 12.
+    Month i32
+    // Holds the day of the month, 1 to 31.
+    Day i32
+}
+
+// Returns today's date in the local time zone.
+fn LocalDate() CalendarDate {
+    // SAFETY: the GDateTime is created here and released once.
+    unsafe {
+        const now = nativeNowLocal()
+        if isNull(now) return CalendarDate { Year = 1970 Month = 1 Day = 1 }
+        const date = CalendarDate {
+            Year = nativeDateYear(now)
+            Month = nativeDateMonth(now)
+            Day = nativeDateDay(now)
+        }
+        nativeDateUnref(now)
+        return date
+    }
+}
+
+extern c fn nativeDateDayOfWeek(
+    moment *void
+) i32 as g_date_time_get_day_of_week
+
+extern c fn nativeDateToUnix(moment *void) i64 as g_date_time_to_unix
+
+extern c fn nativeDateFromUnixLocal(
+    seconds i64
+) *void as g_date_time_new_from_unix_local
+
+extern c fn nativeDateNewLocal(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) *void as g_date_time_new_local
+
+// Holds a moment read in the local time zone.
+struct LocalTime {
+    // Holds the year.
+    Year i32
+    // Holds the month, 1 to 12.
+    Month i32
+    // Holds the day of the month, 1 to 31.
+    Day i32
+    // Holds the hour, 0 to 23.
+    Hour i32
+    // Holds the minute, 0 to 59.
+    Minute i32
+    // Holds the second, 0 to 59.
+    Second i32
+    // Holds the day of the week, 1 for Monday to 7 for Sunday.
+    DayOfWeek i32
+    // Holds the seconds since the Unix epoch.
+    UnixSeconds i64
+}
+
+fn localTimeFrom(moment *void) Option<LocalTime> {
+    // SAFETY: the GDateTime is read, then released exactly once here.
+    unsafe {
+        if isNull(moment) return .None
+        const read = LocalTime {
+            Year = nativeDateYear(moment)
+            Month = nativeDateMonth(moment)
+            Day = nativeDateDay(moment)
+            Hour = nativeDateHour(moment)
+            Minute = nativeDateMinute(moment)
+            Second = nativeDateSecond(moment)
+            DayOfWeek = nativeDateDayOfWeek(moment)
+            UnixSeconds = nativeDateToUnix(moment)
+        }
+        nativeDateUnref(moment)
+        return .Some(read)
+    }
+}
+
+fn epochLocal() LocalTime {
+    LocalTime {
+        Year = 1970
+        Month = 1
+        Day = 1
+        Hour = 0
+        Minute = 0
+        Second = 0
+        DayOfWeek = 4
+        UnixSeconds = 0
+    }
+}
+
+// Returns the current moment in the local time zone.
+fn LocalNow() LocalTime {
+    // SAFETY: the new GDateTime is handed to localTimeFrom, which frees it.
+    unsafe {
+        const read = localTimeFrom(nativeNowLocal())
+        match read {
+            Some(found): {
+                return found
+            }
+            None: {
+                return epochLocal()
+            }
+        }
+    }
+}
+
+// Returns a moment given in seconds since the Unix epoch, read in the
+// local time zone.
+fn LocalTimeAt(unixSeconds i64) LocalTime {
+    // SAFETY: the new GDateTime is handed to localTimeFrom, which frees it.
+    unsafe {
+        const read = localTimeFrom(nativeDateFromUnixLocal(unixSeconds))
+        match read {
+            Some(found): {
+                return found
+            }
+            None: {
+                return epochLocal()
+            }
+        }
+    }
+}
+
+// Returns the local moment with these fields, or nothing when GLib
+// rejects them, as g_date_time_new_local does.
+fn LocalTimeOf(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    second i32
+) Option<LocalTime> {
+    const seconds = f64.From(second)
+    // SAFETY: the new GDateTime is handed to localTimeFrom, which frees it.
+    unsafe {
+        return localTimeFrom(
+            nativeDateNewLocal(year, month, day, hour, minute, seconds)
+        )
+    }
+}
+
+// Writes a local moment with a g_date_time_format pattern; an invalid
+// pattern gives an empty text.
+fn FormatLocalTime(moment LocalTime, pattern String) String {
+    const nativePattern = NewCText(pattern)
+    // SAFETY: the GDateTime is freed here; TextFromFull frees the text.
+    unsafe {
+        const local = nativeDateFromUnixLocal(moment.UnixSeconds)
+        if isNull(local) return ""
+        const written = nativeDateFormat(local, nativePattern.Pointer())
+        nativeDateUnref(local)
+        if isNull(written) return ""
+        return TextFromFull(written)
+    }
+}
+
+// Holds a reference to a GLib GDateTime, for calls that take or give
+// one.
+struct DateTime {
+    pointer *void
+
+    // Returns the GDateTime pointer.
+    //
+    // SAFETY: the pointer is valid only while this value lives; callers
+    // must not release it.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    // Returns the year.
+    fn Year(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateYear(self.pointer)
+        }
+    }
+
+    // Returns the month, 1 to 12.
+    fn Month(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateMonth(self.pointer)
+        }
+    }
+
+    // Returns the day of the month, 1 to 31.
+    fn DayOfMonth(self) i32 {
+        // SAFETY: the reference is alive while self is.
+        unsafe {
+            return nativeDateDay(self.pointer)
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeDateUnref(self.pointer)
+        }
+    }
+}
+
+// Returns the local moment with these fields as a GDateTime, or nothing
+// when g_date_time_new_local rejects them.
+fn NewLocalDateTime(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) Option<DateTime> {
+    // SAFETY: the new reference is owned by the returned value.
+    unsafe {
+        const raw = nativeDateNewLocal(year, month, day, hour, minute, seconds)
+        if isNull(raw) return .None
+        return .Some(DateTime { pointer = raw })
+    }
+}
+
+// Takes ownership of a GDateTime reference given in full, or returns
+// nothing for a null pointer.
+//
+// SAFETY: the caller hands over one reference it owns.
+fn DateTimeFromFull(raw *void) Option<DateTime> {
+    if isNull(raw) return .None
+    .Some(DateTime { pointer = raw })
+}

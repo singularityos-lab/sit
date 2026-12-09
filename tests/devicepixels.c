@@ -7,7 +7,7 @@ G_DECLARE_FINAL_TYPE (DemoImage, demo_image, DEMO, IMAGE, SitWidget)
 struct _DemoImage {
   SitWidget parent_instance;
 
-  GdkTexture *texture;
+  SitTexture *texture;
 };
 
 G_DEFINE_TYPE (DemoImage, demo_image, SIT_TYPE_WIDGET)
@@ -40,16 +40,16 @@ demo_image_measure (SitWidget      *widget,
   double scale;
 
   g_print ("measure\n");
-  scale = gdk_surface_get_scale (sit_native_get_surface (sit_widget_get_native (widget)));
+  scale = sit_surface_get_scale (sit_native_get_surface (sit_widget_get_native (widget)));
 
   if (orientation == SIT_ORIENTATION_VERTICAL)
     {
-      *minimum = *natural = (int) ceil (gdk_texture_get_height (demo->texture) / scale);
+      *minimum = *natural = (int) ceil (sit_texture_get_height (demo->texture) / scale);
       g_print ("requesting height: %d\n", *minimum);
     }
   else
     {
-      *minimum = *natural = (int) ceil (gdk_texture_get_width (demo->texture) / scale);
+      *minimum = *natural = (int) ceil (sit_texture_get_width (demo->texture) / scale);
       g_print ("requesting width: %d\n", *minimum);
     }
 }
@@ -67,13 +67,13 @@ demo_image_snapshot (SitWidget   *widget,
 
   g_print ("snapshot\n");
 
-  scale = gdk_surface_get_scale (sit_native_get_surface (native));
+  scale = sit_surface_get_scale (sit_native_get_surface (native));
 
   g_print ("scale %f\n", scale);
 
   /* width and height that give us 1-1 mapping to device pixels */
-  width = gdk_texture_get_width (demo->texture) / scale;
-  height = gdk_texture_get_height (demo->texture) / scale;
+  width = sit_texture_get_width (demo->texture) / scale;
+  height = sit_texture_get_height (demo->texture) / scale;
 
   sit_native_get_surface_transform (native, &ox, &oy);
 
@@ -145,7 +145,7 @@ static void
 demo_image_realize (SitWidget *widget)
 {
   SitNative *native;
-  GdkSurface *surface;
+  SitSurface *surface;
 
   SIT_WIDGET_CLASS (demo_image_parent_class)->realize (widget);
 
@@ -161,7 +161,7 @@ static void
 demo_image_unrealize (SitWidget *widget)
 {
   SitNative *native;
-  GdkSurface *surface;
+  SitSurface *surface;
 
   native = sit_widget_get_native (widget);
   surface = sit_native_get_surface (native);
@@ -188,7 +188,7 @@ demo_image_class_init (DemoImageClass *class)
 }
 
 static SitWidget *
-demo_image_new (GdkTexture *texture)
+demo_image_new (SitTexture *texture)
 {
   DemoImage *demo;
 
@@ -197,18 +197,18 @@ demo_image_new (GdkTexture *texture)
   demo->texture = g_object_ref (texture);
 
   g_print ("texture size %dx%d\n",
-           gdk_texture_get_width (texture),
-           gdk_texture_get_height (texture));
+           sit_texture_get_width (texture),
+           sit_texture_get_height (texture));
 
   return SIT_WIDGET (demo);
 }
 
-static GdkTexture *
+static SitTexture *
 make_checkerboard_texture (int width, int height)
 {
   guint32 *data, *row;
   GBytes *bytes;
-  GdkTexture *texture;
+  SitTexture *texture;
 
   data = (guint32 *) g_new (guint32, width * height);
 
@@ -226,7 +226,7 @@ make_checkerboard_texture (int width, int height)
 
   bytes = g_bytes_new_take (data, height * width * 4);
 
-  texture = gdk_memory_texture_new (width, height, GDK_MEMORY_DEFAULT, bytes, width * 4);
+  texture = sit_memory_texture_new (width, height, SIT_MEMORY_DEFAULT, bytes, width * 4);
 
   g_bytes_unref (bytes);
 
@@ -252,7 +252,7 @@ int
 main (int argc, char *argv[])
 {
   SitWidget *window;
-  GdkTexture *texture;
+  SitTexture *texture;
   GError *error = NULL;
   SitEventController *controller;
   SitShortcutTrigger *trigger;
@@ -263,7 +263,7 @@ main (int argc, char *argv[])
 
   if (argc > 1)
     {
-      texture = gdk_texture_new_from_filename (argv[1], &error);
+      texture = sit_texture_new_from_filename (argv[1], &error);
       if (!texture)
         g_error ("%s", error->message);
     }
@@ -275,7 +275,7 @@ main (int argc, char *argv[])
   window = sit_window_new ();
 
   controller = sit_shortcut_controller_new ();
-  trigger = sit_keyval_trigger_new (GDK_KEY_F11, GDK_NO_MODIFIER_MASK);
+  trigger = sit_keyval_trigger_new (SIT_KEY_F11, SIT_NO_MODIFIER_MASK);
   action = sit_callback_action_new (toggle_fullscreen, NULL, NULL);
   shortcut = sit_shortcut_new (trigger, action);
   sit_shortcut_controller_add_shortcut (SIT_SHORTCUT_CONTROLLER (controller), shortcut);

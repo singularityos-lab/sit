@@ -205,7 +205,7 @@ sit_text_view_child_size_allocate (SitWidget *widget,
 {
   SitTextViewChild *self = SIT_TEXT_VIEW_CHILD (widget);
   SitRequisition min_req;
-  GdkRectangle rect;
+  SitRectangle rect;
   const GList *iter;
 
   SIT_WIDGET_CLASS (sit_text_view_child_parent_class)->size_allocate (widget, width, height, baseline);

@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitenums.h>
 #include <sit/siticonpaintable.h>
 
@@ -53,7 +53,7 @@ typedef struct _SitIconTheme      SitIconTheme;
  */
 typedef enum
 {
-  SIT_ICON_LOOKUP_NONE GDK_AVAILABLE_ENUMERATOR_IN_4_18 = 0,
+  SIT_ICON_LOOKUP_NONE SIT_AVAILABLE_ENUMERATOR_IN_4_18 = 0,
   SIT_ICON_LOOKUP_FORCE_REGULAR  = 1 << 0,
   SIT_ICON_LOOKUP_FORCE_SYMBOLIC = 1 << 1,
   SIT_ICON_LOOKUP_PRELOAD        = 1 << 2,
@@ -78,54 +78,54 @@ typedef enum {
   SIT_ICON_THEME_FAILED
 } SitIconThemeError;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GQuark sit_icon_theme_error_quark (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType            sit_icon_theme_get_type             (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIconTheme    *sit_icon_theme_new                  (void);
-GDK_AVAILABLE_IN_ALL
-SitIconTheme    *sit_icon_theme_get_for_display      (GdkDisplay                  *display);
+SIT_AVAILABLE_IN_ALL
+SitIconTheme    *sit_icon_theme_get_for_display      (SitDisplay                  *display);
 
-GDK_AVAILABLE_IN_ALL
-GdkDisplay *     sit_icon_theme_get_display          (SitIconTheme                *self);
+SIT_AVAILABLE_IN_ALL
+SitDisplay *     sit_icon_theme_get_display          (SitIconTheme                *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_icon_theme_set_search_path      (SitIconTheme                *self,
                                                       const char * const          *path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **          sit_icon_theme_get_search_path      (SitIconTheme                *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_icon_theme_add_search_path      (SitIconTheme                *self,
                                                       const char                  *path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_icon_theme_set_resource_path    (SitIconTheme                *self,
                                                       const char * const          *path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **          sit_icon_theme_get_resource_path    (SitIconTheme                *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_icon_theme_add_resource_path    (SitIconTheme                *self,
                                                       const char                  *path);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void             sit_icon_theme_set_theme_name       (SitIconTheme                *self,
                                                       const char                  *theme_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char *           sit_icon_theme_get_theme_name       (SitIconTheme                *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean         sit_icon_theme_has_icon             (SitIconTheme                *self,
                                                       const char                  *icon_name);
-GDK_AVAILABLE_IN_4_2
+SIT_AVAILABLE_IN_4_2
 gboolean         sit_icon_theme_has_gicon            (SitIconTheme                *self,
                                                       GIcon                       *gicon);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int              *sit_icon_theme_get_icon_sizes      (SitIconTheme                *self,
                                                       const char                  *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIconPaintable *sit_icon_theme_lookup_icon         (SitIconTheme                *self,
                                                       const char                  *icon_name,
                                                       const char                  *fallbacks[],
@@ -133,14 +133,14 @@ SitIconPaintable *sit_icon_theme_lookup_icon         (SitIconTheme              
                                                       int                          scale,
                                                       SitTextDirection             direction,
                                                       SitIconLookupFlags           flags);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitIconPaintable *sit_icon_theme_lookup_by_gicon     (SitIconTheme                *self,
                                                       GIcon                       *icon,
                                                       int                          size,
                                                       int                          scale,
                                                       SitTextDirection             direction,
                                                       SitIconLookupFlags           flags);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 char **               sit_icon_theme_get_icon_names  (SitIconTheme                *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitIconTheme, g_object_unref)

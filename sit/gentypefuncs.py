@@ -43,7 +43,7 @@ for filename in in_files:
     for line in f:
       line = line.rstrip('\n').rstrip('\r')
       # print line
-      match = re.search(r'\bg[dst]k_[a-zA-Z0-9_]*_get_type\b', line)
+      match = re.search(r'\bsit_[a-zA-Z0-9_]*_get_type\b', line)
       if match:
         func = match.group(0)
         if not func in funcs:
@@ -55,31 +55,19 @@ file_output = ['G_GNUC_BEGIN_IGNORE_DEPRECATIONS']
 funcs = sorted(funcs)
 
 for f in funcs:
-  if f.startswith('gdk_x11'):
-    file_output += ['#ifdef GDK_WINDOWING_X11']
+  if f.startswith('sit_broadway'):
+    file_output += ['#ifdef SIT_WINDOWING_BROADWAY']
     file_output += ['*tp++ = {0}();'.format(f)]
     file_output += ['#endif']
-  elif f.startswith('gdk_broadway') or f.startswith('gsk_broadway'):
-    file_output += ['#ifdef GDK_WINDOWING_BROADWAY']
+  elif f.startswith('sit_wayland'):
+    file_output += ['#ifdef SIT_WINDOWING_WAYLAND']
     file_output += ['*tp++ = {0}();'.format(f)]
     file_output += ['#endif']
-  elif f.startswith('gdk_wayland'):
-    file_output += ['#ifdef GDK_WINDOWING_WAYLAND']
+  elif f.startswith('sit_vulkan'):
+    file_output += ['#ifdef SIT_RENDERING_VULKAN']
     file_output += ['*tp++ = {0}();'.format(f)]
     file_output += ['#endif']
-  elif f.startswith('gdk_win32'):
-    file_output += ['#ifdef GDK_WINDOWING_WIN32']
-    file_output += ['*tp++ = {0}();'.format(f)]
-    file_output += ['#endif']
-  elif f.startswith('gdk_macos'):
-    file_output += ['#ifdef GDK_WINDOWING_MACOS']
-    file_output += ['*tp++ = {0}();'.format(f)]
-    file_output += ['#endif']
-  elif f.startswith('gsk_vulkan'):
-    file_output += ['#ifdef GDK_RENDERING_VULKAN']
-    file_output += ['*tp++ = {0}();'.format(f)]
-    file_output += ['#endif']
-  elif f.startswith('gsk_ngl'):
+  elif f.startswith('sit_ngl'):
     file_output += ['']
   else:
     file_output += ['*tp++ = {0}();'.format(f)]

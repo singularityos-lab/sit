@@ -11,15 +11,15 @@ Theme variants
 
 The Default theme comes in 4 variants: light, dark, hc (highcontrast) and
 hc-dark (highcontrast inverse). The generated CSS files for the variants
-are called Default-$variant.css. For technical reasons, GTK adds one level
-of include wrappers around these, which are called gtk-$variant.css.
+are called Default-$variant.css. For technical reasons, SIT adds one level
+of include wrappers around these, which are called sit-$variant.css.
 
 How to tweak the theme
 ----------------------
 
 Default is a complex theme, so to keep it maintainable it's written and
 processed in SASS. The generated CSS is then transformed into a gresource file
-during gtk build and used at runtime in a non-legible or editable form.
+during sit build and used at runtime in a non-legible or editable form.
 
 It is very likely your change will happen in the _common.scss file. That's where
 all the widget selectors are defined. Here's a rundown of the "supporting"
@@ -31,7 +31,7 @@ _colors.scss        - global color definitions. We keep the number of defined
                       from a handful of basics. It covers both the light variant
                       and the dark variant.
 
-_colors-public.scss - SCSS colors exported through gtk to allow for 3rd party
+_colors-public.scss - SCSS colors exported through sit to allow for 3rd party
                       apps color mixing.
 
 _drawing.scss       - drawing helper mixings/functions to allow easier
@@ -42,4 +42,4 @@ _common.scss        - actual definitions of style for each widget. This is
                       where you are likely to add/remove your changes.
 
 You can read about SASS at http://sass-lang.com/documentation/. Once you make
-your changes to the _common.scss file, GTK will rebuild the CSS files.
+your changes to the _common.scss file, SIT will rebuild the CSS files.

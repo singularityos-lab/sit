@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sitstyleproviderprivate.h>
 
 G_BEGIN_DECLS

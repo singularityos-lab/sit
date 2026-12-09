@@ -2,11 +2,11 @@
 
 #include "sitextras.h"
 #include "sitwidgetprivate.h"
-#include "gsk/gskdisplacementnodeprivate.h"
-#include "gsk/gpu/gskglrenderer.h"
-#include "gsk/gpu/gskvulkanrenderer.h"
-#include "gdk/gdkdisplayprivate.h"
-#include "gdk/gdkvulkancontextprivate.h"
+#include "sit/render/sitdisplacementnodeprivate.h"
+#include "sit/render/gpu/sitglrenderer.h"
+#include "sit/render/gpu/sitvulkanrenderer.h"
+#include "sit/display/sitdisplaydisplayprivate.h"
+#include "sit/display/sitvulkancontextprivate.h"
 
 #include <epoxy/gl.h>
 
@@ -29,7 +29,7 @@ typedef struct {
 typedef struct {
   MapKey key;
   float max;
-  GdkTexture *texture;
+  SitTexture *texture;
 } MapEntry;
 
 static GQuark quark_sit_glass;
@@ -68,9 +68,9 @@ map_entry_free (gpointer data)
 }
 
 static float
-rounded_radius (const GskRoundedRect *shape)
+rounded_radius (const SitRoundedRect *shape)
 {
-  float radius = shape->corner[GSK_CORNER_TOP_LEFT].width;
+  float radius = shape->corner[SIT_RECT_CORNER_TOP_LEFT].width;
 
   for (int i = 1; i < 4; i++)
     radius = MIN (radius, shape->corner[i].width);
@@ -145,7 +145,7 @@ create_map (const MapKey *key,
   float max = MAX (1, refraction + fabsf (shrink) * MAX (width, height) / 2);
   gsize stride = map_width * 3 * sizeof (guint16);
   guint16 *pixels = g_malloc (stride * map_height);
-  GdkMemoryTextureBuilder *builder;
+  SitMemoryTextureBuilder *builder;
   GBytes *bytes;
   MapEntry *entry;
 
@@ -167,17 +167,17 @@ create_map (const MapKey *key,
     }
 
   bytes = g_bytes_new_take (pixels, stride * map_height);
-  builder = gdk_memory_texture_builder_new ();
-  gdk_memory_texture_builder_set_bytes (builder, bytes);
-  gdk_memory_texture_builder_set_stride (builder, stride);
-  gdk_memory_texture_builder_set_width (builder, map_width);
-  gdk_memory_texture_builder_set_height (builder, map_height);
-  gdk_memory_texture_builder_set_format (builder, GDK_MEMORY_R16G16B16);
+  builder = sit_memory_texture_builder_new ();
+  sit_memory_texture_builder_set_bytes (builder, bytes);
+  sit_memory_texture_builder_set_stride (builder, stride);
+  sit_memory_texture_builder_set_width (builder, map_width);
+  sit_memory_texture_builder_set_height (builder, map_height);
+  sit_memory_texture_builder_set_format (builder, SIT_MEMORY_R16G16B16);
 
   entry = g_new0 (MapEntry, 1);
   entry->key = *key;
   entry->max = max;
-  entry->texture = gdk_memory_texture_builder_build (builder);
+  entry->texture = sit_memory_texture_builder_build (builder);
 
   g_object_unref (builder);
   g_bytes_unref (bytes);
@@ -219,14 +219,14 @@ lookup_map (float width,
   return entry;
 }
 
-static GskRenderNode *
-saturate_node (GskRenderNode *child,
+static SitRenderNode *
+saturate_node (SitRenderNode *child,
                float          saturation)
 {
   static const float luma[3] = { 0.2126f, 0.7152f, 0.0722f };
   float values[16] = { 0 };
   graphene_matrix_t matrix;
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   for (int i = 0; i < 3; i++)
     for (int j = 0; j < 3; j++)
@@ -234,8 +234,8 @@ saturate_node (GskRenderNode *child,
   values[15] = 1;
 
   graphene_matrix_init_from_float (&matrix, values);
-  node = gsk_color_matrix_node_new (child, &matrix, graphene_vec4_zero ());
-  gsk_render_node_unref (child);
+  node = sit_color_matrix_node_new (child, &matrix, graphene_vec4_zero ());
+  sit_render_node_unref (child);
 
   return node;
 }
@@ -265,13 +265,13 @@ glass_is_valid (const SitGlass *glass)
  */
 void
 sit_snapshot_append_glass (SitSnapshot          *snapshot,
-                           const GskRoundedRect *shape,
+                           const SitRoundedRect *shape,
                            const SitGlass       *glass)
 {
-  const GdkColorChannel channels[2] = { GDK_COLOR_CHANNEL_RED, GDK_COLOR_CHANNEL_GREEN };
-  GskRoundedRect outline;
+  const SitColorChannel channels[2] = { SIT_COLOR_CHANNEL_RED, SIT_COLOR_CHANNEL_GREEN };
+  SitRoundedRect outline;
   graphene_rect_t paste_bounds;
-  GskRenderNode *child, *map, *node;
+  SitRenderNode *child, *map, *node;
   MapEntry *entry;
   float width, height, opacity;
 
@@ -288,8 +288,8 @@ sit_snapshot_append_glass (SitSnapshot          *snapshot,
   if (opacity <= 0 || width < 1 || height < 1)
     return;
 
-  gsk_rounded_rect_init_copy (&outline, shape);
-  gsk_rounded_rect_normalize (&outline);
+  sit_rounded_rect_init_copy (&outline, shape);
+  sit_rounded_rect_normalize (&outline);
 
   entry = lookup_map (width, height, rounded_radius (&outline),
                       MIN (glass->bezel, MIN (width, height) / 2),
@@ -298,23 +298,23 @@ sit_snapshot_append_glass (SitSnapshot          *snapshot,
   paste_bounds = outline.bounds;
   graphene_rect_inset (&paste_bounds, - entry->max - 2 * glass->blur, - entry->max - 2 * glass->blur);
 
-  child = gsk_paste_node_new (&paste_bounds, 0);
+  child = sit_paste_node_new (&paste_bounds, 0);
   if (glass->blur > 0)
     {
-      node = gsk_blur_node_new (child, glass->blur);
-      gsk_render_node_unref (child);
+      node = sit_blur_node_new (child, glass->blur);
+      sit_render_node_unref (child);
       child = node;
     }
   if (glass->saturation != 1)
     child = saturate_node (child, glass->saturation);
 
-  map = gsk_texture_node_new (entry->texture, &outline.bounds);
-  node = gsk_displacement_node_new (&outline.bounds, child, map, channels,
+  map = sit_texture_node_new (entry->texture, &outline.bounds);
+  node = sit_displacement_node_new (&outline.bounds, child, map, channels,
                                     &GRAPHENE_SIZE_INIT (entry->max, entry->max),
                                     &GRAPHENE_SIZE_INIT (2 * entry->max, 2 * entry->max),
                                     &GRAPHENE_POINT_INIT (0.5f, 0.5f));
-  gsk_render_node_unref (map);
-  gsk_render_node_unref (child);
+  sit_render_node_unref (map);
+  sit_render_node_unref (child);
 
   sit_snapshot_push_copy (snapshot);
   if (opacity < 1)
@@ -326,7 +326,7 @@ sit_snapshot_append_glass (SitSnapshot          *snapshot,
     sit_snapshot_pop (snapshot);
   sit_snapshot_pop (snapshot);
 
-  gsk_render_node_unref (node);
+  sit_render_node_unref (node);
 }
 
 /**
@@ -369,10 +369,10 @@ sit_widget_set_glass (SitWidget      *widget,
 }
 
 static gboolean
-display_has_software_gl (GdkDisplay *display)
+display_has_software_gl (SitDisplay *display)
 {
   gpointer cached;
-  GdkGLContext *context;
+  SitGLContext *context;
   const char *renderer;
   gboolean software = FALSE;
 
@@ -383,10 +383,10 @@ display_has_software_gl (GdkDisplay *display)
   if (cached)
     return GPOINTER_TO_INT (cached) == 2;
 
-  context = gdk_display_get_gl_context (display);
+  context = sit_display_get_gl_context (display);
   if (context)
     {
-      gdk_gl_context_make_current (context);
+      sit_gl_context_make_current (context);
       renderer = (const char *) glGetString (GL_RENDERER);
       software = renderer != NULL &&
                  (strstr (renderer, "llvmpipe") != NULL ||
@@ -414,7 +414,7 @@ gboolean
 sit_widget_get_glass_accelerated (SitWidget *widget)
 {
   SitNative *native;
-  GskRenderer *renderer;
+  SitRenderer *renderer;
 
   g_return_val_if_fail (SIT_IS_WIDGET (widget), FALSE);
 
@@ -426,13 +426,13 @@ sit_widget_get_glass_accelerated (SitWidget *widget)
   if (renderer == NULL)
     return FALSE;
 
-  if (GSK_IS_GL_RENDERER (renderer))
+  if (SIT_IS_GL_RENDERER (renderer))
     return !display_has_software_gl (sit_widget_get_display (widget));
 
-#ifdef GDK_RENDERING_VULKAN
-  if (GSK_IS_VULKAN_RENDERER (renderer))
+#ifdef SIT_RENDERING_VULKAN
+  if (SIT_IS_VULKAN_RENDERER (renderer))
     {
-      GdkDisplay *display = sit_widget_get_display (widget);
+      SitDisplay *display = sit_widget_get_display (widget);
       VkPhysicalDeviceProperties props;
 
       if (display->vk_physical_device == VK_NULL_HANDLE)
@@ -448,7 +448,7 @@ sit_widget_get_glass_accelerated (SitWidget *widget)
 void
 _sit_widget_snapshot_glass (SitWidget            *widget,
                             SitSnapshot          *snapshot,
-                            const GskRoundedRect *border_box)
+                            const SitRoundedRect *border_box)
 {
   const SitGlass *glass;
 

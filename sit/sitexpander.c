@@ -242,7 +242,7 @@ sit_expander_drag_enter (SitDropControllerMotion *motion,
   if (!expander->expanded && !expander->expand_timer)
     {
       expander->expand_timer = g_timeout_add (TIMEOUT_EXPAND, (GSourceFunc) expand_timeout, expander);
-      gdk_source_set_static_name_by_id (expander->expand_timer, "[gtk] expand_timeout");
+      sit_source_set_static_name_by_id (expander->expand_timer, "[sit] expand_timeout");
     }
 }
 
@@ -441,7 +441,7 @@ sit_expander_init (SitExpander *expander)
 
   gesture = sit_gesture_click_new ();
   sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture),
-                                 GDK_BUTTON_PRIMARY);
+                                 SIT_BUTTON_PRIMARY);
   sit_gesture_single_set_touch_only (SIT_GESTURE_SINGLE (gesture),
                                      FALSE);
   g_signal_connect (gesture, "released",

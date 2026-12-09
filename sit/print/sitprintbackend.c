@@ -84,7 +84,7 @@ sit_print_backend_error_quark (void)
 {
   static GQuark quark = 0;
   if (quark == 0)
-    quark = g_quark_from_static_string ("gtk-print-backend-error-quark");
+    quark = g_quark_from_static_string ("sit-print-backend-error-quark");
   return quark;
 }
 
@@ -158,7 +158,7 @@ sit_print_backend_load_modules (void)
 
   settings = sit_settings_get_default ();
   if (settings)
-    g_object_get (settings, "gtk-print-backends", &setting, NULL);
+    g_object_get (settings, "sit-print-backends", &setting, NULL);
   else
     setting = g_strdup (SIT_PRINT_BACKENDS);
 

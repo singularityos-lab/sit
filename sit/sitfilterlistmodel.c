@@ -26,7 +26,7 @@
 #include "sitprivate.h"
 #include "sitsectionmodelprivate.h"
 #include "sitstringfilterprivate.h"
-#include "gdk/sitschedulerprivate.h"
+#include "sit/display/sitschedulerprivate.h"
 
 /**
  * SitFilterListModel:
@@ -569,7 +569,7 @@ sit_filter_list_model_start_filtering (SitFilterListModel *self,
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PENDING]);
   g_assert (self->pending_cb == 0);
   self->pending_cb = g_idle_add (sit_filter_list_model_run_filter_cb, self);
-  gdk_source_set_static_name_by_id (self->pending_cb, "[gtk] sit_filter_list_model_run_filter_cb");
+  sit_source_set_static_name_by_id (self->pending_cb, "[sit] sit_filter_list_model_run_filter_cb");
 }
 
 static void
@@ -1100,7 +1100,7 @@ sit_filter_list_model_get_filter (SitFilterListModel *self)
  *
  * Sets the model to be filtered.
  *
- * Note that GTK makes no effort to ensure that @model conforms to
+ * Note that SIT makes no effort to ensure that @model conforms to
  * the item type of @self. It assumes that the caller knows what they
  * are doing and have set up an appropriate filter to ensure that item
  * types match.

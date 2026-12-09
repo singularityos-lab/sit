@@ -22,8 +22,8 @@
 
 #include <sit/sit.h>
 
-#define __GTKATSPI_H_INSIDE__
+#define __SITATSPI_H_INSIDE__
 
 #include <sit/a11y/sitatspisocket.h>
 
-#undef __GTKATSPI_H_INSIDE__
+#undef __SITATSPI_H_INSIDE__

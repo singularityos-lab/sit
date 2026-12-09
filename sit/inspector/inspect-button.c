@@ -38,12 +38,12 @@
 #include "sitwindowprivate.h"
 
 static SitWidget *
-find_widget_at_pointer (GdkDevice *device)
+find_widget_at_pointer (SitDevice *device)
 {
   SitWidget *widget = NULL;
-  GdkSurface *pointer_surface;
+  SitSurface *pointer_surface;
 
-  pointer_surface = gdk_device_get_surface_at_position (device, NULL, NULL);
+  pointer_surface = sit_device_get_surface_at_position (device, NULL, NULL);
 
   if (pointer_surface)
     widget = SIT_WIDGET (sit_native_get_for_surface (pointer_surface));
@@ -53,7 +53,7 @@ find_widget_at_pointer (GdkDevice *device)
       double x, y;
       double nx, ny;
 
-      gdk_surface_get_device_position (sit_native_get_surface (SIT_NATIVE (widget)),
+      sit_surface_get_device_position (sit_native_get_surface (SIT_NATIVE (widget)),
                                        device, &x, &y, NULL);
       sit_native_get_surface_transform (SIT_NATIVE (widget), &nx, &ny);
       x -= nx;
@@ -97,7 +97,7 @@ select_widget (SitInspectorWindow *iw,
 
 static void
 on_inspect_widget (SitInspectorWindow *iw,
-                   GdkEvent           *event)
+                   SitEvent           *event)
 {
   SitWidget *widget;
 
@@ -105,7 +105,7 @@ on_inspect_widget (SitInspectorWindow *iw,
 
   clear_flash (iw);
 
-  widget = find_widget_at_pointer (gdk_event_get_device (event));
+  widget = find_widget_at_pointer (sit_event_get_device (event));
 
   if (widget)
     select_widget (iw, widget);
@@ -117,20 +117,20 @@ reemphasize_window (SitWidget *window)
   sit_window_present (SIT_WINDOW (window));
 }
 
-static gboolean handle_event (SitInspectorWindow *iw, GdkEvent *event);
+static gboolean handle_event (SitInspectorWindow *iw, SitEvent *event);
 
 static gboolean
-handle_event (SitInspectorWindow *iw, GdkEvent *event)
+handle_event (SitInspectorWindow *iw, SitEvent *event)
 {
-  switch ((int)gdk_event_get_event_type (event))
+  switch ((int)sit_event_get_event_type (event))
     {
-    case GDK_KEY_PRESS:
-    case GDK_KEY_RELEASE:
+    case SIT_KEY_PRESS:
+    case SIT_KEY_RELEASE:
       {
         guint keyval = 0;
 
-        keyval = gdk_key_event_get_keyval (event);
-        if (keyval == GDK_KEY_Escape)
+        keyval = sit_key_event_get_keyval (event);
+        if (keyval == SIT_KEY_Escape)
           {
             g_signal_handlers_disconnect_by_func (iw, handle_event, NULL);
             reemphasize_window (SIT_WIDGET (iw));
@@ -139,9 +139,9 @@ handle_event (SitInspectorWindow *iw, GdkEvent *event)
       }
       break;
 
-    case GDK_MOTION_NOTIFY:
+    case SIT_MOTION_NOTIFY:
       {
-        SitWidget *widget = find_widget_at_pointer (gdk_event_get_device (event));
+        SitWidget *widget = find_widget_at_pointer (sit_event_get_device (event));
 
         if (widget == NULL)
           {
@@ -166,8 +166,8 @@ handle_event (SitInspectorWindow *iw, GdkEvent *event)
       }
       break;
 
-    case GDK_BUTTON_PRESS:
-    case GDK_BUTTON_RELEASE:
+    case SIT_BUTTON_PRESS:
+    case SIT_BUTTON_RELEASE:
       g_signal_handlers_disconnect_by_func (iw, handle_event, NULL);
       reemphasize_window (SIT_WIDGET (iw));
       on_inspect_widget (iw, event);
@@ -194,7 +194,7 @@ on_flash_timeout (SitInspectorWindow *iw)
   iw->flash_count++;
 
   sit_highlight_overlay_set_color (SIT_HIGHLIGHT_OVERLAY (iw->flash_overlay),
-                                   &(GdkRGBA) { 
+                                   &(SitRGBA) { 
                                        0.0, 0.0, 1.0,
                                        (iw && iw->flash_count % 2 == 0) ? 0.0 : 0.2
                                    });
@@ -230,17 +230,17 @@ sit_inspector_flash_widget (SitInspectorWindow *iw,
 void
 sit_inspector_window_select_widget_under_pointer (SitInspectorWindow *iw)
 {
-  GdkDisplay *display;
-  GdkSeat *seat;
-  GdkDevice *device;
+  SitDisplay *display;
+  SitSeat *seat;
+  SitDevice *device;
   SitWidget *widget;
 
   display = sit_inspector_window_get_inspected_display (iw);
-  seat = gdk_display_get_default_seat (display);
+  seat = sit_display_get_default_seat (display);
   if (!seat)
     return;
 
-  device = gdk_seat_get_pointer (seat);
+  device = sit_seat_get_pointer (seat);
 
   widget = find_widget_at_pointer (device);
 

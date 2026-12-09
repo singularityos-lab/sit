@@ -1,0 +1,310 @@
+package sit.pango
+
+import sit.glib
+
+extern c fn newContext() *void as pango_context_new
+
+extern c fn fontMapContext(map *void) *void as pango_font_map_create_context
+
+extern c fn newLayout(context *void) *void as pango_layout_new
+
+extern c fn unref(instance *void) void as g_object_unref
+
+extern c fn setText(
+    layout *void,
+    value *const u8,
+    length i32
+) void as pango_layout_set_text
+
+extern c fn characterCount(layout *void) i32 as pango_layout_get_character_count
+
+extern c fn setWidth(layout *void, width i32) void as pango_layout_set_width
+
+extern c fn setWrap(layout *void, mode i32) void as pango_layout_set_wrap
+
+extern c fn wrap(layout *void) i32 as pango_layout_get_wrap
+
+extern c fn setEllipsize(
+    layout *void,
+    mode i32
+) void as pango_layout_set_ellipsize
+
+extern c fn ellipsize(layout *void) i32 as pango_layout_get_ellipsize
+
+extern c fn isEllipsized(layout *void) i32 as pango_layout_is_ellipsized
+
+extern c fn lineCount(layout *void) i32 as pango_layout_get_line_count
+
+extern c fn pixelSize(
+    layout *void,
+    width *i32,
+    height *i32
+) void as pango_layout_get_pixel_size
+
+extern c fn setFont(
+    layout *void,
+    description *void
+) void as pango_layout_set_font_description
+
+extern c fn describe(
+    value *const u8
+) *void as pango_font_description_from_string
+
+extern c fn describeText(
+    description *void
+) *u8 as pango_font_description_to_string
+
+extern c fn family(
+    description *void
+) *const u8 as pango_font_description_get_family
+
+extern c fn size(description *void) i32 as pango_font_description_get_size
+
+extern c fn weight(description *void) i32 as pango_font_description_get_weight
+
+extern c fn style(description *void) i32 as pango_font_description_get_style
+
+extern c fn freeDescription(
+    description *void
+) void as pango_font_description_free
+
+extern c fn metrics(
+    context *void,
+    description *void,
+    language *void
+) *void as pango_context_get_metrics
+
+extern c fn ascent(metrics *void) i32 as pango_font_metrics_get_ascent
+
+extern c fn descent(metrics *void) i32 as pango_font_metrics_get_descent
+
+extern c fn height(metrics *void) i32 as pango_font_metrics_get_height
+
+extern c fn unrefMetrics(metrics *void) void as pango_font_metrics_unref
+
+extern c fn unitsFromDouble(value f64) i32 as pango_units_from_double
+
+extern c fn unitsToDouble(value i32) f64 as pango_units_to_double
+
+extern c fn openLibrary(name *const u8, flags i32) *void as dlopen
+
+struct extent {
+    width i32
+    height i32
+}
+
+fn nothing() *void {
+    // SAFETY: the null pointer is only passed where null is accepted.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+fn fontContext() *void {
+    // SAFETY: the library is opened globally and never closed.
+    unsafe {
+        expect(!isNull(openLibrary(cString("libpangoft2-1.0.so.0"), 258)))
+    }
+    const address = glib.ProgramSymbol("pango_ft2_font_map_new")
+    expect(address != 0)
+    // SAFETY: the symbol has the C signature of pango_ft2_font_map_new.
+    unsafe {
+        const create = pointerFromAddress<extern c fn() *void>(address)
+        const map = create()
+        const context = fontMapContext(map)
+        unref(map)
+        return context
+    }
+}
+
+fn plainContext() *void {
+    // SAFETY: a context without a font map is enough for mode round trips.
+    unsafe {
+        return newContext()
+    }
+}
+
+fn layoutWith(context *void, value String) *void {
+    const textValue = glib.NewCText(value)
+    // SAFETY: the context is live and the text outlives the call.
+    unsafe {
+        const layout = newLayout(context)
+        setText(layout, textValue.Pointer(), -1)
+        return layout
+    }
+}
+
+fn measure(layout *void) extent {
+    var width i32 = 0
+    var tall i32 = 0
+    // SAFETY: the layout is live and both targets are local.
+    unsafe {
+        pixelSize(layout, addressOf(width), addressOf(tall))
+    }
+    extent {
+        width = width
+        height = tall
+    }
+}
+
+fn withFont(layout *void, font String) void {
+    const fontText = glib.NewCText(font)
+    // SAFETY: the description is copied by the layout and freed once.
+    unsafe {
+        const description = describe(fontText.Pointer())
+        setFont(layout, description)
+        freeDescription(description)
+    }
+}
+
+fn release(layout *void, context *void) void {
+    // SAFETY: each object is owned here and released once.
+    unsafe {
+        unref(layout)
+        unref(context)
+    }
+}
+
+fn roundTrip(font String) String {
+    const fontText = glib.NewCText(font)
+    // SAFETY: the description is owned here and freed once.
+    unsafe {
+        const description = describe(fontText.Pointer())
+        const value = glib.TextFromFull(describeText(description))
+        freeDescription(description)
+        return value
+    }
+}
+
+test "a font description survives a round trip through text" {
+    expect(roundTrip("Sans Bold Italic 12") == "Sans Bold Italic 12")
+    expect(roundTrip("Monospace 9.5") == "Monospace 9.5")
+    const reordered = roundTrip("Serif Condensed Light 20px")
+    expect(reordered == "Serif Light Condensed 20px")
+    const fontText = glib.NewCText("Cantarell Semi-Bold Oblique 11")
+    // SAFETY: the description is owned here and freed once.
+    unsafe {
+        const description = describe(fontText.Pointer())
+        expect(glib.TextFromPointer(family(description)) == "Cantarell")
+        expect(size(description) == 11 * 1024)
+        expect(weight(description) == 600)
+        expect(style(description) == 1)
+        freeDescription(description)
+    }
+}
+
+test "wrap modes reach the native layout unchanged" {
+    const context = plainContext()
+    const layout = layoutWith(context, "")
+    const modes = [
+        WrapMode.Word,
+        WrapMode.Char,
+        WrapMode.WordChar,
+        WrapMode.None
+    ]
+    for mode in modes {
+        // SAFETY: the layout is live.
+        unsafe {
+            setWrap(layout, WrapModeValue(mode))
+            expect(wrap(layout) == WrapModeValue(mode))
+            const back = WrapModeFrom(wrap(layout))
+            expect(WrapModeValue(back) == WrapModeValue(mode))
+        }
+    }
+    expect(WrapModeValue(WrapModeFrom(42)) == WrapModeValue(.Word))
+    release(layout, context)
+}
+
+test "ellipsize modes reach the native layout unchanged" {
+    const context = plainContext()
+    const layout = layoutWith(context, "")
+    const modes = [
+        EllipsizeMode.None,
+        EllipsizeMode.Start,
+        EllipsizeMode.Middle,
+        EllipsizeMode.End
+    ]
+    for mode in modes {
+        // SAFETY: the layout is live.
+        unsafe {
+            setEllipsize(layout, EllipsizeModeValue(mode))
+            expect(ellipsize(layout) == EllipsizeModeValue(mode))
+            const back = EllipsizeModeFrom(ellipsize(layout))
+            expect(EllipsizeModeValue(back) == EllipsizeModeValue(mode))
+        }
+    }
+    const fallback = EllipsizeModeFrom(-1)
+    expect(EllipsizeModeValue(fallback) == EllipsizeModeValue(.None))
+    release(layout, context)
+}
+
+test "a layout counts characters, not bytes" {
+    const context = fontContext()
+    const layout = layoutWith(context, "città già più")
+    // SAFETY: the layout is live.
+    unsafe {
+        expect(characterCount(layout) == 13)
+    }
+    release(layout, context)
+}
+
+test "a layout wraps text into narrower lines" {
+    const context = fontContext()
+    const sentence = "a sentence long enough to need several lines"
+    const layout = layoutWith(context, sentence)
+    withFont(layout, "Sans 12")
+    const single = measure(layout)
+    // SAFETY: the layout is live.
+    unsafe {
+        expect(lineCount(layout) == 1)
+        setWidth(layout, 80 * 1024)
+        setWrap(layout, WrapModeValue(.Word))
+        expect(lineCount(layout) > 2)
+    }
+    const wrapped = measure(layout)
+    expect(single.width > 80 && single.height > 0)
+    expect(wrapped.width <= 80 && wrapped.height > single.height * 2)
+    release(layout, context)
+}
+
+test "an ellipsized layout keeps one line" {
+    const context = fontContext()
+    const layout = layoutWith(context, "a sentence long enough to be cut short")
+    withFont(layout, "Sans 12")
+    // SAFETY: the layout is live.
+    unsafe {
+        expect(isEllipsized(layout) == 0)
+        setWidth(layout, 80 * 1024)
+        setEllipsize(layout, EllipsizeModeValue(.End))
+        expect(lineCount(layout) == 1)
+        expect(isEllipsized(layout) != 0)
+    }
+    expect(measure(layout).width <= 80)
+    release(layout, context)
+}
+
+test "font metrics add up to the line height" {
+    const context = fontContext()
+    const fontText = glib.NewCText("Sans 12")
+    // SAFETY: the description and metrics are owned here and released once.
+    unsafe {
+        const description = describe(fontText.Pointer())
+        const found = metrics(context, description, nothing())
+        expect(ascent(found) > descent(found) && descent(found) > 0)
+        expect(height(found) >= ascent(found) + descent(found))
+        expect(height(found) < 3 * 12 * 1024)
+        unrefMetrics(found)
+        freeDescription(description)
+        unref(context)
+    }
+}
+
+test "pango units convert to and from points" {
+    // SAFETY: the conversions are pure.
+    unsafe {
+        expect(unitsFromDouble(1.5) == 1536)
+        expect(unitsFromDouble(-2.0) == -2048)
+        expect(unitsToDouble(512) == 0.5)
+        expect(unitsToDouble(unitsFromDouble(12.25)) == 12.25)
+    }
+}

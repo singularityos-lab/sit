@@ -1,0 +1,189 @@
+package sit.gio
+
+import sit.glib
+import std.text
+
+extern c fn makeTemporaryDirectory(template *u8) *u8 as g_mkdtemp
+
+extern c fn removeDirectory(path *const u8) i32 as g_rmdir
+
+extern c fn fileExists(file *void, cancellable *void) i32 as g_file_query_exists
+
+extern c fn replaceContents(
+    file *void,
+    contents *const u8,
+    length usize,
+    etag *const u8,
+    backup i32,
+    flags i32,
+    newEtag *void,
+    cancellable *void,
+    error **void
+) i32 as g_file_replace_contents
+
+extern c fn loadContents(
+    file *void,
+    cancellable *void,
+    contents **u8,
+    length *usize,
+    etag *void,
+    error **void
+) i32 as g_file_load_contents
+
+extern c fn deleteFile(
+    file *void,
+    cancellable *void,
+    error **void
+) i32 as g_file_delete
+
+extern c fn menuItems(model *void) i32 as g_menu_model_get_n_items
+
+extern c fn isCancelled(cancellable *void) i32 as g_cancellable_is_cancelled
+
+fn nothing() *void {
+    // SAFETY: the null pointer is only passed where null is accepted.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+fn temporaryDirectory() String {
+    const template = glib.NewCText(glib.GetTmpDir() + "/sit-gio-XXXXXX")
+    // SAFETY: g_mkdtemp fills the template in place and returns it.
+    unsafe {
+        const made = makeTemporaryDirectory(
+            glib.DuplicateText(template.Pointer())
+        )
+        expect(!isNull(made))
+        return glib.TextFromFull(made)
+    }
+}
+
+fn removeTemporaryDirectory(path String) void {
+    const pathText = glib.NewCText(path)
+    // SAFETY: the path is NUL-terminated and names an empty directory.
+    unsafe {
+        expect(removeDirectory(pathText.Pointer()) == 0)
+    }
+}
+
+fn exists(file File) bool {
+    // SAFETY: the file is live and no cancellable is passed.
+    unsafe {
+        return fileExists(file.Pointer(), nothing()) != 0
+    }
+}
+
+fn write(file File, value String) void {
+    const contents = glib.NewCText(value)
+    var error = nothing()
+    // SAFETY: the contents outlive the call and error is checked.
+    unsafe {
+        const length = usize.From(text.ByteLen(value))
+        const written = replaceContents(
+            file.Pointer(),
+            contents.Pointer(),
+            length,
+            null<*const u8>(),
+            0,
+            0,
+            nothing(),
+            nothing(),
+            addressOf(error)
+        )
+        expect(written != 0 && isNull(error))
+    }
+}
+
+fn read(file File) String {
+    var error = nothing()
+    var length usize = 0
+    // SAFETY: the loaded contents are NUL-terminated and released once.
+    unsafe {
+        var contents = null<*u8>()
+        const loaded = loadContents(
+            file.Pointer(),
+            nothing(),
+            addressOf(contents),
+            addressOf(length),
+            nothing(),
+            addressOf(error)
+        )
+        expect(loaded != 0 && isNull(error))
+        return glib.TextFromFull(contents)
+    }
+}
+
+fn remove(file File) bool {
+    var error = nothing()
+    // SAFETY: the file is live and the error is released when set.
+    unsafe {
+        const removed = deleteFile(file.Pointer(), nothing(), addressOf(error))
+        if !isNull(error) {
+            discard glib.ErrorFrom(error)
+        }
+        return removed != 0
+    }
+}
+
+test "a file is written, read back and deleted" {
+    const directory = temporaryDirectory()
+    const path = directory + "/note.txt"
+    const file = FileNewForPath(path)
+    expect(file.GetPath() == path)
+    expect(file.GetBasename() == "note.txt")
+    expect(!exists(file))
+    write(file, "first line\nsecond riga è qui\n")
+    expect(exists(file))
+    expect(read(file) == "first line\nsecond riga è qui\n")
+    write(file, "replaced")
+    expect(read(file) == "replaced")
+    expect(remove(file))
+    expect(!exists(file))
+    expect(!remove(file))
+    removeTemporaryDirectory(directory)
+}
+
+test "file system usage is read for a real path only" {
+    const directory = temporaryDirectory()
+    match ReadFilesystemUsage(directory) {
+        Some(usage): expect(usage.Size > 0 && usage.Used <= usage.Size)
+        None: fail("no usage for a temporary directory")
+    }
+    match ReadFilesystemUsage(directory + "/missing/deeper") {
+        Some(usage): {
+            discard usage
+            fail("usage for a missing path")
+        }
+        None: {}
+    }
+    removeTemporaryDirectory(directory)
+}
+
+test "system mounts are told apart from places for files" {
+    expect(IsSystemMount("proc", "proc", "/proc"))
+    expect(IsSystemMount("tmpfs", "tmpfs", "/run"))
+    expect(IsSystemMount("ext4", "/dev/sda1", "/sys/kernel"))
+    expect(!IsSystemMount("ext4", "/dev/sda1", "/home/media"))
+    expect(!IsSystemMount("vfat", "/dev/sdb1", "/run/media/usb"))
+}
+
+test "icons, menus and cancellables keep their state" {
+    expect(NewThemedIcon("edit-copy").ToString() == "edit-copy")
+    const menu = NewMenu()
+    const section = NewMenu()
+    section.Append("Copy", "app.copy")
+    menu.Append("Open", "app.open")
+    menu.Append("Save", "app.save::now")
+    menu.AppendSection("", section)
+    menu.AppendSubmenu("More", NewMenu())
+    const cancellable = NewCancellable()
+    // SAFETY: the menus and the cancellable are live.
+    unsafe {
+        expect(menuItems(menu.Pointer()) == 4)
+        expect(menuItems(section.Pointer()) == 1)
+        expect(isCancelled(cancellable.Pointer()) == 0)
+        cancellable.Cancel()
+        expect(isCancelled(cancellable.Pointer()) != 0)
+    }
+}

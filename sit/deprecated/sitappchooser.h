@@ -27,7 +27,7 @@
 
 #include <glib.h>
 #include <gio/gio.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -37,14 +37,14 @@ G_BEGIN_DECLS
 
 typedef struct _SitAppChooser SitAppChooser;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_app_chooser_get_type         (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 GAppInfo * sit_app_chooser_get_app_info     (SitAppChooser *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 char *    sit_app_chooser_get_content_type (SitAppChooser *self);
-GDK_DEPRECATED_IN_4_10
+SIT_DEPRECATED_IN_4_10
 void       sit_app_chooser_refresh          (SitAppChooser *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitAppChooser, g_object_unref)

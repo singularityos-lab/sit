@@ -25,7 +25,7 @@
  * properties of objects, parsing custom tags and constructing child objects.
  *
  * It is implemented by all widgets and many of the non-widget objects that are
- * provided by GTK. The main user of this interface is [class@Sit.Builder].
+ * provided by SIT. The main user of this interface is [class@Sit.Builder].
  * There should be very little need for applications to call any of these
  * functions directly.
  *
@@ -67,7 +67,7 @@ sit_buildable_set_buildable_id (SitBuildable *buildable,
     (* iface->set_id) (buildable, id);
   else
     g_object_set_data_full (G_OBJECT (buildable),
-			    "gtk-builder-id",
+			    "sit-builder-id",
 			    g_strdup (id),
 			    g_free);
 }
@@ -96,7 +96,7 @@ sit_buildable_get_buildable_id (SitBuildable *buildable)
     return (* iface->get_id) (buildable);
   else
     return (const char *)g_object_get_data (G_OBJECT (buildable),
-					    "gtk-builder-id");
+					    "sit-builder-id");
 }
 
 /*< private >

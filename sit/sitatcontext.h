@@ -32,17 +32,17 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_AT_CONTEXT (sit_at_context_get_type())
 
-GDK_AVAILABLE_IN_ALL
-GDK_DECLARE_INTERNAL_TYPE (SitATContext, sit_at_context, SIT, AT_CONTEXT, GObject)
+SIT_AVAILABLE_IN_ALL
+SIT_DECLARE_INTERNAL_TYPE (SitATContext, sit_at_context, SIT, AT_CONTEXT, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAccessible *         sit_at_context_get_accessible           (SitATContext      *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitAccessibleRole       sit_at_context_get_accessible_role      (SitATContext      *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitATContext *          sit_at_context_create                   (SitAccessibleRole  accessible_role,
                                                                  SitAccessible     *accessible,
-                                                                 GdkDisplay        *display);
+                                                                 SitDisplay        *display);
 
 G_END_DECLS

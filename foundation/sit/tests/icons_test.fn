@@ -1,0 +1,31 @@
+package sit
+
+import sit.display
+
+test "icon lookups fall back to the next name" {
+    openDisplay()
+    match display.DisplayGetDefault() {
+        Some(screen): {
+            const theme = IconThemeGetForDisplay(screen)
+            const icon = theme.LookupIcon(
+                "no-such-icon-anywhere",
+                ["image-missing"],
+                16,
+                1,
+                .None,
+                IconLookupFlagsNone()
+            )
+            expect(!icon.IsNull())
+            const plain = theme.LookupIcon(
+                "image-missing",
+                [],
+                32,
+                2,
+                .Ltr,
+                IconLookupFlagsNone()
+            )
+            expect(!plain.IsNull())
+        }
+        None: fail("no default display")
+    }
+}

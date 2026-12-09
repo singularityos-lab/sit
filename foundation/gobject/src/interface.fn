@@ -1,0 +1,378 @@
+package sit.gobject
+
+import sit.glib
+
+// Mirrors GTypeInfo; function fields hold C function addresses or 0.
+@layout(c)
+struct TypeInfo {
+    // Size of the class or interface structure in bytes.
+    ClassSize u16
+    // Runs for the class and every derived class before ClassInit.
+    BaseInit usize
+    // Runs for the class and every derived class when they are released.
+    BaseFinalize usize
+    // Fills the class, or the default vtable of an interface.
+    ClassInit usize
+    // Runs when a dynamic class is released.
+    ClassFinalize usize
+    // Passed to ClassInit and ClassFinalize.
+    ClassData usize
+    // Size of an instance in bytes; 0 for interfaces.
+    InstanceSize u16
+    // Unused by GLib, kept for the layout.
+    Preallocs u16
+    // Runs for every new instance.
+    InstanceInit usize
+    // Value table for fundamental types; 0 otherwise.
+    ValueTable usize
+}
+
+// Mirrors GInterfaceInfo; function fields hold C function addresses or 0.
+@layout(c)
+struct InterfaceInfo {
+    // Fills the vtable of the interface for an implementing type.
+    Init usize
+    // Runs when the implementation is released.
+    Finalize usize
+    // Passed to Init and Finalize as their second argument.
+    Data usize
+}
+
+// Mirrors GTypeQuery.
+@layout(c)
+struct TypeQuery {
+    // The type that was queried, or 0 when it is unknown.
+    Kind usize
+    // The registered name of the type.
+    Name *const u8
+    // Size of the class structure in bytes.
+    ClassSize u32
+    // Size of an instance in bytes.
+    InstanceSize u32
+}
+
+extern c fn nativeTypeFromName(name *const u8) usize as g_type_from_name
+
+extern c fn nativeTypeFundamental(kind usize) usize as g_type_fundamental
+
+extern c fn nativeTypeQuery(kind usize, target *TypeQuery) void as g_type_query
+
+extern c fn nativeAddPrerequisite(
+    interfaceType usize,
+    prerequisite usize
+) void as g_type_interface_add_prerequisite
+
+extern c fn nativeAddInterface(
+    instanceType usize,
+    interfaceType usize,
+    info *const InterfaceInfo
+) void as g_type_add_interface_static
+
+extern c fn nativeInterfacePeek(
+    klass *void,
+    interfaceType usize
+) *void as g_type_interface_peek
+
+extern c fn nativeDefaultInterfaceRef(
+    interfaceType usize
+) *void as g_type_default_interface_ref
+
+extern c fn nativeModuleRegisterType(
+    module *void,
+    parent usize,
+    name *const u8,
+    info *const TypeInfo,
+    flags u32
+) usize as g_type_module_register_type
+
+extern c fn nativeModuleAddInterface(
+    module *void,
+    instanceType usize,
+    interfaceType usize,
+    info *const InterfaceInfo
+) void as g_type_module_add_interface
+
+extern c fn nativeModuleUse(module *void) i32 as g_type_module_use
+
+extern c fn nativeModuleUnuse(module *void) void as g_type_module_unuse
+
+extern c fn nativeTypeModuleType() usize as g_type_module_get_type
+
+fn interfaceFundamental() usize {
+    8
+}
+
+fn slotsStart() u32 {
+    16
+}
+
+fn slotWidth() u32 {
+    8
+}
+
+// Returns a TypeInfo with every field zero.
+fn EmptyTypeInfo() TypeInfo {
+    TypeInfo {
+        ClassSize = 0
+        BaseInit = 0
+        BaseFinalize = 0
+        ClassInit = 0
+        ClassFinalize = 0
+        ClassData = 0
+        InstanceSize = 0
+        Preallocs = 0
+        InstanceInit = 0
+        ValueTable = 0
+    }
+}
+
+// Returns the type registered under a name, if any.
+fn TypeFromName(name String) Option<usize> {
+    const native = glib.NewCText(name)
+    // SAFETY: the name is a NUL-terminated copy that outlives the call.
+    unsafe {
+        const kind = nativeTypeFromName(native.Pointer())
+        if kind == 0 return .None
+        return .Some(kind)
+    }
+}
+
+// Returns the class and instance sizes of a registered type.
+fn QueryType(kind usize) TypeQuery {
+    // SAFETY: GLib fills the query or leaves its type at 0.
+    unsafe {
+        var found = TypeQuery {
+            Kind = 0
+            Name = null<*const u8>()
+            ClassSize = 0
+            InstanceSize = 0
+        }
+        nativeTypeQuery(kind, addressOf(found))
+        return found
+    }
+}
+
+// Returns the size of an interface structure with a number of slots.
+//
+// The structure starts with GTypeInterface, two type words, followed by
+// one function pointer per slot.
+fn InterfaceSize(slots u32) u32 {
+    slotsStart() + slots * slotWidth()
+}
+
+// Registers a static type from a TypeInfo and returns it, or 0 when GLib
+// refuses the registration.
+//
+// SAFETY: the function fields of info must be addresses of extern c
+// functions with the GLib signatures, valid for the life of the program.
+fn RegisterType(
+    parent usize,
+    name String,
+    info TypeInfo,
+    flags u32
+) usize {
+    const native = glib.NewCText(name)
+    // SAFETY: GLib copies the name and the info.
+    unsafe {
+        return nativeTypeRegisterStatic(
+            parent,
+            native.Pointer(),
+            pointerCast<*const u64>(addressOf(info)),
+            flags
+        )
+    }
+}
+
+// Registers an interface with a number of slots and a prerequisite.
+//
+// When an interface with the same name already exists it is returned
+// instead, so that a library can register a contract another library may
+// have defined with the same name and layout. Returns 0 when the name
+// belongs to a type that is not an interface or GLib refuses it.
+// defaultInit fills the default vtable and may be 0.
+//
+// SAFETY: defaultInit must be 0 or the address of an extern c function
+// taking the vtable and a data pointer, valid for the life of the program.
+fn RegisterInterface(
+    name String,
+    prerequisite usize,
+    slots u32,
+    defaultInit usize
+) usize {
+    match TypeFromName(name) {
+        Some(existing): {
+            // SAFETY: the type was found registered.
+            unsafe {
+                if nativeTypeFundamental(existing) != interfaceFundamental() {
+                    return 0
+                }
+            }
+            return existing
+        }
+        None: {}
+    }
+    const size = u16.From(InterfaceSize(slots)) else {
+        return 0
+    }
+    var info = EmptyTypeInfo()
+    info.ClassSize = size
+    info.ClassInit = defaultInit
+    const kind = RegisterType(interfaceFundamental(), name, info, 0)
+    if kind == 0 return 0
+    // SAFETY: the interface was just registered and has no implementation.
+    unsafe {
+        nativeAddPrerequisite(kind, prerequisite)
+    }
+    kind
+}
+
+// Adds an interface to a static type.
+//
+// SAFETY: init must be the address of an extern c function taking the
+// vtable and data, valid for the life of the program, and instanceType a
+// static instantiatable type.
+fn ImplementInterface(
+    instanceType usize,
+    interfaceType usize,
+    init usize,
+    data usize
+) void {
+    const info = InterfaceInfo { Init = init Finalize = 0 Data = data }
+    // SAFETY: GLib copies the info.
+    unsafe {
+        nativeAddInterface(instanceType, interfaceType, addressOf(info))
+    }
+}
+
+// Registers a type that lives in a GTypeModule, such as a plugin module,
+// and returns it, or 0 when GLib refuses the registration.
+//
+// SAFETY: module must be a live GTypeModule and the function fields of
+// info addresses of extern c functions that stay loaded with the module.
+fn ModuleRegisterType(
+    module *void,
+    parent usize,
+    name String,
+    info TypeInfo,
+    flags u32
+) usize {
+    const native = glib.NewCText(name)
+    // SAFETY: GLib copies the name and the info.
+    unsafe {
+        return nativeModuleRegisterType(
+            module,
+            parent,
+            native.Pointer(),
+            addressOf(info),
+            flags
+        )
+    }
+}
+
+// Adds an interface to a type registered in a GTypeModule.
+//
+// SAFETY: module must be a live GTypeModule that registered instanceType,
+// and init the address of an extern c function taking the vtable and
+// data that stays loaded with the module.
+fn ModuleAddInterface(
+    module *void,
+    instanceType usize,
+    interfaceType usize,
+    init usize,
+    data usize
+) void {
+    const info = InterfaceInfo { Init = init Finalize = 0 Data = data }
+    // SAFETY: GLib copies the info.
+    unsafe {
+        nativeModuleAddInterface(
+            module,
+            instanceType,
+            interfaceType,
+            addressOf(info)
+        )
+    }
+}
+
+// Loads a GTypeModule; false when its load function fails.
+//
+// SAFETY: module must be a live GTypeModule.
+fn ModuleUse(module *void) bool {
+    // SAFETY: the caller passes a live module.
+    unsafe {
+        return nativeModuleUse(module) != 0
+    }
+}
+
+// Drops one use of a GTypeModule taken with ModuleUse.
+//
+// SAFETY: module must be a live GTypeModule in use.
+fn ModuleUnuse(module *void) void {
+    // SAFETY: the caller passes a module in use.
+    unsafe {
+        nativeModuleUnuse(module)
+    }
+}
+
+// Returns the GTypeModule type, to derive modules from.
+fn TypeModuleType() usize {
+    // SAFETY: the type getter has no preconditions.
+    unsafe {
+        return nativeTypeModuleType()
+    }
+}
+
+// Returns the vtable an instance has for an interface, or None when the
+// instance does not implement it.
+//
+// SAFETY: instance must be a live GTypeInstance.
+fn InstanceInterface(instance *void, interfaceType usize) Option<*void> {
+    // SAFETY: an instance starts with its class.
+    unsafe {
+        const klass = *pointerCast<**void>(instance)
+        const table = nativeInterfacePeek(klass, interfaceType)
+        if isNull(table) return .None
+        return .Some(table)
+    }
+}
+
+// Returns the default vtable of an interface, filled by its default init.
+// The reference is kept for the life of the program.
+//
+// SAFETY: interfaceType must be a registered interface type.
+fn DefaultInterface(interfaceType usize) *void {
+    // SAFETY: the type is a registered interface.
+    unsafe {
+        return nativeDefaultInterfaceRef(interfaceType)
+    }
+}
+
+fn slotAt(table *void, index u32) *usize {
+    const offset = usize.From(slotsStart() + index * slotWidth())
+    // SAFETY: the caller keeps index within the vtable.
+    unsafe {
+        return pointerFromAddress<*usize>(pointerAddress(table) + offset)
+    }
+}
+
+// Stores a function address in a slot of a vtable, counted from 0 after
+// the GTypeInterface header.
+//
+// SAFETY: table must be a vtable being filled with more than index slots,
+// and function the address of an extern c function with the slot's
+// signature, or 0.
+fn SetSlot(table *void, index u32, function usize) void {
+    // SAFETY: the caller passes a vtable with the slot.
+    unsafe {
+        *slotAt(table, index) = function
+    }
+}
+
+// Returns the function address in a slot of a vtable, or 0 when empty.
+//
+// SAFETY: table must be a vtable with more than index slots.
+fn Slot(table *void, index u32) usize {
+    // SAFETY: the caller passes a vtable with the slot.
+    unsafe {
+        return *slotAt(table, index)
+    }
+}

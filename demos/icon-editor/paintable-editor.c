@@ -165,13 +165,13 @@ update_compat (PaintableEditor *self)
   switch (path_paintable_get_compatibility (self->paintable))
     {
     case SIT_4_0:
-      sit_label_set_label (self->compat, "GTK 4.0");
+      sit_label_set_label (self->compat, "SIT 4.0");
       break;
     case SIT_4_20:
-      sit_label_set_label (self->compat, "GTK 4.20");
+      sit_label_set_label (self->compat, "SIT 4.20");
       break;
     case SIT_4_22:
-      sit_label_set_label (self->compat, "GTK 4.22");
+      sit_label_set_label (self->compat, "SIT 4.22");
       break;
     default:
       g_assert_not_reached ();
@@ -181,7 +181,7 @@ update_compat (PaintableEditor *self)
 static void
 update_icon_paintable (PaintableEditor *self)
 {
-  GdkPaintable *paintable = GDK_PAINTABLE (path_paintable_get_icon_paintable (self->paintable));
+  SitPaintable *paintable = SIT_PAINTABLE (path_paintable_get_icon_paintable (self->paintable));
 
   sit_image_set_from_paintable (self->icon_image, paintable);
 
@@ -356,7 +356,7 @@ paintable_editor_class_init (PaintableEditorClass *class)
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
   sit_widget_class_set_template_from_resource (widget_class,
-                                               "/org/gtk/Shaper/paintable-editor.ui");
+                                               "/org/sinty/sit/Shaper/paintable-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, PaintableEditor, swin);
   sit_widget_class_bind_template_child (widget_class, PaintableEditor, author);
@@ -471,7 +471,7 @@ paintable_editor_set_initial_state (PaintableEditor *self,
 void
 paintable_editor_add_path (PaintableEditor *self)
 {
-  g_autoptr (GskPath) path = NULL;
+  g_autoptr (SitPath) path = NULL;
   char buffer[128];
   Shape *content;
   size_t idx;
@@ -486,7 +486,7 @@ paintable_editor_add_path (PaintableEditor *self)
   g_ascii_formatd (buffer + strlen (buffer), sizeof (buffer) - strlen (buffer),
                    "%g ",
                    path_paintable_get_height (self->paintable));
-  path = gsk_path_parse (buffer);
+  path = sit_path_parse (buffer);
   g_signal_handlers_block_by_func (self->paintable, paths_changed, self);
   idx = path_paintable_add_path (self->paintable, path);
 

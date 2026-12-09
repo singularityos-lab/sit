@@ -24,8 +24,8 @@ typedef struct _SitPointerFocus SitPointerFocus;
 struct _SitPointerFocus
 {
   int ref_count;
-  GdkDevice *device;
-  GdkEventSequence *sequence;
+  SitDevice *device;
+  SitEventSequence *sequence;
   SitWindow *toplevel;
   SitWidget *target; /* Unaffected by the implicit grab */
   SitWidget *grab_widget;
@@ -34,8 +34,8 @@ struct _SitPointerFocus
 
 SitPointerFocus * sit_pointer_focus_new  (SitWindow        *toplevel,
                                           SitWidget        *widget,
-                                          GdkDevice        *device,
-                                          GdkEventSequence *sequence,
+                                          SitDevice        *device,
+                                          SitEventSequence *sequence,
                                           double            x,
                                           double            y);
 SitPointerFocus * sit_pointer_focus_ref   (SitPointerFocus *focus);

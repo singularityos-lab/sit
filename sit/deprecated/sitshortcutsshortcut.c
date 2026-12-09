@@ -41,7 +41,7 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
  *
  * This widget is only meant to be used with `SitShortcutsWindow`.
  *
- * Deprecated: 4.18: This widget will be removed in GTK 5
+ * Deprecated: 4.18: This widget will be removed in SIT 5
  */
 
 struct _SitShortcutsShortcut
@@ -577,7 +577,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    * Note that `<`, `>` and `&` need to be escaped as `&lt;`, `&gt`; and `&amp`; when used
    * in .ui files.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ACCELERATOR] =
     g_param_spec_string ("accelerator", NULL, NULL,
@@ -592,9 +592,9 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    * This property is used if [property@Sit.ShortcutsShortcut:shortcut-type]
    * is set to %SIT_SHORTCUT_GESTURE.
    *
-   * For the other predefined gesture types, GTK provides an icon on its own.
+   * For the other predefined gesture types, SIT provides an icon on its own.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ICON] =
     g_param_spec_object ("icon", NULL, NULL,
@@ -606,7 +606,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * %TRUE if an icon has been set.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ICON_SET] =
     g_param_spec_boolean ("icon-set", NULL, NULL,
@@ -621,7 +621,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * This should be a short string that can fit in a single line.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_TITLE] =
     g_param_spec_string ("title", NULL, NULL,
@@ -635,9 +635,9 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * This is typically used for gestures and should be a short, one-line
    * text that describes the gesture itself. For the predefined gesture
-   * types, GTK provides a subtitle on its own.
+   * types, SIT provides a subtitle on its own.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_SUBTITLE] =
     g_param_spec_string ("subtitle", NULL, NULL,
@@ -649,7 +649,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * %TRUE if a subtitle has been set.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_SUBTITLE_SET] =
     g_param_spec_boolean ("subtitle-set", NULL, NULL,
@@ -661,9 +661,9 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * The size group for the accelerator portion of this shortcut.
    *
-   * This is used internally by GTK, and must not be modified by applications.
+   * This is used internally by SIT, and must not be modified by applications.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ACCEL_SIZE_GROUP] =
     g_param_spec_object ("accel-size-group", NULL, NULL,
@@ -675,9 +675,9 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * The size group for the textual portion of this shortcut.
    *
-   * This is used internally by GTK, and must not be modified by applications.
+   * This is used internally by SIT, and must not be modified by applications.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_TITLE_SIZE_GROUP] =
     g_param_spec_object ("title-size-group", NULL, NULL,
@@ -692,7 +692,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    * If the shortcut is used regardless of the text direction,
    * set this property to %SIT_TEXT_DIR_NONE.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_DIRECTION] =
     g_param_spec_enum ("direction", NULL, NULL,
@@ -705,7 +705,7 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    *
    * The type of shortcut that is represented.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_SHORTCUT_TYPE] =
     g_param_spec_enum ("shortcut-type", NULL, NULL,
@@ -719,11 +719,11 @@ sit_shortcuts_shortcut_class_init (SitShortcutsShortcutClass *klass)
    * A detailed action name.
    *
    * If this is set for a shortcut of type %SIT_SHORTCUT_ACCELERATOR,
-   * then GTK will use the accelerators that are associated with the
+   * then SIT will use the accelerators that are associated with the
    * action via [method@Sit.Application.set_accels_for_action], and
    * setting [property@Sit.ShortcutsShortcut:accelerator] is not necessary.
    *
-   * Deprecated: 4.18: This widget will be removed in GTK 5
+   * Deprecated: 4.18: This widget will be removed in SIT 5
    */
   properties[PROP_ACTION_NAME] =
     g_param_spec_string ("action-name", NULL, NULL,

@@ -1,0 +1,178 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn scalarType(name String) String {
+    const names = texts.Split(
+        "gboolean,gint,gint32,guint,guint32,gint8,guint8,gint16,guint16," +
+        "gshort,gushort,gint64,guint64,glong,gulong,goffset,gsize," +
+        "gssize,GType,gunichar,gdouble,gfloat",
+        44
+    )
+    const kinds = texts.Split(
+        "i32,i32,i32,u32,u32,i8,u8,i16,u16,i16,u16,i64,u64,i64,u64,i64," +
+        "usize,isize,usize,u32,f64,f32",
+        44
+    )
+    const index = names.Find(name)
+    if index < 0 return ""
+    kinds.At(index)
+}
+
+fn isText(item param) bool {
+    item.typeName == "utf8" || item.typeName == "filename"
+}
+
+fn supportedValue(world universe, item param) bool {
+    if item.array || item.varargs return false
+    if item.typeName == "none" return true
+    if scalarType(item.typeName) != "" return true
+    if isText(item) return true
+    if isObjectType(world, item.typeName) return true
+    if isEnumType(world, item.typeName) return true
+    isFlagsType(world, item.typeName)
+}
+
+fn abiType(world universe, item param) String {
+    if item.typeName == "none" return "void"
+    if item.typeName == "gboolean" return "i32"
+    const scalar = scalarType(item.typeName)
+    if scalar != "" return scalar
+    if isText(item) return "*const u8"
+    if isEnumType(world, item.typeName) return "i32"
+    if isFlagsType(world, item.typeName) return "u32"
+    "*void"
+}
+
+fn apiType(world universe, home String, item param, input bool) String {
+    if item.typeName == "none" return "void"
+    if item.typeName == "gboolean" return "bool"
+    const scalar = scalarType(item.typeName)
+    if scalar != "" return scalar
+    if isText(item) return "String"
+    if isFlagsType(world, item.typeName) return "u32"
+    objectApiType(world, home, item, input)
+}
+
+fn objectApiType(
+    world universe,
+    home String,
+    item param,
+    input bool
+) String {
+    const name = reference(world, home, item.typeName)
+    if isEnumType(world, item.typeName) return name
+    if input return contractName(world, home, item.typeName)
+    if item.nullable return "Option<" + name + ">"
+    name
+}
+
+fn contractName(world universe, home String, fq String) String {
+    const owner = ownerOf(world, fq)
+    const short = "Is" + shortName(fq)
+    if owner == home return short
+    owner + "." + short
+}
+
+fn fromFunction(world universe, home String, item param) String {
+    const base = reference(world, home, item.typeName)
+    if item.nullable return base + "FromOptional"
+    base + "From"
+}
+
+fn resultExpression(
+    world universe,
+    home String,
+    item param,
+    call String
+) String {
+    if item.typeName == "gboolean" return call + " != 0"
+    if scalarType(item.typeName) != "" return text.Copy(call)
+    if isFlagsType(world, item.typeName) return text.Copy(call)
+    if isText(item) return textResult(world, home, item, call)
+    if isEnumType(world, item.typeName) {
+        return reference(world, home, item.typeName) + "From(" + call + ")"
+    }
+    const full = flag(item.transfer == "full")
+    fromFunction(world, home, item) + "(" + call + ", " + boolWord(full) + ")"
+}
+
+fn boolWord(value String) String {
+    if value == "1" return "true"
+    "false"
+}
+
+fn textResult(
+    world universe,
+    home String,
+    item param,
+    call String
+) String {
+    const glib = helper(world, home, "GLib", "")
+    if item.transfer == "full" return glib + "TextFromFull(" + call + ")"
+    glib + "TextFromPointer(" + call + ")"
+}
+
+fn argumentExpression(
+    world universe,
+    home String,
+    item param,
+    name String
+) String {
+    if item.typeName == "gboolean" {
+        return helper(world, home, "GLib", "FromBool") + "(" + name + ")"
+    }
+    if scalarType(item.typeName) != "" return text.Copy(name)
+    if isFlagsType(world, item.typeName) return text.Copy(name)
+    if item.transfer == "full" return ownedArgument(world, home, item, name)
+    if isText(item) return name + "Text.Pointer()"
+    if isEnumType(world, item.typeName) {
+        return reference(world, home, item.typeName) + "Value(" + name + ")"
+    }
+    name + ".Pointer()"
+}
+
+fn ownedArgument(
+    world universe,
+    home String,
+    item param,
+    name String
+) String {
+    if isText(item) {
+        return helper(world, home, "GLib", "DuplicateText") + "(" + name +
+            "Text.Pointer())"
+    }
+    if isEnumType(world, item.typeName) {
+        return reference(world, home, item.typeName) + "Value(" + name + ")"
+    }
+    if lifetimeOf(world, item.typeName) != "" {
+        return retainFunction(world, home, item.typeName) + "(" + name +
+            ".Pointer())"
+    }
+    if isObjectType(world, item.typeName) {
+        return helper(world, home, "GObject", "Ref") + "(" + name +
+            ".Pointer())"
+    }
+    name + ".Pointer()"
+}
+
+fn incomingExpression(
+    world universe,
+    home String,
+    item param,
+    name String
+) String {
+    if item.typeName == "gboolean" return name + " != 0"
+    if scalarType(item.typeName) != "" return text.Copy(name)
+    if isFlagsType(world, item.typeName) return text.Copy(name)
+    if isPlainRecord(world, item.typeName) return text.Copy(name)
+    if isText(item) {
+        return helper(world, home, "GLib", "TextFromPointer") +
+            "(" + name + ")"
+    }
+    if isEnumType(world, item.typeName) {
+        return reference(world, home, item.typeName) + "From(" + name + ")"
+    }
+    fromFunction(world, home, item) + "(" + name + ", false)"
+}

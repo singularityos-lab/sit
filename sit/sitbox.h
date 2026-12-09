@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -65,49 +65,49 @@ struct _SitBoxClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_box_get_type            (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget*  sit_box_new                 (SitOrientation  orientation,
                                          int             spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_set_homogeneous     (SitBox         *box,
                                          gboolean        homogeneous);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean    sit_box_get_homogeneous     (SitBox         *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_set_spacing         (SitBox         *box,
                                          int             spacing);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 int         sit_box_get_spacing         (SitBox         *box);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_set_baseline_position (SitBox             *box,
                                            SitBaselinePosition position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition sit_box_get_baseline_position (SitBox         *box);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void        sit_box_set_baseline_child (SitBox         *box,
                                         int             child);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 int         sit_box_get_baseline_child (SitBox         *box);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_append             (SitBox         *box,
                                         SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_prepend            (SitBox         *box,
                                         SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_remove             (SitBox         *box,
                                         SitWidget      *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_insert_child_after (SitBox         *box,
                                         SitWidget      *child,
                                         SitWidget      *sibling);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_box_reorder_child_after (SitBox         *box,
                                          SitWidget      *child,
                                          SitWidget      *sibling);

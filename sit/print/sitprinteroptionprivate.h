@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtkprinteroption.h: printer option
+ * sitprinteroption.h: printer option
  * Copyright (C) 2006, Red Hat, Inc.
  *
  * This library is free software; you can redistribute it and/or
@@ -27,7 +27,7 @@
 #endif
 
 #include <glib-object.h>
-#include <gdk/gdk.h>
+#include <sit/display.h>
 
 G_BEGIN_DECLS
 
@@ -88,39 +88,39 @@ struct _SitPrinterOptionClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType   sit_printer_option_get_type       (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPrinterOption *sit_printer_option_new                    (const char           *name,
 							     const char           *display_text,
 							     SitPrinterOptionType  type);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_set                    (SitPrinterOption     *option,
 							     const char           *value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_set_has_conflict       (SitPrinterOption     *option,
 							     gboolean              has_conflict);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_clear_has_conflict     (SitPrinterOption     *option);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_set_boolean            (SitPrinterOption     *option,
 							     gboolean              value);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_allocate_choices       (SitPrinterOption     *option,
 							     int                   num);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_choices_from_array     (SitPrinterOption     *option,
                                                              int                   num_choices,
                                                              const char           **choices,
                                                              const char           **choices_display);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_printer_option_has_choice             (SitPrinterOption     *option,
 							    const char           *choice);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void              sit_printer_option_set_activates_default (SitPrinterOption     *option,
 							    gboolean              activates);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean          sit_printer_option_get_activates_default (SitPrinterOption     *option);
 
 

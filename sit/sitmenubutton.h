@@ -50,92 +50,92 @@ typedef struct _SitMenuButton        SitMenuButton;
 typedef void  (*SitMenuButtonCreatePopupFunc) (SitMenuButton *menu_button,
                                                gpointer       user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_menu_button_get_type       (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_menu_button_new            (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_popover    (SitMenuButton *menu_button,
                                              SitWidget     *popover);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitPopover  *sit_menu_button_get_popover    (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_direction  (SitMenuButton *menu_button,
                                              SitArrowType   direction);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitArrowType sit_menu_button_get_direction  (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_menu_model (SitMenuButton *menu_button,
                                              GMenuModel    *menu_model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GMenuModel  *sit_menu_button_get_menu_model (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_icon_name (SitMenuButton *menu_button,
                                             const char    *icon_name);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_menu_button_get_icon_name (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void         sit_menu_button_set_always_show_arrow (SitMenuButton *menu_button,
                                                     gboolean       always_show_arrow);
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 gboolean     sit_menu_button_get_always_show_arrow (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_label (SitMenuButton *menu_button,
                                         const char    *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_menu_button_get_label (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_menu_button_set_use_underline (SitMenuButton *menu_button,
                                                 gboolean       use_underline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean     sit_menu_button_get_use_underline (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void           sit_menu_button_set_has_frame (SitMenuButton  *menu_button,
                                               gboolean        has_frame);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean       sit_menu_button_get_has_frame (SitMenuButton  *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_menu_button_popup (SitMenuButton *menu_button);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_menu_button_popdown (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_menu_button_set_create_popup_func (SitMenuButton                *menu_button,
                                                      SitMenuButtonCreatePopupFunc  func,
                                                      gpointer                      user_data,
                                                      GDestroyNotify                destroy_notify);
 
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 void          sit_menu_button_set_primary (SitMenuButton *menu_button,
                                            gboolean       primary);
-GDK_AVAILABLE_IN_4_4
+SIT_AVAILABLE_IN_4_4
 gboolean      sit_menu_button_get_primary (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 void          sit_menu_button_set_child   (SitMenuButton *menu_button,
                                            SitWidget     *child);
-GDK_AVAILABLE_IN_4_6
+SIT_AVAILABLE_IN_4_6
 SitWidget *   sit_menu_button_get_child   (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void          sit_menu_button_set_active (SitMenuButton *menu_button,
                                        gboolean       active);
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 gboolean      sit_menu_button_get_active (SitMenuButton *menu_button);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void          sit_menu_button_set_can_shrink  (SitMenuButton *menu_button,
                                                gboolean       can_shrink);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean      sit_menu_button_get_can_shrink  (SitMenuButton *menu_button);
 
 

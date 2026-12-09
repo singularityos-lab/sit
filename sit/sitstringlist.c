@@ -69,11 +69,11 @@
  * for property bindings and expressions.
  */
 
-#define GDK_ARRAY_ELEMENT_TYPE SitStringObject *
-#define GDK_ARRAY_NAME objects
-#define GDK_ARRAY_TYPE_NAME Objects
-#define GDK_ARRAY_FREE_FUNC g_object_unref
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_ELEMENT_TYPE SitStringObject *
+#define SIT_ARRAY_NAME objects
+#define SIT_ARRAY_TYPE_NAME Objects
+#define SIT_ARRAY_FREE_FUNC g_object_unref
+#include "sit/display/sitarrayimpl.c"
 
 struct _SitStringObject
 {

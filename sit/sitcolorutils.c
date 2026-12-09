@@ -3,8 +3,8 @@
  * Copyright (C) 1999 The Free Software Foundation
  *
  * Authors: Simon Budig <Simon.Budig@unix-ag.org> (original code)
- *          Federico Mena-Quintero <federico@gimp.org> (cleanup for GTK+)
- *          Jonathan Blandford <jrb@redhat.com> (cleanup for GTK+)
+ *          Federico Mena-Quintero <federico@gimp.org> (cleanup for SIT)
+ *          Jonathan Blandford <jrb@redhat.com> (cleanup for SIT)
  *
  * This library is free software; you can redistribute it and/or
  * modify it under the terms of the GNU Lesser General Public
@@ -24,7 +24,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -33,7 +33,7 @@
 #include <string.h>
 
 #include "sitcolorutilsprivate.h"
-#include "gdkhslaprivate.h"
+#include "sithslaprivate.h"
 #include <math.h>
 
 /* Converts from RGB to HSV */
@@ -233,9 +233,9 @@ void
 sit_rgb_to_hsl (float  red, float  green,      float  blue,
                 float *hue, float *saturation, float *lightness)
 {
-  GdkHSLA hsla;
+  SitHSLA hsla;
 
-  _gdk_hsla_init_from_rgba (&hsla, &(GdkRGBA) { red, green, blue, 1.0 });
+  _sit_hsla_init_from_rgba (&hsla, &(SitRGBA) { red, green, blue, 1.0 });
 
   *hue = hsla.hue;
   *saturation = hsla.saturation;
@@ -246,9 +246,9 @@ void
 sit_hsl_to_rgb (float  hue, float  saturation, float  lightness,
                 float *red, float *green,      float *blue)
 {
-  GdkRGBA rgba;
+  SitRGBA rgba;
 
-  _gdk_rgba_init_from_hsla (&rgba, &(GdkHSLA) { hue, saturation, lightness, 1.0 });
+  _sit_rgba_init_from_hsla (&rgba, &(SitHSLA) { hue, saturation, lightness, 1.0 });
 
   *red = rgba.red;
   *green = rgba.green;
@@ -259,10 +259,10 @@ void
 sit_rgb_to_hwb (float  red, float  green, float blue,
                 float *hue, float *white, float *black)
 {
-  GdkRGBA rgba = (GdkRGBA) { red, green, blue, 1 };
-  GdkHSLA hsla;
+  SitRGBA rgba = (SitRGBA) { red, green, blue, 1 };
+  SitHSLA hsla;
 
-  _gdk_hsla_init_from_rgba (&hsla, &rgba);
+  _sit_hsla_init_from_rgba (&hsla, &rgba);
 
   *hue = hsla.hue;
   *white = MIN (MIN (red, green), blue);
@@ -273,8 +273,8 @@ void
 sit_hwb_to_rgb (float  hue, float  white, float  black,
                 float *red, float *green, float *blue)
 {
-  GdkHSLA hsla;
-  GdkRGBA rgba;
+  SitHSLA hsla;
+  SitRGBA rgba;
 
   if (white + black >= 1)
     {
@@ -291,7 +291,7 @@ sit_hwb_to_rgb (float  hue, float  white, float  black,
   hsla.saturation = 1.0;
   hsla.lightness = 0.5;
 
-  _gdk_rgba_init_from_hsla (&rgba, &hsla);
+  _sit_rgba_init_from_hsla (&rgba, &hsla);
 
   *red = rgba.red * (1 - white - black) + white;
   *green = rgba.green * (1 - white - black) + white;

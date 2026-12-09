@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/. 
+ * SIT at ftp://ftp.gtk.org/pub/gtk/. 
  */
 
 #include "config.h"
@@ -57,9 +57,9 @@
  *
  * # Accessibility
  *
- * Until GTK 4.10, `SitViewport` used the [enum@Sit.AccessibleRole.group] role.
+ * Until SIT 4.10, `SitViewport` used the [enum@Sit.AccessibleRole.group] role.
  *
- * Starting from GTK 4.12, `SitViewport` uses the [enum@Sit.AccessibleRole.generic] role.
+ * Starting from SIT 4.12, `SitViewport` uses the [enum@Sit.AccessibleRole.generic] role.
  */
 
 typedef struct _SitViewportPrivate       SitViewportPrivate;
@@ -737,13 +737,13 @@ sit_viewport_scroll_to (SitViewport   *viewport,
   adj_y = sit_adjustment_get_value (viewport->adjustment[SIT_ORIENTATION_VERTICAL]);
 
   sit_scroll_info_compute_scroll (scroll,
-                                  &(GdkRectangle) {
+                                  &(SitRectangle) {
                                     floor (bounds.origin.x + adj_x),
                                     floor (bounds.origin.y + adj_y),
                                     ceil (bounds.origin.x + bounds.size.width) - floor (bounds.origin.x),
                                     ceil (bounds.origin.y + bounds.size.height) - floor (bounds.origin.y)
                                   },
-                                  &(GdkRectangle) {
+                                  &(SitRectangle) {
                                     adj_x,
                                     adj_y,
                                     sit_widget_get_width (SIT_WIDGET (viewport)),

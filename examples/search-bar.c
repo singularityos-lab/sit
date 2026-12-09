@@ -37,7 +37,7 @@ main (int argc,
 {
   SitApplication *app;
 
-  app = sit_application_new ("org.gtk.Example.SitSearchBar", G_APPLICATION_DEFAULT_FLAGS);
+  app = sit_application_new ("org.sinty.sit.Example.SitSearchBar", G_APPLICATION_DEFAULT_FLAGS);
   g_signal_connect (app, "activate", G_CALLBACK (activate_cb), NULL);
 
   return g_application_run (G_APPLICATION (app), argc, argv);

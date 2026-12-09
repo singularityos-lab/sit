@@ -50,7 +50,7 @@ update_transform (SitZoom *zoom)
 {
   SitLayoutManager *manager;
   SitLayoutChild *child;
-  GskTransform *transform;
+  SitTransform *transform;
   graphene_rect_t bounds;
   int w, h;
   int x, y;
@@ -68,12 +68,12 @@ update_transform (SitZoom *zoom)
   y = bounds.size.height;
 
   transform = NULL;
-  transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (w/2, h/2));
-  transform = gsk_transform_scale (transform, zoom->scale, zoom->scale);
-  transform = gsk_transform_rotate (transform, zoom->angle);
-  transform = gsk_transform_translate (transform, &GRAPHENE_POINT_INIT (-x/2, -y/2));
+  transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (w/2, h/2));
+  transform = sit_transform_scale (transform, zoom->scale, zoom->scale);
+  transform = sit_transform_rotate (transform, zoom->angle);
+  transform = sit_transform_translate (transform, &GRAPHENE_POINT_INIT (-x/2, -y/2));
   sit_fixed_layout_child_set_transform (SIT_FIXED_LAYOUT_CHILD (child), transform);
-  gsk_transform_unref (transform);
+  sit_transform_unref (transform);
 }
 
 static void
@@ -217,7 +217,7 @@ sit_zoom_new (void)
 
 static gboolean
 update_transform_once (SitWidget     *widget,
-                       GdkFrameClock *frame_clock,
+                       SitFrameClock *frame_clock,
                        gpointer       data)
 {
   static int count = 0;

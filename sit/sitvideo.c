@@ -54,7 +54,7 @@
  * etc. It supports autoplay, looping, and simple media controls. It does
  * not have support for video overlays, multichannel audio, device
  * selection, or input. If you are writing a full-fledged video player,
- * you may want to use the [iface@Gdk.Paintable] API and a media framework
+ * you may want to use the [iface@Sit.Paintable] API and a media framework
  * such as Gstreamer directly.
  */
 
@@ -130,7 +130,7 @@ sit_video_reveal_controls (SitVideo *self)
   self->controls_hide_source = g_timeout_add (3 * 1000,
                                               sit_video_hide_controls,
                                               self);
-  gdk_source_set_static_name_by_id (self->controls_hide_source, "[gtk] sit_video_hide_controls");
+  sit_source_set_static_name_by_id (self->controls_hide_source, "[sit] sit_video_hide_controls");
 }
 
 static gboolean
@@ -159,7 +159,7 @@ sit_video_reveal_cursor (SitVideo *self)
   self->cursor_hide_source = g_timeout_add (3 * 1000,
                                             sit_video_hide_cursor,
                                             self);
-  gdk_source_set_static_name_by_id (self->cursor_hide_source, "[gtk] sit_video_hide_cursor");
+  sit_source_set_static_name_by_id (self->cursor_hide_source, "[sit] sit_video_hide_cursor");
 }
 
 static void
@@ -206,7 +206,7 @@ sit_video_realize (SitWidget *widget)
 
   if (self->media_stream)
     {
-      GdkSurface *surface;
+      SitSurface *surface;
 
       surface = sit_native_get_surface (sit_widget_get_native (widget));
       sit_media_stream_realize (self->media_stream, surface);
@@ -226,7 +226,7 @@ sit_video_unrealize (SitWidget *widget)
 
   if (self->media_stream)
     {
-      GdkSurface *surface;
+      SitSurface *surface;
 
       surface = sit_native_get_surface (sit_widget_get_native (widget));
       sit_media_stream_unrealize (self->media_stream, surface);
@@ -467,7 +467,7 @@ sit_video_class_init (SitVideoClass *klass)
 
   g_object_class_install_properties (gobject_class, N_PROPS, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/ui/sitvideo.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/ui/sitvideo.ui");
   sit_widget_class_bind_template_child (widget_class, SitVideo, box);
   sit_widget_class_bind_template_child (widget_class, SitVideo, video_picture);
   sit_widget_class_bind_template_child (widget_class, SitVideo, overlay_icon);
@@ -730,7 +730,7 @@ sit_video_set_media_stream (SitVideo       *self,
                                             self);
       if (sit_widget_get_realized (SIT_WIDGET (self)))
         {
-          GdkSurface *surface;
+          SitSurface *surface;
 
           surface = sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
           sit_media_stream_unrealize (self->media_stream, surface);
@@ -745,7 +745,7 @@ sit_video_set_media_stream (SitVideo       *self,
       sit_media_stream_set_loop (stream, self->loop);
       if (sit_widget_get_realized (SIT_WIDGET (self)))
         {
-          GdkSurface *surface;
+          SitSurface *surface;
 
           surface = sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
           sit_media_stream_realize (stream, surface);
@@ -761,7 +761,7 @@ sit_video_set_media_stream (SitVideo       *self,
     }
 
   sit_media_controls_set_media_stream (SIT_MEDIA_CONTROLS (self->controls), stream);
-  sit_picture_set_paintable (SIT_PICTURE (self->video_picture), GDK_PAINTABLE (stream));
+  sit_picture_set_paintable (SIT_PICTURE (self->video_picture), SIT_PAINTABLE (stream));
 
   sit_video_update_all (self);
 
@@ -812,7 +812,7 @@ sit_video_set_file (SitVideo *self,
 
       if (sit_widget_get_realized (SIT_WIDGET (self)))
         {
-          GdkSurface *surface;
+          SitSurface *surface;
 
           surface = sit_native_get_surface (sit_widget_get_native (SIT_WIDGET (self)));
           sit_media_stream_realize (stream, surface);

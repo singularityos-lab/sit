@@ -141,7 +141,7 @@ alpha_editor_class_init (AlphaEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/alpha-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/alpha-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, AlphaEditor, alpha_spin);
   sit_widget_class_bind_template_child (widget_class, AlphaEditor, alpha_scale);

@@ -18,6 +18,6 @@ if get_option('documentation') and not build_gir
   error('API reference requires introspection.')
 endif
 
-subdir('gdk')
-subdir('gsk')
-subdir('gtk')
+subdir('display')
+subdir('render')
+subdir('sit')

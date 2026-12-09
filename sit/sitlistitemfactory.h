@@ -25,7 +25,7 @@
 
 typedef struct _SitListItemFactoryClass SitListItemFactoryClass;
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/sittypes.h>
 
 G_BEGIN_DECLS
@@ -38,7 +38,7 @@ G_BEGIN_DECLS
 #define SIT_LIST_ITEM_FACTORY_GET_CLASS(o) (G_TYPE_INSTANCE_GET_CLASS ((o), SIT_TYPE_LIST_ITEM_FACTORY, SitListItemFactoryClass))
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_list_item_factory_get_type       (void) G_GNUC_CONST;
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitListItemFactory, g_object_unref)

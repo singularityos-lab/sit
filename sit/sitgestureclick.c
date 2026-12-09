@@ -24,7 +24,7 @@
  *
  * It is able to recognize multiple clicks on a nearby zone, which
  * can be listened for through the [signal@Sit.GestureClick::pressed]
- * signal. Whenever time or distance between clicks exceed the GTK
+ * signal. Whenever time or distance between clicks exceed the SIT
  * defaults, [signal@Sit.GestureClick::stopped] is emitted, and the
  * click counter is reset.
  */
@@ -42,7 +42,7 @@ typedef struct _SitGestureClickPrivate SitGestureClickPrivate;
 
 struct _SitGestureClickPrivate
 {
-  GdkDevice *current_device;
+  SitDevice *current_device;
   double initial_press_x;
   double initial_press_y;
   guint double_click_timeout_id;
@@ -146,7 +146,7 @@ _hold_timeout_cb (gpointer user_data)
   SitGestureClick *click = user_data;
   SitGesture *gesture = SIT_GESTURE (click);
   SitGestureClickPrivate *priv;
-  GdkEventSequence *current;
+  SitEventSequence *current;
   double x, y;
 
   priv = sit_gesture_click_get_instance_private (click);
@@ -182,8 +182,8 @@ _hold_timeout_cb (gpointer user_data)
 
 static void
 _sit_gesture_click_begin_hold (SitGestureClick  *click,
-                               GdkDevice        *device,
-                               GdkEventSequence *current)
+                               SitDevice        *device,
+                               SitEventSequence *current)
 {
   SitGestureClickPrivate *priv;
   SitWidget *widget;
@@ -194,16 +194,16 @@ _sit_gesture_click_begin_hold (SitGestureClick  *click,
   g_clear_handle_id (&priv->double_click_timeout_id, g_source_remove);
 
   widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (click));
-  g_object_get (sit_widget_get_settings (widget), "gtk-long-press-time", &delay, NULL);
+  g_object_get (sit_widget_get_settings (widget), "sit-long-press-time", &delay, NULL);
 
   priv->current_device = device;
-  priv->current_button = GDK_BUTTON_SECONDARY;
+  priv->current_button = SIT_BUTTON_SECONDARY;
   sit_gesture_get_point (SIT_GESTURE (click), current,
                          &priv->initial_press_x, &priv->initial_press_y);
   priv->holding = TRUE;
   priv->hold_fired = FALSE;
   priv->hold_timeout_id = g_timeout_add (delay, _hold_timeout_cb, click);
-  gdk_source_set_static_name_by_id (priv->hold_timeout_id, "[gtk] _hold_timeout_cb");
+  sit_source_set_static_name_by_id (priv->hold_timeout_id, "[sit] _hold_timeout_cb");
 }
 
 static void
@@ -221,10 +221,10 @@ _sit_gesture_click_update_timeout (SitGestureClick *gesture)
 
   widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
   settings = sit_widget_get_settings (widget);
-  g_object_get (settings, "gtk-double-click-time", &double_click_time, NULL);
+  g_object_get (settings, "sit-double-click-time", &double_click_time, NULL);
 
   priv->double_click_timeout_id = g_timeout_add (double_click_time, _double_click_timeout_cb, gesture);
-  gdk_source_set_static_name_by_id (priv->double_click_timeout_id, "[gtk] _double_click_timeout_cb");
+  sit_source_set_static_name_by_id (priv->double_click_timeout_id, "[sit] _double_click_timeout_cb");
 }
 
 static gboolean
@@ -256,15 +256,15 @@ _sit_gesture_click_check_within_threshold (SitGestureClick *gesture,
 
 static void
 sit_gesture_click_begin (SitGesture       *gesture,
-                         GdkEventSequence *sequence)
+                         SitEventSequence *sequence)
 {
   SitGestureClick *click;
   SitGestureClickPrivate *priv;
   guint n_presses, button = 1;
-  GdkEventSequence *current;
-  GdkEvent *event;
-  GdkEventType event_type;
-  GdkDevice *device;
+  SitEventSequence *current;
+  SitEvent *event;
+  SitEventType event_type;
+  SitDevice *device;
   double x, y;
 
   if (!sit_gesture_handles_sequence (gesture, sequence))
@@ -274,18 +274,18 @@ sit_gesture_click_begin (SitGesture       *gesture,
   priv = sit_gesture_click_get_instance_private (click);
   event = sit_gesture_get_last_event (gesture, sequence);
   current = sit_gesture_single_get_current_sequence (SIT_GESTURE_SINGLE (gesture));
-  device = gdk_event_get_device (event);
-  event_type = gdk_event_get_event_type (event);
+  device = sit_event_get_device (event);
+  event_type = sit_event_get_event_type (event);
 
-  if (event_type == GDK_BUTTON_PRESS)
-    button = gdk_button_event_get_button (event);
-  else if (event_type == GDK_TOUCH_BEGIN &&
-           sit_gesture_single_get_button (SIT_GESTURE_SINGLE (gesture)) == GDK_BUTTON_SECONDARY)
+  if (event_type == SIT_BUTTON_PRESS)
+    button = sit_button_event_get_button (event);
+  else if (event_type == SIT_TOUCH_BEGIN &&
+           sit_gesture_single_get_button (SIT_GESTURE_SINGLE (gesture)) == SIT_BUTTON_SECONDARY)
     {
       _sit_gesture_click_begin_hold (click, device, current);
       return;
     }
-  else if (event_type == GDK_TOUCH_BEGIN)
+  else if (event_type == SIT_TOUCH_BEGIN)
     button = 1;
   else
     return;
@@ -304,8 +304,8 @@ sit_gesture_click_begin (SitGesture       *gesture,
   _sit_gesture_click_update_timeout (click);
   sit_gesture_get_point (gesture, current, &x, &y);
 
-  if (gdk_device_get_source (priv->current_device) == GDK_SOURCE_MOUSE &&
-      !_sit_gesture_click_check_within_threshold (click, "gtk-double-click-distance", x, y))
+  if (sit_device_get_source (priv->current_device) == SIT_SOURCE_MOUSE &&
+      !_sit_gesture_click_check_within_threshold (click, "sit-double-click-distance", x, y))
     _sit_gesture_click_stop (click);
 
   /* Increment later the real counter, just if the gesture is
@@ -325,11 +325,11 @@ sit_gesture_click_begin (SitGesture       *gesture,
 
 static void
 sit_gesture_click_update (SitGesture       *gesture,
-                          GdkEventSequence *sequence)
+                          SitEventSequence *sequence)
 {
   SitGestureClick *click;
   SitGestureClickPrivate *priv;
-  GdkEventSequence *current;
+  SitEventSequence *current;
   double x, y;
 
   click = SIT_GESTURE_CLICK (gesture);
@@ -344,7 +344,7 @@ sit_gesture_click_update (SitGesture       *gesture,
       double slop;
 
       g_object_get (sit_widget_get_settings (sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture))),
-                    "gtk-dnd-drag-threshold", &threshold, NULL);
+                    "sit-dnd-drag-threshold", &threshold, NULL);
       slop = threshold * 1.5;
       if (hypot (priv->initial_press_x - x, priv->initial_press_y - y) > slop)
         {
@@ -354,17 +354,17 @@ sit_gesture_click_update (SitGesture       *gesture,
       return;
     }
 
-  if (!_sit_gesture_click_check_within_threshold (click, "gtk-dnd-drag-threshold", x, y))
+  if (!_sit_gesture_click_check_within_threshold (click, "sit-dnd-drag-threshold", x, y))
     _sit_gesture_click_stop (click);
 }
 
 static void
 sit_gesture_click_end (SitGesture       *gesture,
-                       GdkEventSequence *sequence)
+                       SitEventSequence *sequence)
 {
   SitGestureClick *click;
   SitGestureClickPrivate *priv;
-  GdkEventSequence *current;
+  SitEventSequence *current;
   double x, y;
   gboolean interpreted;
   SitEventSequenceState state;
@@ -397,7 +397,7 @@ sit_gesture_click_end (SitGesture       *gesture,
 
 static void
 sit_gesture_click_cancel (SitGesture       *gesture,
-                          GdkEventSequence *sequence)
+                          SitEventSequence *sequence)
 {
   _sit_gesture_click_stop (SIT_GESTURE_CLICK (gesture));
   SIT_GESTURE_CLASS (sit_gesture_click_parent_class)->cancel (gesture, sequence);
@@ -412,26 +412,26 @@ sit_gesture_click_reset (SitEventController *controller)
 
 static gboolean
 sit_gesture_click_handle_event (SitEventController *controller,
-                                GdkEvent           *event,
+                                SitEvent           *event,
                                 double              x,
                                 double              y)
 {
   SitEventControllerClass *parent_controller;
   SitGestureClickPrivate *priv;
-  GdkEventSequence *sequence;
+  SitEventSequence *sequence;
   guint button;
 
   priv = sit_gesture_click_get_instance_private (SIT_GESTURE_CLICK (controller));
   parent_controller = SIT_EVENT_CONTROLLER_CLASS (sit_gesture_click_parent_class);
-  sequence = gdk_event_get_event_sequence (event);
+  sequence = sit_event_get_event_sequence (event);
 
   if (priv->n_presses == 0 &&
       !sit_gesture_handles_sequence (SIT_GESTURE (controller), sequence) &&
-      (gdk_event_get_event_type (event) == GDK_BUTTON_RELEASE ||
-       gdk_event_get_event_type (event) == GDK_TOUCH_END))
+      (sit_event_get_event_type (event) == SIT_BUTTON_RELEASE ||
+       sit_event_get_event_type (event) == SIT_TOUCH_END))
     {
-      if (gdk_event_get_event_type (event) == GDK_BUTTON_RELEASE)
-        button = gdk_button_event_get_button (event);
+      if (sit_event_get_event_type (event) == SIT_BUTTON_RELEASE)
+        button = sit_button_event_get_button (event);
       else
         button = 0;
       g_signal_emit (controller, signals[UNPAIRED_RELEASE], 0,
@@ -545,7 +545,7 @@ sit_gesture_click_class_init (SitGestureClickClass *klass)
                   _sit_marshal_VOID__DOUBLE_DOUBLE_UINT_BOXED,
                   G_TYPE_NONE, 4,
                   G_TYPE_DOUBLE, G_TYPE_DOUBLE,
-                  G_TYPE_UINT, GDK_TYPE_EVENT_SEQUENCE);
+                  G_TYPE_UINT, SIT_TYPE_EVENT_SEQUENCE);
   g_signal_set_va_marshaller (signals[UNPAIRED_RELEASE],
                               G_TYPE_FROM_CLASS (klass),
                               _sit_marshal_VOID__DOUBLE_DOUBLE_UINT_BOXEDv);

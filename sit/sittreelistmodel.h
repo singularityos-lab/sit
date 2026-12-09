@@ -33,9 +33,9 @@ G_BEGIN_DECLS
 #define SIT_TYPE_TREE_LIST_MODEL (sit_tree_list_model_get_type ())
 #define SIT_TYPE_TREE_LIST_ROW (sit_tree_list_row_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitTreeListModel, sit_tree_list_model, SIT, TREE_LIST_MODEL, GObject)
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitTreeListRow, sit_tree_list_row, SIT, TREE_LIST_ROW, GObject)
 
 /**
@@ -56,7 +56,7 @@ G_DECLARE_FINAL_TYPE (SitTreeListRow, sit_tree_list_row, SIT, TREE_LIST_ROW, GOb
  */
 typedef GListModel * (* SitTreeListModelCreateModelFunc) (gpointer item, gpointer user_data);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListModel *      sit_tree_list_model_new                 (GListModel             *root,
                                                                  gboolean                passthrough,
                                                                  gboolean                autoexpand,
@@ -64,41 +64,41 @@ SitTreeListModel *      sit_tree_list_model_new                 (GListModel     
                                                                  gpointer                user_data,
                                                                  GDestroyNotify          user_destroy);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_tree_list_model_get_model           (SitTreeListModel       *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_tree_list_model_get_passthrough     (SitTreeListModel       *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_tree_list_model_set_autoexpand      (SitTreeListModel       *self,
                                                                  gboolean                autoexpand);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_tree_list_model_get_autoexpand      (SitTreeListModel       *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRow *        sit_tree_list_model_get_child_row       (SitTreeListModel       *self,
                                                                  guint                   position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRow *        sit_tree_list_model_get_row             (SitTreeListModel       *self,
                                                                  guint                   position);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gpointer                sit_tree_list_row_get_item              (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_tree_list_row_set_expanded          (SitTreeListRow         *self,
                                                                  gboolean                expanded);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_tree_list_row_get_expanded          (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_tree_list_row_is_expandable         (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_tree_list_row_get_position          (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_tree_list_row_get_depth             (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_tree_list_row_get_children          (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRow *        sit_tree_list_row_get_parent            (SitTreeListRow         *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitTreeListRow *        sit_tree_list_row_get_child_row         (SitTreeListRow         *self,
                                                                  guint                   position);
 

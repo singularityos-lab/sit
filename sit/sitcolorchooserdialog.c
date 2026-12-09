@@ -99,7 +99,7 @@ propagate_notify (GObject               *o,
 static void
 save_color (SitColorChooserDialog *dialog)
 {
-  GdkRGBA color;
+  SitRGBA color;
 
   /* This causes the color chooser widget to save the
    * selected and custom colors to GSettings.
@@ -110,7 +110,7 @@ save_color (SitColorChooserDialog *dialog)
 
 static void
 color_activated_cb (SitColorChooser *chooser,
-                    GdkRGBA         *color,
+                    SitRGBA         *color,
                     SitDialog       *dialog)
 {
   save_color (SIT_COLOR_CHOOSER_DIALOG (dialog));
@@ -159,7 +159,7 @@ sit_color_chooser_dialog_get_property (GObject    *object,
     {
     case PROP_RGBA:
       {
-        GdkRGBA color;
+        SitRGBA color;
 
         sit_color_chooser_get_rgba (SIT_COLOR_CHOOSER (cc), &color);
         g_value_set_boxed (value, &color);
@@ -251,7 +251,7 @@ sit_color_chooser_dialog_class_init (SitColorChooserDialogClass *class)
   /* Bind class to template
    */
   sit_widget_class_set_template_from_resource (widget_class,
-					       "/org/gtk/libgtk/ui/sitcolorchooserdialog.ui");
+					       "/org/sinty/sit/ui/sitcolorchooserdialog.ui");
   sit_widget_class_bind_template_child (widget_class, SitColorChooserDialog, chooser);
   sit_widget_class_bind_template_child (widget_class, SitColorChooserDialog, scroller);
   sit_widget_class_bind_template_callback (widget_class, propagate_notify);
@@ -260,7 +260,7 @@ sit_color_chooser_dialog_class_init (SitColorChooserDialogClass *class)
 
 static void
 sit_color_chooser_dialog_get_rgba (SitColorChooser *chooser,
-                                   GdkRGBA         *color)
+                                   SitRGBA         *color)
 {
   SitColorChooserDialog *cc = SIT_COLOR_CHOOSER_DIALOG (chooser);
 
@@ -269,7 +269,7 @@ sit_color_chooser_dialog_get_rgba (SitColorChooser *chooser,
 
 static void
 sit_color_chooser_dialog_set_rgba (SitColorChooser *chooser,
-                                   const GdkRGBA   *color)
+                                   const SitRGBA   *color)
 {
   SitColorChooserDialog *cc = SIT_COLOR_CHOOSER_DIALOG (chooser);
 
@@ -281,7 +281,7 @@ sit_color_chooser_dialog_add_palette (SitColorChooser *chooser,
                                       SitOrientation   orientation,
                                       int              colors_per_line,
                                       int              n_colors,
-                                      GdkRGBA         *colors)
+                                      SitRGBA         *colors)
 {
   SitColorChooserDialog *cc = SIT_COLOR_CHOOSER_DIALOG (chooser);
 

@@ -1,0 +1,229 @@
+package sit.input
+
+extern c fn exponential(value f64) f64 as exp
+
+extern c fn nearest(value f64) f64 as round
+
+// The motion of a kinetic scroll along one axis, laid out as the state of
+// SitKineticScrolling.
+@layout(c)
+struct KineticScrolling {
+    // Zero while decelerating, one while overshooting, two once finished.
+    Phase i32
+    // The lowest position the content rests at.
+    Lower f64
+    // The highest position the content rests at.
+    Upper f64
+    // How far the content may travel past either edge.
+    OvershootWidth f64
+    // The friction slowing the content inside the edges.
+    DecelFriction f64
+    // The spring friction pulling the content back past an edge.
+    OvershootFriction f64
+    // The first constant of the current motion.
+    First f64
+    // The second constant of the current motion.
+    Second f64
+    // The edge an overshoot settles on.
+    Equilibrium f64
+    // The frame time, in microseconds, the current motion started at.
+    Start i64
+    // The position at the last tick.
+    Position f64
+    // The velocity at the last tick, in units per second.
+    Velocity f64
+}
+
+// Starts a scroll at `position` moving at `velocity` within the bounds,
+// bouncing back first when it starts past an edge.
+//
+// SAFETY: scroll points to one live value.
+extern c fn KineticBegin(
+    scroll *KineticScrolling,
+    time i64,
+    position f64,
+    velocity f64
+) void as sit_input_kinetic_begin {
+    // SAFETY: the caller hands one live value.
+    unsafe {
+        var state = *scroll
+        launch(&state, time, position, velocity)
+        *scroll = state
+    }
+}
+
+// Moves the bounds to `lower` and `upper`. Returns the SitKineticScrolling
+// change flags: one when the content rested on the old lower edge, two
+// when it rested on the old upper edge, four while overshooting.
+//
+// SAFETY: scroll points to one live value.
+extern c fn KineticResize(
+    scroll *KineticScrolling,
+    lower f64,
+    upper f64
+) u32 as sit_input_kinetic_resize {
+    var change u32 = 0
+    // SAFETY: the caller hands one live value.
+    unsafe {
+        var state = *scroll
+        if lower != state.Lower {
+            if state.Position <= lower {
+                change = change | 1
+            }
+            state.Lower = lower
+        }
+        if upper != state.Upper {
+            if state.Position >= state.Upper {
+                change = change | 2
+            }
+            state.Upper = upper
+        }
+        if state.Phase == 1 {
+            change = change | 4
+        }
+        *scroll = state
+    }
+    change
+}
+
+// Advances the scroll to the frame at `time`. Writes the position and the
+// velocity, and returns zero once the content has come to rest.
+//
+// SAFETY: scroll, position and velocity point to live values.
+extern c fn KineticTick(
+    scroll *KineticScrolling,
+    time i64,
+    position *f64,
+    velocity *f64
+) u8 as sit_input_kinetic_tick {
+    // SAFETY: the caller hands three live values.
+    unsafe {
+        var state = *scroll
+        const elapsed = f64Of(time - state.Start) / 1000000.0
+        const phase = state.Phase
+        if phase == 0 {
+            decelerate(&state, time, elapsed)
+        }
+        if phase == 1 {
+            overshoot(&state, time, elapsed)
+        }
+        *scroll = state
+        *position = state.Position
+        *velocity = state.Velocity
+        if state.Phase == 2 return 0
+    }
+    1
+}
+
+// Stops a decelerating scroll on the nearest whole position.
+//
+// SAFETY: scroll points to one live value.
+extern c fn KineticStop(
+    scroll *KineticScrolling
+) void as sit_input_kinetic_stop {
+    // SAFETY: the caller hands one live value.
+    unsafe {
+        var state = *scroll
+        settle(&state)
+        *scroll = state
+    }
+}
+
+fn launch(
+    &state KineticScrolling,
+    time i64,
+    position f64,
+    velocity f64
+) void {
+    const lower = state.Lower
+    const upper = state.Upper
+    if position < lower {
+        bounce(&state, time, lower, position, velocity)
+        return
+    }
+    if position > upper {
+        bounce(&state, time, upper, position, velocity)
+        return
+    }
+    state.Phase = 0
+    state.First = velocity / state.DecelFriction + position
+    state.Second = 0.0 - velocity / state.DecelFriction
+    state.Position = position
+    state.Velocity = velocity
+    state.Start = time
+}
+
+fn settle(&state KineticScrolling) void {
+    if state.Phase != 0 return
+    state.Phase = 2
+    state.Position = nearest(state.Position)
+}
+
+fn bounce(
+    &state KineticScrolling,
+    time i64,
+    equilibrium f64,
+    position f64,
+    velocity f64
+) void {
+    state.Phase = 1
+    state.Equilibrium = equilibrium
+    state.First = position - equilibrium
+    state.Second = velocity + state.OvershootFriction / 2.0 * state.First
+    state.Start = time
+}
+
+fn decelerate(&state KineticScrolling, time i64, elapsed f64) void {
+    const decay = exponential(0.0 - state.DecelFriction * elapsed)
+    state.Position = state.First + state.Second * decay
+    state.Velocity = 0.0 - state.DecelFriction * state.Second * decay
+    const position = state.Position
+    const velocity = state.Velocity
+    const lower = state.Lower
+    const upper = state.Upper
+    if position < lower {
+        bounce(&state, time, lower, position, velocity)
+        return
+    }
+    if position > upper {
+        bounce(&state, time, upper, position, velocity)
+        return
+    }
+    if magnitude(state.Velocity) < 0.1 {
+        settle(&state)
+    }
+}
+
+fn overshoot(&state KineticScrolling, time i64, elapsed f64) void {
+    const half = state.OvershootWidth / 2.0
+    const decay = exponential(0.0 - state.OvershootFriction / 2.0 * elapsed)
+    var offset = decay * (state.First + state.Second * elapsed)
+    const low = state.Lower - half
+    const high = state.Upper + half
+    if offset < low || offset > high {
+        offset = if offset < low { low } else { high }
+        const equilibrium = state.Equilibrium
+        bounce(&state, time, equilibrium, offset, 0.0)
+    } else {
+        state.Velocity =
+            state.Second * decay - state.OvershootFriction / 2.0 * offset
+    }
+    state.Position = offset + state.Equilibrium
+    if magnitude(offset) < 0.1 {
+        state.Phase = 2
+        state.Position = state.Equilibrium
+        state.Velocity = 0.0
+    }
+}
+
+fn magnitude(value f64) f64 {
+    if value < 0.0 return 0.0 - value
+    value
+}
+
+fn f64Of(value i64) f64 {
+    const widened = f64.From(value) else {
+        return 0.0
+    }
+    widened
+}

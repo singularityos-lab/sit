@@ -1,5 +1,5 @@
 /* GTK - The GIMP Toolkit
- * gtktextlayout.h
+ * sittextlayout.h
  *
  * Copyright (c) 1992-1994 The Regents of the University of California.
  * Copyright (c) 1994-1997 Sun Microsystems, Inc.
@@ -72,7 +72,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -83,7 +83,7 @@
 G_BEGIN_DECLS
 
 /* forward declarations that have to be here to avoid including
- * gtktextbtree.h
+ * sittextbtree.h
  */
 typedef struct _SitTextLine     SitTextLine;
 typedef struct _SitTextLineData SitTextLineData;
@@ -169,7 +169,7 @@ struct _SitTextLineDisplay
 {
   PangoLayout *layout;
 
-  GskRenderNode *node;
+  SitRenderNode *node;
 
   GArray *cursors;      /* indexes of cursors in the PangoLayout, and mark names */
 
@@ -196,7 +196,7 @@ struct _SitTextLineDisplay
 
   SitTextLine *line;
 
-  GdkRectangle block_cursor;
+  SitRectangle block_cursor;
 
   guint cursors_invalid : 1;
   guint has_block_cursor : 1;
@@ -205,7 +205,7 @@ struct _SitTextLineDisplay
   guint pg_bg_rgba_set : 1;
   guint has_children : 1;
 
-  GdkRGBA pg_bg_rgba;
+  SitRGBA pg_bg_rgba;
 };
 
 #ifdef SIT_COMPILATION
@@ -304,15 +304,15 @@ void     sit_text_layout_cursors_changed      (SitTextLayout     *layout,
                                                int                new_height);
 void     sit_text_layout_get_iter_location    (SitTextLayout     *layout,
                                                const SitTextIter *iter,
-                                               GdkRectangle      *rect);
+                                               SitRectangle      *rect);
 void     sit_text_layout_get_line_yrange      (SitTextLayout     *layout,
                                                const SitTextIter *iter,
                                                int               *y,
                                                int               *height);
 void     sit_text_layout_get_cursor_locations (SitTextLayout     *layout,
                                                SitTextIter       *iter,
-                                               GdkRectangle      *strong_pos,
-                                               GdkRectangle      *weak_pos);
+                                               SitRectangle      *strong_pos,
+                                               SitRectangle      *weak_pos);
 SitTextLineDisplay *sit_text_layout_create_display (SitTextLayout *layout,
                                                     SitTextLine   *line,
                                                     gboolean       size_only);
@@ -322,7 +322,7 @@ void     sit_text_layout_update_display_cursors (SitTextLayout      *layout,
 void     sit_text_layout_update_children        (SitTextLayout      *layout,
                                                  SitTextLineDisplay *display);
 gboolean _sit_text_layout_get_block_cursor    (SitTextLayout     *layout,
-					       GdkRectangle      *pos);
+					       SitRectangle      *pos);
 gboolean sit_text_layout_clamp_iter_to_vrange (SitTextLayout     *layout,
                                                SitTextIter       *iter,
                                                int                top,

@@ -29,12 +29,12 @@
 #include "sitcssvalueprivate.h"
 #include "sitstyleproviderprivate.h"
 
-#define GDK_ARRAY_NAME sit_css_refs
-#define GDK_ARRAY_TYPE_NAME SitCssRefs
-#define GDK_ARRAY_ELEMENT_TYPE gpointer
-#define GDK_ARAY_PREALLOC 32
-#define GDK_ARRAY_NO_MEMSET 1
-#include "gdk/gdkarrayimpl.c"
+#define SIT_ARRAY_NAME sit_css_refs
+#define SIT_ARRAY_TYPE_NAME SitCssRefs
+#define SIT_ARRAY_ELEMENT_TYPE gpointer
+#define SIT_ARAY_PREALLOC 32
+#define SIT_ARRAY_NO_MEMSET 1
+#include "sit/display/sitarrayimpl.c"
 
 #define MAX_TOKEN_LENGTH 65536
 

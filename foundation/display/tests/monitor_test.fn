@@ -1,0 +1,65 @@
+package sit.display
+
+import sit.glib
+
+extern c fn monitorInitCheck() i32 as sit_init_check
+
+fn monitorNothing() *void {
+    // SAFETY: the null pointer is only passed where null is accepted.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+fn monitorDisplay() Display {
+    // SAFETY: initialisation only reads the display named by the environment.
+    unsafe {
+        expect(monitorInitCheck() != 0)
+    }
+    match DisplayGetDefault() {
+        Some(display): {
+            return display
+        }
+        None: {
+            fail("no default display")
+            return DisplayFromNullable(monitorNothing())
+        }
+    }
+}
+
+test "the display lists monitors with a geometry and a scale" {
+    const display = monitorDisplay()
+    expect(DisplayMonitorCount(display) >= 1)
+    match DisplayMonitorAt(display, 0) {
+        Some(monitor): {
+            expect(monitor.IsValid())
+            expect(monitor.GetScaleFactor() >= 1)
+            const area = glib.ZeroedMemory(16)
+            // SAFETY: the storage holds four integers.
+            unsafe {
+                const values = pointerCast<*i32>(area)
+                MonitorGeometry(monitor, values)
+                expect(*(values + 2) > 0 && *(values + 3) > 0)
+            }
+            // SAFETY: the storage came from ZeroedMemory and is released once.
+            unsafe {
+                glib.FreeMemory(pointerCast<*void>(area))
+            }
+        }
+        None: fail("no first monitor")
+    }
+    match DisplayMonitorAt(display, 1000) {
+        Some(extra): fail("unexpected monitor " + extra.GetConnector())
+        None: {}
+    }
+    const handler = ConnectMonitorsChanged(
+        display,
+        fn(position u32, removed u32, added u32) void {
+            discard position
+            discard removed
+            discard added
+        }
+    )
+    expect(handler > 0)
+    DisconnectMonitorsChanged(display, handler)
+}

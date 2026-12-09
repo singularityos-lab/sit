@@ -23,7 +23,7 @@
 #include <string.h>
 
 #include "sitcssnumbervalueprivate.h"
-#include "gsktransform.h"
+#include "sittransform.h"
 
 typedef union _SitCssTransform SitCssTransform;
 
@@ -174,19 +174,19 @@ sit_css_transform_init_identity (SitCssTransform     *transform,
   return TRUE;
 }
 
-static GskTransform *
+static SitTransform *
 sit_css_transform_apply (const SitCssTransform   *transform,
-                         GskTransform            *next)
+                         SitTransform            *next)
 {
   graphene_matrix_t skew;
 
   switch (transform->type)
     {
     case SIT_CSS_TRANSFORM_MATRIX:
-      return gsk_transform_matrix (next, &transform->matrix.matrix);
+      return sit_transform_matrix (next, &transform->matrix.matrix);
 
     case SIT_CSS_TRANSFORM_TRANSLATE:
-      return gsk_transform_translate_3d (next,
+      return sit_transform_translate_3d (next,
                                          &GRAPHENE_POINT3D_INIT (
                                              sit_css_number_value_get (transform->translate.x, 100),
                                              sit_css_number_value_get (transform->translate.y, 100),
@@ -201,13 +201,13 @@ sit_css_transform_apply (const SitCssTransform   *transform,
                             sit_css_number_value_get (transform->rotate.x, 1),
                             sit_css_number_value_get (transform->rotate.y, 1),
                             sit_css_number_value_get (transform->rotate.z, 1));
-        return gsk_transform_rotate_3d (next,
+        return sit_transform_rotate_3d (next,
                                         sit_css_number_value_get (transform->rotate.angle, 100),
                                         &axis);
       }
 
     case SIT_CSS_TRANSFORM_SCALE:
-      return gsk_transform_scale_3d (next,
+      return sit_transform_scale_3d (next,
                                      sit_css_number_value_get (transform->scale.x, 1),
                                      sit_css_number_value_get (transform->scale.y, 1),
                                      sit_css_number_value_get (transform->scale.z, 1));
@@ -216,22 +216,22 @@ sit_css_transform_apply (const SitCssTransform   *transform,
       graphene_matrix_init_skew (&skew,
                                  sit_css_number_value_get (transform->skew.x, 100) / 180.0f * G_PI,
                                  sit_css_number_value_get (transform->skew.y, 100) / 180.0f * G_PI);
-      return gsk_transform_matrix (next, &skew);
+      return sit_transform_matrix (next, &skew);
 
     case SIT_CSS_TRANSFORM_SKEW_X:
       graphene_matrix_init_skew (&skew,
                                  sit_css_number_value_get (transform->skew_x.skew, 100) / 180.0f * G_PI,
                                  0);
-      return gsk_transform_matrix (next, &skew);
+      return sit_transform_matrix (next, &skew);
 
     case SIT_CSS_TRANSFORM_SKEW_Y:
       graphene_matrix_init_skew (&skew,
                                  0,
                                  sit_css_number_value_get (transform->skew_y.skew, 100) / 180.0f * G_PI);
-      return gsk_transform_matrix (next, &skew);
+      return sit_transform_matrix (next, &skew);
 
     case SIT_CSS_TRANSFORM_PERSPECTIVE:
-      return gsk_transform_perspective (next,
+      return sit_transform_perspective (next,
                                         sit_css_number_value_get (transform->perspective.depth, 100));
 
     case SIT_CSS_TRANSFORM_NONE:
@@ -244,10 +244,10 @@ sit_css_transform_apply (const SitCssTransform   *transform,
 }
 
 /* NB: The returned matrix may be invalid */
-static GskTransform *
+static SitTransform *
 sit_css_transform_value_compute_transform (const SitCssValue *value)
 {
-  GskTransform *transform;
+  SitTransform *transform;
   guint i;
 
   transform = NULL;
@@ -456,7 +456,7 @@ sit_css_transform_transition_default (SitCssTransform       *result,
                                       double                 progress)
 {
   graphene_matrix_t start_mat, end_mat;
-  GskTransform *trans;
+  SitTransform *trans;
 
   result->type = SIT_CSS_TRANSFORM_MATRIX;
 
@@ -464,15 +464,15 @@ sit_css_transform_transition_default (SitCssTransform       *result,
     trans = sit_css_transform_apply (start, NULL);
   else
     trans = NULL;
-  gsk_transform_to_matrix (trans, &start_mat);
-  gsk_transform_unref (trans);
+  sit_transform_to_matrix (trans, &start_mat);
+  sit_transform_unref (trans);
 
   if (end)
     trans = sit_css_transform_apply (end, NULL);
   else
     trans = NULL;
-  gsk_transform_to_matrix (trans, &end_mat);
-  gsk_transform_unref (trans);
+  sit_transform_to_matrix (trans, &end_mat);
+  sit_transform_unref (trans);
 
   graphene_matrix_interpolate (&start_mat,
                                &end_mat,
@@ -565,16 +565,16 @@ sit_css_value_transform_transition (SitCssValue *start,
     {
       if (start->transforms[i].type != end->transforms[i].type)
         {
-          GskTransform *transform;
+          SitTransform *transform;
           graphene_matrix_t start_matrix, end_matrix;
 
           transform = sit_css_transform_value_compute_transform (start);
-          gsk_transform_to_matrix (transform, &start_matrix);
-          gsk_transform_unref (transform);
+          sit_transform_to_matrix (transform, &start_matrix);
+          sit_transform_unref (transform);
 
           transform = sit_css_transform_value_compute_transform (end);
-          gsk_transform_to_matrix (transform, &end_matrix);
-          gsk_transform_unref (transform);
+          sit_transform_to_matrix (transform, &end_matrix);
+          sit_transform_unref (transform);
 
           result = sit_css_transform_value_alloc (1);
           result->transforms[0].type = SIT_CSS_TRANSFORM_MATRIX;
@@ -1225,7 +1225,7 @@ fail:
   return NULL;
 }
 
-GskTransform *
+SitTransform *
 sit_css_transform_value_get_transform (const SitCssValue *transform)
 {
   g_return_val_if_fail (transform->class == &SIT_CSS_VALUE_TRANSFORM, FALSE);

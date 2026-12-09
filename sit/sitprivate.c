@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -27,13 +27,12 @@
 #include <locale.h>
 #include <stdlib.h>
 
-#include "gdk/gdk.h"
+#include "sit/display.h"
 
 #include "sitprivate.h"
 #include "sitresources.h"
 
 
-#if !defined (G_OS_WIN32) && !(defined (GDK_WINDOWING_MACOS) && defined (QUARTZ_RELOCATION))
 
 const char *
 _sit_get_datadir (void)
@@ -65,7 +64,6 @@ _sit_get_data_prefix (void)
   return SIT_DATA_PREFIX;
 }
 
-#endif
 
 /* _sit_get_lc_ctype:
  *
@@ -95,35 +93,7 @@ _sit_get_data_prefix (void)
 char *
 _sit_get_lc_ctype (void)
 {
-#ifdef G_OS_WIN32
-  /* Somebody might try to set the locale for this process using the
-   * LANG or LC_ environment variables. The Microsoft C library
-   * doesn't know anything about them. You set the locale in the
-   * Control Panel. Setting these env vars won't have any affect on
-   * locale-dependent C library functions like ctime(). But just for
-   * kicks, do obey LC_ALL, LC_CTYPE and LANG in GTK. (This also makes
-   * it easier to test GTK and Pango in various default languages, you
-   * don't have to clickety-click in the Control Panel, you can simply
-   * start the program with LC_ALL=something on the command line.)
-   */
-  char *p;
-
-  p = getenv ("LC_ALL");
-  if (p != NULL)
-    return g_strdup (p);
-
-  p = getenv ("LC_CTYPE");
-  if (p != NULL)
-    return g_strdup (p);
-
-  p = getenv ("LANG");
-  if (p != NULL)
-    return g_strdup (p);
-
-  return g_win32_getlocale ();
-#else
   return g_strdup (setlocale (LC_CTYPE, NULL));
-#endif
 }
 
 gboolean
@@ -239,7 +209,7 @@ get_portal_path (GDBusConnection  *connection,
   int i;
   char *path;
 
-  *token = g_strdup_printf ("gtk%d", g_random_int_range (0, G_MAXINT));
+  *token = g_strdup_printf ("sit%d", g_random_int_range (0, G_MAXINT));
   /* +1 to skip the leading : */
   sender = g_strdup (g_dbus_connection_get_unique_name (connection) + 1);
   for (i = 0; sender[i]; i++)

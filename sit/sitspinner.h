@@ -37,18 +37,18 @@ G_BEGIN_DECLS
 typedef struct _SitSpinner      SitSpinner;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_spinner_get_type     (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_spinner_new          (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_spinner_start        (SitSpinner *spinner);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_spinner_stop         (SitSpinner *spinner);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_spinner_set_spinning (SitSpinner *spinner,
                                      gboolean    spinning);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean   sit_spinner_get_spinning (SitSpinner *spinner);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitSpinner, g_object_unref)

@@ -1,0 +1,51 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn nativeSignalLookup(
+    name *const u8,
+    kind usize
+) u32 as g_signal_lookup
+
+extern c fn nativeSignalEmitv(
+    arguments *Value,
+    signal u32,
+    detail u32,
+    result *Value
+) void as g_signal_emitv
+
+extern c fn nativeValueSetInstance(
+    target *Value,
+    instance *void
+) void as g_value_set_instance
+
+// Returns the type of a live instance.
+//
+// SAFETY: the pointer must be a live GTypeInstance.
+fn InstanceType(instance *void) usize {
+    // SAFETY: an instance starts with its class, a class with its type.
+    unsafe {
+        const klass = *pointerCast<**void>(instance)
+        return usize.From(*pointerCast<*u64>(klass))
+    }
+}
+
+// Emits a signal that takes no arguments and returns nothing, such as
+// "shutdown". Returns false when the instance has no such signal.
+//
+// SAFETY: the pointer must be a live instance.
+fn EmitSignal(instance *void, name String) bool {
+    const kind = InstanceType(instance)
+    const named = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value holds the instance only for the emission.
+    unsafe {
+        const signal = nativeSignalLookup(named.Pointer(), kind)
+        if signal == 0 return false
+        discard nativeValueInit(addressOf(holder), kind)
+        nativeValueSetInstance(addressOf(holder), instance)
+        nativeSignalEmitv(addressOf(holder), signal, 0, null<*Value>())
+        nativeValueUnset(addressOf(holder))
+    }
+    true
+}

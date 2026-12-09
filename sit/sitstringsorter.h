@@ -29,20 +29,20 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_STRING_SORTER             (sit_string_sorter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitStringSorter, sit_string_sorter, SIT, STRING_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStringSorter *       sit_string_sorter_new                   (SitExpression          *expression);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitExpression *         sit_string_sorter_get_expression        (SitStringSorter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_string_sorter_set_expression        (SitStringSorter        *self,
                                                                  SitExpression          *expression);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_string_sorter_get_ignore_case       (SitStringSorter        *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_string_sorter_set_ignore_case       (SitStringSorter        *self,
                                                                  gboolean                ignore_case);
 
@@ -67,11 +67,11 @@ typedef enum
   SIT_COLLATION_FILENAME
 } SitCollation;
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 void                    sit_string_sorter_set_collation         (SitStringSorter        *self,
                                                                  SitCollation            collation);
 
-GDK_AVAILABLE_IN_4_10
+SIT_AVAILABLE_IN_4_10
 SitCollation            sit_string_sorter_get_collation         (SitStringSorter        *self);
 
 G_END_DECLS

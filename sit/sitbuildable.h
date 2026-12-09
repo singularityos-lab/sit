@@ -239,23 +239,23 @@ struct _SitBuildableIface
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType     sit_buildable_get_type               (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char * sit_buildable_get_buildable_id    (SitBuildable        *buildable);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_buildable_parse_context_push              (SitBuildableParseContext *context,
                                                              const SitBuildableParser *parser,
                                                              gpointer                  user_data);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gpointer      sit_buildable_parse_context_pop               (SitBuildableParseContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *  sit_buildable_parse_context_get_element       (SitBuildableParseContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GPtrArray    *sit_buildable_parse_context_get_element_stack (SitBuildableParseContext *context);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void          sit_buildable_parse_context_get_position      (SitBuildableParseContext *context,
                                                              int                      *line_number,
                                                              int                      *char_number);

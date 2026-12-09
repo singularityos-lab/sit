@@ -28,8 +28,8 @@ sit_inspector_render_recording_finalize (GObject *object)
   SitInspectorRenderRecording *recording = SIT_INSPECTOR_RENDER_RECORDING (object);
 
   g_clear_pointer (&recording->clip_region, cairo_region_destroy);
-  g_clear_pointer (&recording->node, gsk_render_node_unref);
-  g_clear_pointer (&recording->profile_node, gsk_render_node_unref);
+  g_clear_pointer (&recording->node, sit_render_node_unref);
+  g_clear_pointer (&recording->profile_node, sit_render_node_unref);
 
   G_OBJECT_CLASS (sit_inspector_render_recording_parent_class)->finalize (object);
 }
@@ -49,9 +49,9 @@ sit_inspector_render_recording_init (SitInspectorRenderRecording *vis)
 
 SitInspectorRecording *
 sit_inspector_render_recording_new (gint64                timestamp,
-                                    const GdkRectangle   *area,
+                                    const SitRectangle   *area,
                                     const cairo_region_t *clip_region,
-                                    GskRenderNode        *node,
+                                    SitRenderNode        *node,
                                     gpointer              surface)
 {
   SitInspectorRenderRecording *recording;
@@ -62,19 +62,19 @@ sit_inspector_render_recording_new (gint64                timestamp,
 
   recording->area = *area;
   recording->clip_region = cairo_region_copy (clip_region);
-  recording->node = gsk_render_node_ref (node);
+  recording->node = sit_render_node_ref (node);
   recording->surface = surface;
 
   return SIT_INSPECTOR_RECORDING (recording);
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_render_recording_get_node (SitInspectorRenderRecording *recording)
 {
   return recording->node;
 }
 
-GskRenderNode *
+SitRenderNode *
 sit_inspector_render_recording_get_profile_node (SitInspectorRenderRecording *recording)
 {
   return recording->profile_node;
@@ -82,11 +82,11 @@ sit_inspector_render_recording_get_profile_node (SitInspectorRenderRecording *re
 
 void
 sit_inspector_render_recording_set_profile_node (SitInspectorRenderRecording *recording,
-                                                 GskRenderNode               *profile_node)
+                                                 SitRenderNode               *profile_node)
 {
-  g_clear_pointer (&recording->profile_node, gsk_render_node_unref);
+  g_clear_pointer (&recording->profile_node, sit_render_node_unref);
   if (profile_node)
-    recording->profile_node = gsk_render_node_ref (profile_node);
+    recording->profile_node = sit_render_node_ref (profile_node);
 }
 
 const cairo_region_t *

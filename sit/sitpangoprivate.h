@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -81,8 +81,5 @@ char *sit_pango_get_string_at   (PangoLayout                  *layout,
                                  SitAccessibleTextGranularity  granularity,
                                  unsigned int                 *start_offset,
                                  unsigned int                 *end_offset);
-
-gboolean sit_pango_glyph_item_has_color_glyphs (PangoGlyphItem *item);
-gboolean sit_pango_layout_has_color_glyphs     (PangoLayout    *layout);
 
 G_END_DECLS

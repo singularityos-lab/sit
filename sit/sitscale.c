@@ -20,7 +20,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #include "config.h"
@@ -342,7 +342,7 @@ sit_scale_allocate_value (SitScale *scale)
   SitAllocation value_alloc;
   int range_width, range_height;
   graphene_rect_t slider_bounds;
-  GdkRectangle trough_rect;
+  SitRectangle trough_rect;
   int slider_center_x, slider_center_y, trough_center_x, trough_center_y;
 
   range_width = sit_widget_get_width (widget);
@@ -738,115 +738,115 @@ sit_scale_class_init (SitScaleClass *class)
    * blind users etc. don't care about scale orientation.
    */
 
-  add_slider_binding (binding_set, GDK_KEY_Left, 0,
+  add_slider_binding (binding_set, SIT_KEY_Left, 0,
                       SIT_SCROLL_STEP_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_Left, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Left, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Left, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Left, 0,
                       SIT_SCROLL_STEP_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Left, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Left, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_Right, 0,
+  add_slider_binding (binding_set, SIT_KEY_Right, 0,
                       SIT_SCROLL_STEP_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_Right, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Right, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Right, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Right, 0,
                       SIT_SCROLL_STEP_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Right, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Right, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_Up, 0,
+  add_slider_binding (binding_set, SIT_KEY_Up, 0,
                       SIT_SCROLL_STEP_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_Up, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Up, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Up, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Up, 0,
                       SIT_SCROLL_STEP_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Up, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Up, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_Down, 0,
+  add_slider_binding (binding_set, SIT_KEY_Down, 0,
                       SIT_SCROLL_STEP_DOWN);
 
-  add_slider_binding (binding_set, GDK_KEY_Down, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Down, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_DOWN);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Down, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Down, 0,
                       SIT_SCROLL_STEP_DOWN);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Down, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Down, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_DOWN);
 
-  add_slider_binding (binding_set, GDK_KEY_Page_Up, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Page_Up, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Page_Up, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Page_Up, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_LEFT);
 
-  add_slider_binding (binding_set, GDK_KEY_Page_Up, 0,
+  add_slider_binding (binding_set, SIT_KEY_Page_Up, 0,
                       SIT_SCROLL_PAGE_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Page_Up, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Page_Up, 0,
                       SIT_SCROLL_PAGE_UP);
 
-  add_slider_binding (binding_set, GDK_KEY_Page_Down, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_Page_Down, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Page_Down, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Page_Down, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_RIGHT);
 
-  add_slider_binding (binding_set, GDK_KEY_Page_Down, 0,
+  add_slider_binding (binding_set, SIT_KEY_Page_Down, 0,
                       SIT_SCROLL_PAGE_DOWN);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Page_Down, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Page_Down, 0,
                       SIT_SCROLL_PAGE_DOWN);
 
   /* Logical bindings (vs. visual bindings above) */
 
-  add_slider_binding (binding_set, GDK_KEY_plus, 0,
+  add_slider_binding (binding_set, SIT_KEY_plus, 0,
                       SIT_SCROLL_STEP_FORWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_minus, 0,
+  add_slider_binding (binding_set, SIT_KEY_minus, 0,
                       SIT_SCROLL_STEP_BACKWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_plus, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_plus, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_FORWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_minus, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_minus, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_BACKWARD);
 
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Add, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Add, 0,
                       SIT_SCROLL_STEP_FORWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Subtract, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Subtract, 0,
                       SIT_SCROLL_STEP_BACKWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Add, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Add, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_FORWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Subtract, GDK_CONTROL_MASK,
+  add_slider_binding (binding_set, SIT_KEY_KP_Subtract, SIT_CONTROL_MASK,
                       SIT_SCROLL_PAGE_BACKWARD);
 
-  add_slider_binding (binding_set, GDK_KEY_Home, 0,
+  add_slider_binding (binding_set, SIT_KEY_Home, 0,
                       SIT_SCROLL_START);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_Home, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_Home, 0,
                       SIT_SCROLL_START);
 
-  add_slider_binding (binding_set, GDK_KEY_End, 0,
+  add_slider_binding (binding_set, SIT_KEY_End, 0,
                       SIT_SCROLL_END);
 
-  add_slider_binding (binding_set, GDK_KEY_KP_End, 0,
+  add_slider_binding (binding_set, SIT_KEY_KP_End, 0,
                       SIT_SCROLL_END);
 
   sit_widget_class_set_css_name (widget_class, I_("scale"));
@@ -1694,7 +1694,7 @@ sit_scale_clear_marks (SitScale *scale)
  * Adds a mark at @value.
  *
  * A mark is indicated visually by drawing a tick mark next to the scale,
- * and GTK makes it easy for the user to position the scale exactly at the
+ * and SIT makes it easy for the user to position the scale exactly at the
  * marks value.
  *
  * If @markup is not %NULL, text is shown next to the tick mark.

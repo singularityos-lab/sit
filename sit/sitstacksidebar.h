@@ -35,14 +35,14 @@ G_BEGIN_DECLS
 
 typedef struct _SitStackSidebar SitStackSidebar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType       sit_stack_sidebar_get_type  (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_stack_sidebar_new       (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void        sit_stack_sidebar_set_stack (SitStackSidebar *self,
                                          SitStack        *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStack *  sit_stack_sidebar_get_stack (SitStackSidebar *self);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitStackSidebar, g_object_unref)

@@ -100,7 +100,7 @@ simple_iconview (void)
   sit_cell_area_box_pack_start (SIT_CELL_AREA_BOX (area), renderer, FALSE, FALSE, FALSE);
   sit_cell_area_attribute_connect (area, renderer, "text", SIMPLE_COLUMN_NAME);
 
-  cell_2 = renderer = sit_cell_renderer_pixbuf_new ();
+  cell_2 = renderer = sit_cell_renderer_image_new ();
   g_object_set (G_OBJECT (renderer), "xalign", 0.0F, NULL);
   sit_cell_area_box_pack_start (SIT_CELL_AREA_BOX (area), renderer, TRUE, FALSE, FALSE);
   sit_cell_area_attribute_connect (area, renderer, "icon-name", SIMPLE_COLUMN_ICON);

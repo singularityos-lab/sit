@@ -18,13 +18,13 @@
 
 #pragma once
 
-#include "gtkdragdest.h"
+#include "sitdragdest.h"
 
 G_BEGIN_DECLS
 
 
 void           sit_drag_dest_handle_event (SitWidget     *toplevel,
-                                           GdkEvent      *event);
+                                           SitEvent      *event);
 
 G_END_DECLS
 

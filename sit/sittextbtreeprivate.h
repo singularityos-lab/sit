@@ -19,7 +19,7 @@
  * Modified by the GTK+ Team and others 1997-2000.  See the AUTHORS
  * file for a list of people on the GTK+ Team.  See the ChangeLog
  * files for a list of changes.  These files are distributed with
- * GTK+ at ftp://ftp.gtk.org/pub/gtk/.
+ * SIT at ftp://ftp.gtk.org/pub/gtk/.
  */
 
 #pragma once
@@ -68,7 +68,7 @@ void _sit_text_btree_insert           (SitTextIter  *iter,
                                        const char   *text,
                                        int           len);
 void _sit_text_btree_insert_paintable (SitTextIter  *iter,
-                                       GdkPaintable *texture);
+                                       SitPaintable *texture);
 
 void _sit_text_btree_insert_child_anchor (SitTextIter        *iter,
                                           SitTextChildAnchor *anchor);

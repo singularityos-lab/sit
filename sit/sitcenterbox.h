@@ -39,38 +39,38 @@ G_BEGIN_DECLS
 typedef struct _SitCenterBox             SitCenterBox;
 typedef struct _SitCenterBoxClass        SitCenterBoxClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType      sit_center_box_get_type (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *sit_center_box_new (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_center_box_set_start_widget   (SitCenterBox *self,
                                               SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_center_box_set_center_widget  (SitCenterBox *self,
                                               SitWidget    *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void       sit_center_box_set_end_widget     (SitCenterBox *self,
                                               SitWidget    *child);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_center_box_get_start_widget  (SitCenterBox *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_center_box_get_center_widget (SitCenterBox *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget * sit_center_box_get_end_widget    (SitCenterBox *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                sit_center_box_set_baseline_position (SitCenterBox        *self,
                                                           SitBaselinePosition  position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitBaselinePosition sit_center_box_get_baseline_position (SitCenterBox        *self);
 
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 void        sit_center_box_set_shrink_center_last (SitCenterBox *self,
                                                    gboolean      shrink_center_last);
-GDK_AVAILABLE_IN_4_12
+SIT_AVAILABLE_IN_4_12
 gboolean    sit_center_box_get_shrink_center_last (SitCenterBox *self);
 
 G_END_DECLS

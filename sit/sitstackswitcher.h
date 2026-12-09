@@ -34,14 +34,14 @@ G_BEGIN_DECLS
 typedef struct _SitStackSwitcher              SitStackSwitcher;
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_stack_switcher_get_type          (void) G_GNUC_CONST;
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *  sit_stack_switcher_new               (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_stack_switcher_set_stack         (SitStackSwitcher *switcher,
                                                    SitStack         *stack);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitStack *   sit_stack_switcher_get_stack         (SitStackSwitcher *switcher);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitStackSwitcher, g_object_unref)

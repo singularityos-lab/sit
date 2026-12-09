@@ -35,53 +35,53 @@ G_BEGIN_DECLS
 
 typedef struct _SitExpander        SitExpander;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType                 sit_expander_get_type            (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget            *sit_expander_new                 (const char *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget            *sit_expander_new_with_mnemonic   (const char *label);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_expanded        (SitExpander *expander,
                                                         gboolean     expanded);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_expander_get_expanded        (SitExpander *expander);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_label           (SitExpander *expander,
                                                         const char *label);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *         sit_expander_get_label           (SitExpander *expander);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_use_underline   (SitExpander *expander,
                                                         gboolean     use_underline);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_expander_get_use_underline   (SitExpander *expander);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_use_markup      (SitExpander *expander,
                                                         gboolean    use_markup);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_expander_get_use_markup      (SitExpander *expander);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_label_widget    (SitExpander *expander,
                                                         SitWidget   *label_widget);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget            *sit_expander_get_label_widget    (SitExpander *expander);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_resize_toplevel (SitExpander *expander,
                                                         gboolean     resize_toplevel);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean              sit_expander_get_resize_toplevel (SitExpander *expander);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                  sit_expander_set_child           (SitExpander *expander,
                                                         SitWidget      *child);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget *           sit_expander_get_child           (SitExpander *expander);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitExpander, g_object_unref)

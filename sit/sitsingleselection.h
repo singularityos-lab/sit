@@ -25,32 +25,32 @@ G_BEGIN_DECLS
 
 #define SIT_TYPE_SINGLE_SELECTION (sit_single_selection_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitSingleSelection, sit_single_selection, SIT, SINGLE_SELECTION, GObject)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSingleSelection *    sit_single_selection_new                (GListModel             *model);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GListModel *            sit_single_selection_get_model          (SitSingleSelection     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_single_selection_set_model          (SitSingleSelection     *self,
                                                                  GListModel             *model);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 guint                   sit_single_selection_get_selected       (SitSingleSelection     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_single_selection_set_selected       (SitSingleSelection     *self,
                                                                  guint                   position);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gpointer                sit_single_selection_get_selected_item  (SitSingleSelection     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_single_selection_get_autoselect     (SitSingleSelection     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_single_selection_set_autoselect     (SitSingleSelection     *self,
                                                                  gboolean                autoselect);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 gboolean                sit_single_selection_get_can_unselect   (SitSingleSelection     *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_single_selection_set_can_unselect   (SitSingleSelection     *self,
                                                                  gboolean                can_unselect);
 

@@ -32,40 +32,40 @@ G_BEGIN_DECLS
 
 typedef struct _SitComboBoxText SitComboBoxText;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_combo_box_text_get_type        (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 SitWidget*    sit_combo_box_text_new             (void);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 SitWidget*    sit_combo_box_text_new_with_entry  (void);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_append_text     (SitComboBoxText     *combo_box,
                                                   const char          *text);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_insert_text     (SitComboBoxText     *combo_box,
                                                   int                  position,
                                                   const char          *text);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_prepend_text    (SitComboBoxText     *combo_box,
                                                   const char          *text);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_remove          (SitComboBoxText     *combo_box,
                                                   int                  position);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_remove_all      (SitComboBoxText     *combo_box);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 char         *sit_combo_box_text_get_active_text (SitComboBoxText     *combo_box);
 
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_insert          (SitComboBoxText     *combo_box,
                                                   int                  position,
                                                   const char          *id,
                                                   const char          *text);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_append          (SitComboBoxText     *combo_box,
                                                   const char          *id,
                                                   const char          *text);
-GDK_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
+SIT_DEPRECATED_IN_4_10_FOR(SitDropDown and SitStringList)
 void          sit_combo_box_text_prepend         (SitComboBoxText     *combo_box,
                                                   const char          *id,
                                                   const char          *text);

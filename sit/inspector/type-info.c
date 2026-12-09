@@ -211,7 +211,7 @@ sit_inspector_type_popover_class_init (SitInspectorTypePopoverClass *klass)
       g_param_spec_gtype ("type", NULL, NULL,
                           G_TYPE_NONE, G_PARAM_READWRITE));
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/libgtk/inspector/type-info.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/inspector/type-info.ui");
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorTypePopover, parents);
   sit_widget_class_bind_template_child_private (widget_class, SitInspectorTypePopover, interfaces);
 }

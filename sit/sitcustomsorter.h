@@ -29,15 +29,15 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_CUSTOM_SORTER             (sit_custom_sorter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitCustomSorter, sit_custom_sorter, SIT, CUSTOM_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitCustomSorter *       sit_custom_sorter_new                   (GCompareDataFunc        sort_func,
                                                                  gpointer                user_data,
                                                                  GDestroyNotify          user_destroy);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_custom_sorter_set_sort_func         (SitCustomSorter        *self,
                                                                  GCompareDataFunc        sort_func,
                                                                  gpointer                user_data,

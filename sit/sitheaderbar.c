@@ -613,7 +613,7 @@ sit_header_bar_class_init (SitHeaderBarClass *class)
    * The decoration layout for buttons.
    *
    * If this property is not set, the
-   * [property@Sit.Settings:gtk-decoration-layout] setting is used.
+   * [property@Sit.Settings:sit-decoration-layout] setting is used.
    */
   header_bar_props[PROP_DECORATION_LAYOUT] =
       g_param_spec_string ("decoration-layout", NULL, NULL,
@@ -630,7 +630,7 @@ sit_header_bar_class_init (SitHeaderBarClass *class)
    *
    * On Linux, this option has no effect.
    *
-   * See also [Using GTK on Apple macOS](osx.html?native-window-controls).
+   * See also [Using SIT on Apple macOS](osx.html?native-window-controls).
    *
    * Since: 4.18
    */
@@ -818,7 +818,7 @@ sit_header_bar_set_show_title_buttons (SitHeaderBar *bar,
  * Sets the decoration layout for this header bar.
  *
  * This property overrides the
- * [property@Sit.Settings:gtk-decoration-layout] setting.
+ * [property@Sit.Settings:sit-decoration-layout] setting.
  *
  * There can be valid reasons for overriding the setting, such
  * as a header bar design that does not allow for buttons to take
@@ -888,7 +888,7 @@ sit_header_bar_get_use_native_controls (SitHeaderBar *bar)
  * This option shows the "stoplight" buttons on macOS.
  * For Linux, this option has no effect.
  *
- * See also [Using GTK on Apple macOS](osx.html?native-window-controls).
+ * See also [Using SIT on Apple macOS](osx.html?native-window-controls).
  *
  * Since: 4.18
  */

@@ -33,14 +33,14 @@ main (int argc, char *argv[])
   GOptionContext *context;
   gboolean allow_shrink = FALSE;
   gboolean show_rsvg = TRUE;
-  gboolean show_gtk = TRUE;
+  gboolean show_sit = TRUE;
   gboolean show_sym = TRUE;
   gboolean show_png = TRUE;
   int size = 24;
   const GOptionEntry entries[] = {
     { "no-rsvg", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_rsvg, "Don't show rsvg rendering", NULL },
-    { "no-gtk", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_gtk, "Don't show gtk svg rendering", NULL },
-    { "no-symbolic", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_sym, "Don't show gtk symbolic rendering", NULL },
+    { "no-sit", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_sit, "Don't show sit svg rendering", NULL },
+    { "no-symbolic", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_sym, "Don't show sit symbolic rendering", NULL },
     { "no-png", 0, G_OPTION_FLAG_REVERSE, G_OPTION_ARG_NONE, &show_png, "Don't show reference image", NULL },
     { "allow-shrink", 0, 0, G_OPTION_ARG_NONE, &allow_shrink, "Allow to shrink rendering", NULL },
     { "size", 0, 0, G_OPTION_ARG_INT, &size, "Minimum size" },
@@ -51,7 +51,7 @@ main (int argc, char *argv[])
   g_set_prgname ("svg-compare");
   context = g_option_context_new (NULL);
   g_option_context_add_main_entries (context, entries, NULL);
-  g_option_context_set_summary (context, "Compare svg rendering between gtk and rsvg.");
+  g_option_context_set_summary (context, "Compare svg rendering between sit and rsvg.");
 
   if (!g_option_context_parse (context, &argc, &argv, &error))
     {
@@ -127,7 +127,7 @@ main (int argc, char *argv[])
       sit_grid_attach (SIT_GRID (grid), label, 1, -1, 1, 1);
     }
 
-  if (show_gtk)
+  if (show_sit)
     {
       label = sit_label_new ("SitSvg");
       sit_label_set_xalign (SIT_LABEL (label), 0.5);
@@ -154,7 +154,7 @@ main (int argc, char *argv[])
       GFile *child;
       const char *path;
       char *basename;
-      GdkPaintable *svg;
+      SitPaintable *svg;
       GBytes *bytes;
       SitWidget *img;
 
@@ -170,7 +170,7 @@ main (int argc, char *argv[])
 
       if (show_rsvg)
         {
-          svg = GDK_PAINTABLE (svg_paintable_new (child));
+          svg = SIT_PAINTABLE (svg_paintable_new (child));
           if (svg)
             {
               img = sit_picture_new_for_paintable (svg);
@@ -181,10 +181,10 @@ main (int argc, char *argv[])
             }
       }
 
-      if (show_gtk)
+      if (show_sit)
         {
           bytes = g_file_load_bytes (child, NULL, NULL, NULL);
-          svg = GDK_PAINTABLE (sit_svg_new_from_bytes (bytes));
+          svg = SIT_PAINTABLE (sit_svg_new_from_bytes (bytes));
           if (svg)
             {
               img = sit_picture_new_for_paintable (svg);
@@ -204,9 +204,9 @@ main (int argc, char *argv[])
 
       if (show_sym)
         {
-          GdkPaintable *sym;
+          SitPaintable *sym;
 
-          sym = GDK_PAINTABLE (sit_icon_paintable_new_for_file (child, size, 1));
+          sym = SIT_PAINTABLE (sit_icon_paintable_new_for_file (child, size, 1));
           if (sym)
             {
               img = sit_picture_new_for_paintable (sym);
@@ -220,13 +220,13 @@ main (int argc, char *argv[])
       if (show_png)
         {
           char *png_path = g_strdup (path);
-          GdkPaintable *paintable;
+          SitPaintable *paintable;
 
           png_path[strlen (path) - 3] = 'p';
           png_path[strlen (path) - 2] = 'n';
           png_path[strlen (path) - 1] = 'g';
 
-          paintable = GDK_PAINTABLE (gdk_texture_new_from_filename (png_path, NULL));
+          paintable = SIT_PAINTABLE (sit_texture_new_from_filename (png_path, NULL));
           if (paintable)
             {
               img = sit_picture_new_for_paintable (paintable);

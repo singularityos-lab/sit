@@ -32,11 +32,11 @@ G_BEGIN_DECLS
  *
  * The default extension point name for media file.
  */
-#define SIT_MEDIA_FILE_EXTENSION_POINT_NAME "gtk-media-file"
+#define SIT_MEDIA_FILE_EXTENSION_POINT_NAME "sit-media-file"
 
 #define SIT_TYPE_MEDIA_FILE             (sit_media_file_get_type ())
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_DERIVABLE_TYPE (SitMediaFile, sit_media_file, SIT, MEDIA_FILE, SitMediaStream)
 
 struct _SitMediaFileClass
@@ -53,35 +53,35 @@ struct _SitMediaFileClass
   void (*_sit_reserved4) (void);
 };
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *        sit_media_file_new                      (void);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *        sit_media_file_new_for_filename         (const char     *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *        sit_media_file_new_for_resource         (const char     *resource_path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *        sit_media_file_new_for_file             (GFile          *file);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitMediaStream *        sit_media_file_new_for_input_stream     (GInputStream   *stream);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_file_clear                    (SitMediaFile   *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_file_set_filename             (SitMediaFile   *self,
                                                                  const char     *filename);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_file_set_resource             (SitMediaFile   *self,
                                                                  const char     *resource_path);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_file_set_file                 (SitMediaFile   *self,
                                                                  GFile          *file);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GFile *                 sit_media_file_get_file                 (SitMediaFile   *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_media_file_set_input_stream         (SitMediaFile   *self,
                                                                  GInputStream   *stream);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GInputStream *          sit_media_file_get_input_stream         (SitMediaFile   *self);
 
 

@@ -29,21 +29,21 @@
 G_BEGIN_DECLS
 
 #define SIT_TYPE_NUMERIC_SORTER             (sit_numeric_sorter_get_type ())
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 G_DECLARE_FINAL_TYPE (SitNumericSorter, sit_numeric_sorter, SIT, NUMERIC_SORTER, SitSorter)
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitNumericSorter *      sit_numeric_sorter_new                   (SitExpression          *expression);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitExpression *         sit_numeric_sorter_get_expression        (SitNumericSorter       *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_numeric_sorter_set_expression        (SitNumericSorter       *self,
                                                                   SitExpression          *expression);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitSortType             sit_numeric_sorter_get_sort_order        (SitNumericSorter       *self);
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void                    sit_numeric_sorter_set_sort_order        (SitNumericSorter       *self,
                                                                   SitSortType             sort_order);
 

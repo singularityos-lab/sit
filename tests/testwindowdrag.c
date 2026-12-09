@@ -10,9 +10,9 @@ start_resize (SitGestureClick *gesture,
               gpointer   data)
 {
   SitWidget *widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
-  GdkSurfaceEdge edge = GPOINTER_TO_INT (data);
-  GdkSurface *surface;
-  GdkEvent *event;
+  SitSurfaceEdge edge = GPOINTER_TO_INT (data);
+  SitSurface *surface;
+  SitEvent *event;
   guint button;
   guint32 timestamp;
 
@@ -20,21 +20,21 @@ start_resize (SitGestureClick *gesture,
 
   surface = sit_native_get_surface (sit_widget_get_native (widget));
   event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
-  if (gdk_event_get_event_type (event) == GDK_BUTTON_PRESS)
-    button = gdk_button_event_get_button (event);
+  if (sit_event_get_event_type (event) == SIT_BUTTON_PRESS)
+    button = sit_button_event_get_button (event);
   else
     button = 0;
-  timestamp = gdk_event_get_time (event);
+  timestamp = sit_event_get_time (event);
 
   sit_widget_translate_coordinates (widget, SIT_WIDGET (sit_widget_get_root (widget)),
                                     x, y, &x, &y);
-  gdk_toplevel_begin_resize (GDK_TOPLEVEL (surface), edge, gdk_event_get_device (event), button, x, y, timestamp);
+  sit_toplevel_begin_resize (SIT_TOPLEVEL (surface), edge, sit_event_get_device (event), button, x, y, timestamp);
 
   sit_event_controller_reset (SIT_EVENT_CONTROLLER (gesture));
 }
 
 static SitWidget *
-resize_button (GdkSurfaceEdge edge)
+resize_button (SitSurfaceEdge edge)
 {
   SitWidget *button;
   SitGesture *gesture;
@@ -57,8 +57,8 @@ start_move (SitGestureClick *gesture,
             gpointer   data)
 {
   SitWidget *widget = sit_event_controller_get_widget (SIT_EVENT_CONTROLLER (gesture));
-  GdkSurface *surface;
-  GdkEvent *event;
+  SitSurface *surface;
+  SitEvent *event;
   guint button;
   guint32 timestamp;
 
@@ -66,15 +66,15 @@ start_move (SitGestureClick *gesture,
 
   surface = sit_native_get_surface (sit_widget_get_native (widget));
   event = sit_event_controller_get_current_event (SIT_EVENT_CONTROLLER (gesture));
-  if (gdk_event_get_event_type (event) == GDK_BUTTON_PRESS)
-    button = gdk_button_event_get_button (event);
+  if (sit_event_get_event_type (event) == SIT_BUTTON_PRESS)
+    button = sit_button_event_get_button (event);
   else
     button = 0;
-  timestamp = gdk_event_get_time (event);
+  timestamp = sit_event_get_time (event);
 
   sit_widget_translate_coordinates (widget, SIT_WIDGET (sit_widget_get_root (widget)),
                                     x, y, &x, &y);
-  gdk_toplevel_begin_move (GDK_TOPLEVEL (surface), gdk_event_get_device (event), button, x, y, timestamp);
+  sit_toplevel_begin_move (SIT_TOPLEVEL (surface), sit_event_get_device (event), button, x, y, timestamp);
   sit_event_controller_reset (SIT_EVENT_CONTROLLER (gesture));
 }
 
@@ -109,31 +109,31 @@ main (int argc, char *argv[])
   sit_window_set_child (SIT_WINDOW (window), grid);
 
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_NORTH_WEST), 
+                   resize_button (SIT_SURFACE_EDGE_NORTH_WEST), 
                    0, 0, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_NORTH), 
+                   resize_button (SIT_SURFACE_EDGE_NORTH), 
                    1, 0, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_NORTH_EAST), 
+                   resize_button (SIT_SURFACE_EDGE_NORTH_EAST), 
                    2, 0, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_WEST), 
+                   resize_button (SIT_SURFACE_EDGE_WEST), 
                    0, 1, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
                    move_button (),
                    1, 1, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_EAST), 
+                   resize_button (SIT_SURFACE_EDGE_EAST), 
                    2, 1, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_SOUTH_WEST), 
+                   resize_button (SIT_SURFACE_EDGE_SOUTH_WEST), 
                    0, 2, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_SOUTH), 
+                   resize_button (SIT_SURFACE_EDGE_SOUTH), 
                    1, 2, 1, 1);
   sit_grid_attach (SIT_GRID (grid),
-                   resize_button (GDK_SURFACE_EDGE_SOUTH_EAST), 
+                   resize_button (SIT_SURFACE_EDGE_SOUTH_EAST), 
                    2, 2, 1, 1);
 
   sit_window_present (SIT_WINDOW (window));

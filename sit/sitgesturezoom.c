@@ -74,12 +74,12 @@ static gboolean
 _sit_gesture_zoom_get_distance (SitGestureZoom *zoom,
                                 double         *distance)
 {
-  GdkEvent *last_event;
+  SitEvent *last_event;
   double x1, y1, x2, y2;
   SitGesture *gesture;
   GList *sequences = NULL;
   double dx, dy;
-  GdkTouchpadGesturePhase phase;
+  SitTouchpadGesturePhase phase;
   gboolean retval = FALSE;
 
   gesture = SIT_GESTURE (zoom);
@@ -93,16 +93,16 @@ _sit_gesture_zoom_get_distance (SitGestureZoom *zoom,
 
   last_event = sit_gesture_get_last_event (gesture, sequences->data);
 
-  if (gdk_event_get_event_type (last_event) == GDK_TOUCHPAD_PINCH)
+  if (sit_event_get_event_type (last_event) == SIT_TOUCHPAD_PINCH)
     {
       double scale;
 
       /* Touchpad pinch */
-      phase = gdk_touchpad_event_get_gesture_phase (last_event);
-      if (phase == GDK_TOUCHPAD_GESTURE_PHASE_CANCEL)
+      phase = sit_touchpad_event_get_gesture_phase (last_event);
+      if (phase == SIT_TOUCHPAD_GESTURE_PHASE_CANCEL)
         goto out;
 
-      scale = gdk_touchpad_event_get_pinch_scale (last_event);
+      scale = sit_touchpad_event_get_pinch_scale (last_event);
       *distance = scale;
     }
   else
@@ -147,21 +147,21 @@ _sit_gesture_zoom_check_emit (SitGestureZoom *gesture)
 
 static gboolean
 sit_gesture_zoom_filter_event (SitEventController *controller,
-                               GdkEvent           *event)
+                               SitEvent           *event)
 {
   /* Let 2-finger touchpad pinch and hold events go through */
-  if (gdk_event_get_event_type (event) == GDK_TOUCHPAD_PINCH)
+  if (sit_event_get_event_type (event) == SIT_TOUCHPAD_PINCH)
     {
       guint n_fingers;
 
-      n_fingers = gdk_touchpad_event_get_n_fingers (event);
+      n_fingers = sit_touchpad_event_get_n_fingers (event);
 
       if (n_fingers == 2)
         return FALSE;
       else
         return TRUE;
     }
-  else if (gdk_event_get_event_type (event) == GDK_TOUCHPAD_HOLD)
+  else if (sit_event_get_event_type (event) == SIT_TOUCHPAD_HOLD)
     return TRUE;
 
   return SIT_EVENT_CONTROLLER_CLASS (sit_gesture_zoom_parent_class)->filter_event (controller, event);
@@ -169,7 +169,7 @@ sit_gesture_zoom_filter_event (SitEventController *controller,
 
 static void
 sit_gesture_zoom_begin (SitGesture       *gesture,
-                        GdkEventSequence *sequence)
+                        SitEventSequence *sequence)
 {
   SitGestureZoom *zoom = SIT_GESTURE_ZOOM (gesture);
   SitGestureZoomPrivate *priv;
@@ -180,7 +180,7 @@ sit_gesture_zoom_begin (SitGesture       *gesture,
 
 static void
 sit_gesture_zoom_update (SitGesture       *gesture,
-                         GdkEventSequence *sequence)
+                         SitEventSequence *sequence)
 {
   _sit_gesture_zoom_check_emit (SIT_GESTURE_ZOOM (gesture));
 }

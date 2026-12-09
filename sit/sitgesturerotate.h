@@ -38,13 +38,13 @@ G_BEGIN_DECLS
 typedef struct _SitGestureRotate SitGestureRotate;
 typedef struct _SitGestureRotateClass SitGestureRotateClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_gesture_rotate_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitGesture * sit_gesture_rotate_new             (void);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 double       sit_gesture_rotate_get_angle_delta (SitGestureRotate *gesture);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(SitGestureRotate, g_object_unref)

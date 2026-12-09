@@ -1,0 +1,302 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn nativeRefSink(instance *void) *void as g_object_ref_sink
+
+extern c fn nativeRef(instance *void) *void as g_object_ref
+
+extern c fn nativeUnref(instance *void) void as g_object_unref
+
+extern c fn nativeIsFloating(instance *void) i32 as g_object_is_floating
+
+extern c fn nativeConnect(
+    instance *void,
+    signal *const u8,
+    handler *void,
+    data *void,
+    destroy *void,
+    flags u32
+) u64 as g_signal_connect_data
+
+extern c fn nativeDisconnect(
+    instance *void,
+    handler u64
+) void as g_signal_handler_disconnect
+
+// Takes a reference on a native instance for a wrapper.
+//
+// A transfer-none instance is referenced, a floating one is sunk, and a
+// transfer-full instance is adopted.
+//
+// SAFETY: the pointer must be a live GObject instance.
+fn Own(pointer *void, full bool) *void {
+    // SAFETY: the caller passes a live GObject instance.
+    unsafe {
+        if !full return nativeRefSink(pointer)
+        if nativeIsFloating(pointer) != 0 return nativeRefSink(pointer)
+        return pointer
+    }
+}
+
+// Adds a reference for a call that takes ownership of an instance.
+//
+// SAFETY: the pointer must be a live GObject instance.
+fn Ref(pointer *void) *void {
+    // SAFETY: the caller passes a live GObject instance.
+    unsafe {
+        return nativeRef(pointer)
+    }
+}
+
+// Releases the reference a wrapper holds.
+//
+// SAFETY: the pointer must be a live GObject instance owned by the caller.
+fn Unref(pointer *void) void {
+    if isNull(pointer) return
+    // SAFETY: the caller owns one reference.
+    unsafe {
+        nativeUnref(pointer)
+    }
+}
+
+// Connects a native trampoline to a signal and returns the handler id.
+//
+// SAFETY: function and destroy must be the addresses of a trampoline and
+// its release function for data, as produced by cCallback.
+fn Connect(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize
+) u64 {
+    connectWith(instance, signal, function, data, destroy, 0)
+}
+
+// Connects a native trampoline that runs after the default handler.
+//
+// SAFETY: function and destroy must be the addresses of a trampoline and
+// its release function for data, as produced by cCallback.
+fn ConnectAfter(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize
+) u64 {
+    connectWith(instance, signal, function, data, destroy, 1)
+}
+
+fn connectWith(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize,
+    flags u32
+) u64 {
+    const name = glib.NewCText(signal)
+    // SAFETY: GObject calls destroy once for the transferred cCallback.
+    unsafe {
+        return nativeConnect(
+            instance,
+            name.Pointer(),
+            pointerFromAddress<*void>(function),
+            data,
+            pointerFromAddress<*void>(destroy),
+            flags
+        )
+    }
+}
+
+// Disconnects a signal handler.
+//
+// SAFETY: the pointer must be the live instance the handler belongs to.
+fn Disconnect(instance *void, handler u64) void {
+    // SAFETY: the caller passes the live instance and its handler id.
+    unsafe {
+        nativeDisconnect(instance, handler)
+    }
+}
+
+// Connects a handler that ignores the arguments of a signal.
+//
+// Fits signals with one argument such as notify and a detailed changed.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectNotice(instance *void, signal String, $handler fn() void) u64 {
+    connectNoticeWith(instance, signal, $handler, 0)
+}
+
+// Connects a handler that ignores the one argument of a signal and runs
+// after the default handler.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectNoticeAfter(
+    instance *void,
+    signal String,
+    $handler fn() void
+) u64 {
+    connectNoticeWith(instance, signal, $handler, 1)
+}
+
+fn connectNoticeWith(
+    instance *void,
+    signal String,
+    $handler fn() void,
+    flags u32
+) u64 {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(source *void, argument *void) void capture($handler) {
+            handler()
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    connectWith(
+        instance,
+        signal,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy),
+        flags
+    )
+}
+
+// Connects a handler to a signal without arguments, such as realize or map.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectBare(instance *void, signal String, $handler fn() void) u64 {
+    connectBareWith(instance, signal, $handler, 0)
+}
+
+// Connects a handler to a signal without arguments that runs after the
+// default handler.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectBareAfter(instance *void, signal String, $handler fn() void) u64 {
+    connectBareWith(instance, signal, $handler, 1)
+}
+
+fn connectBareWith(
+    instance *void,
+    signal String,
+    $handler fn() void,
+    flags u32
+) u64 {
+    const callback = cCallback<extern c fn(*void, *void) void>(
+        fn(source *void) void capture($handler) {
+            handler()
+        },
+        userData = 2
+    )
+    const native = $callback.IntoNative()
+    connectWith(
+        instance,
+        signal,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy),
+        flags
+    )
+}
+
+// Mirrors the native GValue storage.
+@layout(c)
+struct Value {
+    // Holds the native type.
+    A u64
+    // Holds opaque native state.
+    B u64
+    // Holds opaque native state.
+    C u64
+}
+
+extern c fn nativeValueInit(target *Value, kind usize) *Value as g_value_init
+
+extern c fn nativeValueUnset(target *Value) void as g_value_unset
+
+extern c fn nativeValueSetString(
+    target *Value,
+    text *const u8
+) void as g_value_set_string
+
+extern c fn nativeValueGetString(target *Value) *const u8 as g_value_get_string
+
+extern c fn nativeValueSetBoolean(
+    target *Value,
+    flag i32
+) void as g_value_set_boolean
+
+extern c fn nativeSetProperty(
+    instance *void,
+    name *const u8,
+    source *Value
+) void as g_object_set_property
+
+extern c fn nativeGetProperty(
+    instance *void,
+    name *const u8,
+    target *Value
+) void as g_object_get_property
+
+fn emptyValue() Value {
+    Value { A = 0 B = 0 C = 0 }
+}
+
+fn stringType() usize {
+    64
+}
+
+fn booleanType() usize {
+    20
+}
+
+// Sets a string property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that string property.
+fn SetStringProperty(instance *void, name String, text String) void {
+    const key = glib.NewCText(name)
+    const native = glib.NewCText(text)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), stringType())
+        nativeValueSetString(addressOf(holder), native.Pointer())
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Reads a string property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that string property.
+fn GetStringProperty(instance *void, name String) String {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, read and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), stringType())
+        nativeGetProperty(instance, key.Pointer(), addressOf(holder))
+        const raw = nativeValueGetString(addressOf(holder))
+        const found = glib.TextFromPointer(raw)
+        nativeValueUnset(addressOf(holder))
+        return found
+    }
+}
+
+// Sets a boolean property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that boolean property.
+fn SetBoolProperty(instance *void, name String, flag bool) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), booleanType())
+        nativeValueSetBoolean(addressOf(holder), glib.FromBool(flag))
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}

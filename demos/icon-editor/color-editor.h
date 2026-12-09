@@ -35,8 +35,8 @@ void             color_editor_set_color_type (ColorEditor    *self,
 unsigned int     color_editor_get_color_type (ColorEditor    *self);
 
 void             color_editor_set_color    (ColorEditor    *self,
-                                            const GdkRGBA  *color);
-const GdkRGBA   *color_editor_get_color    (ColorEditor    *self);
+                                            const SitRGBA  *color);
+const SitRGBA   *color_editor_get_color    (ColorEditor    *self);
 
 void             color_editor_set_alpha    (ColorEditor    *self,
                                             float           alpha);

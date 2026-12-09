@@ -3,9 +3,9 @@
 #include "subsurfaceoverlay.h"
 #include "sitwidgetprivate.h"
 #include "sitnative.h"
-#include "gdksurfaceprivate.h"
-#include "gdksubsurfaceprivate.h"
-#include "gdkrgbaprivate.h"
+#include "sitsurfaceprivate.h"
+#include "sitsubsurfaceprivate.h"
+#include "sitrgbaprivate.h"
 
 struct _SitSubsurfaceOverlay
 {
@@ -22,10 +22,10 @@ G_DEFINE_TYPE (SitSubsurfaceOverlay, sit_subsurface_overlay, SIT_TYPE_INSPECTOR_
 static void
 sit_subsurface_overlay_snapshot (SitInspectorOverlay *overlay,
                                  SitSnapshot         *snapshot,
-                                 GskRenderNode       *node,
+                                 SitRenderNode       *node,
                                  SitWidget           *widget)
 {
-  GdkSurface *surface = sit_widget_get_surface (widget);
+  SitSurface *surface = sit_widget_get_surface (widget);
   double native_x, native_y;
 
   sit_native_get_surface_transform (SIT_NATIVE (widget), &native_x, &native_y);
@@ -37,21 +37,21 @@ sit_subsurface_overlay_snapshot (SitInspectorOverlay *overlay,
    */
   sit_snapshot_translate (snapshot, &(graphene_point_t) { - native_x, - native_y });
 
-  for (gsize i = 0; i < gdk_surface_get_n_subsurfaces (surface); i++)
+  for (gsize i = 0; i < sit_surface_get_n_subsurfaces (surface); i++)
     {
-      GdkSubsurface *subsurface = gdk_surface_get_subsurface (surface, i);
+      SitSubsurface *subsurface = sit_surface_get_subsurface (surface, i);
       graphene_rect_t rect;
-      GdkRGBA color;
+      SitRGBA color;
 
-      if (gdk_subsurface_get_texture (subsurface) == NULL)
+      if (sit_subsurface_get_texture (subsurface) == NULL)
         continue;
 
-      gdk_subsurface_get_texture_rect (subsurface, &rect);
+      sit_subsurface_get_texture_rect (subsurface, &rect);
 
-      if (gdk_subsurface_is_above_parent (subsurface))
-        color = GDK_RGBA ("DAA520"); /* goldenrod */
+      if (sit_subsurface_is_above_parent (subsurface))
+        color = SIT_RGBA ("DAA520"); /* goldenrod */
       else
-        color = GDK_RGBA ("FF00FF"); /* magenta */
+        color = SIT_RGBA ("FF00FF"); /* magenta */
 
       /* Use 4 color nodes since a border node overlaps and prevents
        * the subsurface from being raised.

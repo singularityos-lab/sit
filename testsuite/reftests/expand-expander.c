@@ -22,7 +22,7 @@
 
 #include <sit/sit.h>
 
-#include "gtk-reftest.h"
+#include "sit-reftest.h"
 
 static gboolean
 unblock (gpointer data)

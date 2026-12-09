@@ -1,4 +1,4 @@
-/* gtkshortcutlabelprivate.h
+/* sitshortcutlabelprivate.h
  *
  * Copyright (C) 2015 Christian Hergert <christian@hergert.me>
  *
@@ -30,23 +30,23 @@ G_BEGIN_DECLS
 typedef struct _SitShortcutLabel      SitShortcutLabel;
 typedef struct _SitShortcutLabelClass SitShortcutLabelClass;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType        sit_shortcut_label_get_type        (void) G_GNUC_CONST;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 SitWidget   *sit_shortcut_label_new             (const char       *accelerator);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_shortcut_label_get_accelerator (SitShortcutLabel *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_shortcut_label_set_accelerator (SitShortcutLabel *self,
                                                  const char       *accelerator);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 const char *sit_shortcut_label_get_disabled_text (SitShortcutLabel *self);
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 void         sit_shortcut_label_set_disabled_text (SitShortcutLabel *self,
                                                    const char       *disabled_text);
 

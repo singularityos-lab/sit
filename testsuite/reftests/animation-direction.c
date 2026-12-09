@@ -22,7 +22,7 @@
 
 #include <sit/sit.h>
 
-#include "gtk-reftest.h"
+#include "sit-reftest.h"
 
 static gboolean
 unblock (gpointer data)
@@ -36,7 +36,7 @@ strip_attributes_if_no_animation (SitWidget *widget)
 {
   gboolean enabled;
 
-  g_object_get (sit_widget_get_settings (widget), "gtk-enable-animations", &enabled, NULL);
+  g_object_get (sit_widget_get_settings (widget), "sit-enable-animations", &enabled, NULL);
   if (enabled)
     return;
 

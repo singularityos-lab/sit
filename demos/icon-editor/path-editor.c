@@ -28,7 +28,7 @@ struct _PathEditor
 
   double width;
   double height;
-  GskPath *path;
+  SitPath *path;
 
   SitStack *path_cmds_stack;
   SitLabel *path_cmds_label;
@@ -48,41 +48,41 @@ static GParamSpec *properties[NUM_PROPERTIES];
 /* {{{ Path-to-SVG */
 
 static gboolean
-collect_path (GskPathOperation        op,
+collect_path (SitPathOperation        op,
               const graphene_point_t *pts,
               size_t                  n_pts,
               float                   weight,
               gpointer                user_data)
 {
-  GskPathBuilder *builder = user_data;
+  SitPathBuilder *builder = user_data;
 
   switch (op)
     {
-    case GSK_PATH_MOVE:
-      gsk_path_builder_move_to (builder, pts[0].x, pts[0].y);
+    case SIT_PATH_MOVE:
+      sit_path_builder_move_to (builder, pts[0].x, pts[0].y);
       break;
 
-    case GSK_PATH_CLOSE:
-      gsk_path_builder_close (builder);
+    case SIT_PATH_CLOSE:
+      sit_path_builder_close (builder);
       break;
 
-    case GSK_PATH_LINE:
-      gsk_path_builder_line_to (builder, pts[1].x, pts[1].y);
+    case SIT_PATH_LINE:
+      sit_path_builder_line_to (builder, pts[1].x, pts[1].y);
       break;
 
-    case GSK_PATH_QUAD:
-      gsk_path_builder_quad_to (builder, pts[1].x, pts[1].y,
+    case SIT_PATH_QUAD:
+      sit_path_builder_quad_to (builder, pts[1].x, pts[1].y,
                                          pts[2].x, pts[2].y);
       break;
 
-    case GSK_PATH_CUBIC:
-      gsk_path_builder_cubic_to (builder, pts[1].x, pts[1].y,
+    case SIT_PATH_CUBIC:
+      sit_path_builder_cubic_to (builder, pts[1].x, pts[1].y,
                                           pts[2].x, pts[2].y,
                                           pts[3].x, pts[3].y);
       break;
 
-    case GSK_PATH_CONIC:
-      gsk_path_builder_conic_to (builder, pts[1].x, pts[1].y,
+    case SIT_PATH_CONIC:
+      sit_path_builder_conic_to (builder, pts[1].x, pts[1].y,
                                           pts[2].x, pts[2].y,
                                           weight);
       break;
@@ -94,17 +94,17 @@ collect_path (GskPathOperation        op,
   return TRUE;
 }
 
-static GskPath *
-path_to_svg_path (GskPath *path)
+static SitPath *
+path_to_svg_path (SitPath *path)
 {
-  GskPathBuilder *builder = gsk_path_builder_new ();
+  SitPathBuilder *builder = sit_path_builder_new ();
 
-  gsk_path_foreach (path,
-                    GSK_PATH_FOREACH_ALLOW_QUAD | GSK_PATH_FOREACH_ALLOW_CUBIC,
+  sit_path_foreach (path,
+                    SIT_PATH_FOREACH_ALLOW_QUAD | SIT_PATH_FOREACH_ALLOW_CUBIC,
                     collect_path,
                     builder);
 
-  return gsk_path_builder_free_to_path (builder);
+  return sit_path_builder_free_to_path (builder);
 }
 
 /* }}} */
@@ -122,13 +122,13 @@ static gboolean
 path_cmds_key (PathEditor      *self,
                unsigned int     keyval,
                unsigned int     keycode,
-               GdkModifierType  state)
+               SitModifierType  state)
 {
-  if (keyval == GDK_KEY_Escape)
+  if (keyval == SIT_KEY_Escape)
     {
       g_autofree char *text = NULL;
 
-      text = gsk_path_to_string (self->path);
+      text = sit_path_to_string (self->path);
       sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), text);
 
       sit_widget_remove_css_class (SIT_WIDGET (self->path_cmds_entry), "error");
@@ -144,10 +144,10 @@ static void
 path_cmds_activated (PathEditor *self)
 {
   const char *text;
-  g_autoptr (GskPath) path = NULL;
+  g_autoptr (SitPath) path = NULL;
 
   text = sit_editable_get_text (SIT_EDITABLE (self->path_cmds_entry));
-  path = gsk_path_parse (text);
+  path = sit_path_parse (text);
 
   if (!path)
     {
@@ -166,8 +166,8 @@ path_cmds_activated (PathEditor *self)
       sit_stack_set_visible_child_name (self->path_cmds_stack, "label");
     }
 
-  gsk_path_unref (self->path);
-  self->path = gsk_path_ref (path);
+  sit_path_unref (self->path);
+  self->path = sit_path_ref (path);
   g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PATH]);
 }
 
@@ -211,8 +211,8 @@ temp_file_changed (GFileMonitor      *monitor,
           return;
         }
 
-      gsk_path_unref (self->path);
-      self->path = gsk_path_ref (path_paintable_get_path_by_id (paintable, "path0"));
+      sit_path_unref (self->path);
+      self->path = sit_path_ref (path_paintable_get_path_by_id (paintable, "path0"));
 
       g_object_notify_by_pspec (G_OBJECT (self), properties[PROP_PATH]);
     }
@@ -243,7 +243,7 @@ edit_path_externally (PathEditor *self)
   gssize written;
   g_autoptr (GError) error = NULL;
   GFileMonitor *monitor;
-  g_autoptr (GskPath) path = NULL;
+  g_autoptr (SitPath) path = NULL;
   g_autoptr(SitFileLauncher) launcher = NULL;
   SitRoot *root = sit_widget_get_root (SIT_WIDGET (self));
 
@@ -256,7 +256,7 @@ edit_path_externally (PathEditor *self)
   g_string_append (str, "<path id='path0'\n"
                         "      d='");
   if (path)
-    gsk_path_print (path, str);
+    sit_path_print (path, str);
 
   g_string_append (str, "'\n");
 
@@ -270,7 +270,7 @@ edit_path_externally (PathEditor *self)
   g_string_append (str, "</svg>");
   bytes = g_string_free_to_bytes (str);
 
-  filename = g_build_filename (g_get_user_cache_dir (), "org.gtk.Shaper-path.svg", NULL);
+  filename = g_build_filename (g_get_user_cache_dir (), "org.sinty.sit.Shaper-path.svg", NULL);
   file = g_file_new_for_path (filename);
   ostream = G_OUTPUT_STREAM (g_file_replace (file, NULL, FALSE, G_FILE_CREATE_NONE, NULL, &error));
   if (!ostream)
@@ -396,7 +396,7 @@ path_editor_finalize (GObject *object)
 {
   PathEditor *self = PATH_EDITOR (object);
 
-  g_clear_pointer (&self->path, gsk_path_unref);
+  g_clear_pointer (&self->path, sit_path_unref);
 
   G_OBJECT_CLASS (path_editor_parent_class)->finalize (object);
 }
@@ -414,7 +414,7 @@ path_editor_class_init (PathEditorClass *class)
 
   properties[PROP_PATH] =
     g_param_spec_boxed ("path", NULL, NULL,
-                        GSK_TYPE_PATH,
+                        SIT_TYPE_PATH,
                         G_PARAM_READWRITE | G_PARAM_STATIC_NAME);
 
   properties[PROP_WIDTH] =
@@ -429,7 +429,7 @@ path_editor_class_init (PathEditorClass *class)
 
   g_object_class_install_properties (object_class, NUM_PROPERTIES, properties);
 
-  sit_widget_class_set_template_from_resource (widget_class, "/org/gtk/Shaper/path-editor.ui");
+  sit_widget_class_set_template_from_resource (widget_class, "/org/sinty/sit/Shaper/path-editor.ui");
 
   sit_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_stack);
   sit_widget_class_bind_template_child (widget_class, PathEditor, path_cmds_label);
@@ -447,7 +447,7 @@ path_editor_class_init (PathEditorClass *class)
 /* {{{ Public API */
 
 PathEditor *
-path_editor_new (GskPath *path,
+path_editor_new (SitPath *path,
                  double   width,
                  double   height)
 {
@@ -458,7 +458,7 @@ path_editor_new (GskPath *path,
                        NULL);
 }
 
-GskPath *
+SitPath *
 path_editor_get_path (PathEditor *self)
 {
   g_return_val_if_fail (PATH_IS_EDITOR (self), NULL);
@@ -468,23 +468,23 @@ path_editor_get_path (PathEditor *self)
 
 void
 path_editor_set_path (PathEditor *self,
-                      GskPath    *path)
+                      SitPath    *path)
 {
   if (self->path == path ||
-      (self->path && path && gsk_path_equal (self->path, path)))
+      (self->path && path && sit_path_equal (self->path, path)))
     return;
 
-  g_clear_pointer (&self->path, gsk_path_unref);
-  self->path = gsk_path_ref (path);
+  g_clear_pointer (&self->path, sit_path_unref);
+  self->path = sit_path_ref (path);
 
-  if (gsk_path_is_empty (path))
+  if (sit_path_is_empty (path))
     {
       sit_label_set_label (self->path_cmds_label, "—");
       sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), "");
     }
   else
     {
-      g_autofree char *text = gsk_path_to_string (path);
+      g_autofree char *text = sit_path_to_string (path);
       sit_label_set_label (self->path_cmds_label, text);
       sit_editable_set_text (SIT_EDITABLE (self->path_cmds_entry), text);
     }

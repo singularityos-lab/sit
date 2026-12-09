@@ -33,10 +33,10 @@ G_BEGIN_DECLS
 
 typedef struct _SitShortcutsWindow SitShortcutsWindow;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType sit_shortcuts_window_get_type (void) G_GNUC_CONST;
 
-GDK_DEPRECATED_IN_4_18
+SIT_DEPRECATED_IN_4_18
 void sit_shortcuts_window_add_section (SitShortcutsWindow  *self,
                                        SitShortcutsSection *section);
 

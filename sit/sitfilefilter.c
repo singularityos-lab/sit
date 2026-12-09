@@ -75,14 +75,10 @@
 #include "sitbuilderprivate.h"
 #include "sitfilter.h"
 #include "sitprivate.h"
+#include "sit/render/loaders/sitimageloaderprivate.h"
 
-#ifdef GDK_WINDOWING_ANDROID
-#include "android/gdkandroidinit-private.h"
-#include "android/gdkandroidutils-private.h"
-#endif
 
 #include <glib/gi18n-lib.h>
-#include <gdk-pixbuf/gdk-pixbuf.h>
 #include <string.h>
 
 typedef struct _SitFileFilterClass SitFileFilterClass;
@@ -96,7 +92,7 @@ typedef enum {
   FILTER_RULE_PATTERN,
   FILTER_RULE_MIME_TYPE,
   FILTER_RULE_SUFFIX,
-  FILTER_RULE_PIXBUF_FORMATS
+  FILTER_RULE_IMAGE_FORMATS
 } FilterRuleType;
 
 struct _SitFileFilterClass
@@ -223,7 +219,7 @@ filter_rule_free (FilterRule *rule)
       g_free (rule->u.pattern);
       break;
     case FILTER_RULE_MIME_TYPE:
-    case FILTER_RULE_PIXBUF_FORMATS:
+    case FILTER_RULE_IMAGE_FORMATS:
       g_strfreev (rule->u.content_types);
       break;
     default:
@@ -526,7 +522,7 @@ sit_file_filter_buildable_init (SitBuildableIface *iface)
  * [method@Sit.FileFilter.add_mime_type],
  * [method@Sit.FileFilter.add_pattern],
  * [method@Sit.FileFilter.add_suffix] or
- * [method@Sit.FileFilter.add_pixbuf_formats].
+ * [method@Sit.FileFilter.add_image_formats].
  *
  * To create a filter that accepts any file, use:
  * ```c
@@ -736,45 +732,31 @@ sit_file_filter_add_suffix (SitFileFilter *filter,
 }
 
 /**
- * sit_file_filter_add_pixbuf_formats:
+ * sit_file_filter_add_image_formats:
  * @filter: a file filter
  *
- * Adds a rule allowing image files in the formats supported by `GdkPixbuf`.
+ * Adds a rule allowing image files in the formats that SIT can load.
  *
  * This is equivalent to calling [method@Sit.FileFilter.add_mime_type]
  * for all the supported mime types.
- *
- * Deprecated: 4.20: Use the api of your image loading framework (e.g. glycin)
- *   to enumerate supported formats
  */
 void
-sit_file_filter_add_pixbuf_formats (SitFileFilter *filter)
+sit_file_filter_add_image_formats (SitFileFilter *filter)
 {
+  const char * const *mime_types;
   FilterRule *rule;
   GPtrArray *array;
-  GSList *formats, *l;
 
   g_return_if_fail (SIT_IS_FILE_FILTER (filter));
 
   rule = g_new (FilterRule, 1);
-  rule->type = FILTER_RULE_PIXBUF_FORMATS;
+  rule->type = FILTER_RULE_IMAGE_FORMATS;
 
   array = g_ptr_array_new ();
 
-  formats = gdk_pixbuf_get_formats ();
-  for (l = formats; l; l = l->next)
-    {
-      int i;
-      char **mime_types;
-
-      mime_types = gdk_pixbuf_format_get_mime_types (l->data);
-
-      for (i = 0; mime_types[i] != NULL; i++)
-        g_ptr_array_add (array, g_content_type_from_mime_type (mime_types[i]));
-
-      g_strfreev (mime_types);
-    }
-  g_slist_free (formats);
+  mime_types = sit_image_get_mime_types ();
+  for (gsize i = 0; mime_types[i] != NULL; i++)
+    g_ptr_array_add (array, g_content_type_from_mime_type (mime_types[i]));
 
   g_ptr_array_add (array, NULL);
 
@@ -802,170 +784,8 @@ sit_file_filter_get_attributes (SitFileFilter *filter)
   return (const char **)filter->attributes;
 }
 
-#ifdef GDK_WINDOWING_MACOS
 
-NSArray * _sit_file_filter_get_as_pattern_nsstrings (SitFileFilter *filter)
-{
-  NSMutableArray *array = [[NSMutableArray alloc] init];
-  GSList *tmp_list;
 
-  for (tmp_list = filter->rules; tmp_list; tmp_list = tmp_list->next)
-    {
-      FilterRule *rule = tmp_list->data;
-
-      switch (rule->type)
-        {
-        case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
-          {
-            int i;
-
-            // GContentType from GIO use UTI on macOS since glib version 2.51
-            for (i = 0; rule->u.content_types[i] != NULL; i++)
-              {
-                NSString *uti_nsstring = [NSString stringWithUTF8String: rule->u.content_types[i]];
-                if (uti_nsstring == NULL)
-                  {
-                    [array release];
-                    return NULL;
-                  }
-                [array addObject:uti_nsstring];
-              }
-          }
-          break;
-
-        case FILTER_RULE_PATTERN:
-        case FILTER_RULE_SUFFIX:
-          {
-            // patterns will need to be stripped of their leading *.
-            GString *pattern = g_string_new (rule->u.pattern);
-            if (strncmp (pattern->str, "*.", 2) == 0)
-              {
-                pattern = g_string_erase (pattern, 0, 2);
-              }
-            else if (strncmp (pattern->str, "*", 1) == 0)
-              {
-                pattern = g_string_erase (pattern, 0, 1);
-              }
-            char *pattern_c = g_string_free (pattern, FALSE);
-            NSString *pattern_nsstring = [NSString stringWithUTF8String:pattern_c];
-            g_free (pattern_c);
-            [array addObject:pattern_nsstring];
-          }
-          break;
-       }
-    }
-  return array;
-}
-#endif
-
-#ifdef GDK_WINDOWING_ANDROID
-void _sit_file_filter_store_types_in_list (SitFileFilter *filter, jobject list)
-{
-  JNIEnv *env = gdk_android_get_env ();
-  (*env)->PushLocalFrame (env, 2);
-
-  for (GSList *i = filter->rules; i != NULL; i = i->next)
-    {
-      FilterRule *rule = i->data;
-
-      switch (rule->type)
-        {
-        case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
-          {
-            for (gsize j = 0; rule->u.content_types[j] != NULL; j++)
-              {
-                jstring content_type = gdk_android_utf8_to_java (rule->u.content_types[j]);
-                jstring normalized = (*env)->CallStaticObjectMethod (env, gdk_android_get_java_cache ()->a_intent.klass,
-                                                                     gdk_android_get_java_cache ()->a_intent.normalize_mimetype,
-                                                                     content_type);
-                (*env)->CallBooleanMethod (env, list,
-                                           gdk_android_get_java_cache ()->j_list.add,
-                                           normalized);
-                (*env)->DeleteLocalRef (env, normalized);
-                (*env)->DeleteLocalRef (env, content_type);
-              }
-          }
-          break;
-
-        case FILTER_RULE_SUFFIX:
-        case FILTER_RULE_PATTERN:
-        default:
-          // unsupported
-          break;
-       }
-    }
-
-  (*env)->PopLocalFrame (env, NULL);
-}
-#endif
-
-#ifdef GDK_WINDOWING_WIN32
-char **
-_sit_file_filter_get_as_patterns (SitFileFilter *filter)
-{
-  GPtrArray *array;
-  GSList *tmp_list;
-
-  array = g_ptr_array_new_with_free_func (g_free);
-
-  for (tmp_list = filter->rules; tmp_list; tmp_list = tmp_list->next)
-    {
-      FilterRule *rule = tmp_list->data;
-
-      switch (rule->type)
-        {
-        case FILTER_RULE_MIME_TYPE:
-          for (int i = 0; rule->u.content_types[i]; i++)
-            {
-              /* When the content type is a file extension, use it as pattern */
-              if (rule->u.content_types[i][0] == '.')
-                g_ptr_array_add (array, g_strdup_printf ("*%s", rule->u.content_types[i]));
-            }
-          break;
-
-        case FILTER_RULE_PATTERN:
-        case FILTER_RULE_SUFFIX:
-          /* Note: we don't make the suffix pattern explicitly
-           * case-insensitive, since this is only used on Windows
-           */
-          g_ptr_array_add (array, g_strdup (rule->u.pattern));
-          break;
-
-        case FILTER_RULE_PIXBUF_FORMATS:
-          {
-            GSList *formats, *l;
-
-            formats = gdk_pixbuf_get_formats ();
-            for (l = formats; l; l = l->next)
-              {
-                int i;
-                char **extensions;
-
-                extensions = gdk_pixbuf_format_get_extensions (l->data);
-
-                for (i = 0; extensions[i] != NULL; i++)
-                  g_ptr_array_add (array, g_strdup_printf ("*.%s", extensions[i]));
-
-                g_strfreev (extensions);
-              }
-            g_slist_free (formats);
-            break;
-          }
-        default:
-          break;
-        }
-    }
-
-  /* If patterns list is empty, add a catch-all as fallback */
-  if (array->len == 0)
-    g_ptr_array_add (array, g_strdup ("*"));
-
-  g_ptr_array_add (array, NULL); /* Null terminate */
-  return (char **)g_ptr_array_free (array, FALSE);
-}
-#endif
 
 static SitFilterMatch
 sit_file_filter_get_strictness (SitFilter *filter)
@@ -1026,7 +846,7 @@ sit_file_filter_match (SitFilter *filter,
           break;
 
         case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
+        case FILTER_RULE_IMAGE_FORMATS:
           {
             const char *filter_content_type;
 
@@ -1101,13 +921,13 @@ sit_file_filter_to_gvariant (SitFileFilter *filter)
           break;
 
         case FILTER_RULE_MIME_TYPE:
-        case FILTER_RULE_PIXBUF_FORMATS:
+        case FILTER_RULE_IMAGE_FORMATS:
           for (i = 0; rule->u.content_types[i]; i++)
             {
               g_variant_builder_add (&builder, "(us)", 1, rule->u.content_types[i]);
               if (name == NULL)
                 {
-                  if (rule->type == FILTER_RULE_PIXBUF_FORMATS)
+                  if (rule->type == FILTER_RULE_IMAGE_FORMATS)
                     name = g_strdup (_("Image"));
                   else
                     name = g_content_type_get_description (rule->u.content_types[i]);

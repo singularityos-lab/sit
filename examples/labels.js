@@ -1,4 +1,4 @@
-#!/usr/bin/env -S GI_TYPELIB_PATH=${PWD}/build/gtk:${GI_TYPELIB_PATH} LD_PRELOAD=${LD_PRELOAD}:${PWD}/build/gtk/libgtk-4.so gjs
+#!/usr/bin/env -S GI_TYPELIB_PATH=${PWD}/build/sit:${GI_TYPELIB_PATH} LD_PRELOAD=${LD_PRELOAD}:${PWD}/build/sit/libsit-4.so gjs
 
 imports.gi.versions['Sit'] = '4.0';
 
@@ -33,7 +33,7 @@ const DemoWidget = GObject.registerClass({
 });
 
 // Create a new application
-let app = new Sit.Application({ application_id: 'org.gtk.exampleapp' });
+let app = new Sit.Application({ application_id: 'org.sinty.sit.exampleapp' });
 
 // When the application is launched…
 app.connect('activate', () => {

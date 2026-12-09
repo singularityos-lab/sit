@@ -103,13 +103,13 @@ file_chooser_cell_long_pressed (SitEventController *controller,
   popup_menu (self, x, y);
 }
 
-static GdkContentProvider *
+static SitContentProvider *
 drag_prepare_cb (SitDragSource *source,
                  double         x,
                  double         y,
                  gpointer       user_data)
 {
-  GdkContentProvider *provider;
+  SitContentProvider *provider;
   GSList *selection;
   SitFileChooserWidget *impl;
   SitIconTheme *icon_theme;
@@ -137,9 +137,9 @@ drag_prepare_cb (SitDragSource *source,
 
   paintable = sit_icon_theme_lookup_by_gicon (icon_theme,icon, ICON_SIZE, scale, SIT_TEXT_DIR_NONE, 0);
 
-  sit_drag_source_set_icon (source, GDK_PAINTABLE (paintable), x, y);
+  sit_drag_source_set_icon (source, SIT_PAINTABLE (paintable), x, y);
 
-  provider = gdk_content_provider_new_typed (GDK_TYPE_FILE_LIST, selection);
+  provider = sit_content_provider_new_typed (SIT_TYPE_FILE_LIST, selection);
   g_slist_free_full (selection, g_object_unref);
   g_object_unref (paintable);
   g_object_unref (icon);
@@ -154,7 +154,7 @@ sit_file_chooser_cell_init (SitFileChooserCell *self)
   SitDragSource *drag_source;
 
   gesture = sit_gesture_click_new ();
-  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), GDK_BUTTON_SECONDARY);
+  sit_gesture_single_set_button (SIT_GESTURE_SINGLE (gesture), SIT_BUTTON_SECONDARY);
   g_signal_connect (gesture, "pressed", G_CALLBACK (file_chooser_cell_clicked), NULL);
   sit_widget_add_controller (SIT_WIDGET (self), SIT_EVENT_CONTROLLER (gesture));
 

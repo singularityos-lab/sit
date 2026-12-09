@@ -1,0 +1,241 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn nativeTypeClassPeek(kind usize) *void as g_type_class_peek
+
+extern c fn nativeTypeClassRef(kind usize) *void as g_type_class_ref
+
+extern c fn nativeTypeRegisterStatic(
+    parent usize,
+    name *const u8,
+    info *const u64,
+    flags u32
+) usize as g_type_register_static
+
+extern c fn nativeInstanceIsA(
+    instance *void,
+    kind usize
+) i32 as g_type_check_instance_is_a
+
+extern c fn nativeTypeNameOf(
+    instance *void
+) *const u8 as g_type_name_from_instance
+
+extern c fn nativeClassFindProperty(
+    klass *void,
+    name *const u8
+) *void as g_object_class_find_property
+
+extern c fn nativeSetData(
+    instance *void,
+    key *const u8,
+    data *void
+) void as g_object_set_data
+
+extern c fn nativeValueGetDouble(source *Value) f64 as g_value_get_double
+
+extern c fn nativeValueGetFloat(source *Value) f32 as g_value_get_float
+
+extern c fn nativeValueGetInt(source *Value) i32 as g_value_get_int
+
+extern c fn nativeValueGetBoolean(source *Value) i32 as g_value_get_boolean
+
+extern c fn nativeValueSetDouble(
+    target *Value,
+    value f64
+) void as g_value_set_double
+
+extern c fn nativeValueSetFloat(
+    target *Value,
+    value f32
+) void as g_value_set_float
+
+extern c fn nativeValueSetInt(target *Value, value i32) void as g_value_set_int
+
+// Returns the class of a type if it is already referenced, or null.
+//
+// SAFETY: kind must be a registered classed type.
+fn TypeClassPeek(kind usize) *void {
+    // SAFETY: the caller passes a registered type.
+    unsafe {
+        return nativeTypeClassPeek(kind)
+    }
+}
+
+// Returns the class of a type, creating it; the reference is kept.
+//
+// SAFETY: kind must be a registered classed type.
+fn TypeClassRef(kind usize) *void {
+    // SAFETY: the caller passes a registered type.
+    unsafe {
+        return nativeTypeClassRef(kind)
+    }
+}
+
+// Registers a static type from a GTypeInfo laid out as nine words.
+//
+// SAFETY: name must be NUL-terminated and info a valid GTypeInfo whose
+// functions stay valid for the life of the program.
+fn TypeRegisterStatic(
+    parent usize,
+    name *const u8,
+    info *const u64,
+    flags u32
+) usize {
+    // SAFETY: the caller passes a valid name and type info.
+    unsafe {
+        return nativeTypeRegisterStatic(parent, name, info, flags)
+    }
+}
+
+// Tells whether an instance is of a type or derives from it.
+//
+// SAFETY: instance must be a live GTypeInstance.
+fn InstanceIsA(instance *void, kind usize) bool {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeInstanceIsA(instance, kind) != 0
+    }
+}
+
+// Tells whether an object is of a type or derives from it.
+fn IsA(object IsObject, kind usize) bool {
+    InstanceIsA(object.Pointer(), kind)
+}
+
+// Returns the name of the type an object was created with.
+fn TypeName(object IsObject) String {
+    // SAFETY: the object is live and type names are never released.
+    unsafe {
+        return glib.TextFromPointer(nativeTypeNameOf(object.Pointer()))
+    }
+}
+
+// Returns the GParamSpec of a property of an object class, or null.
+//
+// SAFETY: klass must be a GObjectClass and name NUL-terminated.
+fn ClassFindProperty(klass *void, name *const u8) *void {
+    // SAFETY: the caller passes a class and a valid name.
+    unsafe {
+        return nativeClassFindProperty(klass, name)
+    }
+}
+
+// Reads a property into an initialized value.
+//
+// SAFETY: instance must be live, name NUL-terminated and target
+// initialized to the type of the property.
+fn ReadProperty(instance *void, name *const u8, target *Value) void {
+    // SAFETY: the caller passes a live object and a matching value.
+    unsafe {
+        nativeGetProperty(instance, name, target)
+    }
+}
+
+// Writes a property from an initialized value.
+//
+// SAFETY: instance must be live, name NUL-terminated and source of a
+// type the property accepts.
+fn WriteProperty(instance *void, name *const u8, source *Value) void {
+    // SAFETY: the caller passes a live object and a matching value.
+    unsafe {
+        nativeSetProperty(instance, name, source)
+    }
+}
+
+// Stores a pointer on an object under a key, with no destroy notify.
+//
+// SAFETY: instance must be live and key NUL-terminated.
+fn SetPlainData(instance *void, key *const u8, data *void) void {
+    // SAFETY: the caller passes a live object and a valid key.
+    unsafe {
+        nativeSetData(instance, key, data)
+    }
+}
+
+// Returns the double held by a value.
+//
+// SAFETY: source must hold a double.
+fn ValueDouble(source *Value) f64 {
+    // SAFETY: the caller passes a double value.
+    unsafe {
+        return nativeValueGetDouble(source)
+    }
+}
+
+// Returns the float held by a value.
+//
+// SAFETY: source must hold a float.
+fn ValueFloat(source *Value) f32 {
+    // SAFETY: the caller passes a float value.
+    unsafe {
+        return nativeValueGetFloat(source)
+    }
+}
+
+// Returns the integer held by a value.
+//
+// SAFETY: source must hold an int.
+fn ValueInt(source *Value) i32 {
+    // SAFETY: the caller passes an int value.
+    unsafe {
+        return nativeValueGetInt(source)
+    }
+}
+
+// Returns the boolean held by a value.
+//
+// SAFETY: source must hold a boolean.
+fn ValueBool(source *Value) bool {
+    // SAFETY: the caller passes a boolean value.
+    unsafe {
+        return nativeValueGetBoolean(source) != 0
+    }
+}
+
+// Stores a double in a value.
+//
+// SAFETY: target must be initialized as a double.
+fn SetValueDouble(target *Value, value f64) void {
+    // SAFETY: the caller passes a double value.
+    unsafe {
+        nativeValueSetDouble(target, value)
+    }
+}
+
+// Stores a float in a value.
+//
+// SAFETY: target must be initialized as a float.
+fn SetValueFloat(target *Value, value f32) void {
+    // SAFETY: the caller passes a float value.
+    unsafe {
+        nativeValueSetFloat(target, value)
+    }
+}
+
+// Stores an integer in a value.
+//
+// SAFETY: target must be initialized as an int.
+fn SetValueInt(target *Value, value i32) void {
+    // SAFETY: the caller passes an int value.
+    unsafe {
+        nativeValueSetInt(target, value)
+    }
+}
+
+// Reads a boolean property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that boolean property.
+fn GetBoolProperty(instance *void, name String) bool {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, read and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), booleanType())
+        nativeGetProperty(instance, key.Pointer(), addressOf(holder))
+        const flag = nativeValueGetBoolean(addressOf(holder)) != 0
+        nativeValueUnset(addressOf(holder))
+        return flag
+    }
+}

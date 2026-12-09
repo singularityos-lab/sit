@@ -21,7 +21,7 @@
 #error "Only <sit/sit.h> can be included directly."
 #endif
 
-#include <gdk/gdk.h>
+#include <sit/display.h>
 #include <sit/deprecated/sittreemodel.h>
 #include <sit/deprecated/sittreesortable.h>
 
@@ -55,32 +55,32 @@ struct _SitTreeModelSortClass
 };
 
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType         sit_tree_model_sort_get_type                   (void) G_GNUC_CONST;
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreeModel *sit_tree_model_sort_new_with_model             (SitTreeModel     *child_model);
 
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreeModel *sit_tree_model_sort_get_model                  (SitTreeModelSort *tree_model);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreePath  *sit_tree_model_sort_convert_child_path_to_path (SitTreeModelSort *tree_model_sort,
 							      SitTreePath      *child_path);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 gboolean      sit_tree_model_sort_convert_child_iter_to_iter (SitTreeModelSort *tree_model_sort,
 							      SitTreeIter      *sort_iter,
 							      SitTreeIter      *child_iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 SitTreePath  *sit_tree_model_sort_convert_path_to_child_path (SitTreeModelSort *tree_model_sort,
 							      SitTreePath      *sorted_path);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_sort_convert_iter_to_child_iter (SitTreeModelSort *tree_model_sort,
 							      SitTreeIter      *child_iter,
 							      SitTreeIter      *sorted_iter);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_sort_reset_default_sort_func    (SitTreeModelSort *tree_model_sort);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 void          sit_tree_model_sort_clear_cache                (SitTreeModelSort *tree_model_sort);
-GDK_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
+SIT_DEPRECATED_IN_4_10_FOR(SitFilterListModel)
 gboolean      sit_tree_model_sort_iter_is_valid              (SitTreeModelSort *tree_model_sort,
                                                               SitTreeIter      *iter);
 

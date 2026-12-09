@@ -29,8 +29,8 @@ namespace Sit {
 		public static unowned string get_namespace (Sit.Window window);
 		public static void set_layer (Sit.Window window, Sit.LayerShell.Layer layer);
 		public static Sit.LayerShell.Layer get_layer (Sit.Window window);
-		public static void set_monitor (Sit.Window window, Gdk.Monitor? monitor);
-		public static unowned Gdk.Monitor? get_monitor (Sit.Window window);
+		public static void set_monitor (Sit.Window window, Sit.Monitor? monitor);
+		public static unowned Sit.Monitor? get_monitor (Sit.Window window);
 		public static void set_anchor (Sit.Window window, Sit.LayerShell.Edge edge, bool anchor_to_edge);
 		public static bool get_anchor (Sit.Window window, Sit.LayerShell.Edge edge);
 		public static void set_margin (Sit.Window window, Sit.LayerShell.Edge edge, int margin_size);

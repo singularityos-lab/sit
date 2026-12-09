@@ -249,7 +249,7 @@ static void
 realize (SitWidget *widget)
 {
   const char *fragment, *vertex;
-  GdkGLContext *context;
+  SitGLContext *context;
 
   sit_gl_area_make_current (SIT_GL_AREA (widget));
 
@@ -257,14 +257,14 @@ realize (SitWidget *widget)
     return;
 
   context = sit_gl_area_get_context (SIT_GL_AREA (widget));
-  if (gdk_gl_context_get_use_es (context))
+  if (sit_gl_context_get_use_es (context))
     {
       vertex = vertex_shader_code_gles;
       fragment = fragment_shader_code_gles;
     }
   else
     {
-      if (!gdk_gl_context_is_legacy (context))
+      if (!sit_gl_context_is_legacy (context))
         {
           vertex = vertex_shader_code_330;
           fragment = fragment_shader_code_330;
@@ -320,7 +320,7 @@ draw_triangle (void)
 
 static gboolean
 render (SitGLArea    *area,
-        GdkGLContext *context)
+        SitGLContext *context)
 {
   glClearColor (0.5, 0.5, 0.5, 1.0);
   glClear (GL_COLOR_BUFFER_BIT);

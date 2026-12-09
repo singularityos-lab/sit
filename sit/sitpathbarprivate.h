@@ -27,7 +27,7 @@ G_BEGIN_DECLS
 
 typedef struct _SitPathBar SitPathBar;
 
-GDK_AVAILABLE_IN_ALL
+SIT_AVAILABLE_IN_ALL
 GType    sit_path_bar_get_type (void) G_GNUC_CONST;
 void     _sit_path_bar_set_file        (SitPathBar         *path_bar,
                                         GFile              *file,

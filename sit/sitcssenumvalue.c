@@ -146,26 +146,26 @@ static const SitCssValueClass SIT_CSS_VALUE_BLEND_MODE = {
 };
 
 static SitCssValue blend_mode_values[] = {
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_DEFAULT, "normal" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_MULTIPLY, "multiply" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_SCREEN, "screen" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_OVERLAY, "overlay" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_DARKEN, "darken" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_LIGHTEN, "lighten" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_COLOR_DODGE, "color-dodge" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_COLOR_BURN, "color-burn" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_HARD_LIGHT, "hard-light" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_SOFT_LIGHT, "soft-light" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_DIFFERENCE, "difference" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_EXCLUSION, "exclusion" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_COLOR, "color" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_HUE, "hue" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_SATURATION, "saturation" },
-  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, GSK_BLEND_MODE_LUMINOSITY, "luminosity" }
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_DEFAULT, "normal" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_MULTIPLY, "multiply" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_SCREEN, "screen" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_OVERLAY, "overlay" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_DARKEN, "darken" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_LIGHTEN, "lighten" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_COLOR_DODGE, "color-dodge" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_COLOR_BURN, "color-burn" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_HARD_LIGHT, "hard-light" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_SOFT_LIGHT, "soft-light" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_DIFFERENCE, "difference" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_EXCLUSION, "exclusion" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_COLOR, "color" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_HUE, "hue" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_SATURATION, "saturation" },
+  { &SIT_CSS_VALUE_BLEND_MODE, 1, 1, 0, 0, SIT_BLEND_MODE_LUMINOSITY, "luminosity" }
 };
 
 SitCssValue *
-_sit_css_blend_mode_value_new (GskBlendMode blend_mode)
+_sit_css_blend_mode_value_new (SitBlendMode blend_mode)
 {
   g_return_val_if_fail (blend_mode < G_N_ELEMENTS (blend_mode_values), NULL);
 
@@ -188,10 +188,10 @@ _sit_css_blend_mode_value_try_parse (SitCssParser *parser)
   return NULL;
 }
 
-GskBlendMode
+SitBlendMode
 _sit_css_blend_mode_value_get (const SitCssValue *value)
 {
-  g_return_val_if_fail (value->class == &SIT_CSS_VALUE_BLEND_MODE, GSK_BLEND_MODE_DEFAULT);
+  g_return_val_if_fail (value->class == &SIT_CSS_VALUE_BLEND_MODE, SIT_BLEND_MODE_DEFAULT);
 
   return value->value;
 }
@@ -206,7 +206,7 @@ get_dpi (SitCssStyle *style)
 }
 
 /* XXX: Kinda bad to have that machinery here, nobody expects vital font
- * size code to appear in gtkcssvalueenum.c.
+ * size code to appear in sitcssvalueenum.c.
  */
 #define DEFAULT_FONT_SIZE_PT 10
 

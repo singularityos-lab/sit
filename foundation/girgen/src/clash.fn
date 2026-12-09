@@ -1,0 +1,84 @@
+package sit.girgen
+
+import std.text
+import texts
+
+fn methodKey(owner String, name String) String {
+    owner + "::" + name
+}
+
+fn indexMethods(&world universe) void {
+    var index = 0
+    while index < world.callables.Len() {
+        const item = decodeCallable(world.callables.At(index))
+        index += 1
+        if item.kind != "method" continue
+        if !world.wantedCalls.Contains(item.cName) continue
+        world.methodKeys.Append(methodKey(item.owner, pascal(item.name)))
+    }
+}
+
+fn memberLabel(world universe, fq String, item callable) String {
+    const plain = pascal(item.name)
+    if ownedElsewhere(world, scopeOf(world, fq), fq, plain) {
+        return shortName(fq) + plain
+    }
+    if kindOf(world, fq) != "interface" return plain
+    if !clashes(world, fq, plain) return plain
+    shortName(fq) + plain
+}
+
+fn clashes(world universe, fq String, name String) bool {
+    var index = 0
+    while index < world.typeNames.Len() {
+        const candidate = world.typeNames.At(index)
+        index += 1
+        if !world.typeKinds.Is(index - 1, "class") continue
+        if !isWanted(world, candidate) continue
+        const scope = scopeOf(world, candidate)
+        if !scope.Contains(fq) continue
+        if ownedElsewhere(world, scope, fq, name) return true
+    }
+    false
+}
+
+fn ownedElsewhere(
+    world universe,
+    scope texts.List,
+    fq String,
+    name String
+) bool {
+    var index = 0
+    while index < scope.Len() {
+        const owner = scope.At(index)
+        index += 1
+        if owner == fq continue
+        if world.methodKeys.Contains(methodKey(owner, name)) return true
+    }
+    false
+}
+
+fn scopeOf(world universe, fq String) texts.List {
+    var out = texts.NewList()
+    var current = text.Copy(fq)
+    while current != "" && !out.Contains(current) {
+        out.Append(text.Copy(current))
+        addInterfaces(&out, world, current)
+        current = parentTypeOf(world, current)
+    }
+    out
+}
+
+fn addInterfaces(&out texts.List, world universe, fq String) void {
+    const index = typeIndex(world, fq)
+    if index < 0 return
+    const names = texts.Split(world.typeInterfaces.At(index), 44)
+    var position = 0
+    while position < names.Len() {
+        const name = names.At(position)
+        position += 1
+        if name == "" || out.Contains(name) continue
+        out.Append(text.Copy(name))
+        addInterfaces(&out, world, name)
+    }
+}
