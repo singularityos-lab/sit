@@ -7,14 +7,8 @@ extern c fn initCheck() i32 as sit_init_check
 
 extern c fn newColorNode(
     color *const NativeColor,
-    bounds *const NativeBounds
+    bounds *const Viewport
 ) *void as sit_color_node_new
-
-extern c fn renderTexture(
-    renderer *void,
-    root *void,
-    viewport *const NativeBounds
-) *void as sit_renderer_render_texture
 
 // Mirrors the native SitRGBA layout.
 @layout(c)
@@ -29,21 +23,8 @@ struct NativeColor {
     Alpha f32
 }
 
-// Mirrors the native graphene_rect_t layout.
-@layout(c)
-struct NativeBounds {
-    // Holds the left edge.
-    X f32
-    // Holds the top edge.
-    Y f32
-    // Holds the width.
-    Width f32
-    // Holds the height.
-    Height f32
-}
-
-fn bounds(width f32, height f32) NativeBounds {
-    NativeBounds {
+fn bounds(width f32, height f32) Viewport {
+    Viewport {
         X = 0
         Y = 0
         Width = width
@@ -152,13 +133,14 @@ test "the cairo renderer paints a color node into a texture" {
     }
     expect(renderer.IsRealized())
     const node = colorNode(0, 0, 1)
-    var area = bounds(4, 4)
-    // SAFETY: the renderer, the node and the viewport are all alive.
+    const whole = RendererRenderNodeTexture(renderer, node)
+    expect(whole.GetWidth() == 4 && whole.GetHeight() == 4)
+    const viewport = Viewport { X = 0 Y = 0 Width = 2 Height = 3 }
+    const part = RendererRenderTexture(renderer, node, viewport)
+    expect(part.GetWidth() == 2 && part.GetHeight() == 3)
+    const texture = RendererRenderTexture(renderer, node, bounds(4, 4))
+    // SAFETY: the texture is alive and the buffer holds 64 bytes.
     unsafe {
-        const texture = display.TextureFrom(
-            renderTexture(renderer.Pointer(), node.Pointer(), addressOf(area)),
-            true
-        )
         expect(texture.GetWidth() == 4 && texture.GetHeight() == 4)
         const data = glib.ZeroedMemory(64)
         display.TextureDownloadInto(texture, .R8G8B8A8, data, 16)

@@ -14,6 +14,7 @@ struct universe {
     typeMembers texts.List
     typeDocs texts.List
     typeLifetimes texts.List
+    typeGetTypes texts.List
     callables texts.List
     wantedTypes texts.List
     typeOwners texts.List
@@ -36,6 +37,7 @@ fn newUniverse() universe {
         typeMembers = texts.NewList()
         typeDocs = texts.NewList()
         typeLifetimes = texts.NewList()
+        typeGetTypes = texts.NewList()
         callables = texts.NewList()
         wantedTypes = texts.NewList()
         typeOwners = texts.NewList()
@@ -70,6 +72,7 @@ fn merge(&world universe, source repository, packageName String) void {
     appendAll(&world.typeMembers, source.typeMembers)
     appendAll(&world.typeDocs, source.typeDocs)
     appendAll(&world.typeLifetimes, source.typeLifetimes)
+    appendAll(&world.typeGetTypes, source.typeGetTypes)
     appendAll(&world.callables, source.callables)
 }
 
@@ -85,6 +88,12 @@ fn lifetimeOf(world universe, fq String) String {
         depth += 1
     }
     ""
+}
+
+fn getTypeOf(world universe, fq String) String {
+    const index = typeIndex(world, fq)
+    if index < 0 return ""
+    world.typeGetTypes.At(index)
 }
 
 fn typeIndex(world universe, fq String) i32 {
@@ -104,6 +113,7 @@ fn isWanted(world universe, fq String) bool {
 fn isObjectType(world universe, fq String) bool {
     if !isWanted(world, fq) return false
     const kind = kindOf(world, fq)
+    if kind == "record" return lifetimeOf(world, fq) != ""
     kind == "class" || kind == "interface"
 }
 

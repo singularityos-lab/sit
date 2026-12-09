@@ -15,6 +15,7 @@ struct param {
     scope String
     array bool
     varargs bool
+    terminated bool
 }
 
 struct callable {
@@ -49,6 +50,7 @@ fn emptyParam() param {
         scope = ""
         array = false
         varargs = false
+        terminated = false
     }
 }
 
@@ -88,12 +90,13 @@ fn encodeParam(item param) String {
     fields.Append(text.Copy(item.scope))
     fields.Append(flag(item.array))
     fields.Append(flag(item.varargs))
+    fields.Append(flag(item.terminated))
     texts.Join(fields, texts.FromCode(fieldSeparator()))
 }
 
 fn decodeParam(value String) param {
     const fields = texts.Split(value, fieldSeparator())
-    if fields.Len() < 11 return emptyParam()
+    if fields.Len() < 12 return emptyParam()
     param {
         name = fields.At(0)
         typeName = fields.At(1)
@@ -106,6 +109,7 @@ fn decodeParam(value String) param {
         scope = fields.At(8)
         array = fields.Is(9, "1")
         varargs = fields.Is(10, "1")
+        terminated = fields.Is(11, "1")
     }
 }
 

@@ -157,6 +157,14 @@ fn AppLaunchContextFromNullable(pointer *void) AppLaunchContext {
     AppLaunchContextFrom(pointer, false)
 }
 
+// Returns the registered type of AppLaunchContext.
+fn AppLaunchContextType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAppLaunchContext()
+    }
+}
+
 // The X flag of AxisFlags.
 fn AxisFlagsX() u32 {
     2
@@ -391,6 +399,14 @@ fn ButtonEventFromNullable(pointer *void) ButtonEvent {
     ButtonEventFrom(pointer, false)
 }
 
+// Returns the registered type of ButtonEvent.
+fn ButtonEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfButtonEvent()
+    }
+}
+
 // Represents the platform-specific draw context.
 contract IsCairoContext extends IsDrawContext {
 }
@@ -441,8 +457,32 @@ fn CairoContextFromNullable(pointer *void) CairoContext {
     CairoContextFrom(pointer, false)
 }
 
+// Returns the registered type of CairoContext.
+fn CairoContextType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCairoContext()
+    }
+}
+
 // Contains the parameters that define a colorstate with cicp parameters.
 contract IsCicpParams extends gobject.IsObject {
+
+    // Creates a new `SitColorState` object for the cicp parameters in @self.
+    fn BuildColorState(self) Result<ColorState, glib.Error> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeSitCicpParamsBuildColorState(
+                self.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) {
+                return .Err(glib.ErrorFrom(error))
+            }
+            return .Ok(ColorStateFrom(raw, true))
+        }
+    }
 
     // Returns the value of the color-primaries property of @self.
     fn GetColorPrimaries(self) u32 {
@@ -565,6 +605,14 @@ fn CicpParamsFromNullable(pointer *void) CicpParams {
     CicpParamsFrom(pointer, false)
 }
 
+// Returns the registered type of CicpParams.
+fn CicpParamsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCicpParams()
+    }
+}
+
 // The values of this enumeration describe whether image data uses the full
 // range of 8-bit values.
 enum CicpRange {
@@ -609,12 +657,56 @@ contract IsClipboard extends gobject.IsObject {
         }
     }
 
+    // Gets the formats that the clipboard can provide its current contents in.
+    fn GetFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitClipboardGetFormats(self.Pointer())
+            return ContentFormatsFrom(raw, false)
+        }
+    }
+
     // Returns if the clipboard is local.
     fn IsLocal(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             const raw = nativeSitClipboardIsLocal(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Asynchronously requests an input stream to read the @clipboard's contents
+    // from.
+    fn ReadAsync(
+        self,
+        mimeTypes [String],
+        ioPriority i32,
+        cancellable gio.IsCancellable,
+        $callbackValue fn(gobject.Object, gio.AsyncResult) void
+    ) void {
+        const mimeTypesList = glib.NewCTextList(mimeTypes)
+        const callback4 = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(a0 *void, a1 *void) void capture($callbackValue) {
+                callbackValue(
+                    gobject.ObjectFromNullable(a0),
+                    gio.AsyncResultFrom(a1, false)
+                )
+            },
+            userData = 3
+        )
+        const callback4Native = $callback4.IntoNativeOnce()
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitClipboardReadAsync(
+                self.Pointer(),
+                mimeTypesList.Pointer(),
+                ioPriority,
+                cancellable.Pointer(),
+                callback4Native.Function,
+                callback4Native.Data
+            )
         }
     }
 
@@ -896,6 +988,14 @@ fn ClipboardFromNullable(pointer *void) Clipboard {
     ClipboardFrom(pointer, false)
 }
 
+// Returns the registered type of Clipboard.
+fn ClipboardType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfClipboard()
+    }
+}
+
 // Enumerates the color channels of RGBA values as used in `SitColor` and
 // OpenGL/Vulkan shaders.
 enum ColorChannel {
@@ -925,6 +1025,119 @@ fn ColorChannelFrom(value i32) ColorChannel {
     if value == 2 return .Blue
     if value == 3 return .Alpha
     .Red
+}
+
+// Provides information to interpret colors and pixels in a variety of ways.
+contract IsColorState {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Create a [class@Sit.CicpParams] representing the colorstate.
+    fn CreateCicpParams(self) Option<CicpParams> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorStateCreateCicpParams(self.Pointer())
+            return CicpParamsFromOptional(raw, true)
+        }
+    }
+
+    // Compares two `SitColorStates` for equality.
+    fn Equal(self, other IsColorState) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorStateEqual(
+                self.Pointer(),
+                other.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Compares two `SitColorStates` for equivalence.
+    fn Equivalent(self, other IsColorState) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorStateEquivalent(
+                self.Pointer(),
+                other.Pointer()
+            )
+            return raw != 0
+        }
+    }
+}
+
+// Holds one reference to a native ColorState.
+struct ColorState implements IsColorState {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseColorState(self.handle)
+        }
+    }
+}
+
+// Wraps a native ColorState, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ColorState instance.
+fn ColorStateFrom(pointer *void, full bool) ColorState {
+    if full return ColorState { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ColorState {
+            handle = nativeTakeColorState(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ColorState.
+//
+// SAFETY: the pointer must be a live ColorState instance.
+fn RetainColorState(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeColorState(pointer)
+    }
+}
+
+// Wraps a native ColorState that may be null.
+//
+// SAFETY: the pointer must be null or a live ColorState.
+fn ColorStateFromOptional(pointer *void, full bool) Option<ColorState> {
+    if isNull(pointer) return .None
+    .Some(ColorStateFrom(pointer, full))
+}
+
+// Wraps a borrowed native ColorState that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ColorState.
+fn ColorStateFromNullable(pointer *void) ColorState {
+    if isNull(pointer) return ColorState { handle = pointer }
+    ColorStateFrom(pointer, false)
+}
+
+// Returns the registered type of ColorState.
+fn ColorStateType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfColorState()
+    }
 }
 
 // Deserializes content received via inter-application data transfers.
@@ -1026,6 +1239,358 @@ fn ContentDeserializerFromNullable(pointer *void) ContentDeserializer {
     ContentDeserializerFrom(pointer, false)
 }
 
+// Returns the registered type of ContentDeserializer.
+fn ContentDeserializerType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContentDeserializer()
+    }
+}
+
+// Used to advertise and negotiate the format of content.
+contract IsContentFormats {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Checks if a given `GType` is part of the given @formats.
+    fn ContainGtype(self, typeValue usize) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsContainGtype(
+                self.Pointer(),
+                typeValue
+            )
+            return raw != 0
+        }
+    }
+
+    // Checks if a given mime type is part of the given @formats.
+    fn ContainMimeType(self, mimeType String) bool {
+        const mimeTypeText = glib.NewCText(mimeType)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsContainMimeType(
+                self.Pointer(),
+                mimeTypeText.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Returns whether the content formats contain any formats.
+    fn IsEmpty(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsIsEmpty(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Checks if @first and @second have any matching formats.
+    fn Match(self, second IsContentFormats) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsMatch(
+                self.Pointer(),
+                second.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Finds the first `GType` from @first that is also contained in @second.
+    fn MatchGtype(self, second IsContentFormats) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsMatchGtype(
+                self.Pointer(),
+                second.Pointer()
+            )
+            return raw
+        }
+    }
+
+    // Finds the first mime type from @first that is also contained in @second.
+    fn MatchMimeType(self, second IsContentFormats) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsMatchMimeType(
+                self.Pointer(),
+                second.Pointer()
+            )
+            return glib.TextFromPointer(raw)
+        }
+    }
+
+    // Prints the given @formats into a human-readable string.
+    fn ToString(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsToString(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Append all missing types from @second to @first, in the order they had in
+    // @second.
+    fn Union(self, second IsContentFormats) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsUnion(
+                self.Pointer(),
+                second.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+
+    // Add GTypes for mime types in @formats for which deserializers are
+    // registered.
+    fn UnionDeserializeGtypes(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsUnionDeserializeGtypes(
+                self.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+
+    // Add mime types for GTypes in @formats for which deserializers are
+    // registered.
+    fn UnionDeserializeMimeTypes(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsUnionDeserializeMimeTypes(
+                self.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+
+    // Add GTypes for the mime types in @formats for which serializers are
+    // registered.
+    fn UnionSerializeGtypes(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsUnionSerializeGtypes(
+                self.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+
+    // Add mime types for GTypes in @formats for which serializers are
+    // registered.
+    fn UnionSerializeMimeTypes(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsUnionSerializeMimeTypes(
+                self.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native ContentFormats.
+struct ContentFormats implements IsContentFormats {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseContentFormats(self.handle)
+        }
+    }
+}
+
+// Wraps a native ContentFormats, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ContentFormats instance.
+fn ContentFormatsFrom(pointer *void, full bool) ContentFormats {
+    if full return ContentFormats { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ContentFormats {
+            handle = nativeTakeContentFormats(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ContentFormats.
+//
+// SAFETY: the pointer must be a live ContentFormats instance.
+fn RetainContentFormats(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeContentFormats(pointer)
+    }
+}
+
+// Wraps a native ContentFormats that may be null.
+//
+// SAFETY: the pointer must be null or a live ContentFormats.
+fn ContentFormatsFromOptional(pointer *void, full bool) Option<ContentFormats> {
+    if isNull(pointer) return .None
+    .Some(ContentFormatsFrom(pointer, full))
+}
+
+// Wraps a borrowed native ContentFormats that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ContentFormats.
+fn ContentFormatsFromNullable(pointer *void) ContentFormats {
+    if isNull(pointer) return ContentFormats { handle = pointer }
+    ContentFormatsFrom(pointer, false)
+}
+
+// Returns the registered type of ContentFormats.
+fn ContentFormatsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContentFormats()
+    }
+}
+
+// Creates `SitContentFormats` objects.
+contract IsContentFormatsBuilder {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Appends all formats from @formats to @builder, skipping those that
+    // already exist.
+    fn AddFormats(self, formats IsContentFormats) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitContentFormatsBuilderAddFormats(
+                self.Pointer(),
+                formats.Pointer()
+            )
+        }
+    }
+
+    // Appends @type to @builder if it has not already been added.
+    fn AddGtype(self, typeValue usize) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitContentFormatsBuilderAddGtype(self.Pointer(), typeValue)
+        }
+    }
+
+    // Appends @mime_type to @builder if it has not already been added.
+    fn AddMimeType(self, mimeType String) void {
+        const mimeTypeText = glib.NewCText(mimeType)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitContentFormatsBuilderAddMimeType(
+                self.Pointer(),
+                mimeTypeText.Pointer()
+            )
+        }
+    }
+
+    // Creates a new `SitContentFormats` from the given @builder.
+    fn ToFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentFormatsBuilderToFormats(self.Pointer())
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native ContentFormatsBuilder.
+struct ContentFormatsBuilder implements IsContentFormatsBuilder {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseContentFormatsBuilder(self.handle)
+        }
+    }
+}
+
+// Wraps a native ContentFormatsBuilder, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ContentFormatsBuilder instance.
+fn ContentFormatsBuilderFrom(pointer *void, full bool) ContentFormatsBuilder {
+    if full return ContentFormatsBuilder { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ContentFormatsBuilder {
+            handle = nativeTakeContentFormatsBuilder(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ContentFormatsBuilder.
+//
+// SAFETY: the pointer must be a live ContentFormatsBuilder instance.
+fn RetainContentFormatsBuilder(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeContentFormatsBuilder(pointer)
+    }
+}
+
+// Wraps a native ContentFormatsBuilder that may be null.
+//
+// SAFETY: the pointer must be null or a live ContentFormatsBuilder.
+fn ContentFormatsBuilderFromOptional(
+    pointer *void,
+    full bool
+) Option<ContentFormatsBuilder> {
+    if isNull(pointer) return .None
+    .Some(ContentFormatsBuilderFrom(pointer, full))
+}
+
+// Wraps a borrowed native ContentFormatsBuilder that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ContentFormatsBuilder.
+fn ContentFormatsBuilderFromNullable(pointer *void) ContentFormatsBuilder {
+    if isNull(pointer) return ContentFormatsBuilder { handle = pointer }
+    ContentFormatsBuilderFrom(pointer, false)
+}
+
+// Returns the registered type of ContentFormatsBuilder.
+fn ContentFormatsBuilderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContentFormatsBuilder()
+    }
+}
+
 // Provides content for the clipboard or for drag-and-drop operations in a
 // number of formats.
 contract IsContentProvider extends gobject.IsObject {
@@ -1035,6 +1600,27 @@ contract IsContentProvider extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitContentProviderContentChanged(self.Pointer())
+        }
+    }
+
+    // Gets the formats that the provider can provide its current contents in.
+    fn RefFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentProviderRefFormats(self.Pointer())
+            return ContentFormatsFrom(raw, true)
+        }
+    }
+
+    // Gets the formats that the provider suggests other applications to store
+    // the data in.
+    fn RefStorableFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitContentProviderRefStorableFormats(
+                self.Pointer()
+            )
+            return ContentFormatsFrom(raw, true)
         }
     }
 
@@ -1129,6 +1715,14 @@ fn ContentProviderFromOptional(
 fn ContentProviderFromNullable(pointer *void) ContentProvider {
     if isNull(pointer) return ContentProvider { handle = pointer }
     ContentProviderFrom(pointer, false)
+}
+
+// Returns the registered type of ContentProvider.
+fn ContentProviderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContentProvider()
+    }
 }
 
 // Serializes content for inter-application data transfers.
@@ -1228,6 +1822,14 @@ fn ContentSerializerFromNullable(pointer *void) ContentSerializer {
     ContentSerializerFrom(pointer, false)
 }
 
+// Returns the registered type of ContentSerializer.
+fn ContentSerializerType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContentSerializer()
+    }
+}
+
 // An event caused by a pointing device moving between surfaces.
 contract IsCrossingEvent extends IsEvent {
 
@@ -1323,6 +1925,14 @@ fn CrossingEventFromOptional(pointer *void, full bool) Option<CrossingEvent> {
 fn CrossingEventFromNullable(pointer *void) CrossingEvent {
     if isNull(pointer) return CrossingEvent { handle = pointer }
     CrossingEventFrom(pointer, false)
+}
+
+// Returns the registered type of CrossingEvent.
+fn CrossingEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCrossingEvent()
+    }
 }
 
 // Specifies the crossing mode for enter and leave events.
@@ -1474,6 +2084,14 @@ fn CursorFromNullable(pointer *void) Cursor {
     CursorFrom(pointer, false)
 }
 
+// Returns the registered type of Cursor.
+fn CursorType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCursor()
+    }
+}
+
 // An event related to drag and drop operations.
 contract IsDNDEvent extends IsEvent {
 
@@ -1553,6 +2171,14 @@ fn DNDEventFromNullable(pointer *void) DNDEvent {
     DNDEventFrom(pointer, false)
 }
 
+// Returns the registered type of DNDEvent.
+fn DNDEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDNDEvent()
+    }
+}
+
 // An event related to closing a top-level surface.
 contract IsDeleteEvent extends IsEvent {
 }
@@ -1621,6 +2247,14 @@ fn DeleteEventFromOptional(pointer *void, full bool) Option<DeleteEvent> {
 fn DeleteEventFromNullable(pointer *void) DeleteEvent {
     if isNull(pointer) return DeleteEvent { handle = pointer }
     DeleteEventFrom(pointer, false)
+}
+
+// Returns the registered type of DeleteEvent.
+fn DeleteEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDeleteEvent()
+    }
 }
 
 // Represents an input device, such as a keyboard, mouse or touchpad.
@@ -1740,6 +2374,26 @@ contract IsDevice extends gobject.IsObject {
         unsafe {
             const raw = nativeSitDeviceGetSource(self.Pointer())
             return InputSourceFrom(raw)
+        }
+    }
+
+    // Obtains the surface underneath @device, returning the location of the
+    // device in @win_x and @win_y.
+    fn GetSurfaceAtPosition(self) DeviceGetSurfaceAtPositionResult {
+        var winXOut f64 = 0
+        var winYOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDeviceGetSurfaceAtPosition(
+                self.Pointer(),
+                addressOf(winXOut),
+                addressOf(winYOut)
+            )
+            return DeviceGetSurfaceAtPositionResult {
+                WinX = winXOut
+                WinY = winYOut
+                Returned = SurfaceFromOptional(raw, false)
+            }
         }
     }
 
@@ -1864,6 +2518,14 @@ fn DeviceFromNullable(pointer *void) Device {
     DeviceFrom(pointer, false)
 }
 
+// Returns the registered type of Device.
+fn DeviceType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDevice()
+    }
+}
+
 // An interface for tablet pad devices.
 contract IsDevicePad extends gobject.IsObject {
 
@@ -1958,6 +2620,14 @@ fn DevicePadFromOptional(pointer *void, full bool) Option<DevicePad> {
 fn DevicePadFromNullable(pointer *void) DevicePad {
     if isNull(pointer) return DevicePad { handle = pointer }
     DevicePadFrom(pointer, false)
+}
+
+// Returns the registered type of DevicePad.
+fn DevicePadType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDevicePad()
+    }
 }
 
 // A pad feature.
@@ -2070,6 +2740,14 @@ fn DeviceToolFromOptional(pointer *void, full bool) Option<DeviceTool> {
 fn DeviceToolFromNullable(pointer *void) DeviceTool {
     if isNull(pointer) return DeviceTool { handle = pointer }
     DeviceToolFrom(pointer, false)
+}
+
+// Returns the registered type of DeviceTool.
+fn DeviceToolType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDeviceTool()
+    }
 }
 
 // Indicates the specific type of tool being used being a tablet.
@@ -2205,6 +2883,15 @@ contract IsDisplay extends gobject.IsObject {
         }
     }
 
+    // Returns the dma-buf formats that are supported on this display.
+    fn GetDmabufFormats(self) DmabufFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDisplayGetDmabufFormats(self.Pointer())
+            return DmabufFormatsFrom(raw, false)
+        }
+    }
+
     // Gets the monitor in which the largest area of @surface resides.
     fn GetMonitorAtSurface(self, surface IsSurface) Option<Monitor> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2306,6 +2993,40 @@ contract IsDisplay extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitDisplaySync(self.Pointer())
+        }
+    }
+
+    // Translates the contents of a `SitEventKey` into a keyval, effective
+    // group, and level.
+    fn TranslateKey(
+        self,
+        keycode u32,
+        state u32,
+        group i32
+    ) Option<DisplayTranslateKeyResult> {
+        var keyvalOut u32 = 0
+        var effectiveGroupOut i32 = 0
+        var levelOut i32 = 0
+        var consumedOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDisplayTranslateKey(
+                self.Pointer(),
+                keycode,
+                state,
+                group,
+                addressOf(keyvalOut),
+                addressOf(effectiveGroupOut),
+                addressOf(levelOut),
+                addressOf(consumedOut)
+            )
+            if raw == 0 return .None
+            return .Some(DisplayTranslateKeyResult {
+                Keyval = keyvalOut
+                EffectiveGroup = effectiveGroupOut
+                Level = levelOut
+                Consumed = consumedOut
+            })
         }
     }
 
@@ -2473,6 +3194,14 @@ fn DisplayFromNullable(pointer *void) Display {
     DisplayFrom(pointer, false)
 }
 
+// Returns the registered type of Display.
+fn DisplayType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDisplay()
+    }
+}
+
 // Offers notification when displays appear or disappear.
 contract IsDisplayManager extends gobject.IsObject {
 
@@ -2579,6 +3308,14 @@ fn DisplayManagerFromNullable(pointer *void) DisplayManager {
     DisplayManagerFrom(pointer, false)
 }
 
+// Returns the registered type of DisplayManager.
+fn DisplayManagerType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDisplayManager()
+    }
+}
+
 // Error enumeration for `SitDmabufTexture`.
 enum DmabufError {
     // The NotAvailable value.
@@ -2603,6 +3340,141 @@ fn DmabufErrorFrom(value i32) DmabufError {
     if value == 1 return .UnsupportedFormat
     if value == 2 return .CreationFailed
     .NotAvailable
+}
+
+// Provides information about supported DMA buffer formats.
+contract IsDmabufFormats {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Returns whether a given format is contained in @formats.
+    fn Contains(self, fourcc u32, modifier u64) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDmabufFormatsContains(
+                self.Pointer(),
+                fourcc,
+                modifier
+            )
+            return raw != 0
+        }
+    }
+
+    // Returns whether @formats1 and @formats2 contain the same dmabuf formats,
+    // in the same order.
+    fn Equal(self, formats2 IsDmabufFormats) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDmabufFormatsEqual(
+                self.Pointer(),
+                formats2.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Gets the fourcc code and modifier for a format that is contained in
+    // @formats.
+    fn GetFormat(self, idx usize) DmabufFormatsGetFormatResult {
+        var fourccOut u32 = 0
+        var modifierOut u64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDmabufFormatsGetFormat(
+                self.Pointer(),
+                idx,
+                addressOf(fourccOut),
+                addressOf(modifierOut)
+            )
+            return DmabufFormatsGetFormatResult {
+                Fourcc = fourccOut
+                Modifier = modifierOut
+            }
+        }
+    }
+
+    // Returns the number of formats that the @formats object contains.
+    fn GetNFormats(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDmabufFormatsGetNFormats(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native DmabufFormats.
+struct DmabufFormats implements IsDmabufFormats {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseDmabufFormats(self.handle)
+        }
+    }
+}
+
+// Wraps a native DmabufFormats, taking its reference when full.
+//
+// SAFETY: the pointer must be a live DmabufFormats instance.
+fn DmabufFormatsFrom(pointer *void, full bool) DmabufFormats {
+    if full return DmabufFormats { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return DmabufFormats {
+            handle = nativeTakeDmabufFormats(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native DmabufFormats.
+//
+// SAFETY: the pointer must be a live DmabufFormats instance.
+fn RetainDmabufFormats(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeDmabufFormats(pointer)
+    }
+}
+
+// Wraps a native DmabufFormats that may be null.
+//
+// SAFETY: the pointer must be null or a live DmabufFormats.
+fn DmabufFormatsFromOptional(pointer *void, full bool) Option<DmabufFormats> {
+    if isNull(pointer) return .None
+    .Some(DmabufFormatsFrom(pointer, full))
+}
+
+// Wraps a borrowed native DmabufFormats that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live DmabufFormats.
+fn DmabufFormatsFromNullable(pointer *void) DmabufFormats {
+    if isNull(pointer) return DmabufFormats { handle = pointer }
+    DmabufFormatsFrom(pointer, false)
+}
+
+// Returns the registered type of DmabufFormats.
+fn DmabufFormatsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDmabufFormats()
+    }
 }
 
 // A `SitTexture` representing a DMA buffer.
@@ -2655,8 +3527,28 @@ fn DmabufTextureFromNullable(pointer *void) DmabufTexture {
     DmabufTextureFrom(pointer, false)
 }
 
+// Returns the registered type of DmabufTexture.
+fn DmabufTextureType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDmabufTexture()
+    }
+}
+
 // Constructs [class@Sit.Texture] objects from DMA buffers.
 contract IsDmabufTextureBuilder extends gobject.IsObject {
+
+    // Gets the color state previously set via
+    // sit_dmabuf_texture_builder_set_color_state().
+    fn GetColorState(self) Option<ColorState> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDmabufTextureBuilderGetColorState(
+                self.Pointer()
+            )
+            return ColorStateFromOptional(raw, false)
+        }
+    }
 
     // Returns the display that this texture builder is associated with.
     fn GetDisplay(self) Display {
@@ -2771,6 +3663,28 @@ contract IsDmabufTextureBuilder extends gobject.IsObject {
         unsafe {
             const raw = nativeSitDmabufTextureBuilderGetWidth(self.Pointer())
             return raw
+        }
+    }
+
+    // Sets the color state for the texture.
+    fn SetColorState(self, colorState IsColorState) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDmabufTextureBuilderSetColorState(
+                self.Pointer(),
+                colorState.Pointer()
+            )
+        }
+    }
+
+    // Sets the color state for the texture.
+    fn UnsetColorState(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDmabufTextureBuilderSetColorState(
+                self.Pointer(),
+                null<*void>()
+            )
         }
     }
 
@@ -2940,6 +3854,14 @@ fn DmabufTextureBuilderFromNullable(pointer *void) DmabufTextureBuilder {
     DmabufTextureBuilderFrom(pointer, false)
 }
 
+// Returns the registered type of DmabufTextureBuilder.
+fn DmabufTextureBuilderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDmabufTextureBuilder()
+    }
+}
+
 // The None flag of DragAction.
 fn DragActionNone() u32 {
     0
@@ -3049,6 +3971,15 @@ contract IsDragOperation extends gobject.IsObject {
         unsafe {
             const raw = nativeSitDragOperationGetDragSurface(self.Pointer())
             return SurfaceFromOptional(raw, false)
+        }
+    }
+
+    // Retrieves the formats supported by this `SitDragOperation` object.
+    fn GetFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDragOperationGetFormats(self.Pointer())
+            return ContentFormatsFrom(raw, false)
         }
     }
 
@@ -3195,6 +4126,14 @@ fn DragOperationFromNullable(pointer *void) DragOperation {
     DragOperationFrom(pointer, false)
 }
 
+// Returns the registered type of DragOperation.
+fn DragOperationType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDragOperation()
+    }
+}
+
 // A surface that is used during DND.
 contract IsDragSurface extends gobject.IsObject {
 
@@ -3256,6 +4195,14 @@ fn DragSurfaceFromOptional(pointer *void, full bool) Option<DragSurface> {
 fn DragSurfaceFromNullable(pointer *void) DragSurface {
     if isNull(pointer) return DragSurface { handle = pointer }
     DragSurfaceFrom(pointer, false)
+}
+
+// Returns the registered type of DragSurface.
+fn DragSurfaceType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDragSurface()
+    }
 }
 
 // Base class for objects implementing different rendering methods.
@@ -3326,6 +4273,14 @@ fn DrawContextFromNullable(pointer *void) DrawContext {
     DrawContextFrom(pointer, false)
 }
 
+// Returns the registered type of DrawContext.
+fn DrawContextType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDrawContext()
+    }
+}
+
 // Represents the target of an ongoing DND operation.
 contract IsDropOperation extends gobject.IsObject {
 
@@ -3374,12 +4329,57 @@ contract IsDropOperation extends gobject.IsObject {
         }
     }
 
+    // Returns the `SitContentFormats` that the drop offers the data to be read
+    // in.
+    fn GetFormats(self) ContentFormats {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDropOperationGetFormats(self.Pointer())
+            return ContentFormatsFrom(raw, false)
+        }
+    }
+
     // Returns the `SitSurface` performing the drop.
     fn GetSurface(self) Surface {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             const raw = nativeSitDropOperationGetSurface(self.Pointer())
             return SurfaceFrom(raw, false)
+        }
+    }
+
+    // Asynchronously read the dropped data from a `SitDropOperation` in a
+    // format that complies with one of the mime types.
+    fn ReadAsync(
+        self,
+        mimeTypes [String],
+        ioPriority i32,
+        cancellable gio.IsCancellable,
+        $callbackValue fn(gobject.Object, gio.AsyncResult) void
+    ) void {
+        const mimeTypesList = glib.NewCTextList(mimeTypes)
+        const callback4 = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(a0 *void, a1 *void) void capture($callbackValue) {
+                callbackValue(
+                    gobject.ObjectFromNullable(a0),
+                    gio.AsyncResultFrom(a1, false)
+                )
+            },
+            userData = 3
+        )
+        const callback4Native = $callback4.IntoNativeOnce()
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDropOperationReadAsync(
+                self.Pointer(),
+                mimeTypesList.Pointer(),
+                ioPriority,
+                cancellable.Pointer(),
+                callback4Native.Function,
+                callback4Native.Data
+            )
         }
     }
 
@@ -3472,10 +4472,83 @@ fn DropOperationFromNullable(pointer *void) DropOperation {
     DropOperationFrom(pointer, false)
 }
 
+// Returns the registered type of DropOperation.
+fn DropOperationType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDropOperation()
+    }
+}
+
 // Represents windowing system events.
 contract IsEvent {
     // Returns the native instance.
     fn Pointer(self) *void
+
+    // Returns the relative angle from @event1 to @event2.
+    fn GetAngle(self, event2 IsEvent) Option<f64> {
+        var angleOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventsGetAngle(
+                self.Pointer(),
+                event2.Pointer(),
+                addressOf(angleOut)
+            )
+            if raw == 0 return .None
+            return .Some(angleOut)
+        }
+    }
+
+    // Returns the point halfway between the events' positions.
+    fn GetCenter(self, event2 IsEvent) Option<EventGetCenterResult> {
+        var xOut f64 = 0
+        var yOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventsGetCenter(
+                self.Pointer(),
+                event2.Pointer(),
+                addressOf(xOut),
+                addressOf(yOut)
+            )
+            if raw == 0 return .None
+            return .Some(EventGetCenterResult {
+                X = xOut
+                Y = yOut
+            })
+        }
+    }
+
+    // Returns the distance between the event locations.
+    fn GetDistance(self, event2 IsEvent) Option<f64> {
+        var distanceOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventsGetDistance(
+                self.Pointer(),
+                event2.Pointer(),
+                addressOf(distanceOut)
+            )
+            if raw == 0 return .None
+            return .Some(distanceOut)
+        }
+    }
+
+    // Extract the axis value for a particular axis use from an event structure.
+    fn GetAxis(self, axisUse AxisUse) Option<f64> {
+        var valueValueOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventGetAxis(
+                self.Pointer(),
+                AxisUseValue(axisUse),
+                addressOf(valueValueOut)
+            )
+            if raw == 0 return .None
+            return .Some(valueValueOut)
+        }
+    }
 
     // Returns the device of an event.
     fn GetDevice(self) Option<Device> {
@@ -3528,6 +4601,25 @@ contract IsEvent {
         unsafe {
             const raw = nativeSitEventGetPointerEmulated(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Extract the event surface relative x/y coordinates from an event.
+    fn GetPosition(self) Option<EventGetPositionResult> {
+        var xOut f64 = 0
+        var yOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitEventGetPosition(
+                self.Pointer(),
+                addressOf(xOut),
+                addressOf(yOut)
+            )
+            if raw == 0 return .None
+            return .Some(EventGetPositionResult {
+                X = xOut
+                Y = yOut
+            })
         }
     }
 
@@ -3650,6 +4742,14 @@ fn EventFromOptional(pointer *void, full bool) Option<Event> {
 fn EventFromNullable(pointer *void) Event {
     if isNull(pointer) return Event { handle = pointer }
     EventFrom(pointer, false)
+}
+
+// Returns the registered type of Event.
+fn EventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfEvent()
+    }
 }
 
 // Specifies the type of the event.
@@ -3886,6 +4986,14 @@ fn FocusEventFromNullable(pointer *void) FocusEvent {
     FocusEventFrom(pointer, false)
 }
 
+// Returns the registered type of FocusEvent.
+fn FocusEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfFocusEvent()
+    }
+}
+
 // Tells the application when to update and repaint a surface.
 contract IsFrameClock extends gobject.IsObject {
 
@@ -3902,6 +5010,15 @@ contract IsFrameClock extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitFrameClockEndUpdating(self.Pointer())
+        }
+    }
+
+    // Gets the frame timings for the current frame.
+    fn GetCurrentTimings(self) Option<FrameTimings> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameClockGetCurrentTimings(self.Pointer())
+            return FrameTimingsFromOptional(raw, false)
         }
     }
 
@@ -3931,6 +5048,38 @@ contract IsFrameClock extends gobject.IsObject {
         unsafe {
             const raw = nativeSitFrameClockGetHistoryStart(self.Pointer())
             return raw
+        }
+    }
+
+    // Predicts a presentation time, based on history.
+    fn GetRefreshInfo(self, baseTime i64) FrameClockGetRefreshInfoResult {
+        var refreshIntervalReturnOut i64 = 0
+        var presentationTimeReturnOut i64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitFrameClockGetRefreshInfo(
+                self.Pointer(),
+                baseTime,
+                addressOf(refreshIntervalReturnOut),
+                addressOf(presentationTimeReturnOut)
+            )
+            return FrameClockGetRefreshInfoResult {
+                RefreshIntervalReturn = refreshIntervalReturnOut
+                PresentationTimeReturn = presentationTimeReturnOut
+            }
+        }
+    }
+
+    // Retrieves a `SitFrameTimings` object holding timing information for the
+    // current frame or a recent frame.
+    fn GetTimings(self, frameCounter i64) Option<FrameTimings> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameClockGetTimings(
+                self.Pointer(),
+                frameCounter
+            )
+            return FrameTimingsFromOptional(raw, false)
         }
     }
 
@@ -4154,6 +5303,14 @@ fn FrameClockFromNullable(pointer *void) FrameClock {
     FrameClockFrom(pointer, false)
 }
 
+// Returns the registered type of FrameClock.
+fn FrameClockType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfFrameClock()
+    }
+}
+
 // The None flag of FrameClockPhase.
 fn FrameClockPhaseNone() u32 {
     0
@@ -4192,6 +5349,144 @@ fn FrameClockPhaseResumeEvents() u32 {
 // The AfterPaint flag of FrameClockPhase.
 fn FrameClockPhaseAfterPaint() u32 {
     64
+}
+
+// Holds timing information for a single frame of the application’s displays.
+contract IsFrameTimings {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Returns whether @timings are complete.
+    fn GetComplete(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetComplete(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Gets the frame counter value of the `SitFrameClock` when this frame was
+    // drawn.
+    fn GetFrameCounter(self) i64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetFrameCounter(self.Pointer())
+            return raw
+        }
+    }
+
+    // Returns the frame time for the frame.
+    fn GetFrameTime(self) i64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetFrameTime(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the predicted time at which this frame will be displayed.
+    fn GetPredictedPresentationTime(self) i64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetPredictedPresentationTime(
+                self.Pointer()
+            )
+            return raw
+        }
+    }
+
+    // Reurns the presentation time.
+    fn GetPresentationTime(self) i64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetPresentationTime(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the natural interval between presentation times for the display that
+    // this frame was displayed on.
+    fn GetRefreshInterval(self) i64 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFrameTimingsGetRefreshInterval(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native FrameTimings.
+struct FrameTimings implements IsFrameTimings {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseFrameTimings(self.handle)
+        }
+    }
+}
+
+// Wraps a native FrameTimings, taking its reference when full.
+//
+// SAFETY: the pointer must be a live FrameTimings instance.
+fn FrameTimingsFrom(pointer *void, full bool) FrameTimings {
+    if full return FrameTimings { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return FrameTimings {
+            handle = nativeTakeFrameTimings(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native FrameTimings.
+//
+// SAFETY: the pointer must be a live FrameTimings instance.
+fn RetainFrameTimings(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeFrameTimings(pointer)
+    }
+}
+
+// Wraps a native FrameTimings that may be null.
+//
+// SAFETY: the pointer must be null or a live FrameTimings.
+fn FrameTimingsFromOptional(pointer *void, full bool) Option<FrameTimings> {
+    if isNull(pointer) return .None
+    .Some(FrameTimingsFrom(pointer, full))
+}
+
+// Wraps a borrowed native FrameTimings that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live FrameTimings.
+fn FrameTimingsFromNullable(pointer *void) FrameTimings {
+    if isNull(pointer) return FrameTimings { handle = pointer }
+    FrameTimingsFrom(pointer, false)
+}
+
+// Returns the registered type of FrameTimings.
+fn FrameTimingsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfFrameTimings()
+    }
 }
 
 // Indicates which monitor a surface should span over when in fullscreen mode.
@@ -4275,6 +5570,25 @@ contract IsGLContext extends IsDrawContext {
         }
     }
 
+    // Retrieves required OpenGL version set as a requirement for the @context
+    // realization.
+    fn GetRequiredVersion(self) GLContextGetRequiredVersionResult {
+        var majorOut i32 = 0
+        var minorOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGlContextGetRequiredVersion(
+                self.Pointer(),
+                addressOf(majorOut),
+                addressOf(minorOut)
+            )
+            return GLContextGetRequiredVersionResult {
+                Major = majorOut
+                Minor = minorOut
+            }
+        }
+    }
+
     // Retrieves the surface used by the @context.
     fn GLContextGetSurface(self) Option<Surface> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4290,6 +5604,24 @@ contract IsGLContext extends IsDrawContext {
         unsafe {
             const raw = nativeSitGlContextGetUseEs(self.Pointer())
             return raw != 0
+        }
+    }
+
+    // Retrieves the OpenGL version of the @context.
+    fn GetVersion(self) GLContextGetVersionResult {
+        var majorOut i32 = 0
+        var minorOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGlContextGetVersion(
+                self.Pointer(),
+                addressOf(majorOut),
+                addressOf(minorOut)
+            )
+            return GLContextGetVersionResult {
+                Major = majorOut
+                Minor = minorOut
+            }
         }
     }
 
@@ -4432,6 +5764,14 @@ fn GLContextFromNullable(pointer *void) GLContext {
     GLContextFrom(pointer, false)
 }
 
+// Returns the registered type of GLContext.
+fn GLContextType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGLContext()
+    }
+}
+
 // Error enumeration for `SitGLContext`.
 enum GLError {
     // The NotAvailable value.
@@ -4524,8 +5864,26 @@ fn GLTextureFromNullable(pointer *void) GLTexture {
     GLTextureFrom(pointer, false)
 }
 
+// Returns the registered type of GLTexture.
+fn GLTextureType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGLTexture()
+    }
+}
+
 // Constructs [class@Sit.Texture] objects from GL textures.
 contract IsGLTextureBuilder extends gobject.IsObject {
+
+    // Gets the color state previously set via
+    // sit_gl_texture_builder_set_color_state().
+    fn GetColorState(self) ColorState {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitGlTextureBuilderGetColorState(self.Pointer())
+            return ColorStateFrom(raw, false)
+        }
+    }
 
     // Gets the context previously set via sit_gl_texture_builder_set_context()
     // or null if none was set.
@@ -4585,6 +5943,17 @@ contract IsGLTextureBuilder extends gobject.IsObject {
         unsafe {
             const raw = nativeSitGlTextureBuilderGetWidth(self.Pointer())
             return raw
+        }
+    }
+
+    // Sets the color state for the texture.
+    fn SetColorState(self, colorState IsColorState) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGlTextureBuilderSetColorState(
+                self.Pointer(),
+                colorState.Pointer()
+            )
         }
     }
 
@@ -4714,6 +6083,14 @@ fn GLTextureBuilderFromNullable(pointer *void) GLTextureBuilder {
     GLTextureBuilderFrom(pointer, false)
 }
 
+// Returns the registered type of GLTextureBuilder.
+fn GLTextureBuilderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGLTextureBuilder()
+    }
+}
+
 // An event related to a broken windowing system grab.
 contract IsGrabBrokenEvent extends IsEvent {
 
@@ -4803,6 +6180,14 @@ fn GrabBrokenEventFromOptional(
 fn GrabBrokenEventFromNullable(pointer *void) GrabBrokenEvent {
     if isNull(pointer) return GrabBrokenEvent { handle = pointer }
     GrabBrokenEventFrom(pointer, false)
+}
+
+// Returns the registered type of GrabBrokenEvent.
+fn GrabBrokenEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGrabBrokenEvent()
+    }
 }
 
 // Defines the reference point of a surface and is used in `SitPopupLayout`.
@@ -4953,6 +6338,25 @@ contract IsKeyEvent extends IsEvent {
         }
     }
 
+    // Gets a keyval and modifier combination that will match the event.
+    fn GetMatch(self) Option<KeyEventGetMatchResult> {
+        var keyvalOut u32 = 0
+        var modifiersOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitKeyEventGetMatch(
+                self.Pointer(),
+                addressOf(keyvalOut),
+                addressOf(modifiersOut)
+            )
+            if raw == 0 return .None
+            return .Some(KeyEventGetMatchResult {
+                Keyval = keyvalOut
+                Modifiers = modifiersOut
+            })
+        }
+    }
+
     // Extracts whether the key event is for a modifier key.
     fn IsModifier(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -5042,6 +6446,14 @@ fn KeyEventFromNullable(pointer *void) KeyEvent {
     KeyEventFrom(pointer, false)
 }
 
+// Returns the registered type of KeyEvent.
+fn KeyEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfKeyEvent()
+    }
+}
+
 // Describes how well an event matches a given keyval and modifiers.
 enum KeyMatch {
     // The None value.
@@ -5118,6 +6530,14 @@ fn MemoryTextureFromNullable(pointer *void) MemoryTexture {
     MemoryTextureFrom(pointer, false)
 }
 
+// Returns the registered type of MemoryTexture.
+fn MemoryTextureType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMemoryTexture()
+    }
+}
+
 // Constructs [class@Sit.Texture] objects from system memory provided via
 // [struct@GLib.Bytes].
 contract IsMemoryTextureBuilder extends gobject.IsObject {
@@ -5128,6 +6548,18 @@ contract IsMemoryTextureBuilder extends gobject.IsObject {
         unsafe {
             const raw = nativeSitMemoryTextureBuilderBuild(self.Pointer())
             return TextureFrom(raw, true)
+        }
+    }
+
+    // Gets the colorstate previously set via
+    // sit_memory_texture_builder_set_color_state().
+    fn GetColorState(self) ColorState {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMemoryTextureBuilderGetColorState(
+                self.Pointer()
+            )
+            return ColorStateFrom(raw, false)
         }
     }
 
@@ -5196,6 +6628,17 @@ contract IsMemoryTextureBuilder extends gobject.IsObject {
         unsafe {
             const raw = nativeSitMemoryTextureBuilderGetWidth(self.Pointer())
             return raw
+        }
+    }
+
+    // Sets the colorstate describing the data.
+    fn SetColorState(self, colorState IsColorState) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMemoryTextureBuilderSetColorState(
+                self.Pointer(),
+                colorState.Pointer()
+            )
         }
     }
 
@@ -5317,6 +6760,14 @@ fn MemoryTextureBuilderFromOptional(
 fn MemoryTextureBuilderFromNullable(pointer *void) MemoryTextureBuilder {
     if isNull(pointer) return MemoryTextureBuilder { handle = pointer }
     MemoryTextureBuilderFrom(pointer, false)
+}
+
+// Returns the registered type of MemoryTextureBuilder.
+fn MemoryTextureBuilderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMemoryTextureBuilder()
+    }
 }
 
 // The NoModifierMask flag of ModifierType.
@@ -5568,6 +7019,14 @@ fn MonitorFromNullable(pointer *void) Monitor {
     MonitorFrom(pointer, false)
 }
 
+// Returns the registered type of Monitor.
+fn MonitorType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMonitor()
+    }
+}
+
 // An event related to a pointer or touch device motion.
 contract IsMotionEvent extends IsEvent {
 }
@@ -5638,6 +7097,14 @@ fn MotionEventFromNullable(pointer *void) MotionEvent {
     MotionEventFrom(pointer, false)
 }
 
+// Returns the registered type of MotionEvent.
+fn MotionEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMotionEvent()
+    }
+}
+
 // Specifies the kind of crossing for enter and leave events.
 enum NotifyType {
     // The Ancestor value.
@@ -5679,12 +7146,48 @@ fn NotifyTypeFrom(value i32) NotifyType {
 // An event related to a pad-based device.
 contract IsPadEvent extends IsEvent {
 
+    // Extracts the information from a pad strip or ring event.
+    fn GetAxisValue(self) PadEventGetAxisValueResult {
+        var indexOut u32 = 0
+        var valueValueOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPadEventGetAxisValue(
+                self.Pointer(),
+                addressOf(indexOut),
+                addressOf(valueValueOut)
+            )
+            return PadEventGetAxisValueResult {
+                Index = indexOut
+                Value = valueValueOut
+            }
+        }
+    }
+
     // Extracts information about the pressed button from a pad event.
     fn GetButton(self) u32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             const raw = nativeSitPadEventGetButton(self.Pointer())
             return raw
+        }
+    }
+
+    // Extracts group and mode information from a pad event.
+    fn GetGroupMode(self) PadEventGetGroupModeResult {
+        var groupOut u32 = 0
+        var modeOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPadEventGetGroupMode(
+                self.Pointer(),
+                addressOf(groupOut),
+                addressOf(modeOut)
+            )
+            return PadEventGetGroupModeResult {
+                Group = groupOut
+                Mode = modeOut
+            }
         }
     }
 }
@@ -5755,8 +7258,44 @@ fn PadEventFromNullable(pointer *void) PadEvent {
     PadEventFrom(pointer, false)
 }
 
+// Returns the registered type of PadEvent.
+fn PadEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPadEvent()
+    }
+}
+
 // An interface for content that can be painted.
 contract IsPaintable extends gobject.IsObject {
+
+    // Compute a concrete size for the `SitPaintable`.
+    fn ComputeConcreteSize(
+        self,
+        specifiedWidth f64,
+        specifiedHeight f64,
+        defaultWidth f64,
+        defaultHeight f64
+    ) PaintableComputeConcreteSizeResult {
+        var concreteWidthOut f64 = 0
+        var concreteHeightOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPaintableComputeConcreteSize(
+                self.Pointer(),
+                specifiedWidth,
+                specifiedHeight,
+                defaultWidth,
+                defaultHeight,
+                addressOf(concreteWidthOut),
+                addressOf(concreteHeightOut)
+            )
+            return PaintableComputeConcreteSizeResult {
+                ConcreteWidth = concreteWidthOut
+                ConcreteHeight = concreteHeightOut
+            }
+        }
+    }
 
     // Gets an immutable paintable for the current contents displayed by
     // @paintable.
@@ -5929,6 +7468,14 @@ fn PaintableFromNullable(pointer *void) Paintable {
     PaintableFrom(pointer, false)
 }
 
+// Returns the registered type of Paintable.
+fn PaintableType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPaintable()
+    }
+}
+
 // The StaticSize flag of PaintableFlags.
 fn PaintableFlagsStaticSize() u32 {
     1
@@ -5995,6 +7542,20 @@ contract IsPopup extends gobject.IsObject {
             return GravityFrom(raw)
         }
     }
+
+    // Present @popup after having processed the `SitPopupLayout` rules.
+    fn Present(self, width i32, height i32, layout IsPopupLayout) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupPresent(
+                self.Pointer(),
+                width,
+                height,
+                layout.Pointer()
+            )
+            return raw != 0
+        }
+    }
 }
 
 // Holds one reference to a native Popup.
@@ -6041,6 +7602,228 @@ fn PopupFromOptional(pointer *void, full bool) Option<Popup> {
 fn PopupFromNullable(pointer *void) Popup {
     if isNull(pointer) return Popup { handle = pointer }
     PopupFrom(pointer, false)
+}
+
+// Returns the registered type of Popup.
+fn PopupType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPopup()
+    }
+}
+
+// Contains information that is necessary position a [iface@Sit.Popup] relative
+// to its parent.
+contract IsPopupLayout {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Check whether @layout and @other has identical layout properties.
+    fn Equal(self, other IsPopupLayout) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupLayoutEqual(
+                self.Pointer(),
+                other.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Get the anchor hints.
+    fn GetAnchorHints(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupLayoutGetAnchorHints(self.Pointer())
+            return raw
+        }
+    }
+
+    // Retrieves the offset for the anchor rectangle.
+    fn GetOffset(self) PopupLayoutGetOffsetResult {
+        var dxOut i32 = 0
+        var dyOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutGetOffset(
+                self.Pointer(),
+                addressOf(dxOut),
+                addressOf(dyOut)
+            )
+            return PopupLayoutGetOffsetResult {
+                Dx = dxOut
+                Dy = dyOut
+            }
+        }
+    }
+
+    // Returns the anchor position on the anchor rectangle.
+    fn GetRectAnchor(self) Gravity {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupLayoutGetRectAnchor(self.Pointer())
+            return GravityFrom(raw)
+        }
+    }
+
+    // Obtains the shadow widths of this layout.
+    fn GetShadowWidth(self) PopupLayoutGetShadowWidthResult {
+        var leftOut i32 = 0
+        var rightOut i32 = 0
+        var topOut i32 = 0
+        var bottomOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutGetShadowWidth(
+                self.Pointer(),
+                addressOf(leftOut),
+                addressOf(rightOut),
+                addressOf(topOut),
+                addressOf(bottomOut)
+            )
+            return PopupLayoutGetShadowWidthResult {
+                Left = leftOut
+                Right = rightOut
+                Top = topOut
+                Bottom = bottomOut
+            }
+        }
+    }
+
+    // Returns the anchor position on the popup surface.
+    fn GetSurfaceAnchor(self) Gravity {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupLayoutGetSurfaceAnchor(self.Pointer())
+            return GravityFrom(raw)
+        }
+    }
+
+    // Set new anchor hints.
+    fn SetAnchorHints(self, anchorHints u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutSetAnchorHints(self.Pointer(), anchorHints)
+        }
+    }
+
+    // Offset the position of the anchor rectangle with the given delta.
+    fn SetOffset(self, dx i32, dy i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutSetOffset(self.Pointer(), dx, dy)
+        }
+    }
+
+    // Set the anchor on the anchor rectangle.
+    fn SetRectAnchor(self, anchor Gravity) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutSetRectAnchor(
+                self.Pointer(),
+                GravityValue(anchor)
+            )
+        }
+    }
+
+    // Sets the shadow width of the popup.
+    fn SetShadowWidth(self, left i32, right i32, top i32, bottom i32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutSetShadowWidth(
+                self.Pointer(),
+                left,
+                right,
+                top,
+                bottom
+            )
+        }
+    }
+
+    // Set the anchor on the popup surface.
+    fn SetSurfaceAnchor(self, anchor Gravity) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPopupLayoutSetSurfaceAnchor(
+                self.Pointer(),
+                GravityValue(anchor)
+            )
+        }
+    }
+}
+
+// Holds one reference to a native PopupLayout.
+struct PopupLayout implements IsPopupLayout {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleasePopupLayout(self.handle)
+        }
+    }
+}
+
+// Wraps a native PopupLayout, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PopupLayout instance.
+fn PopupLayoutFrom(pointer *void, full bool) PopupLayout {
+    if full return PopupLayout { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return PopupLayout {
+            handle = nativeTakePopupLayout(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native PopupLayout.
+//
+// SAFETY: the pointer must be a live PopupLayout instance.
+fn RetainPopupLayout(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakePopupLayout(pointer)
+    }
+}
+
+// Wraps a native PopupLayout that may be null.
+//
+// SAFETY: the pointer must be null or a live PopupLayout.
+fn PopupLayoutFromOptional(pointer *void, full bool) Option<PopupLayout> {
+    if isNull(pointer) return .None
+    .Some(PopupLayoutFrom(pointer, full))
+}
+
+// Wraps a borrowed native PopupLayout that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PopupLayout.
+fn PopupLayoutFromNullable(pointer *void) PopupLayout {
+    if isNull(pointer) return PopupLayout { handle = pointer }
+    PopupLayoutFrom(pointer, false)
+}
+
+// Returns the registered type of PopupLayout.
+fn PopupLayoutType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPopupLayout()
+    }
 }
 
 // An event related to the proximity of a tool to a device.
@@ -6113,6 +7896,14 @@ fn ProximityEventFromNullable(pointer *void) ProximityEvent {
     ProximityEventFrom(pointer, false)
 }
 
+// Returns the registered type of ProximityEvent.
+fn ProximityEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfProximityEvent()
+    }
+}
+
 // Specifies the direction for scroll events.
 enum ScrollDirection {
     // The Up value.
@@ -6149,6 +7940,24 @@ fn ScrollDirectionFrom(value i32) ScrollDirection {
 
 // An event related to a scrolling motion.
 contract IsScrollEvent extends IsEvent {
+
+    // Extracts the scroll deltas of a scroll event.
+    fn GetDeltas(self) ScrollEventGetDeltasResult {
+        var deltaXOut f64 = 0
+        var deltaYOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitScrollEventGetDeltas(
+                self.Pointer(),
+                addressOf(deltaXOut),
+                addressOf(deltaYOut)
+            )
+            return ScrollEventGetDeltasResult {
+                DeltaX = deltaXOut
+                DeltaY = deltaYOut
+            }
+        }
+    }
 
     // Extracts the direction of a scroll event.
     fn GetDirection(self) ScrollDirection {
@@ -6251,6 +8060,14 @@ fn ScrollEventFromOptional(pointer *void, full bool) Option<ScrollEvent> {
 fn ScrollEventFromNullable(pointer *void) ScrollEvent {
     if isNull(pointer) return ScrollEvent { handle = pointer }
     ScrollEventFrom(pointer, false)
+}
+
+// Returns the registered type of ScrollEvent.
+fn ScrollEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfScrollEvent()
+    }
 }
 
 // Used in scroll events, to announce the direction relative to physical motion.
@@ -6479,6 +8296,14 @@ fn SeatFromNullable(pointer *void) Seat {
     SeatFrom(pointer, false)
 }
 
+// Returns the registered type of Seat.
+fn SeatType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSeat()
+    }
+}
+
 // The None flag of SeatCapabilities.
 fn SeatCapabilitiesNone() u32 {
     0
@@ -6567,6 +8392,14 @@ fn SnapshotBaseFromOptional(pointer *void, full bool) Option<SnapshotBase> {
 fn SnapshotBaseFromNullable(pointer *void) SnapshotBase {
     if isNull(pointer) return SnapshotBase { handle = pointer }
     SnapshotBaseFrom(pointer, false)
+}
+
+// Returns the registered type of SnapshotBase.
+fn SnapshotBaseType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSnapshotBase()
+    }
 }
 
 // This enumeration describes how the red, green and blue components of physical
@@ -6664,6 +8497,32 @@ contract IsSurface extends gobject.IsObject {
                 device.Pointer()
             )
             return CursorFromOptional(raw, false)
+        }
+    }
+
+    // Obtains the current device position and modifier state.
+    fn GetDevicePosition(
+        self,
+        device IsDevice
+    ) Option<SurfaceGetDevicePositionResult> {
+        var xOut f64 = 0
+        var yOut f64 = 0
+        var maskOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitSurfaceGetDevicePosition(
+                self.Pointer(),
+                device.Pointer(),
+                addressOf(xOut),
+                addressOf(yOut),
+                addressOf(maskOut)
+            )
+            if raw == 0 return .None
+            return .Some(SurfaceGetDevicePositionResult {
+                X = xOut
+                Y = yOut
+                Mask = maskOut
+            })
         }
     }
 
@@ -6937,6 +8796,14 @@ fn SurfaceFromNullable(pointer *void) Surface {
     SurfaceFrom(pointer, false)
 }
 
+// Returns the registered type of Surface.
+fn SurfaceType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSurface()
+    }
+}
+
 // Determines a surface edge or corner.
 enum SurfaceEdge {
     // The NorthWest value.
@@ -6989,6 +8856,15 @@ fn surfaceEdgeFrom2(value i32) SurfaceEdge {
 
 // Refers to pixel data in various forms.
 contract IsTexture extends gobject.IsObject, gio.IsIcon, IsPaintable {
+
+    // Returns the color state associated with the texture.
+    fn GetColorState(self) ColorState {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureGetColorState(self.Pointer())
+            return ColorStateFrom(raw, false)
+        }
+    }
 
     // Returns the height of the @texture, in pixels.
     fn GetHeight(self) i32 {
@@ -7079,6 +8955,137 @@ fn TextureFromOptional(pointer *void, full bool) Option<Texture> {
 fn TextureFromNullable(pointer *void) Texture {
     if isNull(pointer) return Texture { handle = pointer }
     TextureFrom(pointer, false)
+}
+
+// Returns the registered type of Texture.
+fn TextureType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTexture()
+    }
+}
+
+// Used to download the contents of a [class@Sit.Texture].
+contract IsTextureDownloader {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Gets the color state that the data will be downloaded in.
+    fn GetColorState(self) ColorState {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureDownloaderGetColorState(self.Pointer())
+            return ColorStateFrom(raw, true)
+        }
+    }
+
+    // Gets the texture that the downloader will download.
+    fn GetTexture(self) Texture {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextureDownloaderGetTexture(self.Pointer())
+            return TextureFrom(raw, false)
+        }
+    }
+
+    // Sets the color state the downloader will convert the data to.
+    fn SetColorState(self, colorState IsColorState) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTextureDownloaderSetColorState(
+                self.Pointer(),
+                colorState.Pointer()
+            )
+        }
+    }
+
+    // Changes the texture the downloader will download.
+    fn SetTexture(self, texture IsTexture) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTextureDownloaderSetTexture(
+                self.Pointer(),
+                texture.Pointer()
+            )
+        }
+    }
+}
+
+// Holds one reference to a native TextureDownloader.
+struct TextureDownloader implements IsTextureDownloader {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTextureDownloader(self.handle)
+        }
+    }
+}
+
+// Wraps a native TextureDownloader, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TextureDownloader instance.
+fn TextureDownloaderFrom(pointer *void, full bool) TextureDownloader {
+    if full return TextureDownloader { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TextureDownloader {
+            handle = nativeTakeTextureDownloader(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TextureDownloader.
+//
+// SAFETY: the pointer must be a live TextureDownloader instance.
+fn RetainTextureDownloader(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTextureDownloader(pointer)
+    }
+}
+
+// Wraps a native TextureDownloader that may be null.
+//
+// SAFETY: the pointer must be null or a live TextureDownloader.
+fn TextureDownloaderFromOptional(
+    pointer *void,
+    full bool
+) Option<TextureDownloader> {
+    if isNull(pointer) return .None
+    .Some(TextureDownloaderFrom(pointer, full))
+}
+
+// Wraps a borrowed native TextureDownloader that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TextureDownloader.
+fn TextureDownloaderFromNullable(pointer *void) TextureDownloader {
+    if isNull(pointer) return TextureDownloader { handle = pointer }
+    TextureDownloaderFrom(pointer, false)
+}
+
+// Returns the registered type of TextureDownloader.
+fn TextureDownloaderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTextureDownloader()
+    }
 }
 
 // Possible errors that can be returned by `SitTexture` constructors.
@@ -7253,6 +9260,14 @@ contract IsToplevel extends gobject.IsObject {
         }
     }
 
+    // Present @toplevel after having processed the `SitToplevelLayout` rules.
+    fn Present(self, layout IsToplevelLayout) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitToplevelPresent(self.Pointer(), layout.Pointer())
+        }
+    }
+
     // Restore default system keyboard shortcuts which were previously
     // inhibited.
     fn RestoreSystemShortcuts(self) void {
@@ -7410,6 +9425,14 @@ fn ToplevelFromNullable(pointer *void) Toplevel {
     ToplevelFrom(pointer, false)
 }
 
+// Returns the registered type of Toplevel.
+fn ToplevelType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfToplevel()
+    }
+}
+
 // The EdgeConstraints flag of ToplevelCapabilities.
 fn ToplevelCapabilitiesEdgeConstraints() u32 {
     1
@@ -7448,6 +9471,201 @@ fn ToplevelCapabilitiesMinimize() u32 {
 // The Lower flag of ToplevelCapabilities.
 fn ToplevelCapabilitiesLower() u32 {
     128
+}
+
+// Contains information that is necessary to present a sovereign window on
+// screen.
+contract IsToplevelLayout {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Check whether @layout and @other has identical layout properties.
+    fn Equal(self, other IsToplevelLayout) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitToplevelLayoutEqual(
+                self.Pointer(),
+                other.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // If the layout specifies whether to the toplevel should go fullscreen, the
+    // value pointed to by @fullscreen is set to true if it should go
+    // fullscreen, or false, if it should go unfullscreen.
+    fn GetFullscreen(self) Option<bool> {
+        var fullscreenOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitToplevelLayoutGetFullscreen(
+                self.Pointer(),
+                addressOf(fullscreenOut)
+            )
+            if raw == 0 return .None
+            return .Some(fullscreenOut != 0)
+        }
+    }
+
+    // Returns the monitor that the layout is fullscreening the surface on.
+    fn GetFullscreenMonitor(self) Option<Monitor> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitToplevelLayoutGetFullscreenMonitor(
+                self.Pointer()
+            )
+            return MonitorFromOptional(raw, false)
+        }
+    }
+
+    // If the layout specifies whether to the toplevel should go maximized, the
+    // value pointed to by @maximized is set to true if it should go maximized,
+    // or false, if it should go unmaximized.
+    fn GetMaximized(self) Option<bool> {
+        var maximizedOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitToplevelLayoutGetMaximized(
+                self.Pointer(),
+                addressOf(maximizedOut)
+            )
+            if raw == 0 return .None
+            return .Some(maximizedOut != 0)
+        }
+    }
+
+    // Returns whether the layout should allow the user to resize the surface.
+    fn GetResizable(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitToplevelLayoutGetResizable(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Sets whether the layout should cause the surface to be fullscreen when
+    // presented.
+    fn SetFullscreen(self, fullscreen bool, monitor IsMonitor) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitToplevelLayoutSetFullscreen(
+                self.Pointer(),
+                glib.FromBool(fullscreen),
+                monitor.Pointer()
+            )
+        }
+    }
+
+    // Sets whether the layout should cause the surface to be fullscreen when
+    // presented.
+    fn UnsetFullscreen(self, fullscreen bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitToplevelLayoutSetFullscreen(
+                self.Pointer(),
+                glib.FromBool(fullscreen),
+                null<*void>()
+            )
+        }
+    }
+
+    // Sets whether the layout should cause the surface to be maximized when
+    // presented.
+    fn SetMaximized(self, maximized bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitToplevelLayoutSetMaximized(
+                self.Pointer(),
+                glib.FromBool(maximized)
+            )
+        }
+    }
+
+    // Sets whether the layout should allow the user to resize the surface after
+    // it has been presented.
+    fn SetResizable(self, resizable bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitToplevelLayoutSetResizable(
+                self.Pointer(),
+                glib.FromBool(resizable)
+            )
+        }
+    }
+}
+
+// Holds one reference to a native ToplevelLayout.
+struct ToplevelLayout implements IsToplevelLayout {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseToplevelLayout(self.handle)
+        }
+    }
+}
+
+// Wraps a native ToplevelLayout, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ToplevelLayout instance.
+fn ToplevelLayoutFrom(pointer *void, full bool) ToplevelLayout {
+    if full return ToplevelLayout { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ToplevelLayout {
+            handle = nativeTakeToplevelLayout(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ToplevelLayout.
+//
+// SAFETY: the pointer must be a live ToplevelLayout instance.
+fn RetainToplevelLayout(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeToplevelLayout(pointer)
+    }
+}
+
+// Wraps a native ToplevelLayout that may be null.
+//
+// SAFETY: the pointer must be null or a live ToplevelLayout.
+fn ToplevelLayoutFromOptional(pointer *void, full bool) Option<ToplevelLayout> {
+    if isNull(pointer) return .None
+    .Some(ToplevelLayoutFrom(pointer, full))
+}
+
+// Wraps a borrowed native ToplevelLayout that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ToplevelLayout.
+fn ToplevelLayoutFromNullable(pointer *void) ToplevelLayout {
+    if isNull(pointer) return ToplevelLayout { handle = pointer }
+    ToplevelLayoutFrom(pointer, false)
+}
+
+// Returns the registered type of ToplevelLayout.
+fn ToplevelLayoutType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfToplevelLayout()
+    }
 }
 
 // The Minimized flag of ToplevelState.
@@ -7614,8 +9832,34 @@ fn TouchEventFromNullable(pointer *void) TouchEvent {
     TouchEventFrom(pointer, false)
 }
 
+// Returns the registered type of TouchEvent.
+fn TouchEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTouchEvent()
+    }
+}
+
 // An event related to a gesture on a touchpad device.
 contract IsTouchpadEvent extends IsEvent {
+
+    // Extracts delta information from a touchpad event.
+    fn GetDeltas(self) TouchpadEventGetDeltasResult {
+        var dxOut f64 = 0
+        var dyOut f64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTouchpadEventGetDeltas(
+                self.Pointer(),
+                addressOf(dxOut),
+                addressOf(dyOut)
+            )
+            return TouchpadEventGetDeltasResult {
+                Dx = dxOut
+                Dy = dyOut
+            }
+        }
+    }
 
     // Extracts the touchpad gesture phase from a touchpad event.
     fn GetGesturePhase(self) TouchpadGesturePhase {
@@ -7720,6 +9964,14 @@ fn TouchpadEventFromNullable(pointer *void) TouchpadEvent {
     TouchpadEventFrom(pointer, false)
 }
 
+// Returns the registered type of TouchpadEvent.
+fn TouchpadEventType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTouchpadEvent()
+    }
+}
+
 // Specifies the current state of a touchpad gesture.
 enum TouchpadGesturePhase {
     // The Begin value.
@@ -7778,6 +10030,88 @@ fn NewCicpParams() CicpParams {
     unsafe {
         const raw = nativeSitCicpParamsNew()
         return CicpParamsFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the oklab color space.
+fn ColorStateGetOklab() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetOklab()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the oklch color space.
+fn ColorStateGetOklch() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetOklch()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the linear rec2100 color space.
+fn ColorStateGetRec2100Linear() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetRec2100Linear()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the rec2100-pq color space.
+fn ColorStateGetRec2100Pq() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetRec2100Pq()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the sRGB color space.
+fn ColorStateGetSrgb() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetSrgb()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Returns the color state object representing the linearized sRGB color space.
+fn ColorStateGetSrgbLinear() ColorState {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitColorStateGetSrgbLinear()
+        return ColorStateFrom(raw, true)
+    }
+}
+
+// Creates a new `SitContentFormats` for a given `GType`.
+fn NewContentFormatsForGtype(typeValue usize) ContentFormats {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitContentFormatsNewForGtype(typeValue)
+        return ContentFormatsFrom(raw, true)
+    }
+}
+
+// Parses the given @string into `SitContentFormats` and returns the formats.
+fn ContentFormatsParse(string String) Option<ContentFormats> {
+    const stringText = glib.NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitContentFormatsParse(stringText.Pointer())
+        return ContentFormatsFromOptional(raw, true)
+    }
+}
+
+// Create a new `SitContentFormatsBuilder` object.
+fn NewContentFormatsBuilder() ContentFormatsBuilder {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitContentFormatsBuilderNew()
+        return ContentFormatsBuilderFrom(raw, true)
     }
 }
 
@@ -7981,6 +10315,15 @@ fn NewTextureFromResource(resourcePath String) Texture {
     }
 }
 
+// Create a toplevel layout description.
+fn NewToplevelLayout() ToplevelLayout {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitToplevelLayoutNew()
+        return ToplevelLayoutFrom(raw, true)
+    }
+}
+
 // Finishes a content serialization operation.
 fn ContentSerializeFinish(
     resultValue gio.IsAsyncResult
@@ -8006,6 +10349,24 @@ fn InternMimeType(string String) String {
     unsafe {
         const raw = nativeSitInternMimeType(stringText.Pointer())
         return glib.TextFromPointer(raw)
+    }
+}
+
+// Obtains the upper- and lower-case versions of the keyval @symbol.
+fn KeyvalConvertCase(symbol u32) KeyvalConvertCaseResult {
+    var lowerOut u32 = 0
+    var upperOut u32 = 0
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        nativeSitKeyvalConvertCase(
+            symbol,
+            addressOf(lowerOut),
+            addressOf(upperOut)
+        )
+        return KeyvalConvertCaseResult {
+            Lower = lowerOut
+            Upper = upperOut
+        }
     }
 }
 
@@ -8107,6 +10468,162 @@ fn WaylandSurfaceSetBackgroundEffectCornerRadius(
     }
 }
 
+// Holds the values returned by sit_device_get_surface_at_position.
+struct DeviceGetSurfaceAtPositionResult {
+    // Holds the win_x value.
+    WinX f64
+    // Holds the win_y value.
+    WinY f64
+    // Holds the returned value.
+    Returned Option<Surface>
+}
+
+// Holds the values returned by sit_display_translate_key.
+struct DisplayTranslateKeyResult {
+    // Holds the keyval value.
+    Keyval u32
+    // Holds the effective_group value.
+    EffectiveGroup i32
+    // Holds the level value.
+    Level i32
+    // Holds the consumed value.
+    Consumed u32
+}
+
+// Holds the values returned by sit_dmabuf_formats_get_format.
+struct DmabufFormatsGetFormatResult {
+    // Holds the fourcc value.
+    Fourcc u32
+    // Holds the modifier value.
+    Modifier u64
+}
+
+// Holds the values returned by sit_events_get_center.
+struct EventGetCenterResult {
+    // Holds the x value.
+    X f64
+    // Holds the y value.
+    Y f64
+}
+
+// Holds the values returned by sit_event_get_position.
+struct EventGetPositionResult {
+    // Holds the x value.
+    X f64
+    // Holds the y value.
+    Y f64
+}
+
+// Holds the values returned by sit_frame_clock_get_refresh_info.
+struct FrameClockGetRefreshInfoResult {
+    // Holds the refresh_interval_return value.
+    RefreshIntervalReturn i64
+    // Holds the presentation_time_return value.
+    PresentationTimeReturn i64
+}
+
+// Holds the values returned by sit_gl_context_get_required_version.
+struct GLContextGetRequiredVersionResult {
+    // Holds the major value.
+    Major i32
+    // Holds the minor value.
+    Minor i32
+}
+
+// Holds the values returned by sit_gl_context_get_version.
+struct GLContextGetVersionResult {
+    // Holds the major value.
+    Major i32
+    // Holds the minor value.
+    Minor i32
+}
+
+// Holds the values returned by sit_key_event_get_match.
+struct KeyEventGetMatchResult {
+    // Holds the keyval value.
+    Keyval u32
+    // Holds the modifiers value.
+    Modifiers u32
+}
+
+// Holds the values returned by sit_pad_event_get_axis_value.
+struct PadEventGetAxisValueResult {
+    // Holds the index value.
+    Index u32
+    // Holds the value value.
+    Value f64
+}
+
+// Holds the values returned by sit_pad_event_get_group_mode.
+struct PadEventGetGroupModeResult {
+    // Holds the group value.
+    Group u32
+    // Holds the mode value.
+    Mode u32
+}
+
+// Holds the values returned by sit_paintable_compute_concrete_size.
+struct PaintableComputeConcreteSizeResult {
+    // Holds the concrete_width value.
+    ConcreteWidth f64
+    // Holds the concrete_height value.
+    ConcreteHeight f64
+}
+
+// Holds the values returned by sit_popup_layout_get_offset.
+struct PopupLayoutGetOffsetResult {
+    // Holds the dx value.
+    Dx i32
+    // Holds the dy value.
+    Dy i32
+}
+
+// Holds the values returned by sit_popup_layout_get_shadow_width.
+struct PopupLayoutGetShadowWidthResult {
+    // Holds the left value.
+    Left i32
+    // Holds the right value.
+    Right i32
+    // Holds the top value.
+    Top i32
+    // Holds the bottom value.
+    Bottom i32
+}
+
+// Holds the values returned by sit_scroll_event_get_deltas.
+struct ScrollEventGetDeltasResult {
+    // Holds the delta_x value.
+    DeltaX f64
+    // Holds the delta_y value.
+    DeltaY f64
+}
+
+// Holds the values returned by sit_surface_get_device_position.
+struct SurfaceGetDevicePositionResult {
+    // Holds the x value.
+    X f64
+    // Holds the y value.
+    Y f64
+    // Holds the mask value.
+    Mask u32
+}
+
+// Holds the values returned by sit_touchpad_event_get_deltas.
+struct TouchpadEventGetDeltasResult {
+    // Holds the dx value.
+    Dx f64
+    // Holds the dy value.
+    Dy f64
+}
+
+// Holds the values returned by sit_keyval_convert_case.
+struct KeyvalConvertCaseResult {
+    // Holds the lower value.
+    Lower u32
+    // Holds the upper value.
+    Upper u32
+}
+
 extern c fn nativeSitAppLaunchContextGetDisplay(
     p0 *void
 ) *void as sit_app_launch_context_get_display
@@ -8131,6 +10648,9 @@ extern c fn nativeSitAppLaunchContextSetTimestamp(
     p1 u32
 ) void as sit_app_launch_context_set_timestamp
 
+extern c fn nativeTypeOfAppLaunchContext(
+) usize as sit_app_launch_context_get_type
+
 extern c fn nativeSitButtonEventGetButton(
     p0 *void
 ) u32 as sit_button_event_get_button
@@ -8138,6 +10658,15 @@ extern c fn nativeSitButtonEventGetButton(
 extern c fn nativeTakeButtonEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseButtonEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfButtonEvent() usize as sit_button_event_get_type
+
+extern c fn nativeTypeOfCairoContext() usize as sit_cairo_context_get_type
+
+extern c fn nativeSitCicpParamsBuildColorState(
+    p0 *void,
+    error **void
+) *void as sit_cicp_params_build_color_state
 
 extern c fn nativeSitCicpParamsGetColorPrimaries(
     p0 *void
@@ -8175,6 +10704,8 @@ extern c fn nativeSitCicpParamsSetTransferFunction(
     p1 u32
 ) void as sit_cicp_params_set_transfer_function
 
+extern c fn nativeTypeOfCicpParams() usize as sit_cicp_params_get_type
+
 extern c fn nativeSitClipboardGetContent(
     p0 *void
 ) *void as sit_clipboard_get_content
@@ -8183,7 +10714,20 @@ extern c fn nativeSitClipboardGetDisplay(
     p0 *void
 ) *void as sit_clipboard_get_display
 
+extern c fn nativeSitClipboardGetFormats(
+    p0 *void
+) *void as sit_clipboard_get_formats
+
 extern c fn nativeSitClipboardIsLocal(p0 *void) i32 as sit_clipboard_is_local
+
+extern c fn nativeSitClipboardReadAsync(
+    p0 *void,
+    p1 **u8,
+    p2 i32,
+    p3 *void,
+    p4 extern c fn(*void, *void, *void) void,
+    p5 *void
+) void as sit_clipboard_read_async
 
 extern c fn nativeSitClipboardReadTextAsync(
     p0 *void,
@@ -8239,6 +10783,28 @@ extern c fn nativeSitClipboardStoreFinish(
     error **void
 ) i32 as sit_clipboard_store_finish
 
+extern c fn nativeTypeOfClipboard() usize as sit_clipboard_get_type
+
+extern c fn nativeSitColorStateCreateCicpParams(
+    p0 *void
+) *void as sit_color_state_create_cicp_params
+
+extern c fn nativeSitColorStateEqual(
+    p0 *void,
+    p1 *void
+) i32 as sit_color_state_equal
+
+extern c fn nativeSitColorStateEquivalent(
+    p0 *void,
+    p1 *void
+) i32 as sit_color_state_equivalent
+
+extern c fn nativeTakeColorState(p0 *void) *void as sit_color_state_ref
+
+extern c fn nativeReleaseColorState(p0 *void) void as sit_color_state_unref
+
+extern c fn nativeTypeOfColorState() usize as sit_color_state_get_type
+
 extern c fn nativeSitContentDeserializerGetCancellable(
     p0 *void
 ) *void as sit_content_deserializer_get_cancellable
@@ -8259,15 +10825,120 @@ extern c fn nativeSitContentDeserializerReturnSuccess(
     p0 *void
 ) void as sit_content_deserializer_return_success
 
+extern c fn nativeTypeOfContentDeserializer(
+) usize as sit_content_deserializer_get_type
+
+extern c fn nativeSitContentFormatsContainGtype(
+    p0 *void,
+    p1 usize
+) i32 as sit_content_formats_contain_gtype
+
+extern c fn nativeSitContentFormatsContainMimeType(
+    p0 *void,
+    p1 *const u8
+) i32 as sit_content_formats_contain_mime_type
+
+extern c fn nativeSitContentFormatsIsEmpty(
+    p0 *void
+) i32 as sit_content_formats_is_empty
+
+extern c fn nativeSitContentFormatsMatch(
+    p0 *void,
+    p1 *void
+) i32 as sit_content_formats_match
+
+extern c fn nativeSitContentFormatsMatchGtype(
+    p0 *void,
+    p1 *void
+) usize as sit_content_formats_match_gtype
+
+extern c fn nativeSitContentFormatsMatchMimeType(
+    p0 *void,
+    p1 *void
+) *const u8 as sit_content_formats_match_mime_type
+
+extern c fn nativeSitContentFormatsToString(
+    p0 *void
+) *u8 as sit_content_formats_to_string
+
+extern c fn nativeSitContentFormatsUnion(
+    p0 *void,
+    p1 *void
+) *void as sit_content_formats_union
+
+extern c fn nativeSitContentFormatsUnionDeserializeGtypes(
+    p0 *void
+) *void as sit_content_formats_union_deserialize_gtypes
+
+extern c fn nativeSitContentFormatsUnionDeserializeMimeTypes(
+    p0 *void
+) *void as sit_content_formats_union_deserialize_mime_types
+
+extern c fn nativeSitContentFormatsUnionSerializeGtypes(
+    p0 *void
+) *void as sit_content_formats_union_serialize_gtypes
+
+extern c fn nativeSitContentFormatsUnionSerializeMimeTypes(
+    p0 *void
+) *void as sit_content_formats_union_serialize_mime_types
+
+extern c fn nativeTakeContentFormats(p0 *void) *void as sit_content_formats_ref
+
+extern c fn nativeReleaseContentFormats(
+    p0 *void
+) void as sit_content_formats_unref
+
+extern c fn nativeTypeOfContentFormats() usize as sit_content_formats_get_type
+
+extern c fn nativeSitContentFormatsBuilderAddFormats(
+    p0 *void,
+    p1 *void
+) void as sit_content_formats_builder_add_formats
+
+extern c fn nativeSitContentFormatsBuilderAddGtype(
+    p0 *void,
+    p1 usize
+) void as sit_content_formats_builder_add_gtype
+
+extern c fn nativeSitContentFormatsBuilderAddMimeType(
+    p0 *void,
+    p1 *const u8
+) void as sit_content_formats_builder_add_mime_type
+
+extern c fn nativeSitContentFormatsBuilderToFormats(
+    p0 *void
+) *void as sit_content_formats_builder_to_formats
+
+extern c fn nativeTakeContentFormatsBuilder(
+    p0 *void
+) *void as sit_content_formats_builder_ref
+
+extern c fn nativeReleaseContentFormatsBuilder(
+    p0 *void
+) void as sit_content_formats_builder_unref
+
+extern c fn nativeTypeOfContentFormatsBuilder(
+) usize as sit_content_formats_builder_get_type
+
 extern c fn nativeSitContentProviderContentChanged(
     p0 *void
 ) void as sit_content_provider_content_changed
+
+extern c fn nativeSitContentProviderRefFormats(
+    p0 *void
+) *void as sit_content_provider_ref_formats
+
+extern c fn nativeSitContentProviderRefStorableFormats(
+    p0 *void
+) *void as sit_content_provider_ref_storable_formats
 
 extern c fn nativeSitContentProviderWriteMimeTypeFinish(
     p0 *void,
     p1 *void,
     error **void
 ) i32 as sit_content_provider_write_mime_type_finish
+
+extern c fn nativeTypeOfContentProvider() usize as sit_content_provider_get_type
 
 extern c fn nativeSitContentSerializerGetCancellable(
     p0 *void
@@ -8289,6 +10960,9 @@ extern c fn nativeSitContentSerializerReturnSuccess(
     p0 *void
 ) void as sit_content_serializer_return_success
 
+extern c fn nativeTypeOfContentSerializer(
+) usize as sit_content_serializer_get_type
+
 extern c fn nativeSitCrossingEventGetDetail(
     p0 *void
 ) i32 as sit_crossing_event_get_detail
@@ -8305,6 +10979,8 @@ extern c fn nativeTakeCrossingEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseCrossingEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfCrossingEvent() usize as sit_crossing_event_get_type
+
 extern c fn nativeSitCursorGetFallback(
     p0 *void
 ) *void as sit_cursor_get_fallback
@@ -8317,15 +10993,21 @@ extern c fn nativeSitCursorGetName(p0 *void) *const u8 as sit_cursor_get_name
 
 extern c fn nativeSitCursorGetTexture(p0 *void) *void as sit_cursor_get_texture
 
+extern c fn nativeTypeOfCursor() usize as sit_cursor_get_type
+
 extern c fn nativeSitDndEventGetDrop(p0 *void) *void as sit_dnd_event_get_drop
 
 extern c fn nativeTakeDNDEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseDNDEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfDNDEvent() usize as sit_dnd_event_get_type
+
 extern c fn nativeTakeDeleteEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseDeleteEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfDeleteEvent() usize as sit_delete_event_get_type
 
 extern c fn nativeSitDeviceGetActiveLayoutIndex(
     p0 *void
@@ -8371,6 +11053,12 @@ extern c fn nativeSitDeviceGetSeat(p0 *void) *void as sit_device_get_seat
 
 extern c fn nativeSitDeviceGetSource(p0 *void) i32 as sit_device_get_source
 
+extern c fn nativeSitDeviceGetSurfaceAtPosition(
+    p0 *void,
+    p1 *f64,
+    p2 *f64
+) *void as sit_device_get_surface_at_position
+
 extern c fn nativeSitDeviceGetTimestamp(
     p0 *void
 ) u32 as sit_device_get_timestamp
@@ -8382,6 +11070,8 @@ extern c fn nativeSitDeviceGetVendorId(
 extern c fn nativeSitDeviceHasBidiLayouts(
     p0 *void
 ) i32 as sit_device_has_bidi_layouts
+
+extern c fn nativeTypeOfDevice() usize as sit_device_get_type
 
 extern c fn nativeSitDevicePadGetFeatureGroup(
     p0 *void,
@@ -8403,6 +11093,8 @@ extern c fn nativeSitDevicePadGetNGroups(
     p0 *void
 ) i32 as sit_device_pad_get_n_groups
 
+extern c fn nativeTypeOfDevicePad() usize as sit_device_pad_get_type
+
 extern c fn nativeSitDeviceToolGetAxes(p0 *void) u32 as sit_device_tool_get_axes
 
 extern c fn nativeSitDeviceToolGetHardwareId(
@@ -8416,6 +11108,8 @@ extern c fn nativeSitDeviceToolGetSerial(
 extern c fn nativeSitDeviceToolGetToolType(
     p0 *void
 ) i32 as sit_device_tool_get_tool_type
+
+extern c fn nativeTypeOfDeviceTool() usize as sit_device_tool_get_type
 
 extern c fn nativeSitDisplayBeep(p0 *void) void as sit_display_beep
 
@@ -8444,6 +11138,10 @@ extern c fn nativeSitDisplayGetClipboard(
 extern c fn nativeSitDisplayGetDefaultSeat(
     p0 *void
 ) *void as sit_display_get_default_seat
+
+extern c fn nativeSitDisplayGetDmabufFormats(
+    p0 *void
+) *void as sit_display_get_dmabuf_formats
 
 extern c fn nativeSitDisplayGetMonitorAtSurface(
     p0 *void,
@@ -8479,6 +11177,19 @@ extern c fn nativeSitDisplaySupportsShadowWidth(
 
 extern c fn nativeSitDisplaySync(p0 *void) void as sit_display_sync
 
+extern c fn nativeSitDisplayTranslateKey(
+    p0 *void,
+    p1 u32,
+    p2 u32,
+    p3 i32,
+    p4 *u32,
+    p5 *i32,
+    p6 *i32,
+    p7 *u32
+) i32 as sit_display_translate_key
+
+extern c fn nativeTypeOfDisplay() usize as sit_display_get_type
+
 extern c fn nativeSitDisplayManagerGetDefaultDisplay(
     p0 *void
 ) *void as sit_display_manager_get_default_display
@@ -8492,6 +11203,44 @@ extern c fn nativeSitDisplayManagerSetDefaultDisplay(
     p0 *void,
     p1 *void
 ) void as sit_display_manager_set_default_display
+
+extern c fn nativeTypeOfDisplayManager() usize as sit_display_manager_get_type
+
+extern c fn nativeSitDmabufFormatsContains(
+    p0 *void,
+    p1 u32,
+    p2 u64
+) i32 as sit_dmabuf_formats_contains
+
+extern c fn nativeSitDmabufFormatsEqual(
+    p0 *void,
+    p1 *void
+) i32 as sit_dmabuf_formats_equal
+
+extern c fn nativeSitDmabufFormatsGetFormat(
+    p0 *void,
+    p1 usize,
+    p2 *u32,
+    p3 *u64
+) void as sit_dmabuf_formats_get_format
+
+extern c fn nativeSitDmabufFormatsGetNFormats(
+    p0 *void
+) usize as sit_dmabuf_formats_get_n_formats
+
+extern c fn nativeTakeDmabufFormats(p0 *void) *void as sit_dmabuf_formats_ref
+
+extern c fn nativeReleaseDmabufFormats(
+    p0 *void
+) void as sit_dmabuf_formats_unref
+
+extern c fn nativeTypeOfDmabufFormats() usize as sit_dmabuf_formats_get_type
+
+extern c fn nativeTypeOfDmabufTexture() usize as sit_dmabuf_texture_get_type
+
+extern c fn nativeSitDmabufTextureBuilderGetColorState(
+    p0 *void
+) *void as sit_dmabuf_texture_builder_get_color_state
 
 extern c fn nativeSitDmabufTextureBuilderGetDisplay(
     p0 *void
@@ -8539,6 +11288,11 @@ extern c fn nativeSitDmabufTextureBuilderGetUpdateTexture(
 extern c fn nativeSitDmabufTextureBuilderGetWidth(
     p0 *void
 ) u32 as sit_dmabuf_texture_builder_get_width
+
+extern c fn nativeSitDmabufTextureBuilderSetColorState(
+    p0 *void,
+    p1 *void
+) void as sit_dmabuf_texture_builder_set_color_state
 
 extern c fn nativeSitDmabufTextureBuilderSetDisplay(
     p0 *void,
@@ -8598,6 +11352,9 @@ extern c fn nativeSitDmabufTextureBuilderSetWidth(
     p1 u32
 ) void as sit_dmabuf_texture_builder_set_width
 
+extern c fn nativeTypeOfDmabufTextureBuilder(
+) usize as sit_dmabuf_texture_builder_get_type
+
 extern c fn nativeSitDragOperationDropDone(
     p0 *void,
     p1 i32
@@ -8623,6 +11380,10 @@ extern c fn nativeSitDragOperationGetDragSurface(
     p0 *void
 ) *void as sit_drag_operation_get_drag_surface
 
+extern c fn nativeSitDragOperationGetFormats(
+    p0 *void
+) *void as sit_drag_operation_get_formats
+
 extern c fn nativeSitDragOperationGetSelectedAction(
     p0 *void
 ) u32 as sit_drag_operation_get_selected_action
@@ -8637,11 +11398,15 @@ extern c fn nativeSitDragOperationSetHotspot(
     p2 i32
 ) void as sit_drag_operation_set_hotspot
 
+extern c fn nativeTypeOfDragOperation() usize as sit_drag_operation_get_type
+
 extern c fn nativeSitDragSurfacePresent(
     p0 *void,
     p1 i32,
     p2 i32
 ) i32 as sit_drag_surface_present
+
+extern c fn nativeTypeOfDragSurface() usize as sit_drag_surface_get_type
 
 extern c fn nativeSitDrawContextGetDisplay(
     p0 *void
@@ -8650,6 +11415,8 @@ extern c fn nativeSitDrawContextGetDisplay(
 extern c fn nativeSitDrawContextGetSurface(
     p0 *void
 ) *void as sit_draw_context_get_surface
+
+extern c fn nativeTypeOfDrawContext() usize as sit_draw_context_get_type
 
 extern c fn nativeSitDropOperationFinish(
     p0 *void,
@@ -8672,9 +11439,22 @@ extern c fn nativeSitDropOperationGetDrag(
     p0 *void
 ) *void as sit_drop_operation_get_drag
 
+extern c fn nativeSitDropOperationGetFormats(
+    p0 *void
+) *void as sit_drop_operation_get_formats
+
 extern c fn nativeSitDropOperationGetSurface(
     p0 *void
 ) *void as sit_drop_operation_get_surface
+
+extern c fn nativeSitDropOperationReadAsync(
+    p0 *void,
+    p1 **u8,
+    p2 i32,
+    p3 *void,
+    p4 extern c fn(*void, *void, *void) void,
+    p5 *void
+) void as sit_drop_operation_read_async
 
 extern c fn nativeSitDropOperationReadValueAsync(
     p0 *void,
@@ -8690,6 +11470,33 @@ extern c fn nativeSitDropOperationStatus(
     p1 u32,
     p2 u32
 ) void as sit_drop_operation_status
+
+extern c fn nativeTypeOfDropOperation() usize as sit_drop_operation_get_type
+
+extern c fn nativeSitEventsGetAngle(
+    p0 *void,
+    p1 *void,
+    p2 *f64
+) i32 as sit_events_get_angle
+
+extern c fn nativeSitEventsGetCenter(
+    p0 *void,
+    p1 *void,
+    p2 *f64,
+    p3 *f64
+) i32 as sit_events_get_center
+
+extern c fn nativeSitEventsGetDistance(
+    p0 *void,
+    p1 *void,
+    p2 *f64
+) i32 as sit_events_get_distance
+
+extern c fn nativeSitEventGetAxis(
+    p0 *void,
+    p1 i32,
+    p2 *f64
+) i32 as sit_event_get_axis
 
 extern c fn nativeSitEventGetDevice(p0 *void) *void as sit_event_get_device
 
@@ -8709,6 +11516,12 @@ extern c fn nativeSitEventGetPointerEmulated(
     p0 *void
 ) i32 as sit_event_get_pointer_emulated
 
+extern c fn nativeSitEventGetPosition(
+    p0 *void,
+    p1 *f64,
+    p2 *f64
+) i32 as sit_event_get_position
+
 extern c fn nativeSitEventGetSeat(p0 *void) *void as sit_event_get_seat
 
 extern c fn nativeSitEventGetSurface(p0 *void) *void as sit_event_get_surface
@@ -8727,11 +11540,15 @@ extern c fn nativeTakeEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfEvent() usize as sit_event_get_type
+
 extern c fn nativeSitFocusEventGetIn(p0 *void) i32 as sit_focus_event_get_in
 
 extern c fn nativeTakeFocusEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseFocusEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfFocusEvent() usize as sit_focus_event_get_type
 
 extern c fn nativeSitFrameClockBeginUpdating(
     p0 *void
@@ -8740,6 +11557,10 @@ extern c fn nativeSitFrameClockBeginUpdating(
 extern c fn nativeSitFrameClockEndUpdating(
     p0 *void
 ) void as sit_frame_clock_end_updating
+
+extern c fn nativeSitFrameClockGetCurrentTimings(
+    p0 *void
+) *void as sit_frame_clock_get_current_timings
 
 extern c fn nativeSitFrameClockGetFps(p0 *void) f64 as sit_frame_clock_get_fps
 
@@ -8751,10 +11572,54 @@ extern c fn nativeSitFrameClockGetHistoryStart(
     p0 *void
 ) i64 as sit_frame_clock_get_history_start
 
+extern c fn nativeSitFrameClockGetRefreshInfo(
+    p0 *void,
+    p1 i64,
+    p2 *i64,
+    p3 *i64
+) void as sit_frame_clock_get_refresh_info
+
+extern c fn nativeSitFrameClockGetTimings(
+    p0 *void,
+    p1 i64
+) *void as sit_frame_clock_get_timings
+
 extern c fn nativeSitFrameClockRequestPhase(
     p0 *void,
     p1 u32
 ) void as sit_frame_clock_request_phase
+
+extern c fn nativeTypeOfFrameClock() usize as sit_frame_clock_get_type
+
+extern c fn nativeSitFrameTimingsGetComplete(
+    p0 *void
+) i32 as sit_frame_timings_get_complete
+
+extern c fn nativeSitFrameTimingsGetFrameCounter(
+    p0 *void
+) i64 as sit_frame_timings_get_frame_counter
+
+extern c fn nativeSitFrameTimingsGetFrameTime(
+    p0 *void
+) i64 as sit_frame_timings_get_frame_time
+
+extern c fn nativeSitFrameTimingsGetPredictedPresentationTime(
+    p0 *void
+) i64 as sit_frame_timings_get_predicted_presentation_time
+
+extern c fn nativeSitFrameTimingsGetPresentationTime(
+    p0 *void
+) i64 as sit_frame_timings_get_presentation_time
+
+extern c fn nativeSitFrameTimingsGetRefreshInterval(
+    p0 *void
+) i64 as sit_frame_timings_get_refresh_interval
+
+extern c fn nativeTakeFrameTimings(p0 *void) *void as sit_frame_timings_ref
+
+extern c fn nativeReleaseFrameTimings(p0 *void) void as sit_frame_timings_unref
+
+extern c fn nativeTypeOfFrameTimings() usize as sit_frame_timings_get_type
 
 extern c fn nativeSitGlContextGetAllowedApis(
     p0 *void
@@ -8774,6 +11639,12 @@ extern c fn nativeSitGlContextGetForwardCompatible(
     p0 *void
 ) i32 as sit_gl_context_get_forward_compatible
 
+extern c fn nativeSitGlContextGetRequiredVersion(
+    p0 *void,
+    p1 *i32,
+    p2 *i32
+) void as sit_gl_context_get_required_version
+
 extern c fn nativeSitGlContextGetSurface(
     p0 *void
 ) *void as sit_gl_context_get_surface
@@ -8781,6 +11652,12 @@ extern c fn nativeSitGlContextGetSurface(
 extern c fn nativeSitGlContextGetUseEs(
     p0 *void
 ) i32 as sit_gl_context_get_use_es
+
+extern c fn nativeSitGlContextGetVersion(
+    p0 *void,
+    p1 *i32,
+    p2 *i32
+) void as sit_gl_context_get_version
 
 extern c fn nativeSitGlContextIsLegacy(p0 *void) i32 as sit_gl_context_is_legacy
 
@@ -8824,7 +11701,15 @@ extern c fn nativeSitGlContextSetUseEs(
     p1 i32
 ) void as sit_gl_context_set_use_es
 
+extern c fn nativeTypeOfGLContext() usize as sit_gl_context_get_type
+
 extern c fn nativeSitGlTextureRelease(p0 *void) void as sit_gl_texture_release
+
+extern c fn nativeTypeOfGLTexture() usize as sit_gl_texture_get_type
+
+extern c fn nativeSitGlTextureBuilderGetColorState(
+    p0 *void
+) *void as sit_gl_texture_builder_get_color_state
 
 extern c fn nativeSitGlTextureBuilderGetContext(
     p0 *void
@@ -8849,6 +11734,11 @@ extern c fn nativeSitGlTextureBuilderGetUpdateTexture(
 extern c fn nativeSitGlTextureBuilderGetWidth(
     p0 *void
 ) i32 as sit_gl_texture_builder_get_width
+
+extern c fn nativeSitGlTextureBuilderSetColorState(
+    p0 *void,
+    p1 *void
+) void as sit_gl_texture_builder_set_color_state
 
 extern c fn nativeSitGlTextureBuilderSetContext(
     p0 *void,
@@ -8880,6 +11770,9 @@ extern c fn nativeSitGlTextureBuilderSetWidth(
     p1 i32
 ) void as sit_gl_texture_builder_set_width
 
+extern c fn nativeTypeOfGLTextureBuilder(
+) usize as sit_gl_texture_builder_get_type
+
 extern c fn nativeSitGrabBrokenEventGetGrabSurface(
     p0 *void
 ) *void as sit_grab_broken_event_get_grab_surface
@@ -8891,6 +11784,9 @@ extern c fn nativeSitGrabBrokenEventGetImplicit(
 extern c fn nativeTakeGrabBrokenEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseGrabBrokenEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfGrabBrokenEvent(
+) usize as sit_grab_broken_event_get_type
 
 extern c fn nativeSitKeyEventGetConsumedModifiers(
     p0 *void
@@ -8906,6 +11802,12 @@ extern c fn nativeSitKeyEventGetLayout(p0 *void) u32 as sit_key_event_get_layout
 
 extern c fn nativeSitKeyEventGetLevel(p0 *void) u32 as sit_key_event_get_level
 
+extern c fn nativeSitKeyEventGetMatch(
+    p0 *void,
+    p1 *u32,
+    p2 *u32
+) i32 as sit_key_event_get_match
+
 extern c fn nativeSitKeyEventIsModifier(
     p0 *void
 ) i32 as sit_key_event_is_modifier
@@ -8920,9 +11822,17 @@ extern c fn nativeTakeKeyEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseKeyEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfKeyEvent() usize as sit_key_event_get_type
+
+extern c fn nativeTypeOfMemoryTexture() usize as sit_memory_texture_get_type
+
 extern c fn nativeSitMemoryTextureBuilderBuild(
     p0 *void
 ) *void as sit_memory_texture_builder_build
+
+extern c fn nativeSitMemoryTextureBuilderGetColorState(
+    p0 *void
+) *void as sit_memory_texture_builder_get_color_state
 
 extern c fn nativeSitMemoryTextureBuilderGetHeight(
     p0 *void
@@ -8949,6 +11859,11 @@ extern c fn nativeSitMemoryTextureBuilderGetUpdateTexture(
 extern c fn nativeSitMemoryTextureBuilderGetWidth(
     p0 *void
 ) i32 as sit_memory_texture_builder_get_width
+
+extern c fn nativeSitMemoryTextureBuilderSetColorState(
+    p0 *void,
+    p1 *void
+) void as sit_memory_texture_builder_set_color_state
 
 extern c fn nativeSitMemoryTextureBuilderSetHeight(
     p0 *void,
@@ -8981,6 +11896,9 @@ extern c fn nativeSitMemoryTextureBuilderSetWidth(
     p0 *void,
     p1 i32
 ) void as sit_memory_texture_builder_set_width
+
+extern c fn nativeTypeOfMemoryTextureBuilder(
+) usize as sit_memory_texture_builder_get_type
 
 extern c fn nativeSitMonitorGetConnector(
     p0 *void
@@ -9024,15 +11942,43 @@ extern c fn nativeSitMonitorGetWidthMm(p0 *void) i32 as sit_monitor_get_width_mm
 
 extern c fn nativeSitMonitorIsValid(p0 *void) i32 as sit_monitor_is_valid
 
+extern c fn nativeTypeOfMonitor() usize as sit_monitor_get_type
+
 extern c fn nativeTakeMotionEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseMotionEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfMotionEvent() usize as sit_motion_event_get_type
+
+extern c fn nativeSitPadEventGetAxisValue(
+    p0 *void,
+    p1 *u32,
+    p2 *f64
+) void as sit_pad_event_get_axis_value
+
 extern c fn nativeSitPadEventGetButton(p0 *void) u32 as sit_pad_event_get_button
+
+extern c fn nativeSitPadEventGetGroupMode(
+    p0 *void,
+    p1 *u32,
+    p2 *u32
+) void as sit_pad_event_get_group_mode
 
 extern c fn nativeTakePadEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleasePadEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfPadEvent() usize as sit_pad_event_get_type
+
+extern c fn nativeSitPaintableComputeConcreteSize(
+    p0 *void,
+    p1 f64,
+    p2 f64,
+    p3 f64,
+    p4 f64,
+    p5 *f64,
+    p6 *f64
+) void as sit_paintable_compute_concrete_size
 
 extern c fn nativeSitPaintableGetCurrentImage(
     p0 *void
@@ -9067,6 +12013,8 @@ extern c fn nativeSitPaintableSnapshot(
     p3 f64
 ) void as sit_paintable_snapshot
 
+extern c fn nativeTypeOfPaintable() usize as sit_paintable_get_type
+
 extern c fn nativeSitPopupGetAutohide(p0 *void) i32 as sit_popup_get_autohide
 
 extern c fn nativeSitPopupGetParent(p0 *void) *void as sit_popup_get_parent
@@ -9083,9 +12031,92 @@ extern c fn nativeSitPopupGetSurfaceAnchor(
     p0 *void
 ) i32 as sit_popup_get_surface_anchor
 
+extern c fn nativeSitPopupPresent(
+    p0 *void,
+    p1 i32,
+    p2 i32,
+    p3 *void
+) i32 as sit_popup_present
+
+extern c fn nativeTypeOfPopup() usize as sit_popup_get_type
+
+extern c fn nativeSitPopupLayoutEqual(
+    p0 *void,
+    p1 *void
+) i32 as sit_popup_layout_equal
+
+extern c fn nativeSitPopupLayoutGetAnchorHints(
+    p0 *void
+) u32 as sit_popup_layout_get_anchor_hints
+
+extern c fn nativeSitPopupLayoutGetOffset(
+    p0 *void,
+    p1 *i32,
+    p2 *i32
+) void as sit_popup_layout_get_offset
+
+extern c fn nativeSitPopupLayoutGetRectAnchor(
+    p0 *void
+) i32 as sit_popup_layout_get_rect_anchor
+
+extern c fn nativeSitPopupLayoutGetShadowWidth(
+    p0 *void,
+    p1 *i32,
+    p2 *i32,
+    p3 *i32,
+    p4 *i32
+) void as sit_popup_layout_get_shadow_width
+
+extern c fn nativeSitPopupLayoutGetSurfaceAnchor(
+    p0 *void
+) i32 as sit_popup_layout_get_surface_anchor
+
+extern c fn nativeSitPopupLayoutSetAnchorHints(
+    p0 *void,
+    p1 u32
+) void as sit_popup_layout_set_anchor_hints
+
+extern c fn nativeSitPopupLayoutSetOffset(
+    p0 *void,
+    p1 i32,
+    p2 i32
+) void as sit_popup_layout_set_offset
+
+extern c fn nativeSitPopupLayoutSetRectAnchor(
+    p0 *void,
+    p1 i32
+) void as sit_popup_layout_set_rect_anchor
+
+extern c fn nativeSitPopupLayoutSetShadowWidth(
+    p0 *void,
+    p1 i32,
+    p2 i32,
+    p3 i32,
+    p4 i32
+) void as sit_popup_layout_set_shadow_width
+
+extern c fn nativeSitPopupLayoutSetSurfaceAnchor(
+    p0 *void,
+    p1 i32
+) void as sit_popup_layout_set_surface_anchor
+
+extern c fn nativeTakePopupLayout(p0 *void) *void as sit_popup_layout_ref
+
+extern c fn nativeReleasePopupLayout(p0 *void) void as sit_popup_layout_unref
+
+extern c fn nativeTypeOfPopupLayout() usize as sit_popup_layout_get_type
+
 extern c fn nativeTakeProximityEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseProximityEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfProximityEvent() usize as sit_proximity_event_get_type
+
+extern c fn nativeSitScrollEventGetDeltas(
+    p0 *void,
+    p1 *f64,
+    p2 *f64
+) void as sit_scroll_event_get_deltas
 
 extern c fn nativeSitScrollEventGetDirection(
     p0 *void
@@ -9105,6 +12136,8 @@ extern c fn nativeTakeScrollEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseScrollEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfScrollEvent() usize as sit_scroll_event_get_type
+
 extern c fn nativeSitSeatGetCapabilities(
     p0 *void
 ) u32 as sit_seat_get_capabilities
@@ -9114,6 +12147,10 @@ extern c fn nativeSitSeatGetDisplay(p0 *void) *void as sit_seat_get_display
 extern c fn nativeSitSeatGetKeyboard(p0 *void) *void as sit_seat_get_keyboard
 
 extern c fn nativeSitSeatGetPointer(p0 *void) *void as sit_seat_get_pointer
+
+extern c fn nativeTypeOfSeat() usize as sit_seat_get_type
+
+extern c fn nativeTypeOfSnapshotBase() usize as sit_snapshot_base_get_type
 
 extern c fn nativeSitSurfaceBeep(p0 *void) void as sit_surface_beep
 
@@ -9130,6 +12167,14 @@ extern c fn nativeSitSurfaceGetDeviceCursor(
     p0 *void,
     p1 *void
 ) *void as sit_surface_get_device_cursor
+
+extern c fn nativeSitSurfaceGetDevicePosition(
+    p0 *void,
+    p1 *void,
+    p2 *f64,
+    p3 *f64,
+    p4 *u32
+) i32 as sit_surface_get_device_position
 
 extern c fn nativeSitSurfaceGetDisplay(
     p0 *void
@@ -9176,6 +12221,12 @@ extern c fn nativeSitSurfaceSetDeviceCursor(
     p2 *void
 ) void as sit_surface_set_device_cursor
 
+extern c fn nativeTypeOfSurface() usize as sit_surface_get_type
+
+extern c fn nativeSitTextureGetColorState(
+    p0 *void
+) *void as sit_texture_get_color_state
+
 extern c fn nativeSitTextureGetHeight(p0 *void) i32 as sit_texture_get_height
 
 extern c fn nativeSitTextureGetWidth(p0 *void) i32 as sit_texture_get_width
@@ -9189,6 +12240,37 @@ extern c fn nativeSitTextureSaveToTiff(
     p0 *void,
     p1 *const u8
 ) i32 as sit_texture_save_to_tiff
+
+extern c fn nativeTypeOfTexture() usize as sit_texture_get_type
+
+extern c fn nativeSitTextureDownloaderGetColorState(
+    p0 *void
+) *void as sit_texture_downloader_get_color_state
+
+extern c fn nativeSitTextureDownloaderGetTexture(
+    p0 *void
+) *void as sit_texture_downloader_get_texture
+
+extern c fn nativeSitTextureDownloaderSetColorState(
+    p0 *void,
+    p1 *void
+) void as sit_texture_downloader_set_color_state
+
+extern c fn nativeSitTextureDownloaderSetTexture(
+    p0 *void,
+    p1 *void
+) void as sit_texture_downloader_set_texture
+
+extern c fn nativeTakeTextureDownloader(
+    p0 *void
+) *void as sit_texture_downloader_copy
+
+extern c fn nativeReleaseTextureDownloader(
+    p0 *void
+) void as sit_texture_downloader_free
+
+extern c fn nativeTypeOfTextureDownloader(
+) usize as sit_texture_downloader_get_type
 
 extern c fn nativeSitToplevelBeginMove(
     p0 *void,
@@ -9229,6 +12311,11 @@ extern c fn nativeSitToplevelInhibitSystemShortcuts(
 extern c fn nativeSitToplevelLower(p0 *void) i32 as sit_toplevel_lower
 
 extern c fn nativeSitToplevelMinimize(p0 *void) i32 as sit_toplevel_minimize
+
+extern c fn nativeSitToplevelPresent(
+    p0 *void,
+    p1 *void
+) void as sit_toplevel_present
 
 extern c fn nativeSitToplevelRestoreSystemShortcuts(
     p0 *void
@@ -9283,6 +12370,55 @@ extern c fn nativeSitToplevelTitlebarGesture(
     p1 i32
 ) i32 as sit_toplevel_titlebar_gesture
 
+extern c fn nativeTypeOfToplevel() usize as sit_toplevel_get_type
+
+extern c fn nativeSitToplevelLayoutEqual(
+    p0 *void,
+    p1 *void
+) i32 as sit_toplevel_layout_equal
+
+extern c fn nativeSitToplevelLayoutGetFullscreen(
+    p0 *void,
+    p1 *i32
+) i32 as sit_toplevel_layout_get_fullscreen
+
+extern c fn nativeSitToplevelLayoutGetFullscreenMonitor(
+    p0 *void
+) *void as sit_toplevel_layout_get_fullscreen_monitor
+
+extern c fn nativeSitToplevelLayoutGetMaximized(
+    p0 *void,
+    p1 *i32
+) i32 as sit_toplevel_layout_get_maximized
+
+extern c fn nativeSitToplevelLayoutGetResizable(
+    p0 *void
+) i32 as sit_toplevel_layout_get_resizable
+
+extern c fn nativeSitToplevelLayoutSetFullscreen(
+    p0 *void,
+    p1 i32,
+    p2 *void
+) void as sit_toplevel_layout_set_fullscreen
+
+extern c fn nativeSitToplevelLayoutSetMaximized(
+    p0 *void,
+    p1 i32
+) void as sit_toplevel_layout_set_maximized
+
+extern c fn nativeSitToplevelLayoutSetResizable(
+    p0 *void,
+    p1 i32
+) void as sit_toplevel_layout_set_resizable
+
+extern c fn nativeTakeToplevelLayout(p0 *void) *void as sit_toplevel_layout_ref
+
+extern c fn nativeReleaseToplevelLayout(
+    p0 *void
+) void as sit_toplevel_layout_unref
+
+extern c fn nativeTypeOfToplevelLayout() usize as sit_toplevel_layout_get_type
+
 extern c fn nativeSitTouchEventGetEmulatingPointer(
     p0 *void
 ) i32 as sit_touch_event_get_emulating_pointer
@@ -9290,6 +12426,14 @@ extern c fn nativeSitTouchEventGetEmulatingPointer(
 extern c fn nativeTakeTouchEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseTouchEvent(p0 *void) void as sit_event_unref
+
+extern c fn nativeTypeOfTouchEvent() usize as sit_touch_event_get_type
+
+extern c fn nativeSitTouchpadEventGetDeltas(
+    p0 *void,
+    p1 *f64,
+    p2 *f64
+) void as sit_touchpad_event_get_deltas
 
 extern c fn nativeSitTouchpadEventGetGesturePhase(
     p0 *void
@@ -9311,7 +12455,35 @@ extern c fn nativeTakeTouchpadEvent(p0 *void) *void as sit_event_ref
 
 extern c fn nativeReleaseTouchpadEvent(p0 *void) void as sit_event_unref
 
+extern c fn nativeTypeOfTouchpadEvent() usize as sit_touchpad_event_get_type
+
 extern c fn nativeSitCicpParamsNew() *void as sit_cicp_params_new
+
+extern c fn nativeSitColorStateGetOklab() *void as sit_color_state_get_oklab
+
+extern c fn nativeSitColorStateGetOklch() *void as sit_color_state_get_oklch
+
+extern c fn nativeSitColorStateGetRec2100Linear(
+) *void as sit_color_state_get_rec2100_linear
+
+extern c fn nativeSitColorStateGetRec2100Pq(
+) *void as sit_color_state_get_rec2100_pq
+
+extern c fn nativeSitColorStateGetSrgb() *void as sit_color_state_get_srgb
+
+extern c fn nativeSitColorStateGetSrgbLinear(
+) *void as sit_color_state_get_srgb_linear
+
+extern c fn nativeSitContentFormatsNewForGtype(
+    p0 usize
+) *void as sit_content_formats_new_for_gtype
+
+extern c fn nativeSitContentFormatsParse(
+    p0 *const u8
+) *void as sit_content_formats_parse
+
+extern c fn nativeSitContentFormatsBuilderNew(
+) *void as sit_content_formats_builder_new
 
 extern c fn nativeSitCursorNewFromName(
     p0 *const u8,
@@ -9381,6 +12553,8 @@ extern c fn nativeSitTextureNewFromResource(
     p0 *const u8
 ) *void as sit_texture_new_from_resource
 
+extern c fn nativeSitToplevelLayoutNew() *void as sit_toplevel_layout_new
+
 extern c fn nativeSitContentSerializeFinish(
     p0 *void,
     error **void
@@ -9389,6 +12563,12 @@ extern c fn nativeSitContentSerializeFinish(
 extern c fn nativeSitInternMimeType(
     p0 *const u8
 ) *const u8 as sit_intern_mime_type
+
+extern c fn nativeSitKeyvalConvertCase(
+    p0 u32,
+    p1 *u32,
+    p2 *u32
+) void as sit_keyval_convert_case
 
 extern c fn nativeSitKeyvalFromName(p0 *const u8) u32 as sit_keyval_from_name
 

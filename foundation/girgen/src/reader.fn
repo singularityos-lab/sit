@@ -16,6 +16,7 @@ struct repository {
     typeMembers texts.List
     typeDocs texts.List
     typeLifetimes texts.List
+    typeGetTypes texts.List
     callables texts.List
 }
 
@@ -27,6 +28,9 @@ struct cursor {
     ownerParent String
     ownerDoc String
     ownerLifetime String
+    ownerGetType String
+    ownerOpaque bool
+    ownerCalls texts.List
     inCallable bool
     current callable
     currentParam param
@@ -50,6 +54,7 @@ fn newRepository() repository {
         typeMembers = texts.NewList()
         typeDocs = texts.NewList()
         typeLifetimes = texts.NewList()
+        typeGetTypes = texts.NewList()
         callables = texts.NewList()
     }
 }
@@ -63,6 +68,9 @@ fn newCursor() cursor {
         ownerParent = ""
         ownerDoc = ""
         ownerLifetime = ""
+        ownerGetType = ""
+        ownerOpaque = false
+        ownerCalls = texts.NewList()
         inCallable = false
         current = emptyCallable()
         currentParam = emptyParam()
@@ -215,6 +223,9 @@ fn openedType(&state cursor, next xml.Token) void {
     state.ownerParent = next.Attribute("parent")
     state.ownerDoc = ""
     state.ownerLifetime = lifetime(next)
+    state.ownerGetType = next.Attribute("get-type")
+    state.ownerOpaque = next.Attribute("opaque") == "1"
+    state.ownerCalls = texts.NewList()
 }
 
 fn openedCallable(&state cursor, next xml.Token, kind String) void {
@@ -229,6 +240,9 @@ fn openedCallable(&state cursor, next xml.Token, kind String) void {
     }
     item.name = next.Attribute("name")
     item.cName = next.Attribute("identifier")
+    if kind == "method" && state.owner != "" {
+        state.ownerCalls.Append(item.name + "=" + item.cName)
+    }
     item.throws = next.Attribute("throws") == "1"
     if next.Attribute("introspectable") == "0" {
         item.kind = "skip"
@@ -281,10 +295,21 @@ fn openedParamPart(&state cursor, next xml.Token) void {
     if local == "array" {
         state.arrayDepth += 1
         state.currentParam.array = true
+        state.currentParam.terminated = terminatedArray(next)
         return
     }
     if local == "varargs" {
         state.currentParam.varargs = true
+        return
+    }
+    if local == "type" && state.arrayDepth == 1 {
+        state.currentParam.cType = next.Attribute("type")
+        if state.currentParam.typeName == "" {
+            state.currentParam.typeName = qualifiedType(
+                state.namespace,
+                next.Attribute("name")
+            )
+        }
         return
     }
     if local == "type" && state.arrayDepth == 0 {
@@ -296,6 +321,12 @@ fn openedParamPart(&state cursor, next xml.Token) void {
             state.currentParam.cType = next.Attribute("type")
         }
     }
+}
+
+fn terminatedArray(next xml.Token) bool {
+    if next.Attribute("length") != "" return false
+    if next.Attribute("fixed-size") != "" return false
+    next.Attribute("zero-terminated") != "0"
 }
 
 fn qualifiedType(namespace String, name String) String {
@@ -348,9 +379,36 @@ fn closedType(&target repository, &state cursor) void {
     target.typeInterfaces.Append(texts.Join(state.interfaces, ","))
     target.typeMembers.Append(texts.Join(state.members, ","))
     target.typeDocs.Append(text.Copy(state.ownerDoc))
-    target.typeLifetimes.Append(text.Copy(state.ownerLifetime))
+    target.typeLifetimes.Append(ownedLifetime(state))
+    target.typeGetTypes.Append(text.Copy(state.ownerGetType))
     state.owner = ""
     state.ownerKind = ""
+}
+
+fn ownedLifetime(state cursor) String {
+    if state.ownerLifetime != "" return text.Copy(state.ownerLifetime)
+    if state.ownerKind != "record" || !state.ownerOpaque return ""
+    if state.ownerGetType == "" return ""
+    const counted = pairOf(state.ownerCalls, "ref", "unref")
+    if counted != "" return counted
+    pairOf(state.ownerCalls, "copy", "free")
+}
+
+fn pairOf(calls texts.List, take String, release String) String {
+    const first = callNamed(calls, take)
+    const second = callNamed(calls, release)
+    if first == "" || second == "" return ""
+    first + "," + second
+}
+
+fn callNamed(calls texts.List, name String) String {
+    var index = 0
+    while index < calls.Len() {
+        const halves = texts.Cut(calls.At(index), "=")
+        index += 1
+        if halves.Before == name return text.Copy(halves.After)
+    }
+    ""
 }
 
 fn lifetime(next xml.Token) String {
@@ -397,6 +455,7 @@ fn closedCallable(&target repository, &state cursor, local String) void {
         target.typeMembers.Append("")
         target.typeDocs.Append("")
         target.typeLifetimes.Append("")
+        target.typeGetTypes.Append("")
     }
     if state.current.kind != "skip" {
         target.callables.Append(encodeCallable(state.current))

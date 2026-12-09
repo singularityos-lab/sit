@@ -6,6 +6,8 @@ import texts
 struct output {
     emitted texts.List
     lines texts.List
+    records texts.List
+    recordNames texts.List
     externs texts.List
     skipped texts.List
 }
@@ -14,6 +16,8 @@ fn newOutput() output {
     output {
         emitted = texts.NewList()
         lines = texts.NewList()
+        records = texts.NewList()
+        recordNames = texts.NewList()
         externs = texts.NewList()
         skipped = texts.NewList()
     }
@@ -91,6 +95,9 @@ fn emitBody(
     if item.result.typeName == "none" {
         callLines(&lines, inner, nativeName(item.cName), arguments, "")
         emitThrowsVoid(&lines, world, home, inner, item)
+        if shape.outs.Len() > 0 {
+            emitOutReturn(&lines, world, home, inner, item, shape)
+        }
         lines.Append(indent + "}")
         return
     }
@@ -101,6 +108,11 @@ fn emitBody(
         arguments,
         ""
     )
+    if shape.outs.Len() > 0 {
+        emitOutReturn(&lines, world, home, inner, item, shape)
+        lines.Append(indent + "}")
+        return
+    }
     emitReturn(&lines, world, home, inner, item)
     lines.Append(indent + "}")
 }
@@ -162,7 +174,8 @@ fn emitCallable(
 ) void {
     if out.emitted.Contains(item.cName) return
     out.emitted.Append(text.Copy(item.cName))
-    const shape = planCallable(world, home, item, false)
+    var shape = planCallable(world, home, item, false)
+    shape.recordName = outRecordName(item, name)
     if !shape.ok {
         out.skipped.Append(item.cName + ": " + shape.reason)
         return
@@ -171,7 +184,8 @@ fn emitCallable(
     emitWrapperFunction(&out, world, home, indent, item, name, shape)
     if !text.StartsWith(item.name, "set_") return
     if !hasNullableObject(world, item) return
-    const unset = planCallable(world, home, item, true)
+    var unset = planCallable(world, home, item, true)
+    unset.recordName = outRecordName(item, name)
     if !unset.ok return
     const unsetName = "Unset" + texts.Replace(name, "Set", "")
     emitWrapperFunction(&out, world, home, indent, item, unsetName, unset)
@@ -203,12 +217,17 @@ fn emitWrapperFunction(
         receiver.Append("self")
     }
     appendAll(&receiver, shape.apiParams)
+    var result = apiResult(world, home, item)
+    if shape.outs.Len() > 0 {
+        result = outResultType(world, home, item, shape)
+        emitOutRecord(&out, world, home, item, shape)
+    }
     signatureLines(
         &out.lines,
         indent,
         "fn " + name,
         receiver,
-        " " + apiResult(world, home, item) + " {"
+        " " + result + " {"
     )
     emitBody(&out.lines, world, home, indent + "    ", item, shape)
     out.lines.Append(indent + "}")

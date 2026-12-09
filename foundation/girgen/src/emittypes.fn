@@ -166,6 +166,28 @@ fn emitContract(&out output, world universe, home String, index i32) void {
     emitMembers(&out, world, home, fq)
     out.lines.Append("}")
     emitWrapper(&out, world, home, fq)
+    emitTypeFunction(&out, name, world.typeGetTypes.At(index))
+}
+
+fn emitTypeFunction(&out output, name String, getType String) void {
+    if getType == "" return
+    const native = "nativeTypeOf" + name
+    out.externs.Append("")
+    signatureLines(
+        &out.externs,
+        "",
+        "extern c fn " + native,
+        texts.NewList(),
+        " usize as " + getType
+    )
+    out.lines.Append("")
+    out.lines.Append("// Returns the registered type of " + name + ".")
+    out.lines.Append("fn " + name + "Type() usize {")
+    out.lines.Append("    // SAFETY: the type function only registers it.")
+    out.lines.Append("    unsafe {")
+    out.lines.Append("        return " + native + "()")
+    out.lines.Append("    }")
+    out.lines.Append("}")
 }
 
 fn contractHead(&lines texts.List, head String, parents texts.List) void {

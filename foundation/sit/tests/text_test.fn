@@ -1,0 +1,51 @@
+package sit
+
+fn offsetOf(buffer TextBuffer, mark TextMark) i32 {
+    TextIterOffset(TextBufferIterAtMark(buffer, mark))
+}
+
+fn position(buffer TextBuffer, offset i32) TextIter {
+    TextBufferIterAtOffset(buffer, offset)
+}
+
+test "text positions select, tag and read ranges" {
+    const table = NewTextTagTable()
+    const bold = NewTextTag("bold")
+    expect(table.Add(bold))
+    const buffer = NewTextBuffer(table)
+    buffer.SetText("hello world", -1)
+    expect(TextIterOffset(TextBufferStartIter(buffer)) == 0)
+    expect(TextIterOffset(TextBufferEndIter(buffer)) == 11)
+    const head = TextBufferRangeText(
+        buffer,
+        position(buffer, 0),
+        position(buffer, 5),
+        false
+    )
+    expect(head == "hello")
+    TextBufferSelectRange(buffer, position(buffer, 5), position(buffer, 11))
+    expect(offsetOf(buffer, buffer.GetInsert()) == 5)
+    expect(offsetOf(buffer, buffer.GetSelectionBound()) == 11)
+    TextBufferPlaceCursor(buffer, position(buffer, 0))
+    expect(offsetOf(buffer, buffer.GetInsert()) == 0)
+    const tail = position(buffer, 11)
+    TextBufferApplyTagByName(buffer, "bold", position(buffer, 5), tail)
+    expect(TextIterStartsTag(position(buffer, 5), bold))
+    expect(!TextIterStartsAnyTag(position(buffer, 0)))
+    match TextIterForwardToTagToggle(position(buffer, 0), bold) {
+        Some(found): expect(TextIterOffset(found) == 5)
+        None: fail("the tag start was not found")
+    }
+    TextBufferRemoveTag(buffer, bold, position(buffer, 0), position(buffer, 11))
+    expect(!TextIterStartsTag(position(buffer, 5), bold))
+    const word = position(buffer, 5)
+    TextBufferApplyTagByName(buffer, "bold", position(buffer, 0), word)
+    TextBufferRemoveAllTags(buffer, position(buffer, 0), position(buffer, 11))
+    match TextIterForwardToAnyTagToggle(position(buffer, 0)) {
+        Some(found): {
+            discard found
+            fail("a removed tag still toggles")
+        }
+        None: {}
+    }
+}

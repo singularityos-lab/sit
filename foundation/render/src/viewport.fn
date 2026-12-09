@@ -1,0 +1,60 @@
+package sit.render
+
+import sit.display
+
+extern c fn nativeRenderTexture(
+    renderer *void,
+    root *void,
+    viewport *const Viewport
+) *void as sit_renderer_render_texture
+
+// Describes the area of a node that a renderer draws, in node units.
+@layout(c)
+struct Viewport {
+    // Holds the left edge.
+    X f32
+    // Holds the top edge.
+    Y f32
+    // Holds the width.
+    Width f32
+    // Holds the height.
+    Height f32
+}
+
+// Renders an area of a node into a new texture.
+fn RendererRenderTexture(
+    renderer IsRenderer,
+    root IsRenderNode,
+    viewport Viewport
+) display.Texture {
+    const area = viewport
+    // SAFETY: the renderer is realized by the caller and the area is alive.
+    unsafe {
+        return display.TextureFrom(
+            nativeRenderTexture(
+                renderer.Pointer(),
+                root.Pointer(),
+                addressOf(area)
+            ),
+            true
+        )
+    }
+}
+
+// Renders the bounds of a node into a new texture.
+fn RendererRenderNodeTexture(
+    renderer IsRenderer,
+    root IsRenderNode
+) display.Texture {
+    // SAFETY: a null viewport selects the bounds of the node.
+    unsafe {
+        return display.TextureFrom(
+            nativeRenderTexture(
+                renderer.Pointer(),
+                root.Pointer(),
+                null<*const Viewport>()
+            ),
+            true
+        )
+    }
+}

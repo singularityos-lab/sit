@@ -11,6 +11,8 @@ struct plan {
     externParams texts.List
     prelude texts.List
     arguments texts.List
+    outs texts.List
+    recordName String
 }
 
 fn emptyPlan() plan {
@@ -22,6 +24,8 @@ fn emptyPlan() plan {
         externParams = texts.NewList()
         prelude = texts.NewList()
         arguments = texts.NewList()
+        outs = texts.NewList()
+        recordName = ""
     }
 }
 
@@ -87,6 +91,9 @@ fn planCallable(
     if item.throws {
         target.externParams.Append("error **void")
     }
+    if item.throws && target.outs.Len() > 0 {
+        fail(&target, "out values of a call that throws")
+    }
     if !supportedValue(world, item.result) {
         fail(&target, "result " + item.result.typeName)
     }
@@ -120,6 +127,10 @@ fn planParam(
         target.externParams.Append(slot + " extern c fn(*void) void")
         return
     }
+    if entry.direction == "out" && outSupported(world, entry) {
+        planOut(&target, world, entry, index)
+        return
+    }
     if entry.direction != "in" {
         fail(&target, "direction " + entry.direction)
         return
@@ -131,6 +142,26 @@ fn planParam(
     planValue(&target, world, home, entry, index)
 }
 
+fn outSupported(world universe, entry param) bool {
+    if entry.array || entry.varargs return false
+    if entry.typeName == "gboolean" return true
+    if scalarType(entry.typeName) != "" return true
+    isEnumType(world, entry.typeName) || isFlagsType(world, entry.typeName)
+}
+
+fn planOut(&target plan, world universe, entry param, index i32) void {
+    const abi = abiType(world, entry)
+    const local = outLocal(entry)
+    target.externParams.Append(externName(index) + " *" + abi)
+    target.prelude.Append("var " + local + " " + abi + " = 0")
+    target.arguments.Set(index, "addressOf(" + local + ")")
+    target.outs.Append(encodeParam(entry))
+}
+
+fn outLocal(entry param) String {
+    camel(entry.name) + "Out"
+}
+
 fn planValue(
     &target plan,
     world universe,
@@ -138,6 +169,10 @@ fn planValue(
     entry param,
     index i32
 ) void {
+    if isTextList(entry) {
+        planTextList(&target, world, home, entry, index)
+        return
+    }
     if !supportedValue(world, entry) || entry.typeName == "none" {
         fail(&target, "parameter " + entry.typeName)
         return
@@ -153,6 +188,26 @@ fn planValue(
     if isText(entry) {
         target.prelude.Append(textPrelude(world, home, entry, name))
     }
+}
+
+fn isTextList(entry param) bool {
+    if !entry.array || !entry.terminated || entry.varargs return false
+    entry.transfer != "full" && isText(entry)
+}
+
+fn planTextList(
+    &target plan,
+    world universe,
+    home String,
+    entry param,
+    index i32
+) void {
+    const name = parameterName(world, entry.name)
+    const list = helper(world, home, "GLib", "NewCTextList")
+    target.externParams.Append(externName(index) + " **u8")
+    target.apiParams.Append(name + " [String]")
+    target.prelude.Append("const " + name + "List = " + list + "(" + name + ")")
+    target.arguments.Set(index, name + "List.Pointer()")
 }
 
 fn textPrelude(

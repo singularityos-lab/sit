@@ -18,6 +18,10 @@ extern c fn nativeInstanceIsA(
     kind usize
 ) i32 as g_type_check_instance_is_a
 
+extern c fn nativeTypeNameOf(
+    instance *void
+) *const u8 as g_type_name_from_instance
+
 extern c fn nativeClassFindProperty(
     klass *void,
     name *const u8
@@ -92,6 +96,19 @@ fn InstanceIsA(instance *void, kind usize) bool {
     // SAFETY: the caller passes a live instance.
     unsafe {
         return nativeInstanceIsA(instance, kind) != 0
+    }
+}
+
+// Tells whether an object is of a type or derives from it.
+fn IsA(object IsObject, kind usize) bool {
+    InstanceIsA(object.Pointer(), kind)
+}
+
+// Returns the name of the type an object was created with.
+fn TypeName(object IsObject) String {
+    // SAFETY: the object is live and type names are never released.
+    unsafe {
+        return glib.TextFromPointer(nativeTypeNameOf(object.Pointer()))
     }
 }
 

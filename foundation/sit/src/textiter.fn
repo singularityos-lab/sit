@@ -1,0 +1,263 @@
+package sit
+
+import sit.glib
+
+extern c fn nativeStartIter(
+    buffer *void,
+    iter *TextIter
+) void as sit_text_buffer_get_start_iter
+
+extern c fn nativeEndIter(
+    buffer *void,
+    iter *TextIter
+) void as sit_text_buffer_get_end_iter
+
+extern c fn nativeIterAtOffset(
+    buffer *void,
+    iter *TextIter,
+    offset i32
+) void as sit_text_buffer_get_iter_at_offset
+
+extern c fn nativeIterAtMark(
+    buffer *void,
+    iter *TextIter,
+    mark *void
+) void as sit_text_buffer_get_iter_at_mark
+
+extern c fn nativePlaceCursor(
+    buffer *void,
+    at *const TextIter
+) void as sit_text_buffer_place_cursor
+
+extern c fn nativeSelectRange(
+    buffer *void,
+    insert *const TextIter,
+    bound *const TextIter
+) void as sit_text_buffer_select_range
+
+extern c fn nativeApplyTagByName(
+    buffer *void,
+    name *const u8,
+    start *const TextIter,
+    end *const TextIter
+) void as sit_text_buffer_apply_tag_by_name
+
+extern c fn nativeRemoveTag(
+    buffer *void,
+    tag *void,
+    start *const TextIter,
+    end *const TextIter
+) void as sit_text_buffer_remove_tag
+
+extern c fn nativeRemoveAllTags(
+    buffer *void,
+    start *const TextIter,
+    end *const TextIter
+) void as sit_text_buffer_remove_all_tags
+
+extern c fn nativeIterOffset(
+    iter *const TextIter
+) i32 as sit_text_iter_get_offset
+
+extern c fn nativeIterStartsTag(
+    iter *const TextIter,
+    tag *void
+) i32 as sit_text_iter_starts_tag
+
+extern c fn nativeIterForwardToggle(
+    iter *TextIter,
+    tag *void
+) i32 as sit_text_iter_forward_to_tag_toggle
+
+fn noTag() *void {
+    // SAFETY: a null tag means any tag to the native calls.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+// Returns the position at the start of a buffer.
+fn TextBufferStartIter(buffer IsTextBuffer) TextIter {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        nativeStartIter(buffer.Pointer(), addressOf(iter))
+    }
+    iter
+}
+
+// Returns the position at the end of a buffer.
+fn TextBufferEndIter(buffer IsTextBuffer) TextIter {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        nativeEndIter(buffer.Pointer(), addressOf(iter))
+    }
+    iter
+}
+
+// Returns the position of a character offset in a buffer.
+fn TextBufferIterAtOffset(buffer IsTextBuffer, offset i32) TextIter {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        nativeIterAtOffset(buffer.Pointer(), addressOf(iter), offset)
+    }
+    iter
+}
+
+// Returns the position of a mark in a buffer.
+fn TextBufferIterAtMark(buffer IsTextBuffer, mark IsTextMark) TextIter {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        nativeIterAtMark(buffer.Pointer(), addressOf(iter), mark.Pointer())
+    }
+    iter
+}
+
+// Returns the text between two positions of a buffer.
+fn TextBufferRangeText(
+    buffer IsTextBuffer,
+    start TextIter,
+    end TextIter,
+    hidden bool
+) String {
+    var first = start
+    var last = end
+    // SAFETY: both iterators come from this buffer.
+    unsafe {
+        return glib.TextFromFull(
+            nativeBufferText(
+                buffer.Pointer(),
+                addressOf(first),
+                addressOf(last),
+                glib.FromBool(hidden)
+            )
+        )
+    }
+}
+
+// Moves the cursor and the selection bound to one position.
+fn TextBufferPlaceCursor(buffer IsTextBuffer, at TextIter) void {
+    const where = at
+    // SAFETY: the iterator comes from this buffer.
+    unsafe {
+        nativePlaceCursor(buffer.Pointer(), addressOf(where))
+    }
+}
+
+// Selects the text between two positions.
+fn TextBufferSelectRange(
+    buffer IsTextBuffer,
+    insert TextIter,
+    bound TextIter
+) void {
+    const first = insert
+    const last = bound
+    // SAFETY: both iterators come from this buffer.
+    unsafe {
+        nativeSelectRange(buffer.Pointer(), addressOf(first), addressOf(last))
+    }
+}
+
+// Applies the tag with a name between two positions.
+fn TextBufferApplyTagByName(
+    buffer IsTextBuffer,
+    name String,
+    start TextIter,
+    end TextIter
+) void {
+    const key = glib.NewCText(name)
+    const first = start
+    const last = end
+    // SAFETY: both iterators come from this buffer.
+    unsafe {
+        nativeApplyTagByName(
+            buffer.Pointer(),
+            key.Pointer(),
+            addressOf(first),
+            addressOf(last)
+        )
+    }
+}
+
+// Removes a tag between two positions.
+fn TextBufferRemoveTag(
+    buffer IsTextBuffer,
+    tag IsTextTag,
+    start TextIter,
+    end TextIter
+) void {
+    const first = start
+    const last = end
+    // SAFETY: both iterators come from this buffer.
+    unsafe {
+        nativeRemoveTag(
+            buffer.Pointer(),
+            tag.Pointer(),
+            addressOf(first),
+            addressOf(last)
+        )
+    }
+}
+
+// Removes every tag between two positions.
+fn TextBufferRemoveAllTags(
+    buffer IsTextBuffer,
+    start TextIter,
+    end TextIter
+) void {
+    const first = start
+    const last = end
+    // SAFETY: both iterators come from this buffer.
+    unsafe {
+        nativeRemoveAllTags(buffer.Pointer(), addressOf(first), addressOf(last))
+    }
+}
+
+// Returns the character offset of a position.
+fn TextIterOffset(iter TextIter) i32 {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterOffset(addressOf(at))
+    }
+}
+
+// Tells whether a tag starts at a position.
+fn TextIterStartsTag(iter TextIter, tag IsTextTag) bool {
+    startsTag(iter, tag.Pointer())
+}
+
+// Tells whether any tag starts at a position.
+fn TextIterStartsAnyTag(iter TextIter) bool {
+    startsTag(iter, noTag())
+}
+
+fn startsTag(iter TextIter, tag *void) bool {
+    const at = iter
+    // SAFETY: the iterator is valid and the tag is null or live.
+    unsafe {
+        return nativeIterStartsTag(addressOf(at), tag) != 0
+    }
+}
+
+// Returns the next position where a tag starts or ends.
+fn TextIterForwardToTagToggle(iter TextIter, tag IsTextTag) Option<TextIter> {
+    forwardToggle(iter, tag.Pointer())
+}
+
+// Returns the next position where any tag starts or ends.
+fn TextIterForwardToAnyTagToggle(iter TextIter) Option<TextIter> {
+    forwardToggle(iter, noTag())
+}
+
+fn forwardToggle(iter TextIter, tag *void) Option<TextIter> {
+    var at = iter
+    // SAFETY: the iterator is valid and the tag is null or live.
+    unsafe {
+        if nativeIterForwardToggle(addressOf(at), tag) == 0 return .None
+    }
+    .Some(at)
+}

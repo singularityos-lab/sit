@@ -105,6 +105,20 @@ for kind in ('class', 'interface'):
                 continue
             add(signals, 'signal %s %s' % (node.get('name'), signal.get('name')))
 
+LIFETIME = ('ref', 'unref', 'copy', 'free')
+
+for node in space.findall(CORE + 'record'):
+    if deprecated(node) or node.get('opaque') != '1' or not node.get(GLIB + 'get-type'):
+        continue
+    if node.get('name') in args.skip_type or not located(node):
+        continue
+    add(types, 'type ' + node.get('name'))
+    for member in ('constructor', 'method', 'function'):
+        for item in node.findall(CORE + member):
+            if item.get('name') in LIFETIME or deprecated(item) or item.get('moved-to') or written(item, node.get('name')):
+                continue
+            add(calls, 'call ' + item.get(C + 'identifier'))
+
 for kind in ('enumeration', 'bitfield'):
     for node in space.findall(CORE + kind):
         if deprecated(node) or node.get('name') in args.skip_type or node.get('name') in written_names or not located(node):

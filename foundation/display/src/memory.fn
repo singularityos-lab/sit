@@ -1,5 +1,6 @@
 package sit.display
 
+import std.bytes
 import sit.glib
 
 extern c fn nativeMemoryTextureNew(
@@ -22,6 +23,18 @@ extern c fn nativeDownloaderSetFormat(
     downloader *void,
     format i32
 ) void as sit_texture_downloader_set_format
+
+extern c fn nativeDownloaderDownloadBytes(
+    downloader *const void,
+    stride *usize
+) *void as sit_texture_downloader_download_bytes
+
+extern c fn nativeBytesData(
+    block *void,
+    size *usize
+) *const u8 as g_bytes_get_data
+
+extern c fn nativeBytesRelease(block *void) void as g_bytes_unref
 
 extern c fn nativeDownloaderDownloadInto(
     downloader *const void,
@@ -175,5 +188,39 @@ fn TextureDownloadInto(
         nativeDownloaderSetFormat(downloader, memoryFormatCode(format))
         nativeDownloaderDownloadInto(downloader, destination, native)
         nativeDownloaderFree(downloader)
+    }
+}
+
+// Holds the pixels of a texture with the length of one row.
+struct DownloadedPixels {
+    // Holds the rows of pixels.
+    Data own bytes.Bytes
+    // Holds the number of bytes from one row to the next.
+    Stride u64
+}
+
+// Copies the pixels of a texture in a format into a new buffer.
+fn TextureDownloadBytes(
+    texture IsTexture,
+    format MemoryFormat
+) Result<DownloadedPixels, bytes.Error> {
+    var stride usize = 0
+    var size usize = 0
+    // SAFETY: the texture is alive and the GBytes is released once.
+    unsafe {
+        const downloader = nativeDownloaderNew(texture.Pointer())
+        nativeDownloaderSetFormat(downloader, memoryFormatCode(format))
+        const block = nativeDownloaderDownloadBytes(
+            downloader,
+            addressOf(stride)
+        )
+        nativeDownloaderFree(downloader)
+        const data = nativeBytesData(block, addressOf(size))
+        const copied = bytes.CopyFromRaw(data, u64.From(size)) else error {
+            nativeBytesRelease(block)
+            return .Err(error)
+        }
+        nativeBytesRelease(block)
+        return .Ok(DownloadedPixels { Data = copied Stride = u64.From(stride) })
     }
 }

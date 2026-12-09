@@ -132,6 +132,15 @@ test "instances report their type and its ancestors" {
     expect(!EmitSignal(plain.Pointer(), "no-such-signal"))
 }
 
+test "objects tell their type name and ancestry" {
+    const plain = ObjectFrom(create(objectType()), true)
+    const unowned = InitiallyUnownedFrom(create(initiallyUnownedType()), true)
+    expect(TypeName(plain) == "GObject")
+    expect(TypeName(unowned) == "GInitiallyUnowned")
+    expect(IsA(unowned, objectType()))
+    expect(!IsA(plain, initiallyUnownedType()))
+}
+
 test "values keep what they are given" {
     var number = Value { A = 0 B = 0 C = 0 }
     var fraction = Value { A = 0 B = 0 C = 0 }

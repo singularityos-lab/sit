@@ -187,6 +187,14 @@ fn BlendNodeFromNullable(pointer *void) BlendNode {
     BlendNodeFrom(pointer, false)
 }
 
+// Returns the registered type of BlendNode.
+fn BlendNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBlendNode()
+    }
+}
+
 // A render node applying a blur effect to its single child.
 contract IsBlurNode extends IsRenderNode {
 
@@ -275,6 +283,14 @@ fn BlurNodeFromNullable(pointer *void) BlurNode {
     BlurNodeFrom(pointer, false)
 }
 
+// Returns the registered type of BlurNode.
+fn BlurNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBlurNode()
+    }
+}
+
 // A render node for a border.
 contract IsBorderNode extends IsRenderNode {
 }
@@ -345,6 +361,14 @@ fn BorderNodeFromNullable(pointer *void) BorderNode {
     BorderNodeFrom(pointer, false)
 }
 
+// Returns the registered type of BorderNode.
+fn BorderNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBorderNode()
+    }
+}
+
 // A Broadway based renderer.
 contract IsBroadwayRenderer extends IsRenderer {
 }
@@ -396,6 +420,14 @@ fn BroadwayRendererFromOptional(
 fn BroadwayRendererFromNullable(pointer *void) BroadwayRenderer {
     if isNull(pointer) return BroadwayRenderer { handle = pointer }
     BroadwayRendererFrom(pointer, false)
+}
+
+// Returns the registered type of BroadwayRenderer.
+fn BroadwayRendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBroadwayRenderer()
+    }
 }
 
 // A render node for a Cairo surface.
@@ -468,6 +500,14 @@ fn CairoNodeFromNullable(pointer *void) CairoNode {
     CairoNodeFrom(pointer, false)
 }
 
+// Returns the registered type of CairoNode.
+fn CairoNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCairoNode()
+    }
+}
+
 // Renders a SIT rendernode tree with cairo.
 contract IsCairoRenderer extends IsRenderer {
 }
@@ -516,6 +556,14 @@ fn CairoRendererFromOptional(pointer *void, full bool) Option<CairoRenderer> {
 fn CairoRendererFromNullable(pointer *void) CairoRenderer {
     if isNull(pointer) return CairoRenderer { handle = pointer }
     CairoRendererFrom(pointer, false)
+}
+
+// Returns the registered type of CairoRenderer.
+fn CairoRendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCairoRenderer()
+    }
 }
 
 // A render node applying a rectangular clip to its single child node.
@@ -595,6 +643,14 @@ fn ClipNodeFromOptional(pointer *void, full bool) Option<ClipNode> {
 fn ClipNodeFromNullable(pointer *void) ClipNode {
     if isNull(pointer) return ClipNode { handle = pointer }
     ClipNodeFrom(pointer, false)
+}
+
+// Returns the registered type of ClipNode.
+fn ClipNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfClipNode()
+    }
 }
 
 // A render node controlling the color matrix of its single child node.
@@ -680,6 +736,14 @@ fn ColorMatrixNodeFromNullable(pointer *void) ColorMatrixNode {
     ColorMatrixNodeFrom(pointer, false)
 }
 
+// Returns the registered type of ColorMatrixNode.
+fn ColorMatrixNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfColorMatrixNode()
+    }
+}
+
 // A render node for a solid color.
 contract IsColorNode extends IsRenderNode {
 }
@@ -750,6 +814,98 @@ fn ColorNodeFromNullable(pointer *void) ColorNode {
     ColorNodeFrom(pointer, false)
 }
 
+// Returns the registered type of ColorNode.
+fn ColorNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfColorNode()
+    }
+}
+
+// Specifies a transfer function for a color component to be applied while
+// rendering.
+contract IsComponentTransfer {
+    // Returns the native instance.
+    fn Pointer(self) *void
+}
+
+// Holds one reference to a native ComponentTransfer.
+struct ComponentTransfer implements IsComponentTransfer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseComponentTransfer(self.handle)
+        }
+    }
+}
+
+// Wraps a native ComponentTransfer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ComponentTransfer instance.
+fn ComponentTransferFrom(pointer *void, full bool) ComponentTransfer {
+    if full return ComponentTransfer { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return ComponentTransfer {
+            handle = nativeTakeComponentTransfer(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native ComponentTransfer.
+//
+// SAFETY: the pointer must be a live ComponentTransfer instance.
+fn RetainComponentTransfer(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeComponentTransfer(pointer)
+    }
+}
+
+// Wraps a native ComponentTransfer that may be null.
+//
+// SAFETY: the pointer must be null or a live ComponentTransfer.
+fn ComponentTransferFromOptional(
+    pointer *void,
+    full bool
+) Option<ComponentTransfer> {
+    if isNull(pointer) return .None
+    .Some(ComponentTransferFrom(pointer, full))
+}
+
+// Wraps a borrowed native ComponentTransfer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ComponentTransfer.
+fn ComponentTransferFromNullable(pointer *void) ComponentTransfer {
+    if isNull(pointer) return ComponentTransfer { handle = pointer }
+    ComponentTransferFrom(pointer, false)
+}
+
+// Returns the registered type of ComponentTransfer.
+fn ComponentTransferType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfComponentTransfer()
+    }
+}
+
 // A render node for applying a `SitComponentTransfer` for each color component
 // of the child node.
 contract IsComponentTransferNode extends IsRenderNode {
@@ -760,6 +916,18 @@ contract IsComponentTransferNode extends IsRenderNode {
         unsafe {
             const raw = nativeSitComponentTransferNodeGetChild(self.Pointer())
             return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Gets the component transfer for one of the components.
+    fn GetTransfer(self, component display.ColorChannel) ComponentTransfer {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitComponentTransferNodeGetTransfer(
+                self.Pointer(),
+                display.ColorChannelValue(component)
+            )
+            return ComponentTransferFrom(raw, false)
         }
     }
 }
@@ -831,6 +999,14 @@ fn ComponentTransferNodeFromOptional(
 fn ComponentTransferNodeFromNullable(pointer *void) ComponentTransferNode {
     if isNull(pointer) return ComponentTransferNode { handle = pointer }
     ComponentTransferNodeFrom(pointer, false)
+}
+
+// Returns the registered type of ComponentTransferNode.
+fn ComponentTransferNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfComponentTransferNode()
+    }
 }
 
 // A render node that uses Porter/Duff compositing operators to combine its
@@ -930,6 +1106,14 @@ fn CompositeNodeFromOptional(pointer *void, full bool) Option<CompositeNode> {
 fn CompositeNodeFromNullable(pointer *void) CompositeNode {
     if isNull(pointer) return CompositeNode { handle = pointer }
     CompositeNodeFrom(pointer, false)
+}
+
+// Returns the registered type of CompositeNode.
+fn CompositeNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCompositeNode()
+    }
 }
 
 // A render node for a conic gradient.
@@ -1033,6 +1217,14 @@ fn ConicGradientNodeFromNullable(pointer *void) ConicGradientNode {
     ConicGradientNodeFrom(pointer, false)
 }
 
+// Returns the registered type of ConicGradientNode.
+fn ConicGradientNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfConicGradientNode()
+    }
+}
+
 // A render node that can contain other render nodes.
 contract IsContainerNode extends IsRenderNode {
 
@@ -1121,6 +1313,14 @@ fn ContainerNodeFromNullable(pointer *void) ContainerNode {
     ContainerNodeFrom(pointer, false)
 }
 
+// Returns the registered type of ContainerNode.
+fn ContainerNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfContainerNode()
+    }
+}
+
 // A render node that copies the current state of the rendering canvas so a
 // [class@Sit.PasteNode] can draw it.
 contract IsCopyNode extends IsRenderNode {
@@ -1199,6 +1399,14 @@ fn CopyNodeFromOptional(pointer *void, full bool) Option<CopyNode> {
 fn CopyNodeFromNullable(pointer *void) CopyNode {
     if isNull(pointer) return CopyNode { handle = pointer }
     CopyNodeFrom(pointer, false)
+}
+
+// Returns the registered type of CopyNode.
+fn CopyNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCopyNode()
+    }
 }
 
 // A render node cross fading between two child nodes.
@@ -1298,6 +1506,14 @@ fn CrossFadeNodeFromNullable(pointer *void) CrossFadeNode {
     CrossFadeNodeFrom(pointer, false)
 }
 
+// Returns the registered type of CrossFadeNode.
+fn CrossFadeNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCrossFadeNode()
+    }
+}
+
 // A render node that emits a debugging message when drawing its child node.
 contract IsDebugNode extends IsRenderNode {
 
@@ -1386,6 +1602,14 @@ fn DebugNodeFromNullable(pointer *void) DebugNode {
     DebugNodeFrom(pointer, false)
 }
 
+// Returns the registered type of DebugNode.
+fn DebugNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfDebugNode()
+    }
+}
+
 // A render node filling the area given by [struct@Sit.Path] and
 // [enum@Sit.FillRule] with the child node.
 contract IsFillNode extends IsRenderNode {
@@ -1405,6 +1629,16 @@ contract IsFillNode extends IsRenderNode {
         unsafe {
             const raw = nativeSitFillNodeGetFillRule(self.Pointer())
             return FillRuleFrom(raw)
+        }
+    }
+
+    // Retrieves the path used to describe the area filled with the contents of
+    // the @node.
+    fn GetPath(self) Path {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitFillNodeGetPath(self.Pointer())
+            return PathFrom(raw, false)
         }
     }
 }
@@ -1473,6 +1707,14 @@ fn FillNodeFromOptional(pointer *void, full bool) Option<FillNode> {
 fn FillNodeFromNullable(pointer *void) FillNode {
     if isNull(pointer) return FillNode { handle = pointer }
     FillNodeFrom(pointer, false)
+}
+
+// Returns the registered type of FillNode.
+fn FillNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfFillNode()
+    }
 }
 
 // Specifies how paths are filled.
@@ -1547,6 +1789,14 @@ fn GLRendererFromNullable(pointer *void) GLRenderer {
     GLRendererFrom(pointer, false)
 }
 
+// Returns the registered type of GLRenderer.
+fn GLRendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGLRenderer()
+    }
+}
+
 // A render node using a GL shader when drawing its children nodes.
 contract IsGLShaderNode extends IsRenderNode {
 }
@@ -1615,6 +1865,14 @@ fn GLShaderNodeFromOptional(pointer *void, full bool) Option<GLShaderNode> {
 fn GLShaderNodeFromNullable(pointer *void) GLShaderNode {
     if isNull(pointer) return GLShaderNode { handle = pointer }
     GLShaderNodeFrom(pointer, false)
+}
+
+// Returns the registered type of GLShaderNode.
+fn GLShaderNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGLShaderNode()
+    }
 }
 
 // A render node for an inset shadow.
@@ -1726,6 +1984,14 @@ fn InsetShadowNodeFromNullable(pointer *void) InsetShadowNode {
     InsetShadowNodeFrom(pointer, false)
 }
 
+// Returns the registered type of InsetShadowNode.
+fn InsetShadowNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfInsetShadowNode()
+    }
+}
+
 // The None flag of Isolation.
 fn IsolationNone() u32 {
     0
@@ -1832,6 +2098,14 @@ fn IsolationNodeFromOptional(pointer *void, full bool) Option<IsolationNode> {
 fn IsolationNodeFromNullable(pointer *void) IsolationNode {
     if isNull(pointer) return IsolationNode { handle = pointer }
     IsolationNodeFrom(pointer, false)
+}
+
+// Returns the registered type of IsolationNode.
+fn IsolationNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfIsolationNode()
+    }
 }
 
 // Specifies how to render the start and end points of contours or dashes when
@@ -1971,6 +2245,14 @@ fn LinearGradientNodeFromNullable(pointer *void) LinearGradientNode {
     LinearGradientNodeFrom(pointer, false)
 }
 
+// Returns the registered type of LinearGradientNode.
+fn LinearGradientNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfLinearGradientNode()
+    }
+}
+
 // The mask modes available for mask nodes.
 enum MaskMode {
     // The Alpha value.
@@ -2098,6 +2380,14 @@ fn MaskNodeFromNullable(pointer *void) MaskNode {
     MaskNodeFrom(pointer, false)
 }
 
+// Returns the registered type of MaskNode.
+fn MaskNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMaskNode()
+    }
+}
+
 // A GL based renderer.
 contract IsNglRenderer extends IsRenderer {
 }
@@ -2146,6 +2436,14 @@ fn NglRendererFromOptional(pointer *void, full bool) Option<NglRenderer> {
 fn NglRendererFromNullable(pointer *void) NglRenderer {
     if isNull(pointer) return NglRenderer { handle = pointer }
     NglRendererFrom(pointer, false)
+}
+
+// Returns the registered type of NglRenderer.
+fn NglRendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfNglRenderer()
+    }
 }
 
 // A render node controlling the opacity of its single child node.
@@ -2234,6 +2532,14 @@ fn OpacityNodeFromOptional(pointer *void, full bool) Option<OpacityNode> {
 fn OpacityNodeFromNullable(pointer *void) OpacityNode {
     if isNull(pointer) return OpacityNode { handle = pointer }
     OpacityNodeFrom(pointer, false)
+}
+
+// Returns the registered type of OpacityNode.
+fn OpacityNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfOpacityNode()
+    }
 }
 
 // A render node for an outset shadow.
@@ -2345,6 +2651,14 @@ fn OutsetShadowNodeFromNullable(pointer *void) OutsetShadowNode {
     OutsetShadowNodeFrom(pointer, false)
 }
 
+// Returns the registered type of OutsetShadowNode.
+fn OutsetShadowNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfOutsetShadowNode()
+    }
+}
+
 // A render node for a paste.
 contract IsPasteNode extends IsRenderNode {
 
@@ -2422,6 +2736,451 @@ fn PasteNodeFromOptional(pointer *void, full bool) Option<PasteNode> {
 fn PasteNodeFromNullable(pointer *void) PasteNode {
     if isNull(pointer) return PasteNode { handle = pointer }
     PasteNodeFrom(pointer, false)
+}
+
+// Returns the registered type of PasteNode.
+fn PasteNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPasteNode()
+    }
+}
+
+// Describes lines and curves that are more complex than simple rectangles.
+contract IsPath {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Returns whether two paths have identical structure.
+    fn Equal(self, path2 IsPath) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathEqual(self.Pointer(), path2.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Returns if the path represents a single closed contour.
+    fn IsClosed(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathIsClosed(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Checks if the path is empty, i.e.
+    fn IsEmpty(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathIsEmpty(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Converts the path into a human-readable string.
+    fn ToString(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathToString(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+}
+
+// Holds one reference to a native Path.
+struct Path implements IsPath {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleasePath(self.handle)
+        }
+    }
+}
+
+// Wraps a native Path, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Path instance.
+fn PathFrom(pointer *void, full bool) Path {
+    if full return Path { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Path {
+            handle = nativeTakePath(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Path.
+//
+// SAFETY: the pointer must be a live Path instance.
+fn RetainPath(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakePath(pointer)
+    }
+}
+
+// Wraps a native Path that may be null.
+//
+// SAFETY: the pointer must be null or a live Path.
+fn PathFromOptional(pointer *void, full bool) Option<Path> {
+    if isNull(pointer) return .None
+    .Some(PathFrom(pointer, full))
+}
+
+// Wraps a borrowed native Path that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Path.
+fn PathFromNullable(pointer *void) Path {
+    if isNull(pointer) return Path { handle = pointer }
+    PathFrom(pointer, false)
+}
+
+// Returns the registered type of Path.
+fn PathType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPath()
+    }
+}
+
+// Constructs `SitPath` objects.
+contract IsPathBuilder {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Appends all of @path to the builder.
+    fn AddPath(self, path IsPath) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderAddPath(self.Pointer(), path.Pointer())
+        }
+    }
+
+    // Appends all of @path to the builder, in reverse order.
+    fn AddReversePath(self, path IsPath) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderAddReversePath(self.Pointer(), path.Pointer())
+        }
+    }
+
+    // Adds an elliptical arc from the current point to @x2, @y2 with @x1, @y1
+    // determining the tangent directions.
+    fn ArcTo(self, x1 f32, y1 f32, x2 f32, y2 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderArcTo(self.Pointer(), x1, y1, x2, y2)
+        }
+    }
+
+    // Ends the current contour with a line back to the start point.
+    fn Close(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderClose(self.Pointer())
+        }
+    }
+
+    // Adds a [conic from the current point to @x2, @y2 with the given @weight
+    // and @x1, @y1 as the control point.
+    fn ConicTo(self, x1 f32, y1 f32, x2 f32, y2 f32, weight f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderConicTo(self.Pointer(), x1, y1, x2, y2, weight)
+        }
+    }
+
+    // Adds a [cubic Bézier
+    // curve](https://en.wikipedia.org/wiki/B%C3%A9zier_curve) from the current
+    // point to @x3, @y3 with @x1, @y1 and @x2, @y2 as the control points.
+    fn CubicTo(self, x1 f32, y1 f32, x2 f32, y2 f32, x3 f32, y3 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderCubicTo(self.Pointer(), x1, y1, x2, y2, x3, y3)
+        }
+    }
+
+    // Implements arc-to according to the HTML Canvas spec.
+    fn HtmlArcTo(self, x1 f32, y1 f32, x2 f32, y2 f32, radius f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderHtmlArcTo(
+                self.Pointer(),
+                x1,
+                y1,
+                x2,
+                y2,
+                radius
+            )
+        }
+    }
+
+    // Draws a line from the current point to @x, @y and makes it the new
+    // current point.
+    fn LineTo(self, x f32, y f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderLineTo(self.Pointer(), x, y)
+        }
+    }
+
+    // Starts a new contour by placing the pen at @x, @y.
+    fn MoveTo(self, x f32, y f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderMoveTo(self.Pointer(), x, y)
+        }
+    }
+
+    // Adds a [quadratic Bézier
+    // curve](https://en.wikipedia.org/wiki/B%C3%A9zier_curve) from the current
+    // point to @x2, @y2 with @x1, @y1 as the control point.
+    fn QuadTo(self, x1 f32, y1 f32, x2 f32, y2 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderQuadTo(self.Pointer(), x1, y1, x2, y2)
+        }
+    }
+
+    // Adds an elliptical arc from the current point to @x2, @y2 with @x1, @y1
+    // determining the tangent directions.
+    fn RelArcTo(self, x1 f32, y1 f32, x2 f32, y2 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelArcTo(self.Pointer(), x1, y1, x2, y2)
+        }
+    }
+
+    // Adds a [conic from the current point to @x2, @y2 with the given @weight
+    // and @x1, @y1 as the control point.
+    fn RelConicTo(self, x1 f32, y1 f32, x2 f32, y2 f32, weight f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelConicTo(
+                self.Pointer(),
+                x1,
+                y1,
+                x2,
+                y2,
+                weight
+            )
+        }
+    }
+
+    // Adds a [cubic Bézier
+    // curve](https://en.wikipedia.org/wiki/B%C3%A9zier_curve) from the current
+    // point to @x3, @y3 with @x1, @y1 and @x2, @y2 as the control points.
+    fn RelCubicTo(self, x1 f32, y1 f32, x2 f32, y2 f32, x3 f32, y3 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelCubicTo(
+                self.Pointer(),
+                x1,
+                y1,
+                x2,
+                y2,
+                x3,
+                y3
+            )
+        }
+    }
+
+    // Implements arc-to according to the HTML Canvas spec.
+    fn RelHtmlArcTo(self, x1 f32, y1 f32, x2 f32, y2 f32, radius f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelHtmlArcTo(
+                self.Pointer(),
+                x1,
+                y1,
+                x2,
+                y2,
+                radius
+            )
+        }
+    }
+
+    // Draws a line from the current point to a point offset from it by @x, @y
+    // and makes it the new current point.
+    fn RelLineTo(self, x f32, y f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelLineTo(self.Pointer(), x, y)
+        }
+    }
+
+    // Starts a new contour by placing the pen at @x, @y relative to the current
+    // point.
+    fn RelMoveTo(self, x f32, y f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelMoveTo(self.Pointer(), x, y)
+        }
+    }
+
+    // Adds a [quadratic Bézier
+    // curve](https://en.wikipedia.org/wiki/B%C3%A9zier_curve) from the current
+    // point to @x2, @y2 with @x1, @y1 the control point.
+    fn RelQuadTo(self, x1 f32, y1 f32, x2 f32, y2 f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelQuadTo(self.Pointer(), x1, y1, x2, y2)
+        }
+    }
+
+    // Implements arc-to according to the SVG spec.
+    fn RelSvgArcTo(
+        self,
+        rx f32,
+        ry f32,
+        xAxisRotation f32,
+        largeArc bool,
+        positiveSweep bool,
+        x f32,
+        y f32
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderRelSvgArcTo(
+                self.Pointer(),
+                rx,
+                ry,
+                xAxisRotation,
+                glib.FromBool(largeArc),
+                glib.FromBool(positiveSweep),
+                x,
+                y
+            )
+        }
+    }
+
+    // Implements arc-to according to the SVG spec.
+    fn SvgArcTo(
+        self,
+        rx f32,
+        ry f32,
+        xAxisRotation f32,
+        largeArc bool,
+        positiveSweep bool,
+        x f32,
+        y f32
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitPathBuilderSvgArcTo(
+                self.Pointer(),
+                rx,
+                ry,
+                xAxisRotation,
+                glib.FromBool(largeArc),
+                glib.FromBool(positiveSweep),
+                x,
+                y
+            )
+        }
+    }
+
+    // Creates a new path from the given builder.
+    fn ToPath(self) Path {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathBuilderToPath(self.Pointer())
+            return PathFrom(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native PathBuilder.
+struct PathBuilder implements IsPathBuilder {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleasePathBuilder(self.handle)
+        }
+    }
+}
+
+// Wraps a native PathBuilder, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PathBuilder instance.
+fn PathBuilderFrom(pointer *void, full bool) PathBuilder {
+    if full return PathBuilder { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return PathBuilder {
+            handle = nativeTakePathBuilder(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native PathBuilder.
+//
+// SAFETY: the pointer must be a live PathBuilder instance.
+fn RetainPathBuilder(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakePathBuilder(pointer)
+    }
+}
+
+// Wraps a native PathBuilder that may be null.
+//
+// SAFETY: the pointer must be null or a live PathBuilder.
+fn PathBuilderFromOptional(pointer *void, full bool) Option<PathBuilder> {
+    if isNull(pointer) return .None
+    .Some(PathBuilderFrom(pointer, full))
+}
+
+// Wraps a borrowed native PathBuilder that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PathBuilder.
+fn PathBuilderFromNullable(pointer *void) PathBuilder {
+    if isNull(pointer) return PathBuilder { handle = pointer }
+    PathBuilderFrom(pointer, false)
+}
+
+// Returns the registered type of PathBuilder.
+fn PathBuilderType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPathBuilder()
+    }
 }
 
 // Used to pick one of the four tangents at a given point on the path.
@@ -2502,6 +3261,113 @@ fn PathIntersectionFrom(value i32) PathIntersection {
     if value == 2 return .Start
     if value == 3 return .End
     .None
+}
+
+// Performs measurements on paths such as determining the length of the path.
+contract IsPathMeasure {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Gets the length of the path being measured.
+    fn GetLength(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathMeasureGetLength(self.Pointer())
+            return raw
+        }
+    }
+
+    // Returns the path that the measure was created for.
+    fn GetPath(self) Path {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathMeasureGetPath(self.Pointer())
+            return PathFrom(raw, false)
+        }
+    }
+
+    // Returns the tolerance that the measure was created with.
+    fn GetTolerance(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPathMeasureGetTolerance(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native PathMeasure.
+struct PathMeasure implements IsPathMeasure {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleasePathMeasure(self.handle)
+        }
+    }
+}
+
+// Wraps a native PathMeasure, taking its reference when full.
+//
+// SAFETY: the pointer must be a live PathMeasure instance.
+fn PathMeasureFrom(pointer *void, full bool) PathMeasure {
+    if full return PathMeasure { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return PathMeasure {
+            handle = nativeTakePathMeasure(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native PathMeasure.
+//
+// SAFETY: the pointer must be a live PathMeasure instance.
+fn RetainPathMeasure(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakePathMeasure(pointer)
+    }
+}
+
+// Wraps a native PathMeasure that may be null.
+//
+// SAFETY: the pointer must be null or a live PathMeasure.
+fn PathMeasureFromOptional(pointer *void, full bool) Option<PathMeasure> {
+    if isNull(pointer) return .None
+    .Some(PathMeasureFrom(pointer, full))
+}
+
+// Wraps a borrowed native PathMeasure that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live PathMeasure.
+fn PathMeasureFromNullable(pointer *void) PathMeasure {
+    if isNull(pointer) return PathMeasure { handle = pointer }
+    PathMeasureFrom(pointer, false)
+}
+
+// Returns the registered type of PathMeasure.
+fn PathMeasureType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPathMeasure()
+    }
 }
 
 // Describes the segments of a `SitPath`.
@@ -2734,6 +3600,14 @@ fn RadialGradientNodeFromNullable(pointer *void) RadialGradientNode {
     RadialGradientNodeFrom(pointer, false)
 }
 
+// Returns the registered type of RadialGradientNode.
+fn RadialGradientNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRadialGradientNode()
+    }
+}
+
 // The corner indices used by `SitRoundedRect`.
 enum RectCorner {
     // The TopLeft value.
@@ -2879,6 +3753,14 @@ fn RenderNodeFromOptional(pointer *void, full bool) Option<RenderNode> {
 fn RenderNodeFromNullable(pointer *void) RenderNode {
     if isNull(pointer) return RenderNode { handle = pointer }
     RenderNodeFrom(pointer, false)
+}
+
+// Returns the registered type of RenderNode.
+fn RenderNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRenderNode()
+    }
 }
 
 // The type of a node determines what the node is rendering.
@@ -3184,6 +4066,14 @@ fn RendererFromNullable(pointer *void) Renderer {
     RendererFrom(pointer, false)
 }
 
+// Returns the registered type of Renderer.
+fn RendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRenderer()
+    }
+}
+
 // A render node repeating its single child node.
 contract IsRepeatNode extends IsRenderNode {
 
@@ -3261,6 +4151,14 @@ fn RepeatNodeFromOptional(pointer *void, full bool) Option<RepeatNode> {
 fn RepeatNodeFromNullable(pointer *void) RepeatNode {
     if isNull(pointer) return RepeatNode { handle = pointer }
     RepeatNodeFrom(pointer, false)
+}
+
+// Returns the registered type of RepeatNode.
+fn RepeatNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRepeatNode()
+    }
 }
 
 // A render node for a repeating linear gradient.
@@ -3341,6 +4239,14 @@ fn RepeatingLinearGradientNodeFromNullable(
     RepeatingLinearGradientNodeFrom(pointer, false)
 }
 
+// Returns the registered type of RepeatingLinearGradientNode.
+fn RepeatingLinearGradientNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRepeatingLinearGradientNode()
+    }
+}
+
 // A render node for a repeating radial gradient.
 contract IsRepeatingRadialGradientNode extends IsRenderNode {
 }
@@ -3417,6 +4323,14 @@ fn RepeatingRadialGradientNodeFromNullable(
 ) RepeatingRadialGradientNode {
     if isNull(pointer) return RepeatingRadialGradientNode { handle = pointer }
     RepeatingRadialGradientNodeFrom(pointer, false)
+}
+
+// Returns the registered type of RepeatingRadialGradientNode.
+fn RepeatingRadialGradientNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRepeatingRadialGradientNode()
+    }
 }
 
 // A render node applying a rounded rectangle clip to its single child.
@@ -3499,6 +4413,14 @@ fn RoundedClipNodeFromOptional(
 fn RoundedClipNodeFromNullable(pointer *void) RoundedClipNode {
     if isNull(pointer) return RoundedClipNode { handle = pointer }
     RoundedClipNodeFrom(pointer, false)
+}
+
+// Returns the registered type of RoundedClipNode.
+fn RoundedClipNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRoundedClipNode()
+    }
 }
 
 // The filters used when scaling texture data.
@@ -3641,6 +4563,14 @@ fn ShadowNodeFromNullable(pointer *void) ShadowNode {
     ShadowNodeFrom(pointer, false)
 }
 
+// Returns the registered type of ShadowNode.
+fn ShadowNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfShadowNode()
+    }
+}
+
 // Assists in creating [class@Sit.RenderNode]s for widgets.
 contract IsSnapshot extends display.IsSnapshotBase {
 
@@ -3672,6 +4602,27 @@ contract IsSnapshot extends display.IsSnapshotBase {
         }
     }
 
+    // Modifies the colors of an image by applying a transfer function for each
+    // component.
+    fn PushComponentTransfer(
+        self,
+        red IsComponentTransfer,
+        green IsComponentTransfer,
+        blue IsComponentTransfer,
+        alpha IsComponentTransfer
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushComponentTransfer(
+                self.Pointer(),
+                red.Pointer(),
+                green.Pointer(),
+                blue.Pointer(),
+                alpha.Pointer()
+            )
+        }
+    }
+
     // Until the first call to [method@Sit.Snapshot.pop], the mask image for the
     // mask operation will be recorded.
     fn PushComposite(self, op PorterDuff) void {
@@ -3699,6 +4650,19 @@ contract IsSnapshot extends display.IsSnapshotBase {
         }
     }
 
+    // Fills the area given by @path and @fill_rule with an image and discards
+    // everything outside of it.
+    fn PushFill(self, path IsPath, fillRule FillRule) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushFill(
+                self.Pointer(),
+                path.Pointer(),
+                FillRuleValue(fillRule)
+            )
+        }
+    }
+
     // Isolates the following drawing operations from previous ones.
     fn PushIsolation(self, features u32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -3716,6 +4680,19 @@ contract IsSnapshot extends display.IsSnapshotBase {
         }
     }
 
+    // Strokes the given @path with the attributes given by @stroke and an
+    // image.
+    fn PushStroke(self, path IsPath, stroke IsStroke) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotPushStroke(
+                self.Pointer(),
+                path.Pointer(),
+                stroke.Pointer()
+            )
+        }
+    }
+
     // Scales @snapshot's coordinate system by the given factors.
     fn Scale3d(self, factorX f32, factorY f32, factorZ f32) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -3730,6 +4707,14 @@ contract IsSnapshot extends display.IsSnapshotBase {
         unsafe {
             const raw = nativeSitSnapshotToNode(self.Pointer())
             return RenderNodeFromOptional(raw, true)
+        }
+    }
+
+    // Transforms @snapshot's coordinate system with the given @transform.
+    fn Transform(self, transform IsTransform) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSnapshotTransform(self.Pointer(), transform.Pointer())
         }
     }
 }
@@ -3780,6 +4765,179 @@ fn SnapshotFromNullable(pointer *void) Snapshot {
     SnapshotFrom(pointer, false)
 }
 
+// Returns the registered type of Snapshot.
+fn SnapshotType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSnapshot()
+    }
+}
+
+// Collects the parameters that are needed when stroking a path.
+contract IsStroke {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Gets the dash offset.
+    fn GetDashOffset(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeGetDashOffset(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the line cap used.
+    fn GetLineCap(self) LineCap {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeGetLineCap(self.Pointer())
+            return LineCapFrom(raw)
+        }
+    }
+
+    // Gets the line join used.
+    fn GetLineJoin(self) LineJoin {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeGetLineJoin(self.Pointer())
+            return LineJoinFrom(raw)
+        }
+    }
+
+    // Gets the line width used.
+    fn GetLineWidth(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeGetLineWidth(self.Pointer())
+            return raw
+        }
+    }
+
+    // Gets the miter limit.
+    fn GetMiterLimit(self) f32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeGetMiterLimit(self.Pointer())
+            return raw
+        }
+    }
+
+    // Sets the offset into the dash pattern where dashing should begin.
+    fn SetDashOffset(self, offset f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitStrokeSetDashOffset(self.Pointer(), offset)
+        }
+    }
+
+    // Sets the line cap to be used when stroking.
+    fn SetLineCap(self, lineCap LineCap) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitStrokeSetLineCap(self.Pointer(), LineCapValue(lineCap))
+        }
+    }
+
+    // Sets the line join to be used when stroking.
+    fn SetLineJoin(self, lineJoin LineJoin) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitStrokeSetLineJoin(self.Pointer(), LineJoinValue(lineJoin))
+        }
+    }
+
+    // Sets the line width to be used when stroking.
+    fn SetLineWidth(self, lineWidth f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitStrokeSetLineWidth(self.Pointer(), lineWidth)
+        }
+    }
+
+    // Sets the miter limit to be used when stroking.
+    fn SetMiterLimit(self, limit f32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitStrokeSetMiterLimit(self.Pointer(), limit)
+        }
+    }
+}
+
+// Holds one reference to a native Stroke.
+struct Stroke implements IsStroke {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseStroke(self.handle)
+        }
+    }
+}
+
+// Wraps a native Stroke, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Stroke instance.
+fn StrokeFrom(pointer *void, full bool) Stroke {
+    if full return Stroke { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Stroke {
+            handle = nativeTakeStroke(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Stroke.
+//
+// SAFETY: the pointer must be a live Stroke instance.
+fn RetainStroke(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeStroke(pointer)
+    }
+}
+
+// Wraps a native Stroke that may be null.
+//
+// SAFETY: the pointer must be null or a live Stroke.
+fn StrokeFromOptional(pointer *void, full bool) Option<Stroke> {
+    if isNull(pointer) return .None
+    .Some(StrokeFrom(pointer, full))
+}
+
+// Wraps a borrowed native Stroke that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Stroke.
+fn StrokeFromNullable(pointer *void) Stroke {
+    if isNull(pointer) return Stroke { handle = pointer }
+    StrokeFrom(pointer, false)
+}
+
+// Returns the registered type of Stroke.
+fn StrokeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfStroke()
+    }
+}
+
 // A render node that will fill the area determined by stroking the the given
 // [struct@Sit.Path] using the [struct@Sit.Stroke] attributes.
 contract IsStrokeNode extends IsRenderNode {
@@ -3790,6 +4948,24 @@ contract IsStrokeNode extends IsRenderNode {
         unsafe {
             const raw = nativeSitStrokeNodeGetChild(self.Pointer())
             return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the path that will be stroked with the contents of the @node.
+    fn GetPath(self) Path {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeNodeGetPath(self.Pointer())
+            return PathFrom(raw, false)
+        }
+    }
+
+    // Retrieves the stroke attributes used in this @node.
+    fn GetStroke(self) Stroke {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitStrokeNodeGetStroke(self.Pointer())
+            return StrokeFrom(raw, false)
         }
     }
 }
@@ -3858,6 +5034,14 @@ fn StrokeNodeFromOptional(pointer *void, full bool) Option<StrokeNode> {
 fn StrokeNodeFromNullable(pointer *void) StrokeNode {
     if isNull(pointer) return StrokeNode { handle = pointer }
     StrokeNodeFrom(pointer, false)
+}
+
+// Returns the registered type of StrokeNode.
+fn StrokeNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfStrokeNode()
+    }
 }
 
 // A render node that potentially diverts a part of the scene graph to a
@@ -3938,6 +5122,14 @@ fn SubsurfaceNodeFromOptional(pointer *void, full bool) Option<SubsurfaceNode> {
 fn SubsurfaceNodeFromNullable(pointer *void) SubsurfaceNode {
     if isNull(pointer) return SubsurfaceNode { handle = pointer }
     SubsurfaceNodeFrom(pointer, false)
+}
+
+// Returns the registered type of SubsurfaceNode.
+fn SubsurfaceNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSubsurfaceNode()
+    }
 }
 
 // A paintable implementation that renders SVG, with animations.
@@ -4093,6 +5285,14 @@ fn SvgFromOptional(pointer *void, full bool) Option<Svg> {
 fn SvgFromNullable(pointer *void) Svg {
     if isNull(pointer) return Svg { handle = pointer }
     SvgFrom(pointer, false)
+}
+
+// Returns the registered type of Svg.
+fn SvgType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSvg()
+    }
 }
 
 // Error codes in the `SIT_SVG_ERROR` domain for errors that happen during
@@ -4267,6 +5467,14 @@ fn SymbolicPaintableFromNullable(pointer *void) SymbolicPaintable {
     SymbolicPaintableFrom(pointer, false)
 }
 
+// Returns the registered type of SymbolicPaintable.
+fn SymbolicPaintableType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSymbolicPaintable()
+    }
+}
+
 // A render node drawing a set of glyphs.
 contract IsTextNode extends IsRenderNode {
 
@@ -4355,6 +5563,14 @@ fn TextNodeFromNullable(pointer *void) TextNode {
     TextNodeFrom(pointer, false)
 }
 
+// Returns the registered type of TextNode.
+fn TextNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTextNode()
+    }
+}
+
 // A render node for a `SitTexture`.
 contract IsTextureNode extends IsRenderNode {
 
@@ -4432,6 +5648,14 @@ fn TextureNodeFromOptional(pointer *void, full bool) Option<TextureNode> {
 fn TextureNodeFromNullable(pointer *void) TextureNode {
     if isNull(pointer) return TextureNode { handle = pointer }
     TextureNodeFrom(pointer, false)
+}
+
+// Returns the registered type of TextureNode.
+fn TextureNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTextureNode()
+    }
 }
 
 // A render node for a `SitTexture`, with control over scaling.
@@ -4525,6 +5749,316 @@ fn TextureScaleNodeFromNullable(pointer *void) TextureScaleNode {
     TextureScaleNodeFrom(pointer, false)
 }
 
+// Returns the registered type of TextureScaleNode.
+fn TextureScaleNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTextureScaleNode()
+    }
+}
+
+// Describes a 3D transform.
+contract IsTransform {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Checks two transforms for equality.
+    fn Equal(self, second IsTransform) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformEqual(
+                self.Pointer(),
+                second.Pointer()
+            )
+            return raw != 0
+        }
+    }
+
+    // Returns the category this transform belongs to.
+    fn GetCategory(self) TransformCategory {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformGetCategory(self.Pointer())
+            return TransformCategoryFrom(raw)
+        }
+    }
+
+    // Inverts the given transform.
+    fn Invert(self) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformInvert(self.Pointer())
+            return TransformFromOptional(raw, true)
+        }
+    }
+
+    // Multiplies @next with the matrix [ xx yx x0; xy yy y0; 0 0 1 ].
+    fn Matrix2d(
+        self,
+        xx f32,
+        yx f32,
+        xy f32,
+        yy f32,
+        dx f32,
+        dy f32
+    ) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformMatrix2d(
+                self.Pointer(),
+                xx,
+                yx,
+                xy,
+                yy,
+                dx,
+                dy
+            )
+            return TransformFromOptional(raw, true)
+        }
+    }
+
+    // Applies a perspective projection transform.
+    fn Perspective(self, depth f32) Transform {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformPerspective(self.Pointer(), depth)
+            return TransformFrom(raw, true)
+        }
+    }
+
+    // Rotates @next by an angle around the Z axis.
+    fn Rotate(self, angle f32) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformRotate(self.Pointer(), angle)
+            return TransformFromOptional(raw, true)
+        }
+    }
+
+    // Scales @next by the given factors.
+    fn Scale3d(self, factorX f32, factorY f32, factorZ f32) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformScale3d(
+                self.Pointer(),
+                factorX,
+                factorY,
+                factorZ
+            )
+            return TransformFromOptional(raw, true)
+        }
+    }
+
+    // Applies a skew transform.
+    fn Skew(self, skewX f32, skewY f32) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformSkew(self.Pointer(), skewX, skewY)
+            return TransformFromOptional(raw, true)
+        }
+    }
+
+    // Converts a transform to a 2D transformation matrix.
+    fn To2d(self) TransformTo2dResult {
+        var outXxOut f32 = 0
+        var outYxOut f32 = 0
+        var outXyOut f32 = 0
+        var outYyOut f32 = 0
+        var outDxOut f32 = 0
+        var outDyOut f32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTransformTo2d(
+                self.Pointer(),
+                addressOf(outXxOut),
+                addressOf(outYxOut),
+                addressOf(outXyOut),
+                addressOf(outYyOut),
+                addressOf(outDxOut),
+                addressOf(outDyOut)
+            )
+            return TransformTo2dResult {
+                OutXx = outXxOut
+                OutYx = outYxOut
+                OutXy = outXyOut
+                OutYy = outYyOut
+                OutDx = outDxOut
+                OutDy = outDyOut
+            }
+        }
+    }
+
+    // Converts a transform to 2D transformation factors.
+    fn To2dComponents(self) TransformTo2dComponentsResult {
+        var outSkewXOut f32 = 0
+        var outSkewYOut f32 = 0
+        var outScaleXOut f32 = 0
+        var outScaleYOut f32 = 0
+        var outAngleOut f32 = 0
+        var outDxOut f32 = 0
+        var outDyOut f32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTransformTo2dComponents(
+                self.Pointer(),
+                addressOf(outSkewXOut),
+                addressOf(outSkewYOut),
+                addressOf(outScaleXOut),
+                addressOf(outScaleYOut),
+                addressOf(outAngleOut),
+                addressOf(outDxOut),
+                addressOf(outDyOut)
+            )
+            return TransformTo2dComponentsResult {
+                OutSkewX = outSkewXOut
+                OutSkewY = outSkewYOut
+                OutScaleX = outScaleXOut
+                OutScaleY = outScaleYOut
+                OutAngle = outAngleOut
+                OutDx = outDxOut
+                OutDy = outDyOut
+            }
+        }
+    }
+
+    // Converts a transform to 2D affine transformation factors.
+    fn ToAffine(self) TransformToAffineResult {
+        var outScaleXOut f32 = 0
+        var outScaleYOut f32 = 0
+        var outDxOut f32 = 0
+        var outDyOut f32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTransformToAffine(
+                self.Pointer(),
+                addressOf(outScaleXOut),
+                addressOf(outScaleYOut),
+                addressOf(outDxOut),
+                addressOf(outDyOut)
+            )
+            return TransformToAffineResult {
+                OutScaleX = outScaleXOut
+                OutScaleY = outScaleYOut
+                OutDx = outDxOut
+                OutDy = outDyOut
+            }
+        }
+    }
+
+    // Converts the transform into a human-readable string.
+    fn ToString(self) String {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformToString(self.Pointer())
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Converts a transform to a translation operation.
+    fn ToTranslate(self) TransformToTranslateResult {
+        var outDxOut f32 = 0
+        var outDyOut f32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTransformToTranslate(
+                self.Pointer(),
+                addressOf(outDxOut),
+                addressOf(outDyOut)
+            )
+            return TransformToTranslateResult {
+                OutDx = outDxOut
+                OutDy = outDyOut
+            }
+        }
+    }
+
+    // Applies all the operations from @other to @next.
+    fn Transform(self, other IsTransform) Option<Transform> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformTransform(
+                self.Pointer(),
+                other.Pointer()
+            )
+            return TransformFromOptional(raw, true)
+        }
+    }
+}
+
+// Holds one reference to a native Transform.
+struct Transform implements IsTransform {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTransform(self.handle)
+        }
+    }
+}
+
+// Wraps a native Transform, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Transform instance.
+fn TransformFrom(pointer *void, full bool) Transform {
+    if full return Transform { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Transform {
+            handle = nativeTakeTransform(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Transform.
+//
+// SAFETY: the pointer must be a live Transform instance.
+fn RetainTransform(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTransform(pointer)
+    }
+}
+
+// Wraps a native Transform that may be null.
+//
+// SAFETY: the pointer must be null or a live Transform.
+fn TransformFromOptional(pointer *void, full bool) Option<Transform> {
+    if isNull(pointer) return .None
+    .Some(TransformFrom(pointer, full))
+}
+
+// Wraps a borrowed native Transform that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Transform.
+fn TransformFromNullable(pointer *void) Transform {
+    if isNull(pointer) return Transform { handle = pointer }
+    TransformFrom(pointer, false)
+}
+
+// Returns the registered type of Transform.
+fn TransformType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTransform()
+    }
+}
+
 // The categories of matrices relevant for SIT and SIT.
 enum TransformCategory {
     // The Unknown value.
@@ -4576,6 +6110,15 @@ contract IsTransformNode extends IsRenderNode {
         unsafe {
             const raw = nativeSitTransformNodeGetChild(self.Pointer())
             return RenderNodeFrom(raw, false)
+        }
+    }
+
+    // Retrieves the `SitTransform` used by the @node.
+    fn GetTransform(self) Transform {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTransformNodeGetTransform(self.Pointer())
+            return TransformFrom(raw, false)
         }
     }
 }
@@ -4646,6 +6189,14 @@ fn TransformNodeFromNullable(pointer *void) TransformNode {
     TransformNodeFrom(pointer, false)
 }
 
+// Returns the registered type of TransformNode.
+fn TransformNodeType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTransformNode()
+    }
+}
+
 // Renders a SIT rendernode tree with Vulkan.
 contract IsVulkanRenderer extends IsRenderer {
 }
@@ -4696,6 +6247,14 @@ fn VulkanRendererFromNullable(pointer *void) VulkanRenderer {
     VulkanRendererFrom(pointer, false)
 }
 
+// Returns the registered type of VulkanRenderer.
+fn VulkanRendererType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfVulkanRenderer()
+    }
+}
+
 // Creates a `SitRenderNode` that will use @blend_mode to blend the @top node
 // onto the @bottom node.
 fn NewBlendNode(
@@ -4729,6 +6288,64 @@ fn NewCairoRenderer() CairoRenderer {
     unsafe {
         const raw = nativeSitCairoRendererNew()
         return CairoRendererFrom(raw, true)
+    }
+}
+
+// Creates a new component transfer that applies a gamma transform.
+fn NewComponentTransferGamma(amp f32, exp f32, ofs f32) ComponentTransfer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitComponentTransferNewGamma(amp, exp, ofs)
+        return ComponentTransferFrom(raw, true)
+    }
+}
+
+// Creates a new component transfer that doesn't change the component value.
+fn NewComponentTransferIdentity() ComponentTransfer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitComponentTransferNewIdentity()
+        return ComponentTransferFrom(raw, true)
+    }
+}
+
+// Creates a new component transfer that limits the values of the component to
+// `n` levels.
+fn NewComponentTransferLevels(n f32) ComponentTransfer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitComponentTransferNewLevels(n)
+        return ComponentTransferFrom(raw, true)
+    }
+}
+
+// Creates a new component transfer that applies a linear transform.
+fn NewComponentTransferLinear(m f32, b f32) ComponentTransfer {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitComponentTransferNewLinear(m, b)
+        return ComponentTransferFrom(raw, true)
+    }
+}
+
+// Creates a render node that will apply component transfers to a child node.
+fn NewComponentTransferNode(
+    child IsRenderNode,
+    r IsComponentTransfer,
+    g IsComponentTransfer,
+    b IsComponentTransfer,
+    a IsComponentTransfer
+) ComponentTransferNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitComponentTransferNodeNew(
+            child.Pointer(),
+            r.Pointer(),
+            g.Pointer(),
+            b.Pointer(),
+            a.Pointer()
+        )
+        return ComponentTransferNodeFrom(raw, true)
     }
 }
 
@@ -4791,6 +6408,20 @@ fn NewDebugNode(child IsRenderNode, message String) DebugNode {
     }
 }
 
+// Creates a `SitRenderNode` that will fill the @child in the area given by
+// @path and @fill_rule.
+fn NewFillNode(child IsRenderNode, path IsPath, fillRule FillRule) FillNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitFillNodeNew(
+            child.Pointer(),
+            path.Pointer(),
+            FillRuleValue(fillRule)
+        )
+        return FillNodeFrom(raw, false)
+    }
+}
+
 // Creates an instance of the GL renderer.
 fn NewGLRenderer() GLRenderer {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4836,6 +6467,46 @@ fn NewOpacityNode(child IsRenderNode, opacity f32) OpacityNode {
     }
 }
 
+// Constructs a path from a serialized form.
+fn PathParse(string String) Option<Path> {
+    const stringText = glib.NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitPathParse(stringText.Pointer())
+        return PathFromOptional(raw, true)
+    }
+}
+
+// Create a new `SitPathBuilder` object.
+fn NewPathBuilder() PathBuilder {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitPathBuilderNew()
+        return PathBuilderFrom(raw, true)
+    }
+}
+
+// Creates a measure object for the given @path with the default tolerance.
+fn NewPathMeasure(path IsPath) PathMeasure {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitPathMeasureNew(path.Pointer())
+        return PathMeasureFrom(raw, true)
+    }
+}
+
+// Creates a measure object for the given @path and @tolerance.
+fn NewPathMeasureWithTolerance(path IsPath, tolerance f32) PathMeasure {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitPathMeasureNewWithTolerance(
+            path.Pointer(),
+            tolerance
+        )
+        return PathMeasureFrom(raw, true)
+    }
+}
+
 // Creates an appropriate `SitRenderer` instance for the given surface.
 fn NewRendererForSurface(surface display.IsSurface) Renderer {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4851,6 +6522,29 @@ fn NewSnapshot() Snapshot {
     unsafe {
         const raw = nativeSitSnapshotNew()
         return SnapshotFrom(raw, true)
+    }
+}
+
+// Creates a new `SitStroke` with the given @line_width.
+fn NewStroke(lineWidth f32) Stroke {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitStrokeNew(lineWidth)
+        return StrokeFrom(raw, true)
+    }
+}
+
+// Creates a #SitRenderNode that will fill the outline generated by stroking the
+// given @path using the attributes defined in @stroke.
+fn NewStrokeNode(child IsRenderNode, path IsPath, stroke IsStroke) StrokeNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitStrokeNodeNew(
+            child.Pointer(),
+            path.Pointer(),
+            stroke.Pointer()
+        )
+        return StrokeNodeFrom(raw, false)
     }
 }
 
@@ -4873,6 +6567,28 @@ fn NewSvgFromResource(path String) Svg {
     }
 }
 
+// Creates a new identity transform.
+fn NewTransform() Transform {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitTransformNew()
+        return TransformFrom(raw, true)
+    }
+}
+
+// Creates a `SitRenderNode` that will transform the given @child with the given
+// @transform.
+fn NewTransformNode(child IsRenderNode, transform IsTransform) TransformNode {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitTransformNodeNew(
+            child.Pointer(),
+            transform.Pointer()
+        )
+        return TransformNodeFrom(raw, true)
+    }
+}
+
 // Creates a new Vulkan renderer.
 fn NewVulkanRenderer() VulkanRenderer {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4880,6 +6596,60 @@ fn NewVulkanRenderer() VulkanRenderer {
         const raw = nativeSitVulkanRendererNew()
         return VulkanRendererFrom(raw, true)
     }
+}
+
+// Holds the values returned by sit_transform_to_2d.
+struct TransformTo2dResult {
+    // Holds the out_xx value.
+    OutXx f32
+    // Holds the out_yx value.
+    OutYx f32
+    // Holds the out_xy value.
+    OutXy f32
+    // Holds the out_yy value.
+    OutYy f32
+    // Holds the out_dx value.
+    OutDx f32
+    // Holds the out_dy value.
+    OutDy f32
+}
+
+// Holds the values returned by sit_transform_to_2d_components.
+struct TransformTo2dComponentsResult {
+    // Holds the out_skew_x value.
+    OutSkewX f32
+    // Holds the out_skew_y value.
+    OutSkewY f32
+    // Holds the out_scale_x value.
+    OutScaleX f32
+    // Holds the out_scale_y value.
+    OutScaleY f32
+    // Holds the out_angle value.
+    OutAngle f32
+    // Holds the out_dx value.
+    OutDx f32
+    // Holds the out_dy value.
+    OutDy f32
+}
+
+// Holds the values returned by sit_transform_to_affine.
+struct TransformToAffineResult {
+    // Holds the out_scale_x value.
+    OutScaleX f32
+    // Holds the out_scale_y value.
+    OutScaleY f32
+    // Holds the out_dx value.
+    OutDx f32
+    // Holds the out_dy value.
+    OutDy f32
+}
+
+// Holds the values returned by sit_transform_to_translate.
+struct TransformToTranslateResult {
+    // Holds the out_dx value.
+    OutDx f32
+    // Holds the out_dy value.
+    OutDy f32
 }
 
 extern c fn nativeSitBlendNodeGetBlendMode(
@@ -4898,6 +6668,8 @@ extern c fn nativeTakeBlendNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseBlendNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfBlendNode() usize as sit_blend_node_get_type
+
 extern c fn nativeSitBlurNodeGetChild(p0 *void) *void as sit_blur_node_get_child
 
 extern c fn nativeSitBlurNodeGetRadius(p0 *void) f32 as sit_blur_node_get_radius
@@ -4906,19 +6678,32 @@ extern c fn nativeTakeBlurNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseBlurNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfBlurNode() usize as sit_blur_node_get_type
+
 extern c fn nativeTakeBorderNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseBorderNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfBorderNode() usize as sit_border_node_get_type
+
+extern c fn nativeTypeOfBroadwayRenderer(
+) usize as sit_broadway_renderer_get_type
+
 extern c fn nativeTakeCairoNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseCairoNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfCairoNode() usize as sit_cairo_node_get_type
+
+extern c fn nativeTypeOfCairoRenderer() usize as sit_cairo_renderer_get_type
 
 extern c fn nativeSitClipNodeGetChild(p0 *void) *void as sit_clip_node_get_child
 
 extern c fn nativeTakeClipNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseClipNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfClipNode() usize as sit_clip_node_get_type
 
 extern c fn nativeSitColorMatrixNodeGetChild(
     p0 *void
@@ -4928,13 +6713,34 @@ extern c fn nativeTakeColorMatrixNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseColorMatrixNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfColorMatrixNode(
+) usize as sit_color_matrix_node_get_type
+
 extern c fn nativeTakeColorNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseColorNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfColorNode() usize as sit_color_node_get_type
+
+extern c fn nativeTakeComponentTransfer(
+    p0 *void
+) *void as sit_component_transfer_copy
+
+extern c fn nativeReleaseComponentTransfer(
+    p0 *void
+) void as sit_component_transfer_free
+
+extern c fn nativeTypeOfComponentTransfer(
+) usize as sit_component_transfer_get_type
+
 extern c fn nativeSitComponentTransferNodeGetChild(
     p0 *void
 ) *void as sit_component_transfer_node_get_child
+
+extern c fn nativeSitComponentTransferNodeGetTransfer(
+    p0 *void,
+    p1 i32
+) *void as sit_component_transfer_node_get_transfer
 
 extern c fn nativeTakeComponentTransferNode(
     p0 *void
@@ -4943,6 +6749,9 @@ extern c fn nativeTakeComponentTransferNode(
 extern c fn nativeReleaseComponentTransferNode(
     p0 *void
 ) void as sit_render_node_unref
+
+extern c fn nativeTypeOfComponentTransferNode(
+) usize as sit_component_transfer_node_get_type
 
 extern c fn nativeSitCompositeNodeGetChild(
     p0 *void
@@ -4959,6 +6768,8 @@ extern c fn nativeSitCompositeNodeGetOperator(
 extern c fn nativeTakeCompositeNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseCompositeNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfCompositeNode() usize as sit_composite_node_get_type
 
 extern c fn nativeSitConicGradientNodeGetAngle(
     p0 *void
@@ -4978,6 +6789,9 @@ extern c fn nativeReleaseConicGradientNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfConicGradientNode(
+) usize as sit_conic_gradient_node_get_type
+
 extern c fn nativeSitContainerNodeGetChild(
     p0 *void,
     p1 u32
@@ -4991,11 +6805,15 @@ extern c fn nativeTakeContainerNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseContainerNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfContainerNode() usize as sit_container_node_get_type
+
 extern c fn nativeSitCopyNodeGetChild(p0 *void) *void as sit_copy_node_get_child
 
 extern c fn nativeTakeCopyNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseCopyNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfCopyNode() usize as sit_copy_node_get_type
 
 extern c fn nativeSitCrossFadeNodeGetEndChild(
     p0 *void
@@ -5013,6 +6831,8 @@ extern c fn nativeTakeCrossFadeNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseCrossFadeNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfCrossFadeNode() usize as sit_cross_fade_node_get_type
+
 extern c fn nativeSitDebugNodeGetChild(
     p0 *void
 ) *void as sit_debug_node_get_child
@@ -5025,19 +6845,29 @@ extern c fn nativeTakeDebugNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseDebugNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfDebugNode() usize as sit_debug_node_get_type
+
 extern c fn nativeSitFillNodeGetChild(p0 *void) *void as sit_fill_node_get_child
 
 extern c fn nativeSitFillNodeGetFillRule(
     p0 *void
 ) i32 as sit_fill_node_get_fill_rule
 
+extern c fn nativeSitFillNodeGetPath(p0 *void) *void as sit_fill_node_get_path
+
 extern c fn nativeTakeFillNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseFillNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfFillNode() usize as sit_fill_node_get_type
+
+extern c fn nativeTypeOfGLRenderer() usize as sit_gl_renderer_get_type
+
 extern c fn nativeTakeGLShaderNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseGLShaderNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfGLShaderNode() usize as sit_gl_shader_node_get_type
 
 extern c fn nativeSitInsetShadowNodeGetBlurRadius(
     p0 *void
@@ -5059,6 +6889,9 @@ extern c fn nativeTakeInsetShadowNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseInsetShadowNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfInsetShadowNode(
+) usize as sit_inset_shadow_node_get_type
+
 extern c fn nativeSitIsolationNodeGetChild(
     p0 *void
 ) *void as sit_isolation_node_get_child
@@ -5071,6 +6904,8 @@ extern c fn nativeTakeIsolationNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseIsolationNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfIsolationNode() usize as sit_isolation_node_get_type
+
 extern c fn nativeSitLinearGradientNodeGetNColorStops(
     p0 *void
 ) usize as sit_linear_gradient_node_get_n_color_stops
@@ -5080,6 +6915,9 @@ extern c fn nativeTakeLinearGradientNode(p0 *void) *void as sit_render_node_ref
 extern c fn nativeReleaseLinearGradientNode(
     p0 *void
 ) void as sit_render_node_unref
+
+extern c fn nativeTypeOfLinearGradientNode(
+) usize as sit_linear_gradient_node_get_type
 
 extern c fn nativeSitMaskNodeGetMask(p0 *void) *void as sit_mask_node_get_mask
 
@@ -5095,6 +6933,10 @@ extern c fn nativeTakeMaskNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseMaskNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfMaskNode() usize as sit_mask_node_get_type
+
+extern c fn nativeTypeOfNglRenderer() usize as sit_ngl_renderer_get_type
+
 extern c fn nativeSitOpacityNodeGetChild(
     p0 *void
 ) *void as sit_opacity_node_get_child
@@ -5106,6 +6948,8 @@ extern c fn nativeSitOpacityNodeGetOpacity(
 extern c fn nativeTakeOpacityNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseOpacityNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfOpacityNode() usize as sit_opacity_node_get_type
 
 extern c fn nativeSitOutsetShadowNodeGetBlurRadius(
     p0 *void
@@ -5129,6 +6973,9 @@ extern c fn nativeReleaseOutsetShadowNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfOutsetShadowNode(
+) usize as sit_outset_shadow_node_get_type
+
 extern c fn nativeSitPasteNodeGetDepth(
     p0 *void
 ) usize as sit_paste_node_get_depth
@@ -5136,6 +6983,196 @@ extern c fn nativeSitPasteNodeGetDepth(
 extern c fn nativeTakePasteNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleasePasteNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfPasteNode() usize as sit_paste_node_get_type
+
+extern c fn nativeSitPathEqual(p0 *void, p1 *void) i32 as sit_path_equal
+
+extern c fn nativeSitPathIsClosed(p0 *void) i32 as sit_path_is_closed
+
+extern c fn nativeSitPathIsEmpty(p0 *void) i32 as sit_path_is_empty
+
+extern c fn nativeSitPathToString(p0 *void) *u8 as sit_path_to_string
+
+extern c fn nativeTakePath(p0 *void) *void as sit_path_ref
+
+extern c fn nativeReleasePath(p0 *void) void as sit_path_unref
+
+extern c fn nativeTypeOfPath() usize as sit_path_get_type
+
+extern c fn nativeSitPathBuilderAddPath(
+    p0 *void,
+    p1 *void
+) void as sit_path_builder_add_path
+
+extern c fn nativeSitPathBuilderAddReversePath(
+    p0 *void,
+    p1 *void
+) void as sit_path_builder_add_reverse_path
+
+extern c fn nativeSitPathBuilderArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32
+) void as sit_path_builder_arc_to
+
+extern c fn nativeSitPathBuilderClose(p0 *void) void as sit_path_builder_close
+
+extern c fn nativeSitPathBuilderConicTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32
+) void as sit_path_builder_conic_to
+
+extern c fn nativeSitPathBuilderCubicTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32,
+    p6 f32
+) void as sit_path_builder_cubic_to
+
+extern c fn nativeSitPathBuilderHtmlArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32
+) void as sit_path_builder_html_arc_to
+
+extern c fn nativeSitPathBuilderLineTo(
+    p0 *void,
+    p1 f32,
+    p2 f32
+) void as sit_path_builder_line_to
+
+extern c fn nativeSitPathBuilderMoveTo(
+    p0 *void,
+    p1 f32,
+    p2 f32
+) void as sit_path_builder_move_to
+
+extern c fn nativeSitPathBuilderQuadTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32
+) void as sit_path_builder_quad_to
+
+extern c fn nativeSitPathBuilderRelArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32
+) void as sit_path_builder_rel_arc_to
+
+extern c fn nativeSitPathBuilderRelConicTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32
+) void as sit_path_builder_rel_conic_to
+
+extern c fn nativeSitPathBuilderRelCubicTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32,
+    p6 f32
+) void as sit_path_builder_rel_cubic_to
+
+extern c fn nativeSitPathBuilderRelHtmlArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32
+) void as sit_path_builder_rel_html_arc_to
+
+extern c fn nativeSitPathBuilderRelLineTo(
+    p0 *void,
+    p1 f32,
+    p2 f32
+) void as sit_path_builder_rel_line_to
+
+extern c fn nativeSitPathBuilderRelMoveTo(
+    p0 *void,
+    p1 f32,
+    p2 f32
+) void as sit_path_builder_rel_move_to
+
+extern c fn nativeSitPathBuilderRelQuadTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32
+) void as sit_path_builder_rel_quad_to
+
+extern c fn nativeSitPathBuilderRelSvgArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 i32,
+    p5 i32,
+    p6 f32,
+    p7 f32
+) void as sit_path_builder_rel_svg_arc_to
+
+extern c fn nativeSitPathBuilderSvgArcTo(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 i32,
+    p5 i32,
+    p6 f32,
+    p7 f32
+) void as sit_path_builder_svg_arc_to
+
+extern c fn nativeSitPathBuilderToPath(
+    p0 *void
+) *void as sit_path_builder_to_path
+
+extern c fn nativeTakePathBuilder(p0 *void) *void as sit_path_builder_ref
+
+extern c fn nativeReleasePathBuilder(p0 *void) void as sit_path_builder_unref
+
+extern c fn nativeTypeOfPathBuilder() usize as sit_path_builder_get_type
+
+extern c fn nativeSitPathMeasureGetLength(
+    p0 *void
+) f32 as sit_path_measure_get_length
+
+extern c fn nativeSitPathMeasureGetPath(
+    p0 *void
+) *void as sit_path_measure_get_path
+
+extern c fn nativeSitPathMeasureGetTolerance(
+    p0 *void
+) f32 as sit_path_measure_get_tolerance
+
+extern c fn nativeTakePathMeasure(p0 *void) *void as sit_path_measure_ref
+
+extern c fn nativeReleasePathMeasure(p0 *void) void as sit_path_measure_unref
+
+extern c fn nativeTypeOfPathMeasure() usize as sit_path_measure_get_type
 
 extern c fn nativeSitRadialGradientNodeGetEnd(
     p0 *void
@@ -5163,6 +7200,9 @@ extern c fn nativeReleaseRadialGradientNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfRadialGradientNode(
+) usize as sit_radial_gradient_node_get_type
+
 extern c fn nativeSitRenderNodeGetNodeType(
     p0 *void
 ) i32 as sit_render_node_get_node_type
@@ -5180,6 +7220,8 @@ extern c fn nativeSitRenderNodeWriteToFile(
 extern c fn nativeTakeRenderNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseRenderNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfRenderNode() usize as sit_render_node_get_type
 
 extern c fn nativeSitRendererGetSurface(
     p0 *void
@@ -5203,6 +7245,8 @@ extern c fn nativeSitRendererRealizeForDisplay(
 
 extern c fn nativeSitRendererUnrealize(p0 *void) void as sit_renderer_unrealize
 
+extern c fn nativeTypeOfRenderer() usize as sit_renderer_get_type
+
 extern c fn nativeSitRepeatNodeGetChild(
     p0 *void
 ) *void as sit_repeat_node_get_child
@@ -5210,6 +7254,8 @@ extern c fn nativeSitRepeatNodeGetChild(
 extern c fn nativeTakeRepeatNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseRepeatNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfRepeatNode() usize as sit_repeat_node_get_type
 
 extern c fn nativeTakeRepeatingLinearGradientNode(
     p0 *void
@@ -5219,6 +7265,9 @@ extern c fn nativeReleaseRepeatingLinearGradientNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfRepeatingLinearGradientNode(
+) usize as sit_repeating_linear_gradient_node_get_type
+
 extern c fn nativeTakeRepeatingRadialGradientNode(
     p0 *void
 ) *void as sit_render_node_ref
@@ -5227,6 +7276,9 @@ extern c fn nativeReleaseRepeatingRadialGradientNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfRepeatingRadialGradientNode(
+) usize as sit_repeating_radial_gradient_node_get_type
+
 extern c fn nativeSitRoundedClipNodeGetChild(
     p0 *void
 ) *void as sit_rounded_clip_node_get_child
@@ -5234,6 +7286,9 @@ extern c fn nativeSitRoundedClipNodeGetChild(
 extern c fn nativeTakeRoundedClipNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseRoundedClipNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfRoundedClipNode(
+) usize as sit_rounded_clip_node_get_type
 
 extern c fn nativeSitShadowNodeGetChild(
     p0 *void
@@ -5246,6 +7301,8 @@ extern c fn nativeSitShadowNodeGetNShadows(
 extern c fn nativeTakeShadowNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseShadowNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfShadowNode() usize as sit_shadow_node_get_type
 
 extern c fn nativeSitSnapshotAppendNode(
     p0 *void,
@@ -5262,6 +7319,14 @@ extern c fn nativeSitSnapshotPushBlend(
     p1 i32
 ) void as sit_snapshot_push_blend
 
+extern c fn nativeSitSnapshotPushComponentTransfer(
+    p0 *void,
+    p1 *void,
+    p2 *void,
+    p3 *void,
+    p4 *void
+) void as sit_snapshot_push_component_transfer
+
 extern c fn nativeSitSnapshotPushComposite(
     p0 *void,
     p1 i32
@@ -5274,6 +7339,12 @@ extern c fn nativeSitSnapshotPushCrossFade(
     p1 f64
 ) void as sit_snapshot_push_cross_fade
 
+extern c fn nativeSitSnapshotPushFill(
+    p0 *void,
+    p1 *void,
+    p2 i32
+) void as sit_snapshot_push_fill
+
 extern c fn nativeSitSnapshotPushIsolation(
     p0 *void,
     p1 u32
@@ -5284,6 +7355,12 @@ extern c fn nativeSitSnapshotPushMask(
     p1 i32
 ) void as sit_snapshot_push_mask
 
+extern c fn nativeSitSnapshotPushStroke(
+    p0 *void,
+    p1 *void,
+    p2 *void
+) void as sit_snapshot_push_stroke
+
 extern c fn nativeSitSnapshotScale3d(
     p0 *void,
     p1 f32,
@@ -5293,13 +7370,77 @@ extern c fn nativeSitSnapshotScale3d(
 
 extern c fn nativeSitSnapshotToNode(p0 *void) *void as sit_snapshot_to_node
 
+extern c fn nativeSitSnapshotTransform(
+    p0 *void,
+    p1 *void
+) void as sit_snapshot_transform
+
+extern c fn nativeTypeOfSnapshot() usize as sit_snapshot_get_type
+
+extern c fn nativeSitStrokeGetDashOffset(
+    p0 *void
+) f32 as sit_stroke_get_dash_offset
+
+extern c fn nativeSitStrokeGetLineCap(p0 *void) i32 as sit_stroke_get_line_cap
+
+extern c fn nativeSitStrokeGetLineJoin(p0 *void) i32 as sit_stroke_get_line_join
+
+extern c fn nativeSitStrokeGetLineWidth(
+    p0 *void
+) f32 as sit_stroke_get_line_width
+
+extern c fn nativeSitStrokeGetMiterLimit(
+    p0 *void
+) f32 as sit_stroke_get_miter_limit
+
+extern c fn nativeSitStrokeSetDashOffset(
+    p0 *void,
+    p1 f32
+) void as sit_stroke_set_dash_offset
+
+extern c fn nativeSitStrokeSetLineCap(
+    p0 *void,
+    p1 i32
+) void as sit_stroke_set_line_cap
+
+extern c fn nativeSitStrokeSetLineJoin(
+    p0 *void,
+    p1 i32
+) void as sit_stroke_set_line_join
+
+extern c fn nativeSitStrokeSetLineWidth(
+    p0 *void,
+    p1 f32
+) void as sit_stroke_set_line_width
+
+extern c fn nativeSitStrokeSetMiterLimit(
+    p0 *void,
+    p1 f32
+) void as sit_stroke_set_miter_limit
+
+extern c fn nativeTakeStroke(p0 *void) *void as sit_stroke_copy
+
+extern c fn nativeReleaseStroke(p0 *void) void as sit_stroke_free
+
+extern c fn nativeTypeOfStroke() usize as sit_stroke_get_type
+
 extern c fn nativeSitStrokeNodeGetChild(
     p0 *void
 ) *void as sit_stroke_node_get_child
 
+extern c fn nativeSitStrokeNodeGetPath(
+    p0 *void
+) *void as sit_stroke_node_get_path
+
+extern c fn nativeSitStrokeNodeGetStroke(
+    p0 *void
+) *void as sit_stroke_node_get_stroke
+
 extern c fn nativeTakeStrokeNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseStrokeNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfStrokeNode() usize as sit_stroke_node_get_type
 
 extern c fn nativeSitSubsurfaceNodeGetChild(
     p0 *void
@@ -5308,6 +7449,8 @@ extern c fn nativeSitSubsurfaceNodeGetChild(
 extern c fn nativeTakeSubsurfaceNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseSubsurfaceNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfSubsurfaceNode() usize as sit_subsurface_node_get_type
 
 extern c fn nativeSitSvgGetFeatures(p0 *void) u32 as sit_svg_get_features
 
@@ -5344,6 +7487,11 @@ extern c fn nativeSitSvgWriteToFile(
     error **void
 ) i32 as sit_svg_write_to_file
 
+extern c fn nativeTypeOfSvg() usize as sit_svg_get_type
+
+extern c fn nativeTypeOfSymbolicPaintable(
+) usize as sit_symbolic_paintable_get_type
+
 extern c fn nativeSitTextNodeGetNumGlyphs(
     p0 *void
 ) u32 as sit_text_node_get_num_glyphs
@@ -5356,6 +7504,8 @@ extern c fn nativeTakeTextNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseTextNode(p0 *void) void as sit_render_node_unref
 
+extern c fn nativeTypeOfTextNode() usize as sit_text_node_get_type
+
 extern c fn nativeSitTextureNodeGetTexture(
     p0 *void
 ) *void as sit_texture_node_get_texture
@@ -5363,6 +7513,8 @@ extern c fn nativeSitTextureNodeGetTexture(
 extern c fn nativeTakeTextureNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseTextureNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfTextureNode() usize as sit_texture_node_get_type
 
 extern c fn nativeSitTextureScaleNodeGetFilter(
     p0 *void
@@ -5378,13 +7530,116 @@ extern c fn nativeReleaseTextureScaleNode(
     p0 *void
 ) void as sit_render_node_unref
 
+extern c fn nativeTypeOfTextureScaleNode(
+) usize as sit_texture_scale_node_get_type
+
+extern c fn nativeSitTransformEqual(
+    p0 *void,
+    p1 *void
+) i32 as sit_transform_equal
+
+extern c fn nativeSitTransformGetCategory(
+    p0 *void
+) i32 as sit_transform_get_category
+
+extern c fn nativeSitTransformInvert(p0 *void) *void as sit_transform_invert
+
+extern c fn nativeSitTransformMatrix2d(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32,
+    p4 f32,
+    p5 f32,
+    p6 f32
+) *void as sit_transform_matrix_2d
+
+extern c fn nativeSitTransformPerspective(
+    p0 *void,
+    p1 f32
+) *void as sit_transform_perspective
+
+extern c fn nativeSitTransformRotate(
+    p0 *void,
+    p1 f32
+) *void as sit_transform_rotate
+
+extern c fn nativeSitTransformScale3d(
+    p0 *void,
+    p1 f32,
+    p2 f32,
+    p3 f32
+) *void as sit_transform_scale_3d
+
+extern c fn nativeSitTransformSkew(
+    p0 *void,
+    p1 f32,
+    p2 f32
+) *void as sit_transform_skew
+
+extern c fn nativeSitTransformTo2d(
+    p0 *void,
+    p1 *f32,
+    p2 *f32,
+    p3 *f32,
+    p4 *f32,
+    p5 *f32,
+    p6 *f32
+) void as sit_transform_to_2d
+
+extern c fn nativeSitTransformTo2dComponents(
+    p0 *void,
+    p1 *f32,
+    p2 *f32,
+    p3 *f32,
+    p4 *f32,
+    p5 *f32,
+    p6 *f32,
+    p7 *f32
+) void as sit_transform_to_2d_components
+
+extern c fn nativeSitTransformToAffine(
+    p0 *void,
+    p1 *f32,
+    p2 *f32,
+    p3 *f32,
+    p4 *f32
+) void as sit_transform_to_affine
+
+extern c fn nativeSitTransformToString(p0 *void) *u8 as sit_transform_to_string
+
+extern c fn nativeSitTransformToTranslate(
+    p0 *void,
+    p1 *f32,
+    p2 *f32
+) void as sit_transform_to_translate
+
+extern c fn nativeSitTransformTransform(
+    p0 *void,
+    p1 *void
+) *void as sit_transform_transform
+
+extern c fn nativeTakeTransform(p0 *void) *void as sit_transform_ref
+
+extern c fn nativeReleaseTransform(p0 *void) void as sit_transform_unref
+
+extern c fn nativeTypeOfTransform() usize as sit_transform_get_type
+
 extern c fn nativeSitTransformNodeGetChild(
     p0 *void
 ) *void as sit_transform_node_get_child
 
+extern c fn nativeSitTransformNodeGetTransform(
+    p0 *void
+) *void as sit_transform_node_get_transform
+
 extern c fn nativeTakeTransformNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseTransformNode(p0 *void) void as sit_render_node_unref
+
+extern c fn nativeTypeOfTransformNode() usize as sit_transform_node_get_type
+
+extern c fn nativeTypeOfVulkanRenderer() usize as sit_vulkan_renderer_get_type
 
 extern c fn nativeSitBlendNodeNew(
     p0 *void,
@@ -5395,6 +7650,32 @@ extern c fn nativeSitBlendNodeNew(
 extern c fn nativeSitBlurNodeNew(p0 *void, p1 f32) *void as sit_blur_node_new
 
 extern c fn nativeSitCairoRendererNew() *void as sit_cairo_renderer_new
+
+extern c fn nativeSitComponentTransferNewGamma(
+    p0 f32,
+    p1 f32,
+    p2 f32
+) *void as sit_component_transfer_new_gamma
+
+extern c fn nativeSitComponentTransferNewIdentity(
+) *void as sit_component_transfer_new_identity
+
+extern c fn nativeSitComponentTransferNewLevels(
+    p0 f32
+) *void as sit_component_transfer_new_levels
+
+extern c fn nativeSitComponentTransferNewLinear(
+    p0 f32,
+    p1 f32
+) *void as sit_component_transfer_new_linear
+
+extern c fn nativeSitComponentTransferNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 *void,
+    p3 *void,
+    p4 *void
+) *void as sit_component_transfer_node_new
 
 extern c fn nativeSitCompositeNodeNew(
     p0 *void,
@@ -5415,6 +7696,12 @@ extern c fn nativeSitDebugNodeNew(
     p1 *const u8
 ) *void as sit_debug_node_new
 
+extern c fn nativeSitFillNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 i32
+) *void as sit_fill_node_new
+
 extern c fn nativeSitGlRendererNew() *void as sit_gl_renderer_new
 
 extern c fn nativeSitIsolationNodeNew(
@@ -5433,16 +7720,42 @@ extern c fn nativeSitOpacityNodeNew(
     p1 f32
 ) *void as sit_opacity_node_new
 
+extern c fn nativeSitPathParse(p0 *const u8) *void as sit_path_parse
+
+extern c fn nativeSitPathBuilderNew() *void as sit_path_builder_new
+
+extern c fn nativeSitPathMeasureNew(p0 *void) *void as sit_path_measure_new
+
+extern c fn nativeSitPathMeasureNewWithTolerance(
+    p0 *void,
+    p1 f32
+) *void as sit_path_measure_new_with_tolerance
+
 extern c fn nativeSitRendererNewForSurface(
     p0 *void
 ) *void as sit_renderer_new_for_surface
 
 extern c fn nativeSitSnapshotNew() *void as sit_snapshot_new
 
+extern c fn nativeSitStrokeNew(p0 f32) *void as sit_stroke_new
+
+extern c fn nativeSitStrokeNodeNew(
+    p0 *void,
+    p1 *void,
+    p2 *void
+) *void as sit_stroke_node_new
+
 extern c fn nativeSitSvgNew() *void as sit_svg_new
 
 extern c fn nativeSitSvgNewFromResource(
     p0 *const u8
 ) *void as sit_svg_new_from_resource
+
+extern c fn nativeSitTransformNew() *void as sit_transform_new
+
+extern c fn nativeSitTransformNodeNew(
+    p0 *void,
+    p1 *void
+) *void as sit_transform_node_new
 
 extern c fn nativeSitVulkanRendererNew() *void as sit_vulkan_renderer_new
