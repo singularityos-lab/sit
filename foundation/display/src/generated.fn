@@ -1,5 +1,6 @@
 package sit.display
 
+import sit.cairo
 import sit.gio
 import sit.glib
 import sit.gobject
@@ -3644,6 +3645,18 @@ contract IsDmabufTextureBuilder extends gobject.IsObject {
         }
     }
 
+    // Gets the region previously set via
+    // sit_dmabuf_texture_builder_set_update_region() or null if none was set.
+    fn GetUpdateRegion(self) Option<cairo.Region> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitDmabufTextureBuilderGetUpdateRegion(
+                self.Pointer()
+            )
+            return cairo.RegionFromOptional(raw, false)
+        }
+    }
+
     // Gets the texture previously set via
     // sit_dmabuf_texture_builder_set_update_texture() or null if none was set.
     fn GetUpdateTexture(self) Option<Texture> {
@@ -3770,6 +3783,28 @@ contract IsDmabufTextureBuilder extends gobject.IsObject {
                 self.Pointer(),
                 plane,
                 stride
+            )
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn SetUpdateRegion(self, region cairo.IsRegion) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDmabufTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                region.Pointer()
+            )
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn UnsetUpdateRegion(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitDmabufTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                null<*void>()
             )
         }
     }
@@ -5924,6 +5959,16 @@ contract IsGLTextureBuilder extends gobject.IsObject {
         }
     }
 
+    // Gets the region previously set via
+    // sit_gl_texture_builder_set_update_region() or null if none was set.
+    fn GetUpdateRegion(self) Option<cairo.Region> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitGlTextureBuilderGetUpdateRegion(self.Pointer())
+            return cairo.RegionFromOptional(raw, false)
+        }
+    }
+
     // Gets the texture previously set via
     // sit_gl_texture_builder_set_update_texture() or null if none was set.
     fn GetUpdateTexture(self) Option<Texture> {
@@ -6000,6 +6045,28 @@ contract IsGLTextureBuilder extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitGlTextureBuilderSetId(self.Pointer(), id)
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn SetUpdateRegion(self, region cairo.IsRegion) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGlTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                region.Pointer()
+            )
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn UnsetUpdateRegion(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitGlTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                null<*void>()
+            )
         }
     }
 
@@ -6480,6 +6547,17 @@ fn KeyMatchFrom(value i32) KeyMatch {
     .None
 }
 
+// Represents a hardware key that can be mapped to a keyval.
+@layout(c)
+struct KeymapKey {
+    // the hardware keycode.
+    Keycode u32
+    // indicates movement in a horizontal direction.
+    Group i32
+    // indicates which symbol on the key will be used, in a vertical direction.
+    Level i32
+}
+
 // A `SitTexture` representing image data in memory.
 contract IsMemoryTexture extends IsTexture, gio.IsIcon, IsPaintable {
 }
@@ -6609,6 +6687,18 @@ contract IsMemoryTextureBuilder extends gobject.IsObject {
         }
     }
 
+    // Gets the region previously set via
+    // sit_memory_texture_builder_set_update_region() or null if none was set.
+    fn GetUpdateRegion(self) Option<cairo.Region> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitMemoryTextureBuilderGetUpdateRegion(
+                self.Pointer()
+            )
+            return cairo.RegionFromOptional(raw, false)
+        }
+    }
+
     // Gets the texture previously set via
     // sit_memory_texture_builder_set_update_texture() or null if none was set.
     fn GetUpdateTexture(self) Option<Texture> {
@@ -6678,6 +6768,28 @@ contract IsMemoryTextureBuilder extends gobject.IsObject {
                 self.Pointer(),
                 plane,
                 stride
+            )
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn SetUpdateRegion(self, region cairo.IsRegion) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMemoryTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                region.Pointer()
+            )
+        }
+    }
+
+    // Sets the region to be updated by this texture.
+    fn UnsetUpdateRegion(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMemoryTextureBuilderSetUpdateRegion(
+                self.Pointer(),
+                null<*void>()
             )
         }
     }
@@ -6862,6 +6974,22 @@ contract IsMonitor extends gobject.IsObject {
         unsafe {
             const raw = nativeSitMonitorGetDisplay(self.Pointer())
             return DisplayFrom(raw, false)
+        }
+    }
+
+    // Retrieves the size and position of the monitor within the display
+    // coordinate space.
+    fn GetGeometry(self) Rectangle {
+        var geometryOut = Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitMonitorGetGeometry(self.Pointer(), addressOf(geometryOut))
+            return geometryOut
         }
     }
 
@@ -7639,6 +7767,22 @@ contract IsPopupLayout {
         }
     }
 
+    // Get the anchor rectangle.
+    fn GetAnchorRect(self) Rectangle {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitPopupLayoutGetAnchorRect(self.Pointer())
+            var record = Rectangle {
+                X = 0
+                Y = 0
+                Width = 0
+                Height = 0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<Rectangle>())
+            return record
+        }
+    }
+
     // Retrieves the offset for the anchor rectangle.
     fn GetOffset(self) PopupLayoutGetOffsetResult {
         var dxOut i32 = 0
@@ -7704,6 +7848,18 @@ contract IsPopupLayout {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitPopupLayoutSetAnchorHints(self.Pointer(), anchorHints)
+        }
+    }
+
+    // Set the anchor rectangle.
+    fn SetAnchorRect(self, anchorRect Rectangle) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const anchorRectArea = anchorRect
+            nativeSitPopupLayoutSetAnchorRect(
+                self.Pointer(),
+                addressOf(anchorRectArea)
+            )
         }
     }
 
@@ -7902,6 +8058,34 @@ fn ProximityEventType() usize {
     unsafe {
         return nativeTypeOfProximityEvent()
     }
+}
+
+// Represents a color, in a way that is compatible with cairo’s notion of
+// color.
+@layout(c)
+struct RGBA {
+    // The intensity of the red channel from 0.0 to 1.0 inclusive
+    Red f32
+    // The intensity of the green channel from 0.0 to 1.0 inclusive
+    Green f32
+    // The intensity of the blue channel from 0.0 to 1.0 inclusive
+    Blue f32
+    // The opacity of the color from 0.0 for completely translucent to 1.0 for
+    // opaque
+    Alpha f32
+}
+
+// Represents a rectangle.
+@layout(c)
+struct Rectangle {
+    // the x coordinate of the top left corner
+    X i32
+    // the y coordinate of the top left corner
+    Y i32
+    // the width of the rectangle
+    Width i32
+    // the height of the rectangle
+    Height i32
 }
 
 // Specifies the direction for scroll events.
@@ -8654,6 +8838,22 @@ contract IsSurface extends gobject.IsObject {
         }
     }
 
+    // Apply the region to the surface for the purpose of event handling.
+    fn SetInputRegion(self, region cairo.IsRegion) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSurfaceSetInputRegion(self.Pointer(), region.Pointer())
+        }
+    }
+
+    // Apply the region to the surface for the purpose of event handling.
+    fn UnsetInputRegion(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitSurfaceSetInputRegion(self.Pointer(), null<*void>())
+        }
+    }
+
     // Emitted when @surface starts being present on the monitor.
     fn ConnectEnterMonitor(
         self,
@@ -8743,6 +8943,31 @@ contract IsSurface extends gobject.IsObject {
         gobject.Connect(
             self.Pointer(),
             "leave-monitor",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Emitted when part of the surface needs to be redrawn.
+    fn ConnectRender(
+        self,
+        $handler fn(cairo.Region) bool
+    ) u64 {
+        const callback = cCallback<
+        extern c fn(*void, *void, *void) i32
+        >(
+            fn(instance *void, a0 *void) i32 capture($handler) {
+                const answer = handler(cairo.RegionFrom(a0, false))
+                if answer return 1
+                0
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNative()
+        gobject.Connect(
+            self.Pointer(),
+            "render",
             pointerAddress(native.Function),
             native.Data,
             pointerAddress(native.Destroy)
@@ -10251,6 +10476,24 @@ fn PaintableNewEmpty(intrinsicWidth i32, intrinsicHeight i32) Paintable {
     }
 }
 
+// Create a popup layout description.
+fn NewPopupLayout(
+    anchorRect Rectangle,
+    rectAnchor Gravity,
+    surfaceAnchor Gravity
+) PopupLayout {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const anchorRectArea = anchorRect
+        const raw = nativeSitPopupLayoutNew(
+            addressOf(anchorRectArea),
+            GravityValue(rectAnchor),
+            GravityValue(surfaceAnchor)
+        )
+        return PopupLayoutFrom(raw, true)
+    }
+}
+
 // Create a new popup surface.
 fn NewSurfacePopup(parent IsSurface, autohide bool) Surface {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -10452,6 +10695,39 @@ fn UnicodeToKeyval(wc u32) u32 {
     }
 }
 
+// Queues the material for the next surface update.
+fn WaylandSurfaceSetBackgroundEffect(
+    surface IsSurface,
+    mode BackgroundEffect,
+    region Option<Rectangle>,
+    strength u32
+) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        var regionArea = Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        var regionPointer = null<*const Rectangle>()
+        match region {
+            Some(given): {
+                regionArea = given
+                regionPointer = addressOf(regionArea)
+            }
+            None: {}
+        }
+        const raw = nativeSitWaylandSurfaceSetBackgroundEffect(
+            surface.Pointer(),
+            BackgroundEffectValue(mode),
+            regionPointer,
+            strength
+        )
+        return raw != 0
+    }
+}
+
 // Queues the corner radius used by refractive materials for the next surface
 // update.
 fn WaylandSurfaceSetBackgroundEffectCornerRadius(
@@ -10463,6 +10739,25 @@ fn WaylandSurfaceSetBackgroundEffectCornerRadius(
         const raw = nativeSitWaylandSurfaceSetBackgroundEffectCornerRadius(
             surface.Pointer(),
             radius
+        )
+        return raw != 0
+    }
+}
+
+// Copies the region and queues the material for the next surface update.
+fn WaylandSurfaceSetBackgroundEffectRegion(
+    surface IsSurface,
+    mode BackgroundEffect,
+    region cairo.IsRegion,
+    strength u32
+) bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeSitWaylandSurfaceSetBackgroundEffectRegion(
+            surface.Pointer(),
+            BackgroundEffectValue(mode),
+            region.Pointer(),
+            strength
         )
         return raw != 0
     }
@@ -11281,6 +11576,10 @@ extern c fn nativeSitDmabufTextureBuilderGetStride(
     p1 u32
 ) u32 as sit_dmabuf_texture_builder_get_stride
 
+extern c fn nativeSitDmabufTextureBuilderGetUpdateRegion(
+    p0 *void
+) *void as sit_dmabuf_texture_builder_get_update_region
+
 extern c fn nativeSitDmabufTextureBuilderGetUpdateTexture(
     p0 *void
 ) *void as sit_dmabuf_texture_builder_get_update_texture
@@ -11341,6 +11640,11 @@ extern c fn nativeSitDmabufTextureBuilderSetStride(
     p1 u32,
     p2 u32
 ) void as sit_dmabuf_texture_builder_set_stride
+
+extern c fn nativeSitDmabufTextureBuilderSetUpdateRegion(
+    p0 *void,
+    p1 *void
+) void as sit_dmabuf_texture_builder_set_update_region
 
 extern c fn nativeSitDmabufTextureBuilderSetUpdateTexture(
     p0 *void,
@@ -11727,6 +12031,10 @@ extern c fn nativeSitGlTextureBuilderGetId(
     p0 *void
 ) u32 as sit_gl_texture_builder_get_id
 
+extern c fn nativeSitGlTextureBuilderGetUpdateRegion(
+    p0 *void
+) *void as sit_gl_texture_builder_get_update_region
+
 extern c fn nativeSitGlTextureBuilderGetUpdateTexture(
     p0 *void
 ) *void as sit_gl_texture_builder_get_update_texture
@@ -11759,6 +12067,11 @@ extern c fn nativeSitGlTextureBuilderSetId(
     p0 *void,
     p1 u32
 ) void as sit_gl_texture_builder_set_id
+
+extern c fn nativeSitGlTextureBuilderSetUpdateRegion(
+    p0 *void,
+    p1 *void
+) void as sit_gl_texture_builder_set_update_region
 
 extern c fn nativeSitGlTextureBuilderSetUpdateTexture(
     p0 *void,
@@ -11852,6 +12165,10 @@ extern c fn nativeSitMemoryTextureBuilderGetStrideForPlane(
     p1 u32
 ) usize as sit_memory_texture_builder_get_stride_for_plane
 
+extern c fn nativeSitMemoryTextureBuilderGetUpdateRegion(
+    p0 *void
+) *void as sit_memory_texture_builder_get_update_region
+
 extern c fn nativeSitMemoryTextureBuilderGetUpdateTexture(
     p0 *void
 ) *void as sit_memory_texture_builder_get_update_texture
@@ -11887,6 +12204,11 @@ extern c fn nativeSitMemoryTextureBuilderSetStrideForPlane(
     p2 usize
 ) void as sit_memory_texture_builder_set_stride_for_plane
 
+extern c fn nativeSitMemoryTextureBuilderSetUpdateRegion(
+    p0 *void,
+    p1 *void
+) void as sit_memory_texture_builder_set_update_region
+
 extern c fn nativeSitMemoryTextureBuilderSetUpdateTexture(
     p0 *void,
     p1 *void
@@ -11911,6 +12233,11 @@ extern c fn nativeSitMonitorGetDescription(
 extern c fn nativeSitMonitorGetDisplay(
     p0 *void
 ) *void as sit_monitor_get_display
+
+extern c fn nativeSitMonitorGetGeometry(
+    p0 *void,
+    p1 *Rectangle
+) void as sit_monitor_get_geometry
 
 extern c fn nativeSitMonitorGetHeightMm(
     p0 *void
@@ -12049,6 +12376,10 @@ extern c fn nativeSitPopupLayoutGetAnchorHints(
     p0 *void
 ) u32 as sit_popup_layout_get_anchor_hints
 
+extern c fn nativeSitPopupLayoutGetAnchorRect(
+    p0 *void
+) *void as sit_popup_layout_get_anchor_rect
+
 extern c fn nativeSitPopupLayoutGetOffset(
     p0 *void,
     p1 *i32,
@@ -12075,6 +12406,11 @@ extern c fn nativeSitPopupLayoutSetAnchorHints(
     p0 *void,
     p1 u32
 ) void as sit_popup_layout_set_anchor_hints
+
+extern c fn nativeSitPopupLayoutSetAnchorRect(
+    p0 *void,
+    p1 *const Rectangle
+) void as sit_popup_layout_set_anchor_rect
 
 extern c fn nativeSitPopupLayoutSetOffset(
     p0 *void,
@@ -12220,6 +12556,11 @@ extern c fn nativeSitSurfaceSetDeviceCursor(
     p1 *void,
     p2 *void
 ) void as sit_surface_set_device_cursor
+
+extern c fn nativeSitSurfaceSetInputRegion(
+    p0 *void,
+    p1 *void
+) void as sit_surface_set_input_region
 
 extern c fn nativeTypeOfSurface() usize as sit_surface_get_type
 
@@ -12530,6 +12871,12 @@ extern c fn nativeSitPaintableNewEmpty(
     p1 i32
 ) *void as sit_paintable_new_empty
 
+extern c fn nativeSitPopupLayoutNew(
+    p0 *const Rectangle,
+    p1 i32,
+    p2 i32
+) *void as sit_popup_layout_new
+
 extern c fn nativeSitSurfaceNewPopup(
     p0 *void,
     p1 i32
@@ -12590,7 +12937,21 @@ extern c fn nativeSitSetAllowedBackends(
 
 extern c fn nativeSitUnicodeToKeyval(p0 u32) u32 as sit_unicode_to_keyval
 
+extern c fn nativeSitWaylandSurfaceSetBackgroundEffect(
+    p0 *void,
+    p1 i32,
+    p2 *const Rectangle,
+    p3 u32
+) i32 as sit_wayland_surface_set_background_effect
+
 extern c fn nativeSitWaylandSurfaceSetBackgroundEffectCornerRadius(
     p0 *void,
     p1 u32
 ) i32 as sit_wayland_surface_set_background_effect_corner_radius
+
+extern c fn nativeSitWaylandSurfaceSetBackgroundEffectRegion(
+    p0 *void,
+    p1 i32,
+    p2 *void,
+    p3 u32
+) i32 as sit_wayland_surface_set_background_effect_region

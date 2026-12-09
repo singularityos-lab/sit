@@ -17,6 +17,7 @@ struct repository {
     typeDocs texts.List
     typeLifetimes texts.List
     typeGetTypes texts.List
+    typeFieldDocs texts.List
     callables texts.List
 }
 
@@ -41,6 +42,7 @@ struct cursor {
     docTarget String
     members texts.List
     interfaces texts.List
+    fieldDocs texts.List
 }
 
 fn newRepository() repository {
@@ -55,6 +57,7 @@ fn newRepository() repository {
         typeDocs = texts.NewList()
         typeLifetimes = texts.NewList()
         typeGetTypes = texts.NewList()
+        typeFieldDocs = texts.NewList()
         callables = texts.NewList()
     }
 }
@@ -81,6 +84,7 @@ fn newCursor() cursor {
         docTarget = ""
         members = texts.NewList()
         interfaces = texts.NewList()
+        fieldDocs = texts.NewList()
     }
 }
 
@@ -141,6 +145,11 @@ fn readRepository(path String) Result<repository, String> {
             if decoder.Ended() return .Ok(target)
             return .Err(path + ": " + error)
         }
+        if next.IsStart() && next.Local == "field" &&
+            state.ownerKind == "record" && !state.inCallable {
+            readField(&decoder, &state, next)
+            continue
+        }
         if next.IsStart() && isSkippedElement(next.Local) {
             discardSkip(&decoder)
             continue
@@ -148,6 +157,44 @@ fn readRepository(path String) Result<repository, String> {
         visit(&target, &state, next)
     }
     .Ok(target)
+}
+
+fn readField(&decoder xml.Decoder, &state cursor, start xml.Token) void {
+    const name = plainAttribute(start, "name")
+    var kind = ""
+    var doc = ""
+    var inDoc = false
+    var depth = 1
+    while depth > 0 {
+        const next = decoder.Token() else {
+            return
+        }
+        if next.IsEnd() {
+            depth -= 1
+            inDoc = false
+            continue
+        }
+        if !next.IsStart() {
+            if inDoc {
+                doc = doc + next.Data
+            }
+            continue
+        }
+        depth += 1
+        inDoc = depth == 2 && next.Local == "doc"
+        if kind != "" continue
+        kind = fieldKind(state.namespace, next, depth)
+    }
+    state.members.Append(name + "=" + kind)
+    state.fieldDocs.Append(firstSentence(doc))
+}
+
+fn fieldKind(namespace String, next xml.Token, depth i32) String {
+    if next.Local == "type" && depth == 2 {
+        return qualifiedType(namespace, next.Attribute("name"))
+    }
+    if next.Local == "doc" || next.Local == "type" return ""
+    text.Copy(next.Local)
 }
 
 fn discardSkip(&decoder xml.Decoder) void {
@@ -219,6 +266,7 @@ fn openedType(&state cursor, next xml.Token) void {
     state.ownerKind = text.Copy(next.Local)
     state.members = texts.NewList()
     state.interfaces = texts.NewList()
+    state.fieldDocs = texts.NewList()
     state.ownerCType = next.Attribute("type")
     state.ownerParent = next.Attribute("parent")
     state.ownerDoc = ""
@@ -280,6 +328,7 @@ fn openedParam(&state cursor, next xml.Token) void {
     item.transfer = next.Attribute("transfer-ownership")
     item.nullable = next.Attribute("nullable") == "1" ||
         next.Attribute("allow-none") == "1"
+    item.allocated = next.Attribute("caller-allocates") == "1"
     const direction = next.Attribute("direction")
     if direction != "" {
         item.direction = direction
@@ -381,6 +430,7 @@ fn closedType(&target repository, &state cursor) void {
     target.typeDocs.Append(text.Copy(state.ownerDoc))
     target.typeLifetimes.Append(ownedLifetime(state))
     target.typeGetTypes.Append(text.Copy(state.ownerGetType))
+    target.typeFieldDocs.Append(texts.Join(state.fieldDocs, "\n"))
     state.owner = ""
     state.ownerKind = ""
 }
@@ -456,6 +506,7 @@ fn closedCallable(&target repository, &state cursor, local String) void {
         target.typeDocs.Append("")
         target.typeLifetimes.Append("")
         target.typeGetTypes.Append("")
+        target.typeFieldDocs.Append("")
     }
     if state.current.kind != "skip" {
         target.callables.Append(encodeCallable(state.current))

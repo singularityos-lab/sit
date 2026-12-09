@@ -119,6 +119,31 @@ for node in space.findall(CORE + 'record'):
                 continue
             add(calls, 'call ' + item.get(C + 'identifier'))
 
+SCALARS = {
+    'gint', 'gint32', 'guint', 'guint32', 'gint8', 'guint8', 'gint16', 'guint16',
+    'gshort', 'gushort', 'gint64', 'guint64', 'glong', 'gulong', 'goffset', 'gsize',
+    'gssize', 'GType', 'gunichar', 'gdouble', 'gfloat',
+}
+
+
+def plain(node):
+    fields = node.findall(CORE + 'field')
+    if not fields or node.get('opaque') == '1' or node.get('disguised') == '1':
+        return False
+    for field in fields:
+        kind = field.find(CORE + 'type')
+        if kind is None or kind.get('name') not in SCALARS:
+            return False
+    return True
+
+
+for node in space.findall(CORE + 'record'):
+    if deprecated(node) or not plain(node) or node.get('name') in args.skip_type:
+        continue
+    if node.get('name') in written_names or not located(node):
+        continue
+    add(types, 'type ' + node.get('name'))
+
 for kind in ('enumeration', 'bitfield'):
     for node in space.findall(CORE + kind):
         if deprecated(node) or node.get('name') in args.skip_type or node.get('name') in written_names or not located(node):

@@ -87,6 +87,11 @@ fn emitBody(
     if item.throws {
         lines.Append(inner + "var error = null<*void>()")
     }
+    var position = 0
+    while position < shape.inner.Len() {
+        lines.Append(inner + shape.inner.At(position))
+        position += 1
+    }
     var arguments = texts.NewList()
     appendAll(&arguments, shape.arguments)
     if item.throws {
@@ -155,6 +160,10 @@ fn emitReturn(
         result.typeName = text.Copy(item.owner)
         result.nullable = false
     }
+    if recordResult(world, result) && !item.throws {
+        emitRecordReturn(&lines, world, home, indent, result)
+        return
+    }
     const expression = resultExpression(world, home, result, "raw")
     if item.throws {
         emitErrorCheck(&lines, world, home, indent)
@@ -162,6 +171,33 @@ fn emitReturn(
         return
     }
     lines.Append(indent + "return " + expression)
+}
+
+fn emitRecordReturn(
+    &lines texts.List,
+    world universe,
+    home String,
+    indent String,
+    result param
+) void {
+    const kind = reference(world, home, result.typeName)
+    if result.nullable {
+        lines.Append(indent + "if isNull(raw) return .None")
+    }
+    const zero = zeroRecord(world, home, result.typeName, "var record = ")
+    var position = 0
+    while position < zero.Len() {
+        lines.Append(indent + zero.At(position))
+        position += 1
+    }
+    lines.Append(
+        indent + "copyMemory(addressOf(record), raw, sizeOf<" + kind + ">())"
+    )
+    if result.nullable {
+        lines.Append(indent + "return .Some(record)")
+        return
+    }
+    lines.Append(indent + "return record")
 }
 
 fn emitCallable(

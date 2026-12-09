@@ -1,5 +1,6 @@
 package sit
 
+import sit.display
 import sit.glib
 import sit.gobject
 
@@ -15,11 +16,6 @@ extern c fn nativeComputeBounds(
 ) i32 as sit_widget_compute_bounds
 
 extern c fn nativeQueueAllocate(widget *void) void as sit_widget_queue_allocate
-
-extern c fn nativeSetPointingTo(
-    popover *void,
-    area *i32
-) void as sit_popover_set_pointing_to
 
 extern c fn nativeGetPointingTo(
     popover *void,
@@ -151,9 +147,11 @@ fn StackPages(stack *void) *void {
 //
 // SAFETY: popover must be live and area must hold four integers.
 fn PopoverSetPointingTo(popover *void, area *i32) void {
+    var rect = display.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
     // SAFETY: the caller passes a live popover and four integers.
     unsafe {
-        nativeSetPointingTo(popover, area)
+        copyMemory(addressOf(rect), area, sizeOf<display.Rectangle>())
+        nativeSitPopoverSetPointingTo(popover, addressOf(rect))
     }
 }
 

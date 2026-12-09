@@ -1,0 +1,88 @@
+package sit.cairo
+
+// Operations of Region.
+contract IsRegion {
+    // Returns the native instance.
+    fn Pointer(self) *void
+}
+
+// Holds one reference to a native Region.
+struct Region implements IsRegion {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseRegion(self.handle)
+        }
+    }
+}
+
+// Wraps a native Region, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Region instance.
+fn RegionFrom(pointer *void, full bool) Region {
+    if full return Region { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Region {
+            handle = nativeTakeRegion(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Region.
+//
+// SAFETY: the pointer must be a live Region instance.
+fn RetainRegion(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeRegion(pointer)
+    }
+}
+
+// Wraps a native Region that may be null.
+//
+// SAFETY: the pointer must be null or a live Region.
+fn RegionFromOptional(pointer *void, full bool) Option<Region> {
+    if isNull(pointer) return .None
+    .Some(RegionFrom(pointer, full))
+}
+
+// Wraps a borrowed native Region that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Region.
+fn RegionFromNullable(pointer *void) Region {
+    if isNull(pointer) return Region { handle = pointer }
+    RegionFrom(pointer, false)
+}
+
+// Returns the registered type of Region.
+fn RegionType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfRegion()
+    }
+}
+
+
+extern c fn nativeTakeRegion(p0 *void) *void as cairo_region_reference
+
+extern c fn nativeReleaseRegion(p0 *void) void as cairo_region_destroy
+
+extern c fn nativeTypeOfRegion() usize as cairo_gobject_region_get_type

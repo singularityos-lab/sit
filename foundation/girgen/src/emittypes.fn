@@ -106,6 +106,53 @@ fn emitEnumFrom(&out output, name String, members texts.List) void {
     out.lines.Append("}")
 }
 
+fn emitPlainRecord(&out output, world universe, index i32) void {
+    const name = shortName(world.typeNames.At(index))
+    const fields = texts.Split(world.typeMembers.At(index), 44)
+    const docs = texts.Split(world.typeFieldDocs.At(index), 10)
+    out.lines.Append("")
+    const fallback = "Fields of " + name + "."
+    docLines(&out.lines, "", world.typeDocs.At(index), fallback)
+    out.lines.Append("@layout(c)")
+    out.lines.Append("struct " + name + " {")
+    var position = 0
+    while position < fields.Len() {
+        const halves = texts.Cut(fields.At(position), "=")
+        position += 1
+        const spoken = texts.Replace(halves.Before, "_", " ")
+        const doc = fieldDoc(docs, position - 1)
+        docLines(&out.lines, "    ", doc, "Holds " + spoken + ".")
+        const kind = scalarType(halves.After)
+        out.lines.Append("    " + pascal(halves.Before) + " " + kind)
+    }
+    out.lines.Append("}")
+}
+
+fn fieldDoc(docs texts.List, index i32) String {
+    if index >= docs.Len() return ""
+    text.Copy(docs.At(index))
+}
+
+fn zeroRecord(world universe, home String, fq String, head String) texts.List {
+    const fields = texts.Split(world.typeMembers.At(typeIndex(world, fq)), 44)
+    var lines = texts.NewList()
+    lines.Append(head + reference(world, home, fq) + " {")
+    var position = 0
+    while position < fields.Len() {
+        const halves = texts.Cut(fields.At(position), "=")
+        position += 1
+        const zero = zeroOf(scalarType(halves.After))
+        lines.Append("    " + pascal(halves.Before) + " = " + zero)
+    }
+    lines.Append("}")
+    lines
+}
+
+fn zeroOf(kind String) String {
+    if kind == "f32" || kind == "f64" return "0.0"
+    "0"
+}
+
 fn emitFlags(&out output, world universe, index i32) void {
     const name = shortName(world.typeNames.At(index))
     const members = texts.Split(world.typeMembers.At(index), 44)

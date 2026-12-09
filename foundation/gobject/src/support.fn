@@ -71,6 +71,31 @@ fn Connect(
     data *void,
     destroy usize
 ) u64 {
+    connectWith(instance, signal, function, data, destroy, 0)
+}
+
+// Connects a native trampoline that runs after the default handler.
+//
+// SAFETY: function and destroy must be the addresses of a trampoline and
+// its release function for data, as produced by cCallback.
+fn ConnectAfter(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize
+) u64 {
+    connectWith(instance, signal, function, data, destroy, 1)
+}
+
+fn connectWith(
+    instance *void,
+    signal String,
+    function usize,
+    data *void,
+    destroy usize,
+    flags u32
+) u64 {
     const name = glib.NewCText(signal)
     // SAFETY: GObject calls destroy once for the transferred cCallback.
     unsafe {
@@ -80,7 +105,7 @@ fn Connect(
             pointerFromAddress<*void>(function),
             data,
             pointerFromAddress<*void>(destroy),
-            0
+            flags
         )
     }
 }
@@ -101,6 +126,27 @@ fn Disconnect(instance *void, handler u64) void {
 //
 // SAFETY: the pointer must be a live instance that has the signal.
 fn ConnectNotice(instance *void, signal String, $handler fn() void) u64 {
+    connectNoticeWith(instance, signal, $handler, 0)
+}
+
+// Connects a handler that ignores the one argument of a signal and runs
+// after the default handler.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectNoticeAfter(
+    instance *void,
+    signal String,
+    $handler fn() void
+) u64 {
+    connectNoticeWith(instance, signal, $handler, 1)
+}
+
+fn connectNoticeWith(
+    instance *void,
+    signal String,
+    $handler fn() void,
+    flags u32
+) u64 {
     const callback = cCallback<extern c fn(*void, *void, *void) void>(
         fn(source *void, argument *void) void capture($handler) {
             handler()
@@ -108,12 +154,51 @@ fn ConnectNotice(instance *void, signal String, $handler fn() void) u64 {
         userData = 3
     )
     const native = $callback.IntoNative()
-    Connect(
+    connectWith(
         instance,
         signal,
         pointerAddress(native.Function),
         native.Data,
-        pointerAddress(native.Destroy)
+        pointerAddress(native.Destroy),
+        flags
+    )
+}
+
+// Connects a handler to a signal without arguments, such as realize or map.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectBare(instance *void, signal String, $handler fn() void) u64 {
+    connectBareWith(instance, signal, $handler, 0)
+}
+
+// Connects a handler to a signal without arguments that runs after the
+// default handler.
+//
+// SAFETY: the pointer must be a live instance that has the signal.
+fn ConnectBareAfter(instance *void, signal String, $handler fn() void) u64 {
+    connectBareWith(instance, signal, $handler, 1)
+}
+
+fn connectBareWith(
+    instance *void,
+    signal String,
+    $handler fn() void,
+    flags u32
+) u64 {
+    const callback = cCallback<extern c fn(*void, *void) void>(
+        fn(source *void) void capture($handler) {
+            handler()
+        },
+        userData = 2
+    )
+    const native = $callback.IntoNative()
+    connectWith(
+        instance,
+        signal,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy),
+        flags
     )
 }
 

@@ -163,3 +163,13 @@ test "a toplevel surface has a frame clock until it is destroyed" {
         expect(surfaceDestroyed(surface.Pointer()) != 0)
     }
 }
+
+test "popup layouts keep the anchor rectangle they were given" {
+    const area = Rectangle { X = 4 Y = 8 Width = 30 Height = 20 }
+    const layout = NewPopupLayout(area, .NorthWest, .SouthEast)
+    const anchor = layout.GetAnchorRect()
+    expect(anchor.X == 4 && anchor.Y == 8)
+    expect(anchor.Width == 30 && anchor.Height == 20)
+    layout.SetAnchorRect(Rectangle { X = 1 Y = 2 Width = 3 Height = 4 })
+    expect(layout.GetAnchorRect().Height == 4)
+}

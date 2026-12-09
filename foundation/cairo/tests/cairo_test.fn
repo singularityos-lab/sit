@@ -23,3 +23,38 @@ test "an image surface draws and reads back" {
     expect(right == 0)
     expect(surface.Stride() == 16)
 }
+
+test "regions grow, shrink and answer for their pixels" {
+    const region = NewRegion()
+    expect(RegionIsEmpty(region))
+    expect(RegionUnionRectangle(
+            region,
+            RectangleInt { X = 0 Y = 0 Width = 10 Height = 10 }
+        ))
+    expect(!RegionIsEmpty(region))
+    expect(RegionContainsPoint(region, 5, 5))
+    expect(RegionSubtractRectangle(
+            region,
+            RectangleInt { X = 0 Y = 0 Width = 5 Height = 10 }
+        ))
+    expect(!RegionContainsPoint(region, 2, 5))
+    RegionTranslate(region, 10, 0)
+    const extents = RegionExtents(region)
+    expect(extents.X == 15 && extents.Width == 5)
+    expect(RegionRectangleCount(region) == 1)
+    match RegionRectangle(region, 1) {
+        Some(extra): {
+            discard extra
+            fail("a rectangle past the end was returned")
+        }
+        None: {}
+    }
+    const square = NewRectangleRegion(
+        RectangleInt { X = 1 Y = 2 Width = 3 Height = 4 }
+    )
+    match RegionRectangle(square, 0) {
+        Some(first): expect(first.Height == 4)
+        None: fail("a one-rectangle region lost its rectangle")
+    }
+    expect(RegionType() != 0)
+}

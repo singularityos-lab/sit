@@ -1,5 +1,6 @@
 package sit
 
+import sit.cairo
 import sit.display
 import sit.gio
 import sit.glib
@@ -1965,6 +1966,15 @@ fn AccessibleTextGranularityFrom(value i32) AccessibleTextGranularity {
     if value == 3 return .Line
     if value == 4 return .Paragraph
     .Character
+}
+
+// A range inside the text of an accessible object.
+@layout(c)
+struct AccessibleTextRange {
+    // the start of the range, in characters
+    Start usize
+    // the length of the range, in characters
+    Length usize
 }
 
 // The possible values for the %SIT_ACCESSIBLE_STATE_PRESSED accessible state.
@@ -3981,6 +3991,19 @@ fn BoolFilterType() usize {
     unsafe {
         return nativeTypeOfBoolFilter()
     }
+}
+
+// Specifies a border around a rectangular area.
+@layout(c)
+struct Border {
+    // The width of the left border
+    Left i16
+    // The width of the right border
+    Right i16
+    // The width of the top border
+    Top i16
+    // The width of the bottom border
+    Bottom i16
 }
 
 // Describes how the border of a UI element should be rendered.
@@ -6583,6 +6606,53 @@ fn CollationFrom(value i32) Collation {
 // Asynchronous API to present a color chooser dialog.
 contract IsColorDialog extends gobject.IsObject {
 
+    // Presents a color chooser dialog to the user.
+    fn ChooseRgba(
+        self,
+        parent IsWindow,
+        initialColor Option<display.RGBA>,
+        cancellable gio.IsCancellable,
+        $callbackValue fn(gobject.Object, gio.AsyncResult) void
+    ) void {
+        const callback4 = cCallback<
+        extern c fn(*void, *void, *void) void
+        >(
+            fn(a0 *void, a1 *void) void capture($callbackValue) {
+                callbackValue(
+                    gobject.ObjectFromNullable(a0),
+                    gio.AsyncResultFrom(a1, false)
+                )
+            },
+            userData = 3
+        )
+        const callback4Native = $callback4.IntoNativeOnce()
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var initialColorArea = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            var initialColorPointer = null<*const display.RGBA>()
+            match initialColor {
+                Some(given): {
+                    initialColorArea = given
+                    initialColorPointer = addressOf(initialColorArea)
+                }
+                None: {}
+            }
+            nativeSitColorDialogChooseRgba(
+                self.Pointer(),
+                parent.Pointer(),
+                initialColorPointer,
+                cancellable.Pointer(),
+                callback4Native.Function,
+                callback4Native.Data
+            )
+        }
+    }
+
     // Returns whether the color chooser dialog blocks interaction with the
     // parent window while it is presented.
     fn GetModal(self) bool {
@@ -6707,6 +6777,22 @@ contract IsColorDialogButton extends IsWidget, IsAccessible, IsBuildable {
         }
     }
 
+    // Returns the color of the button.
+    fn GetRgba(self) display.RGBA {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorDialogButtonGetRgba(self.Pointer())
+            var record = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<display.RGBA>())
+            return record
+        }
+    }
+
     // Sets a `SitColorDialog` object to use for creating the color chooser
     // dialog that is presented when the user clicks the button.
     fn SetDialog(self, dialog IsColorDialog) void {
@@ -6715,6 +6801,18 @@ contract IsColorDialogButton extends IsWidget, IsAccessible, IsBuildable {
             nativeSitColorDialogButtonSetDialog(
                 self.Pointer(),
                 dialog.Pointer()
+            )
+        }
+    }
+
+    // Sets the color of the button.
+    fn SetRgba(self, color display.RGBA) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const colorArea = color
+            nativeSitColorDialogButtonSetRgba(
+                self.Pointer(),
+                addressOf(colorArea)
             )
         }
     }
@@ -8018,6 +8116,21 @@ fn CornerTypeFrom(value i32) CornerType {
     .TopLeft
 }
 
+// Points at a location inside a CSS stream.
+@layout(c)
+struct CssLocation {
+    // Holds bytes.
+    Bytes usize
+    // Holds chars.
+    Chars usize
+    // Holds lines.
+    Lines usize
+    // Holds line bytes.
+    LineBytes usize
+    // Holds line chars.
+    LineChars usize
+}
+
 // Errors that can occur while parsing CSS.
 enum CssParserError {
     // The Failed value.
@@ -8192,6 +8305,23 @@ contract IsCssSection {
     // Returns the native instance.
     fn Pointer(self) *void
 
+    // Returns the location in the CSS document where this section ends.
+    fn GetEndLocation(self) CssLocation {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCssSectionGetEndLocation(self.Pointer())
+            var record = CssLocation {
+                Bytes = 0
+                Chars = 0
+                Lines = 0
+                LineBytes = 0
+                LineChars = 0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<CssLocation>())
+            return record
+        }
+    }
+
     // Gets the file that @section was parsed from.
     fn GetFile(self) Option<gio.File> {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -8207,6 +8337,23 @@ contract IsCssSection {
         unsafe {
             const raw = nativeSitCssSectionGetParent(self.Pointer())
             return CssSectionFromOptional(raw, false)
+        }
+    }
+
+    // Returns the location in the CSS document where this section starts.
+    fn GetStartLocation(self) CssLocation {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitCssSectionGetStartLocation(self.Pointer())
+            var record = CssLocation {
+                Bytes = 0
+                Chars = 0
+                Lines = 0
+                LineBytes = 0
+                LineChars = 0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<CssLocation>())
+            return record
         }
     }
 
@@ -10565,6 +10712,25 @@ contract IsEntry extends IsWidget, IsAccessible, IsBuildable, IsEditable {
                 EntryIconPositionValue(iconPos)
             )
             return raw != 0
+        }
+    }
+
+    // Gets the area where entry’s icon at @icon_pos is drawn.
+    fn GetIconArea(self, iconPos EntryIconPosition) display.Rectangle {
+        var iconAreaOut = display.Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitEntryGetIconArea(
+                self.Pointer(),
+                EntryIconPositionValue(iconPos),
+                addressOf(iconAreaOut)
+            )
+            return iconAreaOut
         }
     }
 
@@ -16180,6 +16346,27 @@ fn GLAreaType() usize {
 contract IsGesture extends IsEventController {
 
     // If there are touch sequences being currently handled by @gesture, returns
+    // true and fills in @rect with the bounding box containing all active
+    // touches.
+    fn GetBoundingBox(self) Option<display.Rectangle> {
+        var rectOut = display.Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitGestureGetBoundingBox(
+                self.Pointer(),
+                addressOf(rectOut)
+            )
+            if raw == 0 return .None
+            return .Some(rectOut)
+        }
+    }
+
+    // If there are touch sequences being currently handled by @gesture, returns
     // true and fills in @x and @y with the center of the bounding box
     // containing all active touches.
     fn GetBoundingBoxCenter(self) Option<GestureGetBoundingBoxCenterResult> {
@@ -17441,6 +17628,23 @@ fn GestureZoomType() usize {
     unsafe {
         return nativeTypeOfGestureZoom()
     }
+}
+
+// Fields of Glass.
+@layout(c)
+struct Glass {
+    // Holds blur.
+    Blur f32
+    // Holds refraction.
+    Refraction f32
+    // Holds bezel.
+    Bezel f32
+    // Holds zoom.
+    Zoom f32
+    // Holds saturation.
+    Saturation f32
+    // Holds opacity.
+    Opacity f32
 }
 
 // Bypasses sit rendering by passing the content of its child directly to the
@@ -18727,6 +18931,18 @@ contract IsIMContext extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitImContextSetClientWidget(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Notify the input method that a change in cursor position has been made.
+    fn SetCursorLocation(self, area display.Rectangle) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const areaArea = area
+            nativeSitImContextSetCursorLocation(
+                self.Pointer(),
+                addressOf(areaArea)
+            )
         }
     }
 
@@ -26888,6 +27104,15 @@ fn PageOrientationFrom(value i32) PageOrientation {
     .Portrait
 }
 
+// A range of pages to print.
+@layout(c)
+struct PageRange {
+    // start of page range.
+    Start i32
+    // end of page range.
+    End i32
+}
+
 // See also sit_print_job_set_page_set().
 enum PageSet {
     // The All value.
@@ -28679,6 +28904,28 @@ IsShortcutManager {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitPopoverSetOffset(self.Pointer(), xOffset, yOffset)
+        }
+    }
+
+    // Sets the rectangle that @popover points to.
+    fn SetPointingTo(self, rect Option<display.Rectangle>) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var rectArea = display.Rectangle {
+                X = 0
+                Y = 0
+                Width = 0
+                Height = 0
+            }
+            var rectPointer = null<*const display.Rectangle>()
+            match rect {
+                Some(given): {
+                    rectArea = given
+                    rectPointer = addressOf(rectArea)
+                }
+                None: {}
+            }
+            nativeSitPopoverSetPointingTo(self.Pointer(), rectPointer)
         }
     }
 
@@ -32371,6 +32618,22 @@ IsOrientable {
         }
     }
 
+    // This function returns the area that contains the range’s trough, in
+    // coordinates relative to @range's origin.
+    fn GetRangeRect(self) display.Rectangle {
+        var rangeRectOut = display.Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitRangeGetRangeRect(self.Pointer(), addressOf(rangeRectOut))
+            return rangeRectOut
+        }
+    }
+
     // Gets whether the range is restricted to the fill level.
     fn GetRestrictToFillLevel(self) bool {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -33167,6 +33430,15 @@ fn ReducedMotionValue(value ReducedMotion) i32 {
 fn ReducedMotionFrom(value i32) ReducedMotion {
     if value == 1 return .Reduce
     .NoPreference
+}
+
+// Represents the desired size of a widget.
+@layout(c)
+struct Requisition {
+    // the widget’s desired width
+    Width i32
+    // the widget’s desired height
+    Height i32
 }
 
 // Animates the transition of its child from invisible to visible.
@@ -34237,6 +34509,26 @@ fn scrollTypeFrom3(value i32) ScrollType {
 
 // An interface for widgets with native scrolling ability.
 contract IsScrollable extends gobject.IsObject {
+
+    // Returns the size of a non-scrolling border around the outside of the
+    // scrollable.
+    fn GetBorder(self) Option<Border> {
+        var borderOut = Border {
+            Left = 0
+            Right = 0
+            Top = 0
+            Bottom = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitScrollableGetBorder(
+                self.Pointer(),
+                addressOf(borderOut)
+            )
+            if raw == 0 return .None
+            return .Some(borderOut)
+        }
+    }
 
     // Retrieves the `SitAdjustment` used for horizontal scrolling.
     fn GetHadjustment(self) Option<Adjustment> {
@@ -41831,6 +42123,25 @@ IsScrollable {
         }
     }
 
+    // Fills @visible_rect with the currently-visible region of the buffer, in
+    // buffer coordinates.
+    fn GetVisibleRect(self) display.Rectangle {
+        var visibleRectOut = display.Rectangle {
+            X = 0
+            Y = 0
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitTextViewGetVisibleRect(
+                self.Pointer(),
+                addressOf(visibleRectOut)
+            )
+            return visibleRectOut
+        }
+    }
+
     // Gets the line wrapping for the view.
     fn GetWrapMode(self) WrapMode {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -42842,6 +43153,16 @@ contract IsTooltip extends gobject.IsObject {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitTooltipSetText(self.Pointer(), textValueText.Pointer())
+        }
+    }
+
+    // Sets the area of the widget, where the contents of this tooltip apply, to
+    // be @rect (in widget coordinates).
+    fn SetTipArea(self, rect display.Rectangle) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const rectArea = rect
+            nativeSitTooltipSetTipArea(self.Pointer(), addressOf(rectArea))
         }
     }
 }
@@ -44065,6 +44386,24 @@ IsBuildable {
         }
     }
 
+    // Creates an integer region of the CSS border box in native surface
+    // coordinates.
+    fn CreateBorderRegion(
+        self,
+        transformWidget IsWidget,
+        transform render.IsTransform
+    ) Option<cairo.Region> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitWidgetCreateBorderRegion(
+                self.Pointer(),
+                transformWidget.Pointer(),
+                transform.Pointer()
+            )
+            return cairo.RegionFromOptional(raw, true)
+        }
+    }
+
     // Clears the template children for the widget.
     fn DisposeTemplate(self, widgetType usize) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -44416,6 +44755,31 @@ IsBuildable {
         unsafe {
             const raw = nativeSitWidgetGetParent(self.Pointer())
             return WidgetFromOptional(raw, false)
+        }
+    }
+
+    // Retrieves the minimum and natural size of a widget, taking into account
+    // the widget’s preference for height-for-width management.
+    fn GetPreferredSize(self) WidgetGetPreferredSizeResult {
+        var minimumSizeOut = Requisition {
+            Width = 0
+            Height = 0
+        }
+        var naturalSizeOut = Requisition {
+            Width = 0
+            Height = 0
+        }
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitWidgetGetPreferredSize(
+                self.Pointer(),
+                addressOf(minimumSizeOut),
+                addressOf(naturalSizeOut)
+            )
+            return WidgetGetPreferredSizeResult {
+                MinimumSize = minimumSizeOut
+                NaturalSize = naturalSizeOut
+            }
         }
     }
 
@@ -44968,6 +45332,32 @@ IsBuildable {
                 self.Pointer(),
                 glib.FromBool(focusable)
             )
+        }
+    }
+
+    // Draws the widget's CSS border box as glass, below its CSS background, as
+    // [func@Sit.snapshot_append_glass] does.
+    fn SetGlass(self, glass Option<Glass>) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            var glassArea = Glass {
+                Blur = 0.0
+                Refraction = 0.0
+                Bezel = 0.0
+                Zoom = 0.0
+                Saturation = 0.0
+                Opacity = 0.0
+            }
+            var glassPointer = null<*const Glass>()
+            match glass {
+                Some(given): {
+                    glassArea = given
+                    glassPointer = addressOf(glassArea)
+                }
+                None: {}
+            }
+            const raw = nativeSitWidgetSetGlass(self.Pointer(), glassPointer)
+            return raw != 0
         }
     }
 
@@ -46910,6 +47300,27 @@ fn NewAboutDialog() AboutDialog {
     }
 }
 
+// Creates an accessible object that represents a hyperlink.
+fn NewAccessibleHyperlink(
+    parent IsAccessibleHypertext,
+    index u32,
+    uri String,
+    bounds AccessibleTextRange
+) AccessibleHyperlink {
+    const uriText = glib.NewCText(uri)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const boundsArea = bounds
+        const raw = nativeSitAccessibleHyperlinkNew(
+            parent.Pointer(),
+            index,
+            uriText.Pointer(),
+            addressOf(boundsArea)
+        )
+        return AccessibleHyperlinkFrom(raw, true)
+    }
+}
+
 // Creates a new action bar widget.
 fn NewActionBar() ActionBar {
     // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -47299,6 +47710,26 @@ fn NewCssProvider() CssProvider {
     unsafe {
         const raw = nativeSitCssProviderNew()
         return CssProviderFrom(raw, true)
+    }
+}
+
+// Creates a new `SitCssSection` referring to the section in the given `file`
+// from the `start` location to the `end` location.
+fn NewCssSection(
+    file gio.IsFile,
+    start CssLocation,
+    end CssLocation
+) CssSection {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const startArea = start
+        const endArea = end
+        const raw = nativeSitCssSectionNew(
+            file.Pointer(),
+            addressOf(startArea),
+            addressOf(endArea)
+        )
+        return CssSectionFrom(raw, true)
     }
 }
 
@@ -50199,6 +50630,14 @@ struct TextViewWindowToBufferCoordsResult {
     BufferY i32
 }
 
+// Holds the values returned by sit_widget_get_preferred_size.
+struct WidgetGetPreferredSizeResult {
+    // Holds the minimum_size value.
+    MinimumSize Requisition
+    // Holds the natural_size value.
+    NaturalSize Requisition
+}
+
 // Holds the values returned by sit_window_get_default_size.
 struct WindowGetDefaultSizeResult {
     // Holds the width value.
@@ -51457,6 +51896,15 @@ extern c fn nativeReleaseClosureExpression(
 extern c fn nativeTypeOfClosureExpression(
 ) usize as sit_closure_expression_get_type
 
+extern c fn nativeSitColorDialogChooseRgba(
+    p0 *void,
+    p1 *void,
+    p2 *const display.RGBA,
+    p3 *void,
+    p4 extern c fn(*void, *void, *void) void,
+    p5 *void
+) void as sit_color_dialog_choose_rgba
+
 extern c fn nativeSitColorDialogGetModal(
     p0 *void
 ) i32 as sit_color_dialog_get_modal
@@ -51490,10 +51938,19 @@ extern c fn nativeSitColorDialogButtonGetDialog(
     p0 *void
 ) *void as sit_color_dialog_button_get_dialog
 
+extern c fn nativeSitColorDialogButtonGetRgba(
+    p0 *void
+) *void as sit_color_dialog_button_get_rgba
+
 extern c fn nativeSitColorDialogButtonSetDialog(
     p0 *void,
     p1 *void
 ) void as sit_color_dialog_button_set_dialog
+
+extern c fn nativeSitColorDialogButtonSetRgba(
+    p0 *void,
+    p1 *const display.RGBA
+) void as sit_color_dialog_button_set_rgba
 
 extern c fn nativeTypeOfColorDialogButton(
 ) usize as sit_color_dialog_button_get_type
@@ -51850,6 +52307,10 @@ extern c fn nativeSitCssProviderToString(
 
 extern c fn nativeTypeOfCssProvider() usize as sit_css_provider_get_type
 
+extern c fn nativeSitCssSectionGetEndLocation(
+    p0 *void
+) *void as sit_css_section_get_end_location
+
 extern c fn nativeSitCssSectionGetFile(
     p0 *void
 ) *void as sit_css_section_get_file
@@ -51857,6 +52318,10 @@ extern c fn nativeSitCssSectionGetFile(
 extern c fn nativeSitCssSectionGetParent(
     p0 *void
 ) *void as sit_css_section_get_parent
+
+extern c fn nativeSitCssSectionGetStartLocation(
+    p0 *void
+) *void as sit_css_section_get_start_location
 
 extern c fn nativeSitCssSectionToString(
     p0 *void
@@ -52243,6 +52708,12 @@ extern c fn nativeSitEntryGetIconActivatable(
     p0 *void,
     p1 i32
 ) i32 as sit_entry_get_icon_activatable
+
+extern c fn nativeSitEntryGetIconArea(
+    p0 *void,
+    p1 i32,
+    p2 *display.Rectangle
+) void as sit_entry_get_icon_area
 
 extern c fn nativeSitEntryGetIconAtPos(
     p0 *void,
@@ -53462,6 +53933,11 @@ extern c fn nativeSitGlAreaSetRequiredVersion(
 
 extern c fn nativeTypeOfGLArea() usize as sit_gl_area_get_type
 
+extern c fn nativeSitGestureGetBoundingBox(
+    p0 *void,
+    p1 *display.Rectangle
+) i32 as sit_gesture_get_bounding_box
+
 extern c fn nativeSitGestureGetBoundingBoxCenter(
     p0 *void,
     p1 *f64,
@@ -54004,6 +54480,11 @@ extern c fn nativeSitImContextSetClientWidget(
     p0 *void,
     p1 *void
 ) void as sit_im_context_set_client_widget
+
+extern c fn nativeSitImContextSetCursorLocation(
+    p0 *void,
+    p1 *const display.Rectangle
+) void as sit_im_context_set_cursor_location
 
 extern c fn nativeSitImContextSetSurroundingWithSelection(
     p0 *void,
@@ -56093,6 +56574,11 @@ extern c fn nativeSitPopoverSetOffset(
     p2 i32
 ) void as sit_popover_set_offset
 
+extern c fn nativeSitPopoverSetPointingTo(
+    p0 *void,
+    p1 *const display.Rectangle
+) void as sit_popover_set_pointing_to
+
 extern c fn nativeSitPopoverSetPosition(
     p0 *void,
     p1 i32
@@ -57012,6 +57498,11 @@ extern c fn nativeSitRangeGetFlippable(p0 *void) i32 as sit_range_get_flippable
 
 extern c fn nativeSitRangeGetInverted(p0 *void) i32 as sit_range_get_inverted
 
+extern c fn nativeSitRangeGetRangeRect(
+    p0 *void,
+    p1 *display.Rectangle
+) void as sit_range_get_range_rect
+
 extern c fn nativeSitRangeGetRestrictToFillLevel(
     p0 *void
 ) i32 as sit_range_get_restrict_to_fill_level
@@ -57367,6 +57858,11 @@ extern c fn nativeTakeScrollInfo(p0 *void) *void as sit_scroll_info_ref
 extern c fn nativeReleaseScrollInfo(p0 *void) void as sit_scroll_info_unref
 
 extern c fn nativeTypeOfScrollInfo() usize as sit_scroll_info_get_type
+
+extern c fn nativeSitScrollableGetBorder(
+    p0 *void,
+    p1 *Border
+) i32 as sit_scrollable_get_border
 
 extern c fn nativeSitScrollableGetHadjustment(
     p0 *void
@@ -58857,6 +59353,11 @@ extern c fn nativeSitTextViewGetVisibleOffset(
     p2 *f64
 ) void as sit_text_view_get_visible_offset
 
+extern c fn nativeSitTextViewGetVisibleRect(
+    p0 *void,
+    p1 *display.Rectangle
+) void as sit_text_view_get_visible_rect
+
 extern c fn nativeSitTextViewGetWrapMode(
     p0 *void
 ) i32 as sit_text_view_get_wrap_mode
@@ -59066,6 +59567,11 @@ extern c fn nativeSitTooltipSetText(
     p0 *void,
     p1 *const u8
 ) void as sit_tooltip_set_text
+
+extern c fn nativeSitTooltipSetTipArea(
+    p0 *void,
+    p1 *const display.Rectangle
+) void as sit_tooltip_set_tip_area
 
 extern c fn nativeTypeOfTooltip() usize as sit_tooltip_get_type
 
@@ -59341,6 +59847,12 @@ extern c fn nativeSitWidgetContains(
     p2 f64
 ) i32 as sit_widget_contains
 
+extern c fn nativeSitWidgetCreateBorderRegion(
+    p0 *void,
+    p1 *void,
+    p2 *void
+) *void as sit_widget_create_border_region
+
 extern c fn nativeSitWidgetDisposeTemplate(
     p0 *void,
     p1 usize
@@ -59470,6 +59982,12 @@ extern c fn nativeSitWidgetGetOpacity(p0 *void) f64 as sit_widget_get_opacity
 extern c fn nativeSitWidgetGetOverflow(p0 *void) i32 as sit_widget_get_overflow
 
 extern c fn nativeSitWidgetGetParent(p0 *void) *void as sit_widget_get_parent
+
+extern c fn nativeSitWidgetGetPreferredSize(
+    p0 *void,
+    p1 *Requisition,
+    p2 *Requisition
+) void as sit_widget_get_preferred_size
 
 extern c fn nativeSitWidgetGetPrevSibling(
     p0 *void
@@ -59678,6 +60196,11 @@ extern c fn nativeSitWidgetSetFocusable(
     p0 *void,
     p1 i32
 ) void as sit_widget_set_focusable
+
+extern c fn nativeSitWidgetSetGlass(
+    p0 *void,
+    p1 *const Glass
+) i32 as sit_widget_set_glass
 
 extern c fn nativeSitWidgetSetHalign(
     p0 *void,
@@ -60123,6 +60646,13 @@ extern c fn nativeSitAtContextCreate(
 
 extern c fn nativeSitAboutDialogNew() *void as sit_about_dialog_new
 
+extern c fn nativeSitAccessibleHyperlinkNew(
+    p0 *void,
+    p1 u32,
+    p2 *const u8,
+    p3 *const AccessibleTextRange
+) *void as sit_accessible_hyperlink_new
+
 extern c fn nativeSitActionBarNew() *void as sit_action_bar_new
 
 extern c fn nativeSitActivateActionGet() *void as sit_activate_action_get
@@ -60245,6 +60775,12 @@ extern c fn nativeSitColumnViewColumnNew(
 ) *void as sit_column_view_column_new
 
 extern c fn nativeSitCssProviderNew() *void as sit_css_provider_new
+
+extern c fn nativeSitCssSectionNew(
+    p0 *void,
+    p1 *const CssLocation,
+    p2 *const CssLocation
+) *void as sit_css_section_new
 
 extern c fn nativeSitCustomFilterNew(
     p0 extern c fn(*void, *void) i32,

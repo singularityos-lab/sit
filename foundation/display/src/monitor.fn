@@ -13,11 +13,6 @@ extern c fn nativeModelItem(
     position u32
 ) *void as g_list_model_get_item
 
-extern c fn nativeMonitorGeometry(
-    monitor *void,
-    area *i32
-) void as sit_monitor_get_geometry
-
 // Counts the monitors of a display.
 fn DisplayMonitorCount(display IsDisplay) u32 {
     // SAFETY: the display is alive and owns its monitor list.
@@ -79,9 +74,10 @@ fn DisconnectMonitorsChanged(display IsDisplay, handler u64) void {
 //
 // SAFETY: area must hold four integers.
 fn MonitorGeometry(monitor IsMonitor, area *i32) void {
-    // SAFETY: the monitor is alive and the caller passes four integers.
+    const geometry = MonitorFrom(monitor.Pointer(), false).GetGeometry()
+    // SAFETY: the caller passes four integers.
     unsafe {
-        nativeMonitorGeometry(monitor.Pointer(), area)
+        copyMemory(area, addressOf(geometry), sizeOf<Rectangle>())
     }
 }
 

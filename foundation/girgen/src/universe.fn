@@ -15,6 +15,7 @@ struct universe {
     typeDocs texts.List
     typeLifetimes texts.List
     typeGetTypes texts.List
+    typeFieldDocs texts.List
     callables texts.List
     wantedTypes texts.List
     typeOwners texts.List
@@ -23,6 +24,8 @@ struct universe {
     wantedSignals texts.List
     methodKeys texts.List
     libraries texts.List
+    foreignTypes texts.List
+    foreignLifetimes texts.List
 }
 
 fn newUniverse() universe {
@@ -38,6 +41,7 @@ fn newUniverse() universe {
         typeDocs = texts.NewList()
         typeLifetimes = texts.NewList()
         typeGetTypes = texts.NewList()
+        typeFieldDocs = texts.NewList()
         callables = texts.NewList()
         wantedTypes = texts.NewList()
         typeOwners = texts.NewList()
@@ -46,6 +50,8 @@ fn newUniverse() universe {
         wantedSignals = texts.NewList()
         methodKeys = texts.NewList()
         libraries = texts.NewList()
+        foreignTypes = texts.NewList()
+        foreignLifetimes = texts.NewList()
     }
 }
 
@@ -73,10 +79,13 @@ fn merge(&world universe, source repository, packageName String) void {
     appendAll(&world.typeDocs, source.typeDocs)
     appendAll(&world.typeLifetimes, source.typeLifetimes)
     appendAll(&world.typeGetTypes, source.typeGetTypes)
+    appendAll(&world.typeFieldDocs, source.typeFieldDocs)
     appendAll(&world.callables, source.callables)
 }
 
 fn lifetimeOf(world universe, fq String) String {
+    const foreign = world.foreignTypes.Find(fq)
+    if foreign >= 0 return world.foreignLifetimes.At(foreign)
     var current = text.Copy(fq)
     var depth = 0
     while current != "" && depth < 64 {
@@ -115,6 +124,25 @@ fn isObjectType(world universe, fq String) bool {
     const kind = kindOf(world, fq)
     if kind == "record" return lifetimeOf(world, fq) != ""
     kind == "class" || kind == "interface"
+}
+
+fn isPlainRecord(world universe, fq String) bool {
+    if !isWanted(world, fq) || kindOf(world, fq) != "record" return false
+    if lifetimeOf(world, fq) != "" return false
+    plainFields(world.typeMembers.At(typeIndex(world, fq)))
+}
+
+fn plainFields(members String) bool {
+    if members == "" return false
+    const fields = texts.Split(members, 44)
+    var index = 0
+    while index < fields.Len() {
+        const halves = texts.Cut(fields.At(index), "=")
+        index += 1
+        if halves.After == "gboolean" return false
+        if scalarType(halves.After) == "" return false
+    }
+    true
 }
 
 fn isEnumType(world universe, fq String) bool {

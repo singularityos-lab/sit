@@ -50,6 +50,13 @@ fn applyEntry(&world universe, &found listing, fields texts.List) void {
         world.typeOwners.Append(text.Copy(found.packageName))
         return
     }
+    if key == "foreign" && fields.Len() > 3 {
+        world.wantedTypes.Append(found.namespace + "." + value)
+        world.typeOwners.Append(text.Copy(found.packageName))
+        world.foreignTypes.Append(found.namespace + "." + value)
+        world.foreignLifetimes.Append(fields.At(2) + "," + fields.At(3))
+        return
+    }
     if key == "call" {
         world.wantedCalls.Append(text.Copy(value))
         world.callOwners.Append(text.Copy(found.packageName))
@@ -107,13 +114,49 @@ fn nextImport(world universe, home String, body String, after String) String {
     while index < world.packages.Len() {
         const name = world.packages.At(index)
         index += 1
-        if name == home || !text.Contains(body, name + ".") continue
+        if name == home || !mentionsPackage(body, name) continue
         if after != "" && text.Compare(name, after) <= 0 continue
         if best == "" || text.Compare(name, best) < 0 {
             best = name
         }
     }
     best
+}
+
+fn mentionsPackage(body String, name String) bool {
+    const marker = name + "."
+    const length = text.ByteLen(marker)
+    const total = text.ByteLen(body)
+    var index u64 = 0
+    while index + length < total {
+        if matchesAt(body, marker, index) && upperAt(body, index + length) &&
+            (index == 0 || !wordAt(body, index - 1)) {
+            return true
+        }
+        index += 1
+    }
+    false
+}
+
+fn matchesAt(body String, marker String, start u64) bool {
+    var offset u64 = 0
+    while offset < text.ByteLen(marker) {
+        const expected = texts.ByteAt(marker, offset)
+        if texts.ByteAt(body, start + offset) != expected return false
+        offset += 1
+    }
+    true
+}
+
+fn upperAt(value String, index u64) bool {
+    const code = texts.ByteAt(value, index)
+    code >= 65 && code <= 90
+}
+
+fn wordAt(value String, index u64) bool {
+    const code = texts.ByteAt(value, index)
+    code == 95 || code >= 48 && code <= 57 || code >= 65 && code <= 90 ||
+        code >= 97 && code <= 122
 }
 
 fn emitTypes(&out output, world universe, home String) void {
@@ -141,6 +184,10 @@ fn emitType(
     }
     if kind == "bitfield" {
         emitFlags(&out, world, index)
+        return
+    }
+    if isPlainRecord(world, world.typeNames.At(index)) {
+        emitPlainRecord(&out, world, index)
         return
     }
     if isObjectType(world, world.typeNames.At(index)) {

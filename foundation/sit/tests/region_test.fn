@@ -1,0 +1,18 @@
+package sit
+
+import sit.cairo
+import sit.render
+
+test "border regions exist only for widgets inside a surface" {
+    openDisplay()
+    const label = NewLabel("region")
+    match label.CreateBorderRegion(label, render.NewTransform()) {
+        Some(region): {
+            discard region
+            fail("a widget without a surface returned a region")
+        }
+        None: {}
+    }
+    const empty = cairo.NewRegion()
+    expect(cairo.RegionIsEmpty(empty))
+}

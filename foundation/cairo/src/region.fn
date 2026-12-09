@@ -1,0 +1,147 @@
+package sit.cairo
+
+extern c fn regionCreate() *void as cairo_region_create
+
+extern c fn regionCreateRectangle(
+    area *const RectangleInt
+) *void as cairo_region_create_rectangle
+
+extern c fn regionIsEmpty(region *void) i32 as cairo_region_is_empty
+
+extern c fn regionNumRectangles(
+    region *void
+) i32 as cairo_region_num_rectangles
+
+extern c fn regionGetRectangle(
+    region *void,
+    index i32,
+    area *RectangleInt
+) void as cairo_region_get_rectangle
+
+extern c fn regionGetExtents(
+    region *void,
+    area *RectangleInt
+) void as cairo_region_get_extents
+
+extern c fn regionContainsPoint(
+    region *void,
+    x i32,
+    y i32
+) i32 as cairo_region_contains_point
+
+extern c fn regionUnionRectangle(
+    region *void,
+    area *const RectangleInt
+) i32 as cairo_region_union_rectangle
+
+extern c fn regionSubtractRectangle(
+    region *void,
+    area *const RectangleInt
+) i32 as cairo_region_subtract_rectangle
+
+extern c fn regionTranslate(
+    region *void,
+    dx i32,
+    dy i32
+) void as cairo_region_translate
+
+// An integer rectangle in device pixels.
+@layout(c)
+struct RectangleInt {
+    // Holds the left edge.
+    X i32
+    // Holds the top edge.
+    Y i32
+    // Holds the width.
+    Width i32
+    // Holds the height.
+    Height i32
+}
+
+// Makes an empty region.
+fn NewRegion() Region {
+    // SAFETY: cairo returns an error region rather than null on failure.
+    unsafe {
+        return RegionFrom(regionCreate(), true)
+    }
+}
+
+// Makes a region covering one rectangle.
+fn NewRectangleRegion(area RectangleInt) Region {
+    const copy = area
+    // SAFETY: the rectangle is read during the call only.
+    unsafe {
+        return RegionFrom(regionCreateRectangle(addressOf(copy)), true)
+    }
+}
+
+// Tells whether the region covers no pixel.
+fn RegionIsEmpty(region IsRegion) bool {
+    // SAFETY: the wrapper keeps the region alive.
+    unsafe {
+        return regionIsEmpty(region.Pointer()) != 0
+    }
+}
+
+// Counts the rectangles the region is made of.
+fn RegionRectangleCount(region IsRegion) i32 {
+    // SAFETY: the wrapper keeps the region alive.
+    unsafe {
+        return regionNumRectangles(region.Pointer())
+    }
+}
+
+// Returns one of the rectangles the region is made of.
+fn RegionRectangle(region IsRegion, index i32) Option<RectangleInt> {
+    if index < 0 || index >= RegionRectangleCount(region) return .None
+    var area = RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    // SAFETY: the index is in range and the rectangle is a local.
+    unsafe {
+        regionGetRectangle(region.Pointer(), index, addressOf(area))
+    }
+    .Some(area)
+}
+
+// Returns the smallest rectangle covering the region.
+fn RegionExtents(region IsRegion) RectangleInt {
+    var area = RectangleInt { X = 0 Y = 0 Width = 0 Height = 0 }
+    // SAFETY: the wrapper keeps the region alive and the rectangle is a local.
+    unsafe {
+        regionGetExtents(region.Pointer(), addressOf(area))
+    }
+    area
+}
+
+// Tells whether a pixel lies inside the region.
+fn RegionContainsPoint(region IsRegion, x i32, y i32) bool {
+    // SAFETY: the wrapper keeps the region alive.
+    unsafe {
+        return regionContainsPoint(region.Pointer(), x, y) != 0
+    }
+}
+
+// Adds a rectangle to the region; false when cairo ran out of memory.
+fn RegionUnionRectangle(region IsRegion, area RectangleInt) bool {
+    const copy = area
+    // SAFETY: the rectangle is read during the call only.
+    unsafe {
+        return regionUnionRectangle(region.Pointer(), addressOf(copy)) == 0
+    }
+}
+
+// Removes a rectangle from the region; false when cairo ran out of memory.
+fn RegionSubtractRectangle(region IsRegion, area RectangleInt) bool {
+    const copy = area
+    // SAFETY: the rectangle is read during the call only.
+    unsafe {
+        return regionSubtractRectangle(region.Pointer(), addressOf(copy)) == 0
+    }
+}
+
+// Moves the region by an offset in pixels.
+fn RegionTranslate(region IsRegion, dx i32, dy i32) void {
+    // SAFETY: the wrapper keeps the region alive.
+    unsafe {
+        regionTranslate(region.Pointer(), dx, dy)
+    }
+}

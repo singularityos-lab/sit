@@ -1,5 +1,6 @@
 package sit.render
 
+import sit.cairo
 import sit.display
 import sit.glib
 import sit.gobject
@@ -746,6 +747,22 @@ fn ColorMatrixNodeType() usize {
 
 // A render node for a solid color.
 contract IsColorNode extends IsRenderNode {
+
+    // Retrieves the color of the given @node.
+    fn GetColor(self) display.RGBA {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitColorNodeGetColor(self.Pointer())
+            var record = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<display.RGBA>())
+            return record
+        }
+    }
 }
 
 // Holds one reference to a native ColorNode.
@@ -1887,6 +1904,22 @@ contract IsInsetShadowNode extends IsRenderNode {
         }
     }
 
+    // Retrieves the color of the inset shadow.
+    fn GetColor(self) display.RGBA {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitInsetShadowNodeGetColor(self.Pointer())
+            var record = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<display.RGBA>())
+            return record
+        }
+    }
+
     // Retrieves the horizontal offset of the inset shadow.
     fn GetDx(self) f32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2554,6 +2587,22 @@ contract IsOutsetShadowNode extends IsRenderNode {
         }
     }
 
+    // Retrieves the color of the outset shadow.
+    fn GetColor(self) display.RGBA {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitOutsetShadowNodeGetColor(self.Pointer())
+            var record = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<display.RGBA>())
+            return record
+        }
+    }
+
     // Retrieves the horizontal offset of the outset shadow.
     fn GetDx(self) f32 {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -2657,6 +2706,21 @@ fn OutsetShadowNodeType() usize {
     unsafe {
         return nativeTypeOfOutsetShadowNode()
     }
+}
+
+// A location in a parse buffer.
+@layout(c)
+struct ParseLocation {
+    // the offset of the location in the parse buffer, as bytes
+    Bytes usize
+    // the offset of the location in the parse buffer, as characters
+    Chars usize
+    // the line of the location in the parse buffer
+    Lines usize
+    // the position in the line, as bytes
+    LineBytes usize
+    // the position in the line, as characters
+    LineChars usize
 }
 
 // A render node for a paste.
@@ -4011,6 +4075,19 @@ contract IsRenderer extends gobject.IsObject {
         }
     }
 
+    // Renders the scene graph, described by a tree of `SitRenderNode` instances
+    // to the renderer's surface, ensuring that the given region gets redrawn.
+    fn Render(self, root IsRenderNode, region cairo.IsRegion) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeSitRendererRender(
+                self.Pointer(),
+                root.Pointer(),
+                region.Pointer()
+            )
+        }
+    }
+
     // Releases all the resources created by [method@Sit.Renderer.realize].
     fn Unrealize(self) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
@@ -4574,12 +4651,50 @@ fn ShadowNodeType() usize {
 // Assists in creating [class@Sit.RenderNode]s for widgets.
 contract IsSnapshot extends display.IsSnapshotBase {
 
+    // A convenience method to fill a path with a color.
+    fn AppendFill(
+        self,
+        path IsPath,
+        fillRule FillRule,
+        color display.RGBA
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const colorArea = color
+            nativeSitSnapshotAppendFill(
+                self.Pointer(),
+                path.Pointer(),
+                FillRuleValue(fillRule),
+                addressOf(colorArea)
+            )
+        }
+    }
+
     // Appends @node to the current render node of @snapshot, without changing
     // the current node.
     fn AppendNode(self, node IsRenderNode) void {
         // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
         unsafe {
             nativeSitSnapshotAppendNode(self.Pointer(), node.Pointer())
+        }
+    }
+
+    // A convenience method to stroke a path with a color.
+    fn AppendStroke(
+        self,
+        path IsPath,
+        stroke IsStroke,
+        color display.RGBA
+    ) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const colorArea = color
+            nativeSitSnapshotAppendStroke(
+                self.Pointer(),
+                path.Pointer(),
+                stroke.Pointer(),
+                addressOf(colorArea)
+            )
         }
     }
 
@@ -5379,6 +5494,17 @@ fn SvgFeaturesTraditionalSymbolic() u32 {
     16
 }
 
+// Provides information about a location in an SVG document.
+@layout(c)
+struct SvgLocation {
+    // the byte index in document.
+    Bytes usize
+    // the line index in the document, 0-based
+    Lines usize
+    // the char index in the line, 0-based
+    LineChars usize
+}
+
 // The indexes of colors passed to symbolic color rendering, such as
 // [vfunc@Sit.SymbolicPaintable.snapshot_symbolic].
 enum SymbolicColor {
@@ -5477,6 +5603,22 @@ fn SymbolicPaintableType() usize {
 
 // A render node drawing a set of glyphs.
 contract IsTextNode extends IsRenderNode {
+
+    // Retrieves the color used by the text @node.
+    fn GetColor(self) display.RGBA {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeSitTextNodeGetColor(self.Pointer())
+            var record = display.RGBA {
+                Red = 0.0
+                Green = 0.0
+                Blue = 0.0
+                Alpha = 0.0
+            }
+            copyMemory(addressOf(record), raw, sizeOf<display.RGBA>())
+            return record
+        }
+    }
 
     // Retrieves the number of glyphs in the text node.
     fn GetNumGlyphs(self) u32 {
@@ -6716,6 +6858,10 @@ extern c fn nativeReleaseColorMatrixNode(p0 *void) void as sit_render_node_unref
 extern c fn nativeTypeOfColorMatrixNode(
 ) usize as sit_color_matrix_node_get_type
 
+extern c fn nativeSitColorNodeGetColor(
+    p0 *void
+) *void as sit_color_node_get_color
+
 extern c fn nativeTakeColorNode(p0 *void) *void as sit_render_node_ref
 
 extern c fn nativeReleaseColorNode(p0 *void) void as sit_render_node_unref
@@ -6873,6 +7019,10 @@ extern c fn nativeSitInsetShadowNodeGetBlurRadius(
     p0 *void
 ) f32 as sit_inset_shadow_node_get_blur_radius
 
+extern c fn nativeSitInsetShadowNodeGetColor(
+    p0 *void
+) *void as sit_inset_shadow_node_get_color
+
 extern c fn nativeSitInsetShadowNodeGetDx(
     p0 *void
 ) f32 as sit_inset_shadow_node_get_dx
@@ -6954,6 +7104,10 @@ extern c fn nativeTypeOfOpacityNode() usize as sit_opacity_node_get_type
 extern c fn nativeSitOutsetShadowNodeGetBlurRadius(
     p0 *void
 ) f32 as sit_outset_shadow_node_get_blur_radius
+
+extern c fn nativeSitOutsetShadowNodeGetColor(
+    p0 *void
+) *void as sit_outset_shadow_node_get_color
 
 extern c fn nativeSitOutsetShadowNodeGetDx(
     p0 *void
@@ -7243,6 +7397,12 @@ extern c fn nativeSitRendererRealizeForDisplay(
     error **void
 ) i32 as sit_renderer_realize_for_display
 
+extern c fn nativeSitRendererRender(
+    p0 *void,
+    p1 *void,
+    p2 *void
+) void as sit_renderer_render
+
 extern c fn nativeSitRendererUnrealize(p0 *void) void as sit_renderer_unrealize
 
 extern c fn nativeTypeOfRenderer() usize as sit_renderer_get_type
@@ -7304,10 +7464,24 @@ extern c fn nativeReleaseShadowNode(p0 *void) void as sit_render_node_unref
 
 extern c fn nativeTypeOfShadowNode() usize as sit_shadow_node_get_type
 
+extern c fn nativeSitSnapshotAppendFill(
+    p0 *void,
+    p1 *void,
+    p2 i32,
+    p3 *const display.RGBA
+) void as sit_snapshot_append_fill
+
 extern c fn nativeSitSnapshotAppendNode(
     p0 *void,
     p1 *void
 ) void as sit_snapshot_append_node
+
+extern c fn nativeSitSnapshotAppendStroke(
+    p0 *void,
+    p1 *void,
+    p2 *void,
+    p3 *const display.RGBA
+) void as sit_snapshot_append_stroke
 
 extern c fn nativeSitSnapshotPerspective(
     p0 *void,
@@ -7491,6 +7665,8 @@ extern c fn nativeTypeOfSvg() usize as sit_svg_get_type
 
 extern c fn nativeTypeOfSymbolicPaintable(
 ) usize as sit_symbolic_paintable_get_type
+
+extern c fn nativeSitTextNodeGetColor(p0 *void) *void as sit_text_node_get_color
 
 extern c fn nativeSitTextNodeGetNumGlyphs(
     p0 *void

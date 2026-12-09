@@ -166,6 +166,7 @@ fn incomingExpression(
     if item.typeName == "gboolean" return name + " != 0"
     if scalarType(item.typeName) != "" return text.Copy(name)
     if isFlagsType(world, item.typeName) return text.Copy(name)
+    if isPlainRecord(world, item.typeName) return text.Copy(name)
     if isText(item) {
         return helper(world, home, "GLib", "TextFromPointer") +
             "(" + name + ")"
