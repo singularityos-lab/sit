@@ -98,8 +98,8 @@ sit_binary_version = '4.0.0'
 
 sit_binary_age = 100 * sit_minor_version + sit_micro_version
 
-sit_soversion = '1'
-sit_library_version = '1.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit_interface_age)
+sit_soversion = '2'
+sit_library_version = '2.@0@.@1@'.format(sit_binary_age - sit_interface_age, sit_interface_age)
 
 sit_api_version = '1'
 
