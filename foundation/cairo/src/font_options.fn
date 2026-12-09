@@ -1,0 +1,175 @@
+package sit.cairo
+
+extern c fn fontOptionsCreate() *void as cairo_font_options_create
+
+extern c fn fontOptionsDestroy(options *void) void
+as cairo_font_options_destroy
+
+extern c fn fontOptionsStatus(options *void) i32
+as cairo_font_options_status
+
+extern c fn fontOptionsSetAntialias(options *void, mode i32) void
+as cairo_font_options_set_antialias
+
+extern c fn fontOptionsGetAntialias(options *void) i32
+as cairo_font_options_get_antialias
+
+extern c fn fontOptionsSetHintStyle(options *void, style i32) void
+as cairo_font_options_set_hint_style
+
+extern c fn fontOptionsGetHintStyle(options *void) i32
+as cairo_font_options_get_hint_style
+
+extern c fn fontOptionsSetHintMetrics(options *void, metrics i32) void
+as cairo_font_options_set_hint_metrics
+
+extern c fn fontOptionsGetHintMetrics(options *void) i32
+as cairo_font_options_get_hint_metrics
+
+// How strongly glyph outlines are fitted to the pixel grid.
+enum HintStyle {
+    // Uses the font backend default.
+    Default
+    // Leaves outlines untouched.
+    None
+    // Fits outlines lightly.
+    Slight
+    // Fits outlines moderately.
+    Medium
+    // Fits outlines as much as possible.
+    Full
+}
+
+fn hintStyleCode(value HintStyle) i32 {
+    match value {
+        Default: 0
+        None: 1
+        Slight: 2
+        Medium: 3
+        Full: 4
+    }
+}
+
+fn hintStyleOf(code i32) HintStyle {
+    if code == 1 return .None
+    if code == 2 return .Slight
+    if code == 3 return .Medium
+    if code == 4 return .Full
+    .Default
+}
+
+// Whether glyph advances are rounded to whole pixels.
+enum HintMetrics {
+    // Uses the font backend default.
+    Default
+    // Keeps fractional advances.
+    Off
+    // Rounds advances to whole pixels.
+    On
+}
+
+fn hintMetricsCode(value HintMetrics) i32 {
+    match value {
+        Default: 0
+        Off: 1
+        On: 2
+    }
+}
+
+fn hintMetricsOf(code i32) HintMetrics {
+    if code == 1 return .Off
+    if code == 2 return .On
+    .Default
+}
+
+fn antialiasOf(code i32) Antialias {
+    if code == 1 return .None
+    if code == 2 return .Gray
+    .Default
+}
+
+// Rendering choices for text drawn with cairo or pango.
+struct FontOptions {
+    handle *void
+
+    // Reports whether the options were made and still work.
+    fn IsValid(self) bool {
+        if isNull(self.handle) return false
+        // SAFETY: the handle is live font options.
+        unsafe {
+            return fontOptionsStatus(self.handle) == 0
+        }
+    }
+
+    // Chooses how glyph edges are smoothed.
+    fn SetAntialias(self, mode Antialias) void {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            fontOptionsSetAntialias(self.handle, antialiasCode(mode))
+        }
+    }
+
+    // Tells how glyph edges are smoothed.
+    fn GetAntialias(self) Antialias {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            return antialiasOf(fontOptionsGetAntialias(self.handle))
+        }
+    }
+
+    // Chooses how strongly outlines are fitted to pixels.
+    fn SetHintStyle(self, style HintStyle) void {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            fontOptionsSetHintStyle(self.handle, hintStyleCode(style))
+        }
+    }
+
+    // Tells how strongly outlines are fitted to pixels.
+    fn GetHintStyle(self) HintStyle {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            return hintStyleOf(fontOptionsGetHintStyle(self.handle))
+        }
+    }
+
+    // Chooses whether advances are rounded to whole pixels.
+    fn SetHintMetrics(self, metrics HintMetrics) void {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            fontOptionsSetHintMetrics(self.handle, hintMetricsCode(metrics))
+        }
+    }
+
+    // Tells whether advances are rounded to whole pixels.
+    fn GetHintMetrics(self) HintMetrics {
+        // SAFETY: the handle is live font options.
+        unsafe {
+            return hintMetricsOf(fontOptionsGetHintMetrics(self.handle))
+        }
+    }
+
+    // Gives the native options to libraries that read them.
+    //
+    // SAFETY: the pointer is borrowed and stays valid only while these
+    // options are alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the options were created here and are released once.
+        unsafe {
+            fontOptionsDestroy(self.handle)
+        }
+    }
+}
+
+// Makes font options with every choice left to the backend.
+fn NewFontOptions() own FontOptions {
+    // SAFETY: cairo_font_options_create always returns options.
+    unsafe {
+        return own FontOptions { handle = fontOptionsCreate() }
+    }
+}

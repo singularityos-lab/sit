@@ -44,6 +44,62 @@ extern c fn imageSurfaceGetHeight(
     surface *void
 ) i32 as cairo_image_surface_get_height
 
+extern c fn imageSurfaceCreateForData(
+    data *u8,
+    format i32,
+    width i32,
+    height i32,
+    stride i32
+) *void as cairo_image_surface_create_for_data
+
+extern c fn imageSurfaceCreateFromPng(
+    filename *const u8
+) *void as cairo_image_surface_create_from_png
+
+extern c fn formatStrideForWidth(
+    format i32,
+    width i32
+) i32 as cairo_format_stride_for_width
+
+extern c fn surfaceMarkDirty(surface *void) void as cairo_surface_mark_dirty
+
+extern c fn statusToString(status i32) *const u8 as cairo_status_to_string
+
+// How the pixels of an image surface are stored.
+enum Format {
+    // Holds 32 bit premultiplied alpha, red, green and blue.
+    Argb32
+    // Holds 32 bit red, green and blue with the top byte unused.
+    Rgb24
+    // Holds 8 bit alpha only.
+    A8
+}
+
+fn formatCode(value Format) i32 {
+    match value {
+        Argb32: 0
+        Rgb24: 1
+        A8: 2
+    }
+}
+
+// Returns the row length cairo wants for an image of a format and width,
+// or -1 when the width is too large.
+fn FormatStrideForWidth(format Format, width i32) i32 {
+    // SAFETY: the call only computes a number.
+    unsafe {
+        return formatStrideForWidth(formatCode(format), width)
+    }
+}
+
+// Returns the cairo description of a status code.
+fn StatusText(status i32) String {
+    // SAFETY: cairo returns a static text for every code.
+    unsafe {
+        return glib.TextFromPointer(statusToString(status))
+    }
+}
+
 // Something cairo draws into: an image in memory or a document file.
 struct Surface {
     handle *void
@@ -79,6 +135,43 @@ struct Surface {
         // SAFETY: the handle is live and the name stays alive for the call.
         unsafe {
             return surfaceWriteToPng(self.handle, name.Pointer()) == 0
+        }
+    }
+
+    // Writes an image surface to a PNG file and returns the cairo status,
+    // 0 on success.
+    fn WritePngStatus(self, path String) i32 {
+        const name = glib.NewCText(path)
+        // SAFETY: the handle is live and the name stays alive for the call.
+        unsafe {
+            return surfaceWriteToPng(self.handle, name.Pointer())
+        }
+    }
+
+    // Returns the cairo status of the surface, 0 when it works.
+    fn Status(self) i32 {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            return surfaceStatus(self.handle)
+        }
+    }
+
+    // Tells cairo that the pixels were changed outside cairo.
+    fn MarkDirty(self) void {
+        // SAFETY: the handle is a live surface.
+        unsafe {
+            surfaceMarkDirty(self.handle)
+        }
+    }
+
+    // Returns the writable pixels of an image surface, Stride bytes per
+    // row and Height rows; call Flush before and MarkDirty after writing.
+    //
+    // SAFETY: the pointer is valid only while the surface is alive.
+    fn Data(self) *u8 {
+        // SAFETY: the handle is a live image surface.
+        unsafe {
+            return imageSurfaceGetData(self.handle)
         }
     }
 
@@ -154,6 +247,52 @@ fn NewPdfSurface(path String, width f64, height f64) own Surface {
     unsafe {
         return own Surface {
             handle = pdfSurfaceCreate(name.Pointer(), width, height)
+        }
+    }
+}
+
+// Makes a transparent image of a format and a size in pixels.
+fn NewImageSurfaceOf(format Format, width i32, height i32) own Surface {
+    // SAFETY: cairo returns an error surface rather than null on failure.
+    unsafe {
+        return own Surface {
+            handle = imageSurfaceCreate(formatCode(format), width, height)
+        }
+    }
+}
+
+// Makes an image surface over pixels the caller owns.
+//
+// SAFETY: data must hold height rows of stride bytes, stride must come from
+// FormatStrideForWidth, and the storage must outlive the surface.
+fn NewImageSurfaceForData(
+    data *u8,
+    format Format,
+    width i32,
+    height i32,
+    stride i32
+) own Surface {
+    // SAFETY: the caller vouches for the storage.
+    unsafe {
+        return own Surface {
+            handle = imageSurfaceCreateForData(
+                data,
+                formatCode(format),
+                width,
+                height,
+                stride
+            )
+        }
+    }
+}
+
+// Reads a PNG file into an image surface; check IsValid or Status.
+fn NewImageSurfaceFromPng(path String) own Surface {
+    const name = glib.NewCText(path)
+    // SAFETY: the name stays alive and cairo never returns null.
+    unsafe {
+        return own Surface {
+            handle = imageSurfaceCreateFromPng(name.Pointer())
         }
     }
 }

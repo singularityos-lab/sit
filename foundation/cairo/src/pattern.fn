@@ -1,0 +1,252 @@
+package sit.cairo
+
+extern c fn patternReference(pattern *void) *void as cairo_pattern_reference
+
+extern c fn patternDestroy(pattern *void) void as cairo_pattern_destroy
+
+extern c fn patternStatus(pattern *void) i32 as cairo_pattern_status
+
+extern c fn patternSetFilter(
+    pattern *void,
+    filter i32
+) void as cairo_pattern_set_filter
+
+extern c fn patternGetFilter(pattern *void) i32 as cairo_pattern_get_filter
+
+extern c fn patternSetExtend(
+    pattern *void,
+    extend i32
+) void as cairo_pattern_set_extend
+
+extern c fn patternGetExtend(pattern *void) i32 as cairo_pattern_get_extend
+
+extern c fn patternAddColorStopRgba(
+    pattern *void,
+    offset f64,
+    red f64,
+    green f64,
+    blue f64,
+    alpha f64
+) void as cairo_pattern_add_color_stop_rgba
+
+extern c fn patternGetColorStopCount(
+    pattern *void,
+    count *i32
+) i32 as cairo_pattern_get_color_stop_count
+
+extern c fn patternCreateLinear(
+    x0 f64,
+    y0 f64,
+    x1 f64,
+    y1 f64
+) *void as cairo_pattern_create_linear
+
+extern c fn patternCreateRadial(
+    cx0 f64,
+    cy0 f64,
+    radius0 f64,
+    cx1 f64,
+    cy1 f64,
+    radius1 f64
+) *void as cairo_pattern_create_radial
+
+extern c fn patternCreateForSurface(
+    surface *void
+) *void as cairo_pattern_create_for_surface
+
+// How a pattern is sampled when it is scaled.
+enum Filter {
+    // Favours speed.
+    Fast
+    // Balances speed and quality.
+    Good
+    // Favours quality.
+    Best
+    // Takes the nearest pixel.
+    Nearest
+    // Mixes the four nearest pixels.
+    Bilinear
+}
+
+fn filterCode(value Filter) i32 {
+    match value {
+        Fast: 0
+        Good: 1
+        Best: 2
+        Nearest: 3
+        Bilinear: 4
+    }
+}
+
+fn filterOf(code i32) Filter {
+    if code == 0 return .Fast
+    if code == 2 return .Best
+    if code == 3 return .Nearest
+    if code == 4 return .Bilinear
+    .Good
+}
+
+// What a pattern shows outside its own area.
+enum Extend {
+    // Shows nothing.
+    None
+    // Tiles the pattern.
+    Repeat
+    // Tiles the pattern mirrored.
+    Reflect
+    // Repeats the edge pixels.
+    Pad
+}
+
+fn extendCode(value Extend) i32 {
+    match value {
+        None: 0
+        Repeat: 1
+        Reflect: 2
+        Pad: 3
+    }
+}
+
+fn extendOf(code i32) Extend {
+    if code == 1 return .Repeat
+    if code == 2 return .Reflect
+    if code == 3 return .Pad
+    .None
+}
+
+// A source to paint with: a gradient, a surface or a solid colour.
+struct Pattern {
+    handle *void
+
+    // Reports whether the pattern was made and still works.
+    fn IsValid(self) bool {
+        if isNull(self.handle) return false
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            return patternStatus(self.handle) == 0
+        }
+    }
+
+    // Sets how the pattern is sampled when it is scaled.
+    fn SetFilter(self, filter Filter) void {
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            patternSetFilter(self.handle, filterCode(filter))
+        }
+    }
+
+    // Returns how the pattern is sampled when it is scaled.
+    fn GetFilter(self) Filter {
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            return filterOf(patternGetFilter(self.handle))
+        }
+    }
+
+    // Sets what the pattern shows outside its own area.
+    fn SetExtend(self, extend Extend) void {
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            patternSetExtend(self.handle, extendCode(extend))
+        }
+    }
+
+    // Returns what the pattern shows outside its own area.
+    fn GetExtend(self) Extend {
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            return extendOf(patternGetExtend(self.handle))
+        }
+    }
+
+    // Adds a colour with alpha to a gradient at an offset from 0 to 1.
+    fn AddColorStopRgba(
+        self,
+        offset f64,
+        red f64,
+        green f64,
+        blue f64,
+        alpha f64
+    ) void {
+        // SAFETY: the handle is a live pattern.
+        unsafe {
+            patternAddColorStopRgba(
+                self.handle,
+                offset,
+                red,
+                green,
+                blue,
+                alpha
+            )
+        }
+    }
+
+    // Adds an opaque colour to a gradient at an offset from 0 to 1.
+    fn AddColorStopRgb(self, offset f64, red f64, green f64, blue f64) void {
+        self.AddColorStopRgba(offset, red, green, blue, 1.0)
+    }
+
+    // Returns the number of colour stops of a gradient, or 0 for other
+    // patterns.
+    fn ColorStopCount(self) i32 {
+        var count i32 = 0
+        // SAFETY: the handle is a live pattern and count is local.
+        unsafe {
+            if patternGetColorStopCount(self.handle, addressOf(count)) != 0 {
+                return 0
+            }
+        }
+        count
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: this value holds one reference and releases it once.
+        unsafe {
+            patternDestroy(self.handle)
+        }
+    }
+}
+
+// Makes a gradient along the line from one point to another.
+fn NewLinearGradient(x0 f64, y0 f64, x1 f64, y1 f64) own Pattern {
+    // SAFETY: cairo returns an error pattern rather than null on failure.
+    unsafe {
+        return own Pattern { handle = patternCreateLinear(x0, y0, x1, y1) }
+    }
+}
+
+// Makes a gradient between two circles.
+fn NewRadialGradient(
+    cx0 f64,
+    cy0 f64,
+    radius0 f64,
+    cx1 f64,
+    cy1 f64,
+    radius1 f64
+) own Pattern {
+    // SAFETY: cairo returns an error pattern rather than null on failure.
+    unsafe {
+        return own Pattern {
+            handle = patternCreateRadial(cx0, cy0, radius0, cx1, cy1, radius1)
+        }
+    }
+}
+
+// Makes a pattern that paints a surface.
+fn NewSurfacePattern(surface Surface) own Pattern {
+    // SAFETY: the surface is alive; the pattern takes its own reference.
+    unsafe {
+        return own Pattern { handle = patternCreateForSurface(surface.handle) }
+    }
+}
+
+// Holds a new reference to a pattern lent by cairo.
+//
+// SAFETY: the pointer must be a live cairo pattern.
+fn retainPattern(handle *void) own Pattern {
+    // SAFETY: the caller passes a live pattern.
+    unsafe {
+        return own Pattern { handle = patternReference(handle) }
+    }
+}

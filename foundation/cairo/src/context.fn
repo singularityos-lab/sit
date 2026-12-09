@@ -1,5 +1,7 @@
 package sit.cairo
 
+import sit.glib as glib
+
 extern c fn cairoMoveTo(cairo *void, x f64, y f64) void as cairo_move_to
 
 extern c fn cairoLineTo(cairo *void, x f64, y f64) void as cairo_line_to
@@ -138,6 +140,77 @@ extern c fn cairoSetSourceSurface(
     x f64,
     y f64
 ) void as cairo_set_source_surface
+
+extern c fn cairoSetSource(cairo *void, pattern *void) void as cairo_set_source
+
+extern c fn cairoGetSource(cairo *void) *void as cairo_get_source
+
+extern c fn cairoSelectFontFace(
+    cairo *void,
+    family *const u8,
+    slant i32,
+    weight i32
+) void as cairo_select_font_face
+
+extern c fn cairoSetFontSize(cairo *void, size f64) void as cairo_set_font_size
+
+extern c fn cairoShowText(cairo *void, text *const u8) void as cairo_show_text
+
+extern c fn cairoTextExtents(
+    cairo *void,
+    text *const u8,
+    extents *TextExtents
+) void as cairo_text_extents
+
+// How a font face slants.
+enum FontSlant {
+    // Stands upright.
+    Normal
+    // Uses the italic design.
+    Italic
+    // Slants the upright design.
+    Oblique
+}
+
+fn fontSlantCode(value FontSlant) i32 {
+    match value {
+        Normal: 0
+        Italic: 1
+        Oblique: 2
+    }
+}
+
+// How heavy a font face is.
+enum FontWeight {
+    // Uses the regular weight.
+    Normal
+    // Uses the bold weight.
+    Bold
+}
+
+fn fontWeightCode(value FontWeight) i32 {
+    match value {
+        Normal: 0
+        Bold: 1
+    }
+}
+
+// The size of a piece of text as cairo would draw it, in user units.
+@layout(c)
+struct TextExtents {
+    // Holds the distance from the origin to the left of the ink.
+    XBearing f64
+    // Holds the distance from the origin to the top of the ink.
+    YBearing f64
+    // Holds the width of the ink.
+    Width f64
+    // Holds the height of the ink.
+    Height f64
+    // Holds how far the origin moves along x after the text.
+    XAdvance f64
+    // Holds how far the origin moves along y after the text.
+    YAdvance f64
+}
 
 // How stroked corners meet.
 enum LineJoin {
@@ -531,6 +604,76 @@ struct Context {
         }
     }
 
+    // Uses a pattern as the source.
+    fn SetSource(self, pattern Pattern) void {
+        // SAFETY: both handles stay alive and cairo references the pattern.
+        unsafe {
+            cairoSetSource(self.handle, pattern.handle)
+        }
+    }
+
+    // Returns the current source as a pattern of its own.
+    fn GetSource(self) own Pattern {
+        // SAFETY: cairo lends the source; the pattern takes a reference.
+        unsafe {
+            return retainPattern(cairoGetSource(self.handle))
+        }
+    }
+
+    // Chooses the toy font face used by ShowText and TextExtents.
+    fn SelectFontFace(
+        self,
+        family String,
+        slant FontSlant,
+        weight FontWeight
+    ) void {
+        const name = glib.NewCText(family)
+        // SAFETY: the name stays alive for the call; cairo copies it.
+        unsafe {
+            cairoSelectFontFace(
+                self.handle,
+                name.Pointer(),
+                fontSlantCode(slant),
+                fontWeightCode(weight)
+            )
+        }
+    }
+
+    // Sets the size of the toy font in user units.
+    fn SetFontSize(self, size f64) void {
+        // SAFETY: the handle is a live context.
+        unsafe {
+            cairoSetFontSize(self.handle, size)
+        }
+    }
+
+    // Draws text with the toy font at the current point.
+    fn ShowText(self, value String) void {
+        const native = glib.NewCText(value)
+        // SAFETY: the text stays alive for the call.
+        unsafe {
+            cairoShowText(self.handle, native.Pointer())
+        }
+    }
+
+    // Measures text with the toy font.
+    fn TextExtents(self, value String) TextExtents {
+        const native = glib.NewCText(value)
+        var extents = TextExtents {
+            XBearing = 0.0
+            YBearing = 0.0
+            Width = 0.0
+            Height = 0.0
+            XAdvance = 0.0
+            YAdvance = 0.0
+        }
+        // SAFETY: the text and the extents stay alive for the call.
+        unsafe {
+            cairoTextExtents(self.handle, native.Pointer(), addressOf(extents))
+        }
+        extents
+    }
+
     // Reports whether the context is in a working state.
     fn IsValid(self) bool {
         if isNull(self.handle) return false
@@ -538,6 +681,14 @@ struct Context {
         unsafe {
             return cairoStatus(self.handle) == 0
         }
+    }
+
+    // Gives the native context to libraries that draw on it.
+    //
+    // SAFETY: the pointer is borrowed and stays valid only while this
+    // context is alive.
+    fn Pointer(self) *void {
+        self.handle
     }
 
     fn drop(&self) void {

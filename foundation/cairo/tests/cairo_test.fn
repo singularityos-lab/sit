@@ -1,5 +1,17 @@
 package sit.cairo
 
+import sit.glib as glib
+
+extern c fn unlinkPath(path *const u8) i32 as g_unlink
+
+fn removeFile(path String) void {
+    const name = glib.NewCText(path)
+    // SAFETY: the name stays alive for the call.
+    unsafe {
+        expect(unlinkPath(name.Pointer()) == 0)
+    }
+}
+
 test "an image surface draws and reads back" {
     const surface = NewImageSurface(4, 4)
     expect(surface.IsValid())
@@ -57,4 +69,117 @@ test "regions grow, shrink and answer for their pixels" {
         None: fail("a one-rectangle region lost its rectangle")
     }
     expect(RegionType() != 0)
+}
+
+test "gradients keep their stops, filter and extend" {
+    const linear = NewLinearGradient(0.0, 0.0, 8.0, 0.0)
+    expect(linear.IsValid())
+    linear.AddColorStopRgba(0.0, 1.0, 0.0, 0.0, 1.0)
+    linear.AddColorStopRgb(1.0, 0.0, 0.0, 1.0)
+    expect(linear.ColorStopCount() == 2)
+    linear.SetExtend(Extend.Pad)
+    match linear.GetExtend() {
+        Pad: {}
+        _: fail("the extend was not kept")
+    }
+    linear.SetFilter(Filter.Nearest)
+    match linear.GetFilter() {
+        Nearest: {}
+        _: fail("the filter was not kept")
+    }
+    const radial = NewRadialGradient(4.0, 4.0, 0.0, 4.0, 4.0, 4.0)
+    expect(radial.IsValid())
+    expect(radial.ColorStopCount() == 0)
+    const surface = NewImageSurfaceOf(Format.Argb32, 8, 1)
+    const cr = NewContext(surface)
+    cr.SetSource(linear)
+    cr.Paint()
+    const source = cr.GetSource()
+    expect(source.ColorStopCount() == 2)
+    const pixels = surface.Pixels() else {
+        expect(false)
+        return
+    }
+    const left = pixels.At(2) else {
+        expect(false)
+        return
+    }
+    const right = pixels.At(28) else {
+        expect(false)
+        return
+    }
+    expect(left > 200)
+    expect(right > 200)
+}
+
+test "image surfaces take formats, outside pixels and PNG files" {
+    expect(FormatStrideForWidth(Format.Argb32, 3) == 12)
+    expect(FormatStrideForWidth(Format.A8, 3) == 4)
+    const surface = NewImageSurfaceOf(Format.Rgb24, 2, 2)
+    expect(surface.IsValid())
+    surface.Flush()
+    // SAFETY: the surface holds 2 rows of Stride bytes while alive.
+    unsafe {
+        const data = surface.Data()
+        *data = 255
+    }
+    surface.MarkDirty()
+    const path = glib.GetTmpDir() + "/sit-cairo-test-" +
+        glib.GetPrgname() + ".png"
+    expect(surface.WritePngStatus(path) == 0)
+    const loaded = NewImageSurfaceFromPng(path)
+    expect(loaded.IsValid())
+    expect(loaded.Width() == 2)
+    const pixels = loaded.Pixels() else {
+        expect(false)
+        return
+    }
+    const blue = pixels.At(0) else {
+        expect(false)
+        return
+    }
+    expect(blue == 255)
+    removeFile(path)
+    const missing = NewImageSurfaceFromPng(path)
+    expect(!missing.IsValid())
+    expect(missing.Status() != 0)
+    expect(StatusText(0) == "no error has occurred")
+}
+
+test "the toy font measures and draws text" {
+    const surface = NewImageSurface(64, 16)
+    const cr = NewContext(surface)
+    cr.SelectFontFace("sans-serif", FontSlant.Normal, FontWeight.Bold)
+    cr.SetFontSize(12.0)
+    const wide = cr.TextExtents("MMMM")
+    const narrow = cr.TextExtents("i")
+    expect(wide.XAdvance > narrow.XAdvance)
+    expect(wide.Width > 0.0)
+    cr.MoveTo(0.0, 12.0)
+    cr.ShowText("MMMM")
+    expect(cr.IsValid())
+}
+
+test "font options keep their choices" {
+    const options = NewFontOptions()
+    expect(options.IsValid())
+    options.SetAntialias(Antialias.Gray)
+    options.SetHintStyle(HintStyle.Slight)
+    options.SetHintMetrics(HintMetrics.Off)
+    match options.GetAntialias() {
+        Gray: expect(true)
+        _: expect(false)
+    }
+    match options.GetHintStyle() {
+        Slight: expect(true)
+        _: expect(false)
+    }
+    match options.GetHintMetrics() {
+        Off: expect(true)
+        _: expect(false)
+    }
+    const surface = NewImageSurface(4, 4)
+    const cr = NewContext(surface)
+    expect(!isNull(cr.Pointer()))
+    expect(!isNull(options.Pointer()))
 }
