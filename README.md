@@ -1,6 +1,17 @@
 SIT
 ===
 
+Deprecated branch
+-----------------
+
+This branch exists only to publish the final, deprecated releases of the
+`sit.gtk` and `sit.gdk` Foundation packages. It receives no development.
+
+- `sit.gtk` is replaced by `sit`.
+- `sit.gdk` is replaced by `sit.display`, with render nodes in `sit.render`.
+
+All work on SIT happens on the `foundation` branch.
+
 [![Upstream GTK build status](https://gitlab.gnome.org/GNOME/gtk/badges/main/pipeline.svg)](https://gitlab.gnome.org/GNOME/gtk/-/commits/main)
 
 Extensions
