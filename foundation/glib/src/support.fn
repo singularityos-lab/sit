@@ -377,6 +377,32 @@ fn NewCTextList(values [String]) CTextList {
     }
 }
 
+// Moves the values of a list into a null-terminated native vector, in
+// order.
+fn NewCTextListOf($values own collections.List<String>) CTextList {
+    var pending = values
+    const count = usize.From(pending.Len()) else {
+        panic("negative list length")
+    }
+    // SAFETY: count + 1 zeroed slots; the last one stays null.
+    unsafe {
+        const slots = pointerCast<**u8>(nativeMalloc0((count + 1) * 8))
+        var index usize = 0
+        while index < count {
+            match pending.PopFront() {
+                Some(next): {
+                    *(slots + index) = copyText(next)
+                }
+                None: {
+                    panic("list shorter than its length")
+                }
+            }
+            index = index + 1
+        }
+        return CTextList { pointer = slots }
+    }
+}
+
 fn copyText(value String) *u8 {
     const length = text.ByteLen(value)
     const size = usize.From(length + 1)

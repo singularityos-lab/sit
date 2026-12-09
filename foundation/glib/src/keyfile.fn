@@ -1,0 +1,318 @@
+package sit.glib
+
+import std.collections
+import std.text
+
+extern c fn nativeKeyFileNew() *void as g_key_file_new
+
+extern c fn nativeKeyFileUnref(file *void) void as g_key_file_unref
+
+extern c fn nativeKeyFileLoadFromFile(
+    file *void,
+    path *const u8,
+    flags u32,
+    error **void
+) i32 as g_key_file_load_from_file
+
+extern c fn nativeKeyFileLoadFromData(
+    file *void,
+    data *const u8,
+    length usize,
+    flags u32,
+    error **void
+) i32 as g_key_file_load_from_data
+
+extern c fn nativeKeyFileToData(
+    file *void,
+    length *usize,
+    error **void
+) *u8 as g_key_file_to_data
+
+extern c fn nativeKeyFileSaveToFile(
+    file *void,
+    path *const u8,
+    error **void
+) i32 as g_key_file_save_to_file
+
+extern c fn nativeKeyFileGetString(
+    file *void,
+    group *const u8,
+    key *const u8,
+    error **void
+) *u8 as g_key_file_get_string
+
+extern c fn nativeKeyFileSetString(
+    file *void,
+    group *const u8,
+    key *const u8,
+    value *const u8
+) void as g_key_file_set_string
+
+extern c fn nativeKeyFileGetStringList(
+    file *void,
+    group *const u8,
+    key *const u8,
+    length *usize,
+    error **void
+) **u8 as g_key_file_get_string_list
+
+extern c fn nativeKeyFileSetStringList(
+    file *void,
+    group *const u8,
+    key *const u8,
+    values **u8,
+    length usize
+) void as g_key_file_set_string_list
+
+extern c fn nativeKeyFileHasKey(
+    file *void,
+    group *const u8,
+    key *const u8,
+    error **void
+) i32 as g_key_file_has_key
+
+extern c fn nativeKeyFileHasGroup(
+    file *void,
+    group *const u8
+) i32 as g_key_file_has_group
+
+extern c fn nativeKeyFileGetGroups(
+    file *void,
+    length *usize
+) **u8 as g_key_file_get_groups
+
+// Holds a GLib key file: groups of key and value pairs in the .ini
+// format of desktop entries.
+struct KeyFile {
+    pointer *void
+
+    // Returns the GKeyFile for native calls.
+    //
+    // SAFETY: the pointer is valid only while this value is alive.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    // Replaces the content with the key file at path.
+    fn LoadFromFile(self, path String, flags u32) Result<void, Error> {
+        const pathText = NewCText(path)
+        // SAFETY: the key file and the path outlive the call.
+        unsafe {
+            var error = null<*void>()
+            discard nativeKeyFileLoadFromFile(
+                self.pointer,
+                pathText.Pointer(),
+                flags,
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+        }
+        .Ok
+    }
+
+    // Replaces the content with the key file held in data.
+    fn LoadFromData(self, data String, flags u32) Result<void, Error> {
+        const dataText = NewCText(data)
+        // SAFETY: the key file and the data outlive the call.
+        unsafe {
+            var error = null<*void>()
+            discard nativeKeyFileLoadFromData(
+                self.pointer,
+                dataText.Pointer(),
+                usize.From(text.ByteLen(data)),
+                flags,
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+        }
+        .Ok
+    }
+
+    // Returns the content in the key file format.
+    fn ToData(self) String {
+        // SAFETY: the key file is alive; the text comes back owned.
+        unsafe {
+            var length usize = 0
+            const raw = nativeKeyFileToData(
+                self.pointer,
+                addressOf(length),
+                null<**void>()
+            )
+            return TextFromFull(raw)
+        }
+    }
+
+    // Writes the content to path, replacing the file atomically.
+    fn SaveToFile(self, path String) Result<void, Error> {
+        const pathText = NewCText(path)
+        // SAFETY: the key file and the path outlive the call.
+        unsafe {
+            var error = null<*void>()
+            discard nativeKeyFileSaveToFile(
+                self.pointer,
+                pathText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+        }
+        .Ok
+    }
+
+    // Returns the raw value of key in group, escapes resolved.
+    fn GetString(self, group String, key String) Result<String, Error> {
+        const groupText = NewCText(group)
+        const keyText = NewCText(key)
+        // SAFETY: the texts outlive the call; the value comes back owned.
+        unsafe {
+            var error = null<*void>()
+            const raw = nativeKeyFileGetString(
+                self.pointer,
+                groupText.Pointer(),
+                keyText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+            return .Ok(TextFromFull(raw))
+        }
+    }
+
+    // Sets key in group to value, creating both when missing.
+    fn SetString(self, group String, key String, value String) void {
+        const groupText = NewCText(group)
+        const keyText = NewCText(key)
+        const valueText = NewCText(value)
+        // SAFETY: the texts outlive the call, which copies them.
+        unsafe {
+            nativeKeyFileSetString(
+                self.pointer,
+                groupText.Pointer(),
+                keyText.Pointer(),
+                valueText.Pointer()
+            )
+        }
+    }
+
+    // Returns the list value of key in group.
+    fn GetStringList(
+        self,
+        group String,
+        key String
+    ) Result<own collections.List<String>, Error> {
+        const groupText = NewCText(group)
+        const keyText = NewCText(key)
+        // SAFETY: the texts outlive the call; the vector comes back owned.
+        unsafe {
+            var error = null<*void>()
+            var length usize = 0
+            const raw = nativeKeyFileGetStringList(
+                self.pointer,
+                groupText.Pointer(),
+                keyText.Pointer(),
+                addressOf(length),
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+            return .Ok(TextListFromFull(raw))
+        }
+    }
+
+    // Sets key in group to a list of values.
+    fn SetStringList(self, group String, key String, values [String]) void {
+        const native = NewCTextList(values)
+        self.setNativeList(group, key, native, usize.From(len(values)))
+    }
+
+    // Sets key in group to the values of a list, in order.
+    fn SetStringListOf(
+        self,
+        group String,
+        key String,
+        $values own collections.List<String>
+    ) void {
+        const count = usize.From(values.Len()) else {
+            panic("negative list length")
+        }
+        const native = NewCTextListOf($values)
+        self.setNativeList(group, key, native, count)
+    }
+
+    fn setNativeList(
+        self,
+        group String,
+        key String,
+        native CTextList,
+        count usize
+    ) void {
+        const groupText = NewCText(group)
+        const keyText = NewCText(key)
+        // SAFETY: the texts and the vector outlive the call, which copies.
+        unsafe {
+            nativeKeyFileSetStringList(
+                self.pointer,
+                groupText.Pointer(),
+                keyText.Pointer(),
+                native.Pointer(),
+                count
+            )
+        }
+    }
+
+    // Reports whether group holds key; a missing group is an error.
+    fn HasKey(self, group String, key String) Result<bool, Error> {
+        const groupText = NewCText(group)
+        const keyText = NewCText(key)
+        // SAFETY: the key file and the texts outlive the call.
+        unsafe {
+            var error = null<*void>()
+            const found = nativeKeyFileHasKey(
+                self.pointer,
+                groupText.Pointer(),
+                keyText.Pointer(),
+                addressOf(error)
+            )
+            if !isNull(error) return .Err(ErrorFrom(error))
+            return .Ok(found != 0)
+        }
+    }
+
+    // Reports whether the file has group.
+    fn HasGroup(self, group String) bool {
+        const groupText = NewCText(group)
+        // SAFETY: the key file and the text outlive the call.
+        unsafe {
+            return nativeKeyFileHasGroup(
+                self.pointer,
+                groupText.Pointer()
+            ) != 0
+        }
+    }
+
+    // Returns the group names in file order.
+    fn GetGroups(self) own collections.List<String> {
+        // SAFETY: the key file is alive; the vector comes back owned.
+        unsafe {
+            var length usize = 0
+            const raw = nativeKeyFileGetGroups(
+                self.pointer,
+                addressOf(length)
+            )
+            return TextListFromFull(raw)
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the reference is owned and released once.
+        unsafe {
+            nativeKeyFileUnref(self.pointer)
+        }
+    }
+}
+
+// Creates an empty key file.
+fn NewKeyFile() KeyFile {
+    // SAFETY: g_key_file_new returns a new owned reference.
+    unsafe {
+        return KeyFile { pointer = nativeKeyFileNew() }
+    }
+}

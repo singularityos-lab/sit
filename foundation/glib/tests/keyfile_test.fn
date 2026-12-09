@@ -1,0 +1,169 @@
+package sit.glib
+
+import std.collections
+import std.text
+
+fn listText($values own collections.List<String>) String {
+    var pending = values
+    var joined = ""
+    var first = true
+    while !pending.IsEmpty() {
+        match pending.PopFront() {
+            Some(value): {
+                if !first {
+                    joined = joined + "|"
+                }
+                joined = joined + value
+                first = false
+            }
+            None: {
+                return joined
+            }
+        }
+    }
+    joined
+}
+
+fn textOf(result Result<String, Error>) String {
+    var found = ""
+    match result {
+        Ok(value): {
+            found = text.Copy(value)
+        }
+        Err(error): {
+            found = "error " + error.Message
+        }
+    }
+    found
+}
+
+fn foundOf(result Result<bool, Error>) i32 {
+    match result {
+        Ok(found): {
+            if found return 1
+            0
+        }
+        Err(error): {
+            discard error
+            - 1
+        }
+    }
+}
+
+test "a key file reads strings, lists and groups from data" {
+    const file = NewKeyFile()
+    const data = "[History]\nlast=/a b.png\nrecent=one;two;tré;\n[Other]\nx=1\n"
+    match file.LoadFromData(data, KeyFileFlagsNone()) {
+        Ok: {}
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    expect(textOf(file.GetString("History", "last")) == "/a b.png")
+    match file.GetStringList("History", "recent") {
+        Ok(values): {
+            expect(listText($values) == "one|two|tré")
+        }
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    expect(listText($file.GetGroups()) == "History|Other")
+    expect(file.HasGroup("Other"))
+    expect(!file.HasGroup("Missing"))
+}
+
+test "a key file reports missing keys and groups" {
+    const file = NewKeyFile()
+    file.SetString("Main", "name", "value")
+    expect(foundOf(file.HasKey("Main", "name")) == 1)
+    expect(foundOf(file.HasKey("Main", "other")) == 0)
+    match file.HasKey("Missing", "name") {
+        Ok(found): {
+            discard found
+            expect(false)
+        }
+        Err(error): {
+            expect(error.Code == KeyFileErrorValue(.GroupNotFound))
+        }
+    }
+    match file.GetString("Main", "other") {
+        Ok(value): {
+            discard value
+            expect(false)
+        }
+        Err(error): {
+            expect(error.Code == KeyFileErrorValue(.KeyNotFound))
+        }
+    }
+}
+
+test "a key file writes lists from slices and lists" {
+    const file = NewKeyFile()
+    file.SetStringList("Main", "fixed", ["a", "b;c", ""])
+    var dynamic = collections.NewList<String>()
+    dynamic.PushFront("second")
+    dynamic.PushFront("first")
+    file.SetStringListOf("Main", "dynamic", $dynamic)
+    file.SetString("Main", "plain", "x=y")
+    const written = file.ToData()
+    const again = NewKeyFile()
+    match again.LoadFromData(written, KeyFileFlagsNone()) {
+        Ok: {}
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    match again.GetStringList("Main", "fixed") {
+        Ok(values): {
+            expect(listText($values) == "a|b;c|")
+        }
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    match again.GetStringList("Main", "dynamic") {
+        Ok(values): {
+            expect(listText($values) == "first|second")
+        }
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    expect(textOf(again.GetString("Main", "plain")) == "x=y")
+}
+
+test "a key file saves to and loads from a file" {
+    const path = GetTmpDir() + "/sit-glib-keyfile-test.ini"
+    const file = NewKeyFile()
+    file.SetString("Saved", "key", "välue")
+    match file.SaveToFile(path) {
+        Ok: {}
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    const loaded = NewKeyFile()
+    match loaded.LoadFromFile(path, KeyFileFlagsNone()) {
+        Ok: {}
+        Err(error): {
+            discard error
+            expect(false)
+        }
+    }
+    expect(textOf(loaded.GetString("Saved", "key")) == "välue")
+    match loaded.LoadFromFile(path + ".missing", KeyFileFlagsNone()) {
+        Ok: {
+            expect(false)
+        }
+        Err(error): {
+            expect(error.Message != "")
+        }
+    }
+}
