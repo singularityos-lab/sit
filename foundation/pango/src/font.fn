@@ -1,0 +1,291 @@
+package sit.pango
+
+import sit.glib as glib
+
+extern c fn fontNew() *void as pango_font_description_new
+
+extern c fn fontParse(value *const u8) *void
+as pango_font_description_from_string
+
+extern c fn fontCopy(description *void) *void
+as pango_font_description_copy
+
+extern c fn fontFree(description *void) void
+as pango_font_description_free
+
+extern c fn fontText(description *void) *u8
+as pango_font_description_to_string
+
+extern c fn fontSetFamily(description *void, family *const u8) void
+as pango_font_description_set_family
+
+extern c fn fontFamily(description *void) *const u8
+as pango_font_description_get_family
+
+extern c fn fontSetSize(description *void, size i32) void
+as pango_font_description_set_size
+
+extern c fn fontSetAbsoluteSize(description *void, size f64) void
+as pango_font_description_set_absolute_size
+
+extern c fn fontSize(description *void) i32
+as pango_font_description_get_size
+
+extern c fn fontSizeIsAbsolute(description *void) i32
+as pango_font_description_get_size_is_absolute
+
+extern c fn fontSetWeight(description *void, weight i32) void
+as pango_font_description_set_weight
+
+extern c fn fontWeight(description *void) i32
+as pango_font_description_get_weight
+
+extern c fn fontSetStyle(description *void, style i32) void
+as pango_font_description_set_style
+
+extern c fn fontStyle(description *void) i32
+as pango_font_description_get_style
+
+extern c fn nativeUnitsFrom(value f64) i32 as pango_units_from_double
+
+extern c fn nativeUnitsTo(value i32) f64 as pango_units_to_double
+
+// Returns how many Pango units make one device unit.
+fn Scale() i32 {
+    1024
+}
+
+// Converts a length in device units to Pango units.
+fn UnitsFromDouble(value f64) i32 {
+    // SAFETY: the conversion only reads its argument.
+    unsafe {
+        return nativeUnitsFrom(value)
+    }
+}
+
+// Converts a length in Pango units to device units.
+fn UnitsToDouble(value i32) f64 {
+    // SAFETY: the conversion only reads its argument.
+    unsafe {
+        return nativeUnitsTo(value)
+    }
+}
+
+// How heavy the strokes of a font are.
+enum Weight {
+    // Weight 100.
+    Thin
+    // Weight 200.
+    Ultralight
+    // Weight 300.
+    Light
+    // Weight 400.
+    Normal
+    // Weight 500.
+    Medium
+    // Weight 600.
+    Semibold
+    // Weight 700.
+    Bold
+    // Weight 800.
+    Ultrabold
+    // Weight 900.
+    Heavy
+}
+
+// Returns the numeric weight of a Weight.
+fn WeightValue(value Weight) i32 {
+    match value {
+        Thin: 100
+        Ultralight: 200
+        Light: 300
+        Normal: 400
+        Medium: 500
+        Semibold: 600
+        Bold: 700
+        Ultrabold: 800
+        Heavy: 900
+    }
+}
+
+// Returns the Weight nearest to a numeric weight.
+fn WeightFrom(value i32) Weight {
+    const weights = [
+        Weight.Thin,
+        Weight.Ultralight,
+        Weight.Light,
+        Weight.Normal,
+        Weight.Medium,
+        Weight.Semibold,
+        Weight.Bold,
+        Weight.Ultrabold,
+        Weight.Heavy
+    ]
+    var limit = 150
+    for weight in weights {
+        if value < limit return weight
+        limit = limit + 100
+    }
+    .Heavy
+}
+
+// Whether a font is upright or slanted.
+enum Style {
+    // Upright.
+    Normal
+    // Slanted by the renderer.
+    Oblique
+    // Drawn with italic glyphs.
+    Italic
+}
+
+// Returns the native value of a Style.
+fn StyleValue(value Style) i32 {
+    match value {
+        Normal: 0
+        Oblique: 1
+        Italic: 2
+    }
+}
+
+// Returns the Style for a native value.
+fn StyleFrom(value i32) Style {
+    if value == 1 return .Oblique
+    if value == 2 return .Italic
+    .Normal
+}
+
+// A font request: family, size, weight and style.
+struct FontDescription {
+    handle *void
+
+    // Names the font family, or a comma separated list of families.
+    fn SetFamily(self, family String) void {
+        const native = glib.NewCText(family)
+        // SAFETY: the description is live and copies the text.
+        unsafe {
+            fontSetFamily(self.handle, native.Pointer())
+        }
+    }
+
+    // Tells the requested family, or an empty text when unset.
+    fn Family(self) String {
+        // SAFETY: the description is live and keeps the returned text.
+        unsafe {
+            return glib.TextFromPointer(fontFamily(self.handle))
+        }
+    }
+
+    // Requests a size in points.
+    fn SetSize(self, points f64) void {
+        // SAFETY: the description is live.
+        unsafe {
+            fontSetSize(self.handle, UnitsFromDouble(points))
+        }
+    }
+
+    // Requests a size in device units.
+    fn SetAbsoluteSize(self, pixels f64) void {
+        // SAFETY: the description is live.
+        unsafe {
+            fontSetAbsoluteSize(self.handle, pixels * 1024.0)
+        }
+    }
+
+    // Tells the requested size in Pango units, or 0 when unset.
+    fn Size(self) i32 {
+        // SAFETY: the description is live.
+        unsafe {
+            return fontSize(self.handle)
+        }
+    }
+
+    // Tells whether the size is in device units rather than points.
+    fn SizeIsAbsolute(self) bool {
+        // SAFETY: the description is live.
+        unsafe {
+            return fontSizeIsAbsolute(self.handle) != 0
+        }
+    }
+
+    // Requests a weight.
+    fn SetWeight(self, weight Weight) void {
+        // SAFETY: the description is live.
+        unsafe {
+            fontSetWeight(self.handle, WeightValue(weight))
+        }
+    }
+
+    // Tells the requested weight.
+    fn GetWeight(self) Weight {
+        // SAFETY: the description is live.
+        unsafe {
+            return WeightFrom(fontWeight(self.handle))
+        }
+    }
+
+    // Requests a style.
+    fn SetStyle(self, style Style) void {
+        // SAFETY: the description is live.
+        unsafe {
+            fontSetStyle(self.handle, StyleValue(style))
+        }
+    }
+
+    // Tells the requested style.
+    fn GetStyle(self) Style {
+        // SAFETY: the description is live.
+        unsafe {
+            return StyleFrom(fontStyle(self.handle))
+        }
+    }
+
+    // Writes the description in the form ParseFontDescription reads.
+    fn Text(self) String {
+        // SAFETY: the description is live and the text is handed over.
+        unsafe {
+            return glib.TextFromFull(fontText(self.handle))
+        }
+    }
+
+    // Makes an independent copy.
+    fn Copy(self) own FontDescription {
+        // SAFETY: the description is live and the copy is owned.
+        unsafe {
+            return own FontDescription { handle = fontCopy(self.handle) }
+        }
+    }
+
+    // Gives the native description to libraries that read it.
+    //
+    // SAFETY: the pointer is borrowed and stays valid only while this
+    // description is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the description is owned here and freed once.
+        unsafe {
+            fontFree(self.handle)
+        }
+    }
+}
+
+// Makes an empty font request.
+fn NewFontDescription() own FontDescription {
+    // SAFETY: pango always returns a new description.
+    unsafe {
+        return own FontDescription { handle = fontNew() }
+    }
+}
+
+// Reads a font request such as "Sans Bold 12" or "Monospace 9px".
+fn ParseFontDescription(value String) own FontDescription {
+    const native = glib.NewCText(value)
+    // SAFETY: the text outlives the call and the result is owned.
+    unsafe {
+        return own FontDescription { handle = fontParse(native.Pointer()) }
+    }
+}

@@ -1,0 +1,99 @@
+package sit.pango
+
+import sit.cairo as cairo
+
+test "font descriptions keep family, size, weight and style" {
+    const font = NewFontDescription()
+    font.SetFamily("Sans")
+    font.SetSize(12.0)
+    font.SetWeight(Weight.Bold)
+    font.SetStyle(Style.Italic)
+    expect(font.Family() == "Sans")
+    expect(font.Size() == 12 * Scale())
+    expect(!font.SizeIsAbsolute())
+    match font.GetWeight() {
+        Bold: expect(true)
+        _: expect(false)
+    }
+    match font.GetStyle() {
+        Italic: expect(true)
+        _: expect(false)
+    }
+    expect(font.Text() == "Sans Bold Italic 12")
+    const copy = font.Copy()
+    copy.SetAbsoluteSize(20.0)
+    expect(copy.SizeIsAbsolute())
+    expect(font.Size() == 12 * Scale())
+    const parsed = ParseFontDescription("Monospace Semi-Bold 9px")
+    expect(parsed.Family() == "Monospace")
+    expect(parsed.SizeIsAbsolute())
+    match parsed.GetWeight() {
+        Semibold: expect(true)
+        _: expect(false)
+    }
+}
+
+test "units convert between device units and Pango units" {
+    expect(Scale() == 1024)
+    expect(UnitsFromDouble(2.5) == 2560)
+    expect(UnitsToDouble(512) == 0.5)
+}
+
+test "cairo layouts measure, wrap and draw text" {
+    const surface = cairo.NewImageSurface(200, 80)
+    const cr = cairo.NewContext(surface)
+    const layout = CreateLayout(cr)
+    layout.SetFontDescription(ParseFontDescription("Sans 12"))
+    layout.SetText("Singularity")
+    expect(layout.Text() == "Singularity")
+    const single = layout.PixelSize()
+    expect(single.Width > 0)
+    expect(single.Height > 0)
+    expect(layout.LineCount() == 1)
+    const units = layout.Size()
+    expect(units.Width >= single.Width * Scale() - Scale())
+    const extents = layout.PixelExtents()
+    expect(extents.Logical.Width == single.Width)
+    expect(extents.Ink.Width > 0)
+    expect(layout.Baseline() > 0)
+    layout.SetMarkup("<b>Singularity</b>")
+    expect(layout.Text() == "Singularity")
+    expect(layout.PixelSize().Width >= single.Width)
+    layout.SetText("one two three four five six seven eight")
+    layout.SetWidth(60 * Scale())
+    layout.SetWrap(WrapMode.Word)
+    expect(layout.Width() == 60 * Scale())
+    expect(layout.LineCount() > 1)
+    layout.SetAlignment(Alignment.Center)
+    match layout.GetAlignment() {
+        Center: expect(true)
+        _: expect(false)
+    }
+    layout.SetHeight(-1)
+    layout.SetEllipsize(EllipsizeMode.End)
+    expect(layout.IsEllipsized())
+    cr.SetSourceRgb(0.0, 0.0, 0.0)
+    cr.MoveTo(0.0, 0.0)
+    UpdateLayout(cr, layout)
+    ShowLayout(cr, layout)
+    LayoutPath(cr, layout)
+    cr.Fill()
+    expect(cr.IsValid())
+}
+
+test "font options and resolution reach the layout context" {
+    const surface = cairo.NewImageSurface(100, 40)
+    const cr = cairo.NewContext(surface)
+    const layout = CreateLayout(cr)
+    layout.SetFontDescription(ParseFontDescription("Sans 10"))
+    layout.SetText("Wide text")
+    const options = cairo.NewFontOptions()
+    options.SetAntialias(cairo.Antialias.Gray)
+    options.SetHintStyle(cairo.HintStyle.Full)
+    SetFontOptions(layout, options)
+    SetResolution(layout, 96.0)
+    const normal = layout.PixelSize().Width
+    SetResolution(layout, 192.0)
+    expect(Resolution(layout) == 192.0)
+    expect(layout.PixelSize().Width > normal)
+}

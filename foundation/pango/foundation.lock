@@ -1,9 +1,12 @@
 format foundation.lock/v1
-root sit.pango 0.1.0
+root sit.pango 0.1.1
 target linux
 native c sit_pango - sha256:e1011184bcaa1b6c77cabf6c7947dd1a6e5bdb760deb905beb876eb5d0ba163c
-package sit.glib 0.1.0 sha256:f9a41d40618638779af897e332ea4ba1ebe3191eaa5e215f438d7d87da619f11 registry foundation
-package sit.gobject 0.1.1 sha256:798e57efc66c46ae9ef1058f1a3ad760ac8a4459b8969e14f6c399f6867f6985 registry foundation
+package sit.cairo 0.1.2 sha256:cd1bf5843b1a634d1157c2790c947bf488524d50be0a7fc18e6f234d1ac20c70 registry foundation
+package sit.glib 0.1.5 sha256:9e1a29f2e0504c970b7529faabfe41991161a096523741e97cc99a62694b360f registry foundation
+package sit.gobject 0.1.5 sha256:96009c3b7328e9beefbbd8623348eefb5884e66c2d3ef82e542408231794e59f registry foundation
+edge sit.cairo sit.glib
 edge sit.gobject sit.glib
+edge sit.pango sit.cairo
 edge sit.pango sit.glib
 edge sit.pango sit.gobject

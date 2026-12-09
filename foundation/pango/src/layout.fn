@@ -1,0 +1,360 @@
+package sit.pango
+
+import sit.glib as glib
+
+extern c fn nativeLayoutUnref(layout *void) void as g_object_unref
+
+extern c fn nativeLayoutRef(layout *void) *void as g_object_ref
+
+extern c fn nativeLayoutSetText(layout *void, value *const u8, length i32)
+void as pango_layout_set_text
+
+extern c fn nativeLayoutText(layout *void) *const u8
+as pango_layout_get_text
+
+extern c fn nativeLayoutSetMarkup(layout *void, value *const u8, length i32)
+void as pango_layout_set_markup
+
+extern c fn nativeLayoutSetFont(layout *void, description *void) void
+as pango_layout_set_font_description
+
+extern c fn nativeLayoutSetWidth(layout *void, width i32) void
+as pango_layout_set_width
+
+extern c fn nativeLayoutWidth(layout *void) i32 as pango_layout_get_width
+
+extern c fn nativeLayoutSetHeight(layout *void, height i32) void
+as pango_layout_set_height
+
+extern c fn nativeLayoutSetWrap(layout *void, mode i32) void
+as pango_layout_set_wrap
+
+extern c fn nativeLayoutWrap(layout *void) i32 as pango_layout_get_wrap
+
+extern c fn nativeLayoutSetEllipsize(layout *void, mode i32) void
+as pango_layout_set_ellipsize
+
+extern c fn nativeLayoutEllipsize(layout *void) i32
+as pango_layout_get_ellipsize
+
+extern c fn nativeLayoutIsEllipsized(layout *void) i32
+as pango_layout_is_ellipsized
+
+extern c fn nativeLayoutSetAlignment(layout *void, alignment i32) void
+as pango_layout_set_alignment
+
+extern c fn nativeLayoutAlignment(layout *void) i32
+as pango_layout_get_alignment
+
+extern c fn nativeLayoutSetSpacing(layout *void, spacing i32) void
+as pango_layout_set_spacing
+
+extern c fn nativeLayoutLineCount(layout *void) i32
+as pango_layout_get_line_count
+
+extern c fn nativeLayoutSize(layout *void, width *i32, height *i32) void
+as pango_layout_get_size
+
+extern c fn nativeLayoutPixelSize(layout *void, width *i32, height *i32)
+void as pango_layout_get_pixel_size
+
+extern c fn nativeLayoutExtents(
+    layout *void,
+    ink *Rectangle,
+    logical *Rectangle
+) void as pango_layout_get_extents
+
+extern c fn nativeLayoutPixelExtents(
+    layout *void,
+    ink *Rectangle,
+    logical *Rectangle
+) void as pango_layout_get_pixel_extents
+
+extern c fn nativeLayoutBaseline(layout *void) i32
+as pango_layout_get_baseline
+
+extern c fn nativeLayoutContextChanged(layout *void) void
+as pango_layout_context_changed
+
+// How the lines of a layout line up with each other.
+enum Alignment {
+    // Lines start at the left edge.
+    Left
+    // Lines are centred.
+    Center
+    // Lines end at the right edge.
+    Right
+}
+
+// Returns the native value of an Alignment.
+fn AlignmentValue(value Alignment) i32 {
+    match value {
+        Left: 0
+        Center: 1
+        Right: 2
+    }
+}
+
+// Returns the Alignment for a native value.
+fn AlignmentFrom(value i32) Alignment {
+    if value == 1 return .Center
+    if value == 2 return .Right
+    .Left
+}
+
+// A rectangle in Pango units or pixels, depending on where it came from.
+@layout(c)
+struct Rectangle {
+    // Left edge.
+    X i32
+    // Top edge.
+    Y i32
+    // Width.
+    Width i32
+    // Height.
+    Height i32
+}
+
+// The width and height of laid out text.
+struct Size {
+    // Width.
+    Width i32
+    // Height.
+    Height i32
+}
+
+// The ink and logical rectangles of laid out text.
+struct Extents {
+    // The area the glyphs actually cover.
+    Ink Rectangle
+    // The area the text takes in the line layout.
+    Logical Rectangle
+}
+
+fn emptyRectangle() Rectangle {
+    Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+}
+
+// A paragraph of text laid out with one font and one set of rules.
+struct Layout {
+    handle *void
+
+    // Replaces the text.
+    fn SetText(self, value String) void {
+        const native = glib.NewCText(value)
+        // SAFETY: the layout is live and copies the text.
+        unsafe {
+            nativeLayoutSetText(self.handle, native.Pointer(), -1)
+        }
+    }
+
+    // Replaces the text with Pango markup.
+    fn SetMarkup(self, value String) void {
+        const native = glib.NewCText(value)
+        // SAFETY: the layout is live and copies the markup.
+        unsafe {
+            nativeLayoutSetMarkup(self.handle, native.Pointer(), -1)
+        }
+    }
+
+    // Tells the text without markup.
+    fn Text(self) String {
+        // SAFETY: the layout is live and keeps the returned text.
+        unsafe {
+            return glib.TextFromPointer(nativeLayoutText(self.handle))
+        }
+    }
+
+    // Uses a font request for the whole text.
+    fn SetFontDescription(self, description FontDescription) void {
+        // SAFETY: the layout copies the live description.
+        unsafe {
+            nativeLayoutSetFont(self.handle, description.handle)
+        }
+    }
+
+    // Wraps or ellipsizes at a width in Pango units, -1 for no limit.
+    fn SetWidth(self, width i32) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetWidth(self.handle, width)
+        }
+    }
+
+    // Tells the width limit in Pango units, -1 when there is none.
+    fn Width(self) i32 {
+        // SAFETY: the layout is live.
+        unsafe {
+            return nativeLayoutWidth(self.handle)
+        }
+    }
+
+    // Limits the height in Pango units, or a negative line count.
+    fn SetHeight(self, height i32) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetHeight(self.handle, height)
+        }
+    }
+
+    // Chooses where long lines break.
+    fn SetWrap(self, mode WrapMode) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetWrap(self.handle, WrapModeValue(mode))
+        }
+    }
+
+    // Tells where long lines break.
+    fn Wrap(self) WrapMode {
+        // SAFETY: the layout is live.
+        unsafe {
+            return WrapModeFrom(nativeLayoutWrap(self.handle))
+        }
+    }
+
+    // Chooses where text that does not fit is cut.
+    fn SetEllipsize(self, mode EllipsizeMode) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetEllipsize(self.handle, EllipsizeModeValue(mode))
+        }
+    }
+
+    // Tells where text that does not fit is cut.
+    fn Ellipsize(self) EllipsizeMode {
+        // SAFETY: the layout is live.
+        unsafe {
+            return EllipsizeModeFrom(nativeLayoutEllipsize(self.handle))
+        }
+    }
+
+    // Tells whether some text was cut to fit.
+    fn IsEllipsized(self) bool {
+        // SAFETY: the layout is live.
+        unsafe {
+            return nativeLayoutIsEllipsized(self.handle) != 0
+        }
+    }
+
+    // Chooses how lines line up.
+    fn SetAlignment(self, alignment Alignment) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetAlignment(self.handle, AlignmentValue(alignment))
+        }
+    }
+
+    // Tells how lines line up.
+    fn GetAlignment(self) Alignment {
+        // SAFETY: the layout is live.
+        unsafe {
+            return AlignmentFrom(nativeLayoutAlignment(self.handle))
+        }
+    }
+
+    // Adds space between lines, in Pango units.
+    fn SetSpacing(self, spacing i32) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutSetSpacing(self.handle, spacing)
+        }
+    }
+
+    // Tells how many lines the text takes.
+    fn LineCount(self) i32 {
+        // SAFETY: the layout is live.
+        unsafe {
+            return nativeLayoutLineCount(self.handle)
+        }
+    }
+
+    // Tells the logical size in Pango units.
+    fn Size(self) Size {
+        var width i32 = 0
+        var height i32 = 0
+        // SAFETY: the layout is live and both targets are local.
+        unsafe {
+            nativeLayoutSize(self.handle, addressOf(width), addressOf(height))
+        }
+        Size { Width = width Height = height }
+    }
+
+    // Tells the logical size in pixels.
+    fn PixelSize(self) Size {
+        var width i32 = 0
+        var height i32 = 0
+        // SAFETY: the layout is live and both targets are local.
+        unsafe {
+            nativeLayoutPixelSize(self.handle, addressOf(width),
+                addressOf(height))
+        }
+        Size { Width = width Height = height }
+    }
+
+    // Tells the ink and logical rectangles in Pango units.
+    fn Extents(self) Extents {
+        var ink = emptyRectangle()
+        var logical = emptyRectangle()
+        // SAFETY: the layout is live and both targets are local.
+        unsafe {
+            nativeLayoutExtents(self.handle, addressOf(ink),
+                addressOf(logical))
+        }
+        Extents { Ink = ink Logical = logical }
+    }
+
+    // Tells the ink and logical rectangles in pixels.
+    fn PixelExtents(self) Extents {
+        var ink = emptyRectangle()
+        var logical = emptyRectangle()
+        // SAFETY: the layout is live and both targets are local.
+        unsafe {
+            nativeLayoutPixelExtents(self.handle, addressOf(ink),
+                addressOf(logical))
+        }
+        Extents { Ink = ink Logical = logical }
+    }
+
+    // Tells the baseline of the first line, in Pango units from the top.
+    fn Baseline(self) i32 {
+        // SAFETY: the layout is live.
+        unsafe {
+            return nativeLayoutBaseline(self.handle)
+        }
+    }
+
+    // Lays the text out again after its context changed.
+    fn ContextChanged(self) void {
+        // SAFETY: the layout is live.
+        unsafe {
+            nativeLayoutContextChanged(self.handle)
+        }
+    }
+
+    // Gives the native layout to libraries that draw it.
+    //
+    // SAFETY: the pointer is borrowed and stays valid only while this
+    // layout is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: this value holds one reference, released once.
+        unsafe {
+            nativeLayoutUnref(self.handle)
+        }
+    }
+}
+
+// Wraps a layout made elsewhere, taking a reference of its own.
+//
+// SAFETY: the pointer must be a live PangoLayout.
+fn BorrowLayout(handle *void) own Layout {
+    // SAFETY: the caller passes a live layout.
+    unsafe {
+        return own Layout { handle = nativeLayoutRef(handle) }
+    }
+}

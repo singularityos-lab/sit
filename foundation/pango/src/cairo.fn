@@ -1,0 +1,86 @@
+package sit.pango
+
+import sit.cairo as cairo
+
+extern c fn nativeCairoCreateLayout(cr *void) *void
+as pango_cairo_create_layout
+
+extern c fn nativeCairoUpdateLayout(cr *void, layout *void) void
+as pango_cairo_update_layout
+
+extern c fn nativeCairoShowLayout(cr *void, layout *void) void
+as pango_cairo_show_layout
+
+extern c fn nativeCairoLayoutPath(cr *void, layout *void) void
+as pango_cairo_layout_path
+
+extern c fn nativeLayoutContext(layout *void) *void
+as pango_layout_get_context
+
+extern c fn nativeCairoSetFontOptions(context *void, options *void) void
+as pango_cairo_context_set_font_options
+
+extern c fn nativeCairoSetResolution(context *void, dpi f64) void
+as pango_cairo_context_set_resolution
+
+extern c fn nativeCairoResolution(context *void) f64
+as pango_cairo_context_get_resolution
+
+// Makes a layout that measures and draws for a cairo context.
+fn CreateLayout(cr cairo.Context) own Layout {
+    // SAFETY: the context is live and the new layout is owned.
+    unsafe {
+        return own Layout { handle = nativeCairoCreateLayout(cr.Pointer()) }
+    }
+}
+
+// Matches a layout to the current transformation of a cairo context.
+fn UpdateLayout(cr cairo.Context, layout Layout) void {
+    // SAFETY: both objects are live.
+    unsafe {
+        nativeCairoUpdateLayout(cr.Pointer(), layout.handle)
+    }
+}
+
+// Draws a layout with its top left corner at the current point.
+fn ShowLayout(cr cairo.Context, layout Layout) void {
+    // SAFETY: both objects are live.
+    unsafe {
+        nativeCairoShowLayout(cr.Pointer(), layout.handle)
+    }
+}
+
+// Adds the outlines of a layout to the current path.
+fn LayoutPath(cr cairo.Context, layout Layout) void {
+    // SAFETY: both objects are live.
+    unsafe {
+        nativeCairoLayoutPath(cr.Pointer(), layout.handle)
+    }
+}
+
+// Renders a layout with these font options from now on.
+fn SetFontOptions(layout Layout, options cairo.FontOptions) void {
+    // SAFETY: the layout is live and its context copies the options.
+    unsafe {
+        nativeCairoSetFontOptions(nativeLayoutContext(layout.handle),
+            options.Pointer())
+        nativeLayoutContextChanged(layout.handle)
+    }
+}
+
+// Converts points to device units at this resolution from now on.
+fn SetResolution(layout Layout, dpi f64) void {
+    // SAFETY: the layout and its context are live.
+    unsafe {
+        nativeCairoSetResolution(nativeLayoutContext(layout.handle), dpi)
+        nativeLayoutContextChanged(layout.handle)
+    }
+}
+
+// Tells the resolution used to convert points to device units.
+fn Resolution(layout Layout) f64 {
+    // SAFETY: the layout and its context are live.
+    unsafe {
+        return nativeCairoResolution(nativeLayoutContext(layout.handle))
+    }
+}
