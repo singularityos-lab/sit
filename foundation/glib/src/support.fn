@@ -1,6 +1,7 @@
 package sit.glib
 
 import std.bytes
+import std.collections
 import std.text
 
 extern c fn nativeMalloc0(size usize) *u8 as g_malloc0
@@ -387,5 +388,43 @@ fn copyText(value String) *u8 {
             panic("text copy failed")
         }
         return target
+    }
+}
+
+// Copies a NULL-terminated native text vector; the vector stays owned by
+// the caller. A null pointer gives an empty list.
+//
+// SAFETY: the pointer must be null or a valid NULL-terminated vector of
+// UTF-8 texts.
+fn TextListFromPointer(pointer **const u8) own collections.List<String> {
+    var values = collections.NewList<String>()
+    if isNull(pointer) return values
+    // SAFETY: the caller passes a vector that ends with a null entry.
+    unsafe {
+        var index usize = 0
+        while !isNull(*(pointer + index)) {
+            index = index + 1
+        }
+        while index > 0 {
+            index = index - 1
+            var value = TextFromPointer(*(pointer + index))
+            values.PushFront($value)
+        }
+    }
+    values
+}
+
+// Copies a vector transferred to the caller and releases it with
+// g_strfreev. A null pointer gives an empty list.
+//
+// SAFETY: the pointer must be null or a g_malloc NULL-terminated vector
+// owned by the caller.
+fn TextListFromFull(pointer **u8) own collections.List<String> {
+    if isNull(pointer) return collections.NewList<String>()
+    // SAFETY: the transferred vector is copied, then released once.
+    unsafe {
+        const values = TextListFromPointer(pointerCast<**const u8>(pointer))
+        nativeStrfreev(pointer)
+        return values
     }
 }
