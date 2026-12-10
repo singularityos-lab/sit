@@ -174,3 +174,14 @@ fn UpdateAccessibleText(
 fn InvalidListPosition() u32 {
     4294967295
 }
+
+extern c fn nativeWindowGetFocus(window *void) *void as sit_window_get_focus
+
+// Returns the widget that has the keyboard focus inside a window.
+fn WindowFocus(window IsWindow) Option<Widget> {
+    // SAFETY: the window is alive and the focus widget is borrowed from it.
+    unsafe {
+        const raw = nativeWindowGetFocus(window.Pointer())
+        return WidgetFromOptional(raw, false)
+    }
+}
