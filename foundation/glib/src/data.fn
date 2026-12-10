@@ -9,6 +9,15 @@ extern c fn nativeBytesNewTake(
 
 extern c fn nativeBytesUnref(block *void) void as g_bytes_unref
 
+extern c fn nativeFileSetContentsFull(
+    path *const u8,
+    contents *const u8,
+    length isize,
+    flags u32,
+    mode i32,
+    error **void
+) i32 as g_file_set_contents_full
+
 extern c fn nativeComputeChecksumForData(
     kind i32,
     data *const u8,
@@ -100,4 +109,46 @@ fn ComputeChecksum(
         nativeFree(target)
         return .Ok(TextFromFull(digest))
     }
+}
+
+// Writes data to the file at path. With FileSetContentsFlagsConsistent the
+// file is replaced in one step, so a failure leaves the old contents; mode
+// applies when the file is created.
+fn FileSetContents(
+    path String,
+    data bytes.Bytes,
+    flags u32,
+    mode i32
+) Result<void, Error> {
+    const length = data.Len() else {
+        return .Err(localError("the data cannot be read"))
+    }
+    const size = isize.From(length) else {
+        return .Err(localError("the data is too large"))
+    }
+    const pathText = NewCText(path)
+    // SAFETY: the copy holds length bytes and lives until it is freed below.
+    unsafe {
+        const copy = nativeMalloc0(usize.From(length))
+        data.CopyToRaw(copy, length) else {
+            nativeFree(copy)
+            return .Err(localError("the data cannot be read"))
+        }
+        var error = null<*void>()
+        discard nativeFileSetContentsFull(
+            pathText.Pointer(),
+            copy,
+            size,
+            flags,
+            mode,
+            addressOf(error)
+        )
+        nativeFree(copy)
+        if !isNull(error) return .Err(ErrorFrom(error))
+    }
+    .Ok
+}
+
+fn localError(message String) Error {
+    Error { Domain = 0 Code = 0 Message = message + "" }
 }
