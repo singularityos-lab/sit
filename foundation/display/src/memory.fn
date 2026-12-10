@@ -42,6 +42,27 @@ extern c fn nativeDownloaderDownloadInto(
     stride usize
 ) void as sit_texture_downloader_download_into
 
+extern c fn nativeTextureNewFromBytes(
+    block *void,
+    error **void
+) *void as sit_texture_new_from_bytes
+
+// Decodes an encoded image, such as PNG or JPEG, into a texture.
+fn NewTextureFromNativeBytes(
+    block glib.NativeBytes
+) Result<Texture, glib.Error> {
+    // SAFETY: the block outlives the call; a failure hands over the error.
+    unsafe {
+        var problem = null<*void>()
+        const raw = nativeTextureNewFromBytes(
+            block.Pointer(),
+            addressOf(problem)
+        )
+        if isNull(raw) return .Err(glib.ErrorFrom(problem))
+        return .Ok(TextureFrom(raw, true))
+    }
+}
+
 // Describes how pixels are laid out in memory.
 enum MemoryFormat {
     // Holds 8 bit blue, green, red and premultiplied alpha.
