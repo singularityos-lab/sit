@@ -1,0 +1,250 @@
+package sit.gst
+
+import sit.glib
+import sit.gobject
+
+extern c fn nativeGstInitCheck(
+    argc *i32,
+    argv *void,
+    error **void
+) i32 as gst_init_check
+extern c fn nativeGstParseError(
+    message *void,
+    error **void,
+    debug **u8
+) void as gst_message_parse_error
+extern c fn nativeGstParseWarning(
+    message *void,
+    error **void,
+    debug **u8
+) void as gst_message_parse_warning
+extern c fn nativeGstParseTag(
+    message *void,
+    list **void
+) void as gst_message_parse_tag
+extern c fn nativeGstTagString(
+    list *void,
+    tag *const u8,
+    value **u8
+) i32 as gst_tag_list_get_string
+extern c fn nativeGstTagSample(
+    list *void,
+    tag *const u8,
+    sample **void
+) i32 as gst_tag_list_get_sample
+extern c fn nativeGstCapsStructure(
+    caps *void,
+    index u32
+) *void as gst_caps_get_structure
+extern c fn nativeGstStructureInt(
+    structure *void,
+    field *const u8,
+    value *i32
+) i32 as gst_structure_get_int
+extern c fn nativeGstStructureName(
+    structure *void
+) *const u8 as gst_structure_get_name
+extern c fn nativeGstBufferExtractDup(
+    buffer *void,
+    offset usize,
+    size usize,
+    target **u8,
+    targetSize *usize
+) void as gst_buffer_extract_dup
+extern c fn nativeGstBufferSize(buffer *void) usize as gst_buffer_get_size
+extern c fn nativeGstBytesNewTake(
+    data *u8,
+    size usize
+) *void as g_bytes_new_take
+extern c fn nativeGstFree(memory *void) void as g_free
+
+// The width and height of a raw video frame.
+struct VideoSize {
+    // The frame width in pixels.
+    Width i32
+    // The frame height in pixels.
+    Height i32
+}
+
+// Initializes GStreamer once for the process; later calls do nothing.
+fn Init() Result<void, glib.Error> {
+    if IsInitialized() return .Ok
+    // SAFETY: GStreamer accepts no arguments and fills problem on failure.
+    unsafe {
+        var problem = null<*void>()
+        const done = nativeGstInitCheck(
+            null<*i32>(),
+            null<*void>(),
+            addressOf(problem)
+        )
+        if done != 0 return .Ok
+        if isNull(problem) {
+            return .Err(glib.Error {
+                Domain = 0
+                Code = 0
+                Message = "GStreamer could not start"
+            })
+        }
+        return .Err(glib.ErrorFrom(problem))
+    }
+}
+
+// Returns the error an error message carries.
+fn MessageError(message Message) glib.Error {
+    // SAFETY: the message is alive; both outputs are owned and freed here.
+    unsafe {
+        var problem = null<*void>()
+        var debug = null<*u8>()
+        nativeGstParseError(
+            message.Pointer(),
+            addressOf(problem),
+            addressOf(debug)
+        )
+        discard glib.TextFromFull(debug)
+        return glib.ErrorFrom(problem)
+    }
+}
+
+// Returns the error a warning message carries.
+fn MessageWarning(message Message) glib.Error {
+    // SAFETY: the message is alive; both outputs are owned and freed here.
+    unsafe {
+        var problem = null<*void>()
+        var debug = null<*u8>()
+        nativeGstParseWarning(
+            message.Pointer(),
+            addressOf(problem),
+            addressOf(debug)
+        )
+        discard glib.TextFromFull(debug)
+        return glib.ErrorFrom(problem)
+    }
+}
+
+// Returns the tags a tag message carries.
+fn MessageTags(message Message) TagList {
+    // SAFETY: the message is alive and hands over one tag list reference.
+    unsafe {
+        var list = null<*void>()
+        nativeGstParseTag(message.Pointer(), addressOf(list))
+        return TagListFrom(list, true)
+    }
+}
+
+// Returns the first text value of a tag, if the list has one.
+fn TagText(tags TagList, tag String) Option<String> {
+    const name = glib.NewCText(tag)
+    // SAFETY: the list and name outlive the call; the copy is freed once.
+    unsafe {
+        var value = null<*u8>()
+        const found = nativeGstTagString(
+            tags.Pointer(),
+            name.Pointer(),
+            addressOf(value)
+        )
+        if found == 0 return .None
+        return .Some(glib.TextFromFull(value))
+    }
+}
+
+// Returns the first sample of a tag, such as embedded cover art.
+fn TagSample(tags TagList, tag String) Option<Sample> {
+    const name = glib.NewCText(tag)
+    // SAFETY: the list and name outlive the call; the sample is owned.
+    unsafe {
+        var value = null<*void>()
+        const found = nativeGstTagSample(
+            tags.Pointer(),
+            name.Pointer(),
+            addressOf(value)
+        )
+        if found == 0 || isNull(value) return .None
+        return .Some(SampleFrom(value, true))
+    }
+}
+
+// Returns the frame size raw video caps describe.
+fn CapsVideoSize(caps Caps) Option<VideoSize> {
+    const widthName = glib.NewCText("width")
+    const heightName = glib.NewCText("height")
+    var width i32 = 0
+    var height i32 = 0
+    // SAFETY: the structure belongs to the caps, which outlive the reads.
+    unsafe {
+        if caps.GetSize() == 0 return .None
+        const structure = nativeGstCapsStructure(caps.Pointer(), 0)
+        if isNull(structure) return .None
+        const hasWidth = nativeGstStructureInt(
+            structure,
+            widthName.Pointer(),
+            addressOf(width)
+        )
+        const hasHeight = nativeGstStructureInt(
+            structure,
+            heightName.Pointer(),
+            addressOf(height)
+        )
+        if hasWidth == 0 || hasHeight == 0 return .None
+        return .Some(VideoSize { Width = width Height = height })
+    }
+}
+
+// Returns the media type of the first structure of the caps.
+fn CapsMediaType(caps Caps) String {
+    // SAFETY: the structure and its name belong to the live caps.
+    unsafe {
+        if caps.GetSize() == 0 return ""
+        const structure = nativeGstCapsStructure(caps.Pointer(), 0)
+        if isNull(structure) return ""
+        return glib.TextFromPointer(nativeGstStructureName(structure))
+    }
+}
+
+// Copies the contents of a buffer into a native GBytes block.
+fn BufferNativeBytes(buffer Buffer) Option<glib.NativeBytes> {
+    var size usize = 0
+    // SAFETY: the copy is owned and handed to the GBytes without a copy.
+    unsafe {
+        var data = null<*u8>()
+        const total = nativeGstBufferSize(buffer.Pointer())
+        if total == 0 return .None
+        nativeGstBufferExtractDup(
+            buffer.Pointer(),
+            0,
+            total,
+            addressOf(data),
+            addressOf(size)
+        )
+        if isNull(data) return .None
+        if size != total {
+            nativeGstFree(pointerCast<*void>(data))
+            return .None
+        }
+        const block = nativeGstBytesNewTake(data, size)
+        return .Some(glib.NativeBytesFromFull(block))
+    }
+}
+
+// Calls handler for each message of one type posted on a bus that has a
+// signal watch, such as "eos", "error" or "tag".
+fn ConnectMessageOf(
+    bus Bus,
+    kind String,
+    $handler fn(Message) void
+) u64 {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(instance *void, a0 *void) void capture($handler) {
+            discard instance
+            handler(MessageFrom(a0, false))
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    gobject.Connect(
+        bus.Pointer(),
+        "message::" + kind,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}

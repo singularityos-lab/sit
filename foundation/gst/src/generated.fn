@@ -1,0 +1,2008 @@
+package sit.gst
+
+import sit.glib
+import sit.gobject
+
+// #GstBin is an element that can contain other #GstElement, allowing them to be
+// managed as a group.
+contract IsBin extends IsElement {
+
+    // Adds the given element to the bin.
+    fn Add(self, element IsElement) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstBinAdd(self.Pointer(), element.Pointer())
+            return raw != 0
+        }
+    }
+}
+
+// Holds one reference to a native Bin.
+struct Bin implements IsBin {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Bin, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Bin instance.
+fn BinFrom(pointer *void, full bool) Bin {
+    Bin { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Bin that may be null.
+//
+// SAFETY: the pointer must be null or a live Bin.
+fn BinFromOptional(pointer *void, full bool) Option<Bin> {
+    if isNull(pointer) return .None
+    .Some(BinFrom(pointer, full))
+}
+
+// Wraps a borrowed native Bin that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Bin.
+fn BinFromNullable(pointer *void) Bin {
+    if isNull(pointer) return Bin { handle = pointer }
+    BinFrom(pointer, false)
+}
+
+// Returns the registered type of Bin.
+fn BinType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBin()
+    }
+}
+
+// Buffers are the basic unit of data transfer in GStreamer.
+contract IsBuffer {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Gets the total size of the memory blocks in @buffer.
+    fn GetSize(self) usize {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstBufferGetSize(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native Buffer.
+struct Buffer implements IsBuffer {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseBuffer(self.handle)
+        }
+    }
+}
+
+// Wraps a native Buffer, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Buffer instance.
+fn BufferFrom(pointer *void, full bool) Buffer {
+    if full return Buffer { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Buffer {
+            handle = nativeTakeBuffer(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Buffer.
+//
+// SAFETY: the pointer must be a live Buffer instance.
+fn RetainBuffer(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeBuffer(pointer)
+    }
+}
+
+// Wraps a native Buffer that may be null.
+//
+// SAFETY: the pointer must be null or a live Buffer.
+fn BufferFromOptional(pointer *void, full bool) Option<Buffer> {
+    if isNull(pointer) return .None
+    .Some(BufferFrom(pointer, full))
+}
+
+// Wraps a borrowed native Buffer that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Buffer.
+fn BufferFromNullable(pointer *void) Buffer {
+    if isNull(pointer) return Buffer { handle = pointer }
+    BufferFrom(pointer, false)
+}
+
+// Returns the registered type of Buffer.
+fn BufferType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBuffer()
+    }
+}
+
+// The #GstBus is an object responsible for delivering #GstMessage packets in a
+// first-in first-out way from the streaming threads (see #GstTask) to the
+// application.
+contract IsBus extends IsObject {
+
+    // Adds a bus signal watch to the default main context with the default
+    // priority ( %G_PRIORITY_DEFAULT ).
+    fn AddSignalWatch(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstBusAddSignalWatch(self.Pointer())
+        }
+    }
+
+    // Removes a signal watch previously added with gst_bus_add_signal_watch().
+    fn RemoveSignalWatch(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstBusRemoveSignalWatch(self.Pointer())
+        }
+    }
+}
+
+// Holds one reference to a native Bus.
+struct Bus implements IsBus {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Bus, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Bus instance.
+fn BusFrom(pointer *void, full bool) Bus {
+    Bus { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Bus that may be null.
+//
+// SAFETY: the pointer must be null or a live Bus.
+fn BusFromOptional(pointer *void, full bool) Option<Bus> {
+    if isNull(pointer) return .None
+    .Some(BusFrom(pointer, full))
+}
+
+// Wraps a borrowed native Bus that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Bus.
+fn BusFromNullable(pointer *void) Bus {
+    if isNull(pointer) return Bus { handle = pointer }
+    BusFrom(pointer, false)
+}
+
+// Returns the registered type of Bus.
+fn BusType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfBus()
+    }
+}
+
+// Caps (capabilities) are lightweight refcounted objects describing media
+// types.
+contract IsCaps {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Gets the number of structures contained in @caps.
+    fn GetSize(self) u32 {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstCapsGetSize(self.Pointer())
+            return raw
+        }
+    }
+}
+
+// Holds one reference to a native Caps.
+struct Caps implements IsCaps {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseCaps(self.handle)
+        }
+    }
+}
+
+// Wraps a native Caps, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Caps instance.
+fn CapsFrom(pointer *void, full bool) Caps {
+    if full return Caps { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Caps {
+            handle = nativeTakeCaps(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Caps.
+//
+// SAFETY: the pointer must be a live Caps instance.
+fn RetainCaps(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeCaps(pointer)
+    }
+}
+
+// Wraps a native Caps that may be null.
+//
+// SAFETY: the pointer must be null or a live Caps.
+fn CapsFromOptional(pointer *void, full bool) Option<Caps> {
+    if isNull(pointer) return .None
+    .Some(CapsFrom(pointer, full))
+}
+
+// Wraps a borrowed native Caps that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Caps.
+fn CapsFromNullable(pointer *void) Caps {
+    if isNull(pointer) return Caps { handle = pointer }
+    CapsFrom(pointer, false)
+}
+
+// Returns the registered type of Caps.
+fn CapsType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfCaps()
+    }
+}
+
+// Core errors are errors inside the core GStreamer library.
+enum CoreError {
+    // The Failed value.
+    Failed
+    // The TooLazy value.
+    TooLazy
+    // The NotImplemented value.
+    NotImplemented
+    // The StateChange value.
+    StateChange
+    // The Pad value.
+    Pad
+    // The Thread value.
+    Thread
+    // The Negotiation value.
+    Negotiation
+    // The Event value.
+    Event
+    // The Seek value.
+    Seek
+    // The Caps value.
+    Caps
+    // The Tag value.
+    Tag
+    // The MissingPlugin value.
+    MissingPlugin
+    // The Clock value.
+    Clock
+    // The Disabled value.
+    Disabled
+    // The NumErrors value.
+    NumErrors
+}
+
+// Returns the native value of a CoreError.
+fn CoreErrorValue(value CoreError) i32 {
+    match value {
+        Failed: 1
+        TooLazy: 2
+        NotImplemented: 3
+        StateChange: 4
+        Pad: 5
+        Thread: 6
+        Negotiation: 7
+        Event: 8
+        Seek: 9
+        Caps: 10
+        Tag: 11
+        MissingPlugin: 12
+        Clock: 13
+        Disabled: 14
+        NumErrors: 15
+    }
+}
+
+// Returns the CoreError for a native value.
+fn CoreErrorFrom(value i32) CoreError {
+    if value == 2 return .TooLazy
+    if value == 3 return .NotImplemented
+    if value == 4 return .StateChange
+    if value == 5 return .Pad
+    if value == 6 return .Thread
+    if value == 7 return .Negotiation
+    coreErrorFrom2(value)
+}
+
+fn coreErrorFrom2(value i32) CoreError {
+    if value == 8 return .Event
+    if value == 9 return .Seek
+    if value == 10 return .Caps
+    if value == 11 return .Tag
+    if value == 12 return .MissingPlugin
+    if value == 13 return .Clock
+    coreErrorFrom3(value)
+}
+
+fn coreErrorFrom3(value i32) CoreError {
+    if value == 14 return .Disabled
+    if value == 15 return .NumErrors
+    .Failed
+}
+
+// GstElement is the abstract base class needed to construct an element that can
+// be used in a GStreamer pipeline.
+contract IsElement extends IsObject {
+
+    // Adds a pad (link point) to @element.
+    fn AddPad(self, pad IsPad) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementAddPad(self.Pointer(), pad.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Returns the bus of the element.
+    fn GetBus(self) Option<Bus> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementGetBus(self.Pointer())
+            return BusFromOptional(raw, true)
+        }
+    }
+
+    // Retrieves a pad from @element by name.
+    fn GetStaticPad(self, name String) Option<Pad> {
+        const nameText = glib.NewCText(name)
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementGetStaticPad(
+                self.Pointer(),
+                nameText.Pointer()
+            )
+            return PadFromOptional(raw, true)
+        }
+    }
+
+    // Links @src to @dest.
+    fn Link(self, dest IsElement) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementLink(self.Pointer(), dest.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Queries an element (usually top-level pipeline or playbin element) for
+    // the total stream duration in nanoseconds.
+    fn QueryDuration(self, format Format) Option<i64> {
+        var durationOut i64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementQueryDuration(
+                self.Pointer(),
+                FormatValue(format),
+                addressOf(durationOut)
+            )
+            if raw == 0 return .None
+            return .Some(durationOut)
+        }
+    }
+
+    // Queries an element (usually top-level pipeline or playbin element) for
+    // the stream position in nanoseconds.
+    fn QueryPosition(self, format Format) Option<i64> {
+        var curOut i64 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementQueryPosition(
+                self.Pointer(),
+                FormatValue(format),
+                addressOf(curOut)
+            )
+            if raw == 0 return .None
+            return .Some(curOut)
+        }
+    }
+
+    // Simple API to perform a seek on the given element, meaning it just seeks
+    // to the given position relative to the start of the stream.
+    fn SeekSimple(self, format Format, seekFlags u32, seekPos i64) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementSeekSimple(
+                self.Pointer(),
+                FormatValue(format),
+                seekFlags,
+                seekPos
+            )
+            return raw != 0
+        }
+    }
+
+    // Sets the state of the element.
+    fn SetState(self, state State) StateChangeReturn {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstElementSetState(
+                self.Pointer(),
+                StateValue(state)
+            )
+            return StateChangeReturnFrom(raw)
+        }
+    }
+}
+
+// Holds one reference to a native Element.
+struct Element implements IsElement {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Element, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Element instance.
+fn ElementFrom(pointer *void, full bool) Element {
+    Element { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Element that may be null.
+//
+// SAFETY: the pointer must be null or a live Element.
+fn ElementFromOptional(pointer *void, full bool) Option<Element> {
+    if isNull(pointer) return .None
+    .Some(ElementFrom(pointer, full))
+}
+
+// Wraps a borrowed native Element that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Element.
+fn ElementFromNullable(pointer *void) Element {
+    if isNull(pointer) return Element { handle = pointer }
+    ElementFrom(pointer, false)
+}
+
+// Returns the registered type of Element.
+fn ElementType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfElement()
+    }
+}
+
+// #GstElementFactory is used to create instances of elements.
+contract IsElementFactory {
+    // Returns the native instance.
+    fn Pointer(self) *void
+}
+
+// Holds one reference to a native ElementFactory.
+struct ElementFactory implements IsElementFactory {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native ElementFactory, taking its reference when full.
+//
+// SAFETY: the pointer must be a live ElementFactory instance.
+fn ElementFactoryFrom(pointer *void, full bool) ElementFactory {
+    ElementFactory { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native ElementFactory that may be null.
+//
+// SAFETY: the pointer must be null or a live ElementFactory.
+fn ElementFactoryFromOptional(pointer *void, full bool) Option<ElementFactory> {
+    if isNull(pointer) return .None
+    .Some(ElementFactoryFrom(pointer, full))
+}
+
+// Wraps a borrowed native ElementFactory that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live ElementFactory.
+fn ElementFactoryFromNullable(pointer *void) ElementFactory {
+    if isNull(pointer) return ElementFactory { handle = pointer }
+    ElementFactoryFrom(pointer, false)
+}
+
+// Returns the registered type of ElementFactory.
+fn ElementFactoryType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfElementFactory()
+    }
+}
+
+// The result of passing data to a pad.
+enum FlowReturn {
+    // The CustomSuccess2 value.
+    CustomSuccess2
+    // The CustomSuccess1 value.
+    CustomSuccess1
+    // The CustomSuccess value.
+    CustomSuccess
+    // The Ok value.
+    Ok
+    // The NotLinked value.
+    NotLinked
+    // The Flushing value.
+    Flushing
+    // The Eos value.
+    Eos
+    // The NotNegotiated value.
+    NotNegotiated
+    // The Error value.
+    Error
+    // The NotSupported value.
+    NotSupported
+    // The CustomError value.
+    CustomError
+    // The CustomError1 value.
+    CustomError1
+    // The CustomError2 value.
+    CustomError2
+}
+
+// Returns the native value of a FlowReturn.
+fn FlowReturnValue(value FlowReturn) i32 {
+    match value {
+        CustomSuccess2: 102
+        CustomSuccess1: 101
+        CustomSuccess: 100
+        Ok: 0
+        NotLinked: -1
+        Flushing: -2
+        Eos: -3
+        NotNegotiated: -4
+        Error: -5
+        NotSupported: -6
+        CustomError: -100
+        CustomError1: -101
+        CustomError2: -102
+    }
+}
+
+// Returns the FlowReturn for a native value.
+fn FlowReturnFrom(value i32) FlowReturn {
+    if value == 101 return .CustomSuccess1
+    if value == 100 return .CustomSuccess
+    if value == 0 return .Ok
+    if value == -1 return .NotLinked
+    if value == -2 return .Flushing
+    if value == -3 return .Eos
+    flowReturnFrom2(value)
+}
+
+fn flowReturnFrom2(value i32) FlowReturn {
+    if value == -4 return .NotNegotiated
+    if value == -5 return .Error
+    if value == -6 return .NotSupported
+    if value == -100 return .CustomError
+    if value == -101 return .CustomError1
+    if value == -102 return .CustomError2
+    .CustomSuccess2
+}
+
+// Standard predefined formats
+enum Format {
+    // The Undefined value.
+    Undefined
+    // The Default value.
+    Default
+    // The Bytes value.
+    Bytes
+    // The Time value.
+    Time
+    // The Buffers value.
+    Buffers
+    // The Percent value.
+    Percent
+}
+
+// Returns the native value of a Format.
+fn FormatValue(value Format) i32 {
+    match value {
+        Undefined: 0
+        Default: 1
+        Bytes: 2
+        Time: 3
+        Buffers: 4
+        Percent: 5
+    }
+}
+
+// Returns the Format for a native value.
+fn FormatFrom(value i32) Format {
+    if value == 1 return .Default
+    if value == 2 return .Bytes
+    if value == 3 return .Time
+    if value == 4 return .Buffers
+    if value == 5 return .Percent
+    .Undefined
+}
+
+// GhostPads are useful when organizing pipelines with #GstBin like elements.
+contract IsGhostPad {
+    // Returns the native instance.
+    fn Pointer(self) *void
+}
+
+// Holds one reference to a native GhostPad.
+struct GhostPad implements IsGhostPad {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native GhostPad, taking its reference when full.
+//
+// SAFETY: the pointer must be a live GhostPad instance.
+fn GhostPadFrom(pointer *void, full bool) GhostPad {
+    GhostPad { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native GhostPad that may be null.
+//
+// SAFETY: the pointer must be null or a live GhostPad.
+fn GhostPadFromOptional(pointer *void, full bool) Option<GhostPad> {
+    if isNull(pointer) return .None
+    .Some(GhostPadFrom(pointer, full))
+}
+
+// Wraps a borrowed native GhostPad that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live GhostPad.
+fn GhostPadFromNullable(pointer *void) GhostPad {
+    if isNull(pointer) return GhostPad { handle = pointer }
+    GhostPadFrom(pointer, false)
+}
+
+// Returns the registered type of GhostPad.
+fn GhostPadType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfGhostPad()
+    }
+}
+
+// Messages are implemented as a subclass of #GstMiniObject with a generic
+// #GstStructure as the content.
+contract IsMessage {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Extracts the old and new states from the GstMessage.
+    fn ParseStateChanged(self) MessageParseStateChangedResult {
+        var oldstateOut i32 = 0
+        var newstateOut i32 = 0
+        var pendingOut i32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstMessageParseStateChanged(
+                self.Pointer(),
+                addressOf(oldstateOut),
+                addressOf(newstateOut),
+                addressOf(pendingOut)
+            )
+            return MessageParseStateChangedResult {
+                Oldstate = StateFrom(oldstateOut)
+                Newstate = StateFrom(newstateOut)
+                Pending = StateFrom(pendingOut)
+            }
+        }
+    }
+}
+
+// Holds one reference to a native Message.
+struct Message implements IsMessage {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseMessage(self.handle)
+        }
+    }
+}
+
+// Wraps a native Message, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Message instance.
+fn MessageFrom(pointer *void, full bool) Message {
+    if full return Message { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Message {
+            handle = nativeTakeMessage(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Message.
+//
+// SAFETY: the pointer must be a live Message instance.
+fn RetainMessage(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeMessage(pointer)
+    }
+}
+
+// Wraps a native Message that may be null.
+//
+// SAFETY: the pointer must be null or a live Message.
+fn MessageFromOptional(pointer *void, full bool) Option<Message> {
+    if isNull(pointer) return .None
+    .Some(MessageFrom(pointer, full))
+}
+
+// Wraps a borrowed native Message that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Message.
+fn MessageFromNullable(pointer *void) Message {
+    if isNull(pointer) return Message { handle = pointer }
+    MessageFrom(pointer, false)
+}
+
+// Returns the registered type of Message.
+fn MessageType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfMessage()
+    }
+}
+
+// The Unknown flag of MessageType.
+fn MessageTypeUnknown() u32 {
+    0
+}
+
+// The Eos flag of MessageType.
+fn MessageTypeEos() u32 {
+    1
+}
+
+// The Error flag of MessageType.
+fn MessageTypeError() u32 {
+    2
+}
+
+// The Warning flag of MessageType.
+fn MessageTypeWarning() u32 {
+    4
+}
+
+// The Info flag of MessageType.
+fn MessageTypeInfo() u32 {
+    8
+}
+
+// The Tag flag of MessageType.
+fn MessageTypeTag() u32 {
+    16
+}
+
+// The Buffering flag of MessageType.
+fn MessageTypeBuffering() u32 {
+    32
+}
+
+// The StateChanged flag of MessageType.
+fn MessageTypeStateChanged() u32 {
+    64
+}
+
+// The StateDirty flag of MessageType.
+fn MessageTypeStateDirty() u32 {
+    128
+}
+
+// The StepDone flag of MessageType.
+fn MessageTypeStepDone() u32 {
+    256
+}
+
+// The ClockProvide flag of MessageType.
+fn MessageTypeClockProvide() u32 {
+    512
+}
+
+// The ClockLost flag of MessageType.
+fn MessageTypeClockLost() u32 {
+    1024
+}
+
+// The NewClock flag of MessageType.
+fn MessageTypeNewClock() u32 {
+    2048
+}
+
+// The StructureChange flag of MessageType.
+fn MessageTypeStructureChange() u32 {
+    4096
+}
+
+// The StreamStatus flag of MessageType.
+fn MessageTypeStreamStatus() u32 {
+    8192
+}
+
+// The Application flag of MessageType.
+fn MessageTypeApplication() u32 {
+    16384
+}
+
+// The Element flag of MessageType.
+fn MessageTypeElement() u32 {
+    32768
+}
+
+// The SegmentStart flag of MessageType.
+fn MessageTypeSegmentStart() u32 {
+    65536
+}
+
+// The SegmentDone flag of MessageType.
+fn MessageTypeSegmentDone() u32 {
+    131072
+}
+
+// The DurationChanged flag of MessageType.
+fn MessageTypeDurationChanged() u32 {
+    262144
+}
+
+// The Latency flag of MessageType.
+fn MessageTypeLatency() u32 {
+    524288
+}
+
+// The AsyncStart flag of MessageType.
+fn MessageTypeAsyncStart() u32 {
+    1048576
+}
+
+// The AsyncDone flag of MessageType.
+fn MessageTypeAsyncDone() u32 {
+    2097152
+}
+
+// The RequestState flag of MessageType.
+fn MessageTypeRequestState() u32 {
+    4194304
+}
+
+// The StepStart flag of MessageType.
+fn MessageTypeStepStart() u32 {
+    8388608
+}
+
+// The Qos flag of MessageType.
+fn MessageTypeQos() u32 {
+    16777216
+}
+
+// The Progress flag of MessageType.
+fn MessageTypeProgress() u32 {
+    33554432
+}
+
+// The Toc flag of MessageType.
+fn MessageTypeToc() u32 {
+    67108864
+}
+
+// The ResetTime flag of MessageType.
+fn MessageTypeResetTime() u32 {
+    134217728
+}
+
+// The StreamStart flag of MessageType.
+fn MessageTypeStreamStart() u32 {
+    268435456
+}
+
+// The NeedContext flag of MessageType.
+fn MessageTypeNeedContext() u32 {
+    536870912
+}
+
+// The HaveContext flag of MessageType.
+fn MessageTypeHaveContext() u32 {
+    1073741824
+}
+
+// The Extended flag of MessageType.
+fn MessageTypeExtended() u32 {
+    2147483648
+}
+
+// The DeviceAdded flag of MessageType.
+fn MessageTypeDeviceAdded() u32 {
+    2147483649
+}
+
+// The DeviceRemoved flag of MessageType.
+fn MessageTypeDeviceRemoved() u32 {
+    2147483650
+}
+
+// The PropertyNotify flag of MessageType.
+fn MessageTypePropertyNotify() u32 {
+    2147483651
+}
+
+// The StreamCollection flag of MessageType.
+fn MessageTypeStreamCollection() u32 {
+    2147483652
+}
+
+// The StreamsSelected flag of MessageType.
+fn MessageTypeStreamsSelected() u32 {
+    2147483653
+}
+
+// The Redirect flag of MessageType.
+fn MessageTypeRedirect() u32 {
+    2147483654
+}
+
+// The DeviceChanged flag of MessageType.
+fn MessageTypeDeviceChanged() u32 {
+    2147483655
+}
+
+// The InstantRateRequest flag of MessageType.
+fn MessageTypeInstantRateRequest() u32 {
+    2147483656
+}
+
+// The DeviceMonitorStarted flag of MessageType.
+fn MessageTypeDeviceMonitorStarted() u32 {
+    2147483657
+}
+
+// The Any flag of MessageType.
+fn MessageTypeAny() u32 {
+    4294967295
+}
+
+// #GstObject provides a root for the object hierarchy tree filed in by the
+// GStreamer library.
+contract IsObject extends gobject.IsInitiallyUnowned {
+}
+
+// Holds one reference to a native Object.
+struct Object implements IsObject {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Object, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Object instance.
+fn ObjectFrom(pointer *void, full bool) Object {
+    Object { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Object that may be null.
+//
+// SAFETY: the pointer must be null or a live Object.
+fn ObjectFromOptional(pointer *void, full bool) Option<Object> {
+    if isNull(pointer) return .None
+    .Some(ObjectFrom(pointer, full))
+}
+
+// Wraps a borrowed native Object that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Object.
+fn ObjectFromNullable(pointer *void) Object {
+    if isNull(pointer) return Object { handle = pointer }
+    ObjectFrom(pointer, false)
+}
+
+// Returns the registered type of Object.
+fn ObjectType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfObject()
+    }
+}
+
+// A #GstElement is linked to other elements via "pads", which are extremely
+// light-weight generic link points.
+contract IsPad extends IsObject {
+}
+
+// Holds one reference to a native Pad.
+struct Pad implements IsPad {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Pad, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Pad instance.
+fn PadFrom(pointer *void, full bool) Pad {
+    Pad { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Pad that may be null.
+//
+// SAFETY: the pointer must be null or a live Pad.
+fn PadFromOptional(pointer *void, full bool) Option<Pad> {
+    if isNull(pointer) return .None
+    .Some(PadFrom(pointer, full))
+}
+
+// Wraps a borrowed native Pad that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Pad.
+fn PadFromNullable(pointer *void) Pad {
+    if isNull(pointer) return Pad { handle = pointer }
+    PadFrom(pointer, false)
+}
+
+// Returns the registered type of Pad.
+fn PadType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPad()
+    }
+}
+
+// A #GstPipeline is a special #GstBin used as the toplevel container for the
+// filter graph.
+contract IsPipeline extends IsBin {
+}
+
+// Holds one reference to a native Pipeline.
+struct Pipeline implements IsPipeline {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native Pipeline, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Pipeline instance.
+fn PipelineFrom(pointer *void, full bool) Pipeline {
+    Pipeline { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native Pipeline that may be null.
+//
+// SAFETY: the pointer must be null or a live Pipeline.
+fn PipelineFromOptional(pointer *void, full bool) Option<Pipeline> {
+    if isNull(pointer) return .None
+    .Some(PipelineFrom(pointer, full))
+}
+
+// Wraps a borrowed native Pipeline that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Pipeline.
+fn PipelineFromNullable(pointer *void) Pipeline {
+    if isNull(pointer) return Pipeline { handle = pointer }
+    PipelineFrom(pointer, false)
+}
+
+// Returns the registered type of Pipeline.
+fn PipelineType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfPipeline()
+    }
+}
+
+// Resource errors are for any resource used by an element: memory, files,
+// network connections, process space, ...
+enum ResourceError {
+    // The Failed value.
+    Failed
+    // The TooLazy value.
+    TooLazy
+    // The NotFound value.
+    NotFound
+    // The Busy value.
+    Busy
+    // The OpenRead value.
+    OpenRead
+    // The OpenWrite value.
+    OpenWrite
+    // The OpenReadWrite value.
+    OpenReadWrite
+    // The Close value.
+    Close
+    // The Read value.
+    Read
+    // The Write value.
+    Write
+    // The Seek value.
+    Seek
+    // The Sync value.
+    Sync
+    // The Settings value.
+    Settings
+    // The NoSpaceLeft value.
+    NoSpaceLeft
+    // The NotAuthorized value.
+    NotAuthorized
+    // The NumErrors value.
+    NumErrors
+}
+
+// Returns the native value of a ResourceError.
+fn ResourceErrorValue(value ResourceError) i32 {
+    match value {
+        Failed: 1
+        TooLazy: 2
+        NotFound: 3
+        Busy: 4
+        OpenRead: 5
+        OpenWrite: 6
+        OpenReadWrite: 7
+        Close: 8
+        Read: 9
+        Write: 10
+        Seek: 11
+        Sync: 12
+        Settings: 13
+        NoSpaceLeft: 14
+        NotAuthorized: 15
+        NumErrors: 16
+    }
+}
+
+// Returns the ResourceError for a native value.
+fn ResourceErrorFrom(value i32) ResourceError {
+    if value == 2 return .TooLazy
+    if value == 3 return .NotFound
+    if value == 4 return .Busy
+    if value == 5 return .OpenRead
+    if value == 6 return .OpenWrite
+    if value == 7 return .OpenReadWrite
+    resourceErrorFrom2(value)
+}
+
+fn resourceErrorFrom2(value i32) ResourceError {
+    if value == 8 return .Close
+    if value == 9 return .Read
+    if value == 10 return .Write
+    if value == 11 return .Seek
+    if value == 12 return .Sync
+    if value == 13 return .Settings
+    resourceErrorFrom3(value)
+}
+
+fn resourceErrorFrom3(value i32) ResourceError {
+    if value == 14 return .NoSpaceLeft
+    if value == 15 return .NotAuthorized
+    if value == 16 return .NumErrors
+    .Failed
+}
+
+// A #GstSample is a small object containing data, a type, timing and extra
+// arbitrary information.
+contract IsSample {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Get the buffer associated with @sample
+    fn GetBuffer(self) Option<Buffer> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstSampleGetBuffer(self.Pointer())
+            return BufferFromOptional(raw, false)
+        }
+    }
+
+    // Get the caps associated with @sample
+    fn GetCaps(self) Option<Caps> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstSampleGetCaps(self.Pointer())
+            return CapsFromOptional(raw, false)
+        }
+    }
+}
+
+// Holds one reference to a native Sample.
+struct Sample implements IsSample {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseSample(self.handle)
+        }
+    }
+}
+
+// Wraps a native Sample, taking its reference when full.
+//
+// SAFETY: the pointer must be a live Sample instance.
+fn SampleFrom(pointer *void, full bool) Sample {
+    if full return Sample { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return Sample {
+            handle = nativeTakeSample(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native Sample.
+//
+// SAFETY: the pointer must be a live Sample instance.
+fn RetainSample(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeSample(pointer)
+    }
+}
+
+// Wraps a native Sample that may be null.
+//
+// SAFETY: the pointer must be null or a live Sample.
+fn SampleFromOptional(pointer *void, full bool) Option<Sample> {
+    if isNull(pointer) return .None
+    .Some(SampleFrom(pointer, full))
+}
+
+// Wraps a borrowed native Sample that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live Sample.
+fn SampleFromNullable(pointer *void) Sample {
+    if isNull(pointer) return Sample { handle = pointer }
+    SampleFrom(pointer, false)
+}
+
+// Returns the registered type of Sample.
+fn SampleType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfSample()
+    }
+}
+
+// The None flag of SeekFlags.
+fn SeekFlagsNone() u32 {
+    0
+}
+
+// The Flush flag of SeekFlags.
+fn SeekFlagsFlush() u32 {
+    1
+}
+
+// The Accurate flag of SeekFlags.
+fn SeekFlagsAccurate() u32 {
+    2
+}
+
+// The KeyUnit flag of SeekFlags.
+fn SeekFlagsKeyUnit() u32 {
+    4
+}
+
+// The Segment flag of SeekFlags.
+fn SeekFlagsSegment() u32 {
+    8
+}
+
+// The Trickmode flag of SeekFlags.
+fn SeekFlagsTrickmode() u32 {
+    16
+}
+
+// The Skip flag of SeekFlags.
+fn SeekFlagsSkip() u32 {
+    16
+}
+
+// The SnapBefore flag of SeekFlags.
+fn SeekFlagsSnapBefore() u32 {
+    32
+}
+
+// The SnapAfter flag of SeekFlags.
+fn SeekFlagsSnapAfter() u32 {
+    64
+}
+
+// The SnapNearest flag of SeekFlags.
+fn SeekFlagsSnapNearest() u32 {
+    96
+}
+
+// The TrickmodeKeyUnits flag of SeekFlags.
+fn SeekFlagsTrickmodeKeyUnits() u32 {
+    128
+}
+
+// The TrickmodeNoAudio flag of SeekFlags.
+fn SeekFlagsTrickmodeNoAudio() u32 {
+    256
+}
+
+// The TrickmodeForwardPredicted flag of SeekFlags.
+fn SeekFlagsTrickmodeForwardPredicted() u32 {
+    512
+}
+
+// The InstantRateChange flag of SeekFlags.
+fn SeekFlagsInstantRateChange() u32 {
+    1024
+}
+
+// The possible states an element can be in.
+enum State {
+    // The VoidPending value.
+    VoidPending
+    // The Null value.
+    Null
+    // The Ready value.
+    Ready
+    // The Paused value.
+    Paused
+    // The Playing value.
+    Playing
+}
+
+// Returns the native value of a State.
+fn StateValue(value State) i32 {
+    match value {
+        VoidPending: 0
+        Null: 1
+        Ready: 2
+        Paused: 3
+        Playing: 4
+    }
+}
+
+// Returns the State for a native value.
+fn StateFrom(value i32) State {
+    if value == 1 return .Null
+    if value == 2 return .Ready
+    if value == 3 return .Paused
+    if value == 4 return .Playing
+    .VoidPending
+}
+
+// The possible return values from a state change function such as
+// gst_element_set_state().
+enum StateChangeReturn {
+    // The Failure value.
+    Failure
+    // The Success value.
+    Success
+    // The Async value.
+    Async
+    // The NoPreroll value.
+    NoPreroll
+}
+
+// Returns the native value of a StateChangeReturn.
+fn StateChangeReturnValue(value StateChangeReturn) i32 {
+    match value {
+        Failure: 0
+        Success: 1
+        Async: 2
+        NoPreroll: 3
+    }
+}
+
+// Returns the StateChangeReturn for a native value.
+fn StateChangeReturnFrom(value i32) StateChangeReturn {
+    if value == 1 return .Success
+    if value == 2 return .Async
+    if value == 3 return .NoPreroll
+    .Failure
+}
+
+// Stream errors are for anything related to the stream being processed: format
+// errors, media type errors, ...
+enum StreamError {
+    // The Failed value.
+    Failed
+    // The TooLazy value.
+    TooLazy
+    // The NotImplemented value.
+    NotImplemented
+    // The TypeNotFound value.
+    TypeNotFound
+    // The WrongType value.
+    WrongType
+    // The CodecNotFound value.
+    CodecNotFound
+    // The Decode value.
+    Decode
+    // The Encode value.
+    Encode
+    // The Demux value.
+    Demux
+    // The Mux value.
+    Mux
+    // The Format value.
+    Format
+    // The Decrypt value.
+    Decrypt
+    // The DecryptNokey value.
+    DecryptNokey
+    // The NumErrors value.
+    NumErrors
+}
+
+// Returns the native value of a StreamError.
+fn StreamErrorValue(value StreamError) i32 {
+    match value {
+        Failed: 1
+        TooLazy: 2
+        NotImplemented: 3
+        TypeNotFound: 4
+        WrongType: 5
+        CodecNotFound: 6
+        Decode: 7
+        Encode: 8
+        Demux: 9
+        Mux: 10
+        Format: 11
+        Decrypt: 12
+        DecryptNokey: 13
+        NumErrors: 14
+    }
+}
+
+// Returns the StreamError for a native value.
+fn StreamErrorFrom(value i32) StreamError {
+    if value == 2 return .TooLazy
+    if value == 3 return .NotImplemented
+    if value == 4 return .TypeNotFound
+    if value == 5 return .WrongType
+    if value == 6 return .CodecNotFound
+    if value == 7 return .Decode
+    streamErrorFrom2(value)
+}
+
+fn streamErrorFrom2(value i32) StreamError {
+    if value == 8 return .Encode
+    if value == 9 return .Demux
+    if value == 10 return .Mux
+    if value == 11 return .Format
+    if value == 12 return .Decrypt
+    if value == 13 return .DecryptNokey
+    streamErrorFrom3(value)
+}
+
+fn streamErrorFrom3(value i32) StreamError {
+    if value == 14 return .NumErrors
+    .Failed
+}
+
+// List of tags and values used to describe media metadata.
+contract IsTagList {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Copies the contents for the given tag into the value, merging multiple
+    // values into one if multiple values are associated with the tag.
+    fn GetUint(self, tag String) Option<u32> {
+        const tagText = glib.NewCText(tag)
+        var valueValueOut u32 = 0
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstTagListGetUint(
+                self.Pointer(),
+                tagText.Pointer(),
+                addressOf(valueValueOut)
+            )
+            if raw == 0 return .None
+            return .Some(valueValueOut)
+        }
+    }
+}
+
+// Holds one reference to a native TagList.
+struct TagList implements IsTagList {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the wrapper owns one reference.
+        unsafe {
+            nativeReleaseTagList(self.handle)
+        }
+    }
+}
+
+// Wraps a native TagList, taking its reference when full.
+//
+// SAFETY: the pointer must be a live TagList instance.
+fn TagListFrom(pointer *void, full bool) TagList {
+    if full return TagList { handle = pointer }
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return TagList {
+            handle = nativeTakeTagList(pointer)
+        }
+    }
+}
+
+// Takes one reference to a native TagList.
+//
+// SAFETY: the pointer must be a live TagList instance.
+fn RetainTagList(pointer *void) *void {
+    // SAFETY: the caller passes a live instance.
+    unsafe {
+        return nativeTakeTagList(pointer)
+    }
+}
+
+// Wraps a native TagList that may be null.
+//
+// SAFETY: the pointer must be null or a live TagList.
+fn TagListFromOptional(pointer *void, full bool) Option<TagList> {
+    if isNull(pointer) return .None
+    .Some(TagListFrom(pointer, full))
+}
+
+// Wraps a borrowed native TagList that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live TagList.
+fn TagListFromNullable(pointer *void) TagList {
+    if isNull(pointer) return TagList { handle = pointer }
+    TagListFrom(pointer, false)
+}
+
+// Returns the registered type of TagList.
+fn TagListType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfTagList()
+    }
+}
+
+// Creates a new bin with the given name.
+fn NewBin(name String) Bin {
+    const nameText = glib.NewCTextOrNull(name)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstBinNew(nameText.Pointer())
+        return BinFrom(raw, false)
+    }
+}
+
+// Converts @caps from a string representation.
+fn CapsFromString(string String) Option<Caps> {
+    const stringText = glib.NewCText(string)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstCapsFromString(stringText.Pointer())
+        return CapsFromOptional(raw, true)
+    }
+}
+
+// Search for an element factory of the given name.
+fn ElementFactoryFind(name String) Option<ElementFactory> {
+    const nameText = glib.NewCText(name)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstElementFactoryFind(nameText.Pointer())
+        return ElementFactoryFromOptional(raw, true)
+    }
+}
+
+// Create a new element of the type defined by the given element factory.
+fn ElementFactoryMake(factoryname String, name String) Option<Element> {
+    const factorynameText = glib.NewCText(factoryname)
+    const nameText = glib.NewCTextOrNull(name)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstElementFactoryMake(
+            factorynameText.Pointer(),
+            nameText.Pointer()
+        )
+        return ElementFromOptional(raw, false)
+    }
+}
+
+// Create a new ghostpad with @target as the target.
+fn NewGhostPad(name String, target IsPad) GhostPad {
+    const nameText = glib.NewCTextOrNull(name)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstGhostPadNew(nameText.Pointer(), target.Pointer())
+        return GhostPadFrom(raw, false)
+    }
+}
+
+// Create a new pipeline with the given name.
+fn NewPipeline(name String) Pipeline {
+    const nameText = glib.NewCTextOrNull(name)
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstPipelineNew(nameText.Pointer())
+        return PipelineFrom(raw, false)
+    }
+}
+
+// Use this function to check if GStreamer has been initialized with gst_init()
+// or gst_init_check().
+fn IsInitialized() bool {
+    // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+    unsafe {
+        const raw = nativeGstIsInitialized()
+        return raw != 0
+    }
+}
+
+// Holds the values returned by gst_message_parse_state_changed.
+struct MessageParseStateChangedResult {
+    // Holds the oldstate value.
+    Oldstate State
+    // Holds the newstate value.
+    Newstate State
+    // Holds the pending value.
+    Pending State
+}
+
+extern c fn nativeGstBinAdd(p0 *void, p1 *void) i32 as gst_bin_add
+
+extern c fn nativeTypeOfBin() usize as gst_bin_get_type
+
+extern c fn nativeGstBufferGetSize(p0 *void) usize as gst_buffer_get_size
+
+extern c fn nativeTakeBuffer(p0 *void) *void as gst_buffer_ref
+
+extern c fn nativeReleaseBuffer(p0 *void) void as gst_buffer_unref
+
+extern c fn nativeTypeOfBuffer() usize as gst_buffer_get_type
+
+extern c fn nativeGstBusAddSignalWatch(
+    p0 *void
+) void as gst_bus_add_signal_watch
+
+extern c fn nativeGstBusRemoveSignalWatch(
+    p0 *void
+) void as gst_bus_remove_signal_watch
+
+extern c fn nativeTypeOfBus() usize as gst_bus_get_type
+
+extern c fn nativeGstCapsGetSize(p0 *void) u32 as gst_caps_get_size
+
+extern c fn nativeTakeCaps(p0 *void) *void as gst_caps_ref
+
+extern c fn nativeReleaseCaps(p0 *void) void as gst_caps_unref
+
+extern c fn nativeTypeOfCaps() usize as gst_caps_get_type
+
+extern c fn nativeGstElementAddPad(
+    p0 *void,
+    p1 *void
+) i32 as gst_element_add_pad
+
+extern c fn nativeGstElementGetBus(p0 *void) *void as gst_element_get_bus
+
+extern c fn nativeGstElementGetStaticPad(
+    p0 *void,
+    p1 *const u8
+) *void as gst_element_get_static_pad
+
+extern c fn nativeGstElementLink(p0 *void, p1 *void) i32 as gst_element_link
+
+extern c fn nativeGstElementQueryDuration(
+    p0 *void,
+    p1 i32,
+    p2 *i64
+) i32 as gst_element_query_duration
+
+extern c fn nativeGstElementQueryPosition(
+    p0 *void,
+    p1 i32,
+    p2 *i64
+) i32 as gst_element_query_position
+
+extern c fn nativeGstElementSeekSimple(
+    p0 *void,
+    p1 i32,
+    p2 u32,
+    p3 i64
+) i32 as gst_element_seek_simple
+
+extern c fn nativeGstElementSetState(
+    p0 *void,
+    p1 i32
+) i32 as gst_element_set_state
+
+extern c fn nativeTypeOfElement() usize as gst_element_get_type
+
+extern c fn nativeTypeOfElementFactory() usize as gst_element_factory_get_type
+
+extern c fn nativeTypeOfGhostPad() usize as gst_ghost_pad_get_type
+
+extern c fn nativeGstMessageParseStateChanged(
+    p0 *void,
+    p1 *i32,
+    p2 *i32,
+    p3 *i32
+) void as gst_message_parse_state_changed
+
+extern c fn nativeTakeMessage(p0 *void) *void as gst_message_ref
+
+extern c fn nativeReleaseMessage(p0 *void) void as gst_message_unref
+
+extern c fn nativeTypeOfMessage() usize as gst_message_get_type
+
+extern c fn nativeTypeOfObject() usize as gst_object_get_type
+
+extern c fn nativeTypeOfPad() usize as gst_pad_get_type
+
+extern c fn nativeTypeOfPipeline() usize as gst_pipeline_get_type
+
+extern c fn nativeGstSampleGetBuffer(p0 *void) *void as gst_sample_get_buffer
+
+extern c fn nativeGstSampleGetCaps(p0 *void) *void as gst_sample_get_caps
+
+extern c fn nativeTakeSample(p0 *void) *void as gst_sample_ref
+
+extern c fn nativeReleaseSample(p0 *void) void as gst_sample_unref
+
+extern c fn nativeTypeOfSample() usize as gst_sample_get_type
+
+extern c fn nativeGstTagListGetUint(
+    p0 *void,
+    p1 *const u8,
+    p2 *u32
+) i32 as gst_tag_list_get_uint
+
+extern c fn nativeTakeTagList(p0 *void) *void as gst_tag_list_ref
+
+extern c fn nativeReleaseTagList(p0 *void) void as gst_tag_list_unref
+
+extern c fn nativeTypeOfTagList() usize as gst_tag_list_get_type
+
+extern c fn nativeGstBinNew(p0 *const u8) *void as gst_bin_new
+
+extern c fn nativeGstCapsFromString(p0 *const u8) *void as gst_caps_from_string
+
+extern c fn nativeGstElementFactoryFind(
+    p0 *const u8
+) *void as gst_element_factory_find
+
+extern c fn nativeGstElementFactoryMake(
+    p0 *const u8,
+    p1 *const u8
+) *void as gst_element_factory_make
+
+extern c fn nativeGstGhostPadNew(
+    p0 *const u8,
+    p1 *void
+) *void as gst_ghost_pad_new
+
+extern c fn nativeGstPipelineNew(p0 *const u8) *void as gst_pipeline_new
+
+extern c fn nativeGstIsInitialized() i32 as gst_is_initialized

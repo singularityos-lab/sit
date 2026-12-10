@@ -1,0 +1,47 @@
+namespace Gst 1.0
+type Object
+type Element
+type ElementFactory
+type Bin
+type Pipeline
+type Bus
+type MessageType
+type State
+type StateChangeReturn
+type Format
+type SeekFlags
+type Pad
+type GhostPad
+type FlowReturn
+type CoreError
+type ResourceError
+type StreamError
+foreign Message gst_message_ref gst_message_unref
+foreign Caps gst_caps_ref gst_caps_unref
+foreign Sample gst_sample_ref gst_sample_unref
+foreign Buffer gst_buffer_ref gst_buffer_unref
+foreign TagList gst_tag_list_ref gst_tag_list_unref
+call gst_is_initialized
+call gst_element_factory_make
+call gst_element_factory_find
+call gst_element_set_state
+call gst_element_seek_simple
+call gst_element_query_position
+call gst_element_query_duration
+call gst_element_get_bus
+call gst_element_link
+call gst_element_get_static_pad
+call gst_element_add_pad
+call gst_bin_new
+call gst_bin_add
+call gst_pipeline_new
+call gst_ghost_pad_new
+call gst_bus_add_signal_watch
+call gst_bus_remove_signal_watch
+call gst_message_parse_state_changed
+call gst_caps_from_string
+call gst_caps_get_size
+call gst_sample_get_buffer
+call gst_sample_get_caps
+call gst_buffer_get_size
+call gst_tag_list_get_uint
