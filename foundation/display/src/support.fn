@@ -15,3 +15,16 @@ fn ClipboardSetText(clipboard IsClipboard, value String) void {
         nativeClipboardSetText(clipboard.Pointer(), native.Pointer())
     }
 }
+
+extern c fn nativeClipboardSetTexture(
+    clipboard *void,
+    texture *void
+) void as sit_clipboard_set_texture
+
+// Puts an image on a clipboard.
+fn ClipboardSetTexture(clipboard IsClipboard, texture IsTexture) void {
+    // SAFETY: the clipboard and the texture are alive for the call.
+    unsafe {
+        nativeClipboardSetTexture(clipboard.Pointer(), texture.Pointer())
+    }
+}
