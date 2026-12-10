@@ -1,6 +1,7 @@
 package sit.gio
 
 import sit.glib
+import std.collections
 
 extern c fn nativeSettingsSetDouble(
     settings *void,
@@ -18,6 +19,25 @@ fn SettingsSetDouble(settings IsSettings, key String, value f64) bool {
             settings.Pointer(),
             name.Pointer(),
             value
+        )
+        return written != 0
+    }
+}
+
+// Writes a string list key of a settings object from an owned list.
+fn SettingsSetStrvList(
+    settings IsSettings,
+    key String,
+    $values own collections.List<String>
+) bool {
+    const name = glib.NewCText(key)
+    const vector = glib.NewCTextListOf($values)
+    // SAFETY: the settings object is live and vector stays alive for the call.
+    unsafe {
+        const written = nativeGSettingsSetStrv(
+            settings.Pointer(),
+            name.Pointer(),
+            vector.Pointer()
         )
         return written != 0
     }

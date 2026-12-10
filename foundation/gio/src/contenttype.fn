@@ -1,6 +1,7 @@
 package sit.gio
 
 import sit.glib
+import std.bytes
 
 extern c fn nativeContentTypeGuess(
     filename *const u8,
@@ -11,6 +12,12 @@ extern c fn nativeContentTypeGuess(
 extern c fn nativeContentTypeMime(
     kind *const u8
 ) *u8 as g_content_type_get_mime_type
+extern c fn nativeContentTypeIsA(
+    kind *const u8,
+    supertype *const u8
+) i32 as g_content_type_is_a
+extern c fn nativeContentAlloc(size usize) *u8 as g_malloc0
+extern c fn nativeContentFree(memory *void) void as g_free
 
 // Returns the MIME type GIO guesses from a file name, or empty when it
 // has none.
@@ -30,5 +37,42 @@ fn GuessMimeType(filename String) String {
         discard glib.TextFromFull(kind)
         if isNull(mime) return ""
         return glib.TextFromFull(mime)
+    }
+}
+
+// Returns the content type GIO guesses from a file name and leading bytes,
+// or empty when it cannot determine one.
+fn GuessContentType(filename String, data bytes.Bytes) String {
+    const length = data.Len() else {
+        return ""
+    }
+    const size = usize.From(length)
+    const name = glib.NewCText(filename)
+    // SAFETY: the copy holds length bytes and is freed before returning.
+    unsafe {
+        const buffer = nativeContentAlloc(size + 1)
+        data.CopyToRaw(buffer, length) else {
+            nativeContentFree(pointerCast<*void>(buffer))
+            return ""
+        }
+        const kind = nativeContentTypeGuess(
+            name.Pointer(),
+            buffer,
+            length,
+            null<*i32>()
+        )
+        nativeContentFree(pointerCast<*void>(buffer))
+        if isNull(kind) return ""
+        return glib.TextFromFull(kind)
+    }
+}
+
+// Tells whether a GIO content type matches or inherits from supertype.
+fn ContentTypeIsA(kind String, supertype String) bool {
+    const left = glib.NewCText(kind)
+    const right = glib.NewCText(supertype)
+    // SAFETY: both C texts outlive the call.
+    unsafe {
+        return nativeContentTypeIsA(left.Pointer(), right.Pointer()) != 0
     }
 }
