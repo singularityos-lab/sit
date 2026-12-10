@@ -231,6 +231,11 @@ extern c fn nativeValueSetBoolean(
     flag i32
 ) void as g_value_set_boolean
 
+extern c fn nativeValueSetObject(
+    target *Value,
+    instance *void
+) void as g_value_set_object
+
 extern c fn nativeSetProperty(
     instance *void,
     name *const u8,
@@ -253,6 +258,18 @@ fn stringType() usize {
 
 fn booleanType() usize {
     20
+}
+
+fn intType() usize {
+    24
+}
+
+fn doubleType() usize {
+    60
+}
+
+fn objectValueType() usize {
+    80
 }
 
 // Sets a string property of an instance.
@@ -316,6 +333,68 @@ fn SetBoolProperty(instance *void, name String, flag bool) void {
     unsafe {
         discard nativeValueInit(addressOf(holder), booleanType())
         nativeValueSetBoolean(addressOf(holder), glib.FromBool(flag))
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Sets a floating point property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that double property.
+fn SetDoubleProperty(instance *void, name String, number f64) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), doubleType())
+        nativeValueSetDouble(addressOf(holder), number)
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Sets an integer property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that integer property.
+fn SetIntProperty(instance *void, name String, number i32) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), intType())
+        nativeValueSetInt(addressOf(holder), number)
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Reads an integer property of an instance.
+//
+// SAFETY: the pointer must be a live instance with that integer property.
+fn GetIntProperty(instance *void, name String) i32 {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, read and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), intType())
+        nativeGetProperty(instance, key.Pointer(), addressOf(holder))
+        const found = nativeValueGetInt(addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+        return found
+    }
+}
+
+// Sets an object property of an instance; null clears it.
+//
+// SAFETY: both pointers must be live instances, the value of a type the
+// property accepts.
+fn SetObjectProperty(instance *void, name String, value *void) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), objectValueType())
+        nativeValueSetObject(addressOf(holder), value)
         nativeSetProperty(instance, key.Pointer(), addressOf(holder))
         nativeValueUnset(addressOf(holder))
     }

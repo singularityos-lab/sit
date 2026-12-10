@@ -44,6 +44,13 @@ struct NativeBytes {
     }
 }
 
+// Wraps a native GBytes block, taking the reference the caller owns.
+//
+// SAFETY: the pointer must be a GBytes reference owned by the caller.
+fn NativeBytesFromFull(pointer *void) NativeBytes {
+    NativeBytes { pointer = pointer }
+}
+
 // Copies bytes into a new native GBytes block.
 fn NewNativeBytes(data bytes.Bytes) Result<NativeBytes, bytes.Error> {
     const length = data.Len() else error {
