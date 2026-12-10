@@ -1,0 +1,170 @@
+package sit.gstapp
+
+import sit.glib
+import sit.gobject
+import sit.gst
+
+// Appsink is a sink plugin that supports many different methods for making the
+// application get a handle on the GStreamer data in a pipeline.
+contract IsAppSink {
+    // Returns the native instance.
+    fn Pointer(self) *void
+
+    // Check if @appsink is EOS, which is when no more samples can be pulled
+    // because an EOS event was received.
+    fn IsEos(self) bool {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstAppSinkIsEos(self.Pointer())
+            return raw != 0
+        }
+    }
+
+    // Get the last preroll sample in @appsink.
+    fn PullPreroll(self) Option<gst.Sample> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstAppSinkPullPreroll(self.Pointer())
+            return gst.SampleFromOptional(raw, true)
+        }
+    }
+
+    // This function blocks until a sample or EOS becomes available or the
+    // appsink element is set to the READY/NULL state.
+    fn PullSample(self) Option<gst.Sample> {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            const raw = nativeGstAppSinkPullSample(self.Pointer())
+            return gst.SampleFromOptional(raw, true)
+        }
+    }
+
+    // Set the capabilities on the appsink element.
+    fn SetCaps(self, caps gst.IsCaps) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstAppSinkSetCaps(self.Pointer(), caps.Pointer())
+        }
+    }
+
+    // Set the capabilities on the appsink element.
+    fn UnsetCaps(self) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstAppSinkSetCaps(self.Pointer(), null<*void>())
+        }
+    }
+
+    // Instruct @appsink to drop old buffers when the maximum amount of queued
+    // data is reached, that is, when any configured limit is hit (max-buffers,
+    // max-time or max-bytes).
+    fn SetDrop(self, dropValue bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstAppSinkSetDrop(self.Pointer(), glib.FromBool(dropValue))
+        }
+    }
+
+    // Make appsink emit the "new-preroll" and "new-sample" signals.
+    fn SetEmitSignals(self, emit bool) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstAppSinkSetEmitSignals(self.Pointer(), glib.FromBool(emit))
+        }
+    }
+
+    // Set the maximum amount of buffers that can be queued in @appsink.
+    fn SetMaxBuffers(self, max u32) void {
+        // SAFETY: wrapped handles stay alive and every pointer is GIR-checked.
+        unsafe {
+            nativeGstAppSinkSetMaxBuffers(self.Pointer(), max)
+        }
+    }
+}
+
+// Holds one reference to a native AppSink.
+struct AppSink implements IsAppSink {
+    handle *void
+
+    // Returns the native instance.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Tells that the wrapper holds no instance.
+    fn IsNull(self) bool {
+        isNull(self.handle)
+    }
+
+    fn drop(&self) void {
+        gobject.Unref(self.handle)
+    }
+}
+
+// Wraps a native AppSink, taking its reference when full.
+//
+// SAFETY: the pointer must be a live AppSink instance.
+fn AppSinkFrom(pointer *void, full bool) AppSink {
+    AppSink { handle = gobject.Own(pointer, full) }
+}
+
+// Wraps a native AppSink that may be null.
+//
+// SAFETY: the pointer must be null or a live AppSink.
+fn AppSinkFromOptional(pointer *void, full bool) Option<AppSink> {
+    if isNull(pointer) return .None
+    .Some(AppSinkFrom(pointer, full))
+}
+
+// Wraps a borrowed native AppSink that may be null.
+//
+// A null pointer gives a wrapper whose IsNull answers true.
+//
+// SAFETY: the pointer must be null or a live AppSink.
+fn AppSinkFromNullable(pointer *void) AppSink {
+    if isNull(pointer) return AppSink { handle = pointer }
+    AppSinkFrom(pointer, false)
+}
+
+// Returns the registered type of AppSink.
+fn AppSinkType() usize {
+    // SAFETY: the type function only registers it.
+    unsafe {
+        return nativeTypeOfAppSink()
+    }
+}
+
+
+extern c fn nativeGstAppSinkIsEos(p0 *void) i32 as gst_app_sink_is_eos
+
+extern c fn nativeGstAppSinkPullPreroll(
+    p0 *void
+) *void as gst_app_sink_pull_preroll
+
+extern c fn nativeGstAppSinkPullSample(
+    p0 *void
+) *void as gst_app_sink_pull_sample
+
+extern c fn nativeGstAppSinkSetCaps(
+    p0 *void,
+    p1 *void
+) void as gst_app_sink_set_caps
+
+extern c fn nativeGstAppSinkSetDrop(
+    p0 *void,
+    p1 i32
+) void as gst_app_sink_set_drop
+
+extern c fn nativeGstAppSinkSetEmitSignals(
+    p0 *void,
+    p1 i32
+) void as gst_app_sink_set_emit_signals
+
+extern c fn nativeGstAppSinkSetMaxBuffers(
+    p0 *void,
+    p1 u32
+) void as gst_app_sink_set_max_buffers
+
+extern c fn nativeTypeOfAppSink() usize as gst_app_sink_get_type

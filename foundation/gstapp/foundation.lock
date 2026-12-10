@@ -1,0 +1,13 @@
+format foundation.lock/v1
+root sit.gstapp 0.1.0
+target linux
+native c sit_gstapp - sha256:d8ab958b6e998fb4819de85db737d1b9adf7375089c3ddefaff8411048f0dac0
+package sit.glib 0.1.8 sha256:6abf748b4147c16f3ed6710c3819e83e086351319a01287d6bf20e9220d65a0a registry foundation
+package sit.gobject 0.1.6 sha256:eea77f89f31c4f75eb2b28c0fb59a957165557dc5f15c8ac47becc778c45f4ff registry foundation
+package sit.gst 0.1.0 sha256:7da2d563c7e6c15f93ab9e8ac358cce9c4aafcc065bc012810b66069e2d4d4d2 registry foundation
+edge sit.gobject sit.glib
+edge sit.gst sit.glib
+edge sit.gst sit.gobject
+edge sit.gstapp sit.glib
+edge sit.gstapp sit.gobject
+edge sit.gstapp sit.gst

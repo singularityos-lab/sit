@@ -1,0 +1,34 @@
+package sit.gstapp
+
+import sit.gst
+
+extern c fn nativeGstAppSinkTryPullSample(
+    sink *void,
+    wait u64
+) *void as gst_app_sink_try_pull_sample
+extern c fn nativeGstAppSinkTryPullPreroll(
+    sink *void,
+    wait u64
+) *void as gst_app_sink_try_pull_preroll
+
+// Returns the next sample when one arrives within wait nanoseconds; zero
+// only takes a sample that is already queued.
+fn TryPullSample(sink AppSink, wait u64) Option<gst.Sample> {
+    // SAFETY: the sink is alive and hands over one sample reference.
+    unsafe {
+        const raw = nativeGstAppSinkTryPullSample(sink.Pointer(), wait)
+        if isNull(raw) return .None
+        return .Some(gst.SampleFrom(raw, true))
+    }
+}
+
+// Returns the preroll sample of a paused pipeline when one arrives within
+// wait nanoseconds.
+fn TryPullPreroll(sink AppSink, wait u64) Option<gst.Sample> {
+    // SAFETY: the sink is alive and hands over one sample reference.
+    unsafe {
+        const raw = nativeGstAppSinkTryPullPreroll(sink.Pointer(), wait)
+        if isNull(raw) return .None
+        return .Some(gst.SampleFrom(raw, true))
+    }
+}

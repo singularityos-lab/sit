@@ -1,0 +1,60 @@
+package sit.gstapp
+
+import sit.gst
+
+fn element(factory String) gst.Element {
+    match gst.ElementFactoryMake(factory, "") {
+        Some(found): found
+        None: panic("missing element " + factory)
+    }
+}
+
+test "an app sink hands over raw RGBA frames of the asked size" {
+    gst.Init() else {
+        panic("GStreamer did not start")
+    }
+    const stream = gst.NewPipeline("probe")
+    const source = element("videotestsrc")
+    const convert = element("videoconvert")
+    const made = element("appsink")
+    const sink = AppSinkFrom(made.Pointer(), false)
+    const wanted = match gst.CapsFromString(
+        "video/x-raw,format=RGBA,width=8,height=4"
+    ) {
+        Some(found): found
+        None: panic("cannot parse the caps")
+    }
+    sink.SetCaps(wanted)
+    sink.SetMaxBuffers(1)
+    expect(stream.Add(source))
+    expect(stream.Add(convert))
+    expect(stream.Add(made))
+    expect(source.Link(convert))
+    expect(convert.Link(made))
+    discard stream.SetState(.Playing)
+    const sample = match TryPullSample(sink, 5000000000) {
+        Some(found): found
+        None: panic("no frame arrived")
+    }
+    const caps = match sample.GetCaps() {
+        Some(found): found
+        None: panic("the frame has no caps")
+    }
+    const size = match gst.CapsVideoSize(caps) {
+        Some(found): found
+        None: panic("the frame has no size")
+    }
+    expect(size.Width == 8)
+    expect(size.Height == 4)
+    expect(gst.CapsMediaType(caps) == "video/x-raw")
+    const buffer = match sample.GetBuffer() {
+        Some(found): found
+        None: panic("the frame has no buffer")
+    }
+    const data = match gst.BufferNativeBytes(buffer) {
+        Some(found): found
+        None: panic("the frame has no data")
+    }
+    discard data
+    discard stream.SetState(.Null)
+}
