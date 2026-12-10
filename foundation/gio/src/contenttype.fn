@@ -1,0 +1,34 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeContentTypeGuess(
+    filename *const u8,
+    data *const u8,
+    size u64,
+    uncertain *i32
+) *u8 as g_content_type_guess
+extern c fn nativeContentTypeMime(
+    kind *const u8
+) *u8 as g_content_type_get_mime_type
+
+// Returns the MIME type GIO guesses from a file name, or empty when it
+// has none.
+fn GuessMimeType(filename String) String {
+    const name = glib.NewCText(filename)
+    var uncertain i32 = 0
+    // SAFETY: the name outlives the call; TextFromFull frees both texts.
+    unsafe {
+        const kind = nativeContentTypeGuess(
+            name.Pointer(),
+            null<*const u8>(),
+            0,
+            addressOf(uncertain)
+        )
+        if isNull(kind) return ""
+        const mime = nativeContentTypeMime(kind)
+        discard glib.TextFromFull(kind)
+        if isNull(mime) return ""
+        return glib.TextFromFull(mime)
+    }
+}
