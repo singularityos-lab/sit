@@ -149,6 +149,23 @@ struct VolumeMonitor {
         self.handle
     }
 
+    // Calls a handler whenever a file system is mounted; returns the
+    // handler id for Disconnect.
+    fn ConnectMountAdded(self, $handler fn() void) u64 {
+        gobject.ConnectBare(self.handle, "mount-added", $handler)
+    }
+
+    // Calls a handler whenever a file system is unmounted; returns the
+    // handler id for Disconnect.
+    fn ConnectMountRemoved(self, $handler fn() void) u64 {
+        gobject.ConnectBare(self.handle, "mount-removed", $handler)
+    }
+
+    // Stops calling a handler connected on this monitor.
+    fn Disconnect(self, handler u64) void {
+        gobject.Disconnect(self.handle, handler)
+    }
+
     // Returns the first mount accept takes, with its own reference, or
     // nothing.
     fn FindMount($self, $accept fn(Mount) bool) Option<Mount> {

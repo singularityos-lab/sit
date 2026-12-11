@@ -45,15 +45,20 @@ struct FilesystemUsage {
     Size u64
     // Holds the used bytes.
     Used u64
+    // Holds the bytes free for ordinary users.
+    Free u64
 }
 
 // Reads the size and use of the file system holding a path; nothing when
 // it cannot be read. It blocks while the file system answers.
 fn ReadFilesystemUsage(path String) Option<FilesystemUsage> {
     const pathText = glib.NewCText(path)
-    const wanted = glib.NewCText("filesystem::size,filesystem::used")
+    const wanted = glib.NewCText(
+        "filesystem::size,filesystem::used,filesystem::free"
+    )
     const sizeName = glib.NewCText("filesystem::size")
     const usedName = glib.NewCText("filesystem::used")
+    const freeName = glib.NewCText("filesystem::free")
     // SAFETY: file, info and error are owned here and released once.
     unsafe {
         const file = nativeGFileNewForPath(pathText.Pointer())
@@ -74,6 +79,7 @@ fn ReadFilesystemUsage(path String) Option<FilesystemUsage> {
         const usage = FilesystemUsage {
             Size = nativeAttributeUint64(info, sizeName.Pointer())
             Used = nativeAttributeUint64(info, usedName.Pointer())
+            Free = nativeAttributeUint64(info, freeName.Pointer())
         }
         gobject.Unref(info)
         return .Some(usage)
