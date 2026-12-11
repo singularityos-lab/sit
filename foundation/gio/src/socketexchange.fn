@@ -1,0 +1,265 @@
+package sit.gio
+
+import sit.glib as glib
+import sit.gobject as gobject
+import std.bytes
+
+extern c fn nativeSocketClientNew() *void as g_socket_client_new
+
+extern c fn nativeSocketClientSetTimeout(
+    client *void,
+    seconds u32
+) void as g_socket_client_set_timeout
+
+extern c fn nativeSocketClientConnectToHost(
+    client *void,
+    host *const u8,
+    port u16,
+    cancellable *void,
+    error **void
+) *void as g_socket_client_connect_to_host
+
+extern c fn nativeNetworkAddressNew(
+    host *const u8,
+    port u16
+) *void as g_network_address_new
+
+extern c fn nativeTlsClientConnectionNew(
+    base *void,
+    identity *void,
+    error **void
+) *void as g_tls_client_connection_new
+
+extern c fn nativeTlsConnectionHandshake(
+    connection *void,
+    cancellable *void,
+    error **void
+) i32 as g_tls_connection_handshake
+
+extern c fn nativeIoStreamGetOutputStream(
+    stream *void
+) *void as g_io_stream_get_output_stream
+
+extern c fn nativeIoStreamGetInputStream(
+    stream *void
+) *void as g_io_stream_get_input_stream
+
+extern c fn nativeOutputStreamWriteAll(
+    stream *void,
+    buffer *const u8,
+    count usize,
+    written *usize,
+    cancellable *void,
+    error **void
+) i32 as g_output_stream_write_all
+
+extern c fn nativeInputStreamRead(
+    stream *void,
+    buffer *u8,
+    count usize,
+    cancellable *void,
+    error **void
+) isize as g_input_stream_read
+
+extern c fn nativeIoStreamClose(
+    stream *void,
+    cancellable *void,
+    error **void
+) i32 as g_io_stream_close
+
+fn socketReadSize() usize {
+    65536
+}
+
+fn socketFailure(error *void, fallback String) String {
+    if isNull(error) return fallback + ""
+    // SAFETY: the error is owned here and released after copying.
+    unsafe {
+        const failure = glib.ErrorFrom(error)
+        return failure.Message + ""
+    }
+}
+
+fn trustAnyCertificate(connection *void) void {
+    const callback = cCallback<extern c fn(*void, *void, u32, *void) i32>(
+        fn(instance *void, certificate *void, errors u32) i32 {
+            discard instance
+            discard certificate
+            discard errors
+            1
+        },
+        userData = 4
+    )
+    const native = $callback.IntoNative()
+    // FCS4001: the handler lives as long as the connection.
+    discard gobject.Connect(
+        connection,
+        "accept-certificate",
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
+
+fn openStream(
+    host String,
+    port u16,
+    tls bool,
+    trustAny bool,
+    timeoutSeconds u32
+) Result<*void, String> {
+    const name = glib.NewCText(host)
+    // SAFETY: each native object is released once; the caller owns the rest.
+    unsafe {
+        const client = nativeSocketClientNew()
+        nativeSocketClientSetTimeout(client, timeoutSeconds)
+        var error = null<*void>()
+        const plain = nativeSocketClientConnectToHost(
+            client,
+            name.Pointer(),
+            port,
+            null<*void>(),
+            addressOf(error)
+        )
+        gobject.Unref(client)
+        if isNull(plain) {
+            return .Err(socketFailure(error, "Could not connect"))
+        }
+        if !tls return .Ok(plain)
+        const identity = nativeNetworkAddressNew(name.Pointer(), port)
+        const secure = nativeTlsClientConnectionNew(
+            plain,
+            identity,
+            addressOf(error)
+        )
+        gobject.Unref(identity)
+        gobject.Unref(plain)
+        if isNull(secure) {
+            return .Err(socketFailure(error, "Could not start TLS"))
+        }
+        if trustAny {
+            trustAnyCertificate(secure)
+        }
+        const shaken = nativeTlsConnectionHandshake(
+            secure,
+            null<*void>(),
+            addressOf(error)
+        )
+        if shaken == 0 {
+            gobject.Unref(secure)
+            return .Err(socketFailure(error, "The TLS handshake failed"))
+        }
+        return .Ok(secure)
+    }
+}
+
+fn writeRequest(stream *void, request bytes.Bytes) Result<void, String> {
+    const length = request.Len() else {
+        return .Err("The request is too large")
+    }
+    const size = usize.From(length)
+    // SAFETY: the copy holds length bytes and is freed before returning.
+    unsafe {
+        const buffer = nativeContentAlloc(size + 1)
+        request.CopyToRaw(buffer, length) else {
+            nativeContentFree(pointerCast<*void>(buffer))
+            return .Err("The request is too large")
+        }
+        var written usize = 0
+        var error = null<*void>()
+        const sent = nativeOutputStreamWriteAll(
+            nativeIoStreamGetOutputStream(stream),
+            buffer,
+            size,
+            addressOf(written),
+            null<*void>(),
+            addressOf(error)
+        )
+        nativeContentFree(pointerCast<*void>(buffer))
+        if sent == 0 return .Err(socketFailure(error, "Could not send"))
+        return .Ok
+    }
+}
+
+fn readReply(stream *void, limit u64) Result<own bytes.Bytes, String> {
+    const started = bytes.NewBuilder(limit) else {
+        return .Err("The reply is too large")
+    }
+    var reply = started
+    // SAFETY: the buffer is freed before returning and holds every read.
+    unsafe {
+        const buffer = nativeContentAlloc(socketReadSize())
+        const input = nativeIoStreamGetInputStream(stream)
+        while true {
+            var error = null<*void>()
+            const count = nativeInputStreamRead(
+                input,
+                buffer,
+                socketReadSize(),
+                null<*void>(),
+                addressOf(error)
+            )
+            if count < 0 {
+                nativeContentFree(pointerCast<*void>(buffer))
+                return .Err(socketFailure(error, "Could not receive"))
+            }
+            if count == 0 break
+            const size = u64.From(count) else {
+                nativeContentFree(pointerCast<*void>(buffer))
+                return .Err("Could not receive")
+            }
+            const piece = bytes.CopyFromRaw(buffer, size) else {
+                nativeContentFree(pointerCast<*void>(buffer))
+                return .Err("The reply is too large")
+            }
+            reply.Write(piece) else {
+                nativeContentFree(pointerCast<*void>(buffer))
+                return .Err("The reply is too large")
+            }
+        }
+        nativeContentFree(pointerCast<*void>(buffer))
+    }
+    const finished = reply.Finish() else {
+        return .Err("The reply is too large")
+    }
+    .Ok(finished)
+}
+
+// Connects to a host, over TLS when asked, sends a request and returns
+// what the peer sends back until it closes the connection, at most limit
+// bytes. It blocks, so call it from a worker thread.
+//
+// With trustAny, any certificate is accepted: devices on a local network,
+// such as printers, use self-signed ones.
+fn ExchangeOverSocket(
+    host String,
+    port u16,
+    tls bool,
+    trustAny bool,
+    request bytes.Bytes,
+    limit u64,
+    timeoutSeconds u32
+) Result<own bytes.Bytes, String> {
+    const stream = openStream(host, port, tls, trustAny, timeoutSeconds) else
+    error {
+        return .Err(error)
+    }
+    writeRequest(stream, request) else error {
+        closeStream(stream)
+        return .Err(error)
+    }
+    const reply = readReply(stream, limit) else error {
+        closeStream(stream)
+        return .Err(error)
+    }
+    closeStream(stream)
+    .Ok(reply)
+}
+
+fn closeStream(stream *void) void {
+    // SAFETY: the stream is owned here, closed and released once.
+    unsafe {
+        discard nativeIoStreamClose(stream, null<*void>(), null<**void>())
+        gobject.Unref(stream)
+    }
+}
