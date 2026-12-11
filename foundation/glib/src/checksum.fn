@@ -14,3 +14,14 @@ fn Md5Hex(value String) String {
         return TextFromFull(nativeChecksumForString(0, native.Pointer(), -1))
     }
 }
+
+// Returns the lowercase hexadecimal digest of a text.
+fn ComputeChecksumForString(kind ChecksumType, value String) String {
+    const native = NewCText(value)
+    // SAFETY: the text outlives the call; TextFromFull frees the digest.
+    unsafe {
+        return TextFromFull(
+            nativeChecksumForString(checksumCode(kind), native.Pointer(), -1)
+        )
+    }
+}

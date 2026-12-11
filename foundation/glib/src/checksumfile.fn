@@ -1,0 +1,54 @@
+package sit.glib
+
+extern c fn nativeChecksumNew(kind i32) *void as g_checksum_new
+
+extern c fn nativeChecksumUpdate(
+    checksum *void,
+    data *const u8,
+    length isize
+) void as g_checksum_update
+
+extern c fn nativeChecksumGetString(
+    checksum *void
+) *const u8 as g_checksum_get_string
+
+extern c fn nativeChecksumFree(checksum *void) void as g_checksum_free
+
+extern c fn nativeOpenFile(path *const u8, flags i32, mode i32) i32 as g_open
+
+extern c fn nativeReadFile(descriptor i32, buffer *u8, size usize) isize as read
+
+extern c fn nativeCloseFile(descriptor i32, error *void) i32 as g_close
+
+fn checksumChunk() usize {
+    65536
+}
+
+// Returns the lowercase hexadecimal digest of a file, read a piece at a
+// time so large files need little memory, or why it cannot be read.
+fn ChecksumFile(kind ChecksumType, path String) Result<String, String> {
+    const name = NewCText(path)
+    // SAFETY: the descriptor, buffer and checksum are released once.
+    unsafe {
+        const descriptor = nativeOpenFile(name.Pointer(), 524288, 0)
+        if descriptor < 0 return .Err("cannot open " + path)
+        const checksum = nativeChecksumNew(checksumCode(kind))
+        const buffer = nativeMalloc0(checksumChunk())
+        while true {
+            const count = nativeReadFile(descriptor, buffer, checksumChunk())
+            if count < 0 {
+                nativeFree(pointerCast<*void>(buffer))
+                nativeChecksumFree(checksum)
+                discard nativeCloseFile(descriptor, null<*void>())
+                return .Err("cannot read " + path)
+            }
+            if count == 0 break
+            nativeChecksumUpdate(checksum, buffer, count)
+        }
+        nativeFree(pointerCast<*void>(buffer))
+        discard nativeCloseFile(descriptor, null<*void>())
+        const digest = TextFromPointer(nativeChecksumGetString(checksum))
+        nativeChecksumFree(checksum)
+        return .Ok(digest)
+    }
+}
