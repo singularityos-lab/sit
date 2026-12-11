@@ -1,0 +1,65 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeFileQueryInfo(
+    file *void,
+    attributes *const u8,
+    flags u32,
+    cancellable *void,
+    error **void
+) *void as g_file_query_info
+
+extern c fn nativeFileInfoUint64(
+    info *void,
+    name *const u8
+) u64 as g_file_info_get_attribute_uint64
+
+extern c fn nativeFileInfoUint32(
+    info *void,
+    name *const u8
+) u32 as g_file_info_get_attribute_uint32
+
+extern c fn nativeFileInfoSize(info *void) i64 as g_file_info_get_size
+
+extern c fn nativeFileStampUnref(object *void) void as g_object_unref
+
+// When a file was last changed and how large it is.
+struct FileStamp {
+    // Seconds since the Unix epoch.
+    Seconds u64
+    // Microseconds past Seconds.
+    Micros u32
+    // Size in bytes.
+    Size i64
+}
+
+// Reads the change time and size of a file, following links.
+fn ReadFileStamp(file IsFile) Result<FileStamp, glib.Error> {
+    const attributes = glib.NewCText(
+        "time::modified,time::modified-usec,standard::size"
+    )
+    const seconds = glib.NewCText("time::modified")
+    const micros = glib.NewCText("time::modified-usec")
+    // SAFETY: the inputs stay live and the file info is released once.
+    unsafe {
+        var error = null<*void>()
+        const info = nativeFileQueryInfo(
+            file.Pointer(),
+            attributes.Pointer(),
+            0,
+            null<*void>(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        const stamp = FileStamp {
+            Seconds = nativeFileInfoUint64(info, seconds.Pointer())
+            Micros = nativeFileInfoUint32(info, micros.Pointer())
+            Size = nativeFileInfoSize(info)
+        }
+        nativeFileStampUnref(info)
+        return .Ok(stamp)
+    }
+}

@@ -1,0 +1,15 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeFileNewForUri(uri *const u8) *void as g_file_new_for_uri
+
+// Returns the file at a URI, such as file:///home/user/a.png.
+fn FileNewForUri(uri String) File {
+    const text = glib.NewCText(uri)
+    // SAFETY: GIO copies the URI and returns a new reference.
+    unsafe {
+        const raw = nativeFileNewForUri(text.Pointer())
+        return FileFrom(raw, true)
+    }
+}

@@ -80,3 +80,25 @@ fn SettingsApply(settings IsSettings) void {
         nativeSettingsApply(settings.Pointer())
     }
 }
+
+extern c fn nativeSettingsGetUserValue(
+    settings *void,
+    key *const u8
+) *void as g_settings_get_user_value
+
+extern c fn nativeVariantUnref(value *void) void as g_variant_unref
+
+// Tells whether the user has set a key, rather than it holding its
+// default.
+fn SettingsHasUserValue(settings IsSettings, key String) bool {
+    const name = glib.NewCText(key)
+    // SAFETY: settings stays live and the owned result is released here.
+    unsafe {
+        const value = nativeSettingsGetUserValue(
+            settings.Pointer(), name.Pointer()
+        )
+        if isNull(value) return false
+        nativeVariantUnref(value)
+    }
+    true
+}
