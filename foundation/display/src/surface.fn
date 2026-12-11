@@ -1,0 +1,90 @@
+package sit.display
+
+import sit.cairo
+import sit.glib
+import std.bytes
+
+// Copies the pixels of a texture into a new cairo image surface, to scale
+// or paint it with cairo.
+fn TextureToSurface(
+    texture IsTexture
+) Result<own cairo.Surface, bytes.Error> {
+    const pixels = TextureDownloadBytes(
+        texture,
+        .B8G8R8A8Premultiplied
+    ) else error {
+        return .Err(error)
+    }
+    const length = pixels.Data.Len() else error {
+        return .Err(error)
+    }
+    if pixels.Stride == 0 || length % pixels.Stride != 0 {
+        return .Err(.OutOfBounds)
+    }
+    const stride = pixels.Stride
+    const width = stride / 4
+    const height = length / stride
+    const surfaceWidth = i32.From(width) else {
+        return .Err(.OutOfBounds)
+    }
+    const surfaceHeight = i32.From(height) else {
+        return .Err(.OutOfBounds)
+    }
+    const surface = cairo.NewImageSurface(surfaceWidth, surfaceHeight)
+    if !surface.IsValid() return .Err(.OutOfBounds)
+    const targetStride = u64.From(surface.Stride()) else {
+        return .Err(.OutOfBounds)
+    }
+    if targetStride == stride {
+        // SAFETY: the surface holds exactly length bytes of pixels.
+        unsafe {
+            pixels.Data.CopyToRaw(surface.Data(), length) else error {
+                return .Err(error)
+            }
+        }
+        surface.MarkDirty()
+        return .Ok(surface)
+    }
+    var row u64 = 0
+    while row < height {
+        const line = pixels.Data.Slice(
+            row * stride,
+            row * stride + width * 4
+        ) else error {
+            return .Err(error)
+        }
+        const offset = usize.From(row * targetStride)
+        // SAFETY: the row lies inside the height rows of the new surface.
+        unsafe {
+            line.CopyToRaw(surface.Data() + offset, width * 4) else error {
+                return .Err(error)
+            }
+        }
+        row += 1
+    }
+    surface.MarkDirty()
+    .Ok(surface)
+}
+
+// Makes a texture holding a copy of the pixels of a cairo image surface.
+fn NewTextureFromSurface(
+    surface cairo.Surface
+) Result<Texture, bytes.Error> {
+    surface.Flush()
+    const pixels = surface.Pixels() else error {
+        return .Err(error)
+    }
+    const data = glib.NewNativeBytes(pixels) else error {
+        return .Err(error)
+    }
+    const stride = u64.From(surface.Stride()) else {
+        return .Err(.OutOfBounds)
+    }
+    .Ok(NewMemoryTexture(
+            surface.Width(),
+            surface.Height(),
+            .B8G8R8A8Premultiplied,
+            data,
+            stride
+        ))
+}

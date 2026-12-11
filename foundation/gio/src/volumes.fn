@@ -168,7 +168,7 @@ struct VolumeMonitor {
 
     // Returns the first mount accept takes, with its own reference, or
     // nothing.
-    fn FindMount($self, $accept fn(Mount) bool) Option<Mount> {
+    fn FindMount(self, $accept fn(Mount) bool) Option<Mount> {
         // SAFETY: the list and its mounts are owned and released here.
         unsafe {
             const list = nativeVolumeMonitorMounts(self.handle)
