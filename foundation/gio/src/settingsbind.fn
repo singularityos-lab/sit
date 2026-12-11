@@ -59,3 +59,24 @@ fn BindSetting(
         )
     }
 }
+
+extern c fn nativeSettingsDelay(settings *void) void as g_settings_delay
+
+extern c fn nativeSettingsApply(settings *void) void as g_settings_apply
+
+// Holds back writes to the settings until SettingsApply, so several keys
+// change together.
+fn SettingsDelay(settings IsSettings) void {
+    // SAFETY: the settings object is live.
+    unsafe {
+        nativeSettingsDelay(settings.Pointer())
+    }
+}
+
+// Writes every change held back since SettingsDelay at once.
+fn SettingsApply(settings IsSettings) void {
+    // SAFETY: the settings object is live.
+    unsafe {
+        nativeSettingsApply(settings.Pointer())
+    }
+}
