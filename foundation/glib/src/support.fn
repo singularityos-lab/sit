@@ -201,6 +201,18 @@ struct QueueRef {
             nativeWakeup(null<*void>())
         }
     }
+
+    // Takes the next message, if one is waiting.
+    fn Pop(self) Option<Message> {
+        // SAFETY: the queue outlives every reference to it.
+        unsafe {
+            const item = nativeQueuePop(self.pointer)
+            if isNull(item) return .None
+            const message = *pointerCast<*Message>(item)
+            nativeFree(item)
+            return .Some(message)
+        }
+    }
 }
 
 // Owns a queue of messages.
