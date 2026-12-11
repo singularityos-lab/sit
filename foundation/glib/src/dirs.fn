@@ -1,0 +1,24 @@
+package sit.glib
+
+import std.collections
+
+extern c fn nativeGetSystemConfigDirs() **const u8 as g_get_system_config_dirs
+
+extern c fn nativeGetSystemDataDirs() **const u8 as g_get_system_data_dirs
+
+// Returns the system-wide configuration directories, in the order to search
+// them.
+fn GetSystemConfigDirs() own collections.List<String> {
+    // SAFETY: GLib owns the vector and keeps it for the life of the program.
+    unsafe {
+        return TextListFromPointer(nativeGetSystemConfigDirs())
+    }
+}
+
+// Returns the system-wide data directories, in the order to search them.
+fn GetSystemDataDirs() own collections.List<String> {
+    // SAFETY: GLib owns the vector and keeps it for the life of the program.
+    unsafe {
+        return TextListFromPointer(nativeGetSystemDataDirs())
+    }
+}
