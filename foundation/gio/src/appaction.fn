@@ -1,0 +1,56 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeDesktopAppInfoListActions(info *void) **u8
+as g_desktop_app_info_list_actions
+
+extern c fn nativeDesktopAppInfoLaunchAction(
+    info *void,
+    actionName *const u8,
+    context *void
+) void as g_desktop_app_info_launch_action
+
+// Tells whether the desktop file of an application declares an action,
+// such as the updates action of a store.
+//
+// The application must come from DesktopAppInfoNew or
+// DesktopAppInfoNewFromFilename.
+fn DesktopAppInfoHasAction(info IsAppInfo, actionName String) bool {
+    // SAFETY: the vector belongs to the application and is only read.
+    unsafe {
+        const values = nativeDesktopAppInfoListActions(info.Pointer())
+        if isNull(pointerCast<*void>(values)) return false
+        var index usize = 0
+        while true {
+            const slot = pointerFromAddress<**u8>(
+                pointerAddress(pointerCast<*void>(values)) + index * 8
+            )
+            if isNull(*slot) return false
+            if glib.TextFromPointer(*slot) == actionName return true
+            index += 1
+        }
+    }
+    false
+}
+
+// Starts an action the desktop file of an application declares, in a
+// launch context.
+//
+// The application must come from DesktopAppInfoNew or
+// DesktopAppInfoNewFromFilename.
+fn DesktopAppInfoLaunchAction(
+    info IsAppInfo,
+    actionName String,
+    context IsAppLaunchContext
+) void {
+    const name = glib.NewCText(actionName)
+    // SAFETY: the objects are alive and the text outlives the call.
+    unsafe {
+        nativeDesktopAppInfoLaunchAction(
+            info.Pointer(),
+            name.Pointer(),
+            context.Pointer()
+        )
+    }
+}
