@@ -51,25 +51,72 @@ fn CallWithFileSync(
     file String,
     limit i32
 ) Result<*void, String> {
-    const filePath = glib.NewCText(file)
+    CallWithFilesSync(
+        connection,
+        name,
+        path,
+        iface,
+        method,
+        parameters,
+        [file + ""],
+        0,
+        limit
+    )
+}
+
+fn appendFiles(list *void, files [String]) Result<void, String> {
+    var index usize = 0
+    while index < len(files) {
+        const filePath = glib.NewCText(files[index])
+        const shown = text.Copy(files[index])
+        index += 1
+        // SAFETY: the text outlives the call; fd and error are released once.
+        unsafe {
+            const fd = nativeOpen(filePath.Pointer(), 524288, 0)
+            if fd < 0 return .Err("cannot open " + shown)
+            const error = pointerCast<**void>(glib.ZeroedMemory(8))
+            const added = nativeFdListAppend(list, fd, error)
+            discard nativeClose(fd, null<*void>())
+            if added < 0 {
+                const failure = glib.ErrorFrom(*error)
+                glib.FreeMemory(pointerCast<*void>(error))
+                return .Err(text.Copy(failure.Message))
+            }
+            glib.FreeMemory(pointerCast<*void>(error))
+        }
+    }
+    .Ok
+}
+
+// Calls a D-Bus method and sends files, opened read only, as handles 0,
+// 1 and on, in order; flags are GDBusCallFlags.
+//
+// SAFETY: the connection must be a live GDBusConnection and parameters a
+// GVariant tuple whose handles refer to those indexes; a floating value is
+// consumed. The reply is owned by the caller.
+fn CallWithFilesSync(
+    connection *void,
+    name String,
+    path String,
+    iface String,
+    method String,
+    parameters *void,
+    files [String],
+    flags i32,
+    limit i32
+) Result<*void, String> {
     const busName = glib.NewCText(name)
     const objectPath = glib.NewCText(path)
     const interfaceName = glib.NewCText(iface)
     const methodName = glib.NewCText(method)
-    // SAFETY: texts outlive the call; fd and error are released once.
+    // SAFETY: the list is released once; the reply is owned by the caller.
     unsafe {
-        const fd = nativeOpen(filePath.Pointer(), 0, 0)
-        if fd < 0 return .Err("cannot open " + file)
         const list = nativeFdListNew()
-        const error = pointerCast<**void>(glib.ZeroedMemory(8))
-        const index = nativeFdListAppend(list, fd, error)
-        discard nativeClose(fd, null<*void>())
-        if index < 0 {
-            const failure = glib.ErrorFrom(*error)
-            glib.FreeMemory(pointerCast<*void>(error))
+        appendFiles(list, files) else failure {
             gobject.Unref(list)
-            return .Err(text.Copy(failure.Message))
+            return .Err(failure)
         }
+        const error = pointerCast<**void>(glib.ZeroedMemory(8))
         const reply = nativeCallWithFds(
             connection,
             busName.Pointer(),
@@ -78,7 +125,7 @@ fn CallWithFileSync(
             methodName.Pointer(),
             parameters,
             null<*void>(),
-            0,
+            flags,
             limit,
             list,
             null<*void>(),
