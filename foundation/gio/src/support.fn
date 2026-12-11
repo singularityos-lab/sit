@@ -3,6 +3,8 @@ package sit.gio
 import sit.glib
 import sit.gobject
 
+extern c fn nativeApplicationDefault() *void as g_application_get_default
+
 extern c fn nativeSchemaSource() *void as g_settings_schema_source_get_default
 
 extern c fn nativeSchemaLookup(
@@ -133,5 +135,13 @@ fn SetSettingsValue(settings Settings, key String, value *void) bool {
             name.Pointer(),
             value
         ) != 0
+    }
+}
+
+// Returns the application of the process, if one is registered.
+fn ApplicationGetDefault() Option<Application> {
+    // SAFETY: GIO returns a borrowed pointer or null.
+    unsafe {
+        return ApplicationFromOptional(nativeApplicationDefault(), false)
     }
 }
