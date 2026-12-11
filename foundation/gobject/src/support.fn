@@ -231,6 +231,11 @@ extern c fn nativeValueSetBoolean(
     flag i32
 ) void as g_value_set_boolean
 
+extern c fn nativeValueSetEnum(
+    target *Value,
+    number i32
+) void as g_value_set_enum
+
 extern c fn nativeValueSetObject(
     target *Value,
     instance *void
@@ -363,6 +368,26 @@ fn SetIntProperty(instance *void, name String, number i32) void {
     unsafe {
         discard nativeValueInit(addressOf(holder), intType())
         nativeValueSetInt(addressOf(holder), number)
+        nativeSetProperty(instance, key.Pointer(), addressOf(holder))
+        nativeValueUnset(addressOf(holder))
+    }
+}
+
+// Sets an enum property of an instance; kind is the GType of the enum.
+//
+// SAFETY: the pointer must be a live instance with that enum property.
+fn SetEnumProperty(
+    instance *void,
+    name String,
+    kind usize,
+    number i32
+) void {
+    const key = glib.NewCText(name)
+    var holder = emptyValue()
+    // SAFETY: the value is initialised, used and unset on this frame.
+    unsafe {
+        discard nativeValueInit(addressOf(holder), kind)
+        nativeValueSetEnum(addressOf(holder), number)
         nativeSetProperty(instance, key.Pointer(), addressOf(holder))
         nativeValueUnset(addressOf(holder))
     }
