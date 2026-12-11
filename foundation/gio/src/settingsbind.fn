@@ -1,0 +1,61 @@
+package sit.gio
+
+import sit.glib
+
+extern c fn nativeSettingsBind(
+    settings *void,
+    key *const u8,
+    object *void,
+    property *const u8,
+    flags u32
+) void as g_settings_bind
+
+// How a setting and a property follow each other.
+enum SettingsBindFlags {
+    // Both ways: the property follows the setting and the setting follows
+    // the property.
+    Default
+    // The property follows the setting only.
+    Get
+    // The setting follows the property only.
+    Set
+    // Read once, then never again.
+    GetNoChanges
+    // Both ways, with a boolean property inverted.
+    InvertBoolean
+}
+
+fn settingsBindCode(flags SettingsBindFlags) u32 {
+    match flags {
+        Default: 0
+        Get: 1
+        Set: 2
+        GetNoChanges: 8
+        InvertBoolean: 16
+    }
+}
+
+// Binds a setting to a property of an object, for as long as the object
+// lives.
+//
+// SAFETY: object must be a live GObject instance.
+fn BindSetting(
+    settings IsSettings,
+    key String,
+    object *void,
+    property String,
+    flags SettingsBindFlags
+) void {
+    const nativeKey = glib.NewCText(key)
+    const nativeProperty = glib.NewCText(property)
+    // SAFETY: the settings and object are live; GIO copies both names.
+    unsafe {
+        nativeSettingsBind(
+            settings.Pointer(),
+            nativeKey.Pointer(),
+            object,
+            nativeProperty.Pointer(),
+            settingsBindCode(flags)
+        )
+    }
+}

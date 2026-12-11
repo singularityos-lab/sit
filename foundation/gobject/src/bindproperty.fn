@@ -1,0 +1,63 @@
+package sit.gobject
+
+import sit.glib
+
+extern c fn nativeBindProperty(
+    source *void,
+    sourceProperty *const u8,
+    target *void,
+    targetProperty *const u8,
+    flags u32
+) *void as g_object_bind_property
+
+// How a property binding behaves.
+enum BindingFlags {
+    // The target follows the source from the next change on.
+    Default
+    // Both properties follow each other.
+    Bidirectional
+    // The target takes the source value at once, then follows it.
+    SyncCreate
+    // Both ways, with the target taking the source value at once.
+    BidirectionalSyncCreate
+    // Boolean properties are inverted.
+    InvertBoolean
+    // The target takes the inverted source value at once, then follows.
+    SyncCreateInvertBoolean
+}
+
+fn bindingCode(flags BindingFlags) u32 {
+    match flags {
+        Default: 0
+        Bidirectional: 1
+        SyncCreate: 2
+        BidirectionalSyncCreate: 3
+        InvertBoolean: 4
+        SyncCreateInvertBoolean: 6
+    }
+}
+
+// Makes a property of the target follow a property of the source, for as
+// long as both objects live.
+//
+// SAFETY: source and target must be live GObject instances.
+fn BindProperty(
+    source *void,
+    sourceProperty String,
+    target *void,
+    targetProperty String,
+    flags BindingFlags
+) void {
+    const nativeSource = glib.NewCText(sourceProperty)
+    const nativeTarget = glib.NewCText(targetProperty)
+    // SAFETY: both objects are live; the binding ends with either of them.
+    unsafe {
+        discard nativeBindProperty(
+            source,
+            nativeSource.Pointer(),
+            target,
+            nativeTarget.Pointer(),
+            bindingCode(flags)
+        )
+    }
+}
