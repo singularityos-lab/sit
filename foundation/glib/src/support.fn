@@ -167,6 +167,8 @@ extern c fn nativeQueuePush(
 
 extern c fn nativeQueuePop(queue *void) *void as g_async_queue_try_pop
 
+extern c fn nativeQueueLength(queue *void) i32 as g_async_queue_length
+
 extern c fn nativeQueueUnref(queue *void) void as g_async_queue_unref
 
 extern c fn nativeObjectUnref(instance *void) void as g_object_unref
@@ -199,6 +201,14 @@ struct QueueRef {
             *storage = Message { Code = code Item = item }
             nativeQueuePush(self.pointer, pointerCast<*void>(storage))
             nativeWakeup(null<*void>())
+        }
+    }
+
+    // Tells whether a message is waiting.
+    fn Waiting(self) bool {
+        // SAFETY: the queue outlives every reference to it.
+        unsafe {
+            return nativeQueueLength(self.pointer) > 0
         }
     }
 
