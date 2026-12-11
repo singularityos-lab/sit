@@ -244,3 +244,28 @@ fn DateTimeFromFull(raw *void) Option<DateTime> {
     if isNull(raw) return .None
     .Some(DateTime { pointer = raw })
 }
+
+extern c fn nativeDateFromIso8601(
+    value *const u8,
+    zone *void
+) *void as g_date_time_new_from_iso8601
+
+extern c fn nativeTimeZoneUtc() *void as g_time_zone_new_utc
+
+extern c fn nativeTimeZoneRelease(zone *void) void as g_time_zone_unref
+
+// Reads an ISO 8601 date and time as seconds since 1970; a time without
+// an offset is taken as UTC. None when the text is not ISO 8601.
+fn UnixFromIso8601(value String) Option<i64> {
+    const native = NewCText(value)
+    // SAFETY: the text outlives the call; both natives are released here.
+    unsafe {
+        const zone = nativeTimeZoneUtc()
+        const moment = nativeDateFromIso8601(native.Pointer(), zone)
+        nativeTimeZoneRelease(zone)
+        if isNull(moment) return .None
+        const seconds = nativeDateToUnix(moment)
+        nativeDateUnref(moment)
+        return .Some(seconds)
+    }
+}
