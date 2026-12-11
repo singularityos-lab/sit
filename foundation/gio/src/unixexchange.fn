@@ -1,0 +1,64 @@
+package sit.gio
+
+import sit.glib as glib
+import sit.gobject as gobject
+import std.bytes
+
+extern c fn nativeUnixSocketAddressNew(
+    path *const u8
+) *void as g_unix_socket_address_new
+
+extern c fn nativeSocketClientConnect(
+    client *void,
+    connectable *void,
+    cancellable *void,
+    error **void
+) *void as g_socket_client_connect
+
+fn openUnixStream(path String, timeoutSeconds u32) Result<*void, String> {
+    const name = glib.NewCText(path)
+    // SAFETY: each native object is released once; the caller owns the rest.
+    unsafe {
+        const client = nativeSocketClientNew()
+        nativeSocketClientSetTimeout(client, timeoutSeconds)
+        const address = nativeUnixSocketAddressNew(name.Pointer())
+        var error = null<*void>()
+        const stream = nativeSocketClientConnect(
+            client,
+            address,
+            null<*void>(),
+            addressOf(error)
+        )
+        gobject.Unref(address)
+        gobject.Unref(client)
+        if isNull(stream) {
+            return .Err(socketFailure(error, "Could not connect"))
+        }
+        return .Ok(stream)
+    }
+}
+
+// Connects to a local socket at path, sends a request and returns what
+// the peer sends back until it closes the connection, at most limit
+// bytes. Every step waits at most timeoutSeconds. It blocks, so call it
+// from a worker thread.
+fn ExchangeOverUnixSocket(
+    path String,
+    request bytes.Bytes,
+    limit u64,
+    timeoutSeconds u32
+) Result<own bytes.Bytes, String> {
+    const stream = openUnixStream(path, timeoutSeconds) else error {
+        return .Err(error)
+    }
+    writeRequest(stream, request) else error {
+        closeStream(stream)
+        return .Err(error)
+    }
+    const reply = readReply(stream, limit) else error {
+        closeStream(stream)
+        return .Err(error)
+    }
+    closeStream(stream)
+    .Ok(reply)
+}
