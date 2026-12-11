@@ -1,0 +1,64 @@
+package sit
+
+import sit.glib
+
+extern c fn nativeWidgetActivateActionVariant(
+    widget *void,
+    name *const u8,
+    parameter *void
+) i32 as sit_widget_activate_action_variant
+
+// Runs an action reachable from a widget, such as "clipboard.copy", with
+// no parameter; tells whether an action with that name was found.
+fn WidgetActivateAction(widget IsWidget, name String) bool {
+    const named = glib.NewCText(name)
+    // SAFETY: the widget is live and the name outlives the call.
+    unsafe {
+        return nativeWidgetActivateActionVariant(
+            widget.Pointer(),
+            named.Pointer(),
+            null<*void>()
+        ) != 0
+    }
+}
+
+extern c fn nativeCallbackActionNew(
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) *void as sit_callback_action_new
+
+// Creates a shortcut action that runs a handler; the handler tells
+// whether it handled the shortcut.
+fn NewCallbackAction($run fn() bool) ShortcutAction {
+    const callback = cCallback<extern c fn(*void, *void, *void) i32>(
+        fn(widget *void, args *void) i32 capture($run) {
+            discard widget
+            discard args
+            if run() return 1
+            0
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: the action owns the callback data and frees it with destroy.
+    unsafe {
+        const raw = nativeCallbackActionNew(
+            native.Function,
+            native.Data,
+            native.Destroy
+        )
+        return ShortcutActionFrom(raw, true)
+    }
+}
+
+extern c fn nativeDialogErrorQuark() u32 as sit_dialog_error_quark
+
+// Tells whether an error only says the user dismissed a dialog.
+fn DialogDismissed(failure glib.Error) bool {
+    // SAFETY: the quark lookup has no inputs and never fails.
+    unsafe {
+        if failure.Domain != nativeDialogErrorQuark() return false
+    }
+    failure.Code == DialogErrorValue(.Dismissed)
+}
