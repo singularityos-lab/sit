@@ -1,0 +1,207 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+
+extern c fn nativeVolumeMonitorGet() *void as g_volume_monitor_get
+
+extern c fn nativeVolumeMonitorMounts(monitor *void) *void
+as g_volume_monitor_get_mounts
+
+extern c fn nativeListNext(list *void) *void as g_list_next
+
+extern c fn nativeListFree(list *void) void as g_list_free
+
+extern c fn nativeMountGetVolume(mount *void) *void as g_mount_get_volume
+
+extern c fn nativeVolumeGetIdentifier(volume *void, kind *const u8) *u8
+as g_volume_get_identifier
+
+extern c fn nativeMountCanEject(mount *void) i32 as g_mount_can_eject
+
+extern c fn nativeMountGetRoot(mount *void) *void as g_mount_get_root
+
+extern c fn nativeFileGetUri(file *void) *u8 as g_file_get_uri
+
+extern c fn nativeMountEject(
+    mount *void,
+    flags u32,
+    operation *void,
+    cancellable *void,
+    callback extern c fn(*void, *void, *void) void,
+    data *void
+) void as g_mount_eject_with_operation
+
+extern c fn nativeMountEjectFinish(
+    mount *void,
+    result *void,
+    error **void
+) i32 as g_mount_eject_with_operation_finish
+
+extern c fn nativeLaunchDefaultForUri(
+    uri *const u8,
+    context *void,
+    error **void
+) i32 as g_app_info_launch_default_for_uri
+
+// Holds a mounted file system.
+struct Mount {
+    handle *void
+
+    // Returns the native GMount.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Drops the reference FindMount gave this mount.
+    fn Release(self) void {
+        gobject.Unref(self.handle)
+    }
+
+    // Returns the Unix device of the volume behind the mount, such as
+    // /dev/sdb1, or an empty text when it has none.
+    fn UnixDevice(self) String {
+        // SAFETY: the volume and the text are owned here and released.
+        unsafe {
+            const volume = nativeMountGetVolume(self.handle)
+            if isNull(volume) return ""
+            const kind = glib.NewCText("unix-device")
+            const raw = nativeVolumeGetIdentifier(volume, kind.Pointer())
+            gobject.Unref(volume)
+            if isNull(pointerCast<*void>(raw)) return ""
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Tells whether the mount can be ejected.
+    fn CanEject(self) bool {
+        // SAFETY: the mount is alive.
+        unsafe {
+            return nativeMountCanEject(self.handle) != 0
+        }
+    }
+
+    // Returns the URI of the root folder of the mount.
+    fn RootUri(self) String {
+        // SAFETY: the file and the text are owned here and released.
+        unsafe {
+            const root = nativeMountGetRoot(self.handle)
+            if isNull(root) return ""
+            const raw = nativeFileGetUri(root)
+            gobject.Unref(root)
+            if isNull(pointerCast<*void>(raw)) return ""
+            return glib.TextFromFull(raw)
+        }
+    }
+
+    // Ejects the mount without asking anything, and hands done an empty
+    // text, or what went wrong.
+    fn Eject(self, $done fn(String) void) void {
+        const mount = self.handle
+        const callback = cCallback<extern c fn(*void, *void, *void) void>(
+            fn(source *void, result *void) void capture(mount, $done) {
+                discard source
+                // SAFETY: the result is finished once; the error is owned.
+                unsafe {
+                    var error = null<*void>()
+                    discard nativeMountEjectFinish(
+                        mount,
+                        result,
+                        addressOf(error)
+                    )
+                    gobject.Unref(mount)
+                    if isNull(error) {
+                        done("")
+                        return
+                    }
+                    const failure = glib.ErrorFrom(error)
+                    done(failure.Message + "")
+                }
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNativeOnce()
+        // SAFETY: an extra reference keeps the mount alive until done.
+        unsafe {
+            discard gobject.Ref(mount)
+            nativeMountEject(
+                mount,
+                0,
+                null<*void>(),
+                null<*void>(),
+                native.Function,
+                native.Data
+            )
+        }
+    }
+}
+
+// Holds the process-wide volume monitor.
+struct VolumeMonitor {
+    handle *void
+
+    // Returns the native GVolumeMonitor.
+    //
+    // SAFETY: the pointer is valid while this wrapper is alive.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Returns the first mount accept takes, with its own reference, or
+    // nothing.
+    fn FindMount($self, $accept fn(Mount) bool) Option<Mount> {
+        // SAFETY: the list and its mounts are owned and released here.
+        unsafe {
+            const list = nativeVolumeMonitorMounts(self.handle)
+            var found Option<Mount> = .None
+            var node = list
+            while !isNull(node) {
+                const mount = *pointerCast<**void>(node)
+                const chosen = match found {
+                    Some(_): false
+                    None: accept(Mount { handle = mount })
+                }
+                if chosen {
+                    found = .Some(Mount { handle = gobject.Ref(mount) })
+                }
+                gobject.Unref(mount)
+                node = nativeListNext(node)
+            }
+            nativeListFree(list)
+            return found
+        }
+    }
+}
+
+// Returns the volume monitor of the process.
+fn VolumeMonitorGet() VolumeMonitor {
+    // SAFETY: g_volume_monitor_get returns a full reference.
+    unsafe {
+        return VolumeMonitor {
+            handle = gobject.Own(nativeVolumeMonitorGet(), true)
+        }
+    }
+}
+
+// Opens a URI with the default application for it.
+fn LaunchDefaultForUri(
+    uri String,
+    context IsAppLaunchContext
+) Result<bool, glib.Error> {
+    const target = glib.NewCText(uri)
+    // SAFETY: the text outlives the call and the error is taken once.
+    unsafe {
+        var error = null<*void>()
+        const launched = nativeLaunchDefaultForUri(
+            target.Pointer(),
+            context.Pointer(),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        return .Ok(launched != 0)
+    }
+}
