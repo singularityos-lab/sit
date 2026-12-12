@@ -1,0 +1,44 @@
+package sit.glib
+
+// A bounded, zero-terminated buffer for a native text reader.
+struct TextInput {
+    storage *u8
+    capacity usize
+
+    // Borrows the buffer for one synchronous read.
+    //
+    // SAFETY: write no more than the original capacity before Decode.
+    fn Pointer(self) *u8 {
+        self.storage
+    }
+
+    // Rejects embedded NUL bytes and replaces incomplete UTF-8 sequences.
+    fn Decode(self, length usize) Option<String> {
+        if length > self.capacity return .None
+        // SAFETY: the allocation includes one extra byte for the terminator.
+        unsafe {
+            const base = pointerAddress(pointerCast<*void>(self.storage))
+            var index usize = 0
+            while index < length {
+                if *pointerFromAddress<*u8>(base + index) == 0 return .None
+                index += 1
+            }
+            *pointerFromAddress<*u8>(base + length) = 0
+            return .Some(TextFromFull(nativeGUtf8MakeValid(
+                pointerCast<*const u8>(self.storage), -1)))
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the buffer belongs to this input.
+        unsafe { nativeFree(self.storage) }
+    }
+}
+
+// Reserves room for the prefix, one lookahead byte and a terminator.
+fn NewTextInput(limit i32) Option<TextInput> {
+    const size = usize.From(limit) else { return .None }
+    // SAFETY: a nonnegative i32 plus two fits in usize.
+    unsafe { return .Some(TextInput { storage = nativeMalloc0(size + 2)
+            capacity = size + 1 }) }
+}

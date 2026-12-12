@@ -1,0 +1,98 @@
+package sit.poppler
+
+import sit.cairo
+import sit.gio
+import sit.glib
+import sit.gobject
+
+extern c fn nativeDocumentOpen(
+    file *void,
+    password *const u8,
+    cancel *void,
+    error **void
+) *void as poppler_document_new_from_gfile
+extern c fn nativeDocumentPages(
+    document *void
+) i32 as poppler_document_get_n_pages
+extern c fn nativeDocumentPage(
+    document *void,
+    index i32
+) *void as poppler_document_get_page
+extern c fn nativePageSize(
+    page *void,
+    width *f64,
+    height *f64
+) void as poppler_page_get_size
+extern c fn nativePageRender(
+    page *void,
+    context *void
+) void as poppler_page_render
+
+// A PDF page with its dimensions in points.
+struct Page {
+    object gobject.Object
+    // Page width in points.
+    Width f64
+    // Page height in points.
+    Height f64
+
+    // Renders using the current transformation of the drawing context.
+    fn Render(self, context cairo.Context) void {
+        // SAFETY: Poppler borrows the context and page only for this call.
+        unsafe { nativePageRender(self.object.Pointer(), context.Pointer()) }
+    }
+}
+
+// A PDF opened through GIO.
+struct Document {
+    object gobject.Object
+
+    // Returns a borrowed native document.
+    //
+    // SAFETY: the pointer is valid while this document is alive.
+    fn Pointer(self) *void { self.object.Pointer() }
+
+    // Returns the number of pages in this document.
+    fn PageCount(self) i32 {
+        // SAFETY: the document remains alive throughout the query.
+        unsafe { return nativeDocumentPages(self.object.Pointer()) }
+    }
+
+    // Looks up a page by its zero-based index.
+    fn PageAt(self, index i32) Option<Page> {
+        if index < 0 || index >= self.PageCount() return .None
+        // SAFETY: Poppler transfers the page and fills local size outputs.
+        unsafe {
+            const handle = nativeDocumentPage(self.object.Pointer(), index)
+            if isNull(handle) return .None
+            var width = 0.0
+            var height = 0.0
+            nativePageSize(handle, addressOf(width), addressOf(height))
+            return .Some(Page { object = gobject.ObjectFrom(handle, true)
+                Width = width
+                Height = height })
+        }
+    }
+}
+
+// Wraps a PDF document, taking the supplied reference when full is true.
+//
+// SAFETY: pointer must be a live PopplerDocument.
+fn DocumentFrom(pointer *void, full bool) Document {
+    Document { object = gobject.ObjectFrom(pointer, full) }
+}
+
+// Opens a PDF without prompting for a password.
+fn OpenFile(
+    file gio.IsFile,
+    cancel gio.IsCancellable
+) Result<Document, glib.Error> {
+    // SAFETY: both inputs are borrowed, and the result or error transfers once.
+    unsafe {
+        var error = null<*void>()
+        const handle = nativeDocumentOpen(file.Pointer(), null<*const u8>(),
+            cancel.Pointer(), addressOf(error))
+        if !isNull(error) return .Err(glib.ErrorFrom(error))
+        return .Ok(DocumentFrom(handle, true))
+    }
+}

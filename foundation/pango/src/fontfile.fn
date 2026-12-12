@@ -1,0 +1,98 @@
+package sit.pango
+
+import sit.glib
+import sit.gobject
+
+extern c fn newFileFontMap() *void as pango_cairo_font_map_new
+extern c fn addFontFile(
+    map *void,
+    path *const u8,
+    error **void
+) i32 as pango_font_map_add_font_file
+extern c fn listFileFamilies(
+    map *void,
+    families ***void,
+    count *i32
+) void as pango_font_map_list_families
+extern c fn listFileFaces(
+    family *void,
+    faces ***void,
+    count *i32
+) void as pango_font_family_list_faces
+extern c fn describeFileFace(face *void) *void as pango_font_face_describe
+
+fn isolateFileFonts(map gobject.Object) void {
+    const create = glib.ProgramSymbol("FcConfigCreate")
+    const destroy = glib.ProgramSymbol("FcConfigDestroy")
+    const configure = glib.ProgramSymbol("pango_fc_font_map_set_config")
+    if create == 0 || destroy == 0 || configure == 0 return
+    // SAFETY: the Fontconfig backend retains the configuration before release.
+    unsafe {
+        const newConfig = pointerFromAddress<extern c fn() *void>(create)
+        const release = pointerFromAddress<extern c fn(*void) void>(destroy)
+        const setConfig = pointerFromAddress<extern c fn(*void,
+            *void) void>(configure)
+        const config = newConfig()
+        if isNull(config) return
+        setConfig(map.Pointer(), config)
+        release(config)
+    }
+}
+
+fn firstFileFace(map gobject.Object) Option<own FontDescription> {
+    // SAFETY: Pango owns list elements. The arrays and description transfer.
+    unsafe {
+        var families = null<**void>()
+        var count i32 = 0
+        listFileFamilies(map.Pointer(), addressOf(families), addressOf(count))
+        var description = null<*void>()
+        var index i32 = 0
+        while index < count && isNull(description) {
+            const position = usize.From(index) else { break }
+            const base = pointerAddress(pointerCast<*void>(families))
+            const item = pointerFromAddress<**void>(base +
+                position * sizeOf<*void>())
+            var faces = null<**void>()
+            var total i32 = 0
+            listFileFaces(*item, addressOf(faces), addressOf(total))
+            if total > 0 { description = describeFileFace(*faces) }
+            glib.FreeMemory(pointerCast<*void>(faces))
+            index += 1
+        }
+        glib.FreeMemory(pointerCast<*void>(families))
+        if isNull(description) return .None
+        return .Some(own FontDescription { handle = description })
+    }
+}
+
+// A font file and the private font map that supplies its first face.
+struct FontFile {
+    map gobject.Object
+    // Describes the first available face in this file.
+    Face own FontDescription
+
+    // Returns the font map for widget integration.
+    //
+    // SAFETY: the map remains valid while the file is alive.
+    fn MapPointer(self) *void { self.map.Pointer() }
+}
+
+// Loads a local font without installing it into the desktop font map.
+fn OpenFontFile(path String) Option<FontFile> {
+    const name = glib.NewCText(path)
+    // SAFETY: Pango returns an owned map and borrows the path during loading.
+    unsafe {
+        const handle = newFileFontMap()
+        if isNull(handle) return .None
+        const map = gobject.ObjectFrom(handle, true)
+        isolateFileFonts(map)
+        if addFontFile(handle, name.Pointer(), null<**void>()) == 0 return .None
+        const face = match firstFileFace(map) {
+            Some(found): found
+            None: { return .None }
+        }
+        if face.Family() == "" return .None
+        return .Some(FontFile { map = $map
+            Face = $face })
+    }
+}

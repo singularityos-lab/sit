@@ -1,0 +1,15 @@
+package sit.glib
+
+extern c fn nativeKeyFileRemoveGroup(
+    file *void,
+    name *const u8,
+    problem **void
+) i32 as g_key_file_remove_group
+
+// Removes a group and returns false if it was absent.
+fn KeyFileRemoveGroup(file KeyFile, group String) bool {
+    const name = NewCText(group)
+    // SAFETY: the key file and group name stay live for the call.
+    unsafe { return nativeKeyFileRemoveGroup(file.Pointer(), name.Pointer(),
+        null<**void>()) != 0 }
+}

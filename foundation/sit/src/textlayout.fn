@@ -1,0 +1,24 @@
+package sit
+
+import sit.glib
+import sit.gobject
+import sit.pango
+
+extern c fn nativeCreatePangoLayout(
+    widget *void,
+    value *const u8
+) *void as sit_widget_create_pango_layout
+
+// Creates a text layout with the widget's current font and rendering context.
+fn WidgetTextLayout(widget IsWidget, value String) Option<own pango.Layout> {
+    const text = glib.NewCText(value)
+    // SAFETY: the owned layout keeps its borrowed line alive.
+    unsafe {
+        const pointer = nativeCreatePangoLayout(widget.Pointer(),
+            text.Pointer())
+        if isNull(pointer) return .None
+        const layout = pango.BorrowLayout(pointer)
+        gobject.Unref(pointer)
+        return .Some($layout)
+    }
+}

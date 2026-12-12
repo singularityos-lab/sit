@@ -8,7 +8,7 @@ extern c fn nativeVolumeMonitorGet() *void as g_volume_monitor_get
 extern c fn nativeVolumeMonitorMounts(monitor *void) *void
 as g_volume_monitor_get_mounts
 
-extern c fn nativeListNext(list *void) *void as g_list_next
+extern c fn nativeListNth(list *void, index u32) *void as g_list_nth
 
 extern c fn nativeListFree(list *void) void as g_list_free
 
@@ -63,11 +63,16 @@ struct Mount {
     // Returns the Unix device of the volume behind the mount, such as
     // /dev/sdb1, or an empty text when it has none.
     fn UnixDevice(self) String {
+        self.Identifier("unix-device")
+    }
+
+    // Reads a volume identifier such as uuid, or empty when unavailable.
+    fn Identifier(self, name String) String {
         // SAFETY: the volume and the text are owned here and released.
         unsafe {
             const volume = nativeMountGetVolume(self.handle)
             if isNull(volume) return ""
-            const kind = glib.NewCText("unix-device")
+            const kind = glib.NewCText(name)
             const raw = nativeVolumeGetIdentifier(volume, kind.Pointer())
             gobject.Unref(volume)
             if isNull(pointerCast<*void>(raw)) return ""
@@ -149,6 +154,11 @@ struct VolumeMonitor {
         self.handle
     }
 
+    // Releases the monitor reference returned by VolumeMonitorGet.
+    fn Release(self) void {
+        gobject.Unref(self.handle)
+    }
+
     // Calls a handler whenever a file system is mounted; returns the
     // handler id for Disconnect.
     fn ConnectMountAdded(self, $handler fn() void) u64 {
@@ -184,7 +194,7 @@ struct VolumeMonitor {
                     found = .Some(Mount { handle = gobject.Ref(mount) })
                 }
                 gobject.Unref(mount)
-                node = nativeListNext(node)
+                node = nativeListNth(node, 1)
             }
             nativeListFree(list)
             return found

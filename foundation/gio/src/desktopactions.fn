@@ -1,0 +1,47 @@
+package sit.gio
+
+import sit.glib
+import sit.gobject
+
+extern c fn nativeDesktopAppInfoType() usize as g_desktop_app_info_get_type
+extern c fn nativeDesktopAppActionName(info *void, name *const u8) *u8
+as g_desktop_app_info_get_action_name
+
+// Visits the action identifiers in desktop entry order.
+fn DesktopAppActions(info IsAppInfo, visit fn(String) void) void {
+    // SAFETY: the desktop info owns the action vector for the entire visit.
+    unsafe {
+        if !gobject.InstanceIsA(info.Pointer(), nativeDesktopAppInfoType()) {
+            return
+        }
+        const ids = nativeDesktopAppInfoListActions(info.Pointer())
+        if isNull(pointerCast<*void>(ids)) return
+        var index usize = 0
+        while !isNull(*(ids + index)) {
+            visit(glib.TextFromPointer(*(ids + index)))
+            index += 1
+        }
+    }
+}
+
+// Returns the localized title of a desktop entry action.
+fn DesktopAppActionName(info IsAppInfo, actionName String) String {
+    const name = glib.NewCText(actionName)
+    // SAFETY: the identifier stays live and the returned title is owned.
+    unsafe {
+        if !gobject.InstanceIsA(info.Pointer(), nativeDesktopAppInfoType()) {
+            return ""
+        }
+        if !DesktopAppInfoHasAction(info, actionName) return ""
+        return glib.TextFromFull(nativeDesktopAppActionName(info.Pointer(),
+            name.Pointer()))
+    }
+}
+
+// Reports whether desktop entry keys are available on an application.
+fn IsDesktopApp(info IsAppInfo) bool {
+    // SAFETY: the application holds a live GIO reference.
+    unsafe {
+        return gobject.InstanceIsA(info.Pointer(), nativeDesktopAppInfoType())
+    }
+}

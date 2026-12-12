@@ -153,7 +153,11 @@ fn openStream(
     }
 }
 
-fn writeRequest(stream *void, request bytes.Bytes) Result<void, String> {
+fn writeRequest(
+    stream *void,
+    request bytes.Bytes,
+    cancel *void
+) Result<void, String> {
     const length = request.Len() else {
         return .Err("The request is too large")
     }
@@ -172,7 +176,7 @@ fn writeRequest(stream *void, request bytes.Bytes) Result<void, String> {
             buffer,
             size,
             addressOf(written),
-            null<*void>(),
+            cancel,
             addressOf(error)
         )
         nativeContentFree(pointerCast<*void>(buffer))
@@ -181,7 +185,11 @@ fn writeRequest(stream *void, request bytes.Bytes) Result<void, String> {
     }
 }
 
-fn readReply(stream *void, limit u64) Result<own bytes.Bytes, String> {
+fn readReply(
+    stream *void,
+    limit u64,
+    cancel *void
+) Result<own bytes.Bytes, String> {
     const started = bytes.NewBuilder(limit) else {
         return .Err("The reply is too large")
     }
@@ -196,7 +204,7 @@ fn readReply(stream *void, limit u64) Result<own bytes.Bytes, String> {
                 input,
                 buffer,
                 socketReadSize(),
-                null<*void>(),
+                cancel,
                 addressOf(error)
             )
             if count < 0 {
@@ -244,11 +252,11 @@ fn ExchangeOverSocket(
     error {
         return .Err(error)
     }
-    writeRequest(stream, request) else error {
+    writeRequest(stream, request, noCancellation()) else error {
         closeStream(stream)
         return .Err(error)
     }
-    const reply = readReply(stream, limit) else error {
+    const reply = readReply(stream, limit, noCancellation()) else error {
         closeStream(stream)
         return .Err(error)
     }
@@ -261,5 +269,12 @@ fn closeStream(stream *void) void {
     unsafe {
         discard nativeIoStreamClose(stream, null<*void>(), null<**void>())
         gobject.Unref(stream)
+    }
+}
+
+fn noCancellation() *void {
+    // SAFETY: GIO accepts null when the operation cannot be cancelled.
+    unsafe {
+        return null<*void>()
     }
 }

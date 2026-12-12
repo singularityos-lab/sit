@@ -1,0 +1,61 @@
+package sit.glib
+
+extern c fn setLogWriter(
+    writer extern c fn(u32, *const void, usize, *void) i32,
+    context *void,
+    destroy extern c fn(*void) void
+) void as g_log_set_writer_func
+
+extern c fn defaultLogWriter(
+    level u32,
+    fields *const void,
+    count usize,
+    context *void
+) i32 as g_log_writer_default
+
+fn logMessage(raw *const void, count usize, limit isize) String {
+    // SAFETY: GLib supplies count live GLogField values for this callback.
+    unsafe {
+        const fields = pointerCast<*const NativeLogField>(raw)
+        var at usize = 0
+        while at < count {
+            const field = fields + at
+            at += 1
+            if isNull((*field).Key) ||
+                TextFromPointer((*field).Key) != "MESSAGE" {
+                continue
+            }
+            const value = (*field).Value
+            if isNull(value) return ""
+            var size = (*field).Length
+            if size < 0 return TextFromPointer(value)
+            if size == 0 return ""
+            if limit > 0 && size > limit { size = limit }
+            return TextFromFull(nativeGUtf8MakeValid(value, size))
+        }
+    }
+    ""
+}
+
+// Installs one process-wide log observer and keeps the default writer.
+// Both callbacks run on the logging thread. Limit applies to binary fields.
+fn ObserveLogMessages(
+    limit isize,
+    $enabled fn() bool,
+    $receive fn(String) void
+) void {
+    const writer = cCallback<
+        extern c fn(u32, *const void, usize, *void) i32
+    >(fn(level u32, fields *const void, count usize) i32 capture($enabled,
+        $receive, limit) {
+        if enabled() {
+            const message = logMessage(fields, count, limit)
+            if message != "" { receive(message) }
+        }
+        // SAFETY: the original fields are live until this callback returns.
+        unsafe { return defaultLogWriter(level, fields, count, null<*void>()) }
+    }, userData = 4)
+    const native = $writer.IntoNative()
+    // SAFETY: GLib releases the closure when it releases the process writer.
+    unsafe { setLogWriter(native.Function, native.Data, native.Destroy) }
+}

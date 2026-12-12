@@ -1,0 +1,23 @@
+package sit.gobject
+
+extern c fn nativeRunDispose(object *void) void as g_object_run_dispose
+extern c fn nativeHandlerConnected(
+    instance *void,
+    handler u64
+) i32 as g_signal_handler_is_connected
+
+// Breaks reference cycles before the last reference is dropped.
+fn RunDispose(object Object) void {
+    // SAFETY: the wrapper holds the object through disposal.
+    unsafe { nativeRunDispose(object.Pointer()) }
+}
+
+// Disconnects a handler unless the emitter has already cleared it.
+fn DisconnectIfConnected(object Object, id u64) void {
+    // SAFETY: the object owns a reference throughout the lookup.
+    unsafe {
+        if id != 0 && nativeHandlerConnected(object.Pointer(), id) != 0 {
+            Disconnect(object.Pointer(), id)
+        }
+    }
+}

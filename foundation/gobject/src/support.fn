@@ -424,3 +424,14 @@ fn SetObjectProperty(instance *void, name String, value *void) void {
         nativeValueUnset(addressOf(holder))
     }
 }
+
+// Copies the string held by a live string GValue.
+//
+// SAFETY: source points to a live GValue holding a string.
+fn ValueString(source *void) String {
+    // SAFETY: the signal lends a string value until the callback returns.
+    unsafe {
+        const value = pointerCast<*Value>(source)
+        return glib.TextFromPointer(nativeValueGetString(value))
+    }
+}

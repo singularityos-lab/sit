@@ -1,0 +1,9 @@
+package sit.glib
+
+// Reaps a DO_NOT_REAP_CHILD process and reports its raw wait status.
+fn WatchChild(pid i32, $finished fn(i32, i32) void) void {
+    // The watch returns the same PID already held by the caller.
+    discard watchChild(pid, fn(status i32) void capture(pid, $finished) {
+        finished(pid, status)
+    })
+}

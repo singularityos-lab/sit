@@ -1,0 +1,11 @@
+package sit.gio
+
+import sit.gobject
+
+extern c fn nativeAppInfoMonitorGet() *void as g_app_info_monitor_get
+
+// Returns the application info monitor for the current thread's main context.
+fn AppInfoMonitor() gobject.Object {
+    // SAFETY: GIO returns a full reference to a GAppInfoMonitor.
+    unsafe { return gobject.ObjectFrom(nativeAppInfoMonitorGet(), true) }
+}

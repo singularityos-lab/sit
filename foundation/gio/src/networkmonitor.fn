@@ -1,0 +1,19 @@
+package sit.gio
+
+import sit.gobject
+
+extern c fn nativeDefaultMonitor() *void as g_network_monitor_get_default
+extern c fn nativeMonitorMetered(monitor *void) i32
+as g_network_monitor_get_network_metered
+
+// Retains the default network monitor for property and signal access.
+fn DefaultNetworkMonitor() Option<gobject.Object> {
+    // SAFETY: GIO owns the default instance and the wrapper adds a reference.
+    unsafe { return gobject.ObjectFromOptional(nativeDefaultMonitor(), false) }
+}
+
+// Reports whether the current connection is metered.
+fn NetworkMetered(monitor gobject.Object) bool {
+    // SAFETY: monitor holds the GNetworkMonitor for this call.
+    unsafe { return nativeMonitorMetered(monitor.Pointer()) != 0 }
+}

@@ -1,0 +1,24 @@
+package sit.pango
+
+extern c fn nativeLayoutLine(
+    layout *void,
+    index i32
+) *void as pango_layout_get_line_readonly
+extern c fn nativeLinePixelExtents(
+    line *void,
+    ink *void,
+    logical *Rectangle
+) void as pango_layout_line_get_pixel_extents
+
+// Returns the logical line extents rounded to pixels.
+fn LinePixelExtents(layout Layout, index i32) Option<Rectangle> {
+    if index < 0 || index >= layout.LineCount() return .None
+    var rect = Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+    // SAFETY: the unmodified layout keeps the borrowed line alive.
+    unsafe {
+        const line = nativeLayoutLine(layout.Pointer(), index)
+        if isNull(line) return .None
+        nativeLinePixelExtents(line, null<*void>(), addressOf(rect))
+    }
+    .Some(rect)
+}

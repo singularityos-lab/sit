@@ -1,0 +1,25 @@
+package sit
+
+import sit.display
+
+extern c fn applicationWindows(app *void) *void as sit_application_get_windows
+extern c fn applicationWindowAt(list *void, index u32) *void as g_list_nth_data
+
+methods Application {
+    // Returns a retained window at this position in the application's list.
+    fn WindowAt(self, index u32) Option<Window> {
+        // SAFETY: the application owns the list on the UI thread.
+        unsafe {
+            const list = applicationWindows(self.Pointer())
+            return WindowFromOptional(applicationWindowAt(list, index), false)
+        }
+    }
+}
+
+// Returns the current frame rate while the widget has a frame clock.
+fn WidgetFrameRate(widget IsWidget) Option<f64> {
+    match display.FrameClockFromOptional(FrameClock(widget.Pointer()), false) {
+        Some(clock): .Some(clock.GetFps())
+        None: .None
+    }
+}

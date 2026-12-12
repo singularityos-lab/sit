@@ -1,0 +1,32 @@
+package sit.display
+
+import sit.glib
+
+extern c fn imageFileInfo(
+    file *const u8,
+    width *i32,
+    height *i32
+) *void as gdk_pixbuf_get_file_info
+
+// Pixel dimensions reported by an image header.
+struct ImageSize {
+    // Width in pixels.
+    Width i32
+    // Height in pixels.
+    Height i32
+}
+
+// Reads image dimensions without loading the complete texture.
+fn ProbeImageSize(file String) Option<ImageSize> {
+    const name = glib.NewCText(file)
+    var width = 0
+    var height = 0
+    // SAFETY: the name and both output slots live through this call.
+    unsafe {
+        if isNull(imageFileInfo(name.Pointer(), addressOf(width),
+                addressOf(height))) { return .None }
+    }
+    if width <= 0 || height <= 0 return .None
+    .Some(ImageSize { Width = width
+        Height = height })
+}
