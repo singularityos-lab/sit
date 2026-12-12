@@ -1,0 +1,143 @@
+package sit.gst
+
+import sit.glib
+import sit.gobject
+
+extern c fn parsePipeline(
+    description *const u8,
+    error **void
+) *void as gst_parse_launch
+extern c fn binLookup(bin *void, name *const u8) *void as gst_bin_get_by_name
+extern c fn setArgument(
+    element *void,
+    key *const u8,
+    value *const u8
+) void as gst_util_set_object_arg
+extern c fn endEvent() *void as gst_event_new_eos
+extern c fn sendEvent(element *void, event *void) i32 as gst_element_send_event
+extern c fn sourceName(source *void) *u8 as gst_object_get_name
+
+// GstMessage through src, including the GstMiniObject prefix.
+@layout(c)
+struct NativeMessageHeader {
+    // Runtime type of the mini object.
+    ObjectType usize
+    // Reference count.
+    References i32
+    // Lock state.
+    Locks i32
+    // Mini object flags.
+    Flags u32
+    // Copy callback.
+    Copy *void
+    // Dispose callback.
+    Dispose *void
+    // Free callback.
+    Free *void
+    // Reserved mini object integer.
+    PrivateNumber u32
+    // Reserved mini object pointer.
+    PrivateData *void
+    // Native message type.
+    Kind u32
+    // Message timestamp.
+    Timestamp u64
+    // Object that posted the message.
+    Source *void
+}
+
+// Parses a pipeline description and rejects partially built pipelines.
+fn ParseLaunch(description String) Result<Element, glib.Error> {
+    const source = glib.NewCText(description)
+    // SAFETY: the parser borrows the text and returns owned references.
+    unsafe {
+        var problem = null<*void>()
+        const element = parsePipeline(source.Pointer(), addressOf(problem))
+        if !isNull(problem) {
+            if !isNull(element) { gobject.Unref(element) }
+            return .Err(glib.ErrorFrom(problem))
+        }
+        if isNull(element) {
+            return .Err(glib.Error {
+                Domain = 0
+                Code = 0
+                Message = "GStreamer did not create a pipeline"
+            })
+        }
+        return .Ok(ElementFrom(element, true))
+    }
+}
+
+// Finds an element by name inside a bin.
+fn ElementByName(bin IsElement, name String) Option<Element> {
+    if !gobject.InstanceIsA(bin.Pointer(), BinType()) return .None
+    const key = glib.NewCText(name)
+    // SAFETY: the live bin returns a full reference.
+    unsafe {
+        const found = binLookup(bin.Pointer(), key.Pointer())
+        return ElementFromOptional(found, true)
+    }
+}
+
+// Sets an element property from its GStreamer text representation if present.
+fn SetObjectArgument(element IsElement, name String, value String) bool {
+    const key = glib.NewCText(name)
+    const data = glib.NewCText(value)
+    // SAFETY: GstElement embeds GTypeInstance, whose first field is g_class.
+    unsafe {
+        const klass = *pointerCast<**void>(element.Pointer())
+        if isNull(gobject.ClassFindProperty(klass, key.Pointer())) return false
+        setArgument(element.Pointer(), key.Pointer(), data.Pointer())
+        return true
+    }
+}
+
+// Requests end of stream, so encoders and muxers can drain.
+fn SendEos(element IsElement) bool {
+    // SAFETY: sending the event transfers its reference.
+    unsafe { return sendEvent(element.Pointer(), endEvent()) != 0 }
+}
+
+fn messageSource(message Message) *void {
+    // SAFETY: the source belongs to the message for its entire lifetime.
+    unsafe {
+        const header = pointerCast<*NativeMessageHeader>(message.Pointer())
+        return (*header).Source
+    }
+}
+
+// Reports whether this element posted a message.
+fn PostedBy(message Message, element IsElement) bool {
+    messageSource(message) == element.Pointer()
+}
+
+// Holds the diagnostic information from a GStreamer error message.
+struct MessageDiagnostic {
+    // Name of the object that reported the error.
+    Source String
+    // Human-readable error from the element.
+    Message String
+    // Debugging detail, if provided by the element.
+    Debug String
+}
+
+// Reads the source, error and debugging detail of an error message.
+fn ErrorDiagnostic(message Message) MessageDiagnostic {
+    const source = messageSource(message)
+    // SAFETY: the message owns the source, and we own the outputs.
+    unsafe {
+        var problem = null<*void>()
+        var debug = null<*u8>()
+        nativeGstParseError(message.Pointer(), addressOf(problem),
+            addressOf(debug))
+        const name = if isNull(source) { "" } else {
+            glib.TextFromFull(sourceName(source))
+        }
+        const error = glib.ErrorFrom(problem)
+        return MessageDiagnostic {
+            Source = $name
+            Message = error.Message + ""
+            Debug = glib.TextFromFull(debug)
+        }
+    }
+}
