@@ -1,0 +1,64 @@
+package sit.display
+
+import sit.glib
+
+extern c fn buildDmabuf(
+    builder *void,
+    destroy extern c fn(*void) void,
+    data *void,
+    error **void
+) *void as sit_dmabuf_texture_builder_build
+extern c fn newReleaseSource() *void as g_idle_source_new
+extern c fn configureReleaseSource(
+    source *void,
+    callback extern c fn(*void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) void as g_source_set_callback
+extern c fn releasePriority(source *void, priority i32) void
+as g_source_set_priority
+extern c fn attachRelease(source *void, context *void) u32 as g_source_attach
+extern c fn unrefRelease(source *void) void as g_source_unref
+
+extern c fn scheduleRelease(source *void) void as sit_display_release_texture {
+    // SAFETY: the texture releases one unattached GLib source.
+    unsafe {
+        discard attachRelease(source, null<*void>())
+        unrefRelease(source)
+    }
+}
+
+// Imports a dma-buf. On success the caller keeps the descriptors open
+// until release runs on the default main context. On error it owns them
+// immediately and release does not run.
+fn BuildDmabufTexture(
+    builder DmabufTextureBuilder,
+    $release fn() void
+) Result<Texture, String> {
+    if builder.GetWidth() == 0 || builder.GetHeight() == 0 ||
+        builder.GetFourcc() == 0 {
+        return .Err("invalid dma-buf dimensions or format")
+    }
+    const callback = cCallback<extern c fn(*void) i32>(
+        fn() i32 capture($release) {
+            release()
+            0
+        },
+        userData = 1
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: texture or caller drops the source and its closure once.
+    unsafe {
+        const source = newReleaseSource()
+        releasePriority(source, 0)
+        configureReleaseSource(source, native.Function, native.Data,
+            native.Destroy)
+        var problem = null<*void>()
+        const raw = buildDmabuf(builder.Pointer(), scheduleRelease, source,
+            addressOf(problem))
+        if !isNull(raw) return .Ok(TextureFrom(raw, true))
+        unrefRelease(source)
+        if isNull(problem) return .Err("cannot import dma-buf")
+        return .Err(glib.ErrorFrom(problem).Message + "")
+    }
+}

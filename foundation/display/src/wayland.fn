@@ -1,0 +1,20 @@
+package sit.display
+
+import sit.glib
+import sit.gobject
+
+extern c fn waylandToplevelType() usize as sit_wayland_toplevel_get_type
+extern c fn nameWaylandToplevel(surface *void, id *const u8) void
+as sit_wayland_toplevel_set_application_id
+
+// Gives a Wayland toplevel the desktop identity of its window.
+fn SetWaylandApplicationId(surface IsSurface, id String) void {
+    if id == "" return
+    const name = glib.NewCText(id)
+    // SAFETY: only a live Wayland toplevel is passed to the backend.
+    unsafe {
+        if gobject.InstanceIsA(surface.Pointer(), waylandToplevelType()) {
+            nameWaylandToplevel(surface.Pointer(), name.Pointer())
+        }
+    }
+}

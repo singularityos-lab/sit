@@ -1,0 +1,80 @@
+package sit.display
+
+import sit.glib
+import sit.gobject
+
+extern c fn streamFromBytes(block *void) *void
+as g_memory_input_stream_new_from_bytes
+extern c fn pixbufRead(stream *void, cancel *void, error **void) *void
+as gdk_pixbuf_new_from_stream
+extern c fn pixbufWidth(picture *void) i32 as gdk_pixbuf_get_width
+extern c fn pixbufHeight(picture *void) i32 as gdk_pixbuf_get_height
+extern c fn pixbufScale(
+    picture *void,
+    width i32,
+    height i32,
+    interpolation i32
+) *void as gdk_pixbuf_scale_simple
+extern c fn pixbufSave(
+    picture *void,
+    file *const u8,
+    kind *const u8,
+    keys **u8,
+    values **u8,
+    error **void
+) i32 as gdk_pixbuf_savev
+
+// A decoded GdkPixbuf with its original dimensions.
+struct Pixbuf {
+    image gobject.Object
+
+    // Returns the width in pixels.
+    fn Width(self) i32 {
+        // SAFETY: the object owns the pixbuf.
+        unsafe { return pixbufWidth(self.image.Pointer()) }
+    }
+
+    // Returns the height in pixels.
+    fn Height(self) i32 {
+        // SAFETY: the object owns the pixbuf.
+        unsafe { return pixbufHeight(self.image.Pointer()) }
+    }
+
+    // Scales both dimensions with bilinear interpolation.
+    fn Scale(self, width i32, height i32) Option<Pixbuf> {
+        if width <= 0 || height <= 0 return .None
+        // SAFETY: scale_simple returns a new reference on success.
+        unsafe {
+            const raw = pixbufScale(self.image.Pointer(), width, height, 2)
+            if isNull(raw) return .None
+            return .Some(Pixbuf { image = gobject.ObjectFrom(raw, true) })
+        }
+    }
+
+    // Writes the picture to a PNG file.
+    fn SavePng(self, file String) Result<void, String> {
+        const path = glib.NewCText(file)
+        const kind = glib.NewCText("png")
+        // SAFETY: savev borrows the strings and returns an owned error.
+        unsafe {
+            var problem = null<*void>()
+            if pixbufSave(self.image.Pointer(), path.Pointer(),
+                kind.Pointer(), null<**u8>(), null<**u8>(),
+                addressOf(problem)) != 0 { return .Ok }
+            if isNull(problem) return .Err("cannot save PNG")
+            return .Err(glib.ErrorFrom(problem).Message + "")
+        }
+    }
+}
+
+// Decodes an image held in memory.
+fn NewPixbufFromBytes(data glib.NativeBytes) Option<Pixbuf> {
+    // SAFETY: the stream keeps the bytes until decoding finishes.
+    unsafe {
+        const stream = streamFromBytes(data.Pointer())
+        const raw = pixbufRead(stream, null<*void>(), null<**void>())
+        gobject.Unref(stream)
+        if isNull(raw) return .None
+        return .Some(Pixbuf { image = gobject.ObjectFrom(raw, true) })
+    }
+}
