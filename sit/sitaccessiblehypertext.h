@@ -19,7 +19,7 @@ G_BEGIN_DECLS
 #define SIT_ACCESSIBLE_HYPERLINK_TYPE (sit_accessible_hyperlink_get_type ())
 
 SIT_AVAILABLE_IN_4_22
-G_DECLARE_FINAL_TYPE (SitAccessibleHyperlink, sit_accessible_hyperlink, SIT, ACCESSIBLE_HYPERLINK, GObject);
+G_DECLARE_FINAL_TYPE (SitAccessibleHyperlink, sit_accessible_hyperlink, SIT, ACCESSIBLE_HYPERLINK, GObject)
 
 #define SIT_TYPE_ACCESSIBLE_HYPERTEXT (sit_accessible_hypertext_get_type ())
 
