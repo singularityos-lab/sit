@@ -319,3 +319,197 @@ fn RegexEscapeString(value String) String {
         return TextFromFull(nativeRegexEscapeString(valueText.Pointer(), -1))
     }
 }
+
+extern c fn nativeRegexMatchFull(
+    regex *void,
+    subject *const u8,
+    length isize,
+    start i32,
+    matchOptions u32,
+    info **void,
+    error **void
+) i32 as g_regex_match_full
+
+extern c fn nativeRegexCaptureCount(regex *void) i32 as g_regex_get_capture_count
+
+extern c fn nativeRegexStringNumber(
+    regex *void,
+    name *const u8
+) i32 as g_regex_get_string_number
+
+extern c fn nativeRegexMaxBackref(regex *void) i32 as g_regex_get_max_backref
+
+extern c fn nativeRegexLength(value *const u8) usize as strlen
+
+// A text copied once in native form, so many expressions can search it
+// without copying it again.
+struct RegexSubject {
+    pointer *u8
+    length isize
+
+    // Returns the length of the text in bytes.
+    fn Length(self) i32 {
+        const length = i32.From(self.length) else {
+            return 0
+        }
+        length
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the copy is owned and released once.
+        unsafe {
+            nativeFree(self.pointer)
+        }
+    }
+}
+
+// Copies a text for repeated searches.
+fn NewRegexSubject(value String) RegexSubject {
+    const native = NewCText(value)
+    // SAFETY: g_strdup copies the text into storage this value owns.
+    unsafe {
+        const copy = pointerCast<*u8>(nativeStrdup(native.Pointer()))
+        const length = isize.From(nativeRegexLength(pointerCast<*const u8>(copy))) else {
+            nativeFree(pointerCast<*void>(copy))
+            return RegexSubject { pointer = null<*u8>() length = 0 }
+        }
+        return RegexSubject { pointer = copy length = length }
+    }
+}
+
+// The places one match covers, group 0 being the whole match.
+struct RegexHit {
+    offsets *i32
+    count i32
+
+    // Counts the groups the match reached, the whole match included.
+    fn Groups(self) i32 {
+        self.count
+    }
+
+    // Returns the first byte of the whole match.
+    fn Start(self) i32 {
+        // SAFETY: a hit always holds the whole match.
+        unsafe {
+            return *self.offsets
+        }
+    }
+
+    // Returns the byte after the whole match.
+    fn End(self) i32 {
+        // SAFETY: a hit always holds the whole match.
+        unsafe {
+            return *(self.offsets + 1)
+        }
+    }
+
+    // Returns where a group matched, or nothing when it took no part.
+    fn Span(self, group i32) Option<MatchSpan> {
+        if group < 0 || group >= self.count return .None
+        const slot = usize.From(group * 2) else {
+            return .None
+        }
+        // SAFETY: the slot lies inside the offsets copied for this hit.
+        unsafe {
+            const start = *(self.offsets + slot)
+            const end = *(self.offsets + slot + 1)
+            if start < 0 return .None
+            return .Some(MatchSpan { Start = start End = end })
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.offsets) return
+        // SAFETY: the offsets are owned and released once.
+        unsafe {
+            nativeFree(pointerCast<*void>(self.offsets))
+        }
+    }
+}
+
+// Returns how many groups an expression has.
+fn RegexCaptureCount(regex Regex) i32 {
+    // SAFETY: the regex is alive.
+    unsafe {
+        return nativeRegexCaptureCount(regex.pointer)
+    }
+}
+
+// Returns the number of a named group, or -1 when there is none.
+fn RegexGroupNumber(regex Regex, name String) i32 {
+    const native = NewCText(name)
+    // SAFETY: the regex is alive and the name outlives the call.
+    unsafe {
+        return nativeRegexStringNumber(regex.pointer, native.Pointer())
+    }
+}
+
+// Returns the highest back reference an expression uses, 0 for none.
+fn RegexMaxBackref(regex Regex) i32 {
+    // SAFETY: the regex is alive.
+    unsafe {
+        return nativeRegexMaxBackref(regex.pointer)
+    }
+}
+
+// Searches a subject from a byte position; the match may start later
+// unless the expression or the options anchor it.
+fn RegexMatchAt(
+    regex Regex,
+    subject RegexSubject,
+    start i32,
+    matchOptions u32
+) Option<RegexHit> {
+    if isNull(subject.pointer) return .None
+    if start < 0 || start > subject.Length() return .None
+    // SAFETY: the subject outlives the call; the match info is read and freed here.
+    unsafe {
+        var info = null<*void>()
+        var error = null<*void>()
+        const found = nativeRegexMatchFull(
+            regex.pointer,
+            pointerCast<*const u8>(subject.pointer),
+            subject.length,
+            start,
+            matchOptions,
+            addressOf(info),
+            addressOf(error)
+        )
+        if !isNull(error) {
+            discard ErrorFrom(error)
+        }
+        if found == 0 || isNull(info) {
+            if !isNull(info) {
+                nativeMatchInfoFree(info)
+            }
+            return .None
+        }
+        var count = nativeMatchInfoGetMatchCount(info)
+        if count < 1 {
+            count = 1
+        }
+        const size = usize.From(count * 8) else {
+            nativeMatchInfoFree(info)
+            return .None
+        }
+        const offsets = pointerCast<*i32>(ZeroedMemory(size))
+        var group i32 = 0
+        while group < count {
+            var first i32 = -1
+            var last i32 = -1
+            if nativeMatchInfoFetchPos(info, group, addressOf(first), addressOf(last)) == 0 {
+                first = -1
+                last = -1
+            }
+            const slot = usize.From(group * 2) else {
+                break
+            }
+            *(offsets + slot) = first
+            *(offsets + slot + 1) = last
+            group += 1
+        }
+        nativeMatchInfoFree(info)
+        return .Some(RegexHit { offsets = offsets count = count })
+    }
+}
