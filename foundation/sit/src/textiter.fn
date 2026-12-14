@@ -822,3 +822,53 @@ fn TextViewLineAtY(textView IsTextView, y i32) TextLineAt {
     }
     TextLineAt { At = at Top = top }
 }
+
+extern c fn nativeWidgetLayout(
+    widget *void,
+    value *const u8
+) *void as sit_widget_create_pango_layout
+
+extern c fn nativeLayoutRelease(layout *void) void as g_object_unref
+extern c fn nativeTabArrayNew(size i32, pixels i32) *void as pango_tab_array_new
+
+extern c fn nativeTabArraySetTab(
+    tabs *void,
+    index i32,
+    alignment i32,
+    location i32
+) void as pango_tab_array_set_tab
+
+extern c fn nativeTabArrayFree(tabs *void) void as pango_tab_array_free
+extern c fn nativeViewSetTabs(textView *void, tabs *void) void as sit_text_view_set_tabs
+
+// Makes a layout of a text in the font and direction of a widget.
+fn WidgetCreatePangoLayout(widget IsWidget, value String) own pango.Layout {
+    const native = glib.NewCText(value)
+    // SAFETY: the new layout is wrapped with its own reference and the one returned here is released.
+    unsafe {
+        const made = nativeWidgetLayout(widget.Pointer(), native.Pointer())
+        const layout = pango.BorrowLayout(made)
+        nativeLayoutRelease(made)
+        return layout
+    }
+}
+
+// Puts tab stops every so many spaces, in the font of a text view.
+fn TextViewSetTabWidth(textView IsTextView, chars i32) void {
+    if chars <= 0 return
+    var spaces = ""
+    var count = 0
+    while count < chars {
+        spaces = spaces + " "
+        count += 1
+    }
+    const layout = WidgetCreatePangoLayout(WidgetFrom(textView.Pointer(), false), spaces)
+    const width = layout.PixelSize().Width
+    // SAFETY: the view copies the tab array, which is freed here once.
+    unsafe {
+        const tabs = nativeTabArrayNew(1, 1)
+        nativeTabArraySetTab(tabs, 0, 0, width)
+        nativeViewSetTabs(textView.Pointer(), tabs)
+        nativeTabArrayFree(tabs)
+    }
+}
