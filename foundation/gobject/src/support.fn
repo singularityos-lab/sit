@@ -120,9 +120,33 @@ fn Disconnect(instance *void, handler u64) void {
     }
 }
 
-// Connects a handler that ignores the arguments of a signal.
-//
-// Fits signals with one argument such as notify and a detailed changed.
+fn connectSwapped() u32 { 2 }
+
+fn connectIgnoringArguments(
+    instance *void,
+    signal String,
+    $handler fn() void,
+    flags u32
+) u64 {
+    const callback = cCallback<extern c fn(*void) void>(
+        fn() void capture($handler) {
+            handler()
+        },
+        userData = 1
+    )
+    const native = $callback.IntoNative()
+    connectWith(
+        instance,
+        signal,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy),
+        flags | connectSwapped()
+    )
+}
+
+// Connects a handler that ignores the arguments of a signal. The handler
+// gets its data first, so any number of signal arguments is safe.
 //
 // SAFETY: the pointer must be a live instance that has the signal.
 fn ConnectNotice(instance *void, signal String, $handler fn() void) u64 {
@@ -147,24 +171,12 @@ fn connectNoticeWith(
     $handler fn() void,
     flags u32
 ) u64 {
-    const callback = cCallback<extern c fn(*void, *void, *void) void>(
-        fn(source *void, argument *void) void capture($handler) {
-            handler()
-        },
-        userData = 3
-    )
-    const native = $callback.IntoNative()
-    connectWith(
-        instance,
-        signal,
-        pointerAddress(native.Function),
-        native.Data,
-        pointerAddress(native.Destroy),
-        flags
-    )
+    connectIgnoringArguments(instance, signal, $handler, flags)
 }
 
-// Connects a handler to a signal without arguments, such as realize or map.
+// Connects a handler that ignores the arguments of a signal, such as
+// realize, map or notify. The handler gets its data first, so any number
+// of signal arguments is safe.
 //
 // SAFETY: the pointer must be a live instance that has the signal.
 fn ConnectBare(instance *void, signal String, $handler fn() void) u64 {
@@ -185,21 +197,7 @@ fn connectBareWith(
     $handler fn() void,
     flags u32
 ) u64 {
-    const callback = cCallback<extern c fn(*void, *void) void>(
-        fn(source *void) void capture($handler) {
-            handler()
-        },
-        userData = 2
-    )
-    const native = $callback.IntoNative()
-    connectWith(
-        instance,
-        signal,
-        pointerAddress(native.Function),
-        native.Data,
-        pointerAddress(native.Destroy),
-        flags
-    )
+    connectIgnoringArguments(instance, signal, $handler, flags)
 }
 
 // Mirrors the native GValue storage.
