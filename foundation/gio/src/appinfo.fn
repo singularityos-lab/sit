@@ -27,6 +27,38 @@ extern c fn nativeAppInfoLaunchFiles(
     error **void
 ) i32 as g_app_info_launch
 
+extern c fn nativeAppInfoCreateFromCommandline(
+    commandline *const u8,
+    name *const u8,
+    flags u32,
+    error **void
+) *void as g_app_info_create_from_commandline
+
+// Creates an application that runs a command line, with the name shown
+// for it while it starts. Flags are GAppInfoCreateFlags bits.
+fn AppInfoCreateFromCommandline(
+    commandline String,
+    name String,
+    flags u32
+) Result<AppInfo, glib.Error> {
+    const command = glib.NewCText(commandline)
+    const title = glib.NewCText(name)
+    // SAFETY: the texts outlive the call, the result is owned and the error is taken once.
+    unsafe {
+        var error = null<*void>()
+        const created = nativeAppInfoCreateFromCommandline(
+            command.Pointer(),
+            title.Pointer(),
+            flags,
+            addressOf(error)
+        )
+        if !isNull(error) {
+            return .Err(glib.ErrorFrom(error))
+        }
+        return .Ok(AppInfoFrom(created, true))
+    }
+}
+
 // Starts an application without files to open, in a launch context.
 fn AppInfoLaunch(
     info IsAppInfo,
