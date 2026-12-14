@@ -34,6 +34,23 @@ extern c fn nativeSnapshotPushBlur(
     radius f64
 ) void as sit_snapshot_push_blur
 
+extern c fn nativeSnapshotPushColorMatrix(
+    snapshot *void,
+    matrix *void,
+    offset *void
+) void as sit_snapshot_push_color_matrix
+
+extern c fn nativeGrapheneMatrixAlloc() *void as graphene_matrix_alloc
+
+extern c fn nativeGrapheneMatrixInitFromFloat(
+    matrix *void,
+    values *const f32
+) *void as graphene_matrix_init_from_float
+
+extern c fn nativeGrapheneMatrixFree(matrix *void) void as graphene_matrix_free
+
+extern c fn nativeGrapheneVec4Zero() *void as graphene_vec4_zero
+
 extern c fn nativeSnapshotPushClip(
     snapshot *void,
     area *const f32
@@ -138,6 +155,21 @@ fn SnapshotPushBlur(snapshot *void, radius f64) void {
     // SAFETY: the caller passes a live snapshot and valid data.
     unsafe {
         nativeSnapshotPushBlur(snapshot, radius)
+    }
+}
+
+// Recolours what follows, until Pop, with a 4x4 colour matrix given as
+// sixteen floats in row order, with no offset.
+//
+// SAFETY: snapshot must be a live SitSnapshot; values must hold sixteen
+// floats.
+fn SnapshotPushColorMatrix(snapshot *void, values *const f32) void {
+    // SAFETY: graphene allocates the matrix aligned; the snapshot copies it.
+    unsafe {
+        const matrix = nativeGrapheneMatrixAlloc()
+        discard nativeGrapheneMatrixInitFromFloat(matrix, values)
+        nativeSnapshotPushColorMatrix(snapshot, matrix, nativeGrapheneVec4Zero())
+        nativeGrapheneMatrixFree(matrix)
     }
 }
 
