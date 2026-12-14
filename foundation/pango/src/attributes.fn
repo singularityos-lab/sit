@@ -1,0 +1,79 @@
+package sit.pango
+
+extern c fn attrListNew() *void as pango_attr_list_new
+extern c fn attrListRef(list *void) *void as pango_attr_list_ref
+extern c fn attrListUnref(list *void) void as pango_attr_list_unref
+extern c fn attrListInsert(list *void, item *void) void as pango_attr_list_insert
+extern c fn attrUnderlineNew(style i32) *void as pango_attr_underline_new
+
+// Styles the line drawn under text.
+enum Underline {
+    // Draws no line.
+    None
+    // Draws a single line.
+    Single
+    // Draws a double line.
+    Double
+    // Draws a single line below the descenders.
+    Low
+    // Draws a wavy line that marks an error, such as a misspelling.
+    Error
+}
+
+fn underlineCode(style Underline) i32 {
+    match style {
+        None: 0
+        Single: 1
+        Double: 2
+        Low: 3
+        Error: 4
+    }
+}
+
+// A list of text attributes, each over a range of bytes.
+struct AttrList {
+    handle *void
+
+    // Returns the native list.
+    fn Pointer(self) *void {
+        self.handle
+    }
+
+    // Adds an underline over the bytes from start up to end.
+    fn InsertUnderline(self, style Underline, start u32, end u32) void {
+        // SAFETY: the start and end byte indexes follow the class pointer.
+        unsafe {
+            const underline = attrUnderlineNew(underlineCode(style))
+            const range = pointerFromAddress<*u32>(pointerAddress(underline) + 8)
+            *range = start
+            *(range + 1) = end
+            attrListInsert(self.handle, underline)
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.handle) return
+        // SAFETY: the list holds one reference, released once.
+        unsafe {
+            attrListUnref(self.handle)
+        }
+    }
+}
+
+// Creates an empty attribute list.
+fn NewAttrList() own AttrList {
+    // SAFETY: pango always returns a new list.
+    unsafe {
+        return own AttrList { handle = attrListNew() }
+    }
+}
+
+// Wraps a native attribute list, taking a new reference unless full
+// ownership is handed over.
+fn AttrListFrom(pointer *void, full bool) own AttrList {
+    if full || isNull(pointer) return own AttrList { handle = pointer }
+    // SAFETY: the pointer is a live PangoAttrList.
+    unsafe {
+        return own AttrList { handle = attrListRef(pointer) }
+    }
+}
