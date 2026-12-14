@@ -657,3 +657,168 @@ fn EditableInsertText(editable IsEditable, value String, position i32) i32 {
     }
     at
 }
+
+extern c fn nativeIterAtLine(
+    buffer *void,
+    iter *TextIter,
+    line i32
+) i32 as sit_text_buffer_get_iter_at_line
+
+extern c fn nativeIterAtLineOffset(
+    buffer *void,
+    iter *TextIter,
+    line i32,
+    offset i32
+) i32 as sit_text_buffer_get_iter_at_line_offset
+
+extern c fn nativeIterLine(iter *const TextIter) i32 as sit_text_iter_get_line
+extern c fn nativeIterLineOffset(iter *const TextIter) i32 as sit_text_iter_get_line_offset
+extern c fn nativeIterChar(iter *const TextIter) u32 as sit_text_iter_get_char
+extern c fn nativeIterStartsLine(iter *const TextIter) i32 as sit_text_iter_starts_line
+extern c fn nativeIterEndsLine(iter *const TextIter) i32 as sit_text_iter_ends_line
+extern c fn nativeIterForwardLine(iter *TextIter) i32 as sit_text_iter_forward_line
+extern c fn nativeIterForwardToLineEnd(iter *TextIter) i32 as sit_text_iter_forward_to_line_end
+
+extern c fn nativeViewLineYrange(
+    textView *void,
+    iter *const TextIter,
+    y *i32,
+    height *i32
+) void as sit_text_view_get_line_yrange
+
+extern c fn nativeViewLineAtY(
+    textView *void,
+    iter *TextIter,
+    y i32,
+    top *i32
+) void as sit_text_view_get_line_at_y
+
+// Returns the start of a line, or nothing past the last line.
+fn TextBufferIterAtLine(buffer IsTextBuffer, line i32) Option<TextIter> {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        if nativeIterAtLine(buffer.Pointer(), addressOf(iter), line) == 0 return .None
+    }
+    .Some(iter)
+}
+
+// Returns a character of a line, or nothing when the line or the
+// character is past the end.
+fn TextBufferIterAtLineOffset(buffer IsTextBuffer, line i32, offset i32) Option<TextIter> {
+    var iter = emptyIter()
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        if nativeIterAtLineOffset(buffer.Pointer(), addressOf(iter), line, offset) == 0 {
+            return .None
+        }
+    }
+    .Some(iter)
+}
+
+// Returns the line of a position, counted from 0.
+fn TextIterLine(iter TextIter) i32 {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterLine(addressOf(at))
+    }
+}
+
+// Returns the character offset of a position inside its line.
+fn TextIterLineOffset(iter TextIter) i32 {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterLineOffset(addressOf(at))
+    }
+}
+
+// Returns the character at a position, or 0 at the end of the buffer.
+fn TextIterChar(iter TextIter) u32 {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterChar(addressOf(at))
+    }
+}
+
+// Tells whether a position is the start of a line.
+fn TextIterStartsLine(iter TextIter) bool {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterStartsLine(addressOf(at)) != 0
+    }
+}
+
+// Tells whether a position is before the line break of its line.
+fn TextIterEndsLine(iter TextIter) bool {
+    const at = iter
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        return nativeIterEndsLine(addressOf(at)) != 0
+    }
+}
+
+// Moves to the start of the next line; not done on the last line, which
+// moves to the end.
+fn TextIterForwardLine(iter TextIter) TextIterStep {
+    var at = iter
+    var done = 0
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        done = nativeIterForwardLine(addressOf(at))
+    }
+    stepOf(at, done)
+}
+
+// Moves to the line break of the line; not done when already there.
+fn TextIterForwardToLineEnd(iter TextIter) TextIterStep {
+    var at = iter
+    var done = 0
+    // SAFETY: the iterator is a valid SitTextIter.
+    unsafe {
+        done = nativeIterForwardToLineEnd(addressOf(at))
+    }
+    stepOf(at, done)
+}
+
+// The vertical span of a line in buffer coordinates.
+struct TextLineSpan {
+    // Holds the top of the line.
+    Y i32
+    // Holds the height of the line.
+    Height i32
+}
+
+// Returns where the line of a position lies, in buffer coordinates.
+fn TextViewLineYrange(textView IsTextView, iter TextIter) TextLineSpan {
+    const at = iter
+    var y i32 = 0
+    var height i32 = 0
+    // SAFETY: the iterator belongs to the view's buffer.
+    unsafe {
+        nativeViewLineYrange(textView.Pointer(), addressOf(at), addressOf(y), addressOf(height))
+    }
+    TextLineSpan { Y = y Height = height }
+}
+
+// The line found at a height of a text view.
+struct TextLineAt {
+    // Holds the start of the line.
+    At TextIter
+    // Holds the top of the line in buffer coordinates.
+    Top i32
+}
+
+// Returns the line at a height in buffer coordinates.
+fn TextViewLineAtY(textView IsTextView, y i32) TextLineAt {
+    var at = emptyIter()
+    var top i32 = 0
+    // SAFETY: the iterator has the size of a SitTextIter.
+    unsafe {
+        nativeViewLineAtY(textView.Pointer(), addressOf(at), y, addressOf(top))
+    }
+    TextLineAt { At = at Top = top }
+}
