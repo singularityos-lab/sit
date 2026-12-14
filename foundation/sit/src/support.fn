@@ -185,3 +185,13 @@ fn WindowFocus(window IsWindow) Option<Widget> {
         return WidgetFromOptional(raw, false)
     }
 }
+
+extern c fn nativeKeyvalToUnicode(keyval u32) u32 as sit_keyval_to_unicode
+
+// Returns the Unicode character a key value types, or 0 when it types none.
+fn KeyvalToUnicode(keyval u32) u32 {
+    // SAFETY: the call only reads its integer argument.
+    unsafe {
+        return nativeKeyvalToUnicode(keyval)
+    }
+}
