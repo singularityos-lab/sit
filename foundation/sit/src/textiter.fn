@@ -1,5 +1,6 @@
 package sit
 
+import sit.display
 import sit.glib
 import sit.gobject
 import sit.pango
@@ -686,6 +687,12 @@ extern c fn nativeViewLineYrange(
     height *i32
 ) void as sit_text_view_get_line_yrange
 
+extern c fn nativeViewIterLocation(
+    textView *void,
+    iter *const TextIter,
+    location *display.Rectangle
+) void as sit_text_view_get_iter_location
+
 extern c fn nativeViewLineAtY(
     textView *void,
     iter *TextIter,
@@ -802,6 +809,18 @@ fn TextViewLineYrange(textView IsTextView, iter TextIter) TextLineSpan {
         nativeViewLineYrange(textView.Pointer(), addressOf(at), addressOf(y), addressOf(height))
     }
     TextLineSpan { Y = y Height = height }
+}
+
+// Returns the rectangle of the character at a position, in buffer
+// coordinates; at the end of a line it is as wide as the cursor.
+fn TextViewIterLocation(textView IsTextView, iter TextIter) display.Rectangle {
+    const at = iter
+    var location = display.Rectangle { X = 0 Y = 0 Width = 0 Height = 0 }
+    // SAFETY: the iterator belongs to the view's buffer; Rectangle matches GdkRectangle.
+    unsafe {
+        nativeViewIterLocation(textView.Pointer(), addressOf(at), addressOf(location))
+    }
+    location
 }
 
 // The line found at a height of a text view.
