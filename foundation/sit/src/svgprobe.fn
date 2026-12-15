@@ -1,0 +1,57 @@
+package sit
+
+import std.fs
+import std.parse
+import std.text
+
+/// Rasterizes an SVG file at size by size and writes its premultiplied pixels as hex text.
+fn svgProbe(path String, size String, output String) i32 {
+    const source = match fs.ReadTextSync(text.Copy(path), 16777216) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            print("cannot read " + path)
+            return 1
+        }
+    }
+    const pixels = match parse.I32(size) {
+        Ok(value): value
+        Err(failure): {
+            discard failure
+            return 1
+        }
+    }
+    const symbolic = text.Contains(path, "-symbolic")
+    const foreground = Rgba { Red = 1.0 Green = 1.0 Blue = 1.0 Alpha = 1.0 }
+    const success = Rgba { Red = 0.2 Green = 0.82 Blue = 0.48 Alpha = 1.0 }
+    const warning = Rgba { Red = 0.96 Green = 0.76 Blue = 0.07 Alpha = 1.0 }
+    const failure = Rgba { Red = 0.88 Green = 0.11 Blue = 0.14 Alpha = 1.0 }
+    const rendered = renderSvg(source, pixels, pixels, symbolic, [foreground, success, warning, failure]) else {
+        print("cannot render " + path)
+        return 1
+    }
+    var layer = rendered
+    var bytes = layerBytes(&layer)
+    var out = text.NewBuilder()
+    var index u64 = 0
+    while index < bytes.len() {
+        const byte = visitArena<u8, u8>(&bytes, index, fn(value u8) u8 { value })
+        discard out.WriteCodePoint(u64.From(hexDigitChar(byte >> 4)))
+        discard out.WriteCodePoint(u64.From(hexDigitChar(byte & 15)))
+        index += 1
+    }
+    const encoded = out.Finish() else { return 1 }
+    match fs.WriteTextAtomic(text.Copy(output), encoded, 268435456) {
+        Ok: 0
+        Err(error): {
+            discard error
+            print("cannot write " + output)
+            1
+        }
+    }
+}
+
+fn hexDigitChar(value u8) u8 {
+    if value < 10 return 48 + value
+    87 + value
+}

@@ -33,7 +33,8 @@ struct xmlDocument {
     }
 
     fn Attribute(&self, element u32, name String) Option<String> {
-        const found = self.elements.take(u64.From(element)) else { return .None }
+        const taken = self.elements.take(u64.From(element)) else { return .None }
+        var found = taken
         var result Option<String> = .None
         var index u64 = 0
         while index < found.attributes.len() {
@@ -41,7 +42,7 @@ struct xmlDocument {
                 xmlAttribute { name = text.Copy(item.name) value = text.Copy(item.value) }
             })
             if entry.name == name {
-                result = .Some(entry.value)
+                result = .Some(text.Copy(entry.value))
             }
             index += 1
         }
@@ -51,7 +52,8 @@ struct xmlDocument {
 
     fn Children(&self, element u32) own arena<u32> {
         var list = newArena<u32>()
-        const found = self.elements.take(u64.From(element)) else { return list }
+        const taken = self.elements.take(u64.From(element)) else { return list }
+        var found = taken
         var index u64 = 0
         while index < found.children.len() {
             discard list.add(visitArena<u32, u32>(&found.children, index, fn(item u32) u32 { item }))
@@ -221,7 +223,8 @@ fn parseXml(source String) Option<own xmlDocument> {
                 Some(offset): index + offset
             }
             if stack.len() > 0 {
-                const owner = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+                const top = stack.len() - 1
+                const owner = visitArena<u32, u32>(&stack, top, fn(item u32) u32 { item })
                 appendXmlText(&elements, owner, xmlDecode(xmlSlice(source, index, next)))
             }
             index = next
@@ -237,7 +240,8 @@ fn parseXml(source String) Option<own xmlDocument> {
                 Some(offset): index + 9 + offset
             }
             if stack.len() > 0 {
-                const owner = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+                const top = stack.len() - 1
+                const owner = visitArena<u32, u32>(&stack, top, fn(item u32) u32 { item })
                 appendXmlText(&elements, owner, xmlSlice(source, index + 9, end))
             }
             index = end + 3
@@ -307,7 +311,8 @@ fn parseXml(source String) Option<own xmlDocument> {
         }
         var parent u32 = 0
         if stack.len() > 0 {
-            parent = visitArena<u32, u32>(&stack, stack.len() - 1, fn(item u32) u32 { item })
+            const top = stack.len() - 1
+            parent = visitArena<u32, u32>(&stack, top, fn(item u32) u32 { item })
         }
         if stack.len() == 0 && haveRoot return .None
         const added = elements.add(xmlElement { name = name attributes = attributes children = newArena<u32>() parent = parent text = "" })
@@ -325,7 +330,7 @@ fn parseXml(source String) Option<own xmlDocument> {
         index = cursor
     }
     if !haveRoot return .None
-    .Some(xmlDocument { elements = elements })
+    .Some(own xmlDocument { elements = elements })
 }
 
 fn appendXmlText(&elements arena<xmlElement>, owner u32, value String) void {

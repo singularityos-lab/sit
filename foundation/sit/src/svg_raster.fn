@@ -20,14 +20,15 @@ struct nativeGrid {
 fn newNativeGrid(width i32, height i32) own nativeGrid {
     const cells = usize.From(largerInt(width, 1) * largerInt(height, 1)) else { panic("grid too large") }
     const memory = nativeZeroed(cells * 4)
-    // SAFETY: the address of a live allocation is kept until drop.
-    unsafe {
-        return nativeGrid { memory = u64.From(addressOf(*pointerCast<*u8>(memory))) width = width height = height }
-    }
+    own nativeGrid { memory = u64.From(pointerAddress(memory)) width = width height = height }
 }
 
 fn gridIndex(&grid nativeGrid, x i32, y i32) usize {
-    const index = usize.From(y * grid.width + x) else { return 0 }
+    cellIndex(grid.width, x, y)
+}
+
+fn cellIndex(width i32, x i32, y i32) usize {
+    const index = usize.From(y * width + x) else { return 0 }
     index
 }
 
@@ -187,7 +188,8 @@ fn addSpan(&cells nativeGrid, from i64, to i64, width i64) void {
 fn addCell(&cells nativeGrid, pixel i64, amount i64) void {
     const index = usize.From(pixel) else { return }
     const delta = i32.From(amount) else { return }
-    setGridI32(&cells, index, gridI32(&cells, index) + delta)
+    const current = gridI32(&cells, index)
+    setGridI32(&cells, index, current + delta)
 }
 
 /// Coverage of the filled contours as one byte per pixel, sampled on a 256 by 15 grid per pixel
@@ -204,7 +206,8 @@ fn rasterizeContours(&contours arena<flatContour>, width i32, height i32, evenOd
     while row < height {
         var column i32 = 0
         while column <= width {
-            setGridI32(&cells, gridIndex(&cells, column, 0), 0)
+            const reset = usize.From(column) else { 0 }
+            setGridI32(&cells, reset, 0)
             column += 1
         }
         var sub i64 = 0
@@ -244,13 +247,15 @@ fn rasterizeContours(&contours arena<flatContour>, width i32, height i32, evenOd
         if touched {
             column = 0
             while column < width {
-                const coverage = i64.From(gridI32(&cells, gridIndex(&cells, column, 0)))
+                const cell = usize.From(column) else { 0 }
+                const coverage = i64.From(gridI32(&cells, cell))
                 var alpha = (coverage * 255 + area / 2) / area
                 if alpha > 255 {
                     alpha = 255
                 }
                 const level = f32.From(alpha) else { 0.0 }
-                setGridF32(&mask, gridIndex(&mask, column, row), level)
+                const target = cellIndex(width, column, row)
+                setGridF32(&mask, target, level)
                 column += 1
             }
         }
@@ -266,5 +271,6 @@ fn fillsWinding(winding i32, evenOdd bool) bool {
 
 /// The coverage of one pixel of a mask from rasterizeContours, from 0 to 1.
 fn maskCoverage(&mask nativeGrid, x i32, y i32) f64 {
-    f64.From(gridF32(&mask, gridIndex(&mask, x, y))) / 255.0
+    const index = gridIndex(&mask, x, y)
+    f64.From(gridF32(&mask, index)) / 255.0
 }

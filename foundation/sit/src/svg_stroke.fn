@@ -68,10 +68,10 @@ fn addPolygon(&out arena<flatContour>, points [[2]f64]) void {
             discard reversed.points.add(pointAt(&contour, back))
         }
         reversed.closed = true
-        discard out.add(reversed)
+        discard out.add($reversed)
         return
     }
-    discard out.add(contour)
+    discard out.add($contour)
 }
 
 fn addPolygonArena(&out arena<flatContour>, $contour flatContour) void {
@@ -85,10 +85,10 @@ fn addPolygonArena(&out arena<flatContour>, $contour flatContour) void {
             discard reversed.points.add(pointAt(&piece, back))
         }
         reversed.closed = true
-        discard out.add(reversed)
+        discard out.add($reversed)
         return
     }
-    discard out.add(piece)
+    discard out.add($piece)
 }
 
 /// A circle polygon fine enough for the flattening tolerance.

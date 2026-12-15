@@ -9,6 +9,7 @@ fn main(args [String]) i32 {
     if len(args) > 0 && args[0] == "--text" return textProbe()
     if len(args) > 0 && args[0] == "--vulkan" return vkProbe()
     if len(args) > 1 && args[0] == "--app" return appProbe(args[1])
+    if len(args) > 3 && args[0] == "--svg" return svgProbe(args[1], args[2], args[3])
     var index usize = 0
     var total u64 = 0
     var errors u32 = 0

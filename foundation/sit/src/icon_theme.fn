@@ -1,0 +1,868 @@
+package sit
+
+import std.env
+import std.fs
+import std.text
+
+fn suffixNone() u32 {
+    0
+}
+
+fn suffixXpm() u32 {
+    1
+}
+
+fn suffixSvg() u32 {
+    2
+}
+
+fn suffixPng() u32 {
+    4
+}
+
+fn suffixSymbolicPng() u32 {
+    16
+}
+
+fn iconDirFixed() u8 {
+    0
+}
+
+fn iconDirScalable() u8 {
+    1
+}
+
+fn iconDirThreshold() u8 {
+    2
+}
+
+fn fallbackIconTheme() String {
+    "hicolor"
+}
+
+fn suffixFromName(name String) u32 {
+    if text.EndsWith(name, ".symbolic.png") return suffixSymbolicPng()
+    if text.EndsWith(name, ".png") return suffixPng()
+    if text.EndsWith(name, ".svg") return suffixSvg()
+    if text.EndsWith(name, ".xpm") return suffixXpm()
+    suffixNone()
+}
+
+fn bestSuffix(suffixes u32) u32 {
+    if (suffixes & suffixSymbolicPng()) != 0 return suffixSymbolicPng()
+    if (suffixes & suffixPng()) != 0 return suffixPng()
+    if (suffixes & suffixSvg()) != 0 return suffixSvg()
+    if (suffixes & suffixXpm()) != 0 return suffixXpm()
+    suffixNone()
+}
+
+fn stringFromSuffix(suffix u32) String {
+    if suffix == suffixXpm() return ".xpm"
+    if suffix == suffixSvg() return ".svg"
+    if suffix == suffixPng() return ".png"
+    ".symbolic.png"
+}
+
+fn stripSuffix(name String, suffix u32) String {
+    if suffix == suffixSymbolicPng() return byteSlice(name, 0, text.ByteLen(name) - 13)
+    byteSlice(name, 0, text.ByteLen(name) - 4)
+}
+
+fn iconNameIsSymbolic(name String) bool {
+    text.EndsWith(name, "-symbolic") || text.EndsWith(name, "-symbolic-ltr") || text.EndsWith(name, "-symbolic-rtl")
+}
+
+fn joinPath(directory String, name String) String {
+    if text.EndsWith(directory, "/") return directory + name
+    directory + "/" + name
+}
+
+/// A map from interned icon name to a small index, by open addressing over packed slots.
+struct nameTable {
+    slots own arena<u64>
+    mask u64
+    count u64
+}
+
+fn newNameTable() own nameTable {
+    var table = own nameTable { slots = newArena<u64>() mask = 63 count = 0 }
+    var index u64 = 0
+    while index <= table.mask {
+        discard table.slots.add(0)
+        index += 1
+    }
+    table
+}
+
+fn nameSlot(&table nameTable, index u64) u64 {
+    visitArena<u64, u64>(&table.slots, index, fn(value u64) u64 { value })
+}
+
+fn setNameSlot(&table nameTable, index u64, value u64) void {
+    discard table.slots.take(index)
+    table.slots.restore(index, value)
+}
+
+/// The value stored for name, or None.
+fn nameTableGet(&table nameTable, name u32) Option<u32> {
+    const key = u64.From(name)
+    var position = (key * 2654435761) & table.mask
+    while true {
+        const slot = nameSlot(&table, position)
+        if slot == 0 return .None
+        if (slot >> 32) == key {
+            const value = u32.From((slot & 4294967295) - 1) else { return .None }
+            return .Some(value)
+        }
+        position = (position + 1) & table.mask
+    }
+    .None
+}
+
+fn nameTablePut(&table nameTable, name u32, value u32) void {
+    const key = u64.From(name)
+    var position = (key * 2654435761) & table.mask
+    while true {
+        const slot = nameSlot(&table, position)
+        if slot == 0 break
+        if (slot >> 32) == key {
+            setNameSlot(&table, position, (key << 32) | (u64.From(value) + 1))
+            return
+        }
+        position = (position + 1) & table.mask
+    }
+    setNameSlot(&table, position, (key << 32) | (u64.From(value) + 1))
+    table.count += 1
+    if table.count * 2 > table.mask {
+        growNameTable(&table)
+    }
+}
+
+fn growNameTable(&table nameTable) void {
+    const old = replace table.slots with newArena<u64>()
+    var previous = old
+    table.mask = table.mask * 2 + 1
+    table.count = 0
+    var index u64 = 0
+    while index <= table.mask {
+        discard table.slots.add(0)
+        index += 1
+    }
+    index = 0
+    while index < previous.len() {
+        const slot = visitArena<u64, u64>(&previous, index, fn(value u64) u64 { value })
+        index += 1
+        if slot == 0 continue
+        const name = u32.From(slot >> 32) else { continue }
+        const value = u32.From((slot & 4294967295) - 1) else { continue }
+        nameTablePut(&table, name, value)
+    }
+}
+
+/// One Size/Type/Scale class of a theme with the icons its directories hold.
+struct iconDirSize {
+    kind u8
+    size i32
+    minSize i32
+    maxSize i32
+    threshold i32
+    scale i32
+    icons own nameTable
+    files own arena<[2]u32>
+}
+
+/// A loaded theme: its directories and their size classes, in index.theme order.
+struct iconThemeData {
+    name String
+    sizes own arena<own iconDirSize>
+    dirs own arena<String>
+}
+
+struct unthemedIcon {
+    svg String
+    other String
+}
+
+/// The icon lookup state GTK keeps in its icon theme, for one display.
+struct iconThemeState {
+    names interner
+    searchPath own arena<String>
+    resourcePath own arena<String>
+    baseDirs own arena<String>
+    themes own arena<own iconThemeData>
+    unthemedNames own nameTable
+    unthemed own arena<unthemedIcon>
+    themeName String
+    valid bool
+}
+
+fn newIconThemeState(themeName String) own iconThemeState {
+    own iconThemeState {
+        names = newInterner()
+        searchPath = defaultIconSearchPath()
+        resourcePath = defaultIconResourcePath()
+        baseDirs = newArena<String>()
+        themes = newArena<own iconThemeData>()
+        unthemedNames = newNameTable()
+        unthemed = newArena<unthemedIcon>()
+        themeName = text.Copy(themeName)
+        valid = false
+    }
+}
+
+fn environmentValue(name String) String {
+    match env.Get(name) {
+        Ok(found): {
+            match found {
+                None: ""
+                Some(value): value
+            }
+        }
+        Err(error): {
+            discard error
+            ""
+        }
+    }
+}
+
+fn splitColons(value String) own arena<String> {
+    var parts = newArena<String>()
+    var start u64 = 0
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index <= length {
+        if index == length || xmlByte(value, index) == 58 {
+            if index > start {
+                discard parts.add(byteSlice(value, start, index))
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    parts
+}
+
+fn homeDirectory() String {
+    const home = environmentValue("HOME")
+    if home != "" return home
+    "/"
+}
+
+fn userDataDirectory() String {
+    const value = environmentValue("XDG_DATA_HOME")
+    if value != "" && text.StartsWith(value, "/") return value
+    joinPath(homeDirectory(), ".local/share")
+}
+
+fn systemDataDirectories() own arena<String> {
+    var value = environmentValue("XDG_DATA_DIRS")
+    if value == "" {
+        value = "/usr/local/share/:/usr/share/"
+    }
+    splitColons(value)
+}
+
+/// GTK's default search path: user data icons, ~/.icons, each data dir's icons, then each data dir's pixmaps.
+fn defaultIconSearchPath() own arena<String> {
+    var path = newArena<String>()
+    discard path.add(joinPath(userDataDirectory(), "icons"))
+    discard path.add(joinPath(homeDirectory(), ".icons"))
+    var data = systemDataDirectories()
+    var index u64 = 0
+    while index < data.len() {
+        const base = visitArena<String, String>(&data, index, fn(value String) String { text.Copy(value) })
+        discard path.add(joinPath(base, "icons"))
+        index += 1
+    }
+    index = 0
+    while index < data.len() {
+        const base = visitArena<String, String>(&data, index, fn(value String) String { text.Copy(value) })
+        discard path.add(joinPath(base, "pixmaps"))
+        index += 1
+    }
+    path
+}
+
+/// The directories that hold the icons sit ships as its own resources.
+fn defaultIconResourcePath() own arena<String> {
+    var path = newArena<String>()
+    var data = systemDataDirectories()
+    var index u64 = 0
+    while index < data.len() {
+        const base = visitArena<String, String>(&data, index, fn(value String) String { text.Copy(value) })
+        const candidate = joinPath(base, "sit/icons")
+        if isDirectoryPath(candidate) {
+            discard path.add($candidate)
+            return path
+        }
+        index += 1
+    }
+    path
+}
+
+fn isDirectoryPath(path String) bool {
+    match fs.IsDirectory(path) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            false
+        }
+    }
+}
+
+fn isRegularFile(path String) bool {
+    match fs.Kind(path) {
+        Ok(kind): {
+            match kind {
+                File: true
+                _: false
+            }
+        }
+        Err(error): {
+            discard error
+            false
+        }
+    }
+}
+
+fn listDirectory(path String) own arena<String> {
+    var names = newArena<String>()
+    const opened = fs.OpenDir(path) else { return names }
+    var reader = opened
+    while true {
+        const next = reader.Next() else { break }
+        const name = next else { break }
+        if name == "." || name == ".." continue
+        discard names.add($name)
+    }
+    discard reader.Close()
+    names
+}
+
+fn arenaString(&values arena<String>, index u64) String {
+    visitArena<String, String>(&values, index, fn(value String) String { text.Copy(value) })
+}
+
+fn readText(path String) Option<String> {
+    match fs.ReadTextSync(path, 16777216) {
+        Ok(value): .Some(value)
+        Err(error): {
+            discard error
+            .None
+        }
+    }
+}
+
+/// Loads the current theme, its parents and hicolor, then the unthemed icons, as load_themes does.
+fn ensureIconThemes(&state iconThemeState) void {
+    if state.valid return
+    const current = text.Copy(state.themeName)
+    if current != "" {
+        insertIconTheme(&state, current)
+    }
+    insertIconTheme(&state, fallbackIconTheme())
+    var base u64 = 0
+    while base < state.searchPath.len() {
+        const directory = arenaString(&state.searchPath, base)
+        base += 1
+        var files = listDirectory(directory)
+        var index u64 = 0
+        while index < files.len() {
+            addUnthemedIcon(&state, directory, arenaString(&files, index))
+            index += 1
+        }
+    }
+    var resource u64 = 0
+    while resource < state.resourcePath.len() {
+        const directory = arenaString(&state.resourcePath, resource)
+        resource += 1
+        var files = listDirectory(directory)
+        var index u64 = 0
+        while index < files.len() {
+            addUnthemedIcon(&state, directory, arenaString(&files, index))
+            index += 1
+        }
+    }
+    state.valid = true
+}
+
+fn hasIconTheme(&state iconThemeState, name String) bool {
+    var index u64 = 0
+    while index < state.themes.len() {
+        const taken = state.themes.take(index) else {
+            index += 1
+            continue
+        }
+        var theme = taken
+        const same = theme.name == name
+        state.themes.restore(index, $theme)
+        if same return true
+        index += 1
+    }
+    false
+}
+
+fn insertIconTheme(&state iconThemeState, name String) void {
+    if hasIconTheme(&state, name) return
+    var source = ""
+    var found = false
+    var index u64 = 0
+    while index < state.searchPath.len() {
+        const path = joinPath(arenaString(&state.searchPath, index), name)
+        index += 1
+        if !isDirectoryPath(path) continue
+        discard state.baseDirs.add(text.Copy(path))
+        if found continue
+        const file = joinPath(path, "index.theme")
+        if !isRegularFile(file) continue
+        match readText(file) {
+            None: {}
+            Some(value): {
+                source = value
+                found = true
+            }
+        }
+    }
+    if !found && name == fallbackIconTheme() {
+        var resource u64 = 0
+        while resource < state.resourcePath.len() && !found {
+            const file = joinPath(arenaString(&state.resourcePath, resource), "hicolor.index.theme")
+            resource += 1
+            match readText(file) {
+                None: {}
+                Some(value): {
+                    source = value
+                    found = true
+                }
+            }
+        }
+    }
+    if !found return
+    var keys = parseKeyFile(source)
+    var directories = keyList(&keys, "Icon Theme", "Directories")
+    if directories.len() == 0 return
+    var scaled = keyList(&keys, "Icon Theme", "ScaledDirectories")
+    var theme = own iconThemeData { name = text.Copy(name) sizes = newArena<own iconDirSize>() dirs = newArena<String>() }
+    var position u64 = 0
+    while position < directories.len() {
+        loadIconSubdir(&state, &theme, &keys, arenaString(&directories, position))
+        position += 1
+    }
+    position = 0
+    while position < scaled.len() {
+        loadIconSubdir(&state, &theme, &keys, arenaString(&scaled, position))
+        position += 1
+    }
+    discard state.themes.add($theme)
+    var parents = keyList(&keys, "Icon Theme", "Inherits")
+    position = 0
+    while position < parents.len() {
+        insertIconTheme(&state, arenaString(&parents, position))
+        position += 1
+    }
+}
+
+fn ensureDirSize(&theme iconThemeData, kind u8, size i32, minSize i32, maxSize i32, threshold i32, scale i32) u64 {
+    var index u64 = 0
+    while index < theme.sizes.len() {
+        const taken = theme.sizes.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        const same = entry.kind == kind && entry.size == size && entry.minSize == minSize && entry.maxSize == maxSize && entry.threshold == threshold && entry.scale == scale
+        theme.sizes.restore(index, $entry)
+        if same return index
+        index += 1
+    }
+    var created = own iconDirSize {
+        kind = kind
+        size = size
+        minSize = minSize
+        maxSize = maxSize
+        threshold = threshold
+        scale = scale
+        icons = newNameTable()
+        files = newArena<[2]u32>()
+    }
+    theme.sizes.add($created)
+}
+
+fn loadIconSubdir(&state iconThemeState, &theme iconThemeData, &keys keyFile, subdir String) void {
+    if keyBoolean(&keys, subdir, "X-Sit-Prerendered") return
+    const size = keyInteger(&keys, subdir, "Size") else { return }
+    var kind = iconDirThreshold()
+    match keyString(&keys, subdir, "Type") {
+        None: {}
+        Some(value): {
+            if value == "Fixed" {
+                kind = iconDirFixed()
+            }
+            if value == "Scalable" {
+                kind = iconDirScalable()
+            }
+            if value == "Threshold" {
+                kind = iconDirThreshold()
+            }
+        }
+    }
+    const maxSize = keyIntegerOr(&keys, subdir, "MaxSize", size)
+    const minSize = keyIntegerOr(&keys, subdir, "MinSize", size)
+    const threshold = keyIntegerOr(&keys, subdir, "Threshold", 2)
+    const scale = keyIntegerOr(&keys, subdir, "Scale", 1)
+    const sizeIndex = ensureDirSize(&theme, kind, size, minSize, maxSize, threshold, scale)
+    var base u64 = 0
+    while base < state.baseDirs.len() {
+        const path = joinPath(arenaString(&state.baseDirs, base), subdir)
+        base += 1
+        if !isDirectoryPath(path) continue
+        addDirWithIcons(&state, &theme, sizeIndex, path)
+    }
+    if theme.name == fallbackIconTheme() {
+        var resource u64 = 0
+        while resource < state.resourcePath.len() {
+            const path = joinPath(arenaString(&state.resourcePath, resource), subdir)
+            resource += 1
+            if !isDirectoryPath(path) continue
+            addDirWithIcons(&state, &theme, sizeIndex, path)
+        }
+    }
+}
+
+fn keyIntegerOr(&keys keyFile, group String, key String, fallback i32) i32 {
+    if !hasKey(&keys, group, key) return fallback
+    const value = keyInteger(&keys, group, key) else { return 0 }
+    value
+}
+
+/// Scans one directory and records each icon it holds in the size class, unless the class already has it.
+fn addDirWithIcons(&state iconThemeState, &theme iconThemeData, sizeIndex u64, path String) void {
+    var files = listDirectory(path)
+    if files.len() == 0 return
+    var icons = newNameTable()
+    var order = newArena<u32>()
+    var suffixes = newArena<u32>()
+    var index u64 = 0
+    while index < files.len() {
+        const file = arenaString(&files, index)
+        index += 1
+        const suffix = suffixFromName(file)
+        if suffix == suffixNone() continue
+        const name = internName(&state.names, stripSuffix(file, suffix))
+        match nameTableGet(&icons, name) {
+            None: {
+                const position = u32.From(order.len()) else { continue }
+                nameTablePut(&icons, name, position)
+                discard order.add(name)
+                discard suffixes.add(suffix)
+            }
+            Some(position): {
+                const at = u64.From(position)
+                const previous = visitArena<u32, u32>(&suffixes, at, fn(value u32) u32 { value })
+                discard suffixes.take(at)
+                suffixes.restore(at, previous | suffix)
+            }
+        }
+    }
+    if order.len() == 0 return
+    const dirIndex = u32.From(theme.dirs.add(text.Copy(path))) else { return }
+    const taken = theme.sizes.take(sizeIndex) else { return }
+    var entry = taken
+    var position u64 = 0
+    while position < order.len() {
+        const name = visitArena<u32, u32>(&order, position, fn(value u32) u32 { value })
+        const suffix = visitArena<u32, u32>(&suffixes, position, fn(value u32) u32 { value })
+        position += 1
+        match nameTableGet(&entry.icons, name) {
+            None: {
+                const fileIndex = u32.From(entry.files.len()) else { continue }
+                discard entry.files.add([dirIndex, bestSuffix(suffix)])
+                nameTablePut(&entry.icons, name, fileIndex)
+            }
+            Some(existing): {
+                discard existing
+            }
+        }
+    }
+    theme.sizes.restore(sizeIndex, $entry)
+}
+
+fn addUnthemedIcon(&state iconThemeState, directory String, file String) void {
+    const suffix = suffixFromName(file)
+    if suffix == suffixNone() return
+    const path = joinPath(directory, file)
+    const name = internName(&state.names, stripSuffix(file, suffix))
+    match nameTableGet(&state.unthemedNames, name) {
+        None: {
+            const index = u32.From(state.unthemed.len()) else { return }
+            if suffix == suffixSvg() {
+                discard state.unthemed.add(unthemedIcon { svg = path other = "" })
+            } else {
+                discard state.unthemed.add(unthemedIcon { svg = "" other = path })
+            }
+            nameTablePut(&state.unthemedNames, name, index)
+        }
+        Some(index): {
+            const at = u64.From(index)
+            const taken = state.unthemed.take(at) else { return }
+            var icon = taken
+            if suffix == suffixSvg() {
+                if icon.svg == "" {
+                    icon.svg = path
+                }
+            } else {
+                if icon.other == "" || suffix > suffixFromName(icon.other) {
+                    icon.other = path
+                }
+            }
+            state.unthemed.restore(at, $icon)
+        }
+    }
+}
+
+fn absInt(value i32) i32 {
+    if value < 0 return 0 - value
+    value
+}
+
+fn dirSizeDifference(&entry iconDirSize, size i32, scale i32) i32 {
+    const scaledSize = size * scale
+    const scaledDirSize = entry.size * entry.scale
+    if entry.kind == iconDirFixed() return absInt(scaledSize - scaledDirSize)
+    if entry.kind == iconDirScalable() {
+        if scaledSize < entry.minSize * entry.scale return entry.minSize * entry.scale - scaledSize
+        if size > entry.maxSize * entry.scale return scaledSize - entry.maxSize * entry.scale
+        return 0
+    }
+    const low = (entry.size - entry.threshold) * entry.scale
+    const high = (entry.size + entry.threshold) * entry.scale
+    if scaledSize < low return low - scaledSize
+    if scaledSize > high return scaledSize - high
+    0
+}
+
+/// The facts of a size class the comparison reads.
+struct dirSizeFacts {
+    kind u8
+    size i32
+    scale i32
+}
+
+/// True when a is the better match, as compare_dir_size_matches decides.
+fn betterDirSize(a dirSizeFacts, differenceA i32, b dirSizeFacts, differenceB i32, size i32, scale i32) bool {
+    if differenceA == 0 {
+        if differenceB != 0 return true
+    } else {
+        if a.size >= size && b.size < size return true
+        if a.size < size && b.size >= size return false
+        if differenceA < differenceB return true
+        if differenceA > differenceB return false
+    }
+    if a.scale == scale && b.scale != scale return true
+    if a.scale != scale && b.scale == scale return false
+    if a.kind != iconDirScalable() && b.kind == iconDirScalable() return true
+    if a.kind == iconDirScalable() && b.kind != iconDirScalable() return false
+    absInt(size * scale - a.size * a.scale) <= absInt(size * scale - b.size * b.scale)
+}
+
+/// The file theme_lookup_icon picks in one theme, or None.
+fn themeLookupIcon(&theme iconThemeData, name u32, iconName String, size i32, scale i32) Option<String> {
+    var have = false
+    var best = dirSizeFacts { kind = 0 size = 0 scale = 1 }
+    var bestDifference i32 = 0
+    var bestFile [2]u32 = [0, 0]
+    var index u64 = 0
+    while index < theme.sizes.len() {
+        const taken = theme.sizes.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        match nameTableGet(&entry.icons, name) {
+            None: {}
+            Some(fileIndex): {
+                const file = visitArena<[2]u32, [2]u32>(&entry.files, u64.From(fileIndex), fn(value [2]u32) [2]u32 { value })
+                if file[1] != suffixNone() {
+                    const difference = dirSizeDifference(&entry, size, scale)
+                    const facts = dirSizeFacts { kind = entry.kind size = entry.size scale = entry.scale }
+                    if !have || betterDirSize(facts, difference, best, bestDifference, size, scale) {
+                        have = true
+                        best = facts
+                        bestDifference = difference
+                        bestFile = file
+                    }
+                }
+            }
+        }
+        theme.sizes.restore(index, $entry)
+        index += 1
+    }
+    if !have return .None
+    const directory = arenaString(&theme.dirs, u64.From(bestFile[0]))
+    .Some(joinPath(directory, iconName + stringFromSuffix(bestFile[1])))
+}
+
+/// A resolved icon: the file to load and the name it was found under.
+struct iconLookup {
+    path String
+    name String
+}
+
+fn themeAt(&state iconThemeState, index u64, name u32, iconName String, size i32, scale i32) Option<String> {
+    const taken = state.themes.take(index) else { return .None }
+    var theme = taken
+    const found = themeLookupIcon(&theme, name, iconName, size, scale)
+    state.themes.restore(index, $theme)
+    found
+}
+
+/// real_choose_icon: symbolic names across every theme first, then all names theme by theme,
+/// then unthemed files, then image-missing.
+fn realChooseIcon(&state iconThemeState, &names arena<String>, size i32, scale i32, depth i32) Option<iconLookup> {
+    ensureIconThemes(&state)
+    var theme u64 = 0
+    while theme < state.themes.len() {
+        var index u64 = 0
+        while index < names.len() {
+            const iconName = arenaString(&names, index)
+            index += 1
+            if !iconNameIsSymbolic(iconName) break
+            const name = findName(&state.names, iconName)
+            if name == 0 continue
+            match themeAt(&state, theme, name, iconName, size, scale) {
+                None: {}
+                Some(path): {
+                    return .Some(iconLookup { path = path name = iconName })
+                }
+            }
+        }
+        theme += 1
+    }
+    theme = 0
+    while theme < state.themes.len() {
+        var index u64 = 0
+        while index < names.len() {
+            const iconName = arenaString(&names, index)
+            index += 1
+            const name = findName(&state.names, iconName)
+            if name == 0 continue
+            match themeAt(&state, theme, name, iconName, size, scale) {
+                None: {}
+                Some(path): {
+                    return .Some(iconLookup { path = path name = iconName })
+                }
+            }
+        }
+        theme += 1
+    }
+    var index u64 = 0
+    while index < names.len() {
+        const iconName = arenaString(&names, index)
+        index += 1
+        const name = findName(&state.names, iconName)
+        if name == 0 continue
+        const position = nameTableGet(&state.unthemedNames, name) else { continue }
+        const icon = visitArena<unthemedIcon, unthemedIcon>(&state.unthemed, u64.From(position), fn(value unthemedIcon) unthemedIcon {
+            unthemedIcon { svg = text.Copy(value.svg) other = text.Copy(value.other) }
+        })
+        var path = text.Copy(icon.other)
+        if icon.svg != "" && (icon.other == "" || suffixFromName(icon.other) < suffixPng()) {
+            path = text.Copy(icon.svg)
+        }
+        if path != "" return .Some(iconLookup { path = path name = iconName })
+    }
+    if depth > 0 return .None
+    var missing = newArena<String>()
+    discard missing.add("image-missing")
+    realChooseIcon(&state, &missing, size, scale, 1)
+}
+
+fn iconLookupForceRegular() u32 {
+    1
+}
+
+fn iconLookupForceSymbolic() u32 {
+    2
+}
+
+fn addIconName(&names arena<String>, suffix String, name String) void {
+    if suffix != "" {
+        discard names.add(name + suffix)
+    }
+    discard names.add(text.Copy(name))
+}
+
+/// choose_icon: rewrites the names for forced regular or symbolic lookups and text direction.
+/// direction is 0 for none, 1 for left to right and 2 for right to left.
+fn chooseIcon(&state iconThemeState, &names arena<String>, size i32, scale i32, direction u8, flags u32) Option<iconLookup> {
+    var suffix = ""
+    if direction == 1 {
+        suffix = "-ltr"
+    }
+    if direction == 2 {
+        suffix = "-rtl"
+    }
+    var hasRegular = false
+    var hasSymbolic = false
+    var index u64 = 0
+    while index < names.len() {
+        if iconNameIsSymbolic(arenaString(&names, index)) {
+            hasSymbolic = true
+        } else {
+            hasRegular = true
+        }
+        index += 1
+    }
+    var rewritten = newArena<String>()
+    if (flags & iconLookupForceRegular()) != 0 && hasSymbolic {
+        index = 0
+        while index < names.len() {
+            const name = arenaString(&names, index)
+            if iconNameIsSymbolic(name) {
+                addIconName(&rewritten, suffix, byteSlice(name, 0, text.ByteLen(name) - 9))
+            } else {
+                addIconName(&rewritten, suffix, name)
+            }
+            index += 1
+        }
+        index = 0
+        while index < names.len() {
+            const name = arenaString(&names, index)
+            if iconNameIsSymbolic(name) {
+                addIconName(&rewritten, suffix, name)
+            }
+            index += 1
+        }
+        return realChooseIcon(&state, &rewritten, size, scale, 0)
+    }
+    if (flags & iconLookupForceSymbolic()) != 0 && hasRegular {
+        index = 0
+        while index < names.len() {
+            const name = arenaString(&names, index)
+            if !iconNameIsSymbolic(name) {
+                addIconName(&rewritten, suffix, name + "-symbolic")
+            } else {
+                addIconName(&rewritten, suffix, name)
+            }
+            index += 1
+        }
+        index = 0
+        while index < names.len() {
+            const name = arenaString(&names, index)
+            if !iconNameIsSymbolic(name) {
+                addIconName(&rewritten, suffix, name)
+            }
+            index += 1
+        }
+        return realChooseIcon(&state, &rewritten, size, scale, 0)
+    }
+    if suffix != "" {
+        index = 0
+        while index < names.len() {
+            addIconName(&rewritten, suffix, arenaString(&names, index))
+            index += 1
+        }
+        return realChooseIcon(&state, &rewritten, size, scale, 0)
+    }
+    realChooseIcon(&state, &names, size, scale, 0)
+}

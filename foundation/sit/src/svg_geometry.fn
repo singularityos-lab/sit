@@ -1,6 +1,7 @@
 package sit
 
 import reals
+import std.parse
 import std.text
 
 /// An affine transform [a c e; b d f; 0 0 1] as SVG writes it.
@@ -72,13 +73,9 @@ fn newSvgScanner(source String) svgScanner {
     svgScanner { source = text.Copy(source) index = 0 total = text.ByteLen(source) }
 }
 
-fn svgByteAt(&scanner svgScanner, index u64) u64 {
-    xmlByte(scanner.source, index)
-}
-
 fn skipSvgSeparators(&scanner svgScanner) void {
     while scanner.index < scanner.total {
-        const byte = svgByteAt(&scanner, scanner.index)
+        const byte = xmlByte(scanner.source, scanner.index)
         if byte == 32 || byte == 9 || byte == 10 || byte == 13 || byte == 44 {
             scanner.index += 1
             continue
@@ -96,33 +93,33 @@ fn scanSvgNumber(&scanner svgScanner) Option<f64> {
     skipSvgSeparators(&scanner)
     const start = scanner.index
     var cursor = start
-    const first = svgByteAt(&scanner, cursor)
+    const first = xmlByte(scanner.source, cursor)
     if first == 43 || first == 45 {
         cursor += 1
     }
     var digits = 0
-    while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+    while cursor < scanner.total && isSvgDigit(xmlByte(scanner.source, cursor)) {
         cursor += 1
         digits += 1
     }
-    if svgByteAt(&scanner, cursor) == 46 {
+    if xmlByte(scanner.source, cursor) == 46 {
         cursor += 1
-        while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+        while cursor < scanner.total && isSvgDigit(xmlByte(scanner.source, cursor)) {
             cursor += 1
             digits += 1
         }
     }
     if digits == 0 return .None
-    const exponent = svgByteAt(&scanner, cursor)
+    const exponent = xmlByte(scanner.source, cursor)
     if exponent == 101 || exponent == 69 {
         var probe = cursor + 1
-        const sign = svgByteAt(&scanner, probe)
+        const sign = xmlByte(scanner.source, probe)
         if sign == 43 || sign == 45 {
             probe += 1
         }
-        if isSvgDigit(svgByteAt(&scanner, probe)) {
+        if isSvgDigit(xmlByte(scanner.source, probe)) {
             cursor = probe
-            while cursor < scanner.total && isSvgDigit(svgByteAt(&scanner, cursor)) {
+            while cursor < scanner.total && isSvgDigit(xmlByte(scanner.source, cursor)) {
                 cursor += 1
             }
         }
@@ -134,9 +131,9 @@ fn scanSvgNumber(&scanner svgScanner) Option<f64> {
 }
 
 fn parseSvgFloat(literal String) Option<f64> {
-    var cleaned = literal
+    var cleaned = text.Copy(literal)
     if text.StartsWith(cleaned, "+") {
-        cleaned = byteSlice(cleaned, 1, text.ByteLen(cleaned))
+        cleaned = text.Copy(byteSlice(cleaned, 1, text.ByteLen(cleaned)))
     }
     if text.StartsWith(cleaned, ".") {
         cleaned = "0" + cleaned
@@ -147,16 +144,19 @@ fn parseSvgFloat(literal String) Option<f64> {
     if text.EndsWith(cleaned, ".") {
         cleaned = cleaned + "0"
     }
-    match reals.Scan(cleaned) {
-        Number(value): .Some(value)
-        _: .None
+    match parse.F64(cleaned) {
+        Ok(value): .Some(value)
+        Err(error): {
+            discard error
+            .None
+        }
     }
 }
 
 /// Reads a single arc flag, which may be written without a separator before the next number.
 fn scanSvgFlag(&scanner svgScanner) Option<bool> {
     skipSvgSeparators(&scanner)
-    const byte = svgByteAt(&scanner, scanner.index)
+    const byte = xmlByte(scanner.source, scanner.index)
     if byte == 48 {
         scanner.index += 1
         return .Some(false)
@@ -299,7 +299,7 @@ fn parseSvgPathData(data String) svgPath {
     while true {
         skipSvgSeparators(&scanner)
         if scanner.index >= scanner.total break
-        const byte = svgByteAt(&scanner, scanner.index)
+        const byte = xmlByte(scanner.source, scanner.index)
         if isSvgCommand(byte) {
             command = byte
             scanner.index += 1
@@ -750,7 +750,7 @@ fn flattenSvgPath(&path svgPath, matrix svgMatrix) own arena<flatContour> {
         }
     }
     if have && current.points.len() > 0 {
-        discard contours.add(current)
+        discard contours.add($current)
     }
     contours
 }

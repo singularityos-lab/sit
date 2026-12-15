@@ -1,0 +1,212 @@
+package sit
+
+import std.parse
+import std.text
+
+/// One key of a desktop-entry style file, in the group that holds it.
+struct keyEntry {
+    group String
+    key String
+    value String
+}
+
+/// A parsed key file with GKeyFile's reading rules: groups, comments, later duplicates win.
+struct keyFile {
+    entries own arena<keyEntry>
+}
+
+fn newKeyFile() own keyFile {
+    own keyFile { entries = newArena<keyEntry>() }
+}
+
+fn isKeySpace(byte u64) bool {
+    byte == 32 || byte == 9
+}
+
+fn trimKeyStart(line String) String {
+    var start u64 = 0
+    const length = text.ByteLen(line)
+    while start < length && isKeySpace(xmlByte(line, start)) {
+        start += 1
+    }
+    byteSlice(line, start, length)
+}
+
+fn trimKeyEnd(line String) String {
+    var end = text.ByteLen(line)
+    while end > 0 && (isKeySpace(xmlByte(line, end - 1)) || xmlByte(line, end - 1) == 13) {
+        end -= 1
+    }
+    byteSlice(line, 0, end)
+}
+
+fn parseKeyFile(source String) own keyFile {
+    var file = newKeyFile()
+    var group = ""
+    var start u64 = 0
+    const length = text.ByteLen(source)
+    while start <= length {
+        var end = start
+        while end < length && xmlByte(source, end) != 10 {
+            end += 1
+        }
+        const line = trimKeyStart(byteSlice(source, start, end))
+        start = end + 1
+        if text.IsEmpty(line) || text.StartsWith(line, "#") continue
+        if text.StartsWith(line, "[") {
+            const trimmed = trimKeyEnd(line)
+            if text.EndsWith(trimmed, "]") {
+                group = byteSlice(trimmed, 1, text.ByteLen(trimmed) - 1)
+            }
+            continue
+        }
+        const equals = text.Find(line, "=") else { continue }
+        const key = trimKeyEnd(byteSlice(line, 0, equals))
+        const value = trimKeyStart(byteSlice(line, equals + 1, text.ByteLen(line)))
+        setKeyValue(&file, group, key, trimKeyEnd(value))
+    }
+    file
+}
+
+fn setKeyValue(&file keyFile, group String, key String, value String) void {
+    var index u64 = 0
+    while index < file.entries.len() {
+        const taken = file.entries.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        if entry.group == group && entry.key == key {
+            entry.value = text.Copy(value)
+            file.entries.restore(index, $entry)
+            return
+        }
+        file.entries.restore(index, $entry)
+        index += 1
+    }
+    discard file.entries.add(keyEntry { group = text.Copy(group) key = text.Copy(key) value = text.Copy(value) })
+}
+
+/// The raw value of key in group.
+fn keyValue(&file keyFile, group String, key String) Option<String> {
+    var index u64 = 0
+    while index < file.entries.len() {
+        const taken = file.entries.take(index) else {
+            index += 1
+            continue
+        }
+        var entry = taken
+        const matches = entry.group == group && entry.key == key
+        const value = text.Copy(entry.value)
+        file.entries.restore(index, $entry)
+        if matches return .Some(value)
+        index += 1
+    }
+    .None
+}
+
+fn hasKey(&file keyFile, group String, key String) bool {
+    match keyValue(&file, group, key) {
+        None: false
+        Some(value): {
+            discard value
+            true
+        }
+    }
+}
+
+/// The value with GKeyFile's escapes \s \n \t \r \\ resolved.
+fn keyString(&file keyFile, group String, key String) Option<String> {
+    const raw = keyValue(&file, group, key) else { return .None }
+    .Some(unescapeKeyValue(raw, false))
+}
+
+fn unescapeKeyValue(raw String, keepSeparator bool) String {
+    var out = text.NewBuilder()
+    var index u64 = 0
+    const length = text.ByteLen(raw)
+    while index < length {
+        const byte = xmlByte(raw, index)
+        if byte == 92 && index + 1 < length {
+            const next = xmlByte(raw, index + 1)
+            index += 2
+            if next == 115 {
+                discard out.WriteCodePoint(32)
+                continue
+            }
+            if next == 110 {
+                discard out.WriteCodePoint(10)
+                continue
+            }
+            if next == 116 {
+                discard out.WriteCodePoint(9)
+                continue
+            }
+            if next == 114 {
+                discard out.WriteCodePoint(13)
+                continue
+            }
+            if next == 44 && keepSeparator {
+                discard out.WriteCodePoint(92)
+            }
+            discard out.WriteCodePoint(next)
+            continue
+        }
+        discard out.WriteCodePoint(byte)
+        index += 1
+    }
+    const built = out.Finish() else { return "" }
+    built
+}
+
+/// A comma separated list; "\," keeps a comma inside an item and a trailing separator adds nothing.
+fn keyList(&file keyFile, group String, key String) own arena<String> {
+    var items = newArena<String>()
+    const raw = keyValue(&file, group, key) else { return items }
+    var current = text.NewBuilder()
+    var index u64 = 0
+    const length = text.ByteLen(raw)
+    var pending = false
+    while index < length {
+        const byte = xmlByte(raw, index)
+        if byte == 92 && index + 1 < length {
+            discard current.WriteCodePoint(byte)
+            discard current.WriteCodePoint(xmlByte(raw, index + 1))
+            index += 2
+            pending = true
+            continue
+        }
+        if byte == 44 {
+            var piece = replace current with text.NewBuilder()
+            const finished = piece.Finish() else { "" }
+            discard items.add(unescapeKeyValue(finished, false))
+            pending = false
+            index += 1
+            continue
+        }
+        discard current.WriteCodePoint(byte)
+        pending = true
+        index += 1
+    }
+    if pending {
+        const finished = current.Finish() else { "" }
+        discard items.add(unescapeKeyValue(finished, false))
+    }
+    items
+}
+
+fn keyInteger(&file keyFile, group String, key String) Option<i32> {
+    const raw = keyValue(&file, group, key) else { return .None }
+    match parse.I32(raw) {
+        Ok(value): .Some(value)
+        Err(error): {
+            discard error
+            .None
+        }
+    }
+}
+
+fn keyBoolean(&file keyFile, group String, key String) bool {
+    const raw = keyValue(&file, group, key) else { return false }
+    raw == "true" || raw == "1"
+}

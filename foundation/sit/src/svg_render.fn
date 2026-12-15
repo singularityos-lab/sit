@@ -1,0 +1,1375 @@
+package sit
+
+import reals
+import std.text
+
+/// A premultiplied RGBA canvas of floats in [0, 1].
+struct rgbaLayer {
+    red own nativeGrid
+    green own nativeGrid
+    blue own nativeGrid
+    alpha own nativeGrid
+    width i32
+    height i32
+}
+
+fn newRgbaLayer(width i32, height i32) own rgbaLayer {
+    own rgbaLayer {
+        red = newNativeGrid(width, height)
+        green = newNativeGrid(width, height)
+        blue = newNativeGrid(width, height)
+        alpha = newNativeGrid(width, height)
+        width = width
+        height = height
+    }
+}
+
+fn layerPixel(&layer rgbaLayer, index usize) [4]f64 {
+    [f64.From(gridF32(&layer.red, index)), f64.From(gridF32(&layer.green, index)), f64.From(gridF32(&layer.blue, index)), f64.From(gridF32(&layer.alpha, index))]
+}
+
+fn setLayerPixel(&layer rgbaLayer, index usize, value [4]f64) void {
+    setGridF32(&layer.red, index, nearestF32(value[0]))
+    setGridF32(&layer.green, index, nearestF32(value[1]))
+    setGridF32(&layer.blue, index, nearestF32(value[2]))
+    setGridF32(&layer.alpha, index, nearestF32(value[3]))
+}
+
+/// Source-over of a premultiplied color scaled by coverage onto one pixel.
+fn blendPixel(&layer rgbaLayer, index usize, color [4]f64, coverage f64) void {
+    if coverage <= 0.0 return
+    const source = [color[0] * coverage, color[1] * coverage, color[2] * coverage, color[3] * coverage]
+    const under = layerPixel(&layer, index)
+    const keep = 1.0 - source[3]
+    setLayerPixel(&layer, index, [source[0] + under[0] * keep, source[1] + under[1] * keep, source[2] + under[2] * keep, source[3] + under[3] * keep])
+}
+
+/// Composites source over target with a uniform opacity and an optional per-pixel mask.
+fn compositeLayer(&target rgbaLayer, &source rgbaLayer, opacity f64) void {
+    var index usize = 0
+    const count = usize.From(target.width * target.height) else { return }
+    while index < count {
+        const pixel = layerPixel(&source, index)
+        if pixel[3] > 0.0 {
+            blendPixel(&target, index, pixel, opacity)
+        }
+        index += 1
+    }
+}
+
+fn multiplyLayer(&layer rgbaLayer, &mask nativeGrid) void {
+    var index usize = 0
+    const count = usize.From(layer.width * layer.height) else { return }
+    while index < count {
+        const factor = f64.From(gridF32(&mask, index))
+        if factor < 1.0 {
+            const pixel = layerPixel(&layer, index)
+            setLayerPixel(&layer, index, [pixel[0] * factor, pixel[1] * factor, pixel[2] * factor, pixel[3] * factor])
+        }
+        index += 1
+    }
+}
+
+/// A paint server reference: none, a color, the current color or a url with a fallback color.
+struct svgPaint {
+    kind u8
+    color Rgba
+    reference String
+}
+
+fn paintNone() u8 {
+    0
+}
+
+fn paintColor() u8 {
+    1
+}
+
+fn paintUrl() u8 {
+    2
+}
+
+/// The computed properties that drive drawing; inherited ones come from the parent.
+struct svgStyle {
+    fill svgPaint
+    fillOpacity f64
+    fillEvenOdd bool
+    stroke svgPaint
+    strokeOpacity f64
+    strokeWidth f64
+    strokeCap u8
+    strokeJoin u8
+    miterLimit f64
+    color Rgba
+    clipEvenOdd bool
+    visible bool
+    opacity f64
+    stopColor Rgba
+    stopOpacity f64
+    floodColor Rgba
+    floodOpacity f64
+}
+
+fn rootSvgStyle() svgStyle {
+    svgStyle {
+        fill = svgPaint { kind = paintColor() color = blackRgba() reference = "" }
+        fillOpacity = 1.0
+        fillEvenOdd = false
+        stroke = svgPaint { kind = paintNone() color = blackRgba() reference = "" }
+        strokeOpacity = 1.0
+        strokeWidth = 1.0
+        strokeCap = capButt()
+        strokeJoin = joinMiter()
+        miterLimit = 4.0
+        color = blackRgba()
+        clipEvenOdd = false
+        visible = true
+        opacity = 1.0
+        stopColor = blackRgba()
+        stopOpacity = 1.0
+        floodColor = blackRgba()
+        floodOpacity = 1.0
+    }
+}
+
+fn copyPaint(paint svgPaint) svgPaint {
+    svgPaint { kind = paint.kind color = paint.color reference = text.Copy(paint.reference) }
+}
+
+/// The inherited part of parent, with the non-inherited properties reset.
+fn inheritSvgStyle(parent svgStyle) svgStyle {
+    svgStyle {
+        fill = copyPaint(parent.fill)
+        fillOpacity = parent.fillOpacity
+        fillEvenOdd = parent.fillEvenOdd
+        stroke = copyPaint(parent.stroke)
+        strokeOpacity = parent.strokeOpacity
+        strokeWidth = parent.strokeWidth
+        strokeCap = parent.strokeCap
+        strokeJoin = parent.strokeJoin
+        miterLimit = parent.miterLimit
+        color = parent.color
+        clipEvenOdd = parent.clipEvenOdd
+        visible = parent.visible
+        opacity = 1.0
+        stopColor = blackRgba()
+        stopOpacity = 1.0
+        floodColor = blackRgba()
+        floodOpacity = 1.0
+    }
+}
+
+/// The value of property on element: a style attribute declaration wins over the presentation attribute.
+fn svgProperty(&document xmlDocument, element u32, name String) Option<String> {
+    match document.Attribute(element, "style") {
+        None: {}
+        Some(style): {
+            match styleDeclaration(style, name) {
+                None: {}
+                Some(found): {
+                    return .Some(found)
+                }
+            }
+        }
+    }
+    match document.Attribute(element, name) {
+        None: .None
+        Some(found): .Some(trimSvg(found))
+    }
+}
+
+fn styleDeclaration(style String, name String) Option<String> {
+    var rest = text.Copy(style)
+    var result Option<String> = .None
+    while text.ByteLen(rest) > 0 {
+        var end = text.ByteLen(rest)
+        match text.Find(rest, ";") {
+            None: {}
+            Some(found): {
+                end = found
+            }
+        }
+        const declaration = byteSlice(rest, 0, end)
+        match text.Find(declaration, ":") {
+            None: {}
+            Some(colon): {
+                const key = trimSvg(byteSlice(declaration, 0, colon))
+                if key == name {
+                    var value = trimSvg(byteSlice(declaration, colon + 1, text.ByteLen(declaration)))
+                    if text.EndsWith(value, "!important") {
+                        value = trimSvg(byteSlice(value, 0, text.ByteLen(value) - 10))
+                    }
+                    result = .Some(value)
+                }
+            }
+        }
+        if end >= text.ByteLen(rest) break
+        rest = byteSlice(rest, end + 1, text.ByteLen(rest))
+    }
+    result
+}
+
+/// Parses an SVG or CSS color; currentColor resolves to current.
+fn svgColor(value String, current Rgba) Option<Rgba> {
+    const lowered = trimSvg(value)
+    if lowered == "currentColor" || lowered == "currentcolor" return .Some(current)
+    if lowered == "none" return .None
+    var tokens = tokenizeCss(lowered)
+    var colors = newArena<cssColorDefinition>()
+    var scope = cssScope(current, false)
+    var index u64 = 0
+    evalCssColor(&tokens, &index, &colors, &scope)
+}
+
+fn svgPaintFrom(value String, current Rgba, inherited svgPaint) svgPaint {
+    const trimmed = trimSvg(value)
+    if trimmed == "inherit" return copyPaint(inherited)
+    if trimmed == "none" return svgPaint { kind = paintNone() color = blackRgba() reference = "" }
+    if text.StartsWith(trimmed, "url(") {
+        const close = text.Find(trimmed, ")") else { return svgPaint { kind = paintNone() color = blackRgba() reference = "" } }
+        var reference = trimSvg(byteSlice(trimmed, 4, close))
+        if text.StartsWith(reference, "#") {
+            reference = byteSlice(reference, 1, text.ByteLen(reference))
+        }
+        const fallback = trimSvg(byteSlice(trimmed, close + 1, text.ByteLen(trimmed)))
+        var color = Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 0.0 }
+        if fallback != "" && fallback != "none" {
+            match svgColor(fallback, current) {
+                None: {}
+                Some(found): {
+                    color = found
+                }
+            }
+        }
+        return svgPaint { kind = paintUrl() color = color reference = reference }
+    }
+    match svgColor(trimmed, current) {
+        None: copyPaint(inherited)
+        Some(found): svgPaint { kind = paintColor() color = found reference = "" }
+    }
+}
+
+fn svgNumberProperty(&document xmlDocument, element u32, name String, fallback f64) f64 {
+    const value = svgProperty(&document, element, name) else { return fallback }
+    var scanner = newSvgScanner(value)
+    const number = scanSvgNumber(&scanner) else { return fallback }
+    if text.EndsWith(trimSvg(value), "%") return number / 100.0
+    number
+}
+
+/// Computes element's style from its attributes over the inherited parent style.
+fn computeSvgStyle(&document xmlDocument, element u32, parent svgStyle, symbolic bool, palette [4]Rgba) svgStyle {
+    var style = inheritSvgStyle(parent)
+    match svgProperty(&document, element, "color") {
+        None: {}
+        Some(value): {
+            match svgColor(value, parent.color) {
+                None: {}
+                Some(found): {
+                    style.color = found
+                }
+            }
+        }
+    }
+    match svgProperty(&document, element, "fill") {
+        None: {}
+        Some(value): {
+            style.fill = svgPaintFrom(value, style.color, parent.fill)
+        }
+    }
+    match svgProperty(&document, element, "stroke") {
+        None: {}
+        Some(value): {
+            style.stroke = svgPaintFrom(value, style.color, parent.stroke)
+        }
+    }
+    style.fillOpacity = reals.Clamped(svgNumberProperty(&document, element, "fill-opacity", style.fillOpacity), 0.0, 1.0)
+    style.strokeOpacity = reals.Clamped(svgNumberProperty(&document, element, "stroke-opacity", style.strokeOpacity), 0.0, 1.0)
+    style.strokeWidth = svgNumberProperty(&document, element, "stroke-width", style.strokeWidth)
+    style.miterLimit = svgNumberProperty(&document, element, "stroke-miterlimit", style.miterLimit)
+    style.opacity = reals.Clamped(svgNumberProperty(&document, element, "opacity", 1.0), 0.0, 1.0)
+    style.stopOpacity = reals.Clamped(svgNumberProperty(&document, element, "stop-opacity", 1.0), 0.0, 1.0)
+    style.floodOpacity = reals.Clamped(svgNumberProperty(&document, element, "flood-opacity", 1.0), 0.0, 1.0)
+    match svgProperty(&document, element, "fill-rule") {
+        None: {}
+        Some(value): {
+            style.fillEvenOdd = value == "evenodd"
+        }
+    }
+    match svgProperty(&document, element, "clip-rule") {
+        None: {}
+        Some(value): {
+            style.clipEvenOdd = value == "evenodd"
+        }
+    }
+    match svgProperty(&document, element, "stroke-linecap") {
+        None: {}
+        Some(value): {
+            if value == "butt" {
+                style.strokeCap = capButt()
+            }
+            if value == "round" {
+                style.strokeCap = capRound()
+            }
+            if value == "square" {
+                style.strokeCap = capSquare()
+            }
+        }
+    }
+    match svgProperty(&document, element, "stroke-linejoin") {
+        None: {}
+        Some(value): {
+            if value == "miter" || value == "miter-clip" || value == "arcs" {
+                style.strokeJoin = joinMiter()
+            }
+            if value == "round" {
+                style.strokeJoin = joinRound()
+            }
+            if value == "bevel" {
+                style.strokeJoin = joinBevel()
+            }
+        }
+    }
+    match svgProperty(&document, element, "visibility") {
+        None: {}
+        Some(value): {
+            style.visible = value != "hidden" && value != "collapse"
+        }
+    }
+    match svgProperty(&document, element, "stop-color") {
+        None: {}
+        Some(value): {
+            match svgColor(value, style.color) {
+                None: {}
+                Some(found): {
+                    style.stopColor = found
+                }
+            }
+        }
+    }
+    match svgProperty(&document, element, "flood-color") {
+        None: {}
+        Some(value): {
+            match svgColor(value, style.color) {
+                None: {}
+                Some(found): {
+                    style.floodColor = found
+                }
+            }
+        }
+    }
+    if symbolic {
+        applySymbolicFill(&document, element, &style, palette)
+    }
+    style
+}
+
+/// GTK's symbolic stylesheet: rect, circle and path fill with the foreground unless classed
+/// warning, error or success, which take those palette entries.
+fn applySymbolicFill(&document xmlDocument, element u32, &style svgStyle, palette [4]Rgba) void {
+    const name = document.Name(element)
+    var color = Option<Rgba>.None
+    if name == "rect" || name == "circle" || name == "path" {
+        color = .Some(palette[0])
+    }
+    match document.Attribute(element, "class") {
+        None: {}
+        Some(classes): {
+            if hasSvgClass(classes, "success") {
+                color = .Some(palette[1])
+            }
+            if hasSvgClass(classes, "warning") {
+                color = .Some(palette[2])
+            }
+            if hasSvgClass(classes, "error") {
+                color = .Some(palette[3])
+            }
+        }
+    }
+    match color {
+        None: {}
+        Some(found): {
+            style.fill = svgPaint { kind = paintColor() color = found reference = "" }
+        }
+    }
+}
+
+fn hasSvgClass(classes String, wanted String) bool {
+    var rest = trimSvg(classes)
+    while text.ByteLen(rest) > 0 {
+        var end = text.ByteLen(rest)
+        match text.Find(rest, " ") {
+            None: {}
+            Some(found): {
+                end = found
+            }
+        }
+        if byteSlice(rest, 0, end) == wanted return true
+        if end >= text.ByteLen(rest) return false
+        rest = trimSvg(byteSlice(rest, end + 1, text.ByteLen(rest)))
+    }
+    false
+}
+
+/// The id table of a document: element by id attribute.
+struct svgIds {
+    names own arena<String>
+    elements own arena<u32>
+}
+
+fn collectSvgIds(&document xmlDocument) own svgIds {
+    var ids = own svgIds { names = newArena<String>() elements = newArena<u32>() }
+    var element u32 = 0
+    while u64.From(element) < document.Count() {
+        match document.Attribute(element, "id") {
+            None: {}
+            Some(id): {
+                discard ids.names.add($id)
+                discard ids.elements.add(element)
+            }
+        }
+        element += 1
+    }
+    ids
+}
+
+fn findSvgId(&ids svgIds, name String) Option<u32> {
+    var index u64 = 0
+    while index < ids.names.len() {
+        const current = visitArena<String, String>(&ids.names, index, fn(value String) String { text.Copy(value) })
+        if current == name return .Some(visitArena<u32, u32>(&ids.elements, index, fn(value u32) u32 { value }))
+        index += 1
+    }
+    .None
+}
+
+fn hrefOf(&document xmlDocument, element u32) Option<String> {
+    const reference = hrefAttribute(&document, element) else { return .None }
+    if text.StartsWith(reference, "#") return .Some(byteSlice(reference, 1, text.ByteLen(reference)))
+    .None
+}
+
+fn hrefAttribute(&document xmlDocument, element u32) Option<String> {
+    match document.Attribute(element, "href") {
+        None: document.Attribute(element, "xlink:href")
+        Some(value): .Some(value)
+    }
+}
+
+/// The rendering state shared down the tree.
+struct svgRender {
+    document own xmlDocument
+    ids own svgIds
+    symbolic bool
+    palette [4]Rgba
+    width i32
+    height i32
+}
+
+fn attributeNumber(&document xmlDocument, element u32, name String, fallback f64) f64 {
+    const value = document.Attribute(element, name) else { return fallback }
+    var scanner = newSvgScanner(value)
+    const number = scanSvgNumber(&scanner) else { return fallback }
+    number
+}
+
+/// A length that may be a percentage of reference.
+fn attributeLength(&document xmlDocument, element u32, name String, fallback f64, reference f64) f64 {
+    const value = document.Attribute(element, name) else { return fallback }
+    var scanner = newSvgScanner(value)
+    const number = scanSvgNumber(&scanner) else { return fallback }
+    if text.EndsWith(trimSvg(value), "%") return number / 100.0 * reference
+    number
+}
+
+/// The geometry of a shape element in user space, or None for non-shapes.
+fn shapePath(&document xmlDocument, element u32) Option<svgPath> {
+    const name = document.Name(element)
+    if name == "path" {
+        const data = document.Attribute(element, "d") else { return .None }
+        return .Some(parseSvgPathData(data))
+    }
+    if name == "rect" {
+        const width = attributeNumber(&document, element, "width", 0.0)
+        const height = attributeNumber(&document, element, "height", 0.0)
+        if width <= 0.0 || height <= 0.0 return .None
+        return .Some(rectPath(attributeNumber(&document, element, "x", 0.0), attributeNumber(&document, element, "y", 0.0), width, height, attributeNumber(&document, element, "rx", -1.0), attributeNumber(&document, element, "ry", -1.0)))
+    }
+    if name == "circle" {
+        const radius = attributeNumber(&document, element, "r", 0.0)
+        if radius <= 0.0 return .None
+        return .Some(ellipsePath(attributeNumber(&document, element, "cx", 0.0), attributeNumber(&document, element, "cy", 0.0), radius, radius))
+    }
+    if name == "ellipse" {
+        const rx = attributeNumber(&document, element, "rx", 0.0)
+        const ry = attributeNumber(&document, element, "ry", 0.0)
+        if rx <= 0.0 || ry <= 0.0 return .None
+        return .Some(ellipsePath(attributeNumber(&document, element, "cx", 0.0), attributeNumber(&document, element, "cy", 0.0), rx, ry))
+    }
+    if name == "line" {
+        var path = newSvgPath()
+        discard path.segments.add(.Move([attributeNumber(&document, element, "x1", 0.0), attributeNumber(&document, element, "y1", 0.0)]))
+        discard path.segments.add(.Line([attributeNumber(&document, element, "x2", 0.0), attributeNumber(&document, element, "y2", 0.0)]))
+        return .Some(path)
+    }
+    if name == "polyline" || name == "polygon" {
+        const points = document.Attribute(element, "points") else { return .None }
+        return .Some(polylinePath(points, name == "polygon"))
+    }
+    .None
+}
+
+/// The user-space bounding box of path as x, y, width, height.
+fn pathBounds(&path svgPath) [4]f64 {
+    var contours = flattenSvgPath(&path, identityMatrix())
+    var minX = 0.0
+    var minY = 0.0
+    var maxX = 0.0
+    var maxY = 0.0
+    var first = true
+    var index u64 = 0
+    while index < contours.len() {
+        const taken = contours.take(index) else {
+            index += 1
+            continue
+        }
+        var contour = taken
+        var point u64 = 0
+        while point < contour.points.len() {
+            const value = pointAt(&contour, point)
+            if first || value[0] < minX {
+                minX = value[0]
+            }
+            if first || value[1] < minY {
+                minY = value[1]
+            }
+            if first || value[0] > maxX {
+                maxX = value[0]
+            }
+            if first || value[1] > maxY {
+                maxY = value[1]
+            }
+            first = false
+            point += 1
+        }
+        contours.restore(index, $contour)
+        index += 1
+    }
+    [minX, minY, maxX - minX, maxY - minY]
+}
+
+fn elementTransform(&document xmlDocument, element u32) svgMatrix {
+    const value = document.Attribute(element, "transform") else { return identityMatrix() }
+    parseSvgTransform(value)
+}
+
+fn isContainerElement(name String) bool {
+    name == "g" || name == "a" || name == "switch" || name == "svg"
+}
+
+fn isNeverRendered(name String) bool {
+    name == "defs" || name == "clipPath" || name == "mask" || name == "linearGradient" || name == "radialGradient" || name == "filter" || name == "symbol" || name == "metadata" || name == "title" || name == "desc" || name == "style" || name == "pattern" || name == "marker"
+}
+
+fn displayed(&document xmlDocument, element u32) bool {
+    const value = svgProperty(&document, element, "display") else { return true }
+    value != "none"
+}
+
+/// Renders element and its subtree onto layer under matrix.
+fn renderSvgElement(&render svgRender, element u32, matrix svgMatrix, parent svgStyle, &layer rgbaLayer, depth i32) void {
+    if depth > 64 return
+    const name = render.document.Name(element)
+    if isNeverRendered(name) return
+    if !displayed(&render.document, element) return
+    const symbolic = render.symbolic
+    const palette = render.palette
+    const style = computeSvgStyle(&render.document, element, parent, symbolic, palette)
+    var local = matrix
+    if name != "svg" || depth > 0 {
+        local = multiplyMatrix(matrix, elementTransform(&render.document, element))
+    }
+    if name == "use" {
+        local = multiplyMatrix(local, translateMatrix(attributeNumber(&render.document, element, "x", 0.0), attributeNumber(&render.document, element, "y", 0.0)))
+    }
+    const clip = referenceOf(&render.document, element, "clip-path")
+    const mask = referenceOf(&render.document, element, "mask")
+    const filter = referenceOf(&render.document, element, "filter")
+    const isolated = style.opacity < 1.0 || clip != "" || mask != "" || filter != ""
+    if !isolated {
+        renderSvgContent(&render, element, name, local, style, &layer, depth)
+        return
+    }
+    var group = newRgbaLayer(layer.width, layer.height)
+    renderSvgContent(&render, element, name, local, copySvgStyle(style), &group, depth)
+    const bounds = elementBounds(&render, element, depth)
+    if filter != "" {
+        match findSvgId(&render.ids, filter) {
+            None: {}
+            Some(target): applySvgFilter(&render, target, local, &group)
+        }
+    }
+    if clip != "" {
+        match findSvgId(&render.ids, clip) {
+            None: {}
+            Some(target): {
+                var coverage = clipCoverage(&render, target, local, bounds, depth)
+                multiplyLayer(&group, &coverage)
+            }
+        }
+    }
+    if mask != "" {
+        match findSvgId(&render.ids, mask) {
+            None: {}
+            Some(target): {
+                var coverage = maskCoverageOf(&render, target, local, bounds, style, depth)
+                multiplyLayer(&group, &coverage)
+            }
+        }
+    }
+    compositeLayer(&layer, &group, style.opacity)
+}
+
+fn copySvgStyle(style svgStyle) svgStyle {
+    var copy = inheritSvgStyle(style)
+    copy.opacity = style.opacity
+    copy.stopColor = style.stopColor
+    copy.stopOpacity = style.stopOpacity
+    copy.floodColor = style.floodColor
+    copy.floodOpacity = style.floodOpacity
+    copy
+}
+
+/// The fragment id a url(#id) property names on element, or "" when it names none.
+fn referenceOf(&document xmlDocument, element u32, name String) String {
+    const found = svgProperty(&document, element, name) else { return "" }
+    const trimmed = trimSvg(found)
+    if !text.StartsWith(trimmed, "url(") return ""
+    const close = text.Find(trimmed, ")") else { return "" }
+    var reference = trimSvg(byteSlice(trimmed, 4, close))
+    if text.StartsWith(reference, "\"") || text.StartsWith(reference, "'") {
+        reference = byteSlice(reference, 1, text.ByteLen(reference) - 1)
+    }
+    if !text.StartsWith(reference, "#") return ""
+    byteSlice(reference, 1, text.ByteLen(reference))
+}
+
+/// The user-space bounds of element: its own geometry, or the union of its children's.
+fn elementBounds(&render svgRender, element u32, depth i32) [4]f64 {
+    if depth > 64 return [0.0, 0.0, 0.0, 0.0]
+    match shapePath(&render.document, element) {
+        None: {}
+        Some(found): {
+            var path = found
+            return pathBounds(&path)
+        }
+    }
+    var children = render.document.Children(element)
+    var have = false
+    var result = [0.0, 0.0, 0.0, 0.0]
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        if isNeverRendered(render.document.Name(child)) continue
+        const inner = elementBounds(&render, child, depth + 1)
+        if inner[2] <= 0.0 && inner[3] <= 0.0 continue
+        const transform = elementTransform(&render.document, child)
+        const box = transformBounds(transform, inner)
+        if !have {
+            result = box
+            have = true
+            continue
+        }
+        const minX = reals.Smaller(result[0], box[0])
+        const minY = reals.Smaller(result[1], box[1])
+        const maxX = reals.Larger(result[0] + result[2], box[0] + box[2])
+        const maxY = reals.Larger(result[1] + result[3], box[1] + box[3])
+        result = [minX, minY, maxX - minX, maxY - minY]
+    }
+    result
+}
+
+fn transformBounds(matrix svgMatrix, box [4]f64) [4]f64 {
+    const a = applyMatrix(matrix, box[0], box[1])
+    const b = applyMatrix(matrix, box[0] + box[2], box[1])
+    const c = applyMatrix(matrix, box[0], box[1] + box[3])
+    const d = applyMatrix(matrix, box[0] + box[2], box[1] + box[3])
+    const minX = reals.Smaller(reals.Smaller(a[0], b[0]), reals.Smaller(c[0], d[0]))
+    const minY = reals.Smaller(reals.Smaller(a[1], b[1]), reals.Smaller(c[1], d[1]))
+    const maxX = reals.Larger(reals.Larger(a[0], b[0]), reals.Larger(c[0], d[0]))
+    const maxY = reals.Larger(reals.Larger(a[1], b[1]), reals.Larger(c[1], d[1]))
+    [minX, minY, maxX - minX, maxY - minY]
+}
+
+fn renderSvgContent(&render svgRender, element u32, name String, matrix svgMatrix, style svgStyle, &layer rgbaLayer, depth i32) void {
+    if name == "use" {
+        const reference = hrefOf(&render.document, element) else { return }
+        const target = findSvgId(&render.ids, reference) else { return }
+        renderSvgElement(&render, target, matrix, style, &layer, depth + 1)
+        return
+    }
+    if isContainerElement(name) {
+        var children = render.document.Children(element)
+        var index u64 = 0
+        while index < children.len() {
+            const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+            renderSvgElement(&render, child, matrix, copySvgStyle(style), &layer, depth + 1)
+            index += 1
+        }
+        return
+    }
+    if !style.visible return
+    const found = shapePath(&render.document, element) else { return }
+    var path = found
+    const bounds = pathBounds(&path)
+    if style.fill.kind != paintNone() && name != "line" && name != "polyline" {
+        var contours = flattenSvgPath(&path, matrix)
+        var coverage = rasterizeContours(&contours, layer.width, layer.height, style.fillEvenOdd)
+        paintCoverage(&render, &layer, &coverage, style.fill, style.fillOpacity, matrix, bounds, depth)
+    }
+    if style.fill.kind != paintNone() && name == "polyline" {
+        var contours = flattenSvgPath(&path, matrix)
+        var coverage = rasterizeContours(&contours, layer.width, layer.height, style.fillEvenOdd)
+        paintCoverage(&render, &layer, &coverage, style.fill, style.fillOpacity, matrix, bounds, depth)
+    }
+    if style.stroke.kind != paintNone() && style.strokeWidth > 0.0 {
+        var contours = flattenSvgPath(&path, matrix)
+        const scale = reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
+        var outline = strokeContours(&contours, strokeStyle { width = style.strokeWidth * scale cap = style.strokeCap join = style.strokeJoin miterLimit = style.miterLimit })
+        var coverage = rasterizeContours(&outline, layer.width, layer.height, false)
+        paintCoverage(&render, &layer, &coverage, style.stroke, style.strokeOpacity, matrix, bounds, depth)
+    }
+}
+
+fn premultiplied(color Rgba, opacity f64) [4]f64 {
+    const alpha = color.Alpha * opacity
+    [color.Red * alpha, color.Green * alpha, color.Blue * alpha, alpha]
+}
+
+/// Fills the covered pixels of layer with paint: a color, or a gradient sampled at each pixel center.
+fn paintCoverage(&render svgRender, &layer rgbaLayer, &coverage nativeGrid, paint svgPaint, opacity f64, matrix svgMatrix, bounds [4]f64, depth i32) void {
+    if paint.kind != paintUrl() {
+        fillSolid(&layer, &coverage, premultiplied(paint.color, opacity))
+        return
+    }
+    const target = findSvgId(&render.ids, paint.reference) else {
+        fillSolid(&layer, &coverage, premultiplied(paint.color, opacity))
+        return
+    }
+    const resolved = resolveGradient(&render, target, depth) else {
+        fillSolid(&layer, &coverage, premultiplied(paint.color, opacity))
+        return
+    }
+    var gradient = resolved
+    if gradient.stops.len() == 0 return
+    fillGradient(&layer, &coverage, &gradient, opacity, matrix, bounds)
+}
+
+fn fillSolid(&layer rgbaLayer, &coverage nativeGrid, color [4]f64) void {
+    if color[3] <= 0.0 return
+    var y i32 = 0
+    while y < layer.height {
+        var x i32 = 0
+        while x < layer.width {
+            const amount = maskCoverage(&coverage, x, y)
+            if amount > 0.0 {
+                blendPixel(&layer, gridIndex(&coverage, x, y), color, amount)
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn fillGradient(&layer rgbaLayer, &coverage nativeGrid, &gradient svgGradient, opacity f64, matrix svgMatrix, bounds [4]f64) void {
+    const inverse = invertMatrix(matrix) else { return }
+    var y i32 = 0
+    while y < layer.height {
+        var x i32 = 0
+        while x < layer.width {
+            const amount = maskCoverage(&coverage, x, y)
+            if amount > 0.0 {
+                const user = applyMatrix(inverse, realOf(x) + 0.5, realOf(y) + 0.5)
+                const color = sampleGradient(&gradient, user, bounds)
+                blendPixel(&layer, gridIndex(&coverage, x, y), [color[0] * opacity, color[1] * opacity, color[2] * opacity, color[3] * opacity], amount)
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+/// A resolved gradient: geometry, units, transform, spread and premultiplied stops.
+struct svgGradient {
+    linear bool
+    boundingBox bool
+    spread u8
+    transform svgMatrix
+    geometry [6]f64
+    stops own arena<[5]f64>
+}
+
+fn gradientStop(&stops arena<[5]f64>, index u64) [5]f64 {
+    visitArena<[5]f64, [5]f64>(&stops, index, fn(value [5]f64) [5]f64 { value })
+}
+
+/// Resolves a gradient through its href chain: attributes and stops come from the nearest element that sets them.
+fn resolveGradient(&render svgRender, element u32, depth i32) Option<svgGradient> {
+    const name = render.document.Name(element)
+    if name != "linearGradient" && name != "radialGradient" return .None
+    var chain = newArena<u32>()
+    var current = element
+    var steps = 0
+    while steps < 16 {
+        discard chain.add(current)
+        const reference = hrefOf(&render.document, current) else { break }
+        const next = findSvgId(&render.ids, reference) else { break }
+        current = next
+        steps += 1
+    }
+    const linear = name == "linearGradient"
+    var gradient = svgGradient {
+        linear = linear
+        boundingBox = true
+        spread = 0
+        transform = identityMatrix()
+        geometry = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+        stops = newArena<[5]f64>()
+    }
+    if !linear {
+        gradient.geometry = [0.5, 0.5, 0.5, 0.5, 0.5, 0.0]
+    }
+    var haveFx = false
+    var haveFy = false
+    var index = chain.len()
+    while index > 0 {
+        index -= 1
+        const link = visitArena<u32, u32>(&chain, index, fn(value u32) u32 { value })
+        match render.document.Attribute(link, "gradientUnits") {
+            None: {}
+            Some(units): {
+                gradient.boundingBox = units != "userSpaceOnUse"
+            }
+        }
+        match render.document.Attribute(link, "spreadMethod") {
+            None: {}
+            Some(method): {
+                gradient.spread = 0
+                if method == "reflect" {
+                    gradient.spread = 1
+                }
+                if method == "repeat" {
+                    gradient.spread = 2
+                }
+            }
+        }
+        match render.document.Attribute(link, "gradientTransform") {
+            None: {}
+            Some(value): {
+                gradient.transform = parseSvgTransform(value)
+            }
+        }
+        if linear {
+            gradient.geometry[0] = gradientLength(&render.document, link, "x1", gradient.geometry[0])
+            gradient.geometry[1] = gradientLength(&render.document, link, "y1", gradient.geometry[1])
+            gradient.geometry[2] = gradientLength(&render.document, link, "x2", gradient.geometry[2])
+            gradient.geometry[3] = gradientLength(&render.document, link, "y2", gradient.geometry[3])
+        } else {
+            gradient.geometry[0] = gradientLength(&render.document, link, "cx", gradient.geometry[0])
+            gradient.geometry[1] = gradientLength(&render.document, link, "cy", gradient.geometry[1])
+            gradient.geometry[2] = gradientLength(&render.document, link, "r", gradient.geometry[2])
+            match render.document.Attribute(link, "fx") {
+                None: {}
+                Some(value): {
+                    discard value
+                    gradient.geometry[3] = gradientLength(&render.document, link, "fx", gradient.geometry[3])
+                    haveFx = true
+                }
+            }
+            match render.document.Attribute(link, "fy") {
+                None: {}
+                Some(value): {
+                    discard value
+                    gradient.geometry[4] = gradientLength(&render.document, link, "fy", gradient.geometry[4])
+                    haveFy = true
+                }
+            }
+        }
+        var children = render.document.Children(link)
+        var stops = newArena<[5]f64>()
+        var position u64 = 0
+        var last = 0.0
+        while position < children.len() {
+            const child = visitArena<u32, u32>(&children, position, fn(value u32) u32 { value })
+            position += 1
+            if render.document.Name(child) != "stop" continue
+            const palette = render.palette
+            const style = computeSvgStyle(&render.document, child, rootSvgStyle(), false, palette)
+            var offset = reals.Clamped(svgNumberProperty(&render.document, child, "offset", 0.0), 0.0, 1.0)
+            if offset < last {
+                offset = last
+            }
+            last = offset
+            const color = premultiplied(style.stopColor, style.stopOpacity)
+            discard stops.add([offset, color[0], color[1], color[2], color[3]])
+        }
+        if stops.len() > 0 {
+            gradient.stops = stops
+        }
+    }
+    if !linear && !haveFx {
+        gradient.geometry[3] = gradient.geometry[0]
+    }
+    if !linear && !haveFy {
+        gradient.geometry[4] = gradient.geometry[1]
+    }
+    discard depth
+    .Some(gradient)
+}
+
+fn gradientLength(&document xmlDocument, element u32, name String, fallback f64) f64 {
+    const value = document.Attribute(element, name) else { return fallback }
+    var scanner = newSvgScanner(value)
+    const number = scanSvgNumber(&scanner) else { return fallback }
+    if text.EndsWith(trimSvg(value), "%") return number / 100.0
+    number
+}
+
+/// The premultiplied color of gradient at a user-space point.
+fn sampleGradient(&gradient svgGradient, user [2]f64, bounds [4]f64) [4]f64 {
+    var point = user
+    if gradient.boundingBox {
+        if bounds[2] <= 0.0 || bounds[3] <= 0.0 return [0.0, 0.0, 0.0, 0.0]
+        point = [(user[0] - bounds[0]) / bounds[2], (user[1] - bounds[1]) / bounds[3]]
+    }
+    const inverse = invertMatrix(gradient.transform) else { return [0.0, 0.0, 0.0, 0.0] }
+    point = applyMatrix(inverse, point[0], point[1])
+    var t = 0.0
+    if gradient.linear {
+        const dx = gradient.geometry[2] - gradient.geometry[0]
+        const dy = gradient.geometry[3] - gradient.geometry[1]
+        const length = dx * dx + dy * dy
+        if length > 0.0 {
+            t = ((point[0] - gradient.geometry[0]) * dx + (point[1] - gradient.geometry[1]) * dy) / length
+        }
+    } else {
+        t = radialParameter(gradient.geometry, point)
+    }
+    t = spreadParameter(t, gradient.spread)
+    stopColorAt(&gradient.stops, t)
+}
+
+/// The largest t for which point lies on the circle interpolated from the focus to the outer circle.
+fn radialParameter(geometry [6]f64, point [2]f64) f64 {
+    const cx = geometry[0]
+    const cy = geometry[1]
+    const radius = geometry[2]
+    const fx = geometry[3]
+    const fy = geometry[4]
+    if radius <= 0.0 return 1.0
+    const cdx = cx - fx
+    const cdy = cy - fy
+    const pdx = point[0] - fx
+    const pdy = point[1] - fy
+    const a = cdx * cdx + cdy * cdy - radius * radius
+    const b = pdx * cdx + pdy * cdy
+    const c = pdx * pdx + pdy * pdy
+    if a == 0.0 {
+        if b == 0.0 return 0.0
+        return c / (2.0 * b)
+    }
+    const discriminant = b * b - a * c
+    if discriminant < 0.0 return 0.0
+    const root = reals.Sqrt(discriminant)
+    const first = (b + root) / a
+    const second = (b - root) / a
+    reals.Larger(first, second)
+}
+
+fn spreadParameter(t f64, spread u8) f64 {
+    if spread == 1 {
+        const period = t - 2.0 * reals.Floor(t / 2.0)
+        if period > 1.0 return 2.0 - period
+        return period
+    }
+    if spread == 2 return t - reals.Floor(t)
+    reals.Clamped(t, 0.0, 1.0)
+}
+
+fn stopColorAt(&stops arena<[5]f64>, t f64) [4]f64 {
+    const count = stops.len()
+    if count == 0 return [0.0, 0.0, 0.0, 0.0]
+    const first = gradientStop(&stops, 0)
+    if t <= first[0] return [first[1], first[2], first[3], first[4]]
+    var index u64 = 1
+    while index < count {
+        const right = gradientStop(&stops, index)
+        if t <= right[0] {
+            const left = gradientStop(&stops, index - 1)
+            const span = right[0] - left[0]
+            if span <= 0.0 return [right[1], right[2], right[3], right[4]]
+            const f = (t - left[0]) / span
+            return [left[1] + (right[1] - left[1]) * f, left[2] + (right[2] - left[2]) * f, left[3] + (right[3] - left[3]) * f, left[4] + (right[4] - left[4]) * f]
+        }
+        index += 1
+    }
+    const last = gradientStop(&stops, count - 1)
+    [last[1], last[2], last[3], last[4]]
+}
+
+/// The coverage of a clipPath for an element drawn under matrix, as a 0 to 1 grid.
+fn clipCoverage(&render svgRender, clip u32, matrix svgMatrix, bounds [4]f64, depth i32) own nativeGrid {
+    var result = newNativeGrid(render.width, render.height)
+    var local = multiplyMatrix(matrix, elementTransform(&render.document, clip))
+    match render.document.Attribute(clip, "clipPathUnits") {
+        None: {}
+        Some(units): {
+            if units == "objectBoundingBox" {
+                local = multiplyMatrix(local, svgMatrix { a = bounds[2] b = 0.0 c = 0.0 d = bounds[3] e = bounds[0] f = bounds[1] })
+            }
+        }
+    }
+    var children = render.document.Children(clip)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        if !displayed(&render.document, child) continue
+        var shapeElement = child
+        var childMatrix = multiplyMatrix(local, elementTransform(&render.document, child))
+        if render.document.Name(child) == "use" {
+            const reference = hrefOf(&render.document, child) else { continue }
+            const target = findSvgId(&render.ids, reference) else { continue }
+            shapeElement = target
+            childMatrix = multiplyMatrix(childMatrix, translateMatrix(attributeNumber(&render.document, child, "x", 0.0), attributeNumber(&render.document, child, "y", 0.0)))
+            childMatrix = multiplyMatrix(childMatrix, elementTransform(&render.document, target))
+        }
+        const found = shapePath(&render.document, shapeElement) else { continue }
+        var path = found
+        const palette = render.palette
+        const style = computeSvgStyle(&render.document, shapeElement, rootSvgStyle(), false, palette)
+        var contours = flattenSvgPath(&path, childMatrix)
+        var coverage = rasterizeContours(&contours, render.width, render.height, style.clipEvenOdd)
+        unionCoverage(&result, &coverage)
+    }
+    discard depth
+    result
+}
+
+/// result = result + addition - result * addition, with addition in bytes.
+fn unionCoverage(&result nativeGrid, &addition nativeGrid) void {
+    var index usize = 0
+    const count = usize.From(result.width * result.height) else { return }
+    while index < count {
+        const add = f64.From(gridF32(&addition, index)) / 255.0
+        if add > 0.0 {
+            const have = f64.From(gridF32(&result, index))
+            setGridF32(&result, index, nearestF32(have + add - have * add))
+        }
+        index += 1
+    }
+}
+
+/// The luminance-times-alpha of a rendered mask, clipped to the mask region.
+fn maskCoverageOf(&render svgRender, mask u32, matrix svgMatrix, bounds [4]f64, style svgStyle, depth i32) own nativeGrid {
+    var content = newRgbaLayer(render.width, render.height)
+    var local = matrix
+    match render.document.Attribute(mask, "maskContentUnits") {
+        None: {}
+        Some(units): {
+            if units == "objectBoundingBox" {
+                local = multiplyMatrix(local, svgMatrix { a = bounds[2] b = 0.0 c = 0.0 d = bounds[3] e = bounds[0] f = bounds[1] })
+            }
+        }
+    }
+    var children = render.document.Children(mask)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        renderSvgElement(&render, child, local, copySvgStyle(style), &content, depth + 1)
+        index += 1
+    }
+    var region = [bounds[0] - 0.1 * bounds[2], bounds[1] - 0.1 * bounds[3], 1.2 * bounds[2], 1.2 * bounds[3]]
+    var userUnits = false
+    match render.document.Attribute(mask, "maskUnits") {
+        None: {}
+        Some(units): {
+            userUnits = units == "userSpaceOnUse"
+        }
+    }
+    if userUnits {
+        region = [attributeLength(&render.document, mask, "x", region[0], 1.0), attributeLength(&render.document, mask, "y", region[1], 1.0), attributeLength(&render.document, mask, "width", region[2], 1.0), attributeLength(&render.document, mask, "height", region[3], 1.0)]
+    } else {
+        region = [
+            bounds[0] + attributeLength(&render.document, mask, "x", -0.1, 1.0) * bounds[2],
+            bounds[1] + attributeLength(&render.document, mask, "y", -0.1, 1.0) * bounds[3],
+            attributeLength(&render.document, mask, "width", 1.2, 1.0) * bounds[2],
+            attributeLength(&render.document, mask, "height", 1.2, 1.0) * bounds[3]
+        ]
+    }
+    var result = newNativeGrid(render.width, render.height)
+    const inverse = invertMatrix(matrix) else { return result }
+    var y i32 = 0
+    while y < render.height {
+        var x i32 = 0
+        while x < render.width {
+            const user = applyMatrix(inverse, realOf(x) + 0.5, realOf(y) + 0.5)
+            const inside = user[0] >= region[0] && user[1] >= region[1] && user[0] < region[0] + region[2] && user[1] < region[1] + region[3]
+            if inside {
+                const index2 = gridIndex(&result, x, y)
+                const pixel = layerPixel(&content, index2)
+                const luminance = 0.2125 * pixel[0] + 0.7154 * pixel[1] + 0.0721 * pixel[2]
+                setGridF32(&result, index2, nearestF32(luminance))
+            }
+            x += 1
+        }
+        y += 1
+    }
+    result
+}
+
+/// Applies the primitives of a filter that icons use: feDropShadow, feGaussianBlur, feOffset and feFlood.
+fn applySvgFilter(&render svgRender, filter u32, matrix svgMatrix, &layer rgbaLayer) void {
+    const scale = reals.Sqrt(reals.Abs(matrix.a * matrix.d - matrix.b * matrix.c))
+    var children = render.document.Children(filter)
+    var index u64 = 0
+    while index < children.len() {
+        const child = visitArena<u32, u32>(&children, index, fn(value u32) u32 { value })
+        index += 1
+        const name = render.document.Name(child)
+        if name == "feDropShadow" {
+            const palette = render.palette
+            const style = computeSvgStyle(&render.document, child, rootSvgStyle(), false, palette)
+            const spread = render.document.Attribute(child, "stdDeviation") else { "2" }
+            var numbers = svgNumbers(spread)
+            const sx = numberAt(&numbers, 0) * scale
+            var sy = sx
+            if numbers.len() > 1 {
+                sy = numberAt(&numbers, 1) * scale
+            }
+            const offset = [attributeNumber(&render.document, child, "dx", 2.0) * matrix.a, attributeNumber(&render.document, child, "dy", 2.0) * matrix.d]
+            dropShadow(&layer, sx, sy, offset, premultiplied(style.floodColor, style.floodOpacity))
+        }
+        if name == "feGaussianBlur" {
+            const spread = render.document.Attribute(child, "stdDeviation") else { "0" }
+            var numbers = svgNumbers(spread)
+            const sx = numberAt(&numbers, 0) * scale
+            var sy = sx
+            if numbers.len() > 1 {
+                sy = numberAt(&numbers, 1) * scale
+            }
+            blurLayer(&layer, sx, sy)
+        }
+    }
+}
+
+/// Paints a blurred, offset, flood-colored copy of layer's alpha under layer.
+fn dropShadow(&layer rgbaLayer, sx f64, sy f64, offset [2]f64, flood [4]f64) void {
+    var shadow = newNativeGrid(layer.width, layer.height)
+    const dx = reals.Whole(reals.Rounded(offset[0]))
+    const dy = reals.Whole(reals.Rounded(offset[1]))
+    var y i32 = 0
+    while y < layer.height {
+        var x i32 = 0
+        while x < layer.width {
+            const fromX = i64.From(x) - dx
+            const fromY = i64.From(y) - dy
+            if fromX >= 0 && fromY >= 0 && fromX < i64.From(layer.width) && fromY < i64.From(layer.height) {
+                const sourceX = i32.From(fromX) else { 0 }
+                const sourceY = i32.From(fromY) else { 0 }
+                const from = cellIndex(layer.width, sourceX, sourceY)
+                const to = cellIndex(layer.width, x, y)
+                const value = gridF32(&layer.alpha, from)
+                setGridF32(&shadow, to, value)
+            }
+            x += 1
+        }
+        y += 1
+    }
+    blurGrid(&shadow, sx, sy)
+    const count = usize.From(layer.width * layer.height) else { return }
+    var index usize = 0
+    while index < count {
+        const amount = f64.From(gridF32(&shadow, index))
+        if amount > 0.0 {
+            const over = layerPixel(&layer, index)
+            const keep = 1.0 - over[3]
+            setLayerPixel(&layer, index, [over[0] + flood[0] * amount * keep, over[1] + flood[1] * amount * keep, over[2] + flood[2] * amount * keep, over[3] + flood[3] * amount * keep])
+        }
+        index += 1
+    }
+}
+
+fn blurLayer(&layer rgbaLayer, sx f64, sy f64) void {
+    blurGrid(&layer.red, sx, sy)
+    blurGrid(&layer.green, sx, sy)
+    blurGrid(&layer.blue, sx, sy)
+    blurGrid(&layer.alpha, sx, sy)
+}
+
+/// Gaussian blur of one float channel: an exact kernel below deviation 2, three box passes above,
+/// as the filter effects specification describes.
+fn blurGrid(&grid nativeGrid, sx f64, sy f64) void {
+    if sx > 0.0 {
+        blurAxis(&grid, sx, true)
+    }
+    if sy > 0.0 {
+        blurAxis(&grid, sy, false)
+    }
+}
+
+fn blurAxis(&grid nativeGrid, deviation f64, horizontal bool) void {
+    if deviation >= 2.0 {
+        const box = reals.Whole(reals.Floor(deviation * 3.0 * reals.Sqrt(2.0 * piValue()) / 4.0 + 0.5))
+        const size = i32.From(box) else { return }
+        if size <= 0 return
+        if size % 2 == 1 {
+            boxPass(&grid, size / 2, size / 2, horizontal)
+            boxPass(&grid, size / 2, size / 2, horizontal)
+            boxPass(&grid, size / 2, size / 2, horizontal)
+            return
+        }
+        boxPass(&grid, size / 2, size / 2 - 1, horizontal)
+        boxPass(&grid, size / 2 - 1, size / 2, horizontal)
+        boxPass(&grid, size / 2, size / 2, horizontal)
+        return
+    }
+    const radius = i32.From(reals.Whole(reals.Ceil(deviation * 3.0))) else { return }
+    var weights = newArena<f64>()
+    var total = 0.0
+    var offset = 0 - radius
+    while offset <= radius {
+        const distance = realOf(offset)
+        const weight = reals.Exp(0.0 - distance * distance / (2.0 * deviation * deviation))
+        discard weights.add(weight)
+        total = total + weight
+        offset += 1
+    }
+    const width = grid.width
+    const lines = if horizontal { grid.height } else { grid.width }
+    const length = if horizontal { grid.width } else { grid.height }
+    var copy = newArena<f64>()
+    var line = 0
+    while line < lines {
+        copy.truncate(0)
+        var position = 0
+        while position < length {
+            const at = axisIndex(width, line, position, horizontal)
+            discard copy.add(f64.From(gridF32(&grid, at)))
+            position += 1
+        }
+        position = 0
+        while position < length {
+            var sum = 0.0
+            var tap = 0 - radius
+            while tap <= radius {
+                const sample = position + tap
+                if sample >= 0 && sample < length {
+                    const tapIndex = u64.From(tap + radius) else { 0 }
+                    const sampleIndex = u64.From(sample) else { 0 }
+                    sum = sum + numberAt(&copy, sampleIndex) * numberAt(&weights, tapIndex)
+                }
+                tap += 1
+            }
+            const at = axisIndex(width, line, position, horizontal)
+            setGridF32(&grid, at, nearestF32(sum / total))
+            position += 1
+        }
+        line += 1
+    }
+}
+
+fn axisIndex(width i32, line i32, position i32, horizontal bool) usize {
+    if horizontal return cellIndex(width, position, line)
+    cellIndex(width, line, position)
+}
+
+/// One box blur pass with the window [position - before, position + after].
+fn boxPass(&grid nativeGrid, before i32, after i32, horizontal bool) void {
+    const width = grid.width
+    const lines = if horizontal { grid.height } else { grid.width }
+    const length = if horizontal { grid.width } else { grid.height }
+    const span = realOf(before + after + 1)
+    var copy = newArena<f64>()
+    var line = 0
+    while line < lines {
+        copy.truncate(0)
+        var position = 0
+        while position < length {
+            const at = axisIndex(width, line, position, horizontal)
+            discard copy.add(f64.From(gridF32(&grid, at)))
+            position += 1
+        }
+        position = 0
+        while position < length {
+            var sum = 0.0
+            var sample = position - before
+            while sample <= position + after {
+                if sample >= 0 && sample < length {
+                    const sampleIndex = u64.From(sample) else { 0 }
+                    sum = sum + numberAt(&copy, sampleIndex)
+                }
+                sample += 1
+            }
+            const at = axisIndex(width, line, position, horizontal)
+            setGridF32(&grid, at, nearestF32(sum / span))
+            position += 1
+        }
+        line += 1
+    }
+}
+
+/// Renders an SVG document into a width by height premultiplied RGBA layer, scaling its
+/// viewBox to fit and centering it as librsvg does for preserveAspectRatio xMidYMid meet.
+fn renderSvg(source String, width i32, height i32, symbolic bool, palette [4]Rgba) Option<own rgbaLayer> {
+    const parsed = parseXml(source) else { return .None }
+    var document = parsed
+    if document.Name(0) != "svg" return .None
+    var ids = collectSvgIds(&document)
+    var viewBox = [0.0, 0.0, attributeNumber(&document, 0, "width", realOf(width)), attributeNumber(&document, 0, "height", realOf(height))]
+    match document.Attribute(0, "viewBox") {
+        None: {}
+        Some(value): {
+            var numbers = svgNumbers(value)
+            if numbers.len() >= 4 && numberAt(&numbers, 2) > 0.0 && numberAt(&numbers, 3) > 0.0 {
+                viewBox = [numberAt(&numbers, 0), numberAt(&numbers, 1), numberAt(&numbers, 2), numberAt(&numbers, 3)]
+            }
+        }
+    }
+    const scale = reals.Smaller(realOf(width) / viewBox[2], realOf(height) / viewBox[3])
+    const offsetX = (realOf(width) - viewBox[2] * scale) / 2.0
+    const offsetY = (realOf(height) - viewBox[3] * scale) / 2.0
+    const matrix = svgMatrix { a = scale b = 0.0 c = 0.0 d = scale e = offsetX - viewBox[0] * scale f = offsetY - viewBox[1] * scale }
+    var layer = newRgbaLayer(width, height)
+    var render = svgRender { document = document ids = ids symbolic = symbolic palette = palette width = width height = height }
+    var root = rootSvgStyle()
+    if symbolic {
+        root.fill = svgPaint { kind = paintColor() color = palette[0] reference = "" }
+        root.color = palette[0]
+    }
+    renderSvgElement(&render, 0, matrix, root, &layer, 0)
+    .Some(layer)
+}
+
+/// The layer as premultiplied RGBA bytes, row by row.
+fn layerBytes(&layer rgbaLayer) own arena<u8> {
+    var out = newArena<u8>()
+    const count = usize.From(layer.width * layer.height) else { return out }
+    var index usize = 0
+    while index < count {
+        const pixel = layerPixel(&layer, index)
+        discard out.add(unitByte(pixel[0]))
+        discard out.add(unitByte(pixel[1]))
+        discard out.add(unitByte(pixel[2]))
+        discard out.add(unitByte(pixel[3]))
+        index += 1
+    }
+    out
+}
+
+fn unitByte(value f64) u8 {
+    const scaled = reals.Whole(reals.Rounded(reals.Clamped(value, 0.0, 1.0) * 255.0))
+    const byte = u8.From(scaled) else { 255 }
+    byte
+}
