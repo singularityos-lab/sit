@@ -138,6 +138,29 @@ fn LocalTimeAt(unixSeconds i64) LocalTime {
     }
 }
 
+extern c fn nativeDateAddDays(moment *void, days i32) *void as g_date_time_add_days
+
+// Returns the moment a number of calendar days later, or earlier when
+// negative, keeping the wall clock time as g_date_time_add_days does.
+fn LocalAddDays(moment LocalTime, days i32) LocalTime {
+    const seconds = f64.From(moment.Second)
+    // SAFETY: the base GDateTime is released once here and the result is freed by localTimeFrom.
+    unsafe {
+        const base = nativeDateNewLocal(moment.Year, moment.Month, moment.Day, moment.Hour, moment.Minute, seconds)
+        if isNull(base) return LocalTimeAt(moment.UnixSeconds + i64.From(days) * 86400)
+        const moved = nativeDateAddDays(base, days)
+        nativeDateUnref(base)
+        match localTimeFrom(moved) {
+            Some(found): {
+                return found
+            }
+            None: {
+                return LocalTimeAt(moment.UnixSeconds + i64.From(days) * 86400)
+            }
+        }
+    }
+}
+
 // Returns the local moment with these fields, or nothing when GLib
 // rejects them, as g_date_time_new_local does.
 fn LocalTimeOf(
