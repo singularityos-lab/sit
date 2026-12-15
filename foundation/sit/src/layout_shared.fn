@@ -1,0 +1,117 @@
+package sit
+
+import sit.layout as layout
+
+fn largerWord(first u64, second u64) u64 {
+    if first > second return first
+    second
+}
+
+/// Native memory holding the requests in the C layout sit.layout works on; the caller releases it.
+fn packRequests(&sizes arena<requestedSize>) *void {
+    const count = sizes.len()
+    const memory = nativeZeroed(usize.From(largerWord(count, 1)) * sizeOf<layout.RequestedSize>())
+    var index u64 = 0
+    while index < count {
+        const request = requestedAt(&sizes, index)
+        // SAFETY: memory holds count requests.
+        unsafe {
+            const packed = pointerCast<*layout.RequestedSize>(memory)
+            *(packed + usize.From(index)) = layout.RequestedSize { Data = usize.From(request.slot) Minimum = request.minimum Natural = request.natural }
+        }
+        index += 1
+    }
+    memory
+}
+
+fn unpackRequests(memory *void, &sizes arena<requestedSize>) void {
+    const count = sizes.len()
+    var index u64 = 0
+    while index < count {
+        var request = requestedAt(&sizes, index)
+        // SAFETY: memory holds count requests.
+        unsafe {
+            const packed = pointerCast<*layout.RequestedSize>(memory)
+            const shared = *(packed + usize.From(index))
+            request.minimum = shared.Minimum
+            request.natural = shared.Natural
+        }
+        setRequestedAt(&sizes, index, request)
+        index += 1
+    }
+}
+
+/// sit_distribute_natural_allocation through sit_layout_distribute.
+fn distributeNaturalAllocation(extra i32, &sizes arena<requestedSize>) i32 {
+    if extra < 0 return 0
+    const count = sizes.len()
+    if count == 0 || extra == 0 return extra
+    const words = u32.From(count) else { return extra }
+    const packed = packRequests(&sizes)
+    const order = nativeZeroed(usize.From(count * 2) * sizeOf<u32>())
+    var left = extra
+    // SAFETY: packed holds count requests and order twice count words.
+    unsafe {
+        const orderWords = pointerCast<*u32>(order)
+        left = layout.Distribute(extra, words, pointerCast<*layout.RequestedSize>(packed), orderWords, orderWords + usize.From(count))
+    }
+    unpackRequests(packed, &sizes)
+    nativeRelease(packed)
+    nativeRelease(order)
+    left
+}
+
+/// sit_layout_box_share: final child sizes land in each request's natural.
+fn shareBoxSpace(space i32, minimum i32, &sizes arena<requestedSize>, &expand arena<bool>, homogeneous bool) void {
+    const count = sizes.len()
+    if count == 0 return
+    const words = u32.From(count) else { return }
+    const packed = packRequests(&sizes)
+    const order = nativeZeroed(usize.From(count * 2) * sizeOf<u32>())
+    const flags = nativeZeroed(usize.From(count))
+    var index u64 = 0
+    while index < count {
+        const expands = visitArena<bool, bool>(&expand, index, fn(item bool) bool { item })
+        // SAFETY: flags holds count bytes.
+        unsafe {
+            const bytesAt = pointerCast<*u8>(flags)
+            *(bytesAt + usize.From(index)) = if expands { 1 } else { 0 }
+        }
+        index += 1
+    }
+    const even u8 = if homogeneous { 1 } else { 0 }
+    // SAFETY: packed, flags and order hold count slots, order twice that.
+    unsafe {
+        const orderWords = pointerCast<*u32>(order)
+        layout.Share(space, minimum, words, pointerCast<*layout.RequestedSize>(packed), pointerCast<*u8>(flags), even, orderWords, orderWords + usize.From(count))
+    }
+    unpackRequests(packed, &sizes)
+    nativeRelease(packed)
+    nativeRelease(order)
+    nativeRelease(flags)
+}
+
+/// sit_layout_box_place: the start of each sized request laid end to end.
+fn placeBoxChildren(&sizes arena<requestedSize>, spacing i32, length i32, reversed bool, &offsets arena<i32>) void {
+    const count = sizes.len()
+    if count == 0 return
+    const words = u32.From(count) else { return }
+    const packed = packRequests(&sizes)
+    const starts = nativeZeroed(usize.From(count) * sizeOf<i32>())
+    const mirrored u8 = if reversed { 1 } else { 0 }
+    // SAFETY: packed and starts hold count slots.
+    unsafe {
+        layout.Place(words, pointerCast<*layout.RequestedSize>(packed), spacing, length, mirrored, pointerCast<*i32>(starts))
+    }
+    var index u64 = 0
+    while index < count {
+        // SAFETY: starts holds count values.
+        unsafe {
+            const values = pointerCast<*i32>(starts)
+            discard offsets.add(*(values + usize.From(index)))
+        }
+        index += 1
+    }
+    nativeRelease(packed)
+    nativeRelease(starts)
+}

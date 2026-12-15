@@ -28,20 +28,61 @@ fn widgetBoxes(&style cssStyle, x i32, y i32, width i32, height i32) cssBoxes {
     cssNodeBoxes(&style, realOf(x) - left, realOf(y) - top, realOf(width) + left + right, realOf(height) + top + bottom)
 }
 
-/// Snapshots a toplevel and everything under it into nodes, in window coordinates.
-fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>) void {
-    snapshotWidget(&state, slot, &nodes, .Unclipped)
+/// A subtree drawn offscreen and composited with one opacity, like gtk_snapshot_push_opacity.
+struct nodeGroup {
+    nodes own arena<GpuNode>
+    x i32
+    y i32
+    width i32
+    height i32
 }
 
-fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip) void {
+/// The offscreens a window snapshot collects, innermost first, and the device bounds that clip them.
+struct snapshotScene {
+    groups own arena<nodeGroup>
+    width f64
+    height f64
+    scale f64
+}
+
+fn newSnapshotScene(width i32, height i32, scale f64) snapshotScene {
+    snapshotScene { groups = newArena<nodeGroup>() width = realOf(width) height = realOf(height) scale = scale }
+}
+
+/// Snapshots a toplevel and everything under it into nodes, in window coordinates.
+fn snapshotWindow(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene) void {
+    snapshotWidget(&state, slot, &nodes, &scene, .Unclipped)
+}
+
+/// gtk_widget_create_render_node: the CSS opacity times the widget opacity decides between drawing in place and a group.
+fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
     const node = nodeOf(&state, slot)
     if !node.visible return
-    const geometry = widgetGeometry(&state, slot)
-    var style = takeStyle(&state, slot)
-    if style.opacity <= 0.0 {
-        restoreStyle(&state, slot, $style)
+    const opacity = widgetOpacity(&state, slot)
+    if opacity <= 0.0 return
+    if opacity >= 1.0 {
+        snapshotWidgetContents(&state, slot, &nodes, &scene, clip)
         return
     }
+    var inner = newArena<GpuNode>()
+    snapshotWidgetContents(&state, slot, &inner, &scene, clip)
+    appendOpacityGroup(&nodes, &scene, $inner, opacity)
+}
+
+fn widgetOpacity(&state UiState, slot u32) f64 {
+    var style = takeStyle(&state, slot)
+    var opacity = clampUnit(style.opacity)
+    restoreStyle(&state, slot, $style)
+    const node = takeWidget(&state, slot)
+    opacity = opacity * node.opacity
+    restoreWidget(&state, slot, $node)
+    opacity
+}
+
+fn snapshotWidgetContents(&state UiState, slot u32, &nodes arena<GpuNode>, &scene snapshotScene, clip NodeClip) void {
+    const node = nodeOf(&state, slot)
+    const geometry = widgetGeometry(&state, slot)
+    var style = takeStyle(&state, slot)
     var boxes = widgetBoxes(&style, geometry[0], geometry[1], geometry[2], geometry[3])
     AppendCssBackground(&nodes, &style, &boxes, clip)
     AppendCssBorder(&nodes, &style, &boxes, clip)
@@ -49,7 +90,7 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip
     restoreStyle(&state, slot, $style)
     match node.kind {
         Label: snapshotLabel(&state, slot, &nodes, clip, color, geometry)
-        Image: {}
+        Image: snapshotImage(&state, slot, &nodes, clip, color, geometry)
         Box: {}
         Button: {}
         Window: {}
@@ -60,12 +101,77 @@ fn snapshotWidget(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip
     }
     var child = widgetLink(&state, slot, 3)
     while child != noWidget() {
-        snapshotWidget(&state, child, &nodes, childClip)
+        snapshotWidget(&state, child, &nodes, &scene, childClip)
         child = widgetLink(&state, child, 2)
     }
     var outlineStyle = takeStyle(&state, slot)
     AppendCssOutline(&nodes, &outlineStyle, &boxes, clip)
     restoreStyle(&state, slot, $outlineStyle)
+}
+
+/// Moves inner into its own offscreen over the device pixels it covers and draws that offscreen at opacity.
+fn appendOpacityGroup(&nodes arena<GpuNode>, &scene snapshotScene, $inner own arena<GpuNode>, opacity f64) void {
+    var held = inner
+    const extent = nodeExtent(&held)
+    const scale = scene.scale
+    const left = largerWide(reals.Floor(extent[0] * scale), 0.0)
+    const top = largerWide(reals.Floor(extent[1] * scale), 0.0)
+    const right = smallerWide(reals.Ceil(extent[2] * scale), reals.Ceil(scene.width * scale))
+    const bottom = smallerWide(reals.Ceil(extent[3] * scale), reals.Ceil(scene.height * scale))
+    if right <= left || bottom <= top return
+    const x = i32.From(reals.Whole(left)) else { return }
+    const y = i32.From(reals.Whole(top)) else { return }
+    const width = i32.From(reals.Whole(right - left)) else { return }
+    const height = i32.From(reals.Whole(bottom - top)) else { return }
+    const index = scene.groups.add(nodeGroup { nodes = held x = x y = y width = width height = height })
+    const pixelWidth = right - left
+    const pixelHeight = bottom - top
+    discard nodes.add(GroupNode(gpuReal(left / scale), gpuReal(top / scale), gpuReal(pixelWidth / scale), gpuReal(pixelHeight / scale), gpuReal(pixelWidth), gpuReal(pixelHeight), gpuReal(opacity), index))
+}
+
+/// The logical rectangle nodes touch, each node cut to its clip: left, top, right, bottom.
+fn nodeExtent(&nodes arena<GpuNode>) [4]f64 {
+    var extent [4]f64 = [0.0, 0.0, 0.0, 0.0]
+    var found = false
+    var index u64 = 0
+    while index < nodes.len() {
+        match nodes.take(index) {
+            None: {}
+            Some(taken): {
+                var quad = taken
+                var area [4]f64 = [f64.From(quad.Bounds[0]), f64.From(quad.Bounds[1]), f64.From(quad.Bounds[0]) + f64.From(quad.Bounds[2]), f64.From(quad.Bounds[1]) + f64.From(quad.Bounds[3])]
+                if quad.Params[3] > 0.5 {
+                    area[0] = largerWide(area[0], f64.From(quad.ClipRect[0]))
+                    area[1] = largerWide(area[1], f64.From(quad.ClipRect[1]))
+                    area[2] = smallerWide(area[2], f64.From(quad.ClipRect[2]))
+                    area[3] = smallerWide(area[3], f64.From(quad.ClipRect[3]))
+                }
+                nodes.restore(index, $quad)
+                if area[2] > area[0] && area[3] > area[1] {
+                    if !found {
+                        extent = area
+                        found = true
+                    }
+                    extent[0] = smallerWide(extent[0], area[0])
+                    extent[1] = smallerWide(extent[1], area[1])
+                    extent[2] = largerWide(extent[2], area[2])
+                    extent[3] = largerWide(extent[3], area[3])
+                }
+            }
+        }
+        index += 1
+    }
+    extent
+}
+
+fn largerWide(first f64, second f64) f64 {
+    if first > second return first
+    second
+}
+
+fn smallerWide(first f64, second f64) f64 {
+    if first < second return first
+    second
 }
 
 fn hidesOverflow(&state UiState, slot u32) bool {

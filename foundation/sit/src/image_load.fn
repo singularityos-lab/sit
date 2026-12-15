@@ -1,0 +1,449 @@
+package sit
+
+import reals
+import sinty.iride
+import std.bytes
+import std.fs
+import std.text
+
+/// A loaded icon: premultiplied pixels and whether it recolors from the CSS palette.
+struct loadedIcon {
+    layer own rgbaLayer
+    symbolic bool
+}
+
+fn iconPathIsSymbolic(path String) bool {
+    text.EndsWith(path, "-symbolic.svg") || text.EndsWith(path, ".symbolic.png") || text.EndsWith(path, "-symbolic-ltr.svg") || text.EndsWith(path, "-symbolic-rtl.svg")
+}
+
+/// The names a themed icon tries, as GThemedIcon builds them: the name, then its symbolic
+/// or regular counterpart.
+fn themedIconNames(name String) own arena<String> {
+    var names = newArena<String>()
+    discard names.add(text.Copy(name))
+    if text.EndsWith(name, "-symbolic") {
+        discard names.add(byteSlice(name, 0, text.ByteLen(name) - 9))
+        return names
+    }
+    discard names.add(name + "-symbolic")
+    names
+}
+
+/// The icon theme sit uses until the desktop names one: the translation table's default.
+/// The accent value that keeps an Iride icon in its own colors.
+fn noIconAccent() u32 {
+    4294967295
+}
+
+fn iconScheme(dark bool) u32 {
+    if dark return 1
+    0
+}
+
+/// The sibling .iride of an SVG drawn for pixels in scheme and accent, as premultiplied pixels.
+fn loadIrideSibling(svgPath String, pixels i32, dark bool, accent u32) Option<own rgbaLayer> {
+    const path = byteSlice(svgPath, 0, text.ByteLen(svgPath) - 4) + ".iride"
+    const data = match fs.ReadBytesSync(path, 67108864) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+    const length = match data.Len() {
+        Ok(value): value
+        Err(error): {
+            discard error
+            return .None
+        }
+    }
+    const size = usize.From(length)
+    if size == 0 return .None
+    const wanted = u32.From(largerInt(pixels, 1)) else { return .None }
+    const file = nativeZeroed(size)
+    var copied = false
+    var picked u32 = 0
+    // SAFETY: file holds size writable bytes; Pick only reads the size bytes copied there.
+    unsafe {
+        match data.CopyToRaw(pointerCast<*u8>(file), length) {
+            Ok: {
+                var blob = iride.Blob { Offset = 0 Length = 0 Crc = 0 }
+                copied = iride.Pick(pointerCast<*const u8>(file), size, wanted, &blob, &picked) == 0
+            }
+            Err(error): {
+                discard error
+            }
+        }
+    }
+    if !copied || picked == 0 {
+        nativeRelease(file)
+        return .None
+    }
+    const room = usize.From(picked) * usize.From(picked) * 8
+    const out = nativeZeroed(room)
+    const history = nativeZeroed(32768)
+    const codes = nativeZeroed(1024)
+    var side u32 = 0
+    var status i32 = -1
+    // SAFETY: file holds the size bytes of the container, out holds room writable bytes and the
+    // decoder scratch is 32768 history and 1024 code bytes, all alive for the call.
+    unsafe {
+        status = iride.Still(pointerCast<*const u8>(file), size, wanted, iconScheme(dark), accent, pointerCast<*u8>(out), room, &side, pointerCast<*u8>(history), pointerCast<*u8>(codes))
+    }
+    nativeRelease(file)
+    nativeRelease(history)
+    nativeRelease(codes)
+    if status != 0 {
+        nativeRelease(out)
+        return .None
+    }
+    const edge = i32.From(side) else {
+        nativeRelease(out)
+        return .None
+    }
+    var layer = newRgbaLayer(edge, edge)
+    // SAFETY: Still wrote side * side premultiplied BGRA pixels into out.
+    unsafe {
+        const source = pointerCast<*const u8>(out)
+        var cell usize = 0
+        const cells = usize.From(edge * edge) else { 0 }
+        while cell < cells {
+            const at = cell * 4
+            const blue = f64.From(*(source + at)) / 255.0
+            const green = f64.From(*(source + at + 1)) / 255.0
+            const red = f64.From(*(source + at + 2)) / 255.0
+            const alpha = f64.From(*(source + at + 3)) / 255.0
+            setLayerPixel(&layer, cell, [red, green, blue, alpha])
+            cell += 1
+        }
+    }
+    nativeRelease(out)
+    .Some(layer)
+}
+
+/// Loads a non-symbolic icon file at pixels, as icon_ensure_node__locked does for a texture.
+fn loadIconTexture(path String, pixels i32, dark bool, accent u32) Option<own rgbaLayer> {
+    if text.EndsWith(path, ".svg") {
+        match loadIrideSibling(path, pixels, dark, accent) {
+            None: {}
+            Some(found): {
+                return .Some(found)
+            }
+        }
+        const source = readText(path) else { return .None }
+        return renderSvg(source, pixels, pixels, false, [blackRgba(), blackRgba(), blackRgba(), blackRgba()])
+    }
+    if text.EndsWith(path, ".png") return loadPngLayer(path)
+    .None
+}
+
+/// A key for the atlas made of two independent 31-bit digests of value with the top bit set, so
+/// image keys never meet glyph keys, which stay below bit 48.
+fn imageAtlasKey(value String) u64 {
+    var first u64 = 2166136261
+    var second u64 = 5381
+    var index u64 = 0
+    const length = text.ByteLen(value)
+    while index < length {
+        const byte = xmlByte(value, index)
+        first = ((first ^ byte) * 16777619) & 4294967295
+        second = (second * 33 + byte) & 4294967295
+        index += 1
+    }
+    9223372036854775808 | ((first & 2147483647) << 31) | (second & 2147483647)
+}
+
+fn colorKey(color Rgba) String {
+    formatReal(color.Red) + "," + formatReal(color.Green) + "," + formatReal(color.Blue) + "," + formatReal(color.Alpha)
+}
+
+fn formatReal(value f64) String {
+    reals.Shortest(value)
+}
+
+/// Bilinear resampling of source into a canvas, with source's width by height mapped onto
+/// the rectangle (x, y, width, height) of the canvas, as cairo's bilinear filter samples it.
+fn resampleLayer(&source rgbaLayer, canvasWidth i32, canvasHeight i32, box [4]f64) own rgbaLayer {
+    var out = newRgbaLayer(canvasWidth, canvasHeight)
+    if box[2] <= 0.0 || box[3] <= 0.0 return out
+    const scaleX = realOf(source.width) / box[2]
+    const scaleY = realOf(source.height) / box[3]
+    var y i32 = 0
+    while y < canvasHeight {
+        var x i32 = 0
+        while x < canvasWidth {
+            const u = (realOf(x) + 0.5 - box[0]) * scaleX - 0.5
+            const v = (realOf(y) + 0.5 - box[1]) * scaleY - 0.5
+            const left = reals.Floor(u)
+            const top = reals.Floor(v)
+            const fx = u - left
+            const fy = v - top
+            const ix = i32.From(reals.Whole(left)) else { 0 }
+            const iy = i32.From(reals.Whole(top)) else { 0 }
+            const a = sampleClamped(&source, ix, iy)
+            const b = sampleClamped(&source, ix + 1, iy)
+            const c = sampleClamped(&source, ix, iy + 1)
+            const d = sampleClamped(&source, ix + 1, iy + 1)
+            var value = [0.0, 0.0, 0.0, 0.0]
+            var channel usize = 0
+            while channel < 4 {
+                const upper = a[channel] + (b[channel] - a[channel]) * fx
+                const lower = c[channel] + (d[channel] - c[channel]) * fx
+                value[channel] = upper + (lower - upper) * fy
+                channel += 1
+            }
+            setLayerPixel(&out, cellIndex(canvasWidth, x, y), value)
+            x += 1
+        }
+        y += 1
+    }
+    out
+}
+
+/// A source pixel, transparent outside the image as cairo's EXTEND_NONE leaves it.
+fn sampleClamped(&source rgbaLayer, x i32, y i32) [4]f64 {
+    if x < 0 || y < 0 || x >= source.width || y >= source.height return [0.0, 0.0, 0.0, 0.0]
+    const width = source.width
+    layerPixel(&source, cellIndex(width, x, y))
+}
+
+fn ceilInt(value f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Ceil(value))) else { 0 }
+    whole
+}
+
+fn floorInt(value f64) i32 {
+    const whole = i32.From(reals.Whole(reals.Floor(value))) else { 0 }
+    whole
+}
+
+/// The CSS palette symbolic icons recolor with: foreground, success, warning, error, where the
+/// default -gtk-icon-palette resolves @success_color, @warning_color and @error_color.
+fn symbolicPalette(&state UiState, foreground Rgba) [4]Rgba {
+    [foreground, themeNamedColor(&state, "success_color", foreground), themeNamedColor(&state, "warning_color", foreground), themeNamedColor(&state, "error_color", foreground)]
+}
+
+fn themeNamedColor(&state UiState, name String, fallback Rgba) Rgba {
+    var tokens = newArena<cssToken>()
+    var scope = cssScope(fallback, false)
+    const found = lookupCssColor(&tokens, &state.sheet.colors, name, &scope) else { return fallback }
+    found
+}
+
+/// Draws the icon of an Image, following sit_image_snapshot, the icon helper's snapshot and the
+/// icon paintable's render rectangle, all of which keep a 1:1 intrinsic aspect ratio.
+fn snapshotImage(&state UiState, slot u32, &nodes arena<GpuNode>, clip NodeClip, color Rgba, geometry [5]i32) void {
+    const node = takeWidget(&state, slot)
+    const iconName = text.Copy(node.iconName)
+    const pixelSize = node.pixelSize
+    restoreWidget(&state, slot, $node)
+    if iconName == "" || geometry[2] <= 0 || geometry[3] <= 0 return
+    var size = pixelSize
+    if size < 0 {
+        size = withStyle<i32>(&state, slot, fn(&style cssStyle) i32 { wholeInt(style.iconSize) })
+    }
+    const width = realOf(geometry[2])
+    const height = realOf(geometry[3])
+    var side = height
+    if 1.0 > width / height {
+        side = width
+    }
+    const imageX = (width - reals.Ceil(side)) / 2.0
+    var imageY = reals.Floor(height - reals.Ceil(side)) / 2.0
+    if geometry[4] != -1 {
+        const align = imageBaselineAlign(&state, slot)
+        const raw = realOf(geometry[4]) - reals.Floor(reals.Ceil(side) * align)
+        imageY = reals.Larger(0.0, reals.Smaller(raw, height - reals.Ceil(side)))
+    }
+    const iconSide = reals.Smaller(side, realOf(size))
+    const helperX = reals.Floor(side - reals.Ceil(iconSide)) / 2.0
+    const helperY = reals.Floor(side - reals.Ceil(iconSide)) / 2.0
+    const scale = state.scale
+    const cached = resolveIcon(&state, iconName, size, scale) else { return }
+    const facts = iconFacts(&state, cached)
+    if facts.path == "" return
+    const symbolic = facts.symbolic
+    var palette = symbolicPalette(&state, color)
+    if symbolic && color.Alpha <= 0.0 return
+    var key = text.Copy(facts.path) + "|" + formatReal(realOf(size * scale))
+    if !symbolic {
+        key = key + "|" + formatReal(reals.OfUnsigned(u64.From(state.iconAccent))) + if state.iconDark { "|dark" } else { "|light" }
+    }
+    if symbolic {
+        key = key + "|" + colorKey(palette[0]) + "|" + colorKey(palette[1]) + "|" + colorKey(palette[2]) + "|" + colorKey(palette[3])
+    }
+    const intrinsic = [facts.width, facts.height]
+    var renderWidth = iconSide
+    var renderHeight = iconSide * (intrinsic[1] / intrinsic[0])
+    if intrinsic[0] < intrinsic[1] {
+        renderWidth = iconSide * (intrinsic[0] / intrinsic[1])
+        renderHeight = iconSide
+    }
+    const device = realOf(scale)
+    const originX = (realOf(geometry[0]) + imageX + helperX + (iconSide - renderWidth) / 2.0) * device
+    const originY = (realOf(geometry[1]) + imageY + helperY + (iconSide - renderHeight) / 2.0) * device
+    const left = reals.Floor(originX)
+    const top = reals.Floor(originY)
+    const box = [originX - left, originY - top, renderWidth * device, renderHeight * device]
+    const canvasWidth = ceilInt(box[0] + box[2])
+    const canvasHeight = ceilInt(box[1] + box[3])
+    if canvasWidth <= 0 || canvasHeight <= 0 return
+    key = key + "|" + formatReal(box[0]) + "," + formatReal(box[1]) + "," + formatReal(box[2]) + "," + formatReal(box[3])
+    const atlasKey = imageAtlasKey(key)
+    var placed = state.atlas.Cached(atlasKey)
+    match placed {
+        Some(existing): {
+            discard existing
+        }
+        None: {
+            var drawn = rasterizeIcon(&state, cached, canvasWidth, canvasHeight, box, palette)
+            match drawn {
+                None: {}
+                Some(layer): {
+                    var stored = layer
+                    placed = state.atlas.StoreImage(atlasKey, &stored)
+                }
+            }
+        }
+    }
+    const slotFound = placed else { return }
+    const atlasSize = realOf(state.atlas.Size())
+    const uv = [
+        gpuReal(realOf(slotFound.X) / atlasSize),
+        gpuReal(realOf(slotFound.Y) / atlasSize),
+        gpuReal(realOf(slotFound.X + slotFound.Width) / atlasSize),
+        gpuReal(realOf(slotFound.Y + slotFound.Height) / atlasSize)
+    ]
+    discard nodes.add(TextureNode(gpuReal(left / device), gpuReal(top / device), gpuReal(realOf(slotFound.Width) / device), gpuReal(realOf(slotFound.Height) / device), uv, 1.0, clip))
+}
+
+/// A resolved icon kept between frames, as SitIconTheme keeps its paintables in an LRU: the file
+/// chosen for a name, size and scale, the SVG source of a symbolic icon or the decoded texture.
+struct resolvedIcon {
+    key String
+    path String
+    symbolic bool
+    source String
+    width f64
+    height f64
+    texture Option<own rgbaLayer>
+    used u64
+}
+
+struct resolvedFacts {
+    path String
+    symbolic bool
+    width f64
+    height f64
+}
+
+fn iconCacheSize() u64 {
+    100
+}
+
+/// The cache slot of iconName at size and scale, resolving and loading it on a miss; a name
+/// that resolves to nothing is cached too, with an empty path.
+fn resolveIcon(&state UiState, iconName String, size i32, scale i32) Option<u64> {
+    const key = iconName + "|" + formatReal(realOf(size)) + "|" + formatReal(realOf(scale))
+    state.iconClock += 1
+    const clock = state.iconClock
+    var index u64 = 0
+    var victim u64 = 0
+    var oldest u64 = 18446744073709551615
+    while index < state.iconCache.len() {
+        const taken = state.iconCache.take(index) else { return .None }
+        var entry = taken
+        const hit = entry.key == key
+        if hit {
+            entry.used = clock
+        }
+        if entry.used < oldest {
+            oldest = entry.used
+            victim = index
+        }
+        state.iconCache.restore(index, $entry)
+        if hit return .Some(index)
+        index += 1
+    }
+    var names = themedIconNames(iconName)
+    var entry = resolvedIcon {
+        key = key
+        path = ""
+        symbolic = false
+        source = ""
+        width = 0.0
+        height = 0.0
+        texture = .None
+        used = clock
+    }
+    match chooseIcon(&state.icons, &names, size, scale, 1, 0) {
+        None: {}
+        Some(found): {
+            const pixels = size * scale
+            const symbolic = iconPathIsSymbolic(found.path) && text.EndsWith(found.path, ".svg")
+            if symbolic {
+                match readText(found.path) {
+                    None: {}
+                    Some(source): {
+                        const intrinsic = svgIntrinsicSize(source)
+                        entry.path = text.Copy(found.path)
+                        entry.symbolic = true
+                        entry.width = intrinsic[0]
+                        entry.height = intrinsic[1]
+                        entry.source = source
+                    }
+                }
+            } else {
+                match loadIconTexture(found.path, pixels, state.iconDark, state.iconAccent) {
+                    None: {}
+                    Some(loaded): {
+                        entry.path = text.Copy(found.path)
+                        entry.width = realOf(loaded.width)
+                        entry.height = realOf(loaded.height)
+                        entry.texture = .Some(loaded)
+                    }
+                }
+            }
+        }
+    }
+    if state.iconCache.len() < iconCacheSize() {
+        return .Some(state.iconCache.add($entry))
+    }
+    discard state.iconCache.take(victim)
+    state.iconCache.restore(victim, $entry)
+    .Some(victim)
+}
+
+fn iconFacts(&state UiState, index u64) resolvedFacts {
+    const taken = state.iconCache.take(index) else { return resolvedFacts { path = "" symbolic = false width = 0.0 height = 0.0 } }
+    const facts = resolvedFacts { path = text.Copy(taken.path) symbolic = taken.symbolic width = taken.width height = taken.height }
+    state.iconCache.restore(index, $taken)
+    facts
+}
+
+/// Draws the cached icon at index into a canvas of the given size, placed at box.
+fn rasterizeIcon(&state UiState, index u64, width i32, height i32, box [4]f64, palette [4]Rgba) Option<own rgbaLayer> {
+    const taken = state.iconCache.take(index) else { return .None }
+    var entry = taken
+    var drawn Option<own rgbaLayer> = .None
+    if entry.symbolic {
+        drawn = renderSvgBox(entry.source, width, height, [box[0], box[1], box[2], box[3]], true, palette)
+    }
+    match replace entry.texture with .None {
+        None: {}
+        Some(loaded): {
+            var image = loaded
+            drawn = .Some(resampleLayer(&image, width, height, box))
+            entry.texture = .Some(image)
+        }
+    }
+    state.iconCache.restore(index, $entry)
+    drawn
+}
+
+fn clampInt(value i32, low i32, high i32) i32 {
+    if value > high return high
+    if value < low return low
+    value
+}
+

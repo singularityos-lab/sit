@@ -15,6 +15,7 @@ layout(location = 10) in vec4 clipHeights;
 layout(push_constant) uniform Viewport {
     vec2 size;
     float scale;
+    vec2 offset;
 } viewport;
 
 layout(location = 0) out vec2 position;
@@ -33,16 +34,16 @@ void main() {
     vec2 corners[6] = vec2[](vec2(0, 0), vec2(1, 0), vec2(0, 1), vec2(1, 0), vec2(1, 1), vec2(0, 1));
     vec2 corner = corners[gl_VertexIndex];
     float s = viewport.scale;
-    vec2 pixel = (bounds.xy + corner * bounds.zw) * s;
+    vec2 pixel = (bounds.xy + corner * bounds.zw) * s + viewport.offset;
     position = pixel;
-    outOutline = vec4(outline.xy, outline.xy + outline.zw) * s;
+    outOutline = vec4(outline.xy, outline.xy + outline.zw) * s + viewport.offset.xyxy;
     outCornerWidths = cornerWidths * s;
     outCornerHeights = cornerHeights * s;
     outEdge = edge * s;
     outColor = color;
     outUv = mix(uv.xy, uv.zw, corner);
     outParams = params;
-    outClipRect = clipRect * s;
+    outClipRect = clipRect * s + viewport.offset.xyxy;
     outClipWidths = clipWidths * s;
     outClipHeights = clipHeights * s;
     gl_Position = vec4(pixel / viewport.size * 2.0 - 1.0, 0.0, 1.0);

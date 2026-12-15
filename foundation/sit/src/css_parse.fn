@@ -1,6 +1,7 @@
 package sit
 
 import std.format
+import std.fs
 
 import std.parse
 import std.text
@@ -60,7 +61,6 @@ struct cssDeclaration {
 struct cssRule {
     selectors own arena<cssSelector>
     declarations own arena<cssDeclaration>
-    media u8
     order u32
     priority u32
 }
@@ -102,24 +102,68 @@ fn newCssSheet() cssSheet {
     }
 }
 
-fn cssMediaDark() u8 {
+/// The discrete media features a provider answers @media queries with.
+struct cssFeatures {
+    colorScheme String
+    contrast String
+    motion String
+}
+
+/// The features of a provider from its prefers-color-scheme, prefers-contrast and
+/// prefers-reduced-motion, as sit_css_scanner_new maps them.
+fn cssFeaturesFor(colorScheme i64, contrast i64, motion i64) cssFeatures {
+    var scheme = "light"
+    if colorScheme == interfaceColorSchemeDark() {
+        scheme = "dark"
+    }
+    var level = "no-preference"
+    if contrast == interfaceContrastMore() {
+        level = "more"
+    }
+    if contrast == interfaceContrastLess() {
+        level = "less"
+    }
+    var reduce = "no-preference"
+    if motion == reducedMotionReduce() {
+        reduce = "reduce"
+    }
+    cssFeatures { colorScheme = scheme contrast = level motion = reduce }
+}
+
+fn copyCssFeatures(&features cssFeatures) cssFeatures {
+    cssFeatures {
+        colorScheme = text.Copy(features.colorScheme)
+        contrast = text.Copy(features.contrast)
+        motion = text.Copy(features.motion)
+    }
+}
+
+fn interfaceColorSchemeDefault() i64 {
     1
 }
 
-fn cssMediaLight() u8 {
+fn interfaceColorSchemeDark() i64 {
     2
 }
 
-fn cssMediaHighContrast() u8 {
-    4
+fn interfaceColorSchemeLight() i64 {
+    3
 }
 
-fn cssMediaReducedMotion() u8 {
-    8
+fn interfaceContrastNoPreference() i64 {
+    1
 }
 
-fn cssMediaNever() u8 {
-    128
+fn interfaceContrastMore() i64 {
+    2
+}
+
+fn interfaceContrastLess() i64 {
+    3
+}
+
+fn reducedMotionReduce() i64 {
+    1
 }
 
 fn cssKindCode(kind cssTokenKind) u8 {
@@ -161,6 +205,10 @@ struct cssParser {
     token cssToken
     order u32
     priority u32
+    features cssFeatures
+    skip u32
+    base String
+    depth u32
 
     fn code(self) u8 {
         cssKindCode(self.token.kind)
@@ -181,10 +229,19 @@ struct cssParser {
     }
 }
 
-fn newCssParser(source String, order u32, priority u32) cssParser {
+fn newCssParser(source String, order u32, priority u32, $features cssFeatures, base String, depth u32) cssParser {
     var lexer = cssLexer { source = text.Copy(source) length = text.ByteLen(source) position = 0 }
     const first = nextCssToken(&lexer)
-    cssParser { lexer = lexer token = first order = order priority = priority }
+    cssParser {
+        lexer = lexer
+        token = first
+        order = order
+        priority = priority
+        features = features
+        skip = 0
+        base = text.Copy(base)
+        depth = depth
+    }
 }
 
 fn skipCssBlock(&parser cssParser) void {
@@ -618,7 +675,7 @@ fn parseCssDeclarations(&parser cssParser, &names interner, &sheet cssSheet) own
     declarations
 }
 
-fn parseCssStyleRule(&parser cssParser, &names interner, &sheet cssSheet, media u8) void {
+fn parseCssStyleRule(&parser cssParser, &names interner, &sheet cssSheet) void {
     var selectors = newArena<cssSelector>()
     var valid = true
     while true {
@@ -644,50 +701,100 @@ fn parseCssStyleRule(&parser cssParser, &names interner, &sheet cssSheet, media 
         sheet.errors += 1
         return
     }
+    if parser.skip > 0 return
     const order = parser.order
     parser.order += 1
     discard sheet.rules.add(cssRule {
         selectors = selectors
         declarations = declarations
-        media = media
         order = order
         priority = parser.priority
     })
 }
 
-fn parseCssMediaQuery(&parser cssParser) u8 {
-    var media u8 = 0
-    var tokens = text.NewBuilder()
-    while parser.code() != 17 && parser.code() != 20 {
-        const code = parser.code()
-        if code == 1 || code == 9 {
-            discard tokens.Write(parser.token.value)
+/// sit_css_media_query_parse: a comma-separated list of media conditions, true when any holds.
+fn parseCssMediaQuery(&parser cssParser) bool {
+    var result = parseCssMediaCondition(&parser)
+    parser.skipSpace()
+    while parser.code() == 12 {
+        parser.advance()
+        const next = parseCssMediaCondition(&parser)
+        result = result || next
+        parser.skipSpace()
+    }
+    result
+}
+
+fn parseCssMediaCondition(&parser cssParser) bool {
+    parser.skipSpace()
+    var result = false
+    if parser.code() == 1 && parser.token.value == "not" {
+        parser.advance()
+        result = !parseCssMediaInParens(&parser)
+    } else {
+        result = parseCssMediaInParens(&parser)
+    }
+    while true {
+        parser.skipSpace()
+        if parser.code() != 1 break
+        const conjunction = parser.token.value == "and"
+        if !conjunction && parser.token.value != "or" break
+        parser.advance()
+        const next = parseCssMediaInParens(&parser)
+        if conjunction {
+            result = result && next
+        } else {
+            result = result || next
         }
-        if code == 10 {
-            discard tokens.Write(":")
+    }
+    result
+}
+
+fn parseCssMediaInParens(&parser cssParser) bool {
+    parser.skipSpace()
+    if parser.code() != 15 return false
+    parser.advance()
+    parser.skipSpace()
+    var result = false
+    if (parser.code() == 1 && parser.token.value == "not") || parser.code() == 15 {
+        result = parseCssMediaCondition(&parser)
+    } else {
+        result = parseCssMediaFeature(&parser)
+    }
+    var depth u32 = 0
+    while parser.code() != 20 {
+        const code = parser.code()
+        if code == 15 || code == 2 {
+            depth += 1
+        }
+        if code == 16 {
+            if depth == 0 {
+                parser.advance()
+                break
+            }
+            depth -= 1
         }
         parser.advance()
     }
-    const query = match tokens.Finish() {
-        Ok(value): value
-        Err(failure): {
-            discard failure
-            ""
-        }
-    }
-    if text.Contains(query, "prefers-color-scheme") {
-        media = media | if text.Contains(query, "dark") { cssMediaDark() } else { cssMediaLight() }
-    }
-    if text.Contains(query, "prefers-contrast") {
-        media = media | cssMediaHighContrast()
-    }
-    if text.Contains(query, "prefers-reduced-motion") {
-        media = media | cssMediaReducedMotion()
-    }
-    if media == 0 {
-        media = cssMediaNever()
-    }
-    media
+    result
+}
+
+fn parseCssMediaFeature(&parser cssParser) bool {
+    parser.skipSpace()
+    if parser.code() != 1 return false
+    const name = text.Copy(parser.token.value)
+    parser.advance()
+    parser.skipSpace()
+    if parser.code() != 10 return false
+    parser.advance()
+    parser.skipSpace()
+    if parser.code() != 1 return false
+    const value = text.Copy(parser.token.value)
+    parser.advance()
+    if name == "prefers-color-scheme" return value == parser.features.colorScheme
+    if name == "prefers-contrast" return value == parser.features.contrast
+    if name == "prefers-reduced-motion" return value == parser.features.motion
+    false
 }
 
 fn parseCssKeyframes(&parser cssParser, &names interner, &sheet cssSheet) void {
@@ -725,10 +832,11 @@ fn parseCssKeyframes(&parser cssParser, &names interner, &sheet cssSheet) void {
         const declarations = parseCssDeclarations(&parser, &names, &sheet)
         discard frames.add(cssKeyframe { offsets = offsets declarations = declarations })
     }
+    if parser.skip > 0 return
     discard sheet.keyframes.add(cssKeyframes { name = name frames = frames })
 }
 
-fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet, media u8) void {
+fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet) void {
     const name = text.Copy(parser.token.value)
     if name == "define-color" {
         parser.advance()
@@ -740,6 +848,7 @@ fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet, media u8)
         if parser.code() == 11 {
             parser.advance()
         }
+        if parser.skip > 0 return
         discard sheet.colors.add(cssColorDefinition { name = color value = value })
         return
     }
@@ -755,11 +864,13 @@ fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet, media u8)
             parser.skipSpace()
             target = text.Copy(parser.token.value)
         }
-        discard sheet.imports.add($target)
         while parser.code() != 11 && parser.code() != 20 {
             parser.advance()
         }
         parser.advance()
+        if parser.skip > 0 || target == "" return
+        importCss(&parser, &names, &sheet, target)
+        discard sheet.imports.add($target)
         return
     }
     if name == "keyframes" {
@@ -768,16 +879,32 @@ fn parseCssAtRule(&parser cssParser, &names interner, &sheet cssSheet, media u8)
     }
     if name == "media" {
         parser.advance()
-        const query = parseCssMediaQuery(&parser)
+        parser.skipSpace()
+        var matches = true
+        if parser.code() != 17 {
+            matches = parseCssMediaQuery(&parser)
+        }
+        parser.skipSpace()
+        if parser.code() != 17 {
+            sheet.errors += 1
+            skipCssBlock(&parser)
+            return
+        }
         parser.advance()
-        parseCssRules(&parser, &names, &sheet, media | query, true)
+        if !matches {
+            parser.skip += 1
+        }
+        parseCssRules(&parser, &names, &sheet, true)
+        if !matches {
+            parser.skip -= 1
+        }
         return
     }
     sheet.errors += 1
     skipCssBlock(&parser)
 }
 
-fn parseCssRules(&parser cssParser, &names interner, &sheet cssSheet, media u8, nested bool) void {
+fn parseCssRules(&parser cssParser, &names interner, &sheet cssSheet, nested bool) void {
     while true {
         parser.skipSpace()
         const code = parser.code()
@@ -789,18 +916,81 @@ fn parseCssRules(&parser cssParser, &names interner, &sheet cssSheet, media u8, 
             continue
         }
         if code == 3 {
-            parseCssAtRule(&parser, &names, &sheet, media)
+            parseCssAtRule(&parser, &names, &sheet)
             continue
         }
-        parseCssStyleRule(&parser, &names, &sheet, media)
+        parseCssStyleRule(&parser, &names, &sheet)
     }
 }
 
-/// Parses source into sheet at a provider priority, interning names; rule order continues across sheets.
-fn parseCssInto(source String, &sheet cssSheet, &names interner, &order u32, priority u32) void {
-    var parser = newCssParser(source, order, priority)
-    parseCssRules(&parser, &names, &sheet, 0, false)
+/// Parses source into sheet at a provider rank, answering @media with features and resolving
+/// @import against base; rule order continues across sheets.
+fn parseCssInto(source String, &sheet cssSheet, &names interner, &order u32, priority u32, $features cssFeatures, base String) void {
+    var parser = newCssParser(source, order, priority, $features, base, 0)
+    parseCssRules(&parser, &names, &sheet, false)
     order = parser.order
+}
+
+/// parse_import: loads the stylesheet at target in place, with the importing provider's
+/// features, rank and order, refusing to nest deeper than sixteen imports.
+fn importCss(&parser cssParser, &names interner, &sheet cssSheet, target String) void {
+    if parser.depth >= 16 {
+        sheet.errors += 1
+        return
+    }
+    const location = resolveCssUrl(parser.base, target)
+    const source = readCssUrl(location) else {
+        sheet.errors += 1
+        return
+    }
+    var nested = newCssParser(source, parser.order, parser.priority, copyCssFeatures(&parser.features), cssUrlDirectory(location), parser.depth + 1)
+    parseCssRules(&nested, &names, &sheet, false)
+    parser.order = nested.order
+}
+
+/// sit_css_parser_resolve_url: absolute URLs and paths stand, the rest is relative to base.
+fn resolveCssUrl(base String, target String) String {
+    if text.Contains(target, "://") || text.StartsWith(target, "/") || base == "" return text.Copy(target)
+    base + "/" + target
+}
+
+fn cssUrlDirectory(location String) String {
+    var index = text.ByteLen(location)
+    while index > 0 {
+        index -= 1
+        const byte = match text.ByteAt(location, index) {
+            Ok(found): found
+            Err(failure): {
+                discard failure
+                return ""
+            }
+        }
+        if byte == 47 {
+            const directory = text.Slice(location, 0, index) else { return "" }
+            return directory
+        }
+    }
+    ""
+}
+
+/// The text at a resource:// URL compiled into sit, a file:// URL or a path.
+fn readCssUrl(location String) Option<String> {
+    if text.StartsWith(location, "resource://") {
+        const path = text.Slice(location, 11, text.ByteLen(location)) else { return .None }
+        return themeResource(path)
+    }
+    var path = text.Copy(location)
+    if text.StartsWith(location, "file://") {
+        const local = text.Slice(location, 7, text.ByteLen(location)) else { return .None }
+        path = local
+    }
+    match fs.ReadTextSync(path, 16777216) {
+        Ok(value): .Some(value)
+        Err(failure): {
+            discard failure
+            .None
+        }
+    }
 }
 
 fn cssTokensText(&tokens arena<cssToken>) String {

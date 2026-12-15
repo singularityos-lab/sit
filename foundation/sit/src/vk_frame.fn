@@ -10,6 +10,24 @@ fn AtlasSize() i32 { 512 }
 
 fn AtlasBytes() i32 { AtlasSize() * AtlasSize() * 4 }
 
+/// An offscreen the frame renders before the window, in device pixels of the window.
+@layout(c)
+struct GpuGroup {
+    X i32
+    Y i32
+    Width i32
+    Height i32
+}
+
+/// A run of instances drawn into Pass (a group index, or -1 for the window) sampling Group (-1 for none).
+@layout(c)
+struct GpuDraw {
+    First u32
+    Count u32
+    Group i32
+    Pass i32
+}
+
 /// Everything the render thread needs to draw one frame.
 struct Frame {
     Width i32
@@ -17,6 +35,8 @@ struct Frame {
     Count i32
     Scale f32
     Quads own bytes.Bytes
+    Groups own bytes.Bytes
+    Draws own bytes.Bytes
     AtlasVersion u32
     Atlas own bytes.Bytes
     BuiltAt u64
@@ -79,22 +99,92 @@ fn gpuNodeBytes(&quads arena<GpuNode>) own bytes.Bytes {
     const count = quads.len()
     if count == 0 return bytes.FromText("")
     const stride = u64.From(sizeOf<GpuNode>())
-    const length = count * stride
-    const memory = nativeZeroed(usize.From(length))
+    const memory = nativeZeroed(usize.From(count * stride))
     var index u64 = 0
     while index < count {
-        var quad = match quads.take(index) {
-            None: emptyNode()
-            Some(found): found
+        match quads.take(index) {
+            None: {}
+            Some(found): {
+                var record = found
+                // SAFETY: memory holds count records; the copy writes the index-th one from a live local.
+                unsafe {
+                    copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
+                }
+                quads.restore(index, $record)
+            }
         }
-        // SAFETY: memory holds count quads; the copy writes the index-th one from a live local.
-        unsafe {
-            const target = pointerFromAddress<*u8>(pointerAddress(memory) + usize.From(index * stride))
-            copyMemory(target, pointerCast<*const u8>(addressOf(quad)), usize.From(stride))
-        }
-        quads.restore(index, quad)
         index += 1
     }
+    packedBytes(memory, count * stride)
+}
+
+/// Packs the offscreen table of a frame.
+fn gpuGroupBytes(&groups arena<GpuGroup>) own bytes.Bytes {
+    const count = groups.len()
+    if count == 0 return bytes.FromText("")
+    const stride = u64.From(sizeOf<GpuGroup>())
+    const memory = nativeZeroed(usize.From(count * stride))
+    var index u64 = 0
+    while index < count {
+        match groups.take(index) {
+            None: {}
+            Some(found): {
+                var record = found
+                // SAFETY: memory holds count records; the copy writes the index-th one from a live local.
+                unsafe {
+                    copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
+                }
+                groups.restore(index, $record)
+            }
+        }
+        index += 1
+    }
+    packedBytes(memory, count * stride)
+}
+
+/// Packs the draw table of a frame.
+fn gpuDrawBytes(&draws arena<GpuDraw>) own bytes.Bytes {
+    const count = draws.len()
+    if count == 0 return bytes.FromText("")
+    const stride = u64.From(sizeOf<GpuDraw>())
+    const memory = nativeZeroed(usize.From(count * stride))
+    var index u64 = 0
+    while index < count {
+        match draws.take(index) {
+            None: {}
+            Some(found): {
+                var record = found
+                // SAFETY: memory holds count records; the copy writes the index-th one from a live local.
+                unsafe {
+                    copyMemory(recordSlot(memory, index, stride), pointerCast<*const u8>(addressOf(record)), usize.From(stride))
+                }
+                draws.restore(index, $record)
+            }
+        }
+        index += 1
+    }
+    packedBytes(memory, count * stride)
+}
+
+/// The draw table of a frame with no groups: every instance straight into the window.
+fn windowDraws(count i32) own bytes.Bytes {
+    var draws = newArena<GpuDraw>()
+    const total = u32.From(count) else { 0 }
+    if total > 0 {
+        discard draws.add(GpuDraw { First = 0 Count = total Group = -1 Pass = -1 })
+    }
+    gpuDrawBytes(&draws)
+}
+
+fn recordSlot(memory *void, index u64, stride u64) *u8 {
+    // SAFETY: the caller sized memory for more than index records of stride bytes.
+    unsafe {
+        return pointerFromAddress<*u8>(pointerAddress(memory) + usize.From(index * stride))
+    }
+}
+
+/// Copies length bytes of native memory into a byte run and releases the memory.
+fn packedBytes(memory *void, length u64) own bytes.Bytes {
     var packed = bytes.FromText("")
     // SAFETY: memory holds length initialized bytes and is released right after the copy.
     unsafe {

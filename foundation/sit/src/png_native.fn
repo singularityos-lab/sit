@@ -1,0 +1,92 @@
+package sit
+
+/// libpng's simplified read state.
+@layout(c)
+struct PngImage {
+    Opaque u64
+    Version u32
+    Width u32
+    Height u32
+    Format u32
+    Flags u32
+    ColormapEntries u32
+    WarningOrError u32
+    Message [64]u8
+}
+
+extern c fn pngBeginReadFromFileNative(image *PngImage, path *const u8) i32 as png_image_begin_read_from_file
+extern c fn pngFinishReadNative(image *PngImage, background *const u8, buffer *void, stride i32, colormap *void) i32 as png_image_finish_read
+extern c fn pngImageFreeNative(image *PngImage) void as png_image_free
+
+fn pngFormatRgba() u32 {
+    3
+}
+
+/// Decodes a PNG file into a premultiplied layer, as straight RGBA scaled by its alpha.
+fn loadPngLayer(path String) Option<own rgbaLayer> {
+    var image = PngImage { Opaque = 0 Version = 1 Width = 0 Height = 0 Format = 0 Flags = 0 ColormapEntries = 0 WarningOrError = 0 Message = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+    const name = wlCString(path)
+    var pixels = newArena<u8>()
+    var opened = false
+    // SAFETY: image is a zeroed png_image of version 1 and name is a terminated copy of path.
+    unsafe {
+        opened = pngBeginReadFromFileNative(addressOf(image), pointerFromAddress<*const u8>(usize.From(name.address))) != 0
+    }
+    if !opened return .None
+    const width = i32.From(image.Width) else {
+        releasePng(&image)
+        return .None
+    }
+    const height = i32.From(image.Height) else {
+        releasePng(&image)
+        return .None
+    }
+    image.Format = pngFormatRgba()
+    const count = usize.From(width * height * 4) else {
+        releasePng(&image)
+        return .None
+    }
+    const buffer = nativeZeroed(count)
+    var finished = false
+    // SAFETY: buffer holds width * height * 4 bytes for the RGBA rows libpng writes.
+    unsafe {
+        finished = pngFinishReadNative(addressOf(image), null<*const u8>(), buffer, width * 4, null<*void>()) != 0
+        if finished {
+            const source = pointerCast<*const u8>(buffer)
+            var index usize = 0
+            while index < count {
+                discard pixels.add(*(source + index))
+                index += 1
+            }
+        }
+    }
+    nativeRelease(buffer)
+    if !finished {
+        releasePng(&image)
+        return .None
+    }
+    var layer = newRgbaLayer(width, height)
+    var cell usize = 0
+    const cells = usize.From(width * height) else { return .None }
+    while cell < cells {
+        const base = u64.From(cell * 4)
+        const alpha = f64.From(arenaByte(&pixels, base + 3)) / 255.0
+        const red = f64.From(arenaByte(&pixels, base)) / 255.0
+        const green = f64.From(arenaByte(&pixels, base + 1)) / 255.0
+        const blue = f64.From(arenaByte(&pixels, base + 2)) / 255.0
+        setLayerPixel(&layer, cell, [red * alpha, green * alpha, blue * alpha, alpha])
+        cell += 1
+    }
+    .Some(layer)
+}
+
+fn arenaByte(&values arena<u8>, index u64) u8 {
+    visitArena<u8, u8>(&values, index, fn(value u8) u8 { value })
+}
+
+fn releasePng(&image PngImage) void {
+    // SAFETY: image was opened by png_image_begin_read_from_file.
+    unsafe {
+        pngImageFreeNative(addressOf(image))
+    }
+}

@@ -561,7 +561,7 @@ struct WaylandPollFd {
 }
 
 @blocking
-extern c fn wlPollNative(entries *WaylandPollFd, count u64, waitMilliseconds i32) i32 as poll
+extern c fn wlPollNative(entries *u8, count u64, waitMilliseconds i32) i32 as poll
 
 /// Reads the socket off the UI task: prepares, waits for input on the blocking pool, reads into the
 /// queue, then wakes the UI task and waits until it has dispatched before preparing again.
@@ -587,7 +587,7 @@ task wlReadLoop(display u64, $wake Sender<i32>, $resume Receiver<i32>) void {
             var status i32 = -1
             // SAFETY: entry holds one pollfd for the whole wait.
             unsafe {
-                const waited = wlPollNative(pointerCast<*WaylandPollFd>(entry), 1, -1)
+                const waited = wlPollNative(pointerCast<*u8>(entry), 1, -1)
                 status = waited
             }
             // SAFETY: exactly one read or cancel follows the successful prepare.

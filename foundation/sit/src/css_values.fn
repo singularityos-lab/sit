@@ -683,7 +683,7 @@ fn evalCssImage(
     if name == "repeating-linear-gradient" return evalCssLinearGradient(&tokens, &index, &colors, current, lenient, true)
     if name == "radial-gradient" return evalCssRadialGradient(&tokens, &index, &colors, current, lenient, false)
     if name == "repeating-radial-gradient" return evalCssRadialGradient(&tokens, &index, &colors, current, lenient, true)
-    if name == "-sit-icontheme" || name == "-gtk-icontheme" {
+    if name == "-sit-icontheme" {
         var image = emptyCssImage(4)
         image.path = match evalCssStringArgument(&tokens, &index) {
             None: { return .None }
@@ -727,7 +727,7 @@ fn evalCssImage(
         if !closeCssFunction(&tokens, &index) return .None
         return .Some(image)
     }
-    if name == "-sit-recolor" || name == "-gtk-recolor" {
+    if name == "-sit-recolor" {
         var image = emptyCssImage(7)
         const part = match evalCssImage(&tokens, &index, &colors, current, lenient) {
             None: { return .None }
@@ -742,7 +742,7 @@ fn evalCssImage(
         if !closeCssFunction(&tokens, &index) return .None
         return .Some(image)
     }
-    if name == "-sit-scaled" || name == "-gtk-scaled" {
+    if name == "-sit-scaled" {
         var image = emptyCssImage(8)
         var scale = 1.0
         while true {

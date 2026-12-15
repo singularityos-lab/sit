@@ -1,6 +1,7 @@
 package sit
 
 import foundation.worker
+import reals
 import std.bytes
 import std.text
 
@@ -226,22 +227,33 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
     const built = ui.Edit(fn(&state UiState) builtFrame capture(slot, width, height, sent) {
         layoutWindow(&state, slot, width, height)
         var nodes = newArena<GpuNode>()
-        snapshotWindow(&state, slot, &nodes)
+        var scene = newSnapshotScene(width, height, 1.0)
+        snapshotWindow(&state, slot, &nodes, &scene)
         var atlasBytes = bytes.FromText("")
         const version = state.atlas.Version()
         if version != sent {
             atlasBytes = state.atlas.Snapshot()
         }
-        const count = i32.From(nodes.len()) else { 0 }
-        builtFrame { quads = gpuNodeBytes(&nodes) atlas = atlasBytes version = version count = count }
+        var passes = framePasses(&scene, $nodes)
+        const count = i32.From(passes.nodes.len()) else { 0 }
+        builtFrame {
+            quads = gpuNodeBytes(&passes.nodes)
+            groups = gpuGroupBytes(&passes.groups)
+            draws = gpuDrawBytes(&passes.draws)
+            atlas = atlasBytes
+            version = version
+            count = count
+        }
     })
-    const builtFrame { quads atlas version count } = built
+    const builtFrame { quads groups draws atlas version count } = built
     Frame {
         Width = width
         Height = height
         Count = count
         Scale = 1.0
         Quads = quads
+        Groups = groups
+        Draws = draws
         AtlasVersion = version
         Atlas = atlas
         BuiltAt = monotonicNanoseconds()
@@ -251,9 +263,71 @@ fn buildWindowFrame(slot u32, width i32, height i32, sent u32, sequence u64) Fra
 
 struct builtFrame {
     quads own bytes.Bytes
+    groups own bytes.Bytes
+    draws own bytes.Bytes
     atlas own bytes.Bytes
     version u32
     count i32
+}
+
+/// The instances of every offscreen, innermost first, then of the window, with the draws that render them.
+struct framePassList {
+    nodes own arena<GpuNode>
+    groups own arena<GpuGroup>
+    draws own arena<GpuDraw>
+}
+
+fn framePasses(&scene snapshotScene, $window own arena<GpuNode>) framePassList {
+    var passes = framePassList { nodes = newArena<GpuNode>() groups = newArena<GpuGroup>() draws = newArena<GpuDraw>() }
+    var index u64 = 0
+    while index < scene.groups.len() {
+        match scene.groups.take(index) {
+            None: {}
+            Some(taken): {
+                var group = taken
+                const pass = i32.From(index) else { -1 }
+                appendPass(&passes, &group.nodes, pass)
+                discard passes.groups.add(GpuGroup { X = group.x Y = group.y Width = group.width Height = group.height })
+            }
+        }
+        index += 1
+    }
+    var main = window
+    appendPass(&passes, &main, -1)
+    passes
+}
+
+/// Appends the instances of one pass, cutting a draw of its own at each group it composites.
+fn appendPass(&passes framePassList, &source arena<GpuNode>, pass i32) void {
+    var run = passes.nodes.len()
+    var index u64 = 0
+    while index < source.len() {
+        match source.take(index) {
+            None: {}
+            Some(taken): {
+                var quad = taken
+                const position = passes.nodes.len()
+                const isGroup = quad.Params[0] > 5.5
+                const group = i32.From(reals.Whole(f64.From(quad.Params[1]))) else { -1 }
+                discard passes.nodes.add($quad)
+                if isGroup {
+                    appendDraw(&passes.draws, run, position, -1, pass)
+                    appendDraw(&passes.draws, position, position + 1, group, pass)
+                    run = position + 1
+                }
+            }
+        }
+        index += 1
+    }
+    const end = passes.nodes.len()
+    appendDraw(&passes.draws, run, end, -1, pass)
+}
+
+fn appendDraw(&draws arena<GpuDraw>, first u64, end u64, group i32, pass i32) void {
+    if end <= first return
+    const start = u32.From(first) else { return }
+    const count = u32.From(end - first) else { return }
+    discard draws.add(GpuDraw { First = start Count = count Group = group Pass = pass })
 }
 
 /// The size a toplevel gets when the compositor leaves the choice to the client.
@@ -465,6 +539,21 @@ task uiLoop($identifier String) i32 {
         }
         Some(found): found
     }
+    const Channel { sender receiver } = channel<own bytes.Bytes>(8)
+    const settingsReceiver = receiver
+    const settings = spawn settingsService($sender)
+    const initialSettings = settingsReceiver.receive() else error {
+        discard error
+        bytes.FromText("")
+    }
+    applySettingsBytes(initialSettings)
+    ui.Edit(fn(&state UiState) void {
+        refreshIconTheme(&state)
+        refreshDefaultFont(&state)
+        discard followInterfacePreferences(&state)
+        updateTheme(&state)
+        rebuildCascade(&state)
+    })
     emitEvent(applicationHandle(), eventActivate())
     const loopLinks { wakeSender wakeReceiver resumeSender resumeReceiver readySender readyReceiver } = openLoopLinks()
     const reader = spawn wlReadLoop(connection.display, $wakeSender, $resumeReceiver)
@@ -682,6 +771,10 @@ task uiLoop($identifier String) i32 {
                     break
                 }
             }
+            const changed = settingsReceiver.receive(): {
+                applySettingsBytes(changed)
+                markWindowsDirty(&records)
+            }
             const key = readyReceiver.receive(): {
                 match recordIndexOfKey(&records, key) {
                     None: {}
@@ -710,7 +803,34 @@ task uiLoop($identifier String) i32 {
     }
     discard connection.Flush()
     discard reader
+    discard settings
     0
+}
+
+fn applySettingsBytes(value bytes.Bytes) void {
+    var changed = ui.Edit(fn(&state UiState) own arena<u64> capture(value) {
+        applySettingsMessage(&state, value)
+    })
+    var index u64 = 0
+    while index < changed.len() {
+        const property = visitArena<u64, u64>(&changed, index, fn(found u64) u64 { found })
+        emitEvent(settingsHandle(), settingsNotifyKind(property))
+        index += 1
+    }
+}
+
+fn markWindowsDirty(&records arena<windowRecord>) void {
+    var index u64 = 0
+    while index < records.len() {
+        const taken = records.take(index) else {
+            index += 1
+            continue
+        }
+        var record = taken
+        record.dirty = true
+        records.restore(index, $record)
+        index += 1
+    }
 }
 
 /// Stops a window's render thread and destroys its surfaces.

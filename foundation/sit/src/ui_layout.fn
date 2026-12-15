@@ -226,7 +226,15 @@ fn storeMeasure(&state UiState, slot u32, horizontal bool, forSize i32, request 
 
 /// gtk_widget_measure, as sit_widget_query_size_for_orientation computes it.
 fn measureWidget(&state UiState, slot u32, orientation Orientation, requested i32) sizeRequest {
+    const shown = nodeOf(&state, slot)
+    if !shown.visible && !kindIsWindow(shown.kind) return sizeRequest { minimum = 0 natural = 0 minimumBaseline = -1 naturalBaseline = -1 }
     var forSize = requested
+    if forSize >= 0 {
+        const opposite = measureWidget(&state, slot, oppositeOrientation(orientation), -1)
+        if forSize < opposite.minimum {
+            forSize = opposite.minimum
+        }
+    }
     match requestMode(&state, slot) {
         ConstantSize: {
             forSize = -1
@@ -616,64 +624,6 @@ fn distributeRemainingSize(&state UiState, &sizes arena<requestedSize>, from u64
         }
     }
     low
-}
-
-/// sit_distribute_natural_allocation: grows minimums toward naturals, smallest gaps first; returns what is left.
-fn distributeNaturalAllocation(extra i32, &sizes arena<requestedSize>) i32 {
-    if extra <= 0 return largerInt(extra, 0)
-    const count = sizes.len()
-    if count == 0 return extra
-    var order = newArena<u64>()
-    var index u64 = 0
-    while index < count {
-        discard order.add(index)
-        index += 1
-    }
-    var sorted = false
-    while !sorted {
-        sorted = true
-        index = 0
-        while index + 1 < count {
-            const left = visitArena<u64, u64>(&order, index, fn(item u64) u64 { item })
-            const right = visitArena<u64, u64>(&order, index + 1, fn(item u64) u64 { item })
-            if gapComesFirst(&sizes, right, left) {
-                discard order.take(index)
-                order.restore(index, right)
-                discard order.take(index + 1)
-                order.restore(index + 1, left)
-                sorted = false
-            }
-            index += 1
-        }
-    }
-    var left = extra
-    var position = count
-    while left > 0 && position > 0 {
-        position -= 1
-        const at = visitArena<u64, u64>(&order, position, fn(item u64) u64 { item })
-        var request = requestedAt(&sizes, at)
-        const remaining = i32.From(position + 1) else { return left }
-        const glue = (left + remaining - 1) / remaining
-        const gap = request.natural - request.minimum
-        const given = smallerInt(glue, gap)
-        request.minimum += given
-        setRequestedAt(&sizes, at, request)
-        left -= given
-    }
-    left
-}
-
-fn requestGap(&sizes arena<requestedSize>, index u64) i32 {
-    const request = requestedAt(&sizes, index)
-    largerInt(request.natural - request.minimum, 0)
-}
-
-/// compare_gap ordering: larger gap first, ties keep the later request first.
-fn gapComesFirst(&sizes arena<requestedSize>, first u64, second u64) bool {
-    const one = requestGap(&sizes, first)
-    const two = requestGap(&sizes, second)
-    if one != two return one > two
-    first > second
 }
 
 fn countExpand(&state UiState, slot u32, orientation Orientation) [2]i32 {
@@ -1370,7 +1320,7 @@ fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, he
         }
         index += 1
     }
-    boxShare(extraSpace, childrenMinimum, &sizes, &expand, node.homogeneous)
+    shareBoxSpace(extraSpace, childrenMinimum, &sizes, &expand, node.homogeneous)
     var haveBaseline = false
     var minimumAbove = 0
     var minimumBelow = 0
@@ -1396,73 +1346,27 @@ fn boxAllocate(&state UiState, slot u32, originX i32, originY i32, width i32, he
     if baseline == -1 && haveBaseline {
         baseline = minimumAbove + (height - (minimumAbove + minimumBelow)) / 2
     }
-    var start = 0
+    var offsets = newArena<i32>()
+    if vertical {
+        placeBoxChildren(&sizes, spacing, height, false, &offsets)
+    } else {
+        placeBoxChildren(&sizes, spacing, width, widgetIsRtl(&state, slot), &offsets)
+    }
     index = 0
     while index < sizes.len() {
         const request = requestedAt(&sizes, index)
+        const start = visitArena<i32, i32>(&offsets, index, fn(item i32) i32 { item })
         if vertical {
             allocateWidget(&state, request.slot, originX, originY, 0, start, width, request.natural, baseline)
         } else {
             allocateWidget(&state, request.slot, originX, originY, start, 0, request.natural, height, baseline)
         }
-        start += request.natural + spacing
         index += 1
     }
 }
 
 fn boxSoleExpander(&state UiState, child u32, orientation Orientation, homogeneous bool, inconstant i32, expanding i32, constantSameAsNatural bool) bool {
     !homogeneous && inconstant == 1 && expanding == 1 && constantSameAsNatural && computeExpand(&state, child, orientation)
-}
-
-/// sit_layout_box_share: turns requests into final sizes, written to natural.
-fn boxShare(space i32, minimum i32, &sizes arena<requestedSize>, &expand arena<bool>, homogeneous bool) void {
-    const count = sizes.len()
-    if count == 0 return
-    const parts = i32.From(count) else { return }
-    if homogeneous {
-        settleSizes(space / parts, space % parts, &sizes, &expand, false)
-        return
-    }
-    const above = largerInt(space - minimum, 0)
-    const left = distributeNaturalAllocation(above, &sizes)
-    var takers = 0
-    var index u64 = 0
-    while index < expand.len() {
-        if visitArena<bool, bool>(&expand, index, fn(item bool) bool { item }) {
-            takers += 1
-        }
-        index += 1
-    }
-    if takers == 0 {
-        settleSizes(0, 0, &sizes, &expand, true)
-        return
-    }
-    settleSizes(left / takers, left % takers, &sizes, &expand, true)
-}
-
-fn settleSizes(share i32, extra i32, &sizes arena<requestedSize>, &expand arena<bool>, grow bool) void {
-    var left = extra
-    var index u64 = 0
-    while index < sizes.len() {
-        var request = requestedAt(&sizes, index)
-        const expands = visitArena<bool, bool>(&expand, index, fn(item bool) bool { item })
-        const taking = !grow || expands
-        var base = 0
-        if grow {
-            base = request.minimum
-        }
-        var bonus = 0
-        if taking && left > 0 {
-            bonus = 1
-        }
-        left -= bonus
-        request.natural = base
-        if taking {
-            request.natural = base + share + bonus
-        }
-        setRequestedAt(&sizes, index, request)
-        index += 1
-    }
 }
 
 /// Measures and allocates a toplevel at the given size, bumping the layout generation first.

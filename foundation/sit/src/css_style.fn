@@ -625,11 +625,11 @@ fn cssPropertyCode(name String) cssProperty {
     if name == "text-shadow" return .TextShadow
     if name == "text-transform" return .TextTransform
     if name == "caret-color" return .CaretColor
-    if name == "-sit-icon-size" || name == "-gtk-icon-size" return .IconSize
-    if name == "-sit-icon-source" || name == "-gtk-icon-source" return .IconSource
-    if name == "-sit-icon-filter" || name == "-gtk-icon-filter" return .IconFilter
-    if name == "-sit-icon-shadow" || name == "-gtk-icon-shadow" return .IconShadow
-    if name == "-sit-icon-transform" || name == "-gtk-icon-transform" return .IconTransform
+    if name == "-sit-icon-size" return .IconSize
+    if name == "-sit-icon-source" return .IconSource
+    if name == "-sit-icon-filter" return .IconFilter
+    if name == "-sit-icon-shadow" return .IconShadow
+    if name == "-sit-icon-transform" return .IconTransform
     if name == "transition" return .Transition
     if name == "transition-property" return .TransitionProperty
     if name == "transition-duration" return .TransitionDuration
@@ -649,7 +649,6 @@ fn cssPropertyCode(name String) cssProperty {
 
 /// Returns the name the cascade keys on: -gtk- prefixed names become their -sit- twin.
 fn canonicalCssPropertyName(name String) String {
-    if text.StartsWith(name, "-gtk-") return "-sit-" + cssSlice(name, 5, text.ByteLen(name))
     text.Copy(name)
 }
 
@@ -2518,12 +2517,11 @@ fn computeCssStyle(
     &index cssIndex,
     &tree cssTree,
     node u32,
-    media u8,
     &parent cssStyle,
     &initial cssStyle
 ) cssStyle {
     var style = inheritCssStyle(&parent)
-    var winners = cascadeCssNode(&sheet, &index, &tree, node, media)
+    var winners = cascadeCssNode(&sheet, &index, &tree, node)
     var order = orderedCssWinners(&winners)
     var pass u8 = 0
     while pass < 10 {

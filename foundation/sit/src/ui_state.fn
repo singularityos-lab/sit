@@ -9,7 +9,6 @@ struct UiState {
     css cssTree
     sheet cssSheet
     index cssIndex
-    media u8
     initial cssStyle
     layoutValid bool
     drawPending bool
@@ -23,6 +22,16 @@ struct UiState {
     quitRequested bool
     hovered u32
     pressed u32
+    icons own iconThemeState
+    display own displaySettings
+    iconDark bool
+    iconAccent u32
+    properties own arena<settingsProperty>
+    providers own arena<styleProvider>
+    providerSequence u64
+    iconCache own arena<resolvedIcon>
+    iconClock u64
+    defaultDirection TextDirection
 }
 
 fn newUiState() UiState {
@@ -35,7 +44,7 @@ fn newUiState() UiState {
     reserved.live = false
     nodes.restore(0, $reserved)
     var styles = newArena<cssStyle>()
-    discard styles.add(initialCssStyle("Inter", 14.6667))
+    discard styles.add(initialCssStyle("Sans", 13.333333333333334))
     var sheet = newCssSheet()
     var measures = newArena<own arena<measureEntry>>()
     discard measures.add(newArena<measureEntry>())
@@ -47,8 +56,7 @@ fn newUiState() UiState {
         css = newCssTree()
         index = buildCssIndex(&sheet)
         sheet = sheet
-        media = cssMediaDark()
-        initial = initialCssStyle("Inter", 14.6667)
+        initial = initialCssStyle("Sans", 13.333333333333334)
         layoutValid = false
         drawPending = true
         scale = 1
@@ -61,6 +69,16 @@ fn newUiState() UiState {
         quitRequested = false
         hovered = 0
         pressed = 0
+        icons = newIconThemeState("Adwaita")
+        display = newDisplaySettings()
+        iconDark = false
+        iconAccent = noIconAccent()
+        properties = newSettingsProperties()
+        providers = newStyleProviders()
+        providerSequence = 1
+        iconCache = newArena<resolvedIcon>()
+        iconClock = 0
+        defaultDirection = .Ltr
     }
 }
 
@@ -105,13 +123,21 @@ fn createWidget(&state UiState, kind widgetKind) WidgetId {
         state.free.truncate(count - 1)
         const old = takeWidget(&state, slot)
         const generation = old.generation + 1
-        restoreWidget(&state, slot, $newWidgetNode(kind, generation, css))
+        var renewed = newWidgetNode(kind, generation, css)
+        renewed.flags = directionFlag(state.defaultDirection)
+        restoreWidget(&state, slot, $renewed)
+        const startFlags = directionFlag(state.defaultDirection)
+        setCssStates(&state.css, css, cssStatesFromFlags(startFlags))
         state.styles.restore(u64.From(slot), $initialCssStyle("Inter", 14.6667))
         discard state.measures.take(u64.From(slot))
         state.measures.restore(u64.From(slot), $newArena<measureEntry>())
         return WidgetId { Slot = slot Generation = generation }
     }
-    const added = state.nodes.add($newWidgetNode(kind, 1, css))
+    var fresh = newWidgetNode(kind, 1, css)
+    const freshFlags = directionFlag(state.defaultDirection)
+    fresh.flags = freshFlags
+    setCssStates(&state.css, css, cssStatesFromFlags(fresh.flags))
+    const added = state.nodes.add($fresh)
     discard state.styles.add(initialCssStyle("Inter", 14.6667))
     discard state.measures.add(newArena<measureEntry>())
     const slot = u32.From(added) else { panic("widget tree is full") }
@@ -299,27 +325,25 @@ fn ensureStyle(&state UiState, slot u32) void {
             None: panic("widget style slot is empty")
             Some(found): found
         }
-        const media = state.media
-        const computed = computeUiStyle(&state, css, media, &parentStyle)
+        const computed = computeUiStyle(&state, css, &parentStyle)
         state.styles.restore(u64.From(parent), $parentStyle)
         discard state.styles.take(u64.From(slot))
         state.styles.restore(u64.From(slot), $computed)
         return
     }
-    const media = state.media
     var rootStyle = initialCssStyle("Inter", 14.6667)
-    const computed = computeUiStyle(&state, css, media, &rootStyle)
+    const computed = computeUiStyle(&state, css, &rootStyle)
     discard state.styles.take(u64.From(slot))
     state.styles.restore(u64.From(slot), $computed)
 }
 
 /// Lends the sheet, index, tree and initial style to computeCssStyle, which needs them as separate bindings.
-fn computeUiStyle(&state UiState, css u32, media u8, &parent cssStyle) cssStyle {
+fn computeUiStyle(&state UiState, css u32, &parent cssStyle) cssStyle {
     var sheet = replace state.sheet with newCssSheet()
     var index = replace state.index with emptyCssIndex()
     var tree = replace state.css with newCssTree()
     var initial = replace state.initial with initialCssStyle("Inter", 14.6667)
-    const computed = computeCssStyle(&sheet, &index, &tree, css, media, &parent, &initial)
+    const computed = computeCssStyle(&sheet, &index, &tree, css, &parent, &initial)
     state.sheet = sheet
     state.index = index
     state.css = tree
@@ -372,17 +396,8 @@ fn widgetHasClass(&state UiState, slot u32, name String) bool {
     present
 }
 
-/// Replaces the theme with the given stylesheets, lowest priority first, and restyles every widget.
-fn loadTheme(&state UiState, sources [String], priorities [u32]) void {
-    var sheet = newCssSheet()
-    var order u32 = 0
-    var index usize = 0
-    while index < len(sources) && index < len(priorities) {
-        parseCssInto(sources[index], &sheet, &state.names, &order, priorities[index])
-        index += 1
-    }
-    state.index = buildCssIndex(&sheet)
-    state.sheet = sheet
+/// Marks every widget's style stale, so the next layout recomputes it.
+fn restyleAll(&state UiState) void {
     var slot u64 = 1
     while slot < state.nodes.len() {
         var node = match state.nodes.take(slot) {
@@ -393,5 +408,45 @@ fn loadTheme(&state UiState, sources [String], priorities [u32]) void {
         state.nodes.restore(slot, $node)
         slot += 1
     }
+    state.layoutValid = false
+}
+
+/// The state flag a resolved direction sets, as sit_widget_init does.
+fn directionFlag(direction TextDirection) u32 {
+    match direction {
+        Rtl: StateFlagsDirRtl()
+        Ltr: StateFlagsDirLtr()
+        None: StateFlagsDirLtr()
+    }
+}
+
+/// _sit_widget_get_direction: the widget's own direction, else the default one.
+fn widgetDirection(&state UiState, slot u32) TextDirection {
+    const node = takeWidget(&state, slot)
+    const chosen = node.direction
+    restoreWidget(&state, slot, $node)
+    match chosen {
+        None: state.defaultDirection
+        Ltr: .Ltr
+        Rtl: .Rtl
+    }
+}
+
+fn widgetIsRtl(&state UiState, slot u32) bool {
+    match widgetDirection(&state, slot) {
+        Rtl: true
+        Ltr: false
+        None: false
+    }
+}
+
+/// sit_widget_emit_direction_changed: swaps the dir-ltr and dir-rtl flags to the resolved direction.
+fn applyDirection(&state UiState, slot u32) void {
+    const node = takeWidget(&state, slot)
+    const flags = node.flags
+    restoreWidget(&state, slot, $node)
+    const kept = flags & (~(StateFlagsDirLtr() | StateFlagsDirRtl()))
+    const resolved = widgetDirection(&state, slot)
+    setWidgetFlags(&state, slot, kept | directionFlag(resolved))
     state.layoutValid = false
 }

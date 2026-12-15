@@ -1,6 +1,7 @@
 #version 450
 
 layout(set = 0, binding = 0) uniform sampler2D atlas;
+layout(set = 0, binding = 1) uniform sampler2D group;
 
 layout(location = 0) in vec2 position;
 layout(location = 1) flat in vec4 outline;
@@ -210,6 +211,8 @@ void main() {
         if (params.y >= 0.0 && borderSide(shape, edge, position) != int(params.y + 0.5)) {
             alpha = 0.0;
         }
+    } else if (kind > 5.5) {
+        color0 = textureLod(group, uv, 0.0) * color.a;
     } else if (kind < 4.5) {
         float clipAlpha = 1.0 - roundedRectCoverage(shape, position);
         RoundedRect shadow = roundedRectShrink(shape, -vec4(edge.z));

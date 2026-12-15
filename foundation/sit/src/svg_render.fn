@@ -1323,11 +1323,35 @@ fn boxPass(&grid nativeGrid, before i32, after i32, horizontal bool) void {
 /// Renders an SVG document into a width by height premultiplied RGBA layer, scaling its
 /// viewBox to fit and centering it as librsvg does for preserveAspectRatio xMidYMid meet.
 fn renderSvg(source String, width i32, height i32, symbolic bool, palette [4]Rgba) Option<own rgbaLayer> {
+    renderSvgBox(source, width, height, [0.0, 0.0, realOf(width), realOf(height)], symbolic, palette)
+}
+
+/// The size an SVG declares: its width and height attributes, else its viewBox, else 16 by 16.
+fn svgIntrinsicSize(source String) [2]f64 {
+    const parsed = parseXml(source) else { return [16.0, 16.0] }
+    var document = parsed
+    var size = [0.0, 0.0]
+    match document.Attribute(0, "viewBox") {
+        None: {}
+        Some(value): {
+            var numbers = svgNumbers(value)
+            if numbers.len() >= 4 {
+                size = [numberAt(&numbers, 2), numberAt(&numbers, 3)]
+            }
+        }
+    }
+    size = [attributeNumber(&document, 0, "width", size[0]), attributeNumber(&document, 0, "height", size[1])]
+    if size[0] <= 0.0 || size[1] <= 0.0 return [16.0, 16.0]
+    size
+}
+
+/// Renders an SVG into a canvas of width by height, fitting its viewBox into box (x, y, width, height).
+fn renderSvgBox(source String, width i32, height i32, box [4]f64, symbolic bool, palette [4]Rgba) Option<own rgbaLayer> {
     const parsed = parseXml(source) else { return .None }
     var document = parsed
     if document.Name(0) != "svg" return .None
     var ids = collectSvgIds(&document)
-    var viewBox = [0.0, 0.0, attributeNumber(&document, 0, "width", realOf(width)), attributeNumber(&document, 0, "height", realOf(height))]
+    var viewBox = [0.0, 0.0, attributeNumber(&document, 0, "width", box[2]), attributeNumber(&document, 0, "height", box[3])]
     match document.Attribute(0, "viewBox") {
         None: {}
         Some(value): {
@@ -1337,9 +1361,9 @@ fn renderSvg(source String, width i32, height i32, symbolic bool, palette [4]Rgb
             }
         }
     }
-    const scale = reals.Smaller(realOf(width) / viewBox[2], realOf(height) / viewBox[3])
-    const offsetX = (realOf(width) - viewBox[2] * scale) / 2.0
-    const offsetY = (realOf(height) - viewBox[3] * scale) / 2.0
+    const scale = reals.Smaller(box[2] / viewBox[2], box[3] / viewBox[3])
+    const offsetX = box[0] + (box[2] - viewBox[2] * scale) / 2.0
+    const offsetY = box[1] + (box[3] - viewBox[3] * scale) / 2.0
     const matrix = svgMatrix { a = scale b = 0.0 c = 0.0 d = scale e = offsetX - viewBox[0] * scale f = offsetY - viewBox[1] * scale }
     var layer = newRgbaLayer(width, height)
     var render = svgRender { document = document ids = ids symbolic = symbolic palette = palette width = width height = height }

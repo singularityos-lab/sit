@@ -4,25 +4,21 @@ import std.format
 import std.fs
 import std.text
 
-/// A small window built only through the public API, themed from the composed theme at path.
+/// A small window built only through the public API, with the stylesheet at path added at the
+/// theme priority.
 fn appProbe(path String) i32 {
-    const source = match fs.ReadTextSync(path, 16777216) {
-        Ok(value): value
-        Err(failure): {
-            discard failure
-            print("cannot read " + path)
-            return 1
-        }
-    }
-    ui.Edit(fn(&state UiState) void capture(source) {
-        const priority u32 = 200
-        loadTheme(&state, [text.Copy(source)], [priority])
-    })
     const app = NewApplication("dev.sinty.sit.probe", 0)
-    discard app.OnActivate(fn() void {
+    const stylesheet = text.Copy(path)
+    discard app.OnActivate(fn() void capture($stylesheet) {
+        const provider = NewCssProvider()
+        provider.LoadFromPath(stylesheet)
+        match DisplayGetDefault() {
+            None: {}
+            Some(display): StyleContextAddProviderForDisplay(display, provider, 200)
+        }
         const window = NewWindow()
         window.SetTitle("sit")
-        window.SetDefaultSize(420, 260)
+        window.SetDefaultSize(420, 320)
         const column = NewBox(.Vertical, 12)
         column.SetMarginTop(24)
         column.SetMarginBottom(24)
@@ -37,6 +33,22 @@ fn appProbe(path String) i32 {
         body.SetWrap(true)
         body.AddCssClass("dim-label")
         column.Append(body)
+        const icons = NewBox(.Horizontal, 12)
+        const symbolicNames = ["go-home-symbolic", "edit-find-symbolic", "user-trash-symbolic", "emblem-ok-symbolic", "dialog-warning-symbolic"]
+        var symbolicIndex usize = 0
+        while symbolicIndex < len(symbolicNames) {
+            icons.Append(NewImageFromIconName(symbolicNames[symbolicIndex]))
+            symbolicIndex += 1
+        }
+        const appNames = ["dev.sinty.calculator", "accessories-dictionary", "dev.sinty.calendar"]
+        var appIndex usize = 0
+        while appIndex < len(appNames) {
+            const image = NewImageFromIconName(appNames[appIndex])
+            image.SetPixelSize(48)
+            icons.Append(image)
+            appIndex += 1
+        }
+        column.Append(icons)
         const counter = NewLabel("Clicked 0 times")
         counter.SetVexpand(true)
         counter.SetValign(.End)

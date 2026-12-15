@@ -1,0 +1,495 @@
+package sit.dbus
+
+import reals
+import std.bytes
+import std.collections
+import std.text
+
+fn MethodCallType() u8 {
+    1
+}
+
+fn MethodReturnType() u8 {
+    2
+}
+
+fn ErrorType() u8 {
+    3
+}
+
+fn SignalType() u8 {
+    4
+}
+
+/// A position inside a message body while it is read.
+struct Cursor {
+    Position u64
+    End u64
+}
+
+/// One D-Bus message: header fields and a body marshalled in native byte order.
+struct Message {
+    Kind u8
+    Flags u8
+    Serial u64
+    ReplySerial u64
+    Path String
+    Interface String
+    Member String
+    ErrorName String
+    Destination String
+    Sender String
+    Signature String
+    big bool
+    data own Buffer
+    bodyStart u64
+    arrays own collections.List<[2]u64>
+
+    /// Starts reading the body.
+    fn Body(self) Cursor {
+        Cursor { Position = self.bodyStart End = self.data.Len() }
+    }
+
+    fn align(self, &cursor Cursor, alignment u64) void {
+        const offset = cursor.Position
+        const rest = offset % alignment
+        if rest != 0 {
+            cursor.Position = offset + alignment - rest
+        }
+    }
+
+    fn raw(self, index u64) u64 {
+        self.data.At(index)
+    }
+
+    fn unsigned(self, &cursor Cursor, size u64) u64 {
+        self.align(&cursor, size)
+        var value u64 = 0
+        var index u64 = 0
+        while index < size {
+            const piece = self.raw(cursor.Position + index)
+            if self.big {
+                value = (value << 8) | piece
+            } else {
+                value = value | (piece << (index * 8))
+            }
+            index += 1
+        }
+        cursor.Position = cursor.Position + size
+        value
+    }
+
+    fn ReadByte(self, &cursor Cursor) u8 {
+        const value = self.raw(cursor.Position)
+        cursor.Position = cursor.Position + 1
+        const narrowed = u8.From(value) else { 0 }
+        narrowed
+    }
+
+    fn ReadBool(self, &cursor Cursor) bool {
+        self.unsigned(&cursor, 4) != 0
+    }
+
+    fn ReadU32(self, &cursor Cursor) u32 {
+        const value = self.unsigned(&cursor, 4)
+        const narrowed = u32.From(value) else { 0 }
+        narrowed
+    }
+
+    fn ReadI32(self, &cursor Cursor) i32 {
+        const value = self.unsigned(&cursor, 4)
+        if value >= 2147483648 {
+            const negative = i64.From(value) else { 0 }
+            const shifted = i32.From(negative - 4294967296) else { 0 }
+            return shifted
+        }
+        const narrowed = i32.From(value) else { 0 }
+        narrowed
+    }
+
+    fn ReadU64(self, &cursor Cursor) u64 {
+        self.unsigned(&cursor, 8)
+    }
+
+    fn ReadF64(self, &cursor Cursor) f64 {
+        reals.FromBits(self.unsigned(&cursor, 8))
+    }
+
+    /// Reads a string or object path.
+    fn ReadString(self, &cursor Cursor) String {
+        const length = self.unsigned(&cursor, 4)
+        const start = cursor.Position
+        cursor.Position = start + length + 1
+        self.data.Slice(start, start + length)
+    }
+
+    fn ReadSignature(self, &cursor Cursor) String {
+        const length = self.raw(cursor.Position)
+        const start = cursor.Position + 1
+        cursor.Position = start + length + 1
+        self.data.Slice(start, start + length)
+    }
+
+    /// Enters an array whose elements align to alignment and returns the offset where it ends.
+    fn ReadArray(self, &cursor Cursor, alignment u64) u64 {
+        const length = self.unsigned(&cursor, 4)
+        self.align(&cursor, alignment)
+        cursor.Position + length
+    }
+
+    /// Enters a struct or dict entry.
+    fn ReadStruct(self, &cursor Cursor) void {
+        self.align(&cursor, 8)
+    }
+
+    /// Skips one complete value of signature, starting at index inside it.
+    fn Skip(self, &cursor Cursor, signature String, &index u64) void {
+        const code = signatureByte(signature, index)
+        index += 1
+        if code == 121 || code == 103 {
+            if code == 103 {
+                discard self.ReadSignature(&cursor)
+                return
+            }
+            cursor.Position = cursor.Position + 1
+            return
+        }
+        if code == 110 || code == 113 {
+            discard self.unsigned(&cursor, 2)
+            return
+        }
+        if code == 98 || code == 105 || code == 117 || code == 104 {
+            discard self.unsigned(&cursor, 4)
+            return
+        }
+        if code == 120 || code == 116 || code == 100 {
+            discard self.unsigned(&cursor, 8)
+            return
+        }
+        if code == 115 || code == 111 {
+            discard self.ReadString(&cursor)
+            return
+        }
+        if code == 118 {
+            const inner = self.ReadSignature(&cursor)
+            var innerIndex u64 = 0
+            self.Skip(&cursor, inner, &innerIndex)
+            return
+        }
+        if code == 97 {
+            const elementCode = signatureByte(signature, index)
+            const end = self.ReadArray(&cursor, typeAlignment(elementCode))
+            cursor.Position = end
+            skipSignature(signature, &index)
+            return
+        }
+        if code == 40 || code == 123 {
+            self.align(&cursor, 8)
+            while index < text.ByteLen(signature) {
+                const next = signatureByte(signature, index)
+                if next == 41 || next == 125 {
+                    index += 1
+                    return
+                }
+                self.Skip(&cursor, signature, &index)
+            }
+        }
+    }
+
+    fn WriteByte(&self, value u8) void {
+        self.data.Byte(u64.From(value))
+    }
+
+    fn WriteBool(&self, value bool) void {
+        if value {
+            self.data.U32(1)
+            return
+        }
+        self.data.U32(0)
+    }
+
+    fn WriteU32(&self, value u32) void {
+        self.data.U32(u64.From(value))
+    }
+
+    fn WriteI32(&self, value i32) void {
+        const wide = i64.From(value)
+        if wide < 0 {
+            const wrapped = u64.From(wide + 4294967296) else { 0 }
+            self.data.U32(wrapped)
+            return
+        }
+        const plain = u64.From(wide) else { 0 }
+        self.data.U32(plain)
+    }
+
+    fn WriteU64(&self, value u64) void {
+        self.data.U64(value)
+    }
+
+    fn WriteF64(&self, value f64) void {
+        self.data.F64(value)
+    }
+
+    /// Writes a string or object path.
+    fn WriteString(&self, value String) void {
+        self.data.U32(text.ByteLen(value))
+        self.data.Raw(value)
+        self.data.Byte(0)
+    }
+
+    fn WriteSignature(&self, value String) void {
+        self.data.Byte(text.ByteLen(value))
+        self.data.Raw(value)
+        self.data.Byte(0)
+    }
+
+    /// Opens an array whose elements align to alignment; close it with EndArray.
+    fn BeginArray(&self, alignment u64) void {
+        self.data.U32(0)
+        const lengthAt = self.data.Len() - 4
+        self.data.Pad(alignment)
+        self.arrays.PushFront([lengthAt, self.data.Len()])
+    }
+
+    fn EndArray(&self) void {
+        const opened = self.arrays.PopFront() else { return }
+        self.data.PatchU32(opened[0], self.data.Len() - opened[1])
+    }
+
+    /// Opens a struct or dict entry.
+    fn BeginStruct(&self) void {
+        self.data.Pad(8)
+    }
+
+    /// Writes the signature of a variant; the value follows.
+    fn BeginVariant(&self, signature String) void {
+        self.WriteSignature(signature)
+    }
+
+    /// The message on the wire, numbered serial, in little endian.
+    fn Encode(self, serial u64) own Buffer {
+        var out = NewBuffer()
+        out.Byte(108)
+        out.Byte(u64.From(self.Kind))
+        out.Byte(u64.From(self.Flags))
+        out.Byte(1)
+        const bodyLength = self.data.Len() - self.bodyStart
+        out.U32(bodyLength)
+        out.U32(serial)
+        out.U32(0)
+        const fieldsStart = out.Len()
+        headerString(&out, 1, "o", self.Path)
+        headerString(&out, 2, "s", self.Interface)
+        headerString(&out, 3, "s", self.Member)
+        headerString(&out, 4, "s", self.ErrorName)
+        if self.ReplySerial != 0 {
+            out.Pad(8)
+            out.Byte(5)
+            out.Byte(1)
+            out.Raw("u")
+            out.Byte(0)
+            out.U32(self.ReplySerial)
+        }
+        headerString(&out, 6, "s", self.Destination)
+        if text.ByteLen(self.Signature) > 0 {
+            out.Pad(8)
+            out.Byte(8)
+            out.Byte(1)
+            out.Raw("g")
+            out.Byte(0)
+            out.Byte(text.ByteLen(self.Signature))
+            out.Raw(self.Signature)
+            out.Byte(0)
+        }
+        out.PatchU32(12, out.Len() - fieldsStart)
+        out.Pad(8)
+        var index = self.bodyStart
+        const end = self.data.Len()
+        while index < end {
+            out.Byte(self.data.At(index))
+            index += 1
+        }
+        out
+    }
+
+    /// The message as bytes that cross threads; MessageFromBytes reads them back.
+    fn ToBytes(self) own bytes.Bytes {
+        var encoded = self.Encode(self.Serial)
+        const copied = encoded.ToBytes()
+        encoded.Release()
+        copied
+    }
+
+    fn Release(&self) void {
+        self.data.Release()
+    }
+}
+
+fn headerString(&out Buffer, code u64, signature String, value String) void {
+    if text.ByteLen(value) == 0 return
+    out.Pad(8)
+    out.Byte(code)
+    out.Byte(1)
+    out.Raw(signature)
+    out.Byte(0)
+    out.U32(text.ByteLen(value))
+    out.Raw(value)
+    out.Byte(0)
+}
+
+fn emptyMessage(kind u8) own Message {
+    own Message {
+        Kind = kind
+        Flags = 0
+        Serial = 0
+        ReplySerial = 0
+        Path = ""
+        Interface = ""
+        Member = ""
+        ErrorName = ""
+        Destination = ""
+        Sender = ""
+        Signature = ""
+        big = false
+        data = NewBuffer()
+        bodyStart = 0
+        arrays = collections.NewList<[2]u64>()
+    }
+}
+
+/// A method call to member of interface on the object at path owned by destination.
+fn NewMethodCall(destination String, path String, interface String, member String) own Message {
+    var message = emptyMessage(MethodCallType())
+    message.Destination = text.Copy(destination)
+    message.Path = text.Copy(path)
+    message.Interface = text.Copy(interface)
+    message.Member = text.Copy(member)
+    message
+}
+
+/// The byte at index of a signature, 0 past its end.
+fn signatureByte(signature String, index u64) u64 {
+    const found = text.ByteAt(signature, index) else { return 0 }
+    u64.From(found)
+}
+
+/// The alignment of the type starting with code.
+fn typeAlignment(code u64) u64 {
+    if code == 121 || code == 103 || code == 118 return 1
+    if code == 110 || code == 113 return 2
+    if code == 120 || code == 116 || code == 100 || code == 40 || code == 123 return 8
+    4
+}
+
+/// Moves index past one complete type of signature.
+fn skipSignature(signature String, &index u64) void {
+    const code = signatureByte(signature, index)
+    index += 1
+    if code == 97 {
+        skipSignature(signature, &index)
+        return
+    }
+    if code == 40 || code == 123 {
+        while index < text.ByteLen(signature) {
+            const next = signatureByte(signature, index)
+            if next == 41 || next == 125 {
+                index += 1
+                return
+            }
+            skipSignature(signature, &index)
+        }
+    }
+}
+
+/// Parses one complete message held whole in data, which it takes.
+fn DecodeMessage($data own Buffer) Option<own Message> {
+    var message = emptyMessage(0)
+    message.data.Release()
+    message.data = data
+    if message.data.Len() < 16 return .None
+    const endian = message.data.At(0)
+    message.big = endian == 66
+    const kind = u8.From(message.data.At(1)) else { 0 }
+    const flags = u8.From(message.data.At(2)) else { 0 }
+    message.Kind = kind
+    message.Flags = flags
+    var cursor = Cursor { Position = 4 End = message.data.Len() }
+    const bodyLength = message.unsigned(&cursor, 4)
+    message.Serial = message.unsigned(&cursor, 4)
+    const fieldsEnd = message.ReadArray(&cursor, 8)
+    while cursor.Position < fieldsEnd {
+        message.align(&cursor, 8)
+        const code = message.ReadByte(&cursor)
+        const signature = message.ReadSignature(&cursor)
+        if code == 5 {
+            message.ReplySerial = message.unsigned(&cursor, 4)
+            continue
+        }
+        if signature == "s" || signature == "o" {
+            const value = message.ReadString(&cursor)
+            setHeaderField(&message, code, value)
+            continue
+        }
+        if signature == "g" {
+            message.Signature = message.ReadSignature(&cursor)
+            continue
+        }
+        var index u64 = 0
+        message.Skip(&cursor, signature, &index)
+    }
+    message.align(&cursor, 8)
+    message.bodyStart = cursor.Position
+    if message.bodyStart + bodyLength > message.data.Len() return .None
+    .Some(message)
+}
+
+fn MessageFromBytes(value bytes.Bytes) Option<own Message> {
+    const buffer = BufferFromBytes(value) else { return .None }
+    DecodeMessage($buffer)
+}
+
+/// The full length of the message at the start of data, or 0 while its header is incomplete.
+fn messageLength(&data Buffer) u64 {
+    if data.Len() < 16 return 0
+    const big = data.At(0) == 66
+    const bodyLength = wireU32(&data, 4, big)
+    const fieldsLength = wireU32(&data, 12, big)
+    var header u64 = 16 + fieldsLength
+    const rest = header % 8
+    if rest != 0 {
+        header = header + 8 - rest
+    }
+    header + bodyLength
+}
+
+fn wireU32(&data Buffer, at u64, big bool) u64 {
+    if big return (data.At(at) << 24) | (data.At(at + 1) << 16) | (data.At(at + 2) << 8) | data.At(at + 3)
+    data.At(at) | (data.At(at + 1) << 8) | (data.At(at + 2) << 16) | (data.At(at + 3) << 24)
+}
+
+fn setHeaderField(&message Message, code u8, value String) void {
+    if code == 1 {
+        message.Path = text.Copy(value)
+        return
+    }
+    if code == 2 {
+        message.Interface = text.Copy(value)
+        return
+    }
+    if code == 3 {
+        message.Member = text.Copy(value)
+        return
+    }
+    if code == 4 {
+        message.ErrorName = text.Copy(value)
+        return
+    }
+    if code == 6 {
+        message.Destination = text.Copy(value)
+        return
+    }
+    if code == 7 {
+        message.Sender = text.Copy(value)
+    }
+}

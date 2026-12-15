@@ -26,7 +26,7 @@ fn main(args [String]) i32 {
         var sheet = newCssSheet()
         var names = newInterner()
         var order u32 = 0
-        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(path))
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(path), cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
         print(path + ": rules " + format.U64(sheet.rules.len()) + " colors " + format.U64(sheet.colors.len()) +
             " keyframes " + format.U64(sheet.keyframes.len()) + " imports " + format.U64(sheet.imports.len()) +
             " errors " + format.U32(sheet.errors))
@@ -58,7 +58,7 @@ fn colorProbe(source String) String {
     var sheet = newCssSheet()
     var names = newInterner()
     var order u32 = 0
-    parseCssInto("@define-color base #102030; @define-color accent @base; @define-color loop @loop; a { color: " + source + "; }", &sheet, &names, &order, 600)
+    parseCssInto("@define-color base #102030; @define-color accent @base; @define-color loop @loop; a { color: " + source + "; }", &sheet, &names, &order, 600, cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
     var result = "none"
     var rule = match sheet.rules.take(0) {
         None: { return "no rule" }
@@ -95,7 +95,7 @@ fn matchProbe() void {
     var names = newInterner()
     var sheet = newCssSheet()
     var order u32 = 0
-    parseCssInto("window.background box > button.suggested-action:hover label {} button + button {} box > :first-child {} box > :nth-child(2n+1) {} button:not(.flat) {} label:last-child {} button ~ label {}", &sheet, &names, &order, 600)
+    parseCssInto("window.background box > button.suggested-action:hover label {} button + button {} box > :first-child {} box > :nth-child(2n+1) {} button:not(.flat) {} label:last-child {} button ~ label {}", &sheet, &names, &order, 600, cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
     var tree = newCssTree()
     const window = addCssNode(&tree, internName(&names, "window"), noCssNode())
     addCssClass(&tree, window, internName(&names, "background"))
@@ -147,7 +147,7 @@ fn cascadeProbe(paths [String]) void {
                 ""
             }
         }
-        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]))
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]), cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
         index += 1
     }
     var lookup = buildCssIndex(&sheet)
@@ -162,7 +162,7 @@ fn cascadeProbe(paths [String]) void {
     const nodes = [window, button, label]
     var node usize = 0
     while node < len(nodes) {
-        var winners = cascadeCssNode(&sheet, &lookup, &tree, nodes[node], cssMediaDark())
+        var winners = cascadeCssNode(&sheet, &lookup, &tree, nodes[node])
         var line = "node " + format.Usize(node) + " winners " + format.U64(winners.len()) + ":"
         var slot u64 = 0
         while slot < winners.len() {
@@ -182,7 +182,7 @@ fn lengthProbe(source String) String {
     var names = newInterner()
     var sheet = newCssSheet()
     var order u32 = 0
-    parseCssInto("a { margin: " + source + "; }", &sheet, &names, &order, 600)
+    parseCssInto("a { margin: " + source + "; }", &sheet, &names, &order, 600, cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
     var rule = match sheet.rules.take(0) {
         None: { return "no rule" }
         Some(value): value
@@ -214,7 +214,7 @@ fn styleProbe(paths [String]) void {
                 ""
             }
         }
-        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]))
+        parseCssInto(source, &sheet, &names, &order, cssPriorityFor(paths[index]), cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
         index += 1
     }
     print("invalid declarations " + format.U32(sheet.invalid))
@@ -228,10 +228,10 @@ fn styleProbe(paths [String]) void {
     const label = addCssNode(&tree, internName(&names, "label"), button)
     var initial = initialCssStyle("Inter", 14.6667)
     var root = initialCssStyle("Inter", 14.6667)
-    var windowStyle = computeCssStyle(&sheet, &lookup, &tree, window, cssMediaDark(), &root, &initial)
-    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, cssMediaDark(), &windowStyle, &initial)
-    var buttonStyle = computeCssStyle(&sheet, &lookup, &tree, button, cssMediaDark(), &boxStyle, &initial)
-    const labelStyle = computeCssStyle(&sheet, &lookup, &tree, label, cssMediaDark(), &buttonStyle, &initial)
+    var windowStyle = computeCssStyle(&sheet, &lookup, &tree, window, &root, &initial)
+    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, &windowStyle, &initial)
+    var buttonStyle = computeCssStyle(&sheet, &lookup, &tree, button, &boxStyle, &initial)
+    const labelStyle = computeCssStyle(&sheet, &lookup, &tree, label, &buttonStyle, &initial)
     print("window bg " + rgbaText(windowStyle.backgroundColor) + " fg " + rgbaText(windowStyle.color))
     print("button bg " + rgbaText(buttonStyle.backgroundColor) + " fg " + rgbaText(buttonStyle.color) + " minh " + format.F64(buttonStyle.minHeight) + " pad " + format.F64(buttonStyle.padding.top) + "/" + format.F64(buttonStyle.padding.left) + " radius " + format.F64(buttonStyle.borderTopLeft.horizontal.px) + " weight " + format.U32(buttonStyle.fontWeight) + " shadows " + format.U64(buttonStyle.boxShadows.len()) + " transitions " + format.U64(buttonStyle.transitionProperties.len()) + " border " + format.F64(buttonStyle.borderWidth.top) + " " + rgbaText(buttonStyle.borderTopColor))
     print("label fg " + rgbaText(labelStyle.color) + " font " + labelStyle.fontFamily + " " + format.F64(labelStyle.fontSize))
@@ -242,7 +242,7 @@ fn varProbe() void {
     var names = newInterner()
     var sheet = newCssSheet()
     var order u32 = 0
-    parseCssInto("@define-color fg #ffffff; box { --gap: 6px; --tint: alpha(@fg, 0.5); color: red; } button { margin: var(--gap) calc(var(--gap) * 2); color: var(--tint); transition: background-color var(--missing) ease, color 200ms; background: linear-gradient(to bottom, red, blue) 0 0 / 10px 10px no-repeat, #00ff00; border: 2px solid; -gtk-icon-size: 24px; font: bold 12pt Cantarell, sans-serif; } button:hover { padding: var(--nope, 3px); outline: var(--undefined); }", &sheet, &names, &order, 600)
+    parseCssInto("@define-color fg #ffffff; box { --gap: 6px; --tint: alpha(@fg, 0.5); color: red; } button { margin: var(--gap) calc(var(--gap) * 2); color: var(--tint); transition: background-color var(--missing) ease, color 200ms; background: linear-gradient(to bottom, red, blue) 0 0 / 10px 10px no-repeat, #00ff00; border: 2px solid; -sit-icon-size: 24px; font: bold 12pt Cantarell, sans-serif; } button:hover { padding: var(--nope, 3px); outline: var(--undefined); }", &sheet, &names, &order, 600, cssFeaturesFor(interfaceColorSchemeDark(), interfaceContrastNoPreference(), 0), "")
     print("var probe invalid " + format.U32(sheet.invalid) + " errors " + format.U32(sheet.errors))
     var lookup = buildCssIndex(&sheet)
     var tree = newCssTree()
@@ -251,8 +251,8 @@ fn varProbe() void {
     setCssStates(&tree, button, 1)
     var initial = initialCssStyle("Inter", 16.0)
     var root = initialCssStyle("Inter", 16.0)
-    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, 0, &root, &initial)
-    const style = computeCssStyle(&sheet, &lookup, &tree, button, 0, &boxStyle, &initial)
+    var boxStyle = computeCssStyle(&sheet, &lookup, &tree, box, &root, &initial)
+    const style = computeCssStyle(&sheet, &lookup, &tree, button, &boxStyle, &initial)
     print("var margin " + format.F64(style.margin.top) + "/" + format.F64(style.margin.right) + " color " + rgbaText(style.color) + " transitions " + format.U64(style.transitionProperties.len()) + " padding " + format.F64(style.padding.top))
     print("var bg " + rgbaText(style.backgroundColor) + " layers " + format.U64(style.backgroundImages.len()) + " border " + format.F64(style.borderWidth.left) + " " + rgbaText(style.borderLeftColor) + " icon " + format.F64(style.iconSize) + " font " + style.fontFamily + " " + format.F64(style.fontSize) + " " + format.U32(style.fontWeight) + " outline " + format.F64(style.outlineWidth))
 }

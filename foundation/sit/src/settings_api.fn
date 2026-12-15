@@ -1,0 +1,444 @@
+package sit
+
+import std.text
+
+fn propertyBool() u8 {
+    1
+}
+
+fn propertyInt() u8 {
+    2
+}
+
+fn propertyUint() u8 {
+    3
+}
+
+fn propertyDouble() u8 {
+    4
+}
+
+fn propertyString() u8 {
+    5
+}
+
+fn propertyEnum() u8 {
+    6
+}
+
+fn sourceDefault() u8 {
+    0
+}
+
+fn sourceDisplay() u8 {
+    1
+}
+
+fn sourceApplication() u8 {
+    2
+}
+
+/// One SitSettings property: its declared range and default, and the value now in force.
+struct settingsProperty {
+    name String
+    kind u8
+    minimum i64
+    maximum i64
+    fallbackNumber i64
+    fallbackReal f64
+    fallbackText String
+    number i64
+    real f64
+    text String
+    source u8
+}
+
+fn numberProperty(name String, kind u8, minimum i64, maximum i64, fallback i64) settingsProperty {
+    settingsProperty {
+        name = text.Copy(name)
+        kind = kind
+        minimum = minimum
+        maximum = maximum
+        fallbackNumber = fallback
+        fallbackReal = 0.0
+        fallbackText = ""
+        number = fallback
+        real = 0.0
+        text = ""
+        source = sourceDefault()
+    }
+}
+
+fn flagProperty(name String, fallback bool) settingsProperty {
+    var value i64 = 0
+    if fallback {
+        value = 1
+    }
+    numberProperty(name, propertyBool(), 0, 1, value)
+}
+
+fn textProperty(name String, fallback String) settingsProperty {
+    settingsProperty {
+        name = text.Copy(name)
+        kind = propertyString()
+        minimum = 0
+        maximum = 0
+        fallbackNumber = 0
+        fallbackReal = 0.0
+        fallbackText = text.Copy(fallback)
+        number = 0
+        real = 0.0
+        text = text.Copy(fallback)
+        source = sourceDefault()
+    }
+}
+
+/// The properties of SitSettings in declaration order, with their pspec ranges and defaults.
+fn newSettingsProperties() own arena<settingsProperty> {
+    const most i64 = 2147483647
+    var all = newArena<settingsProperty>()
+    discard all.add(numberProperty("sit-double-click-time", propertyInt(), 0, most, 400))
+    discard all.add(numberProperty("sit-double-click-distance", propertyInt(), 0, most, 5))
+    discard all.add(flagProperty("sit-cursor-blink", true))
+    discard all.add(numberProperty("sit-cursor-blink-time", propertyInt(), 100, most, 1200))
+    discard all.add(numberProperty("sit-cursor-blink-timeout", propertyInt(), 1, most, 10))
+    discard all.add(flagProperty("sit-split-cursor", false))
+    var aspect = numberProperty("sit-cursor-aspect-ratio", propertyDouble(), 0, 1, 0)
+    aspect.fallbackReal = 0.04
+    aspect.real = 0.04
+    discard all.add($aspect)
+    discard all.add(textProperty("sit-theme-name", "Singularity"))
+    discard all.add(textProperty("sit-icon-theme-name", "Adwaita"))
+    discard all.add(numberProperty("sit-dnd-drag-threshold", propertyInt(), 1, most, 8))
+    discard all.add(textProperty("sit-font-name", "Sans 10"))
+    discard all.add(numberProperty("sit-xft-antialias", propertyInt(), -1, 1, -1))
+    discard all.add(numberProperty("sit-xft-hinting", propertyInt(), -1, 1, -1))
+    discard all.add(textProperty("sit-xft-hintstyle", ""))
+    discard all.add(textProperty("sit-xft-rgba", ""))
+    discard all.add(numberProperty("sit-xft-dpi", propertyInt(), -1, 1048576, -1))
+    discard all.add(flagProperty("sit-hint-font-metrics", true))
+    discard all.add(textProperty("sit-cursor-theme-name", ""))
+    discard all.add(numberProperty("sit-cursor-theme-size", propertyInt(), 0, 128, 0))
+    discard all.add(flagProperty("sit-alternative-button-order", false))
+    discard all.add(flagProperty("sit-alternative-sort-arrows", false))
+    discard all.add(flagProperty("sit-enable-animations", true))
+    discard all.add(flagProperty("sit-error-bell", true))
+    discard all.add(flagProperty("sit-show-status-shapes", false))
+    discard all.add(textProperty("sit-print-backends", "file,cups"))
+    discard all.add(textProperty("sit-print-preview-command", "evince --unlink-tempfile --preview --print-settings %s %f"))
+    discard all.add(flagProperty("sit-enable-accels", true))
+    discard all.add(textProperty("sit-im-module", ""))
+    discard all.add(numberProperty("sit-recent-files-max-age", propertyInt(), -1, most, 30))
+    discard all.add(numberProperty("sit-fontconfig-timestamp", propertyUint(), 0, 4294967295, 0))
+    discard all.add(textProperty("sit-sound-theme-name", "freedesktop"))
+    discard all.add(flagProperty("sit-enable-input-feedback-sounds", true))
+    discard all.add(flagProperty("sit-enable-event-sounds", true))
+    discard all.add(flagProperty("sit-primary-button-warps-slider", true))
+    discard all.add(flagProperty("sit-application-prefer-dark-theme", false))
+    discard all.add(flagProperty("sit-entry-select-on-focus", true))
+    discard all.add(numberProperty("sit-entry-password-hint-timeout", propertyUint(), 0, 4294967295, 0))
+    discard all.add(flagProperty("sit-label-select-on-focus", true))
+    discard all.add(flagProperty("sit-shell-shows-app-menu", false))
+    discard all.add(flagProperty("sit-shell-shows-menubar", false))
+    discard all.add(flagProperty("sit-shell-shows-desktop", true))
+    discard all.add(textProperty("sit-decoration-layout", "menu:minimize,maximize,close"))
+    discard all.add(textProperty("sit-titlebar-double-click", "toggle-maximize"))
+    discard all.add(textProperty("sit-titlebar-middle-click", "none"))
+    discard all.add(textProperty("sit-titlebar-right-click", "menu"))
+    discard all.add(flagProperty("sit-dialogs-use-header", false))
+    discard all.add(flagProperty("sit-enable-primary-paste", true))
+    discard all.add(flagProperty("sit-recent-files-enabled", true))
+    discard all.add(numberProperty("sit-long-press-time", propertyUint(), 0, most, 500))
+    discard all.add(flagProperty("sit-keynav-use-caret", false))
+    discard all.add(flagProperty("sit-overlay-scrolling", true))
+    discard all.add(numberProperty("sit-font-rendering", propertyEnum(), 0, 1, 0))
+    discard all.add(numberProperty("sit-interface-color-scheme", propertyEnum(), 0, 3, 0))
+    discard all.add(numberProperty("sit-interface-contrast", propertyEnum(), 0, 2, 0))
+    discard all.add(numberProperty("sit-interface-reduced-motion", propertyEnum(), 0, 1, 0))
+    discard all.add(flagProperty("sit-icon-dark", false))
+    discard all.add(textProperty("sit-icon-accent", ""))
+    all
+}
+
+fn propertyIndex(&state UiState, name String) Option<u64> {
+    var index u64 = 0
+    while index < state.properties.len() {
+        const taken = state.properties.take(index) else { return .None }
+        const matches = taken.name == name
+        state.properties.restore(index, $taken)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// The value the display gives for a property, as sit_wayland_display_get_setting answers.
+fn displayValue(&state UiState, name String, kind u8) Option<settingsProperty> {
+    if name == "sit-shell-shows-app-menu" || name == "sit-shell-shows-menubar" || name == "sit-shell-shows-desktop" return .Some(flagProperty(name, false))
+    if name == "sit-dialogs-use-header" return .Some(flagProperty(name, true))
+    if kind == propertyString() {
+        const found = SettingText(&state.display, name) else { return .None }
+        return .Some(textProperty(name, found))
+    }
+    const number = SettingNumber(&state.display, name) else { return .None }
+    .Some(numberProperty(name, kind, 0, 0, i64.From(number)))
+}
+
+/// settings_update_xsetting: a property not set by the application takes the display value,
+/// clamped to its range; with force a value already taken from the display is read again.
+/// Returns whether the value in force changed.
+fn updateFromDisplay(&state UiState, index u64, force bool) bool {
+    const taken = state.properties.take(index) else { return false }
+    var property = taken
+    if property.source == sourceApplication() || (property.source == sourceDisplay() && !force) || property.kind == propertyDouble() {
+        state.properties.restore(index, $property)
+        return false
+    }
+    const name = text.Copy(property.name)
+    const kind = property.kind
+    state.properties.restore(index, $property)
+    const found = displayValue(&state, name, kind) else { return false }
+    const again = state.properties.take(index) else { return false }
+    var current = again
+    var changed = false
+    if kind == propertyString() {
+        changed = current.text != found.text || current.source != sourceDisplay()
+        current.text = text.Copy(found.text)
+    } else {
+        var value = found.number
+        if value < current.minimum {
+            value = current.minimum
+        }
+        if value > current.maximum {
+            value = current.maximum
+        }
+        changed = current.number != value
+        current.number = value
+    }
+    current.source = sourceDisplay()
+    state.properties.restore(index, $current)
+    changed
+}
+
+/// Reads every property from the display again and returns the indexes whose value changed.
+fn refreshDisplayProperties(&state UiState, force bool) own arena<u64> {
+    var changed = newArena<u64>()
+    var index u64 = 0
+    while index < state.properties.len() {
+        if updateFromDisplay(&state, index, force) {
+            discard changed.add(index)
+        }
+        index += 1
+    }
+    changed
+}
+
+fn settingsHandle() WidgetId {
+    WidgetId { Slot = noWidget() Generation = 2 }
+}
+
+/// The event kind that notifies changes of the property at index.
+fn settingsNotifyKind(index u64) u8 {
+    const kind = u8.From(index + 128) else { 255 }
+    kind
+}
+
+/// The toolkit settings of the UI thread's display.
+struct Settings {
+    handle WidgetId
+
+    fn GetString(self, name String) String {
+        ui.Edit(fn(&state UiState) String capture(name) {
+            const index = propertyIndex(&state, name) else { return "" }
+            discard updateFromDisplay(&state, index, false)
+            const taken = state.properties.take(index) else { return "" }
+            const value = text.Copy(taken.text)
+            state.properties.restore(index, $taken)
+            value
+        })
+    }
+
+    fn GetInt(self, name String) i32 {
+        ui.Edit(fn(&state UiState) i32 capture(name) {
+            const index = propertyIndex(&state, name) else { return 0 }
+            discard updateFromDisplay(&state, index, false)
+            const taken = state.properties.take(index) else { return 0 }
+            const value = i32.From(taken.number) else { 0 }
+            state.properties.restore(index, $taken)
+            value
+        })
+    }
+
+    fn GetBool(self, name String) bool {
+        self.GetInt(name) != 0
+    }
+
+    fn GetDouble(self, name String) f64 {
+        ui.Edit(fn(&state UiState) f64 capture(name) {
+            const index = propertyIndex(&state, name) else { return 0.0 }
+            const taken = state.properties.take(index) else { return 0.0 }
+            const value = taken.real
+            state.properties.restore(index, $taken)
+            value
+        })
+    }
+
+    /// Installs an application value, which the display no longer overrides.
+    fn SetString(self, name String, value String) void {
+        const changed = ui.Edit(fn(&state UiState) Option<u64> capture(name, value) {
+            const index = propertyIndex(&state, name) else { return .None }
+            const taken = state.properties.take(index) else { return .None }
+            var property = taken
+            const differs = property.text != text.Copy(value)
+            property.text = text.Copy(value)
+            property.source = sourceApplication()
+            state.properties.restore(index, $property)
+            if !differs return .None
+            reactToProperty(&state, name)
+            .Some(index)
+        })
+        notifyProperty(changed)
+    }
+
+    fn SetInt(self, name String, value i32) void {
+        const changed = ui.Edit(fn(&state UiState) Option<u64> capture(name, value) {
+            const index = propertyIndex(&state, name) else { return .None }
+            const taken = state.properties.take(index) else { return .None }
+            var property = taken
+            var clamped = i64.From(value)
+            if clamped < property.minimum {
+                clamped = property.minimum
+            }
+            if clamped > property.maximum {
+                clamped = property.maximum
+            }
+            const differs = property.number != clamped
+            property.number = clamped
+            property.source = sourceApplication()
+            state.properties.restore(index, $property)
+            if !differs return .None
+            reactToProperty(&state, name)
+            .Some(index)
+        })
+        notifyProperty(changed)
+    }
+
+    fn SetBool(self, name String, value bool) void {
+        var number = 0
+        if value {
+            number = 1
+        }
+        self.SetInt(name, number)
+    }
+
+    fn SetDouble(self, name String, value f64) void {
+        const changed = ui.Edit(fn(&state UiState) Option<u64> capture(name, value) {
+            const index = propertyIndex(&state, name) else { return .None }
+            const taken = state.properties.take(index) else { return .None }
+            var property = taken
+            const differs = property.real != value
+            property.real = value
+            property.source = sourceApplication()
+            state.properties.restore(index, $property)
+            if !differs return .None
+            .Some(index)
+        })
+        notifyProperty(changed)
+    }
+
+    /// sit_settings_reset_property: drops the application value and follows the display again.
+    fn ResetProperty(self, name String) void {
+        const changed = ui.Edit(fn(&state UiState) Option<u64> capture(name) {
+            const index = propertyIndex(&state, name) else { return .None }
+            const taken = state.properties.take(index) else { return .None }
+            var property = taken
+            const before = text.Copy(property.text)
+            const number = property.number
+            property.text = text.Copy(property.fallbackText)
+            property.number = property.fallbackNumber
+            property.real = property.fallbackReal
+            property.source = sourceDefault()
+            state.properties.restore(index, $property)
+            discard updateFromDisplay(&state, index, true)
+            const again = state.properties.take(index) else { return .None }
+            const differs = again.text != before || again.number != number
+            state.properties.restore(index, $again)
+            if !differs return .None
+            reactToProperty(&state, name)
+            .Some(index)
+        })
+        notifyProperty(changed)
+    }
+
+    /// Calls handler after the value of the property name changes.
+    fn OnNotify(self, name String, $handler fn() void) Subscription {
+        const index = ui.Edit(fn(&state UiState) u64 capture(name) {
+            const found = propertyIndex(&state, name) else { return 255 }
+            found
+        })
+        subscribe(self.handle, settingsNotifyKind(index), $handler)
+    }
+}
+
+fn notifyProperty(changed Option<u64>) void {
+    const index = changed else { return }
+    emitEvent(settingsHandle(), settingsNotifyKind(index))
+}
+
+/// The settings of the default display.
+fn SettingsGetDefault() Option<Settings> {
+    .Some(Settings { handle = settingsHandle() })
+}
+
+fn SettingsHasProperty(name String) bool {
+    ui.Edit(fn(&state UiState) bool capture(name) {
+        match propertyIndex(&state, name) {
+            None: false
+            Some(found): {
+                discard found
+                true
+            }
+        }
+    })
+}
+
+/// What the toolkit does when a property it consumes changes value.
+fn reactToProperty(&state UiState, name String) void {
+    if name == "sit-icon-theme-name" || name == "sit-icon-dark" || name == "sit-icon-accent" {
+        refreshIconTheme(&state)
+        return
+    }
+    if name == "sit-font-name" || name == "sit-xft-dpi" {
+        refreshDefaultFont(&state)
+        return
+    }
+    if name == "sit-theme-name" || name == "sit-application-prefer-dark-theme" || name == "sit-interface-contrast" {
+        discard followInterfacePreferences(&state)
+        updateTheme(&state)
+        rebuildCascade(&state)
+        return
+    }
+    if name == "sit-interface-color-scheme" || name == "sit-interface-reduced-motion" {
+        if followInterfacePreferences(&state) {
+            rebuildCascade(&state)
+        }
+    }
+}
+
+fn propertyText(&state UiState, name String) String {
+    const index = propertyIndex(&state, name) else { return "" }
+    discard updateFromDisplay(&state, index, false)
+    const taken = state.properties.take(index) else { return "" }
+    const value = text.Copy(taken.text)
+    state.properties.restore(index, $taken)
+    value
+}
+
+fn propertyNumber(&state UiState, name String) i64 {
+    const index = propertyIndex(&state, name) else { return 0 }
+    discard updateFromDisplay(&state, index, false)
+    const taken = state.properties.take(index) else { return 0 }
+    const value = taken.number
+    state.properties.restore(index, $taken)
+    value
+}

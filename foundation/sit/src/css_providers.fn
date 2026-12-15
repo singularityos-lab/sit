@@ -1,0 +1,435 @@
+package sit
+
+import std.fs
+import std.text
+
+fn StyleProviderPriorityFallback() u32 {
+    1
+}
+
+fn StyleProviderPriorityTheme() u32 {
+    200
+}
+
+fn StyleProviderPrioritySettings() u32 {
+    400
+}
+
+fn StyleProviderPriorityApplication() u32 {
+    600
+}
+
+fn StyleProviderPriorityUser() u32 {
+    800
+}
+
+/// One SitCssProvider: the stylesheet it holds, where its imports resolve from, the media
+/// features it answers @media with, and where it sits in the display's cascade.
+struct styleProvider {
+    source String
+    base String
+    colorScheme i64
+    contrast i64
+    motion i64
+    followsSettings bool
+    attached bool
+    priority u32
+    sequence u64
+    live bool
+}
+
+fn newStyleProvider(followsSettings bool) styleProvider {
+    styleProvider {
+        source = ""
+        base = ""
+        colorScheme = interfaceColorSchemeDefault()
+        contrast = interfaceContrastNoPreference()
+        motion = 0
+        followsSettings = followsSettings
+        attached = false
+        priority = 0
+        sequence = 0
+        live = true
+    }
+}
+
+fn themeProviderSlot() u32 {
+    0
+}
+
+fn userProviderSlot() u32 {
+    1
+}
+
+/// settings_init_style: the theme provider and the provider of $XDG_CONFIG_HOME/sit-1/sit.css,
+/// both following the interface preferences of the settings.
+fn newStyleProviders() own arena<styleProvider> {
+    var providers = newArena<styleProvider>()
+    discard providers.add(newStyleProvider(true))
+    var user = newStyleProvider(true)
+    user.attached = true
+    user.priority = StyleProviderPriorityUser()
+    user.sequence = 1
+    const path = userCssPath()
+    match fs.ReadTextSync(path, 16777216) {
+        Ok(value): {
+            user.source = value
+            user.base = cssUrlDirectory(path)
+        }
+        Err(failure): {
+            discard failure
+        }
+    }
+    discard providers.add($user)
+    providers
+}
+
+/// g_get_user_config_dir()/sit-1/sit.css.
+fn userCssPath() String {
+    var config = environmentValue("XDG_CONFIG_HOME")
+    if config == "" || !text.StartsWith(config, "/") {
+        config = joinPath(homeDirectory(), ".config")
+    }
+    joinPath(config, "sit-1/sit.css")
+}
+
+fn editProvider(&state UiState, slot u32, visitor fn(&styleProvider) void) void {
+    const index = u64.From(slot)
+    const taken = state.providers.take(index) else { return }
+    var provider = taken
+    visitor(&provider)
+    state.providers.restore(index, $provider)
+}
+
+/// Rebuilds the display's stylesheet from every attached provider, lowest priority first and,
+/// at equal priority, in the order they were added, then restyles every widget.
+fn rebuildCascade(&state UiState) void {
+    var order = newArena<u64>()
+    var index u64 = 0
+    while index < state.providers.len() {
+        const taken = state.providers.take(index) else {
+            index += 1
+            continue
+        }
+        const attached = taken.live && taken.attached
+        const priority = taken.priority
+        const sequence = taken.sequence
+        state.providers.restore(index, $taken)
+        if attached {
+            var position = order.len()
+            while position > 0 {
+                const previous = visitArena<u64, u64>(&order, position - 1, fn(value u64) u64 { value })
+                const other = state.providers.take(previous) else { break }
+                const before = other.priority < priority || (other.priority == priority && other.sequence < sequence)
+                state.providers.restore(previous, $other)
+                if before break
+                position -= 1
+            }
+            insertArenaAt(&order, position, index)
+        }
+        index += 1
+    }
+    var sheet = newCssSheet()
+    var ruleOrder u32 = 0
+    var rank u64 = 0
+    while rank < order.len() {
+        const slot = visitArena<u64, u64>(&order, rank, fn(value u64) u64 { value })
+        const taken = state.providers.take(slot) else {
+            rank += 1
+            continue
+        }
+        const source = text.Copy(taken.source)
+        const base = text.Copy(taken.base)
+        const features = cssFeaturesFor(taken.colorScheme, taken.contrast, taken.motion)
+        state.providers.restore(slot, $taken)
+        const level = u32.From(rank + 1) else { 4294967295 }
+        parseCssInto(source, &sheet, &state.names, &ruleOrder, level, $features, base)
+        rank += 1
+    }
+    state.index = buildCssIndex(&sheet)
+    state.sheet = sheet
+    restyleAll(&state)
+}
+
+fn insertArenaAt(&values arena<u64>, position u64, value u64) void {
+    discard values.add(value)
+    var index = values.len() - 1
+    while index > position {
+        const previous = visitArena<u64, u64>(&values, index - 1, fn(found u64) u64 { found })
+        discard values.take(index)
+        values.restore(index, previous)
+        index -= 1
+    }
+    discard values.take(position)
+    values.restore(position, value)
+}
+
+/// The interface preferences of the settings reach the providers that follow them.
+fn followInterfacePreferences(&state UiState) bool {
+    const scheme = propertyNumber(&state, "sit-interface-color-scheme")
+    const contrast = propertyNumber(&state, "sit-interface-contrast")
+    const motion = propertyNumber(&state, "sit-interface-reduced-motion")
+    var changed = false
+    var index u64 = 0
+    while index < state.providers.len() {
+        const taken = state.providers.take(index) else {
+            index += 1
+            continue
+        }
+        var provider = taken
+        if provider.followsSettings && (provider.colorScheme != scheme || provider.contrast != contrast || provider.motion != motion) {
+            provider.colorScheme = scheme
+            provider.contrast = contrast
+            provider.motion = motion
+            changed = changed || provider.attached
+        }
+        state.providers.restore(index, $provider)
+        index += 1
+    }
+    changed
+}
+
+struct themeChoice {
+    name String
+    variant String
+}
+
+/// get_theme_name: SIT_THEME as name[:variant], else sit-theme-name with a variant from
+/// sit-application-prefer-dark-theme and the theme provider's contrast.
+fn chooseTheme(&state UiState) themeChoice {
+    const forced = environmentValue("SIT_THEME")
+    if forced != "" {
+        const colon = lastColon(forced) else { return themeChoice { name = forced variant = "" } }
+        const name = text.Slice(forced, 0, colon) else { "" }
+        const variant = text.Slice(forced, colon + 1, text.ByteLen(forced)) else { "" }
+        return themeChoice { name = name variant = variant }
+    }
+    var name = propertyText(&state, "sit-theme-name")
+    const preferDark = propertyNumber(&state, "sit-application-prefer-dark-theme") != 0
+    var variant = ""
+    if propertyNumber(&state, "sit-interface-contrast") == interfaceContrastMore() {
+        variant = if preferDark { "hc-dark" } else { "hc" }
+    } else {
+        if preferDark {
+            variant = "dark"
+        }
+    }
+    if name == "" {
+        name = "Singularity"
+    }
+    themeChoice { name = name variant = variant }
+}
+
+fn lastColon(value String) Option<u64> {
+    var index = text.ByteLen(value)
+    while index > 0 {
+        index -= 1
+        const byte = text.ByteAt(value, index) else { return .None }
+        if byte == 58 return .Some(index)
+    }
+    .None
+}
+
+/// settings_update_theme: loads the chosen theme into the theme provider, which settings_init_style
+/// attaches at the settings priority.
+fn updateTheme(&state UiState) void {
+    const choice = chooseTheme(&state)
+    const loaded = loadNamedTheme(choice.name, choice.variant)
+    const scheme = propertyNumber(&state, "sit-interface-color-scheme")
+    const contrast = propertyNumber(&state, "sit-interface-contrast")
+    const motion = propertyNumber(&state, "sit-interface-reduced-motion")
+    const variant = text.Copy(choice.variant)
+    editProvider(&state, themeProviderSlot(), fn(&provider styleProvider) void capture(loaded, variant, scheme, contrast, motion) {
+        provider.source = text.Copy(loaded.source)
+        provider.base = text.Copy(loaded.base)
+        provider.attached = true
+        provider.priority = StyleProviderPrioritySettings()
+        provider.motion = motion
+        if variant == "" {
+            provider.colorScheme = scheme
+            provider.contrast = contrast
+            return
+        }
+        provider.colorScheme = if text.Contains(variant, "dark") { interfaceColorSchemeDark() } else { interfaceColorSchemeLight() }
+        provider.contrast = if text.Contains(variant, "hc") { interfaceContrastMore() } else { interfaceContrastNoPreference() }
+    })
+}
+
+struct loadedTheme {
+    source String
+    base String
+}
+
+/// sit_css_provider_load_named: a built-in resource theme, then the theme directories, then the
+/// Default theme under the aliases HighContrast, HighContrastInverse and Adwaita-dark.
+fn loadNamedTheme(name String, variant String) loadedTheme {
+    var file = "sit.css"
+    if variant != "" {
+        file = "sit-" + variant + ".css"
+    }
+    const resource = "/org/sinty/sit/theme/" + name + "/" + file
+    match themeResource(resource) {
+        None: {}
+        Some(source): {
+            return loadedTheme { source = source base = "resource:///org/sinty/sit/theme/" + name }
+        }
+    }
+    match findThemeFile(name, file) {
+        None: {}
+        Some(path): {
+            match fs.ReadTextSync(path, 16777216) {
+                Ok(source): {
+                    return loadedTheme { source = source base = cssUrlDirectory(path) }
+                }
+                Err(failure): {
+            discard failure
+        }
+            }
+        }
+    }
+    if name == "HighContrast" {
+        if variant == "dark" return loadNamedTheme("Default", "hc-dark")
+        return loadNamedTheme("Default", "hc")
+    }
+    if name == "HighContrastInverse" return loadNamedTheme("Default", "hc-dark")
+    if name == "Adwaita-dark" return loadNamedTheme("Default", "dark")
+    if name != "Default" return loadNamedTheme("Default", variant)
+    if variant != "" return loadNamedTheme("Default", "")
+    loadedTheme { source = "" base = "" }
+}
+
+/// _sit_css_find_theme: $XDG_DATA_HOME/themes, ~/.themes, every system data directory, then the
+/// toolkit's own share/themes, each searched from sit-4.22 down to sit-4.0.
+fn findThemeFile(name String, file String) Option<String> {
+    var roots = newArena<String>()
+    discard roots.add(joinPath(userDataDirectory(), "themes"))
+    discard roots.add(joinPath(homeDirectory(), ".themes"))
+    var systems = systemDataDirectories()
+    var system u64 = 0
+    while system < systems.len() {
+        const directory = systems.take(system) else { break }
+        discard roots.add(joinPath(directory, "themes"))
+        systems.restore(system, $directory)
+        system += 1
+    }
+    var prefix = environmentValue("SIT_DATA_PREFIX")
+    if prefix == "" {
+        prefix = "/usr"
+    }
+    discard roots.add(joinPath(prefix, "share/themes"))
+    var root u64 = 0
+    while root < roots.len() {
+        const directory = roots.take(root) else { break }
+        const base = directory + "/" + name
+        roots.restore(root, $directory)
+        var minor = 22
+        while minor >= 0 {
+            const path = base + "/sit-4." + decimalOf(minor) + "/" + file
+            const present = fs.Exists(path) else { false }
+            if present return .Some(path)
+            minor -= 2
+        }
+        root += 1
+    }
+    .None
+}
+
+fn decimalOf(value i32) String {
+    if value < 10 return text.Copy(digitText(value))
+    decimalOf(value / 10) + digitText(value % 10)
+}
+
+fn digitText(value i32) String {
+    const digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+    const index = usize.From(value) else { 0 }
+    text.Copy(digits[index])
+}
+
+/// The display of the UI thread: the Wayland connection the application runs on.
+struct Display {
+    handle u32
+}
+
+fn DisplayGetDefault() Option<Display> {
+    .Some(Display { handle = 1 })
+}
+
+/// A stylesheet that can be added to a display's cascade.
+struct CssProvider {
+    slot u32
+
+    fn LoadFromString(self, source String) void {
+        reloadProvider(self.slot, source, "")
+    }
+
+    fn LoadFromPath(self, path String) void {
+        match fs.ReadTextSync(path, 16777216) {
+            Ok(value): reloadProvider(self.slot, value, cssUrlDirectory(path))
+            Err(failure): {
+                discard failure
+                reloadProvider(self.slot, "", "")
+            }
+        }
+    }
+
+    fn LoadFromResource(self, resourcePath String) void {
+        const found = themeResource(resourcePath) else {
+            reloadProvider(self.slot, "", "")
+            return
+        }
+        reloadProvider(self.slot, found, "resource://" + cssUrlDirectory(resourcePath))
+    }
+}
+
+fn NewCssProvider() CssProvider {
+    const slot = ui.Edit(fn(&state UiState) u32 {
+        const added = state.providers.add(newStyleProvider(false))
+        const narrow = u32.From(added) else { panic("too many style providers") }
+        narrow
+    })
+    CssProvider { slot = slot }
+}
+
+fn reloadProvider(slot u32, source String, base String) void {
+    ui.Edit(fn(&state UiState) void capture(slot, source, base) {
+        var attached = false
+        editProvider(&state, slot, fn(&provider styleProvider) void capture(source, base, &attached) {
+            provider.source = text.Copy(source)
+            provider.base = text.Copy(base)
+            attached = provider.attached
+        })
+        if attached {
+            rebuildCascade(&state)
+        }
+    })
+}
+
+/// _sit_style_cascade_add_provider: a provider added again moves behind every provider of the
+/// same priority.
+fn StyleContextAddProviderForDisplay(display Display, provider CssProvider, priority u32) void {
+    discard display
+    ui.Edit(fn(&state UiState) void capture(provider, priority) {
+        state.providerSequence += 1
+        const sequence = state.providerSequence
+        editProvider(&state, provider.slot, fn(&entry styleProvider) void capture(priority, sequence) {
+            entry.attached = true
+            entry.priority = priority
+            entry.sequence = sequence
+        })
+        rebuildCascade(&state)
+    })
+}
+
+fn StyleContextRemoveProviderForDisplay(display Display, provider CssProvider) void {
+    discard display
+    ui.Edit(fn(&state UiState) void capture(provider) {
+        var was = false
+        editProvider(&state, provider.slot, fn(&entry styleProvider) void capture(&was) {
+            was = entry.attached
+            entry.attached = false
+        })
+        if was {
+            rebuildCascade(&state)
+        }
+    })
+}

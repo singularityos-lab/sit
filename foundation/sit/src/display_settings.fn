@@ -1,0 +1,437 @@
+package sit
+
+import reals
+import sit.dbus as dbus
+import std.text
+
+fn settingString() u8 {
+    1
+}
+
+fn settingInt() u8 {
+    2
+}
+
+fn settingBool() u8 {
+    3
+}
+
+fn settingEnum() u8 {
+    4
+}
+
+fn settingDerived() u8 {
+    5
+}
+
+/// One desktop setting as the Settings portal names it and as sit names it. With the portal in
+/// use the value read from it replaces the fallback.
+struct translationEntry {
+    valid bool
+    schema String
+    key String
+    setting String
+    kind u8
+    text String
+    number i32
+    flag bool
+}
+
+/// The Xft values sit derives from the font rendering settings.
+struct xftSettings {
+    antialias i32
+    hinting i32
+    hintstyle String
+    rgba String
+    dpi i32
+}
+
+/// The desktop settings of one display, read from the Settings portal.
+struct displaySettings {
+    portal bool
+    entries own arena<translationEntry>
+    xft xftSettings
+    changed own arena<String>
+}
+
+fn stringEntry(schema String, key String, setting String, fallback String) translationEntry {
+    translationEntry { valid = false schema = text.Copy(schema) key = text.Copy(key) setting = text.Copy(setting) kind = settingString() text = text.Copy(fallback) number = 0 flag = false }
+}
+
+fn intEntry(schema String, key String, setting String, kind u8, fallback i32) translationEntry {
+    translationEntry { valid = false schema = text.Copy(schema) key = text.Copy(key) setting = text.Copy(setting) kind = kind text = "" number = fallback flag = false }
+}
+
+fn boolEntry(schema String, key String, setting String, fallback bool) translationEntry {
+    translationEntry { valid = false schema = text.Copy(schema) key = text.Copy(key) setting = text.Copy(setting) kind = settingBool() text = "" number = 0 flag = fallback }
+}
+
+/// The translation table of sitdisplaysettings-wayland.c, in its order.
+fn newTranslations() own arena<translationEntry> {
+    const interface = "org.gnome.desktop.interface"
+    var entries = newArena<translationEntry>()
+    discard entries.add(stringEntry(interface, "icon-theme", "sit-icon-theme-name", "gnome"))
+    discard entries.add(stringEntry(interface, "cursor-theme", "sit-cursor-theme-name", "Adwaita"))
+    discard entries.add(intEntry(interface, "cursor-size", "sit-cursor-theme-size", settingInt(), 24))
+    discard entries.add(stringEntry(interface, "font-name", "sit-font-name", "Adwaita Sans 11"))
+    discard entries.add(boolEntry(interface, "cursor-blink", "sit-cursor-blink", true))
+    discard entries.add(intEntry(interface, "cursor-blink-time", "sit-cursor-blink-time", settingInt(), 1200))
+    discard entries.add(intEntry(interface, "cursor-blink-timeout", "sit-cursor-blink-timeout", settingInt(), 3600))
+    discard entries.add(stringEntry(interface, "sit-im-module", "sit-im-module", "simple"))
+    discard entries.add(boolEntry(interface, "enable-animations", "sit-enable-animations", true))
+    discard entries.add(boolEntry(interface, "sit-enable-primary-paste", "sit-enable-primary-paste", true))
+    discard entries.add(boolEntry(interface, "overlay-scrolling", "sit-overlay-scrolling", true))
+    discard entries.add(intEntry("org.gnome.desktop.peripherals.mouse", "double-click", "sit-double-click-time", settingInt(), 400))
+    discard entries.add(intEntry("org.gnome.desktop.peripherals.mouse", "drag-threshold", "sit-dnd-drag-threshold", settingInt(), 8))
+    discard entries.add(intEntry("org.gnome.settings-daemon.peripherals.mouse", "double-click", "sit-double-click-time", settingInt(), 400))
+    discard entries.add(intEntry("org.gnome.settings-daemon.peripherals.mouse", "drag-threshold", "sit-dnd-drag-threshold", settingInt(), 8))
+    discard entries.add(stringEntry("org.gnome.desktop.sound", "theme-name", "sit-sound-theme-name", "freedesktop"))
+    discard entries.add(boolEntry("org.gnome.desktop.sound", "event-sounds", "sit-enable-event-sounds", true))
+    discard entries.add(boolEntry("org.gnome.desktop.sound", "input-feedback-sounds", "sit-enable-input-feedback-sounds", false))
+    discard entries.add(intEntry("org.gnome.desktop.privacy", "recent-files-max-age", "sit-recent-files-max-age", settingInt(), 30))
+    discard entries.add(boolEntry("org.gnome.desktop.privacy", "remember-recent-files", "sit-recent-files-enabled", true))
+    discard entries.add(stringEntry("org.gnome.desktop.wm.preferences", "button-layout", "sit-decoration-layout", "menu:close"))
+    discard entries.add(intEntry(interface, "font-antialiasing", "sit-xft-antialias", settingDerived(), 1))
+    discard entries.add(intEntry(interface, "font-hinting", "sit-xft-hinting", settingDerived(), 1))
+    discard entries.add(intEntry(interface, "font-hinting", "sit-xft-hintstyle", settingDerived(), 1))
+    discard entries.add(intEntry(interface, "font-rgba-order", "sit-xft-rgba", settingDerived(), 0))
+    discard entries.add(intEntry(interface, "font-rendering", "sit-font-rendering", settingEnum(), 0))
+    discard entries.add(intEntry("org.gnome.settings-daemon.plugins.xsettings", "antialiasing", "sit-xft-antialias", settingDerived(), 1))
+    discard entries.add(intEntry("org.gnome.settings-daemon.plugins.xsettings", "hinting", "sit-xft-hinting", settingDerived(), 1))
+    discard entries.add(intEntry("org.gnome.settings-daemon.plugins.xsettings", "hinting", "sit-xft-hintstyle", settingDerived(), 1))
+    discard entries.add(intEntry("org.gnome.settings-daemon.plugins.xsettings", "rgba-order", "sit-xft-rgba", settingDerived(), 0))
+    discard entries.add(intEntry(interface, "text-scaling-factor", "sit-xft-dpi", settingDerived(), 0))
+    discard entries.add(stringEntry("org.gnome.desktop.wm.preferences", "action-double-click-titlebar", "sit-titlebar-double-click", "toggle-maximize"))
+    discard entries.add(stringEntry("org.gnome.desktop.wm.preferences", "action-middle-click-titlebar", "sit-titlebar-middle-click", "none"))
+    discard entries.add(stringEntry("org.gnome.desktop.wm.preferences", "action-right-click-titlebar", "sit-titlebar-right-click", "menu"))
+    discard entries.add(boolEntry("org.gnome.desktop.a11y", "always-show-text-caret", "sit-keynav-use-caret", false))
+    discard entries.add(intEntry("org.gnome.desktop.a11y.interface", "high-contrast", "high-contrast", settingDerived(), 0))
+    discard entries.add(boolEntry("org.gnome.desktop.a11y.interface", "show-status-shapes", "sit-show-status-shapes", false))
+    discard entries.add(intEntry("org.freedesktop.appearance", "color-scheme", "sit-interface-color-scheme", settingEnum(), 0))
+    discard entries.add(intEntry("org.freedesktop.appearance", "contrast", "sit-interface-contrast", settingEnum(), 0))
+    discard entries.add(intEntry("org.freedesktop.appearance", "reduced-motion", "sit-interface-reduced-motion", settingEnum(), 0))
+    discard entries.add(intEntry("org.gnome.fontconfig", "serial", "sit-fontconfig-timestamp", settingDerived(), 0))
+    entries
+}
+
+fn newDisplaySettings() own displaySettings {
+    own displaySettings {
+        portal = false
+        entries = newTranslations()
+        xft = xftSettings { antialias = 1 hinting = 1 hintstyle = "hintmedium" rgba = "none" dpi = 98304 }
+        changed = newArena<String>()
+    }
+}
+
+fn nameIndex(names [String], value String) i32 {
+    var index usize = 0
+    while index < len(names) {
+        if names[index] == value {
+            const found = i32.From(index) else { 0 }
+            return found
+        }
+        index += 1
+    }
+    0
+}
+
+fn antialiasingOf(value String) i32 {
+    nameIndex(["none", "grayscale", "rgba"], value)
+}
+
+fn hintingOf(value String) i32 {
+    nameIndex(["none", "slight", "medium", "full"], value)
+}
+
+fn orderOf(value String) i32 {
+    nameIndex(["rgba", "rgb", "bgr", "vrgb", "vbgr"], value)
+}
+
+fn fontRenderingOf(value String) i32 {
+    nameIndex(["automatic", "manual"], value)
+}
+
+/// The entries matching schema and key, as find_translation_entry_by_schema finds the first.
+fn translationIndex(&settings displaySettings, schema String, key String) Option<u64> {
+    var index u64 = 0
+    while index < settings.entries.len() {
+        const matches = entryMatches(&settings, index, schema, key)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+fn settingIndex(&settings displaySettings, setting String) Option<u64> {
+    var index u64 = 0
+    while index < settings.entries.len() {
+        const matches = entrySetting(&settings, index, setting)
+        if matches return .Some(index)
+        index += 1
+    }
+    .None
+}
+
+/// Reads one variant value at cursor into the entry at index, as apply_portal_setting does.
+fn applyPortalSetting(&settings displaySettings, index u64, &message dbus.Message, &cursor dbus.Cursor) void {
+    const signature = message.ReadSignature(&cursor)
+    const taken = settings.entries.take(index) else { return }
+    var entry = taken
+    var consumed = false
+    const kind = entry.kind
+    if kind == settingString() && signature == "s" {
+        entry.text = message.ReadString(&cursor)
+        consumed = true
+    }
+    if kind == settingInt() && signature == "i" {
+        entry.number = message.ReadI32(&cursor)
+        consumed = true
+    }
+    if kind == settingBool() && signature == "b" {
+        entry.flag = message.ReadBool(&cursor)
+        consumed = true
+    }
+    if kind == settingEnum() {
+        if entry.key == "font-rendering" && signature == "s" {
+            entry.number = fontRenderingOf(message.ReadString(&cursor))
+            consumed = true
+        }
+        if (entry.key == "color-scheme" || entry.key == "contrast") && signature == "u" {
+            const value = i32.From(message.ReadU32(&cursor)) else { 0 }
+            entry.number = value + 1
+            consumed = true
+        }
+        if entry.key == "reduced-motion" && signature == "u" {
+            const value = i32.From(message.ReadU32(&cursor)) else { 0 }
+            entry.number = value
+            consumed = true
+        }
+    }
+    if kind == settingDerived() {
+        consumed = applyDerived(&entry, &message, &cursor, signature)
+    }
+    entry.valid = true
+    const setting = text.Copy(entry.setting)
+    const derived = kind == settingDerived()
+    settings.entries.restore(index, $entry)
+    if !consumed {
+        var skip u64 = 0
+        message.Skip(&cursor, signature, &skip)
+    }
+    discard settings.changed.add($setting)
+    if derived {
+        updateXftSettings(&settings)
+    }
+}
+
+fn applyDerived(&entry translationEntry, &message dbus.Message, &cursor dbus.Cursor, signature String) bool {
+    if entry.key == "serial" && signature == "i" {
+        entry.number = message.ReadI32(&cursor)
+        return true
+    }
+    if entry.key == "high-contrast" {
+        return false
+    }
+    if signature == "d" && entry.key == "text-scaling-factor" {
+        const factor = message.ReadF64(&cursor)
+        entry.number = wholeInt(reals.Truncated(factor * 65536.0))
+        return true
+    }
+    if signature != "s" return false
+    const value = message.ReadString(&cursor)
+    if entry.key == "antialiasing" || entry.key == "font-antialiasing" {
+        entry.number = antialiasingOf(value)
+        return true
+    }
+    if entry.key == "hinting" || entry.key == "font-hinting" {
+        entry.number = hintingOf(value)
+        return true
+    }
+    if entry.key == "rgba-order" || entry.key == "font-rgba-order" {
+        entry.number = orderOf(value)
+    }
+    true
+}
+
+fn entryNumber(&settings displaySettings, schema String, key String) i32 {
+    const index = translationIndex(&settings, schema, key) else { return 0 }
+    visitArena<translationEntry, i32>(&settings.entries, index, fn(entry translationEntry) i32 { entry.number })
+}
+
+fn entryValid(&settings displaySettings, schema String, key String) bool {
+    const index = translationIndex(&settings, schema, key) else { return false }
+    visitArena<translationEntry, bool>(&settings.entries, index, fn(entry translationEntry) bool { entry.valid })
+}
+
+/// update_xft_settings with the portal in use.
+fn updateXftSettings(&settings displaySettings) void {
+    const interface = "org.gnome.desktop.interface"
+    const daemon = "org.gnome.settings-daemon.plugins.xsettings"
+    var antialiasing = entryNumber(&settings, daemon, "antialiasing")
+    var hinting = entryNumber(&settings, daemon, "hinting")
+    var order = entryNumber(&settings, daemon, "rgba-order")
+    if entryValid(&settings, interface, "font-antialiasing") {
+        antialiasing = entryNumber(&settings, interface, "font-antialiasing")
+        hinting = entryNumber(&settings, interface, "font-hinting")
+        order = entryNumber(&settings, interface, "font-rgba-order")
+    }
+    const scaling = entryNumber(&settings, interface, "text-scaling-factor")
+    const dpi = wholeInt(reals.Truncated(96.0 * realOf(scaling) / 65536.0 * 1024.0))
+    var next = xftSettings { antialias = 0 hinting = 0 hintstyle = "hintfull" rgba = "rgb" dpi = dpi }
+    if hinting != 0 {
+        next.hinting = 1
+    }
+    if hinting == 0 {
+        next.hintstyle = "hintnone"
+    }
+    if hinting == 1 {
+        next.hintstyle = "hintslight"
+    }
+    if hinting == 2 {
+        next.hintstyle = "hintmedium"
+    }
+    next.rgba = rgbaOrderName(order)
+    var useRgba = false
+    if antialiasing == 1 || antialiasing == 2 {
+        next.antialias = 1
+    }
+    if antialiasing == 2 {
+        useRgba = true
+    }
+    if !useRgba {
+        next.rgba = "none"
+    }
+    if settings.xft.antialias != next.antialias {
+        discard settings.changed.add("sit-xft-antialias")
+    }
+    if settings.xft.hinting != next.hinting {
+        discard settings.changed.add("sit-xft-hinting")
+    }
+    if settings.xft.hintstyle != next.hintstyle {
+        discard settings.changed.add("sit-xft-hintstyle")
+    }
+    if settings.xft.rgba != next.rgba {
+        discard settings.changed.add("sit-xft-rgba")
+    }
+    if settings.xft.dpi != next.dpi {
+        discard settings.changed.add("sit-xft-dpi")
+    }
+    settings.xft = next
+}
+
+/// Applies the reply of Settings.ReadAll, (a{sa{sv}}); false when it carried no settings.
+fn applyReadAll(&settings displaySettings, &message dbus.Message) bool {
+    if message.Kind != dbus.MethodReturnType() || message.Signature != "a{sa{sv}}" return false
+    var cursor = message.Body()
+    const namespaces = message.ReadArray(&cursor, 8)
+    if cursor.Position >= namespaces return false
+    settings.portal = true
+    while cursor.Position < namespaces {
+        message.ReadStruct(&cursor)
+        const schema = message.ReadString(&cursor)
+        const values = message.ReadArray(&cursor, 8)
+        while cursor.Position < values {
+            message.ReadStruct(&cursor)
+            const key = message.ReadString(&cursor)
+            applyPortalValue(&settings, schema, key, &message, &cursor)
+        }
+    }
+    updateXftSettings(&settings)
+    true
+}
+
+/// Applies a Settings.SettingChanged signal, (ssv).
+fn applySettingChanged(&settings displaySettings, &message dbus.Message) void {
+    if !settings.portal return
+    if message.Kind != dbus.SignalType() || message.Member != "SettingChanged" || message.Signature != "ssv" return
+    var cursor = message.Body()
+    const schema = message.ReadString(&cursor)
+    const key = message.ReadString(&cursor)
+    applyPortalValue(&settings, schema, key, &message, &cursor)
+}
+
+/// Every entry for schema and key takes the variant at cursor; unknown pairs are skipped.
+fn applyPortalValue(&settings displaySettings, schema String, key String, &message dbus.Message, &cursor dbus.Cursor) void {
+    const start = cursor.Position
+    var end = start
+    var matched = false
+    var index u64 = 0
+    while index < settings.entries.len() {
+        const matches = entryMatches(&settings, index, schema, key)
+        if matches {
+            cursor.Position = start
+            applyPortalSetting(&settings, index, &message, &cursor)
+            end = cursor.Position
+            matched = true
+        }
+        index += 1
+    }
+    if matched {
+        cursor.Position = end
+        return
+    }
+    var skip u64 = 0
+    message.Skip(&cursor, "v", &skip)
+}
+
+/// A string setting, when the portal supplies settings.
+fn SettingText(&settings displaySettings, setting String) Option<String> {
+    if !settings.portal return .None
+    if setting == "sit-xft-hintstyle" return .Some(text.Copy(settings.xft.hintstyle))
+    if setting == "sit-xft-rgba" return .Some(text.Copy(settings.xft.rgba))
+    const index = settingIndex(&settings, setting) else { return .None }
+    .Some(visitArena<translationEntry, String>(&settings.entries, index, fn(entry translationEntry) String { text.Copy(entry.text) }))
+}
+
+/// An integer, enum or boolean setting, when the portal supplies settings.
+fn SettingNumber(&settings displaySettings, setting String) Option<i32> {
+    if !settings.portal return .None
+    if setting == "sit-xft-antialias" return .Some(settings.xft.antialias)
+    if setting == "sit-xft-hinting" return .Some(settings.xft.hinting)
+    if setting == "sit-xft-dpi" return .Some(settings.xft.dpi)
+    const index = settingIndex(&settings, setting) else { return .None }
+    .Some(visitArena<translationEntry, i32>(&settings.entries, index, fn(entry translationEntry) i32 {
+        if entry.kind == settingBool() {
+            if entry.flag return 1
+            return 0
+        }
+        entry.number
+    }))
+}
+
+/// The Settings.ReadAll call sit_wayland_display_init_settings makes.
+fn portalReadAll() own dbus.Message {
+    var call = dbus.NewMethodCall("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "ReadAll")
+    call.Signature = "as"
+    call.BeginArray(4)
+    call.WriteString("org.gnome.*")
+    call.WriteString("org.freedesktop.appearance")
+    call.EndArray()
+    call
+}
+
+fn portalChangedRule() String {
+    "type='signal',sender='org.freedesktop.portal.Desktop',path='/org/freedesktop/portal/desktop',interface='org.freedesktop.portal.Settings',member='SettingChanged'"
+}
+
+fn entryMatches(&settings displaySettings, index u64, schema String, key String) bool {
+    const taken = settings.entries.take(index) else { return false }
+    const matches = taken.schema == schema && taken.key == key
+    settings.entries.restore(index, $taken)
+    matches
+}
+
+fn entrySetting(&settings displaySettings, index u64, setting String) bool {
+    const taken = settings.entries.take(index) else { return false }
+    const matches = taken.setting == setting
+    settings.entries.restore(index, $taken)
+    matches
+}
+
+fn rgbaOrderName(order i32) String {
+    if order == 0 return "rgba"
+    if order == 2 return "bgr"
+    if order == 3 return "vrgb"
+    if order == 4 return "vbgr"
+    "rgb"
+}

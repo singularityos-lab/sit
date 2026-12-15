@@ -1,0 +1,298 @@
+package sit
+
+import reals
+import sit.dbus as dbus
+import std.bytes
+import std.text
+
+/// Connects to the session bus, reads the Settings portal and then follows its changes. The first
+/// message sent to updates is the ReadAll reply, or empty bytes when the portal cannot be used.
+task settingsService($updates Sender<own bytes.Bytes>) void {
+    const connecting = spawn dbus.ConnectSession()
+    const connected = $connecting.wait()
+    var connection = match connected {
+        None: {
+            updates.send(bytes.FromText("")) else error {
+                discard error
+                return
+            }
+            return
+        }
+        Some(found): found
+    }
+    const fd = connection.Fd()
+    var rule = dbus.NewAddMatch(portalChangedRule())
+    const ruleBytes = connection.Prepare(&rule)
+    rule.Release()
+    const addingRule = spawn dbus.WriteMessage(fd, $ruleBytes)
+    const ruleSent = $addingRule.wait()
+    var call = portalReadAll()
+    const callBytes = connection.Prepare(&call)
+    const serial = call.Serial
+    call.Release()
+    const asking = spawn dbus.WriteMessage(fd, $callBytes)
+    const asked = $asking.wait()
+    if !ruleSent || !asked {
+        connection.Close()
+        updates.send(bytes.FromText("")) else error {
+            discard error
+            return
+        }
+        return
+    }
+    const Channel { sender receiver } = channel<own bytes.Bytes>(16)
+    const reader = spawn dbus.ReadMessages(fd, $sender)
+    var answered = false
+    while true {
+        const arrived = receiver.receive() else error {
+            discard error
+            break
+        }
+        const decoded = dbus.MessageFromBytes(arrived) else { continue }
+        var message = decoded
+        const isReply = message.ReplySerial == serial && (message.Kind == dbus.MethodReturnType() || message.Kind == dbus.ErrorType())
+        const isChange = message.Kind == dbus.SignalType() && message.Member == "SettingChanged" && message.Interface == "org.freedesktop.portal.Settings"
+        message.Release()
+        if isReply && !answered {
+            answered = true
+            updates.send(arrived) else error {
+                discard error
+                break
+            }
+            continue
+        }
+        if isChange && answered {
+            updates.send(arrived) else error {
+                discard error
+                break
+            }
+        }
+    }
+    if !answered {
+        updates.send(bytes.FromText("")) else error {
+            discard error
+            discard reader
+            connection.Close()
+            return
+        }
+    }
+    discard reader
+    connection.Close()
+}
+
+/// Applies one message from settingsService to the UI state; returns the SitSettings
+/// properties whose value changed, for notification outside the UI borrow.
+fn applySettingsMessage(&state UiState, value bytes.Bytes) own arena<u64> {
+    const decoded = dbus.MessageFromBytes(value) else { return newArena<u64>() }
+    var message = decoded
+    if message.Kind == dbus.SignalType() {
+        applySettingChanged(&state.display, &message)
+    } else {
+        discard applyReadAll(&state.display, &message)
+    }
+    message.Release()
+    reactToSettings(&state)
+}
+
+/// sit_display_setting_changed: every display setting that changed is read again into the
+/// properties that follow the display, and the toolkit reacts to the ones whose value moved.
+fn reactToSettings(&state UiState) own arena<u64> {
+    var changed = newArena<u64>()
+    while state.display.changed.len() > 0 {
+        const last = state.display.changed.len() - 1
+        const name = state.display.changed.take(last) else { break }
+        state.display.changed.truncate(last)
+        const index = propertyIndex(&state, name) else { continue }
+        if updateFromDisplay(&state, index, true) {
+            reactToProperty(&state, name)
+            discard changed.add(index)
+        }
+    }
+    changed
+}
+
+/// update_current_theme__mainthread: the icon theme, its dark look and its accent.
+fn refreshIconTheme(&state UiState) void {
+    const dark = propertyNumber(&state, "sit-icon-dark") != 0
+    var accent = noIconAccent()
+    const accentText = propertyText(&state, "sit-icon-accent")
+    if accentText != "" {
+        match parseRgbaText(accentText) {
+            None: {}
+            Some(color): {
+                accent = packedRgb(color)
+            }
+        }
+    }
+    if dark != state.iconDark || accent != state.iconAccent {
+        state.iconDark = dark
+        state.iconAccent = accent
+        state.iconCache = newArena<resolvedIcon>()
+        state.drawPending = true
+    }
+    const theme = propertyText(&state, "sit-icon-theme-name")
+    if theme != state.icons.themeName {
+        state.icons = newIconThemeState(theme)
+        state.iconCache = newArena<resolvedIcon>()
+        state.drawPending = true
+    }
+}
+
+/// settings_update_font_values: the root font-family and font-size follow sit-font-name and
+/// sit-xft-dpi.
+fn refreshDefaultFont(&state UiState) void {
+    const font = defaultFont(propertyText(&state, "sit-font-name"), propertyNumber(&state, "sit-xft-dpi"))
+    state.initial = initialCssStyle(font.family, font.size)
+    discard state.styles.take(0)
+    state.styles.restore(0, initialCssStyle(font.family, font.size))
+    restyleAll(&state)
+}
+
+fn packedRgb(color Rgba) u32 {
+    (channelByte(color.Red) << 16) | (channelByte(color.Green) << 8) | channelByte(color.Blue)
+}
+
+fn channelByte(value f64) u32 {
+    const scaled = reals.Whole(reals.Floor(clampUnit(value) * 255.0 + 0.5))
+    const narrow = u32.From(scaled) else { 0 }
+    narrow
+}
+
+/// sit_rgba_parse: one CSS color and nothing after it.
+fn parseRgbaText(value String) Option<Rgba> {
+    var tokens = tokenizeCss(value)
+    var index u64 = 0
+    var colors = newArena<cssColorDefinition>()
+    var scope = cssScope(Rgba { Red = 0.0 Green = 0.0 Blue = 0.0 Alpha = 1.0 }, false)
+    const found = evalCssColor(&tokens, &index, &colors, &scope) else { return .None }
+    skipCssSpaceAt(&tokens, &index)
+    if cssCodeAt(&tokens, index) != 20 return .None
+    .Some(found)
+}
+
+struct defaultFontFacts {
+    family String
+    size f64
+}
+
+/// The root font-family and font-size: sit-font-name as settings_update_font_values reads it
+/// and the default size in px as sit_css_font_size_get_default_px computes it.
+fn defaultFont(name String, dpiSetting i64) defaultFontFacts {
+    const description = parseFontDescription(name)
+    var dpi = 96.0
+    if dpiSetting > 0 {
+        dpi = reals.Of(dpiSetting) / 1024.0
+    }
+    var size = 10.0 * dpi / 72.0
+    if description.size > 0.0 {
+        size = description.size * dpi / 72.0
+    }
+    if description.absolute && description.size > 0.0 {
+        size = description.size
+    }
+    var family = text.Copy(description.family)
+    if family == "" {
+        family = "Sans"
+    }
+    defaultFontFacts { family = family size = size }
+}
+
+struct fontDescription {
+    family String
+    size f64
+    absolute bool
+}
+
+fn isFontStyleWord(word String) bool {
+    const lowered = asciiLower(word)
+    const words = ["normal", "roman", "oblique", "italic", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "title-caps", "thin", "ultra-light", "extra-light", "light", "semi-light", "demi-light", "book", "regular", "medium", "semi-bold", "demi-bold", "bold", "ultra-bold", "extra-bold", "heavy", "black", "ultra-heavy", "extra-heavy", "ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded", "not-rotated", "south", "upside-down", "north", "rotated-left", "east", "rotated-right", "west"]
+    var index usize = 0
+    while index < len(words) {
+        if words[index] == lowered return true
+        index += 1
+    }
+    false
+}
+
+/// pango_font_description_from_string reduced to what settings use: a trailing size, in points
+/// or with px absolute, and the family before the trailing style words.
+fn parseFontDescription(value String) fontDescription {
+    var description = fontDescription { family = "" size = 0.0 absolute = false }
+    var end = text.ByteLen(value)
+    while end > 0 && fontByte(value, end - 1) == 32 {
+        end -= 1
+    }
+    var start = end
+    while start > 0 && fontByte(value, start - 1) != 32 && fontByte(value, start - 1) != 44 {
+        start -= 1
+    }
+    var last = byteSlice(value, start, end)
+    var absolute = false
+    if text.EndsWith(last, "px") {
+        absolute = true
+        last = byteSlice(last, 0, text.ByteLen(last) - 2)
+    }
+    match parseFontSize(last) {
+        None: {}
+        Some(size): {
+            description.size = size
+            description.absolute = absolute
+            end = start
+        }
+    }
+    while true {
+        while end > 0 && fontByte(value, end - 1) == 32 {
+            end -= 1
+        }
+        var wordStart = end
+        while wordStart > 0 && fontByte(value, wordStart - 1) != 32 && fontByte(value, wordStart - 1) != 44 {
+            wordStart -= 1
+        }
+        if wordStart == end || wordStart == 0 break
+        if !isFontStyleWord(byteSlice(value, wordStart, end)) break
+        end = wordStart
+    }
+    while end > 0 && (fontByte(value, end - 1) == 32 || fontByte(value, end - 1) == 44) {
+        end -= 1
+    }
+    description.family = byteSlice(value, 0, end)
+    description
+}
+
+fn fontByte(value String, index u64) u64 {
+    const found = text.ByteAt(value, index) else { return 0 }
+    u64.From(found)
+}
+
+fn parseFontSize(word String) Option<f64> {
+    if word == "" return .None
+    var index u64 = 0
+    var dots = 0
+    while index < text.ByteLen(word) {
+        const code = fontByte(word, index)
+        if code == 46 {
+            dots += 1
+        }
+        if (code < 48 || code > 57) && code != 46 return .None
+        index += 1
+    }
+    if dots > 1 return .None
+    const scanned = reals.Scan(word)
+    if scanned.Used != text.ByteLen(word) return .None
+    .Some(scanned.Value)
+}
+
+fn asciiLower(value String) String {
+    var builder = text.NewBuilder()
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        var code = fontByte(value, index)
+        if code >= 65 && code <= 90 {
+            code = code + 32
+        }
+        discard builder.WriteCodePoint(code)
+        index += 1
+    }
+    const lowered = builder.Finish() else { return "" }
+    lowered
+}

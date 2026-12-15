@@ -1,0 +1,515 @@
+package sit.dbus
+
+import std.bytes
+import std.env
+import std.text
+
+@layout(c)
+struct PollEntry {
+    Fd i32
+    Events i16
+    Revents i16
+}
+
+extern c fn dbusSocketNative(domain i32, kind i32, protocol i32) i32 as socket
+extern c fn dbusConnectNative(fd i32, address *const u8, length u32) i32 as connect
+@blocking
+extern c fn dbusSendNative(fd i32, data *const u8, length usize, flags i32) i64 as send
+@blocking
+extern c fn dbusRecvNative(fd i32, data *u8, length usize, flags i32) i64 as recv
+extern c fn dbusCloseNative(fd i32) i32 as close
+extern c fn dbusGetuidNative() u32 as getuid
+@blocking
+extern c fn dbusPollNative(entries *u8, count u64, wait *const u8, mask *const u8) i32 as ppoll
+extern c fn dbusEntryNative(count usize, size usize) *void as calloc
+
+/// A connection to a message bus, after authentication and Hello.
+struct Connection {
+    fd i32
+    serial u64
+    Unique String
+
+    fn Fd(self) i32 {
+        self.fd
+    }
+
+    /// Numbers message with the next serial and returns it on the wire, for WriteMessage.
+    fn Prepare(&self, &message Message) own bytes.Bytes {
+        self.serial += 1
+        message.Serial = self.serial
+        message.ToBytes()
+    }
+
+    fn Close(&self) void {
+        if self.fd < 0 return
+        closeFd(self.fd)
+        self.fd = -1
+    }
+}
+
+/// The AddMatch call that routes signals matching rule to the connection.
+fn NewAddMatch(rule String) own Message {
+    var call = NewMethodCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch")
+    call.Signature = "s"
+    call.WriteString(rule)
+    call
+}
+
+/// Connects to the session bus named by DBUS_SESSION_BUS_ADDRESS, or $XDG_RUNTIME_DIR/bus,
+/// authenticates with SASL EXTERNAL and says Hello.
+task ConnectSession() Option<own Connection> {
+    var address = environmentText("DBUS_SESSION_BUS_ADDRESS")
+    if address == "" {
+        const runtime = environmentText("XDG_RUNTIME_DIR")
+        if runtime == "" return .None
+        address = "unix:path=" + runtime + "/bus"
+    }
+    var start u64 = 0
+    const length = text.ByteLen(address)
+    var index u64 = 0
+    var fd i32 = -1
+    while index <= length && fd < 0 {
+        if index == length || signatureByte(address, index) == 59 {
+            const entry = text.Slice(address, start, index) else { "" }
+            fd = connectEntry(entry)
+            start = index + 1
+        }
+        index += 1
+    }
+    if fd < 0 return .None
+    var greeting = NewBuffer()
+    greeting.Byte(0)
+    greeting.Raw("AUTH EXTERNAL " + hexText(decimalText(processUid())) + "\r\n")
+    const greetingBytes = greeting.ToBytes()
+    greeting.Release()
+    const sentGreeting = spawn writeBuffer(fd, $greetingBytes)
+    const greeted = $sentGreeting.wait()
+    if !greeted {
+        closeFd(fd)
+        return .None
+    }
+    const answer = spawn readLine(fd)
+    const answered = $answer.wait()
+    const line = answered else {
+        closeFd(fd)
+        return .None
+    }
+    if !text.StartsWith(line, "OK ") {
+        closeFd(fd)
+        return .None
+    }
+    var begin = NewBuffer()
+    begin.Raw("BEGIN\r\n")
+    const beginBytes = begin.ToBytes()
+    begin.Release()
+    const sentBegin = spawn writeBuffer(fd, $beginBytes)
+    const begun = $sentBegin.wait()
+    if !begun {
+        closeFd(fd)
+        return .None
+    }
+    var connection = own Connection { fd = fd serial = 0 Unique = "" }
+    var hello = NewMethodCall("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello")
+    const encoded = connection.Prepare(&hello)
+    const helloSerial = hello.Serial
+    hello.Release()
+    const sentHello = spawn writeBuffer(fd, $encoded)
+    const said = $sentHello.wait()
+    if !said {
+        connection.Close()
+        return .None
+    }
+    const waiting = spawn readReply(fd, helloSerial, 5000)
+    const waited = $waiting.wait()
+    const replied = waited else {
+        connection.Close()
+        return .None
+    }
+    const decoded = MessageFromBytes(replied) else {
+        connection.Close()
+        return .None
+    }
+    var reply = decoded
+    if reply.Kind != MethodReturnType() {
+        reply.Release()
+        connection.Close()
+        return .None
+    }
+    var cursor = reply.Body()
+    connection.Unique = reply.ReadString(&cursor)
+    reply.Release()
+    .Some(connection)
+}
+
+/// Writes one prepared message to fd.
+task WriteMessage(fd i32, $data own bytes.Bytes) bool {
+    const sending = spawn writeBuffer(fd, $data)
+    const written = $sending.wait()
+    written
+}
+
+/// Reads messages from fd until it closes and hands each, whole, to incoming.
+task ReadMessages(fd i32, $incoming Sender<own bytes.Bytes>) void {
+    var inbound = NewBuffer()
+    const entry = pollEntry(fd)
+    const span = spanMemory()
+    while true {
+        const length = messageLength(&inbound)
+        if length > 0 && inbound.Len() >= length {
+            const whole = inbound.Head(length)
+            inbound.Drop(length)
+            incoming.send(whole) else error {
+                discard error
+                break
+            }
+            continue
+        }
+        var ready i32 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusPollNative(pointerCast<*u8>(entry), 1, waitSpan(span, -1), null<*const u8>())
+            ready = answered
+        }
+        if ready <= 0 break
+        inbound.Reserve(4096)
+        const target = inbound.Tail()
+        var received i64 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusRecvNative(fd, target, 4096, 0)
+            received = answered
+        }
+        if received <= 0 break
+        const grown = u64.From(received) else { break }
+        inbound.Grow(grown)
+    }
+    inbound.Release()
+    releaseEntry(entry)
+    releaseSpan(span)
+}
+
+/// Reads until the reply to serial arrives, discarding other messages; none after waitMilliseconds
+/// of silence.
+task readReply(fd i32, serial u64, waitMilliseconds i32) Option<own bytes.Bytes> {
+    var inbound = NewBuffer()
+    const entry = pollEntry(fd)
+    const span = spanMemory()
+    while true {
+        const length = messageLength(&inbound)
+        if length > 0 && inbound.Len() >= length {
+            const whole = inbound.Head(length)
+            inbound.Drop(length)
+            if replySerialOf(whole) == serial {
+                inbound.Release()
+                releaseEntry(entry)
+    releaseSpan(span)
+                return .Some(whole)
+            }
+            continue
+        }
+        var ready i32 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusPollNative(pointerCast<*u8>(entry), 1, waitSpan(span, waitMilliseconds), null<*const u8>())
+            ready = answered
+        }
+        if ready <= 0 break
+        inbound.Reserve(4096)
+        const target = inbound.Tail()
+        var received i64 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusRecvNative(fd, target, 4096, 0)
+            received = answered
+        }
+        if received <= 0 break
+        const grown = u64.From(received) else { break }
+        inbound.Grow(grown)
+    }
+    inbound.Release()
+    releaseEntry(entry)
+    releaseSpan(span)
+    .None
+}
+
+fn replySerialOf(value bytes.Bytes) u64 {
+    const decoded = MessageFromBytes(value) else { return 0 }
+    var message = decoded
+    const serial = message.ReplySerial
+    message.Release()
+    serial
+}
+
+/// Reads one CRLF-terminated authentication line.
+task readLine(fd i32) Option<String> {
+    var inbound = NewBuffer()
+    const entry = pollEntry(fd)
+    const span = spanMemory()
+    while true {
+        const length = inbound.Len()
+        var index u64 = 0
+        while index + 1 < length {
+            if inbound.At(index) == 13 && inbound.At(index + 1) == 10 {
+                const line = inbound.Slice(0, index)
+                inbound.Release()
+                releaseEntry(entry)
+    releaseSpan(span)
+                return .Some(line)
+            }
+            index += 1
+        }
+        var ready i32 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusPollNative(pointerCast<*u8>(entry), 1, waitSpan(span, 5000), null<*const u8>())
+            ready = answered
+        }
+        if ready <= 0 break
+        inbound.Reserve(256)
+        const target = inbound.Tail()
+        var received i64 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusRecvNative(fd, target, 256, 0)
+            received = answered
+        }
+        if received <= 0 break
+        const grown = u64.From(received) else { break }
+        inbound.Grow(grown)
+    }
+    inbound.Release()
+    releaseEntry(entry)
+    releaseSpan(span)
+    .None
+}
+
+task writeBuffer(fd i32, $data own bytes.Bytes) bool {
+    const copied = BufferFromBytes(data) else { return false }
+    var buffer = copied
+    var offset u64 = 0
+    const length = buffer.Len()
+    var failed = false
+    while offset < length {
+        const source = buffer.HeadAt(offset)
+        var written i64 = 0
+        // SAFETY: the pointer covers the bytes the call reads or writes, owned by this task.
+        unsafe {
+            const answered = dbusSendNative(fd, source, usize.From(length - offset), 16384)
+            written = answered
+        }
+        if written <= 0 {
+            failed = true
+            break
+        }
+        const step = u64.From(written) else { 0 }
+        offset += step
+    }
+    buffer.Release()
+    !failed
+}
+
+/// One pollfd in native memory waiting for input on fd.
+fn pollEntry(fd i32) *PollEntry {
+    // SAFETY: calloc returns room for one pollfd, owned until releaseEntry.
+    unsafe {
+        const memory = dbusEntryNative(1, 8)
+        if isNull(memory) {
+            panic("dbus: out of memory")
+        }
+        const entry = pointerCast<*PollEntry>(memory)
+        (*entry).Fd = fd
+        (*entry).Events = 1
+        (*entry).Revents = 0
+        return entry
+    }
+}
+
+fn releaseEntry(entry *PollEntry) void {
+    // SAFETY: entry came from pollEntry and is released once.
+    unsafe {
+        dbusFreeNative(pointerCast<*void>(entry))
+    }
+}
+
+fn closeFd(fd i32) void {
+    // SAFETY: fd is a socket this package opened.
+    unsafe {
+        discard dbusCloseNative(fd)
+    }
+}
+
+fn processUid() u64 {
+    // SAFETY: getuid has no preconditions.
+    unsafe {
+        return u64.From(dbusGetuidNative())
+    }
+}
+
+fn environmentText(name String) String {
+    const found = env.Get(name) else { return "" }
+    const value = found else { return "" }
+    value
+}
+
+/// Connects to one unix: address entry and returns the socket, or -1.
+fn connectEntry(entry String) i32 {
+    if !text.StartsWith(entry, "unix:") return -1
+    const length = text.ByteLen(entry)
+    var path = ""
+    var abstract = false
+    var start u64 = 5
+    var index u64 = 5
+    while index <= length {
+        if index == length || signatureByte(entry, index) == 44 {
+            const pair = text.Slice(entry, start, index) else { "" }
+            if text.StartsWith(pair, "path=") {
+                const raw = text.Slice(pair, 5, text.ByteLen(pair)) else { "" }
+                path = unescapeAddress(raw)
+            }
+            if text.StartsWith(pair, "abstract=") {
+                const raw = text.Slice(pair, 9, text.ByteLen(pair)) else { "" }
+                path = unescapeAddress(raw)
+                abstract = true
+            }
+            start = index + 1
+        }
+        index += 1
+    }
+    if path == "" return -1
+    openUnixSocket(path, abstract)
+}
+
+fn hexValue(code u64) u64 {
+    if code >= 48 && code <= 57 return code - 48
+    if code >= 97 && code <= 102 return code - 87
+    if code >= 65 && code <= 70 return code - 55
+    0
+}
+
+/// Decodes %xx escapes of an address value.
+fn unescapeAddress(value String) String {
+    var out = NewBuffer()
+    const length = text.ByteLen(value)
+    var index u64 = 0
+    while index < length {
+        const code = signatureByte(value, index)
+        if code == 37 && index + 2 < length {
+            out.Byte(hexValue(signatureByte(value, index + 1)) * 16 + hexValue(signatureByte(value, index + 2)))
+            index += 3
+            continue
+        }
+        out.Byte(code)
+        index += 1
+    }
+    const decoded = out.Slice(0, out.Len())
+    out.Release()
+    decoded
+}
+
+/// Opens a connected AF_UNIX stream socket to path, in the abstract namespace when abstract.
+fn openUnixSocket(path String, abstract bool) i32 {
+    var address = NewBuffer()
+    address.Byte(1)
+    address.Byte(0)
+    if abstract {
+        address.Byte(0)
+    }
+    address.Raw(path)
+    if !abstract {
+        address.Byte(0)
+    }
+    if address.Len() > 110 {
+        address.Release()
+        return -1
+    }
+    const length = u32.From(address.Len()) else { 0 }
+    var fd i32 = -1
+    // SAFETY: address holds length bytes of a sockaddr_un for the call.
+    unsafe {
+        fd = dbusSocketNative(1, 524289, 0)
+        if fd >= 0 {
+            const connected = dbusConnectNative(fd, pointerFromAddress<*const u8>(usize.From(address.Address())), length)
+            if connected != 0 {
+                discard dbusCloseNative(fd)
+                fd = -1
+            }
+        }
+    }
+    address.Release()
+    fd
+}
+
+fn hexText(value String) String {
+    var out = ""
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        out = out + hexPair(signatureByte(value, index))
+        index += 1
+    }
+    out
+}
+
+fn hexPair(value u64) String {
+    const digits = "0123456789abcdef"
+    const high = text.Slice(digits, value >> 4, (value >> 4) + 1) else { "0" }
+    const low = text.Slice(digits, value & 15, (value & 15) + 1) else { "0" }
+    high + low
+}
+
+fn decimalText(value u64) String {
+    if value == 0 return "0"
+    var digits = NewBuffer()
+    var rest = value
+    while rest > 0 {
+        digits.Byte(48 + rest % 10)
+        rest = rest / 10
+    }
+    var out = NewBuffer()
+    var index = digits.Len()
+    while index > 0 {
+        index -= 1
+        out.Byte(digits.At(index))
+    }
+    const decimal = out.Slice(0, out.Len())
+    digits.Release()
+    out.Release()
+    decimal
+}
+
+/// Room for one struct timespec, owned until releaseSpan.
+fn spanMemory() *u8 {
+    // SAFETY: calloc returns 16 zeroed bytes owned by the caller.
+    unsafe {
+        const memory = dbusEntryNative(1, 16)
+        if isNull(memory) {
+            panic("dbus: out of memory")
+        }
+        return pointerCast<*u8>(memory)
+    }
+}
+
+fn releaseSpan(span *u8) void {
+    // SAFETY: span came from spanMemory and is released once.
+    unsafe {
+        dbusFreeNative(pointerCast<*void>(span))
+    }
+}
+
+/// The timespec for waitMilliseconds written into span, or null to wait without limit.
+fn waitSpan(span *u8, waitMilliseconds i32) *const u8 {
+    if waitMilliseconds < 0 {
+        // SAFETY: a null timespec asks ppoll to wait without limit.
+        unsafe {
+            return null<*const u8>()
+        }
+    }
+    const seconds = i64.From(waitMilliseconds / 1000)
+    const nanoseconds = i64.From(waitMilliseconds % 1000) * 1000000
+    // SAFETY: span holds 16 bytes, two 8-byte fields of a timespec.
+    unsafe {
+        const fields = pointerCast<*i64>(span)
+        *fields = seconds
+        *(fields + 1) = nanoseconds
+        return pointerCast<*const u8>(span)
+    }
+}

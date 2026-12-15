@@ -408,6 +408,31 @@ contract Widget {
         widgetF64(self.Id(), fn(node widgetNode) f64 { node.opacity })
     }
 
+    fn SetDirection(self, dir TextDirection) void {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) void capture(id, dir) {
+            match liveSlot(&state, id) {
+                None: {}
+                Some(slot): {
+                    var node = takeWidget(&state, slot)
+                    node.direction = dir
+                    restoreWidget(&state, slot, $node)
+                    applyDirection(&state, slot)
+                }
+            }
+        })
+    }
+
+    fn GetDirection(self) TextDirection {
+        const id = self.Id()
+        ui.Edit(fn(&state UiState) TextDirection capture(id) {
+            match liveSlot(&state, id) {
+                None: .Ltr
+                Some(slot): widgetDirection(&state, slot)
+            }
+        })
+    }
+
     fn SetOverflow(self, overflow Overflow) void {
         widgetSet(self.Id(), fn(&node widgetNode) void capture(overflow) { node.overflow = overflow })
     }
@@ -584,10 +609,6 @@ contract Widget {
 
     fn GetScaleFactor(self) i32 {
         ui.With(fn(state UiState) i32 { state.scale })
-    }
-
-    fn GetDirection(self) TextDirection {
-        .Ltr
     }
 
     fn GetMapped(self) bool {
