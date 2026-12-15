@@ -273,6 +273,17 @@ struct FontDescription {
     }
 }
 
+// Copies a description owned by someone else, such as the one a pango
+// context reports.
+//
+// SAFETY: the pointer must name a live PangoFontDescription.
+fn CopyFontDescription(pointer *void) own FontDescription {
+    // SAFETY: the caller hands a live description; the copy is owned.
+    unsafe {
+        return own FontDescription { handle = fontCopy(pointer) }
+    }
+}
+
 // Makes an empty font request.
 fn NewFontDescription() own FontDescription {
     // SAFETY: pango always returns a new description.
